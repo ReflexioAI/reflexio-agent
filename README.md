@@ -6,6 +6,10 @@ a **MetaRSI-inspired controller** to improve its harness and improvement policie
 The core invariant: the agent cannot change the grading or promotion rules.
 See [the design and limitations](docs/design.md).
 
+For a visual introduction, open [the interactive architecture guide](docs/architecture.html)
+in a browser. It works offline and explains the components, a coding attempt, and the
+MetaRSI improvement loops through clickable diagrams and examples.
+
 ## Run the offline demo
 
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), and Docker on Linux.
