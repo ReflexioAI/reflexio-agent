@@ -28,7 +28,7 @@
   :root[data-theme="system"] { --logo: url("logo-dark.svg"); }
 }
 * { box-sizing: border-box; }
-[hidden], #mobileNav { display: none !important; }
+[hidden] { display: none !important; }
 body { margin: 0; display: flex; height: 100dvh; color: var(--ink); background: var(--page); font: 400 1rem/1.5 "IBM Plex Sans", system-ui, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, .attach-tool, summary { cursor: pointer; }
@@ -41,7 +41,15 @@ button:not(:disabled):active { opacity: .78; }
 .icon { width: 18px; height: 18px; flex-shrink: 0; }
 .logo { width: 30px; height: 30px; display: inline-block; background: var(--logo) center / contain no-repeat; }
 
-aside { flex: 0 0 246px; min-height: 0; padding: 24px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
+:root { --toggle-left: 10px; }
+.mac-window { --toggle-left: 84px; }
+#sidebarToggle { position: absolute; top: 6px; left: var(--toggle-left); z-index: 4; width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+#sidebarToggle:hover { background: var(--accent); }
+body:has(#sidebar[hidden]) header { padding-left: calc(var(--toggle-left) + 44px); }
+.mac-window header, .mac-window aside::before { -webkit-app-region: drag; }
+.mac-window aside::before { content: ""; position: absolute; inset: 0 0 auto; height: 46px; }
+aside { position: relative; }
+aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
 .wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
 #newChat { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-weight: 500; box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent); }
 .history { flex: 1; min-height: 0; overflow: auto; }
@@ -63,7 +71,7 @@ aside { flex: 0 0 246px; min-height: 0; padding: 24px 14px 16px; border-right: 1
 .preferences label, #settings { width: 100%; gap: 10px; padding: 8px; font-size: .875rem; }
 .preferences select { margin-left: auto; background: transparent; }
 main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-header { min-height: 58px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: clamp(18px, 4vw, 52px); border-bottom: 1px solid var(--line); color: var(--subtle); }
+header { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
@@ -135,16 +143,8 @@ footer { position: relative; }
 #applyConnection { background: var(--primary); color: var(--on-primary); }
 
 @media (max-width: 700px) {
-  body { flex-direction: column; }
-  aside { flex: none; width: 100%; padding: 8px 12px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; border: 0; border-bottom: 1px solid var(--line); }
-  #mobileNav { display: grid !important; place-items: center; grid-column: 1; grid-row: 1; width: 44px; height: 44px; background: transparent; border: 0; }
-  .wordmark { grid-column: 2; grid-row: 1; font-size: 1.05rem; }
-  .wordmark .logo { width: 22px; height: 22px; }
-  #newChat { grid-column: 3; padding: 8px; }
-  .history, .preferences { grid-column: 1 / -1; }
-  .history { max-height: 24dvh; }
-  aside:has(#mobileNav[aria-expanded=false]) :is(.history,.preferences) { display: none; }
-  header { min-height: 42px; }
+  aside { position: absolute; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
+  header { padding-left: calc(var(--toggle-left) + 44px); }
   article section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }

@@ -1,4 +1,5 @@
 const { app, BrowserWindow, dialog } = require("electron");
+const icon = require("node:path").join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
 
 app.whenReady().then(async () => {
@@ -11,7 +12,10 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
+  if (process.platform === "darwin") app.dock.setIcon(icon);
   const win = new BrowserWindow({
+    icon,
+    ...(process.platform === "darwin" && { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 17 } }),
     width: 1120, height: 780, show: false, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });

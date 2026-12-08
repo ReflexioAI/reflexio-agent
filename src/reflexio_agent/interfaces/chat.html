@@ -5,9 +5,9 @@
     content="width=device-width,initial-scale=1"
   /><title>reflexio agent · Conversations</title>
   <link rel="stylesheet" href="/assets/chat.css" />
-  <aside>
+    <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+  <aside id="sidebar">
     <div class="wordmark"><span class="logo"></span>reflexio agent</div>
-    <button id="mobileNav" aria-label="Conversation navigation" aria-expanded="false" aria-controls="history shortcuts"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
     <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
     <nav id="history" class="history" aria-label="Conversations">
       <details open>
@@ -56,7 +56,7 @@
     </section>
   </main>
   <main id="chat">
-    <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z"/></svg><h1 id="chatTitle">New conversation</h1></header>
+    <header><h1 id="chatTitle">New conversation</h1></header>
     <div class="empty"><span class="logo"></span><h2>What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
     <form>
@@ -175,13 +175,35 @@
     composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
-    const navToggle = el("#mobileNav");
+    const navToggle = el("#sidebarToggle");
+    const compact = matchMedia("(max-width: 700px)");
+    if (navigator.userAgent.includes("Electron/") && navigator.userAgent.includes("Macintosh")) {
+      document.documentElement.classList.add("mac-window");
+    }
     function toggleNavigation(open) {
+      el("#sidebar").hidden = !open;
+      navToggle.title = open ? "Hide sidebar" : "Show sidebar";
+      navToggle.setAttribute("aria-label", navToggle.title);
       navToggle.setAttribute("aria-expanded", String(open));
     }
-    navToggle.onclick = () => toggleNavigation(navToggle.getAttribute("aria-expanded") === "false");
+    function restoreNavigation() {
+      toggleNavigation(!compact.matches && localStorage.sidebar !== "closed");
+    }
+    restoreNavigation();
+    compact.addEventListener("change", restoreNavigation);
+    navToggle.onclick = () => {
+      const open = el("#sidebar").hidden;
+      toggleNavigation(open);
+      if (!compact.matches) localStorage.sidebar = open ? "open" : "closed";
+    };
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && compact.matches && !el("#sidebar").hidden) {
+        toggleNavigation(false);
+        navToggle.focus();
+      }
+    });
     function showChat() {
-      toggleNavigation(false);
+      if (compact.matches) toggleNavigation(false);
       el("#preferences").hidden = true;
       el("#chat").hidden = false;
       el("#settings").removeAttribute("aria-current");
@@ -215,7 +237,7 @@
     }
     el("#settings").onclick = async () => {
       starPrompt.hidden = true;
-      toggleNavigation(false);
+      if (compact.matches) toggleNavigation(false);
       composer.discard();
       el("#chat").hidden = true;
       el("#preferences").hidden = false;
