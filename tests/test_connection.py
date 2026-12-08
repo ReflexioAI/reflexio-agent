@@ -29,7 +29,8 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
     ) as service:
         try:
             assert service.stdout
-            host_link = service.stdout.readline().split()[-1]
+            private_link = service.stdout.readline().split()[-1]
+            host_link = private_link.partition("/#")[0]
             assert (tmp_path / "host/service.url").stat().st_mode & 0o077 == 0
 
             monkeypatch.setattr(
@@ -48,6 +49,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     page.get_by_role("button", name="Find nearby agents").click()
                     page.get_by_role("button", name="Office", exact=False).click()
                     expect(field).to_have_value(host_link)
+                    (client / "service.url").write_text(private_link)
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Switch agent").click()

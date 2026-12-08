@@ -17,6 +17,7 @@ import httpx
 from reflexio_agent.configuration import home
 from reflexio_agent.interfaces import desktop
 from reflexio_agent.interfaces.discovery import find_agents
+from reflexio_agent.interfaces.pairing import pair_desktop
 
 
 def save_link(path: Path, url: str):
@@ -142,25 +143,20 @@ def open_client():
                     args = json.loads(self.rfile.read(size))
                     address = agent_origin(args["url"].strip())
                     code = args["code"].strip()
-                    if not address.startswith("http://127.0.0.1:") and not re.fullmatch(
-                        r"[0-9]{6}", code
-                    ):
-                        raise ValueError()
-                    with httpx.Client(trust_env=False, timeout=3) as client:
-                        with client.stream(
-                            "POST",
-                            address + "/pair",
-                            headers={"Origin": address.removesuffix(":80")},
-                            json={"code": code},
-                        ) as response:
-                            if response.status_code == 429:
+                    if address.startswith("http://127.0.0.1:"):
+                        link = read_link("service.url")
+                        if link.partition("/#")[0] != address:
+                            raise ValueError("No matching local agent")
+                    else:
+                        if not re.fullmatch(r"[0-9]{6}", code):
+                            raise ValueError()
+                        try:
+                            access = pair_desktop(address, code)
+                        except httpx.HTTPStatusError as exc:
+                            if exc.response.status_code == 429:
                                 return self.reply(429, b"{}")
-                            response.raise_for_status()
-                            raw = next(response.iter_raw(chunk_size=129), b"")
-                            if len(raw) > 128:
-                                raise ValueError()
-                            access = json.loads(raw)["access"]
-                    link = address + "/#" + access
+                            raise
+                        link = address + "/#" + access
                 else:
                     return self.reply(404, b"{}")
                 target = verify_link(link)

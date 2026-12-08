@@ -7,6 +7,7 @@ import httpx
 import pytest
 from playwright.sync_api import sync_playwright
 
+from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
@@ -57,10 +58,11 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                     break
             assert links and local_link
             assert len(code) == 6 and code.isdigit() and "#" not in links[0]
-            lan, local = links[0], local_link
+            lan, local = links[0], local_link.partition("/#")[0]
             pair = client.post(lan + "/pair", json={"code": code}, headers={"Origin": lan})
             pair.raise_for_status()
             key = pair.json()["access"]
+            assert pair_desktop(lan, code) == key
             host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
             assert client.get(lan + "/sessions").status_code == 403
@@ -95,7 +97,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 page.get_by_text("Offline demo: Hello from Wi-Fi", exact=True).wait_for()
                 browser.close()
             wrong = "999999" if code != "999999" else "000000"
-            for _ in range(4):  # The browser already submitted one incorrect code.
+            for _ in range(
+                3
+            ):  # One desktop exchange and one incorrect browser code already counted.
                 assert (
                     client.post(
                         lan + "/pair", json={"code": wrong}, headers={"Origin": lan}
@@ -108,7 +112,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             )
             assert client.post(local + "/pair", json={}, headers={"Origin": lan}).status_code == 403
             assert (
-                client.post(local + "/pair", json={}, headers={"Origin": local}).status_code == 200
+                client.post(local + "/pair", json={}, headers={"Origin": local}).status_code == 403
             )
         finally:
             proc.terminate()

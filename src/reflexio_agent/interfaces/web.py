@@ -24,6 +24,7 @@ from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.discovery import advertise
+from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
@@ -135,6 +136,12 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
             if path in assets:
                 return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
+            if path == "/local-start" and self.local():
+                return self.reply(
+                    200,
+                    b"Open the private link printed by the host or run reflexio-agent desktop.",
+                    "text/plain; charset=utf-8",
+                )
             if path in {"/", "/pair"}:
                 desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
                 if desktop and REPOSITORY_PUBLIC and not prompt_after:
@@ -212,15 +219,26 @@ def serve(port, demo, secret, lan=False):
                         return self.reply(400, {})
                     args = json.loads(self.rfile.read(size))
                     if self.local():
-                        return self.reply(200, {"access": token})
+                        return self.reply(403, {})
                     with pairing_lock:
                         now = time.monotonic()
                         failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
                         if len(failed_pairs) >= 5:
                             return self.reply(429, {})
-                        if not isinstance(args, dict) or args.get("code") != pairing_code:
+                        message = args.get("message") if isinstance(args, dict) else None
+                        if message is not None:
+                            failed_pairs.append(now)
+                        elif not isinstance(args, dict) or args.get("code") != pairing_code:
                             failed_pairs.append(now)
                             return self.reply(403, {})
+                    if message is not None:
+                        address, port = self.connection.getsockname()
+                        return self.reply(
+                            200,
+                            seal_access(
+                                f"http://{address}:{port}", pairing_code, message, lan_token
+                            ),
+                        )
                     return self.reply(200, {"access": lan_token})
                 if not self.authenticated():
                     return self.reply(403, {})
@@ -429,5 +447,5 @@ def serve(port, demo, secret, lan=False):
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
-        print(f"reflexio agent · http://127.0.0.1:{local.server_port}", flush=True)
+        print(f"reflexio agent · {local_url}", flush=True)
         local.serve_forever()

@@ -156,13 +156,11 @@
       };
     }
     const local = "{{loopback}}" === "true";
-    const ready = local ? fetch("/pair", {method: "POST", headers: {"Content-Type":"application/json"}, body:"{}"})
-      .then(r => r.json()).then(data => { sessionStorage.access = data.access; }) : Promise.resolve();
-    if (!local && !sessionStorage.access) location.replace("/pair");
+    const loginPath = local ? "/local-start" : "/pair";
+    if (!sessionStorage.access) location.replace(loginPath);
     async function api(path, options = {}) {
-      await ready;
       const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
-      if (!local && path === "/models" && response.status === 403) location.replace("/pair");
+      if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
     }
     let id = localStorage.session || "",
