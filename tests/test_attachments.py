@@ -10,6 +10,10 @@ from prompt_toolkit.output import DummyOutput
 from reflexio_agent.interfaces import desktop, terminal, web
 
 
+def test_terminal_display_preserves_unicode_and_normalizes_line_endings():
+    assert terminal.display_text("Q4\xa0👩‍💻\r\nend\x1b") == "Q4\xa0👩‍💻\nend\\x1b"
+
+
 def test_terminal_drop_into_existing_message(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     image = tmp_path / "screen shot.png"

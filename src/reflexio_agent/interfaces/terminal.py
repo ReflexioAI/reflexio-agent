@@ -16,7 +16,11 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 
 
 def display_text(value: str) -> str:
-    return "".join(ch if ch.isprintable() or ch in "\n\t" else ascii(ch)[1:-1] for ch in value)
+    # Keep tabs, line breaks and Unicode text intact. Escape C0/C1 terminal controls.
+    return "".join(
+        ascii(ch)[1:-1] if (ch < " " and ch not in "\n\t") or "\x7f" <= ch <= "\x9f" else ch
+        for ch in value.replace("\r\n", "\n")
+    )
 
 
 def dropped_path(text: str) -> Path | None:
