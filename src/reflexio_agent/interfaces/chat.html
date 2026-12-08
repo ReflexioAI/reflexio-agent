@@ -49,7 +49,9 @@
       <button id="selectConnection" hidden>Use saved connection</button>
       <button id="disconnect" hidden>Disconnect</button>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <button id="back">Back to chat</button>
+      <h2>Project</h2>
+      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
+      <p><button id="back">Back to chat</button></p>
     </section>
   </main>
   <main id="chat">
@@ -83,6 +85,11 @@
         ><button type="submit">Send</button>
       </footer>
     </form>
+    <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
+      <strong>Like Reflexio Agent?</strong>
+      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Give it a star on GitHub ↗</a>
+      <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
+    </div>
   </main>
   <script src="/assets/composer.js"></script>
   <script>
@@ -109,6 +116,49 @@
       });
       if (!r.ok) throw Error((await r.json()).error || "Request failed: " + r.status);
       return r.json();
+    }
+    const desktop = "{{desktop}}" === "true";
+    let promptAfter = Number("{{star_prompt}}");
+    const openedAt = Date.now() / 1000;
+    const starPrompt = el("#starPrompt");
+    el("#dismissStar").onclick = () => { starPrompt.hidden = true; };
+    for (const link of document.querySelectorAll(".repository")) {
+      const visit = async event => {
+        if (desktop) event.preventDefault();
+        try {
+          await post("/visit-repository", {});
+          starPrompt.hidden = true;
+          promptAfter = 0;
+        } catch (err) {
+          if (desktop) alert(err.message + " " + link.href);
+        }
+      };
+      link.onclick = visit;
+      link.onauxclick = event => { if (event.button === 1) void visit(event); };
+    }
+    let checkingPrompt = false, retryAfter = 0, ownsInvitation = false;
+    async function maybeShowStar(last) {
+      if (checkingPrompt || Date.now() < retryAfter || !promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
+          last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
+      checkingPrompt = true;
+      const view = chatView;
+      try {
+        // Only this window can display the invitation. Retain the grant if the user
+        // changes focus or chat, then display it during a later eligible update.
+        if (!ownsInvitation) ownsInvitation = await post("/star-prompt", {});
+        if (!ownsInvitation) {
+          promptAfter = 0;
+          return;
+        }
+        if (promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
+          promptAfter = 0;
+          starPrompt.hidden = false;
+        }
+      } catch {
+        retryAfter = Date.now() + 60000;
+      } finally {
+        checkingPrompt = false;
+      }
     }
     const composer = createComposer(api);
     composer.loadModels();
@@ -147,6 +197,7 @@
       renderConnection();
     }
     el("#settings").onclick = async () => {
+      starPrompt.hidden = true;
       composer.discard();
       el("#chat").hidden = true;
       el("#preferences").hidden = false;
@@ -210,6 +261,7 @@
     let chatView = 0;
     async function select(s) {
       chatView++;
+      starPrompt.hidden = true;
       composer.discard();
       showChat();
       id = s;
@@ -226,6 +278,7 @@
       if (!active) return;
       const rows = await (await api("/" + active)).json();
       if (id !== active) return;
+      void maybeShowStar(rows.at(-1));
       const key =
         active +
         ":" +
