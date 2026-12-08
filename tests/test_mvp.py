@@ -206,6 +206,14 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.get_by_role("button", name=f"Unpin {title}", exact=True).click()
                 page.locator("#recents").get_by_role("button", name=title, exact=True).wait_for()
                 assert page.locator("#pinned").is_hidden()
+                page.get_by_role("button", name="Search", exact=True).click()
+                dialog = page.get_by_role("dialog", name="Search chats")
+                query = dialog.get_by_role("searchbox")
+                query.fill("no matching words here")
+                dialog.get_by_text("No matching chats").wait_for()
+                query.fill("offline demo")
+                dialog.get_by_role("button", name="Hello from the browser", exact=False).click()
+                assert dialog.is_hidden()
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
                 import httpx
@@ -452,5 +460,8 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
         {"id": first.id, "title": "Plan the release", "pinned": True},
     ]
     first.add("a", "assistant", "Ready")
+    assert sidebar_sessions("READY") == [
+        {"id": first.id, "title": "Plan the release", "pinned": True, "snippet": "Ready"}
+    ]
     pin_session(first.id, False)
     assert sidebar_sessions()[0] == {"id": first.id, "title": "Plan the release", "pinned": False}

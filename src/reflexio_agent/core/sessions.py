@@ -53,7 +53,8 @@ class Session:
         return path
 
 
-def sidebar_sessions():
+def sidebar_sessions(query: str = ""):
+    needle = query.strip().casefold()
     root = home()
     rows = []
     for folder in (root / "sessions").glob("*"):
@@ -62,7 +63,8 @@ def sidebar_sessions():
                 continue
         except ValueError:
             continue
-        title = "New chat"
+        title = None
+        snippet = None
         try:
             with (folder / "events.jsonl").open("rb") as journal:
                 updated = os.fstat(journal.fileno()).st_mtime_ns
@@ -70,17 +72,29 @@ def sidebar_sessions():
                     if not line.endswith(b"\n"):
                         break  # A turn may still be appending its last event.
                     event = json.loads(line)
-                    if event["kind"] == "user" and isinstance(event["data"], str):
-                        title = " ".join(event["data"].split())[:100] or title
+                    if event["kind"] not in {"user", "assistant"} or not isinstance(
+                        event["data"], str
+                    ):
+                        continue
+                    message = " ".join(event["data"].split())
+                    if title is None and event["kind"] == "user":
+                        title = message[:100] or "New chat"
+                    if needle and snippet is None and needle in message.casefold():
+                        snippet = message[:180]
+                    if title is not None and (not needle or snippet is not None):
                         break
         except FileNotFoundError:
             updated = folder.stat().st_mtime_ns
+        title = title or "New chat"
+        if needle and snippet is None and needle not in title.casefold():
+            continue
         rows.append(
             (
                 updated,
                 {
                     "id": folder.name,
                     "title": title,
+                    **({"snippet": snippet} if snippet else {}),
                     "pinned": (root / "pins" / folder.name).is_file(),
                 },
             )
