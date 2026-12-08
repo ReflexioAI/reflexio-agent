@@ -1,0 +1,87 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+from reflexio_agent.configuration import settings, setup
+from reflexio_agent.interfaces import setup as cli_setup
+
+
+def test_wizard_and_switching(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    path = tmp_path / "config.yaml"
+    path.write_text("model: previous-model\ncalls: 4\n")
+    keys = {}
+
+    def credential(action, account, value=""):
+        if action == "set":
+            keys[account] = value
+        return keys.get(account, "")
+
+    monkeypatch.setattr(setup, "credential", credential)
+    monkeypatch.setattr("builtins.input", lambda _: "3")
+    monkeypatch.setattr(cli_setup, "getpass", lambda _: "sample-secret")
+    cli_setup.wizard()
+    assert settings()["provider"] == "anthropic" and settings()["calls"] == 4
+    assert "sample-secret" not in path.read_text() + json.dumps(setup.overview())
+    setup.configure("openai", "connect", "sample-openai")
+    assert settings()["model"] == "previous-model"
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+    with pytest.raises(ValueError, match="REFLEXIO_PROVIDER"):
+        setup.configure("anthropic", "connect", "should-not-be-stored")
+    assert keys[setup.account("anthropic")] == "sample-secret"
+
+
+def test_settings_sidebar(tmp_path):
+    # Exercise the real protected HTTP endpoints with an isolated credential store.
+    server_code = """
+from reflexio_agent.configuration import setup
+from reflexio_agent.interfaces.web import serve
+keys = {}
+def credential(action, account, value=""):
+    if action == "set":
+        keys[account] = value
+    elif action == "delete":
+        keys.pop(account)
+    return keys.get(account, "")
+setup.credential = credential
+setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), "fixture-grant")
+serve(0, True, "")
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", server_code],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+    ) as proc:
+        try:
+            assert proc.stdout
+            url = proc.stdout.readline().split()[-1]
+            with sync_playwright() as driver:
+                browser = driver.chromium.launch()
+                page = browser.new_page()
+                page.goto(url)
+                page.get_by_role("button", name="Settings").click()
+                page.get_by_label("Subscription or API key").select_option("anthropic")
+                page.get_by_label("New API key").fill("sample-claude-key")
+                page.get_by_role("button", name="Save key and use").click()
+                page.get_by_text("Ready for your next message.").wait_for()
+                assert page.locator("#activeConnection").inner_text().startswith("Active: Claude")
+                assert page.locator("#key").input_value() == ""
+                page.locator("#provider").select_option("chatgpt")
+                page.get_by_role("button", name="Continue with ChatGPT").click()
+                page.get_by_text("Active: ChatGPT", exact=False).wait_for()
+                page.locator("#provider").select_option("anthropic")
+                page.get_by_role("button", name="Use saved connection").click()
+                page.get_by_text("Active: Claude", exact=False).wait_for()
+                page.on("dialog", lambda dialog: dialog.accept())
+                page.get_by_role("button", name="Disconnect").click()
+                page.get_by_text("Disconnected.", exact=True).wait_for()
+                page.get_by_role("button", name="Back to chat").click()
+                assert page.get_by_label("Message").is_visible()
+                browser.close()
+        finally:
+            proc.terminate()

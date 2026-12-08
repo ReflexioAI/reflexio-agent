@@ -11,21 +11,44 @@ def home() -> Path:
     return path
 
 
-def settings() -> dict:
+def read_config() -> dict:
     root = home()
     path = root / "config.yaml"
-    config = yaml.safe_load(path.read_text()) if path.exists() else {}
+    return (yaml.safe_load(path.read_text()) or {}) if path.exists() else {}
+
+
+def settings(config: dict | None = None) -> dict:
+    root = home()
+    config = read_config() if config is None else config
+    env = dotenv_values(root / ".env", interpolate=False)
+    provider = (
+        os.getenv("REFLEXIO_PROVIDER")
+        or env.get("REFLEXIO_PROVIDER")
+        or config.get("provider", "openai")
+    )
+    if provider not in {"openai", "anthropic", "chatgpt"}:
+        raise ValueError("Expected provider openai, anthropic or chatgpt")
     values = {
-        "model": "gpt-4o-mini",
-        "base_url": "https://api.openai.com/v1",
+        "model": {
+            "openai": "gpt-4o-mini",
+            "anthropic": "claude-sonnet-4-6",
+            "chatgpt": "gpt-6.2-sol",
+        }[provider],
+        "base_url": "https://api.openai.com/v1"
+        if provider != "anthropic"
+        else "https://api.anthropic.com/v1",
         "calls": 12,
         "browser_origins": [],
         "otlp_endpoint": "",
-        **(config or {}),
+        **config,
+        "provider": provider,
     }
-    env = dotenv_values(root / ".env", interpolate=False)
     for key in ("model", "base_url", "otlp_endpoint", "calls"):
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
+    if provider == "anthropic" and values["base_url"].rstrip("/") != "https://api.anthropic.com/v1":
+        raise ValueError("Remove the base_url override when selecting the Claude API")
+    if provider == "chatgpt" and values["base_url"] != "https://api.openai.com/v1":
+        raise ValueError("ChatGPT sign-in requires the official OpenAI API endpoint")
     values["calls"] = max(1, int(values["calls"]))
     return values

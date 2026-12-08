@@ -1,0 +1,27 @@
+from getpass import getpass
+
+from reflexio_agent.configuration.setup import LABELS, configure, overview
+
+
+def wizard():
+    state = overview()
+    providers = list(LABELS)
+    for i, provider in enumerate(providers, 1):
+        print(f"{i}. {LABELS[provider]} ({state['connections'][provider]})")
+    while True:
+        choice = input("Choose a connection [1–3], or q to cancel: ").strip()
+        if choice.lower() == "q":
+            return
+        if choice in {"1", "2", "3"}:
+            break
+    provider = providers[int(choice) - 1]
+    saved = state["connections"][provider] == "Saved"
+    action, value = "connect", ""
+    if saved and input("Use the saved connection? [Y/n] ").strip().lower() != "n":
+        action = "activate"
+    elif provider != "chatgpt":
+        console = "OpenAI Platform" if provider == "openai" else "Claude Console"
+        print(f"Create a key in {console}, then paste it below. Your input is hidden.")
+        value = getpass(f"Enter your {LABELS[provider]}: ")
+    configure(provider, action, value)
+    print(f"{LABELS[provider]} selected. Start chatting with reflexio desktop, web or terminal.")

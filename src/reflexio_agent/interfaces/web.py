@@ -10,12 +10,13 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import settings
+from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.secrets import credential
 
 
-def serve(port, demo, secret):
+def serve(port, demo, secret, desktop=False):
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -47,6 +48,13 @@ def serve(port, demo, secret):
                 )
             if self.headers.get("Authorization") != "Bearer " + token:
                 return self.reply(403, {})
+            if path == "/settings":
+                try:
+                    return self.reply(200, {**overview(), "session_key": bool(secret)})
+                except Exception:
+                    return self.reply(
+                        409, {"error": "Check your local configuration and environment overrides."}
+                    )
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
@@ -80,7 +88,25 @@ def serve(port, demo, secret):
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/settings":
+                    if secret:
+                        return self.reply(
+                            409,
+                            {"error": "Restart without --session-key to manage saved connections."},
+                        )
+                    try:
+                        configure(args["provider"], args["action"], args.get("value", ""))
+                    except (ValueError, RuntimeError) as exc:
+                        return self.reply(400, {"error": str(exc)})
+                    except Exception:
+                        return self.reply(
+                            409,
+                            {"error": "Check your OS keychain and provider connection."},
+                        )
+                    return self.reply(200, {"saved": True})
                 if self.path == "/credential":
+                    if settings()["provider"] == "chatgpt":
+                        return self.reply(409, {"status": "Use reflexio login chatgpt."})
                     action = args.get("action")
                     if action not in {"set", "status", "delete"}:
                         raise ValueError()
@@ -137,4 +163,16 @@ def serve(port, demo, secret):
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Reflexio · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
-    server.serve_forever()
+    if desktop:
+        from reflexio_agent.interfaces.desktop import open_window
+
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            open_window(f"http://127.0.0.1:{server.server_port}/#{token}")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+    else:
+        server.serve_forever()

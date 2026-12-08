@@ -16,7 +16,7 @@ from reflexio_agent.context import Catalog
 from reflexio_agent.learning import extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import credential
+from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools.browser import Browser
@@ -240,7 +240,11 @@ def run(
             {"components": catalog.versions(), "model": "fixture" if demo else config["model"]},
         )
         try:
-            if not demo and not secret:
+            if not demo and config["provider"] == "chatgpt":
+                if secret:
+                    raise ValueError("Use reflexio login chatgpt with the ChatGPT provider")
+                secret = chatgpt.access_token()
+            elif not demo and not secret:
                 secret = credential("get", config["base_url"])
                 if not secret:
                     raise ValueError("Set the provider key using reflexio key.")
