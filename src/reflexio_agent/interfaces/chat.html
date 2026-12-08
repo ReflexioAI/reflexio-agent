@@ -8,10 +8,16 @@
   <aside>
     <div class="wordmark"><span class="logo"></span>Reflexio</div>
     <button id="newChat"><span aria-hidden="true">＋</span> New chat</button>
-    <div class="history">
-      <h2>Conversations</h2>
-      <nav aria-label="Conversations"></nav>
-    </div>
+    <nav class="history" aria-label="Conversations">
+      <details open>
+        <summary>Pinned</summary>
+        <div id="pinned"></div>
+      </details>
+      <details open>
+        <summary>Recents</summary>
+        <div id="recents"></div>
+      </details>
+    </nav>
     <div class="preferences">
       <label>Appearance
         <select id="theme">
@@ -201,12 +207,15 @@
         picker.disabled = false;
       }
     };
+    let chatView = 0;
     async function select(s) {
+      chatView++;
       composer.discard();
       showChat();
       id = s;
       localStorage.session = s;
-      for (const row of el("nav").children) {
+      el("#stop").disabled = !s;
+      for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
       previous = "";
@@ -256,31 +265,77 @@
           if(r.ok){i.src=URL.createObjectURL(await r.blob());i.onload=()=>URL.revokeObjectURL(i.src);}
           s.append(i);
         }
+        if (id !== active) return;
         a.append(s);
       }
       a.scrollTop = a.scrollHeight;
+      const currentLink = document.querySelector('.session-link[aria-current="true"]');
+      if (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user")) {
+        await list();
+      }
     }
-    async function list() {
-      const ids = await (await api("/sessions")).json();
-      el("nav").replaceChildren(
-        ...ids.map((s) => {
-          const b = node("button", s.slice(0, 8));
-          b.title = s;
-          b.dataset.id = s;
-          b.setAttribute("aria-current", String(s === id));
-          b.onclick = () => select(s);
-          return b;
-        }),
-      );
+    let listRequest = 0;
+    async function list(focusId) {
+      const request = ++listRequest;
+      const response = await api("/sidebar");
+      if (!response.ok || request !== listRequest) return;
+      const sessions = await response.json();
+      if (request !== listRequest) return;
+      for (const group of ["pinned", "recents"]) {
+        const pinned = group === "pinned";
+        const rows = sessions.filter(s => s.pinned === pinned).map(s => {
+          const row = node("div", "");
+          row.className = "session-row";
+          const link = node("button", s.title);
+          link.className = "session-link";
+          link.title = s.title;
+          link.dataset.id = s.id;
+          link.setAttribute("aria-current", String(s.id === id));
+          link.onclick = () => select(s.id);
+          const action = node("button", pinned ? "Unpin" : "Pin");
+          action.className = "pin-action";
+          action.title = (pinned ? "Unpin " : "Pin ") + s.title;
+          action.setAttribute("aria-label", action.title);
+          action.onclick = async () => {
+            action.disabled = true;
+            try {
+              await post("/pin", { id: s.id, pinned: !pinned });
+              await list(s.id);
+            } catch (err) {
+              action.disabled = false;
+              alert(err.message);
+            }
+          };
+          row.append(link, action);
+          return row;
+        });
+        el("#" + group).replaceChildren(...(rows.length ? rows : [
+          node("small", pinned ? "No pinned chats" : "No recent chats")
+        ]));
+      }
+      if (typeof focusId === "string") {
+        const link = document.querySelector('.session-link[data-id="' + CSS.escape(focusId) + '"]');
+        if (link) {
+          link.closest("details").open = true;
+          link.focus();
+        }
+      }
     }
-    el("#newChat").onclick = async () => {
-      await select(await post("/new", {}));
-      await list();
+    window.addEventListener("focus", () => list());
+    el("#newChat").onclick = () => {
+      select("");
+      el("article").replaceChildren();
+      el("textarea").value = "";
+      el("#attach").value = "";
+      el("textarea").focus();
     };
+    el("#stop").disabled = !id;
     el("#stop").onclick = () => post("/stop", { id });
+    let sendingView = null;
     el("main form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
+      const view = chatView, target = id, selection = composer.selection();
       const input = el("textarea"),
         file = el("#attach").files[0];
       const png = file?.type === "image/png";
@@ -291,8 +346,10 @@
       const text =
         input.value +
         (file && !png ? "\n" + file.name + "\n" + (await file.text()) : "");
-      if (!text.trim()) return;
-      const image = png
+      if (!text.trim() || view !== chatView || sendingView === view) return;
+      sendingView = view;
+      try {
+        const image = png
         ? await new Promise((resolve, reject) => {
             const r = new FileReader();
             r.onload = () => resolve(r.result.split(",")[1]);
@@ -300,10 +357,18 @@
             r.readAsDataURL(file);
           })
         : null;
-      try { await select(await post("/send", { id, text, png: image, selection: composer.selection() })); }
-      catch(err){ await composer.loadModels(); alert(String(err)); return; }
-      input.value = "";
-      el("#attach").value = "";
+        const session = await post("/send", { id: target, text, png: image, selection });
+        if (view === chatView) {
+          input.value = "";
+          el("#attach").value = "";
+          await select(session);
+        }
+      } catch (err) {
+        if (view === chatView) { await composer.loadModels(); alert(String(err)); }
+        return;
+      } finally {
+        if (sendingView === view) sendingView = null;
+      }
       await list();
     };
     el("textarea").onkeydown = (e) => {

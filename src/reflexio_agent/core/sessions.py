@@ -51,3 +51,53 @@ class Session:
         path = folder / (uuid4().hex + suffix)
         path.write_bytes(data)
         return path
+
+
+def sidebar_sessions():
+    root = home()
+    rows = []
+    for folder in (root / "sessions").glob("*"):
+        try:
+            if str(UUID(folder.name)) != folder.name or not folder.is_dir():
+                continue
+        except ValueError:
+            continue
+        title = "New chat"
+        try:
+            with (folder / "events.jsonl").open("rb") as journal:
+                updated = os.fstat(journal.fileno()).st_mtime_ns
+                for line in journal:
+                    if not line.endswith(b"\n"):
+                        break  # A turn may still be appending its last event.
+                    event = json.loads(line)
+                    if event["kind"] == "user" and isinstance(event["data"], str):
+                        title = " ".join(event["data"].split())[:100] or title
+                        break
+        except FileNotFoundError:
+            updated = folder.stat().st_mtime_ns
+        rows.append(
+            (
+                updated,
+                {
+                    "id": folder.name,
+                    "title": title,
+                    "pinned": (root / "pins" / folder.name).is_file(),
+                },
+            )
+        )
+    return [row for _, row in sorted(rows, key=lambda pair: pair[0], reverse=True)]
+
+
+def pin_session(identity, pinned):
+    if not isinstance(identity, str) or not isinstance(pinned, bool):
+        raise ValueError("Expected a session ID and pin state.")
+    identity = str(UUID(identity))
+    root = home()
+    if not (root / "sessions" / identity).is_dir():
+        raise FileNotFoundError(identity)
+    marker = root / "pins" / identity
+    if pinned:
+        marker.parent.mkdir(exist_ok=True)
+        marker.touch()
+    else:
+        marker.unlink(missing_ok=True)
