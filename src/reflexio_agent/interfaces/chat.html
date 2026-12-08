@@ -10,11 +10,11 @@
     <div class="wordmark"><span class="logo"></span>reflexio agent</div>
     <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
     <nav id="history" class="history" aria-label="Conversations">
-      <details open>
+      <details>
         <summary>Pinned</summary>
         <div id="pinned"></div>
       </details>
-      <details open>
+      <details>
         <summary>Recents</summary>
         <div id="recents"></div>
       </details>
@@ -444,7 +444,10 @@
           row.append(link, action);
           return row;
         });
-        el("#" + group).replaceChildren(...(rows.length ? rows : [
+        const container = el("#" + group);
+        const hadChats = Boolean(container.querySelector(".session-row"));
+        if (hadChats !== Boolean(rows.length)) container.closest("details").open = !hadChats;
+        container.replaceChildren(...(rows.length ? rows : [
           node("small", pinned ? "No pinned chats" : "No recent chats")
         ]));
       }
