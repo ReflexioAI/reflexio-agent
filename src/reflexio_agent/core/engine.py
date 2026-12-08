@@ -12,6 +12,7 @@ from minisweagent.exceptions import Submitted
 
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.learning import extract
@@ -293,7 +294,8 @@ def run(
                         "Conversation history: "
                         + json.dumps(prior[-16:])[-12000:]
                         + "\nCatalog:\n"
-                        + catalog.retrieve(message),
+                        + catalog.retrieve(message)
+                        + chat_background(),
                     )
                     check()
                     event("assistant", output)

@@ -127,38 +127,46 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 text, png = browser.act({"op": "open", "url": url})
                 assert "Message" in text and png.startswith(b"\x89PNG")
                 browser.act(
-                    {"op": "fill", "selector": "textarea", "value": "Hello from the browser"}
+                    {"op": "fill", "selector": "#chat textarea", "value": "Hello from the browser"}
                 )
                 browser.act({"op": "scroll", "pixels": 300})
-                browser.act({"op": "click", "selector": "main button[type=submit]"})
+                browser.act({"op": "click", "selector": "#chat button[type=submit]"})
                 assert browser.page
                 browser.page.get_by_text(
                     "Offline demo: Hello from the browser", exact=True
                 ).wait_for()
                 page = browser.page
-                picker = page.get_by_label("Appearance")
+                menu = page.get_by_role("button", name="Account menu")
+                menu.click()
+
+                def theme(value):
+                    return page.get_by_role("button", name=value.capitalize(), exact=True)
 
                 def background():
                     return page.evaluate("getComputedStyle(document.body).backgroundColor")
 
-                assert picker.input_value() == "system"
+                assert theme("system").get_attribute("aria-pressed") == "true"
                 page.emulate_media(color_scheme="light")
                 light = background()
                 page.emulate_media(color_scheme="dark")
                 dark = background()
                 assert light != dark
-                picker.select_option("light")
+                theme("light").click()
                 page.wait_for_selector('html[data-theme="light"]')
                 assert background() == light
                 page.reload()
-                assert picker.input_value() == "light" and background() == light
-                picker.select_option("dark")
+                menu.click()
+                assert (
+                    theme("light").get_attribute("aria-pressed") == "true" and background() == light
+                )
+                theme("dark").click()
                 page.wait_for_selector('html[data-theme="dark"]')
                 page.emulate_media(color_scheme="light")
                 assert background() == dark
-                picker.select_option("system")
+                theme("system").click()
                 page.wait_for_selector('html[data-theme="system"]')
                 assert background() == light
+                page.keyboard.press("Escape")
                 model = page.get_by_label("Model", exact=True)
                 effort = page.get_by_label("Effort", exact=True)
                 control = page.locator("#modelPicker summary")

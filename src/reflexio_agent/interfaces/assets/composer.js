@@ -3,7 +3,7 @@ function createComposer(api) {
   const model = byId("model"), custom = byId("customModel"), effort = byId("effort");
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording"), player = byId("recording");
-  const draft = document.querySelector("textarea");
+  const draft = document.querySelector("#chat textarea");
   const send = document.querySelector("#chat button[type=submit]");
   const picker = byId("modelPicker");
   const names = {

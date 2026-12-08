@@ -1,0 +1,129 @@
+function setupProfile(el, api, post, showChat, showProfile) {
+  const menu = el("#accountMenu");
+  const fields = el("#profileFields");
+  const status = el("#profileStatus");
+  let saved, avatar = "", loading = 0, busy = false;
+
+  function paintAvatar(badge, name, photo) {
+    badge.replaceChildren();
+    if (photo) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = photo;
+      badge.append(img);
+    } else if (name.trim()) {
+      badge.textContent = name.trim().split(/\s+/u).slice(0, 2).map(w => Array.from(w)[0]).join("").toLocaleUpperCase();
+    } else {
+      badge.textContent = "Me";
+    }
+  }
+  function draw() {
+    const name = saved.name || "Your profile";
+    el(".profile-link").textContent = el("#editProfile strong").textContent = name;
+    el("#editProfile small").textContent = saved.email || "Edit profile";
+    for (const badge of document.querySelectorAll("#shortcuts .avatar")) {
+      paintAvatar(badge, saved.name, saved.avatar);
+    }
+    el("#profileName").value = saved.name;
+    el("#profileEmail").value = saved.email;
+    el("#profileAbout").value = saved.about;
+    avatar = saved.avatar;
+    preview();
+  }
+  function preview() {
+    paintAvatar(el(".avatar-editor .avatar"), el("#profileName").value, avatar);
+    el("#removeAvatar").hidden = !avatar;
+  }
+  async function load() {
+    const request = ++loading;
+    fields.disabled = true;
+    try {
+      const response = await api("/profile");
+      if (!response.ok) throw Error("Could not load profile.");
+      const profile = await response.json();
+      if (request !== loading) return;
+      saved = profile;
+      draw();
+      fields.disabled = false;
+    } catch {
+      if (request === loading) status.textContent = "Could not load profile. Reopen it to retry.";
+    }
+  }
+  function open() {
+    menu.hidePopover();
+    showProfile();
+    if (!busy) {
+      status.textContent = "";
+      void load();
+    }
+  }
+  el("#editProfile").onclick = el(".profile-link").onclick = open;
+  el("#profileBack").onclick = showChat;
+  el("#profileName").oninput = preview;
+  el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
+  el("#avatarFile").onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = "";
+    busy = fields.disabled = true;
+    try {
+      if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
+      }
+      const bitmap = await createImageBitmap(file);
+      try {
+        const size = Math.min(bitmap.width, bitmap.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 160;
+        canvas.getContext("2d").drawImage(bitmap, (bitmap.width-size)/2, (bitmap.height-size)/2, size, size, 0, 0, 160, 160);
+        avatar = canvas.toDataURL("image/png");
+      } finally {
+        bitmap.close();
+      }
+      preview();
+      status.textContent = "";
+    } catch (err) {
+      status.textContent = err.message || "Could not read photo.";
+    } finally {
+      busy = fields.disabled = false;
+    }
+  };
+  el("#profileForm").onsubmit = async event => {
+    event.preventDefault();
+    if (fields.disabled) return;
+    const values = {name: el("#profileName").value, email: el("#profileEmail").value, about: el("#profileAbout").value, avatar};
+    const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => saved[key] !== value));
+    busy = fields.disabled = true;
+    try {
+      saved = await post("/profile", changes);
+      draw();
+      status.textContent = "Profile saved.";
+    } catch {
+      status.textContent = "Could not save profile. Please try again.";
+    } finally {
+      busy = fields.disabled = false;
+    }
+  };
+
+  const themes = Array.from(menu.querySelectorAll("[data-theme]"));
+  function markTheme() {
+    for (const button of themes) {
+      button.setAttribute("aria-pressed", String(button.dataset.theme === document.documentElement.dataset.theme));
+    }
+  }
+  for (const button of themes) {
+    button.onclick = async () => {
+      for (const item of themes) item.disabled = true;
+      try {
+        document.documentElement.dataset.theme = await post("/appearance", {theme: button.dataset.theme});
+        markTheme();
+      } catch {
+        alert("Could not save appearance.");
+      } finally {
+        for (const item of themes) item.disabled = false;
+      }
+    };
+  }
+  markTheme();
+  void load();
+}
