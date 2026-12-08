@@ -161,7 +161,12 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 assert background() == light
                 model = page.get_by_label("Model", exact=True)
                 effort = page.get_by_label("Effort", exact=True)
+                control = page.locator("#modelPicker summary")
+                assert control.inner_text() == "GPT-4o mini"
+                control.click()
                 model.select_option("gpt-5-mini")
+                assert page.locator("#levelName").inner_text() == "Medium"
+                assert effort.input_value() == "medium"
                 effort.select_option("high")
                 with page.expect_request(lambda request: request.url.endswith("/send")) as sending:
                     page.get_by_label("Message", exact=True).fill("Use the selected model")
@@ -171,7 +176,10 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 selected = body["selection"]
                 assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
+                control.click()
                 model.select_option("gpt-4o-mini")
+                assert effort.is_hidden()
+                control.press("Escape")
                 assert effort.is_disabled() and effort.input_value() == "default"
                 title = "Hello from the browser"
                 page.locator("#recents").get_by_role("button", name=title, exact=True).hover()

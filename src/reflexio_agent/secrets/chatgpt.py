@@ -67,7 +67,7 @@ def login():
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.end_headers()
-            self.wfile.write(b"Return to Reflexio to finish sign-in.")
+            self.wfile.write(b"Return to reflexio agent to finish sign-in.")
 
     with (
         FileLock(str(home() / "chatgpt-auth.lock")),
@@ -91,7 +91,7 @@ def login():
             code_challenge=challenge.decode().rstrip("="),
         )
         if not previous:
-            params["agent_name_hint"] = "Reflexio Agent"
+            params["agent_name_hint"] = "reflexio agent"
         url = ISSUER + "/api/accounts/authorize?" + urlencode(params)
         print("Continue with ChatGPT in your browser:\n" + url, flush=True)
         webbrowser.open(url)
@@ -171,6 +171,8 @@ def logout():
                 )
                 response.raise_for_status()
             except (httpx.HTTPError, KeyError):
-                warning = "Remote revocation unconfirmed. Disconnect Reflexio in ChatGPT settings."
+                warning = (
+                    "Remote revocation unconfirmed. Disconnect reflexio agent in ChatGPT settings."
+                )
             credential("delete", account)
             return warning

@@ -5,14 +5,53 @@ function createComposer(api) {
   const discardButton = byId("discardRecording"), player = byId("recording");
   const draft = document.querySelector("textarea");
   const send = document.querySelector("#chat button[type=submit]");
+  const picker = byId("modelPicker");
+  const names = {
+    "gpt-4o-mini": "GPT-4o mini", "gpt-5-mini": "GPT-5 mini", "gpt-5": "GPT-5",
+    "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra",
+    "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6"
+  };
   let menu, active;
+
+  function updateSummary() {
+    byId("modelName").textContent = menu.custom ? custom.value.trim() || "Model ID" :
+      model.selectedOptions[0]?.text || "Model";
+    byId("levelName").textContent = effort.disabled ? "" :
+      effort.value === "default" ? "Auto" : effort.selectedOptions[0].text;
+  }
+  document.addEventListener("pointerdown", e => {
+    if (!picker.contains(e.target)) picker.open = false;
+  });
+  picker.addEventListener("focusout", e => {
+    if (e.relatedTarget && !picker.contains(e.relatedTarget)) picker.open = false;
+  });
+  picker.onkeydown = e => {
+    if (e.key === "Escape") {
+      picker.open = false;
+      picker.querySelector("summary").focus();
+    }
+    if (e.key === "Enter" && e.target === custom) {
+      e.preventDefault();
+      picker.open = false;
+      picker.querySelector("summary").focus();
+    }
+  };
+  effort.onchange = custom.oninput = updateSummary;
+
+  function labelMicrophone(label) {
+    mic.title = label;
+    mic.setAttribute("aria-label", label);
+  }
 
   function updateEfforts() {
     const levels = menu.models[model.value] || [];
-    effort.replaceChildren(new Option("Default", "default"), ...levels.map(
+    effort.replaceChildren(new Option("Let the model choose", "default"), ...levels.map(
       (level) => new Option(level[0].toUpperCase() + level.slice(1), level)
     ));
     effort.disabled = !levels.length;
+    effort.parentElement.hidden = effort.disabled;
+    if (levels.includes("medium")) effort.value = "medium";
+    updateSummary();
   }
 
   async function loadModels() {
@@ -22,11 +61,11 @@ function createComposer(api) {
       const next = await response.json();
       const previous = menu && selection();
       menu = next;
-      model.replaceChildren(...Object.keys(menu.models).map((id) => new Option(id, id)));
+      model.replaceChildren(...Object.keys(menu.models).map((id) => new Option((!menu.custom && names[id]) || id, id)));
       model.disabled = false;
       model.hidden = menu.custom;
       model.parentElement.hidden = menu.custom;
-      custom.hidden = !menu.custom;
+      custom.parentElement.hidden = !menu.custom;
       custom.value = model.value = menu.model;
       const same = previous?.provider === menu.provider && previous.endpoint === menu.endpoint;
       if (same && (menu.custom || Object.hasOwn(menu.models, previous.model))) {
@@ -36,9 +75,13 @@ function createComposer(api) {
       updateEfforts();
       if (same && Array.from(effort.options).some(o => o.value === previous.effort)) {
         effort.value = previous.effort;
+        updateSummary();
       }
     } catch (err) {
       menu = null;
+      custom.parentElement.hidden = effort.parentElement.hidden = true;
+      byId("modelName").textContent = "Model unavailable";
+      byId("levelName").textContent = "";
       model.disabled = effort.disabled = true;
       status.textContent = err.message;
     }
@@ -71,7 +114,7 @@ function createComposer(api) {
     discardButton.hidden = player.hidden = true;
     send.disabled = false;
     mic.disabled = false;
-    mic.textContent = "Dictate";
+    labelMicrophone("Start recording");
     status.textContent = "";
   }
 
@@ -79,7 +122,7 @@ function createComposer(api) {
     release(job);
     if (active !== job) return;
     mic.disabled = true;
-    mic.textContent = "Transcribing…";
+    labelMicrophone("Transcribing…");
     status.textContent = "Transcribing locally. First use downloads the speech model.";
     job.url = URL.createObjectURL(blob);
     player.src = job.url;
@@ -110,7 +153,7 @@ function createComposer(api) {
       if (active === job) {
         send.disabled = false;
         mic.disabled = false;
-        mic.textContent = "Dictate";
+        labelMicrophone("Start recording");
       }
     }
   }
@@ -127,10 +170,11 @@ function createComposer(api) {
     send.disabled = true;
     mic.disabled = true;
     discardButton.hidden = false;
+    labelMicrophone("Waiting for microphone permission");
     status.textContent = "Waiting for microphone permission…";
     try {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-        throw Error("This browser cannot record audio. Open Reflexio on localhost or in the desktop app.");
+        throw Error("This browser cannot record audio. Open reflexio agent on localhost or in the desktop app.");
       }
       const stream = await navigator.mediaDevices.getUserMedia({audio: true});
       if (active !== job) {
@@ -148,12 +192,12 @@ function createComposer(api) {
       recorder.start();
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
       mic.disabled = false;
-      mic.textContent = "Finish dictation";
+      labelMicrophone("Finish recording");
       status.textContent = "Recording from your default microphone…";
     } catch (err) {
       if (active === job) {
         discard();
-        status.textContent = err.name === "NotAllowedError" ? "Allow microphone access to dictate." : err.message;
+        status.textContent = err.name === "NotAllowedError" ? "Allow microphone access to record." : err.message;
       }
     }
   };
