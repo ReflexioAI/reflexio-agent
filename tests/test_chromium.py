@@ -36,3 +36,14 @@ def test_failed_download_can_retry(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="download failed"):
         ensure_chromium(str(executable))
     assert not executable.exists()
+
+
+def test_existing_headless_shell_works_without_installer(monkeypatch):
+    from unittest.mock import Mock
+
+    from reflexio_agent.tools import browser
+
+    chromium = Mock()
+    monkeypatch.setattr(browser, "ensure_chromium", lambda *_: pytest.fail("Unexpected download"))
+    assert browser.launch_browser(chromium) is chromium.launch.return_value
+    chromium.launch.assert_called_once_with(env={})
