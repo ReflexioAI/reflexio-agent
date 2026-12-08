@@ -1,0 +1,350 @@
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.components import apply, propose, target, undo
+from reflexio_agent.core.engine import run
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools.shell import shell
+
+
+def test_cross_client_and_partial_write(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    s = Session(str(uuid4()))
+    run(s, "hello", demo=True)
+    with s.log.open("ab") as f:
+        f.write(b'{"schema"')
+    other = Session(s.id)
+    run(other, "again", demo=True)
+    events = s.events()
+    assert [e["data"] for e in events if e["kind"] == "assistant"] == [
+        "Offline demo: hello",
+        "Offline demo: again",
+    ]
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
+
+
+def test_candidate_conflict_and_undo(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    first = propose("memory", "format", "Use CSV.", ["event"])
+    apply(first)
+    next_id = propose("memory", "format", "Use TSV.", ["correction"])
+    path = target("memory", "format")
+    path.write_text("Use JSON.")
+    with pytest.raises(ValueError):
+        apply(next_id)
+    path.write_text("Use CSV.")
+    apply(next_id)
+    undo(next_id)
+    assert path.read_text() == "Use CSV."
+
+
+@pytest.mark.docker
+def test_real_docker_workspace(tmp_path):
+    path = tmp_path / "workspace"
+    result = shell(path, "echo 'print(6 * 7)' > answer.py && python answer.py")
+    assert result["returncode"] == 0, result
+    assert result["output"].strip() == "42"
+    assert shell(path, "cat answer.py")["returncode"] == 0
+    assert not (path / "events.jsonl").exists()
+
+
+def test_model_tool_and_extraction(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    calls = []
+
+    import json as codec
+    from contextlib import contextmanager
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        calls.append(json)
+        s_events = s.events()
+        assert sum(e["kind"] == "request" for e in s_events) == len(calls)
+        if len(calls) == 1:
+            answer = {
+                "tool": "propose",
+                "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
+            }
+        elif len(calls) == 2:
+            answer = {"reply": "Draft ready."}
+        else:
+            answer = {
+                "changes": [
+                    {
+                        "kind": "memory",
+                        "name": "format",
+                        "body": "Use CSV.",
+                        "sources": [next(e["id"] for e in s_events if e["kind"] == "user")],
+                    }
+                ]
+            }
+        yield httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            text="data: "
+            + codec.dumps({"choices": [{"delta": {"content": codec.dumps(answer)}}]})
+            + "\n\ndata: [DONE]\n",
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    s = Session(str(uuid4()))
+    run(s, "Remember I use CSV.", secret="fixture")
+    assert len(calls) == 3
+    assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 2
+    assert "fixture" not in s.log.read_text()
+
+
+def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from uuid import UUID
+
+    from reflexio_agent.tools.browser import Browser
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with subprocess.Popen(
+        [sys.executable, "-c", "from reflexio_agent.interfaces.web import serve; serve(0,True,'')"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=os.environ.copy(),
+    ) as proc:
+        try:
+            assert proc.stdout
+            url = proc.stdout.readline().strip().split()[-1]
+            from urllib.error import HTTPError
+            from urllib.request import urlopen
+
+            base = url.split("/#")[0]
+            with pytest.raises(HTTPError) as denied:
+                urlopen(base + "/sessions")
+            assert denied.value.code == 403
+            browser = Browser([base])
+            try:
+                text, png = browser.act({"op": "open", "url": url})
+                assert "Message" in text and png.startswith(b"\x89PNG")
+                browser.act(
+                    {"op": "fill", "selector": "textarea", "value": "Hello from the browser"}
+                )
+                browser.act({"op": "scroll", "pixels": 300})
+                browser.act({"op": "click", "selector": "main button[type=submit]"})
+                assert browser.page
+                browser.page.get_by_text(
+                    "Offline demo: Hello from the browser", exact=True
+                ).wait_for()
+                identity = browser.page.evaluate("localStorage.session")
+                assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
+                import httpx
+                from filelock import FileLock
+
+                with FileLock(str(Session(identity).path / "run.lock")):
+                    blocked = httpx.post(
+                        base + "/send",
+                        json={"id": identity, "text": "keep this draft"},
+                        headers={"Origin": base, "Authorization": "Bearer " + url.split("#")[1]},
+                    )
+                assert blocked.status_code == 409
+            finally:
+                browser.close()
+        finally:
+            proc.terminate()
+
+
+def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_CALLS", "2")
+    apply(propose("subagents", "helper", "Summarize the task.", []))
+    original = Requests.ask
+
+    def scripted(self, messages, purpose):
+        original(self, messages, purpose)
+        if self.left == 1:
+            return {"tool": "delegate", "args": {"name": "helper", "task": "Write a summary"}}
+        return {"reply": "Child finished"}
+
+    monkeypatch.setattr(Requests, "ask", scripted)
+    session = Session(str(uuid4()))
+    run(session, "Delegate", demo=True)
+    events = session.events()
+    assert sum(e["kind"] == "request" for e in events) == 2
+    assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
+
+
+def test_otlp_export_omits_chat_content(tmp_path, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from queue import Queue
+    from threading import Thread
+
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    received = Queue()
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            received.put(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("OTEL_BSP_SCHEDULE_DELAY", "100")
+    with HTTPServer(("127.0.0.1", 0), Receiver) as receiver:
+        monkeypatch.setenv(
+            "REFLEXIO_OTLP_ENDPOINT", f"http://127.0.0.1:{receiver.server_port}/v1/traces"
+        )
+        thread = Thread(target=receiver.serve_forever, daemon=True)
+        thread.start()
+        try:
+            session = Session(str(uuid4()))
+            run(session, "private fixture content", demo=True)
+            packet = received.get(timeout=10)
+            assert b"private fixture content" not in packet
+            request = ExportTraceServiceRequest.FromString(packet)
+            trace = next(
+                s
+                for resource in request.resource_spans
+                for scope in resource.scope_spans
+                for s in scope.spans
+                if s.name == "agent.run"
+            )
+            assert trace.trace_id.hex() == next(
+                e["data"] for e in session.events() if e["kind"] == "trace"
+            )
+        finally:
+            receiver.shutdown()
+            thread.join()
+
+
+def test_session_key_rejects_changed_endpoint(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_BASE_URL", "https://other.invalid")
+    with pytest.raises(ValueError, match="Provider changed"):
+        run(Session(str(uuid4())), "hello", secret=("https://original.invalid", "fixture"))
+
+
+@pytest.mark.docker
+def test_workspace_limit_and_teardown(tmp_path, monkeypatch):
+    import subprocess
+
+    from reflexio_agent.tools import shell as sandbox
+
+    path = tmp_path / "workspace"
+    assert shell(path, "df -T /work | tail -1 | awk '{print $2}'")["output"].strip() == "tmpfs"
+    original = sandbox.command
+    names = []
+
+    def interrupt(args, **kwargs):
+        if "bash" in args:
+            names.append(args[2])
+            raise TimeoutError
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(sandbox, "command", interrupt)
+    with pytest.raises(TimeoutError):
+        shell(path, "sleep 60")
+    assert subprocess.run(["docker", "inspect", names[0]], capture_output=True).returncode == 1
+
+
+def test_redirect_stops_before_unlisted_destination():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from playwright.sync_api import Error
+
+    from reflexio_agent.tools.browser import Browser
+
+    visits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/large":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                try:
+                    self.wfile.write(b"a" * (5 << 20))
+                except OSError:
+                    pass
+                return
+            if self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{server.server_port}/elsewhere")
+            else:
+                visits.append(self.path)
+                self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        browser = Browser([base])
+        try:
+            with pytest.raises(Error):
+                browser.act({"op": "open", "url": base + "/start"})
+            assert not visits
+            with pytest.raises(Error):
+                browser.act({"op": "open", "url": base + "/large"})
+        finally:
+            browser.close()
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.docker
+def test_preserves_workspace_on_export_error_and_untouched_inodes(tmp_path):
+    path = tmp_path / "workspace"
+    path.mkdir()
+    keep = path / "keep"
+    keep.write_text("original")
+    with keep.open("a") as writer:
+        assert shell(path, "touch new")["returncode"] == 0
+        writer.write(" and later")
+    assert keep.read_text() == "original and later"
+    with pytest.raises(ValueError, match="Cannot save workspace"):
+        shell(path, "mkdir secret && mv keep secret/ && chmod 000 secret")
+    assert keep.read_text() == "original and later"
+
+
+def test_browser_fetch_wall_clock_deadline():
+    import asyncio
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from reflexio_agent.tools.browser import fetch_resource
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            try:
+                for _ in range(60):
+                    self.wfile.write(b"x")
+                    time.sleep(0.05)
+            except OSError:
+                pass
+
+        def log_message(self, format, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Slow) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            with pytest.raises(TimeoutError):
+                asyncio.run(fetch_resource("GET", url, {}, None, timeout=0.3))
+        finally:
+            server.shutdown()
+            worker.join()

@@ -1,0 +1,140 @@
+import base64
+import json
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
+
+from filelock import FileLock, Timeout
+
+from reflexio_agent.configuration import settings
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces.shared import send, sessions, stop
+from reflexio_agent.secrets import credential
+
+
+def serve(port, demo, secret):
+    token = secrets.token_urlsafe(32)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def reply(self, code, data, content="application/json"):
+            body = data if isinstance(data, bytes) else json.dumps(data).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", content)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def allowed(self):
+            return self.headers.get("Host") == f"127.0.0.1:{self.connection.getsockname()[1]}"
+
+        def do_GET(self):
+            if not self.allowed():
+                return self.reply(403, {})
+            path = urlsplit(self.path).path
+            if path == "/":
+                return self.reply(
+                    200,
+                    Path(__file__).with_name("chat.html").read_bytes(),
+                    "text/html; charset=utf-8",
+                )
+            if self.headers.get("Authorization") != "Bearer " + token:
+                return self.reply(403, {})
+            if path == "/sessions":
+                return self.reply(200, sessions())
+            try:
+                parts = path.strip("/").split("/")
+                s = Session(parts[0])
+                if len(parts) == 1:
+                    rows = s.events()
+                    partial = s.path / "partial.txt"
+                    try:
+                        rows.append({"kind": "draft", "data": partial.read_text()})
+                    except FileNotFoundError:
+                        pass
+                    return self.reply(200, rows)
+                if len(parts) == 2 and parts[1].endswith(".png"):
+                    file = s.path / "artifacts" / (UUID(parts[1][:-4]).hex + ".png")
+                    return self.reply(200, file.read_bytes(), "image/png")
+            except (ValueError, OSError):
+                pass
+            self.reply(404, {})
+
+        def do_POST(self):
+            if (
+                not self.allowed()
+                or self.headers.get("Authorization") != "Bearer " + token
+                or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
+                or self.headers.get("Content-Type") != "application/json"
+            ):
+                return self.reply(403, {})
+            try:
+                size = int(self.headers["Content-Length"])
+                if not 0 < size < 1500000:
+                    return self.reply(413, {})
+                args = json.loads(self.rfile.read(size))
+                if self.path == "/credential":
+                    action = args.get("action")
+                    if action not in {"set", "status", "delete"}:
+                        raise ValueError()
+                    try:
+                        value = credential(action, settings()["base_url"], args.get("value", ""))
+                    except Exception:
+                        return self.reply(
+                            409, {"status": "Keychain unavailable. Use --session-key."}
+                        )
+                    return self.reply(
+                        200,
+                        {
+                            "status": ("Configured" if value else "Missing")
+                            if action == "status"
+                            else "Updated"
+                        },
+                    )
+                s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/stop":
+                    stop(s)
+                elif self.path == "/send":
+                    text = args["text"]
+                    if not isinstance(text, str) or not text.strip():
+                        raise ValueError()
+
+                    attachment = args.get("png")
+                    if attachment:
+                        image = base64.b64decode(attachment, validate=True)
+                        if len(image) > 1000000 or not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                            raise ValueError("Expected a PNG image under 1 MB")
+                    else:
+                        image = None
+
+                    reservation = FileLock(str(s.path / "run.lock"), thread_local=False)
+                    try:
+                        reservation.acquire(timeout=0)
+                    except Timeout:
+                        return self.reply(409, {"error": "Conversation is busy"})
+
+                    def work():
+                        try:
+                            send(s, text, demo, secret, image, reservation)
+                        except Exception as exc:
+                            s.add(str(uuid4()), "notice", type(exc).__name__)
+                        finally:
+                            reservation.release()
+
+                    threading.Thread(target=work, daemon=True).start()
+                elif self.path != "/new":
+                    return self.reply(404, {})
+                self.reply(200, s.id)
+            except (ValueError, KeyError, TypeError):
+                self.reply(400, {})
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Reflexio · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
+    server.serve_forever()
