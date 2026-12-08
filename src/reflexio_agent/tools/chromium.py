@@ -15,7 +15,7 @@ def ensure_chromium(executable: str) -> str:
     if path.is_file() and revision and (revision / "INSTALLATION_COMPLETE").is_file():
         return executable
     print(
-        "Downloading Chromium for Reflexio. The first launch may take a few minutes.",
+        "Downloading Chromium for reflexio agent. The first launch may take a few minutes.",
         file=sys.stderr,
         flush=True,
     )

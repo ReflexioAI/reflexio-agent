@@ -280,7 +280,7 @@ def serve(port, demo, secret, desktop=False):
                 self.reply(400, {})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Reflexio · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
+    print(f"reflexio agent · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
     if desktop:
         from reflexio_agent.interfaces.desktop import open_window
 

@@ -1,6 +1,7 @@
 // The file picker and file drops share the same staged attachment.
 function createAttachments() {
   const chat = document.querySelector("#chat"), input = document.querySelector("#attach");
+  const chip = document.querySelector("#attachment");
   const preview = document.querySelector("#attachmentPreview");
   const remove = document.querySelector("#removeAttachment");
   const status = document.querySelector("#attachmentStatus");
@@ -8,6 +9,7 @@ function createAttachments() {
 
   function clear() {
     staged = null;
+    chip.hidden = true;
     input.value = "";
     status.textContent = "";
     preview.hidden = remove.hidden = true;
@@ -18,6 +20,7 @@ function createAttachments() {
   function stage(files) {
     const chosen = Array.from(files);
     clear();
+    chip.hidden = false;
     if (chosen.length !== 1) {
       status.textContent = "Attach one file at a time.";
       return;
@@ -44,7 +47,7 @@ function createAttachments() {
   }
 
   input.onchange = () => { if (input.files.length) stage(input.files); };
-  remove.onclick = clear;
+  remove.onclick = () => { clear(); input.focus(); };
   window.addEventListener("dragover", event => {
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();

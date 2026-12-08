@@ -21,24 +21,35 @@ def dropped_path(text: str) -> Path | None:
     if not explicit and not raw.startswith(("/", "~/", "./", "'", '"', "file://")):
         return None
     if raw.startswith("file://"):
+        if not explicit and any(char.isspace() for char in raw):
+            return None
         uri = urlsplit(raw)
         if uri.netloc not in ("", "localhost"):
             if explicit:
                 raise ValueError("Drop a local file.")
             return None
         path = Path(unquote(uri.path))
-        return path if explicit or path.is_file() else None
+        return path
+
+    def is_file(path: Path):
+        try:
+            return path.expanduser().is_file()
+        except (OSError, ValueError, RuntimeError):
+            if explicit:
+                raise
+            return False
+
     # Some terminals paste a raw path, others quote or shell-escape spaces.
-    if len(raw) < 4096 and "\x00" not in raw and Path(raw).expanduser().is_file():
+    if len(raw) < 4096 and "\x00" not in raw and is_file(Path(raw)):
         return Path(raw).expanduser()
     try:
         words = shlex.split(raw)
     except ValueError:
         words = []
     if len(words) == 1:
-        path = Path(words[0]).expanduser()
-        if explicit or path.is_file():
-            return path
+        path = Path(words[0])
+        if explicit or is_file(path):
+            return path.expanduser()
     if explicit:
         raise ValueError("Use /attach with one local file path.")
     return None
@@ -74,7 +85,7 @@ def chat(identity, demo, secret):
                 console.print(e["kind"], e["data"], markup=False)
 
     console.print(
-        "Reflexio ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
+        "reflexio agent ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
     )
     console.print(
         "Drop a file or use /attach PATH. If the path appears in the input, press Enter to stage "
