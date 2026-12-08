@@ -1,0 +1,18 @@
+import os
+import time
+
+from reflexio_agent.interfaces import web
+
+
+def test_eligibility_deadline_survives_relaunch(tmp_path):
+    started = time.time()
+    deadline = web.star_prompt_after(tmp_path)
+    assert started - 1 <= deadline - 7 * 86400 <= time.time()
+    first_launch = tmp_path / "first-desktop-launch"
+    six_days_ago = started - 6 * 86400
+    os.utime(first_launch, (six_days_ago, six_days_ago))
+    assert abs(web.star_prompt_after(tmp_path) - (started + 86400)) < 1
+
+
+def test_marker_failure_disables_only_the_invitation(tmp_path):
+    assert web.star_prompt_after(tmp_path / "missing-parent") == 0
