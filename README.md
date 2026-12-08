@@ -59,10 +59,10 @@ With the Python environment installed above and Node.js 22.12+ available, launch
 
 ```sh
 npm --prefix desktop ci
-npm --prefix desktop start -- --demo
+reflexio-agent --desktop --demo
 ```
 
-The same launcher is available as `reflexio-agent --desktop --demo`. Existing Chromium-only installations continue to use Playwright Chromium. Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
+Existing Chromium-only installations continue to use Playwright Chromium. Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
 
 ## Personal settings
 

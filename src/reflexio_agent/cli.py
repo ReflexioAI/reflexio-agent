@@ -170,7 +170,7 @@ def dispatch(p, a, plain=False):
             events = s.events()[offset:]
             if plain:
                 for item in events:
-                    if item["kind"] == "assistant":
+                    if item["kind"] in {"assistant", "notice"}:
                         print(item["data"])
                     elif item["kind"] == "finished" and item["data"] != "complete":
                         print(item["data"], file=sys.stderr)
