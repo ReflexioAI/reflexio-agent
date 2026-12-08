@@ -4,17 +4,19 @@ import time
 import httpx
 from pydantic_core import from_json
 
+from reflexio_agent.models import anthropic, chatgpt
 from reflexio_agent.observability import span
 
 
 class Requests:
-    def __init__(self, config, event, check, demo=False, secret="", preview=None):
+    def __init__(self, config, event, check, demo=False, secret="", preview=None, refresh=None):
         self.config = config
         self.event = event
         self.check = check
         self.left = config["calls"]
         self.demo = demo
         self.secret = secret
+        self.refresh = refresh
         self.preview = preview
         self.image: bytes | None = None
 
@@ -22,6 +24,8 @@ class Requests:
         self.check()
         if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
+        if self.refresh:
+            self.secret = self.refresh()
         self.left -= 1
         self.event("request", {"purpose": purpose, "remaining": self.left})
         if self.demo:
@@ -36,18 +40,31 @@ class Requests:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        claude = self.config.get("provider") == "anthropic"
+        plan = self.config.get("provider") == "chatgpt"
+        endpoint = self.config["base_url"].rstrip("/")
+        headers = {"Authorization": "Bearer " + self.secret}
+        path = "/chat/completions"
+        if claude:
+            payload = anthropic.payload(self.config["model"], messages)
+            path = "/messages"
+            headers = {"x-api-key": self.secret, "anthropic-version": "2023-06-01"}
+        elif plan:
+            payload = chatgpt.payload(self.config["model"], messages)
+            path = "/responses"
         with span(self.config["otlp_endpoint"], "model.request") as operation:
             operation.set_attribute("gen_ai.request.model", self.config["model"])
             with httpx.stream(
                 "POST",
-                self.config["base_url"].rstrip("/") + "/chat/completions",
-                headers={"Authorization": "Bearer " + self.secret},
+                endpoint + path,
+                headers=headers,
                 timeout=60,
                 json=payload,
             ) as response:
                 response.raise_for_status()
                 content = ""
                 last_update = 0
+                completed = False
                 for line in response.iter_lines():
                     self.check()
                     if not line.startswith("data:"):
@@ -56,12 +73,20 @@ class Requests:
                     if value == "[DONE]":
                         break
                     data = json.loads(value)
-                    if data.get("usage"):
-                        self.event(
-                            "usage", {k: v for k, v in data["usage"].items() if isinstance(v, int)}
-                        )
-                    for choice in data.get("choices", [])[:1]:
-                        content += choice["delta"].get("content") or ""
+                    if claude:
+                        delta, usage = anthropic.chunk(data)
+                        content += delta
+                        completed = data["type"] == "message_stop"
+                    elif plan:
+                        delta, usage = chatgpt.chunk(data)
+                        content += delta
+                        completed = data["type"] == "response.completed"
+                    else:
+                        usage = data.get("usage")
+                        for choice in data.get("choices", [])[:1]:
+                            content += choice["delta"].get("content") or ""
+                    if usage:
+                        self.event("usage", {k: v for k, v in usage.items() if isinstance(v, int)})
                     if len(content) > 100000:
                         raise ValueError("Provider response too long")
                     if purpose == "chat" and self.preview and time.monotonic() - last_update > 0.12:
@@ -72,6 +97,8 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
+                if (claude or plan) and not completed:
+                    raise ValueError("Incomplete provider response")
                 result = json.loads(content)
                 if not isinstance(result, dict):
                     raise ValueError("Expected a JSON object")

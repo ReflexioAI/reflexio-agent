@@ -16,16 +16,19 @@ def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(prog="reflexio")
     modes = p.add_subparsers(dest="mode", required=True)
-    for name in ("web", "terminal", "ask"):
+    modes.add_parser("setup", help="Set up your model connection")
+    for name in ("desktop", "web", "terminal", "ask"):
         sub = modes.add_parser(name)
         sub.add_argument("--demo", action="store_true", help="Offline deterministic chat fixture")
         sub.add_argument("--session-key", action="store_true", help="Prompt for a process-only key")
-        if name == "web":
-            sub.add_argument("--port", type=int, default=8765)
+        if name in {"desktop", "web"}:
+            sub.add_argument("--port", type=int, default=0 if name == "desktop" else 8765)
         else:
             sub.add_argument("--session")
         if name == "ask":
             sub.add_argument("message")
+    for action in ("login", "logout", "models"):
+        modes.add_parser(action).add_argument("provider", choices=["chatgpt"])
     modes.add_parser("key").add_argument(
         "action", choices=["set", "delete", "status"], nargs="?", default="set"
     )
@@ -36,9 +39,45 @@ def main():
     sub.add_argument("name")
     modes.add_parser("import").add_argument("file", type=Path)
     a = p.parse_args()
-    if a.mode == "key":
-        value = getpass.getpass("Provider API key: ") if a.action == "set" else ""
-        result = credential(a.action, settings()["base_url"], value)
+    if a.mode == "setup":
+        from reflexio_agent.interfaces.setup import wizard
+
+        try:
+            wizard()
+        except (EOFError, KeyboardInterrupt):
+            p.exit(1, "Setup cancelled.\n")
+        except Exception as exc:
+            p.exit(
+                1,
+                str(exc) + "\n"
+                if isinstance(exc, (RuntimeError, ValueError))
+                else "Setup failed. Check the OS keychain and provider connection.\n",
+            )
+    elif a.mode in {"login", "logout", "models"}:
+        from reflexio_agent.secrets import chatgpt
+
+        if a.mode == "models":
+            import httpx
+
+            response = httpx.get(
+                chatgpt.API + "/models",
+                headers={"Authorization": "Bearer " + chatgpt.access_token()},
+            )
+            response.raise_for_status()
+            for model in response.json()["models"]:
+                if model.get("visibility") == "list":
+                    print(model["slug"], model.get("display_name", ""))
+        else:
+            warning = (chatgpt.login if a.mode == "login" else chatgpt.logout)()
+            if warning:
+                print(warning)
+    elif a.mode == "key":
+        config = settings()
+        if config["provider"] == "chatgpt":
+            p.error("Use reflexio login chatgpt or reflexio logout chatgpt")
+        endpoint = config["base_url"]
+        value = getpass.getpass(f"API key for {endpoint}: ") if a.action == "set" else ""
+        result = credential(a.action, endpoint, value)
         print(("Configured" if result else "Missing") if a.action == "status" else "Updated")
     elif a.mode in {"apply", "undo"}:
         print((apply if a.mode == "apply" else undo)(a.id)["name"])
@@ -64,10 +103,10 @@ def main():
         secret = (
             (settings()["base_url"], getpass.getpass("Session API key: ")) if a.session_key else ""
         )
-        if a.mode == "web":
+        if a.mode in {"web", "desktop"}:
             from reflexio_agent.interfaces.web import serve
 
-            serve(a.port, a.demo, secret)
+            serve(a.port, a.demo, secret, desktop=a.mode == "desktop")
         elif a.mode == "terminal":
             from reflexio_agent.interfaces.terminal import chat
 

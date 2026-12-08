@@ -16,7 +16,7 @@ from reflexio_agent.context import Catalog
 from reflexio_agent.learning import extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
-from reflexio_agent.secrets import credential
+from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools.browser import Browser
@@ -201,6 +201,13 @@ def run(
                 raise ValueError("Provider changed. Restart to enter its key.")
         browser = Browser(config["browser_origins"])
 
+        plan_identity = None
+
+        def refresh():
+            nonlocal secret
+            _, secret = chatgpt.grant(plan_identity)
+            return secret
+
         def clean(value):
             if isinstance(value, str) and isinstance(secret, str) and secret:
                 return value.replace(secret, "[redacted]")
@@ -240,12 +247,24 @@ def run(
             {"components": catalog.versions(), "model": "fixture" if demo else config["model"]},
         )
         try:
-            if not demo and not secret:
+            if not demo and config["provider"] == "chatgpt":
+                if secret:
+                    raise ValueError("Use reflexio login chatgpt with the ChatGPT provider")
+                plan_identity, secret = chatgpt.grant()
+            elif not demo and not secret:
                 secret = credential("get", config["base_url"])
                 if not secret:
                     raise ValueError("Set the provider key using reflexio key.")
             message = clean(message)
-            requests = Requests(config, event, check, demo, secret, preview)
+            requests = Requests(
+                config,
+                event,
+                check,
+                demo,
+                secret,
+                preview,
+                refresh if not demo and config["provider"] == "chatgpt" else None,
+            )
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():

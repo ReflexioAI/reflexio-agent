@@ -16,6 +16,20 @@
       color: #23352f;
       background: #fafbf8;
     }
+    [hidden] { display: none !important; }
+    aside { display: flex; flex-direction: column; }
+    aside nav { flex: 1; overflow-y: auto; }
+    #settings[aria-current="page"] { background: #d6e6d9; border-color: #97b09f; }
+    #preferences { overflow: auto; }
+    #preferences section { max-width: 680px; }
+    #preferences h2 { font-size: 21px; margin-bottom: 4px; }
+    #preferences label { display: block; margin-top: 16px; }
+    #preferences input, #preferences select {
+      font: inherit; background: white; color: inherit; border: 1px solid #cbd5cc;
+      border-radius: 7px; padding: 8px 12px; width: 100%; max-width: 440px;
+    }
+    #preferences button { margin: 12px 4px 0 0; }
+    #applyConnection { background: #24533e; color: white; }
     aside {
       padding: 22px;
       width: 240px;
@@ -110,19 +124,32 @@
     <h1>Reflexio</h1>
     <button id="newChat">New chat</button>
     <nav></nav>
-    <button id="settings">Provider key</button>
+    <button id="settings">Settings</button>
   </aside>
-  <dialog>
-    <form method="dialog" id="keys">
-      <label
-        >Provider API key <input id="key" type="password" autocomplete="off"
-      /></label>
-      <p id="keyStatus"></p>
-      <button type="button" id="save">Save</button>
-      <button type="button" id="remove">Delete</button> <button>Close</button>
-    </form>
-  </dialog>
-  <main>
+  <main id="preferences" hidden>
+    <header>Settings</header>
+    <section>
+      <h2>Model connection</h2>
+      <p id="activeConnection"></p>
+      <label for="provider">Subscription or API key</label>
+      <select id="provider">
+        <option value="chatgpt">ChatGPT subscription</option>
+        <option value="openai">OpenAI API key</option>
+        <option value="anthropic">Claude API key</option>
+      </select>
+      <p id="connectionState"></p>
+      <div id="keyField">
+        <label for="key">New API key</label>
+        <input id="key" type="password" autocomplete="off" spellcheck="false" />
+      </div>
+      <button id="applyConnection"></button>
+      <button id="selectConnection" hidden>Use saved connection</button>
+      <button id="disconnect" hidden>Disconnect</button>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <button id="back">Back to chat</button>
+    </section>
+  </main>
+  <main id="chat">
     <header>Conversation</header>
     <article aria-live="polite"></article>
     <form>
@@ -152,27 +179,6 @@
     function api(path, options = {}) {
       return fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
     }
-    async function keyAction(action) {
-      const input = document.querySelector("#key");
-      const r = await api("/credential", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          value: action === "set" ? input.value : "",
-        }),
-      });
-      input.value = "";
-      document.querySelector("#keyStatus").textContent = (
-        await r.json()
-      ).status;
-    }
-    document.querySelector("#settings").onclick = () => {
-      document.querySelector("dialog").showModal();
-      keyAction("status");
-    };
-    document.querySelector("#save").onclick = () => keyAction("set");
-    document.querySelector("#remove").onclick = () => keyAction("delete");
     let id = localStorage.session || "",
       previous = "";
     const el = (s) => document.querySelector(s),
@@ -190,7 +196,88 @@
       if (!r.ok) throw Error("Request failed: " + r.status);
       return r.json();
     }
+    let state, busy = false;
+    const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
+    function showChat() {
+      el("#preferences").hidden = true;
+      el("#chat").hidden = false;
+      el("#settings").removeAttribute("aria-current");
+      el("#key").value = "";
+    }
+    function renderConnection() {
+      const provider = el("#provider").value;
+      const plan = provider === "chatgpt";
+      const status = state?.connections[provider];
+      const saved = status === "Saved";
+      el("#activeConnection").textContent = state
+        ? "Active: " + labels[state.provider] + " · " + state.model + " · " + state.endpoint : "";
+      const managed = status?.startsWith("CLI-managed");
+      el("#keyField").hidden = plan || managed;
+      el("#applyConnection").hidden = managed;
+      el("#connectionState").textContent = status || "";
+      el("#applyConnection").textContent = plan ? "Continue with ChatGPT" : "Save key and use";
+      el("#selectConnection").hidden = !saved || provider === state?.provider;
+      el("#disconnect").hidden = !saved;
+      for (const selector of ["#provider", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
+        el(selector).disabled = busy || !state || state.session_key;
+    }
+    async function loadSettings(initial) {
+      const response = await api("/settings");
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || "Could not load settings.");
+      state = data;
+      if (initial) el("#provider").value = state.provider;
+      if (state.session_key) el("#feedback").textContent = "Restart without --session-key to manage saved connections.";
+      renderConnection();
+    }
+    el("#settings").onclick = async () => {
+      el("#chat").hidden = true;
+      el("#preferences").hidden = false;
+      el("#settings").setAttribute("aria-current", "page");
+      if (busy) return;
+      el("#key").value = "";
+      el("#feedback").textContent = "";
+      state = null;
+      renderConnection();
+      try { await loadSettings(true); }
+      catch (err) { el("#feedback").textContent = err.message; }
+    };
+    el("#back").onclick = showChat;
+    el("#provider").onchange = () => {
+      el("#key").value = "";
+      el("#feedback").textContent = "";
+      renderConnection();
+    };
+    async function changeConnection(action) {
+      const provider = el("#provider").value;
+      const value = el("#key").value;
+      if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
+        el("#feedback").textContent = "Enter your API key.";
+        el("#key").focus();
+        return;
+      }
+      if (action === "remove" && !confirm("Disconnect " + labels[provider] + "?")) return;
+      busy = true;
+      renderConnection();
+      el("#key").value = "";
+      el("#feedback").textContent = action === "connect" && provider === "chatgpt"
+        ? "Complete sign-in in your system browser, then return here." : "Updating connection…";
+      try {
+        const response = await api("/settings", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({provider, action, value: action === "connect" ? value : ""}) });
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || "Could not update connection.");
+        await loadSettings(false);
+        el("#feedback").textContent = data.warning || (action === "remove" ? "Disconnected." : "Ready for your next message.");
+      } catch (err) { el("#feedback").textContent = err.message; }
+      finally { busy = false; renderConnection(); }
+    }
+    el("#applyConnection").onclick = () => changeConnection("connect");
+    el("#selectConnection").onclick = () => changeConnection("activate");
+    el("#disconnect").onclick = () => changeConnection("remove");
     async function select(s) {
+      showChat();
       id = s;
       localStorage.session = s;
       previous = "";

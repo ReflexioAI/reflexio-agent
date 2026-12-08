@@ -1,0 +1,195 @@
+import json
+import time
+from contextlib import contextmanager
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from reflexio_agent.configuration import settings
+from reflexio_agent.core.engine import run
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.secrets import chatgpt
+
+
+@pytest.mark.parametrize("provider", ["chatgpt", "anthropic"])
+def test_provider_chat(tmp_path, monkeypatch, provider):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
+    monkeypatch.setenv("REFLEXIO_CALLS", "1")
+    monkeypatch.setattr(chatgpt, "grant", lambda expected=None: (("user", "client"), "plan-token"))
+    answer = json.dumps({"reply": "Hello!"})
+    calls = []
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        calls.append(url)
+        if provider == "chatgpt":
+            assert url == "https://api.openai.com/v1/responses"
+            assert headers["Authorization"] == "Bearer plan-token"
+            assert json["store"] is False and json["stream"] is True
+            assert json["input"][-1]["role"] == "user"
+            events = [
+                {"type": "response.output_text.delta", "delta": answer},
+                {"type": "response.completed", "response": {"usage": {"output_tokens": 4}}},
+            ]
+        else:
+            assert url == "https://api.anthropic.com/v1/messages"
+            assert headers["x-api-key"] == "claude-key"
+            assert json["system"] and json["messages"][-1]["role"] == "user"
+            events = [
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}},
+                {"type": "message_delta", "delta": {}, "usage": {"output_tokens": 4}},
+                {"type": "message_stop"},
+            ]
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    session = Session(str(uuid4()))
+    run(session, "Hi", secret="claude-key" if provider == "anthropic" else "")
+    assert len(calls) == 1
+    assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == ["Hello!"]
+    assert [e["data"] for e in session.events() if e["kind"] == "usage"] == [{"output_tokens": 4}]
+
+
+def sse(events):
+    return "".join("data: " + json.dumps(event) + "\n\n" for event in events)
+
+
+def test_chatgpt_rejects_custom_endpoint_and_api_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
+    monkeypatch.setenv("REFLEXIO_BASE_URL", "https://other.example")
+    with pytest.raises(ValueError, match="official"):
+        settings()
+    monkeypatch.delenv("REFLEXIO_BASE_URL")
+    session = Session(str(uuid4()))
+    run(session, "Hi", secret="api-key")
+    assert all(e["kind"] != "request" for e in session.events())
+    assert "login chatgpt" in session.log.read_text()
+
+
+def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    store = {}
+
+    def credential(action, account, value=""):
+        if action == "set":
+            store[account] = value
+        return store.get(account, "")
+
+    monkeypatch.setattr(chatgpt, "credential", credential)
+    account = "chatgpt:" + chatgpt.host()
+    store[account] = json.dumps(
+        {
+            "sub": "user",
+            "client_id": "registered",
+            "scope": chatgpt.SCOPE,
+            "expires": 0,
+            "refresh_token": "old",
+        }
+    )
+
+    def refresh(**params):
+        assert params == dict(
+            client_id="registered", grant_type="refresh_token", refresh_token="old"
+        )
+        return {"access_token": "new", "refresh_token": "rotated", "expires_in": 3600}
+
+    monkeypatch.setattr(chatgpt, "exchange", refresh)
+    with pytest.raises(ValueError, match="account changed"):
+        chatgpt.grant(("other-user", "registered"))
+    assert chatgpt.access_token() == chatgpt.access_token() == "new"
+    record = json.loads(store[account])
+    assert record["refresh_token"] == "rotated" and record["expires"] > time.time()
+
+
+@pytest.mark.parametrize("grant", [True, False])
+def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
+    import base64
+    import hashlib
+    import socket
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    keys = {}
+    params = {}
+    sockets = []
+    signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def open_browser(url):
+        params.update({k: v[0] for k, v in parse_qs(urlsplit(url).query).items()})
+        target = urlsplit(params["redirect_uri"])
+        sock = socket.create_connection(("127.0.0.1", int(str(target.port))))
+        sockets.append(sock)
+        query = urlencode(dict(state=params["state"], code="abc", client_id="registered"))
+        sock.sendall(f"GET {target.path}?{query} HTTP/1.0\r\n\r\n".encode())
+
+    def exchange(**args):
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(args["code_verifier"].encode()).digest()
+        )
+        assert challenge.decode().rstrip("=") == params["code_challenge"]
+        assert args["code"] == "abc" and args["client_id"] == "registered"
+        identity = jwt.encode(
+            dict(
+                iss=chatgpt.ISSUER,
+                exp=time.time() + 60,
+                sub="user",
+                nonce=params["nonce"],
+                aud="registered",
+            ),
+            signer,
+            algorithm="RS256",
+        )
+        return dict(
+            access_token="fixture-token",
+            refresh_token="refresh",
+            id_token=identity,
+            expires_in=1000,
+            scope=chatgpt.SCOPE if grant else "openid",
+        )
+
+    def credential(action, account, value=""):
+        if action == "set":
+            keys[account] = value
+        elif action == "delete":
+            del keys[account]
+        return keys.get(account, "")
+
+    monkeypatch.setattr(chatgpt, "credential", credential)
+    monkeypatch.setattr(chatgpt.webbrowser, "open", open_browser)
+    monkeypatch.setattr(chatgpt, "exchange", exchange)
+    monkeypatch.setattr(
+        jwt.PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda *args: SimpleNamespace(key=signer.public_key()),
+    )
+    try:
+        if grant:
+            chatgpt.login()
+            assert chatgpt.access_token() == "fixture-token"
+            monkeypatch.setattr(
+                chatgpt.httpx,
+                "post",
+                lambda *a, **k: httpx.Response(
+                    200, request=httpx.Request("POST", "https://unused.example")
+                ),
+            )
+            chatgpt.logout()
+            assert list(map(json.loads, keys.values())) == [
+                {"sub": "user", "client_id": "registered"}
+            ]
+            chatgpt.login()
+            assert params["client_id"] == "registered"
+        else:
+            with pytest.raises(ValueError, match="permission"):
+                chatgpt.login()
+            assert not keys
+    finally:
+        for sock in sockets:
+            sock.close()
