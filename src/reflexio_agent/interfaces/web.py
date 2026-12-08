@@ -4,12 +4,13 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.configuration import settings
+from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -18,6 +19,16 @@ from reflexio_agent.secrets import credential
 
 def serve(port, demo, secret, desktop=False):
     token = secrets.token_urlsafe(32)
+
+    ui = Path(__file__).parent
+    themes = ("system", "light", "dark")
+    preference = home() / "appearance"
+    assets = {
+        "/assets/chat.css": "text/css",
+        "/assets/logo-light.svg": "image/svg+xml",
+        "/assets/logo-dark.svg": "image/svg+xml",
+        "/assets/ibm-plex-sans-latin-wght-normal.woff2": "font/woff2",
+    }
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -40,10 +51,18 @@ def serve(port, demo, secret, desktop=False):
             if not self.allowed():
                 return self.reply(403, {})
             path = urlsplit(self.path).path
+            if path in assets:
+                return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
             if path == "/":
+                try:
+                    theme = preference.read_text()
+                except FileNotFoundError:
+                    theme = "system"
+                if theme not in themes:
+                    theme = "system"
                 return self.reply(
                     200,
-                    Path(__file__).with_name("chat.html").read_bytes(),
+                    (ui / "chat.html").read_bytes().replace(b"{{theme}}", theme.encode(), 1),
                     "text/html; charset=utf-8",
                 )
             if self.headers.get("Authorization") != "Bearer " + token:
@@ -104,6 +123,14 @@ def serve(port, demo, secret, desktop=False):
                             {"error": "Check your OS keychain and provider connection."},
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
+                if self.path == "/appearance":
+                    theme = args["theme"]
+                    if theme not in themes:
+                        raise ValueError()
+                    with NamedTemporaryFile(dir=preference.parent, delete=False, mode="w") as tmp:
+                        tmp.write(theme)
+                    Path(tmp.name).replace(preference)
+                    return self.reply(200, theme)
                 if self.path == "/credential":
                     config = settings()
                     if config["provider"] == "chatgpt":

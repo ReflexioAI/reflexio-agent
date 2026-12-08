@@ -1,0 +1,94 @@
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("ibm-plex-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+}
+
+/* The light and dark pairs come from website/app/globals.css in
+   reflexio-enterprise, specifically the authenticated .app-shell. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(hsl(40 32% 93.5%), hsl(0 0% 5.9%));
+  --sidebar: light-dark(hsl(38 26% 90%), hsl(0 0% 8%));
+  --card: light-dark(hsl(42 50% 97.5%), hsl(0 0% 10.6%));
+  --ink: light-dark(hsl(30 12% 11%), hsl(0 0% 95%));
+  --subtle: light-dark(hsl(32 10% 32%), hsl(40 20% 62%));
+  --line: light-dark(hsl(36 20% 82%), hsl(0 0% 19.6%));
+  --input: light-dark(hsl(36 18% 76%), hsl(0 0% 24%));
+  --accent: light-dark(hsl(38 24% 87%), hsl(0 0% 17.6%));
+  --primary: light-dark(hsl(30 12% 11%), hsl(37 46% 72%));
+  --on-primary: light-dark(hsl(42 50% 97.5%), black);
+  --ring: light-dark(hsl(40 48% 32%), hsl(37 46% 72%));
+  --logo: url("logo-light.svg");
+}
+:root[data-theme="dark"] { color-scheme: dark; --logo: url("logo-dark.svg"); }
+:root[data-theme="light"] { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] { --logo: url("logo-dark.svg"); }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; display: flex; height: 100dvh;
+  background: var(--page); color: var(--ink);
+  font: 400 15px/1.5 "IBM Plex Sans", system-ui, sans-serif;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, input { border: 1px solid var(--input); border-radius: 4px; background: var(--card); }
+button, select { padding: 6px 12px; cursor: pointer; font-size: 14px; }
+button:hover, nav button[aria-current="true"] { background: var(--accent); }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+aside {
+  width: 240px; padding: 16px 12px; border-right: 1px solid var(--line);
+  background: var(--sidebar); display: flex; flex-direction: column; gap: 16px;
+}
+.wordmark { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
+.logo { width: 28px; height: 28px; display: inline-block; background: var(--logo) center / contain no-repeat; }
+.history { overflow: auto; flex: 1; }
+.history h2, section small {
+  font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
+}
+.history h2 { margin: 8px; }
+nav button, #settings { width: 100%; text-align: left; border-color: transparent; background: transparent; }
+nav button:hover, #settings:hover { background: var(--accent); }
+.preferences { border-top: 1px solid var(--line); padding-top: 10px; }
+.preferences label { display: flex; align-items: center; justify-content: space-between; font-size: 14px; padding: 4px 10px; }
+main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+header { padding: 12px 24px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; font-weight: 600; }
+article { flex: 1; overflow: auto; }
+.empty { display: none; }
+main:has(article:empty) .empty {
+  flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px;
+}
+.empty h2 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -.03em; }
+article:empty { flex: 0; }
+section, main form { width: min(92%, 760px); margin: 20px auto; }
+pre { margin: 4px 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+img { max-width: 100%; }
+main form { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 14px; }
+textarea { width: 100%; resize: vertical; max-height: 30dvh; border: 0; background: transparent; padding: 4px; }
+footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+footer label { margin-right: auto; color: var(--subtle); font-size: 13px; }
+footer input { max-width: 145px; }
+main button[type="submit"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+[hidden] { display: none !important; }
+#preferences { overflow-y: auto; }
+#preferences section { max-width: 680px; }
+#preferences label { display: block; margin: 16px 0 4px; }
+#preferences input, #preferences select { width: min(100%, 440px); padding: 8px 12px; }
+#preferences button { margin: 8px 4px 0 0; }
+#settings[aria-current="page"] { background: var(--accent); }
+#applyConnection { background: var(--primary); color: var(--on-primary); }
+@media (max-width: 650px) {
+  body { flex-direction: column; }
+  aside { width: 100%; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px; border: 0; border-bottom: 1px solid var(--line); }
+  .history, .preferences { grid-column: 1 / -1; }
+  .history h2 { display: none; }
+  nav { display: flex; overflow-x: auto; }
+  nav button, #settings { width: auto; }
+  .preferences { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }
+  .preferences label { gap: 8px; padding: 0; }
+  header { padding: 8px 4%; }
+  section, main form { margin: 10px auto; }
+}
