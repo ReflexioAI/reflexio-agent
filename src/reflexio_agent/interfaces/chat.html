@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Reflexio · Conversations</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      display: flex;
+      height: 100dvh;
+      font: 16px/1.55 system-ui;
+      color: #23352f;
+      background: #fafbf8;
+    }
+    aside {
+      padding: 22px;
+      width: 240px;
+      background: #edf1eb;
+      overflow: auto;
+    }
+    h1 {
+      font-size: 23px;
+      margin: 0 0 22px;
+    }
+    button,
+    textarea {
+      font: inherit;
+    }
+    button {
+      background: #fff;
+      border: 1px solid #cbd5cc;
+      color: inherit;
+      border-radius: 8px;
+      padding: 7px 13px;
+      cursor: pointer;
+    }
+    aside button {
+      display: block;
+      width: 100%;
+      margin: 8px 0;
+      text-align: left;
+    }
+    main {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      flex-direction: column;
+    }
+    header {
+      padding: 14px 5%;
+      border-bottom: 1px solid #dde4dc;
+    }
+    article {
+      overflow: auto;
+      flex: 1;
+    }
+    section,
+    form {
+      width: min(92%, 800px);
+      margin: 16px auto;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+      margin: 4px 0;
+    }
+    small {
+      color: #52675d;
+    }
+    img {
+      max-width: 100%;
+    }
+    form {
+      padding: 12px;
+      border: 1px solid #cbd5cc;
+      background: white;
+      border-radius: 14px;
+    }
+    textarea {
+      width: 100%;
+      resize: vertical;
+      border: 0;
+      padding: 6px;
+    }
+    footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    button[type="submit"] {
+      background: #24533e;
+      color: white;
+    }
+    @media (max-width: 650px) {
+      aside {
+        width: 110px;
+        padding: 8px;
+      }
+      aside button {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <aside>
+    <h1>Reflexio</h1>
+    <button id="newChat">New chat</button>
+    <nav></nav>
+    <button id="settings">Provider key</button>
+  </aside>
+  <dialog>
+    <form method="dialog" id="keys">
+      <label
+        >Provider API key <input id="key" type="password" autocomplete="off"
+      /></label>
+      <p id="keyStatus"></p>
+      <button type="button" id="save">Save</button>
+      <button type="button" id="remove">Delete</button> <button>Close</button>
+    </form>
+  </dialog>
+  <main>
+    <header>Conversation</header>
+    <article aria-live="polite"></article>
+    <form>
+      <textarea
+        aria-label="Message"
+        placeholder="Message Reflexio"
+        rows="2"
+      ></textarea>
+      <footer>
+        <label
+          >Attach
+          <input
+            type="file"
+            id="attach"
+            accept="text/*,image/png"
+            style="width: 100px" /></label
+        ><button type="button" id="stop">Stop</button
+        ><button type="submit">Send</button>
+      </footer>
+    </form>
+  </main>
+  <script>
+    async function keyAction(action) {
+      const input = document.querySelector("#key");
+      const r = await fetch("/credential", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          value: action === "set" ? input.value : "",
+        }),
+      });
+      input.value = "";
+      document.querySelector("#keyStatus").textContent = (
+        await r.json()
+      ).status;
+    }
+    document.querySelector("#settings").onclick = () => {
+      document.querySelector("dialog").showModal();
+      keyAction("status");
+    };
+    document.querySelector("#save").onclick = () => keyAction("set");
+    document.querySelector("#remove").onclick = () => keyAction("delete");
+    let id = localStorage.session || "",
+      previous = "";
+    const el = (s) => document.querySelector(s),
+      node = (t, str) => {
+        const n = document.createElement(t);
+        n.textContent = str;
+        return n;
+      };
+    async function post(path, body) {
+      const r = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw Error("Request failed: " + r.status);
+      return r.json();
+    }
+    async function select(s) {
+      id = s;
+      localStorage.session = s;
+      previous = "";
+      await update();
+    }
+    async function update() {
+      const active = id;
+      if (!active) return;
+      const rows = await (await fetch("/" + active)).json();
+      if (id !== active) return;
+      const key =
+        active +
+        ":" +
+        rows.length +
+        ":" +
+        (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : "");
+      if (key === previous) return;
+      previous = key;
+      const a = el("article");
+      a.replaceChildren();
+      for (const e of rows) {
+        if (
+          ["usage", "request", "started"].includes(e.kind) ||
+          (e.kind === "finished" && e.data === "complete")
+        )
+          continue;
+        const s = node("section", "");
+        s.append(
+          node(
+            "small",
+            e.kind === "assistant"
+              ? "Reflexio"
+              : e.kind === "user"
+                ? "You"
+                : e.kind,
+          ),
+          node(
+            "pre",
+            typeof e.data === "string"
+              ? e.data
+              : JSON.stringify(e.data, null, 2),
+          ),
+        );
+        if (e.data?.result?.artifact || e.data?.artifact) {
+          const i = node("img", "");
+          i.src =
+            "/" + active + "/" + (e.data.result?.artifact || e.data.artifact);
+          s.append(i);
+        }
+        a.append(s);
+      }
+      a.scrollTop = a.scrollHeight;
+    }
+    async function list() {
+      const ids = await (await fetch("/sessions")).json();
+      el("nav").replaceChildren(
+        ...ids.map((s) => {
+          const b = node("button", s.slice(0, 8));
+          b.onclick = () => select(s);
+          return b;
+        }),
+      );
+    }
+    el("#newChat").onclick = async () => {
+      await select(await post("/new", {}));
+      await list();
+    };
+    el("#stop").onclick = () => post("/stop", { id });
+    el("main form").onsubmit = async (e) => {
+      e.preventDefault();
+      const input = el("textarea"),
+        file = el("#attach").files[0];
+      const png = file?.type === "image/png";
+      if (file && file.size > (png ? 1000000 : 16000)) {
+        alert("Choose text under 16 KB or a PNG under 1 MB");
+        return;
+      }
+      const text =
+        input.value +
+        (file && !png ? "\n" + file.name + "\n" + (await file.text()) : "");
+      if (!text.trim()) return;
+      const image = png
+        ? await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(r.result.split(",")[1]);
+            r.onerror = reject;
+            r.readAsDataURL(file);
+          })
+        : null;
+      await select(await post("/send", { id, text, png: image }));
+      input.value = "";
+      el("#attach").value = "";
+      await list();
+    };
+    el("textarea").onkeydown = (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        el("main form").requestSubmit();
+      }
+    };
+    list();
+    update();
+    setInterval(update, 600);
+  </script>
+</html>

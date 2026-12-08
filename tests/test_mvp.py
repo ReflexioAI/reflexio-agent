@@ -1,0 +1,205 @@
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.components import apply, propose, target, undo
+from reflexio_agent.core.engine import run
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools.shell import shell
+
+
+def test_cross_client_and_partial_write(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    s = Session(str(uuid4()))
+    run(s, "hello", demo=True)
+    with s.log.open("ab") as f:
+        f.write(b'{"schema"')
+    other = Session(s.id)
+    run(other, "again", demo=True)
+    events = s.events()
+    assert [e["data"] for e in events if e["kind"] == "assistant"] == [
+        "Offline demo: hello",
+        "Offline demo: again",
+    ]
+    assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
+
+
+def test_candidate_conflict_and_undo(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    first = propose("memory", "format", "Use CSV.", ["event"])
+    apply(first)
+    next_id = propose("memory", "format", "Use TSV.", ["correction"])
+    path = target("memory", "format")
+    path.write_text("Use JSON.")
+    with pytest.raises(ValueError):
+        apply(next_id)
+    path.write_text("Use CSV.")
+    apply(next_id)
+    undo(next_id)
+    assert path.read_text() == "Use CSV."
+
+
+@pytest.mark.docker
+def test_real_docker_workspace(tmp_path):
+    path = tmp_path / "workspace"
+    result = shell(path, "echo 'print(6 * 7)' > answer.py && python answer.py")
+    assert result["returncode"] == 0, result
+    assert result["output"].strip() == "42"
+    assert shell(path, "cat answer.py")["returncode"] == 0
+    assert not (path / "events.jsonl").exists()
+
+
+def test_model_tool_and_extraction(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    calls = []
+
+    import json as codec
+    from contextlib import contextmanager
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        calls.append(json)
+        s_events = s.events()
+        assert sum(e["kind"] == "request" for e in s_events) == len(calls)
+        if len(calls) == 1:
+            answer = {
+                "tool": "propose",
+                "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
+            }
+        elif len(calls) == 2:
+            answer = {"reply": "Draft ready."}
+        else:
+            answer = {
+                "changes": [
+                    {
+                        "kind": "memory",
+                        "name": "format",
+                        "body": "Use CSV.",
+                        "sources": [next(e["id"] for e in s_events if e["kind"] == "user")],
+                    }
+                ]
+            }
+        yield httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            text="data: "
+            + codec.dumps({"choices": [{"delta": {"content": codec.dumps(answer)}}]})
+            + "\n\ndata: [DONE]\n",
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    s = Session(str(uuid4()))
+    run(s, "Remember I use CSV.", secret="fixture")
+    assert len(calls) == 3
+    assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 2
+    assert "fixture" not in s.log.read_text()
+
+
+def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from uuid import UUID
+
+    from reflexio_agent.tools.browser import Browser
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with subprocess.Popen(
+        [sys.executable, "-c", "from reflexio_agent.interfaces.web import serve; serve(0,True,'')"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env=os.environ.copy(),
+    ) as proc:
+        try:
+            assert proc.stdout
+            url = proc.stdout.readline().strip().split()[-1]
+            browser = Browser([url])
+            try:
+                text, png = browser.act({"op": "open", "url": url})
+                assert "Message" in text and png.startswith(b"\x89PNG")
+                browser.act(
+                    {"op": "fill", "selector": "textarea", "value": "Hello from the browser"}
+                )
+                browser.act({"op": "scroll", "pixels": 300})
+                browser.act({"op": "click", "selector": "main button[type=submit]"})
+                assert browser.page
+                browser.page.get_by_text(
+                    "Offline demo: Hello from the browser", exact=True
+                ).wait_for()
+                identity = browser.page.evaluate("localStorage.session")
+                assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
+            finally:
+                browser.close()
+        finally:
+            proc.terminate()
+
+
+def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_CALLS", "2")
+    apply(propose("subagents", "helper", "Summarize the task.", []))
+    original = Requests.ask
+
+    def scripted(self, messages, purpose):
+        original(self, messages, purpose)
+        if self.left == 1:
+            return {"tool": "delegate", "args": {"name": "helper", "task": "Write a summary"}}
+        return {"reply": "Child finished"}
+
+    monkeypatch.setattr(Requests, "ask", scripted)
+    session = Session(str(uuid4()))
+    run(session, "Delegate", demo=True)
+    events = session.events()
+    assert sum(e["kind"] == "request" for e in events) == 2
+    assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
+
+
+def test_otlp_export_omits_chat_content(tmp_path, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from queue import Queue
+    from threading import Thread
+
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    received = Queue()
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            received.put(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("OTEL_BSP_SCHEDULE_DELAY", "100")
+    with HTTPServer(("127.0.0.1", 0), Receiver) as receiver:
+        monkeypatch.setenv(
+            "REFLEXIO_OTLP_ENDPOINT", f"http://127.0.0.1:{receiver.server_port}/v1/traces"
+        )
+        thread = Thread(target=receiver.serve_forever, daemon=True)
+        thread.start()
+        try:
+            session = Session(str(uuid4()))
+            run(session, "private fixture content", demo=True)
+            packet = received.get(timeout=10)
+            assert b"private fixture content" not in packet
+            request = ExportTraceServiceRequest.FromString(packet)
+            trace = next(
+                s
+                for resource in request.resource_spans
+                for scope in resource.scope_spans
+                for s in scope.spans
+                if s.name == "agent.run"
+            )
+            assert trace.trace_id.hex() == next(
+                e["data"] for e in session.events() if e["kind"] == "trace"
+            )
+        finally:
+            receiver.shutdown()
+            thread.join()
