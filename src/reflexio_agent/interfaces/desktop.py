@@ -1,45 +1,88 @@
-import html
-import shutil
+import hashlib
+import os
+import platform
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+import httpx
+from filelock import FileLock
 
-from reflexio_agent.tools.chromium import ensure_chromium
+from reflexio_agent.configuration import home
+
+# SHA-256 digests published with the official Electron release assets.
+VERSION = "45.6.1"
+DIGESTS = {
+    "darwin-arm64": "dc75a922132e76691ab5fbbbd35c57faf0f584752ceb047cdb1cd207b3711eec",
+    "darwin-x64": "038b5d278513e9044f99d6848cb6fbe1fdf86665fc6ac620e4f08e8956130352",
+    "linux-arm64": "1943c907c218ad10579a0cab7b2a0e19c4ad3c3c0206f571de58b1cdba536213",
+    "linux-x64": "c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538ed21e4222f6a3c",
+}
+
+
+def electron_runtime() -> Path:
+    arch = platform.machine().lower()
+    arch = {"aarch64": "arm64", "x86_64": "x64"}.get(arch, arch)
+    target = f"{sys.platform}-{arch}"
+    if target not in DIGESTS:
+        raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent --web.")
+    binary = Path(
+        "Electron.app/Contents/MacOS/Electron" if sys.platform == "darwin" else "electron"
+    )
+    local = Path(__file__).resolve().parents[3] / "desktop/node_modules/electron/dist" / binary
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
+    root = home() / "runtimes"
+    root.mkdir(exist_ok=True)
+    release = root / f"electron-{VERSION}-{target}"
+    with FileLock(str(release) + ".lock"):
+        if os.access(release / binary, os.X_OK):
+            return release / binary
+        print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
+        asset = f"electron-v{VERSION}-{target}.zip"
+        url = f"https://github.com/electron/electron/releases/download/v{VERSION}/{asset}"
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            archive = Path(tmp) / asset
+            digest = hashlib.sha256()
+            with httpx.stream("GET", url, follow_redirects=True, timeout=90) as response:
+                response.raise_for_status()
+                with archive.open("wb") as file:
+                    for chunk in response.iter_bytes():
+                        file.write(chunk)
+                        digest.update(chunk)
+            if digest.hexdigest() != DIGESTS[target]:
+                raise RuntimeError("Desktop download could not be verified. Please try again.")
+            unpacked = Path(tmp) / "runtime"
+            unpacked.mkdir()
+            # Native extractors preserve the framework symlinks and executable modes.
+            command = (
+                ["/usr/bin/ditto", "-x", "-k", str(archive), str(unpacked)]
+                if sys.platform == "darwin"
+                else ["unzip", "-q", str(archive), "-d", str(unpacked)]
+            )
+            subprocess.run(command, check=True)
+            if not os.access(unpacked / binary, os.X_OK):
+                raise RuntimeError("Desktop download is missing the application executable.")
+            unpacked.rename(release)
+    return release / binary
 
 
 def open_window(url):
-    desktop = Path(__file__).resolve().parents[3] / "desktop"
-    launcher = desktop / "node_modules" / "electron" / "cli.js"
-    if shutil.which("node") and launcher.is_file() and (desktop / "main.cjs").is_file():
-        subprocess.run(["node", str(launcher), str(desktop)], input=url, text=True, check=True)
-        return
-
-    with sync_playwright() as playwright:
-        try:
-            executable = ensure_chromium(playwright.chromium.executable_path)
-        except RuntimeError as exc:
-            raise SystemExit(str(exc)) from exc
-    with tempfile.TemporaryDirectory(prefix="reflexio-desktop-") as profile:
-        # Keep the private launch URL out of the process list.
-        start = Path(profile) / "start.html"
-        start.write_text(
-            f'<meta http-equiv="refresh" content="0;url={html.escape(url, quote=True)}">'
+    try:
+        executable = electron_runtime()
+        # Keep the private server URL out of the process list.
+        subprocess.run(
+            [executable, Path(__file__).with_name("desktop_window.cjs")],
+            env={k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"},
+            input=url,
+            text=True,
+            check=True,
         )
-        try:
-            subprocess.run(
-                [
-                    executable,
-                    "--user-data-dir=" + profile,
-                    "--app=" + start.as_uri(),
-                    "--no-first-run",
-                    "--disable-sync",
-                ],
-                check=True,
-            )
-        except (OSError, subprocess.CalledProcessError) as exc:
-            raise SystemExit(
-                "Chromium could not open a desktop window. Check the browser error above, "
-                "or use reflexio-agent --web."
-            ) from exc
+    except RuntimeError as exc:
+        raise SystemExit(str(exc)) from exc
+    except (OSError, subprocess.SubprocessError, httpx.HTTPError) as exc:
+        raise SystemExit(
+            f"Could not start Reflexio Desktop ({type(exc).__name__}). "
+            "Try again or use reflexio-agent --web."
+        ) from exc
