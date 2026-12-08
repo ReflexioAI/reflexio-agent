@@ -14,7 +14,16 @@ COUNT = 512
 def snapshot(root):
     items = {}
     total = 0
-    for path in root.rglob("*"):
+
+    def fail(error):
+        raise error
+
+    paths = (
+        Path(directory) / name
+        for directory, dirs, files in os.walk(root, onerror=fail)
+        for name in (*dirs, *files)
+    )
+    for path in paths:
         name = path.relative_to(root).as_posix()
         mode = path.lstat().st_mode
         if len(items) >= COUNT or len(name) > 1024:

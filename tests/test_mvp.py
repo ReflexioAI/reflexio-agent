@@ -264,6 +264,14 @@ def test_redirect_stops_before_unlisted_destination():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/large":
+                self.send_response(200)
+                self.end_headers()
+                try:
+                    self.wfile.write(b"a" * (5 << 20))
+                except OSError:
+                    pass
+                return
             if self.path == "/start":
                 self.send_response(302)
                 self.send_header("Location", f"http://localhost:{server.server_port}/elsewhere")
@@ -284,7 +292,24 @@ def test_redirect_stops_before_unlisted_destination():
             with pytest.raises(Error):
                 browser.act({"op": "open", "url": base + "/start"})
             assert not visits
+            with pytest.raises(Error):
+                browser.act({"op": "open", "url": base + "/large"})
         finally:
             browser.close()
             server.shutdown()
             thread.join()
+
+
+@pytest.mark.docker
+def test_preserves_workspace_on_export_error_and_untouched_inodes(tmp_path):
+    path = tmp_path / "workspace"
+    path.mkdir()
+    keep = path / "keep"
+    keep.write_text("original")
+    with keep.open("a") as writer:
+        assert shell(path, "touch new")["returncode"] == 0
+        writer.write(" and later")
+    assert keep.read_text() == "original and later"
+    with pytest.raises(ValueError, match="Cannot save workspace"):
+        shell(path, "mkdir secret && mv keep secret/ && chmod 000 secret")
+    assert keep.read_text() == "original and later"

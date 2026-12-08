@@ -1,5 +1,7 @@
+import time
 from urllib.parse import urlsplit
 
+import httpx
 from playwright.sync_api import sync_playwright
 
 
@@ -25,13 +27,44 @@ class Browser:
             def route(request):
                 if origin(request.request.url) not in self.origins:
                     return request.abort()
-                response = request.fetch(max_redirects=0, timeout=8000)
+                req = request.request
+                headers = req.all_headers()
+                headers["accept-encoding"] = "identity"
+                deadline = time.monotonic() + 8
                 try:
-                    if 300 <= response.status < 400 and "location" in response.headers:
-                        return request.abort()
-                    return request.fulfill(response=response)
-                finally:
-                    response.dispose()
+                    with httpx.stream(
+                        req.method,
+                        req.url,
+                        headers=headers,
+                        content=req.post_data_buffer,
+                        follow_redirects=False,
+                        trust_env=False,
+                        timeout=8,
+                    ) as response:
+                        if (
+                            300 <= response.status_code < 400
+                            and "location" in response.headers
+                            or response.headers.get("content-encoding", "identity") != "identity"
+                        ):
+                            return request.abort()
+                        body = bytearray()
+                        for chunk in response.iter_raw(chunk_size=65536):
+                            if (
+                                len(body) + len(chunk) > 4 * 1024 * 1024
+                                or time.monotonic() > deadline
+                            ):
+                                return request.abort()
+                            body.extend(chunk)
+                        forwarded = {
+                            k: v
+                            for k, v in response.headers.items()
+                            if k not in {"transfer-encoding", "connection", "content-length"}
+                        }
+                        return request.fulfill(
+                            status=response.status_code, headers=forwarded, body=bytes(body)
+                        )
+                except httpx.HTTPError:
+                    return request.abort()
 
             ctx.route("**/*", route)
             ctx.route_web_socket("**/*", lambda ws: ws.close())

@@ -127,10 +127,17 @@ def shell(workspace, script):
         exported = command([*transfer, "save"], timeout=10, limit=16 << 20)
         if exported["returncode"]:
             raise ValueError("Cannot save workspace within transfer limits")
+        final = json.loads(exported["output"])
+        if final == initial:
+            return result
         with tempfile.TemporaryDirectory(dir=workspace.parent) as temp:
             stage = Path(temp) / "stage"
             stage.mkdir()
-            restore(stage, json.loads(exported["output"]))
+            restore(stage, final)
+            for rel, value in final.items():
+                if value is not None and initial.get(rel) == value:
+                    (stage / rel).unlink()
+                    os.link(workspace / rel, stage / rel, follow_symlinks=False)
             if snapshot(workspace) != initial:
                 raise ValueError("Workspace changed during execution")
             workspace.rename(backup)
