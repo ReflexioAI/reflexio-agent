@@ -1,7 +1,7 @@
 """Translate the agent's chat and screenshot inputs to Anthropic Messages."""
 
 
-def payload(model, messages):
+def payload(model, messages, effort="default"):
     turns = []
     instructions = []
     for message in messages:
@@ -27,9 +27,12 @@ def payload(model, messages):
                     blocks.append({"type": "image", "source": source})
             content = blocks
         turns.append({"role": message["role"], "content": content})
-    return dict(
+    body: dict = dict(
         model=model, system="\n".join(instructions), messages=turns, max_tokens=2500, stream=True
     )
+    if effort != "default":
+        body.update(thinking={"type": "adaptive"}, output_config={"effort": effort})
+    return body
 
 
 def chunk(data):

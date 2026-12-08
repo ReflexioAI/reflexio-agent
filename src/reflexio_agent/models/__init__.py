@@ -5,6 +5,7 @@ import httpx
 from pydantic_core import from_json
 
 from reflexio_agent.models import anthropic, chatgpt
+from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
 
 
@@ -45,13 +46,18 @@ class Requests:
         endpoint = self.config["base_url"].rstrip("/")
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
+        effort = self.config.get("effort", "default")
         if claude:
-            payload = anthropic.payload(self.config["model"], messages)
+            payload = anthropic.payload(self.config["model"], messages, effort)
             path = "/messages"
             headers = {"x-api-key": self.secret, "anthropic-version": "2023-06-01"}
         elif plan:
-            payload = chatgpt.payload(self.config["model"], messages)
+            payload = chatgpt.payload(self.config["model"], messages, effort)
             path = "/responses"
+        elif endpoint == "https://api.openai.com/v1" and MODELS["openai"].get(self.config["model"]):
+            payload["max_completion_tokens"] = payload.pop("max_tokens")
+            if effort != "default":
+                payload["reasoning_effort"] = effort
         with span(self.config["otlp_endpoint"], "model.request") as operation:
             operation.set_attribute("gen_ai.request.model", self.config["model"])
             with httpx.stream(

@@ -64,6 +64,12 @@ reflexio-agent --desktop --demo
 
 Existing Chromium-only installations continue to use Playwright Chromium. Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
 
+### Model, effort and dictation
+
+In desktop or web chat, choose a model for the active connection beside the message box. Effort starts at **Default**. Supported models also offer **Low**, **Medium** and **High**. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.
+
+Click **Dictate**, allow the system-default microphone, then click **Finish dictation**. Reflexio adds the transcript to the draft for editing before you send. Use the audio controls to listen through the system-default speaker or headphones. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
+
 ## Personal settings
 
 The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:

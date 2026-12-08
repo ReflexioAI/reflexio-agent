@@ -187,6 +187,7 @@ def run(
     secret: str | tuple[str, str] = "",
     image=None,
     reservation=None,
+    config=None,
 ):
     with (
         nullcontext()
@@ -194,7 +195,7 @@ def run(
         else FileLock(str(session.path / "run.lock"), timeout=0)
     ):
         identity = str(uuid4())
-        config = settings()
+        config = settings() if config is None else config
         if isinstance(secret, tuple):
             endpoint, secret = secret
             if endpoint != config["base_url"]:

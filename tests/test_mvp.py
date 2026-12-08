@@ -159,6 +159,20 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 picker.select_option("system")
                 page.wait_for_selector('html[data-theme="system"]')
                 assert background() == light
+                model = page.get_by_label("Model", exact=True)
+                effort = page.get_by_label("Effort", exact=True)
+                model.select_option("gpt-5-mini")
+                effort.select_option("high")
+                with page.expect_request(lambda request: request.url.endswith("/send")) as sending:
+                    page.get_by_label("Message", exact=True).fill("Use the selected model")
+                    page.get_by_role("button", name="Send", exact=True).click()
+                body = sending.value.post_data_json
+                assert isinstance(body, dict)
+                selected = body["selection"]
+                assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
+                page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
+                model.select_option("gpt-4o-mini")
+                assert effort.is_disabled() and effort.input_value() == "default"
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
                 import httpx
