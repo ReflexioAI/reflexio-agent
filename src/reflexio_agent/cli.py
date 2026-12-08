@@ -72,10 +72,12 @@ def main():
             if warning:
                 print(warning)
     elif a.mode == "key":
-        if settings()["provider"] == "chatgpt":
+        config = settings()
+        if config["provider"] == "chatgpt":
             p.error("Use reflexio login chatgpt or reflexio logout chatgpt")
-        value = getpass.getpass("Provider API key: ") if a.action == "set" else ""
-        result = credential(a.action, settings()["base_url"], value)
+        endpoint = config["base_url"]
+        value = getpass.getpass(f"API key for {endpoint}: ") if a.action == "set" else ""
+        result = credential(a.action, endpoint, value)
         print(("Configured" if result else "Missing") if a.action == "status" else "Updated")
     elif a.mode in {"apply", "undo"}:
         print((apply if a.mode == "apply" else undo)(a.id)["name"])

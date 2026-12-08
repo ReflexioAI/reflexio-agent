@@ -201,9 +201,11 @@ def run(
                 raise ValueError("Provider changed. Restart to enter its key.")
         browser = Browser(config["browser_origins"])
 
+        plan_identity = None
+
         def refresh():
             nonlocal secret
-            secret = chatgpt.access_token()
+            _, secret = chatgpt.grant(plan_identity)
             return secret
 
         def clean(value):
@@ -248,7 +250,7 @@ def run(
             if not demo and config["provider"] == "chatgpt":
                 if secret:
                     raise ValueError("Use reflexio login chatgpt with the ChatGPT provider")
-                secret = chatgpt.access_token()
+                plan_identity, secret = chatgpt.grant()
             elif not demo and not secret:
                 secret = credential("get", config["base_url"])
                 if not secret:

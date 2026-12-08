@@ -73,7 +73,9 @@ def login():
         FileLock(str(home() / "chatgpt-auth.lock")),
         ThreadingHTTPServer(("127.0.0.1", 0), Callback) as srv,
     ):
-        previous = json.loads(credential("get", account) or "{}")
+        previous = json.loads(
+            credential("get", account) or credential("get", account + ":registration") or "{}"
+        )
         redirect = f"http://127.0.0.1:{srv.server_port}/auth/callback"
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
         params = dict(
@@ -125,21 +127,28 @@ def login():
 
 
 def access_token() -> str:
+    return grant()[1]
+
+
+def grant(expected: tuple[str, str] | None = None) -> tuple[tuple[str, str], str]:
     account = "chatgpt:" + host()
     with FileLock(str(home() / "chatgpt-auth.lock")):
         stored = credential("get", account)
         if not stored:
             raise ValueError("Run reflexio login chatgpt first")
         record = json.loads(stored)
+        identity = (record["sub"], record["client_id"])
+        if expected is not None and identity != expected:
+            raise ValueError("ChatGPT account changed during this turn")
         if record["expires"] > time.time() + 60:
-            return record["access_token"]
+            return identity, record["access_token"]
         tokens = exchange(
             grant_type="refresh_token",
             refresh_token=record["refresh_token"],
             client_id=record["client_id"],
         )
         save(account, tokens, record)
-        return tokens["access_token"]
+        return identity, tokens["access_token"]
 
 
 def logout():
@@ -148,6 +157,8 @@ def logout():
         stored = credential("get", account)
         if stored:
             record = json.loads(stored)
+            registration = {"sub": record["sub"], "client_id": record["client_id"]}
+            credential("set", account + ":registration", json.dumps(registration))
             warning = None
             try:
                 response = httpx.post(

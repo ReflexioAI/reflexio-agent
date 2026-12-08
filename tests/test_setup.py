@@ -96,3 +96,21 @@ def test_custom_endpoint_never_removes_official_key(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="CLI"):
         setup.configure("openai", "remove")
     assert "delete" not in calls
+
+
+def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
+    from reflexio_agent import cli
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+    monkeypatch.setattr(sys, "argv", ["reflexio", "key", "set"])
+    writes = []
+
+    def enter(_):
+        monkeypatch.setenv("REFLEXIO_PROVIDER", "anthropic")
+        return "fixture"
+
+    monkeypatch.setattr(cli.getpass, "getpass", enter)
+    monkeypatch.setattr(cli, "credential", lambda action, account, key: writes.append(account))
+    cli.main()
+    assert writes == [setup.ENDPOINTS["openai"]]

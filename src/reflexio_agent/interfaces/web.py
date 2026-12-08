@@ -105,13 +105,14 @@ def serve(port, demo, secret, desktop=False):
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/credential":
-                    if settings()["provider"] == "chatgpt":
+                    config = settings()
+                    if config["provider"] == "chatgpt":
                         return self.reply(409, {"status": "Use reflexio login chatgpt."})
                     action = args.get("action")
                     if action not in {"set", "status", "delete"}:
                         raise ValueError()
                     try:
-                        value = credential(action, settings()["base_url"], args.get("value", ""))
+                        value = credential(action, config["base_url"], args.get("value", ""))
                     except Exception:
                         return self.reply(
                             409, {"status": "Keychain unavailable. Use --session-key."}

@@ -17,7 +17,7 @@ def test_provider_chat(tmp_path, monkeypatch, provider):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
     monkeypatch.setenv("REFLEXIO_CALLS", "1")
-    monkeypatch.setattr(chatgpt, "access_token", lambda: "plan-token")
+    monkeypatch.setattr(chatgpt, "grant", lambda expected=None: (("user", "client"), "plan-token"))
     answer = json.dumps({"reply": "Hello!"})
     calls = []
 
@@ -81,7 +81,13 @@ def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
     monkeypatch.setattr(chatgpt, "credential", credential)
     account = "chatgpt:" + chatgpt.host()
     store[account] = json.dumps(
-        {"client_id": "registered", "scope": chatgpt.SCOPE, "expires": 0, "refresh_token": "old"}
+        {
+            "sub": "user",
+            "client_id": "registered",
+            "scope": chatgpt.SCOPE,
+            "expires": 0,
+            "refresh_token": "old",
+        }
     )
 
     def refresh(**params):
@@ -91,6 +97,8 @@ def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
         return {"access_token": "new", "refresh_token": "rotated", "expires_in": 3600}
 
     monkeypatch.setattr(chatgpt, "exchange", refresh)
+    with pytest.raises(ValueError, match="account changed"):
+        chatgpt.grant(("other-user", "registered"))
     assert chatgpt.access_token() == chatgpt.access_token() == "new"
     record = json.loads(store[account])
     assert record["refresh_token"] == "rotated" and record["expires"] > time.time()
@@ -149,6 +157,8 @@ def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
     def credential(action, account, value=""):
         if action == "set":
             keys[account] = value
+        elif action == "delete":
+            del keys[account]
         return keys.get(account, "")
 
     monkeypatch.setattr(chatgpt, "credential", credential)
@@ -163,6 +173,19 @@ def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
         if grant:
             chatgpt.login()
             assert chatgpt.access_token() == "fixture-token"
+            monkeypatch.setattr(
+                chatgpt.httpx,
+                "post",
+                lambda *a, **k: httpx.Response(
+                    200, request=httpx.Request("POST", "https://unused.example")
+                ),
+            )
+            chatgpt.logout()
+            assert list(map(json.loads, keys.values())) == [
+                {"sub": "user", "client_id": "registered"}
+            ]
+            chatgpt.login()
+            assert params["client_id"] == "registered"
         else:
             with pytest.raises(ValueError, match="permission"):
                 chatgpt.login()
