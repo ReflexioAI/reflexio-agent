@@ -20,14 +20,20 @@
       </details>
     </nav>
     <div class="preferences" id="shortcuts">
-      <label><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg>Appearance
-        <select id="theme">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
       <button id="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>Settings</button>
+      <div class="profile-row">
+        <button class="account-toggle" popovertarget="accountMenu" aria-label="Account menu"><span class="avatar"></span></button>
+        <button class="profile-link">Your profile</button>
+        <button class="account-more" popovertarget="accountMenu" aria-label="Profile options">⌃</button>
+      </div>
+      <div id="accountMenu" popover>
+        <button class="account-card" id="editProfile"><span class="avatar"></span><span><strong>Your profile</strong><small>Edit profile</small></span></button>
+        <div class="theme-row">Theme <div aria-label="Appearance" role="group">
+          <button data-theme="dark" title="Dark" aria-label="Dark">☾</button>
+          <button data-theme="light" title="Light" aria-label="Light">☼</button>
+          <button data-theme="system" title="System" aria-label="System"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg></button>
+        </div></div>
+      </div>
     </div>
   </aside>
   <main id="preferences" hidden>
@@ -100,6 +106,23 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
+  <main id="profilePage" hidden>
+    <header>Profile</header>
+    <form id="profileForm">
+      <h2>Your profile</h2>
+      <fieldset id="profileFields" disabled>
+        <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
+        <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
+        <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
+        <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
+        <p>Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
+        <button type="submit">Save profile</button>
+      </fieldset>
+      <button type="button" id="profileBack">Back to chat</button>
+      <span id="profileStatus" role="status"></span>
+    </form>
+  </main>
+  <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script>
@@ -204,6 +227,7 @@
     });
     function showChat() {
       if (compact.matches) toggleNavigation(false);
+      el("#profilePage").hidden = true;
       el("#preferences").hidden = true;
       el("#chat").hidden = false;
       el("#settings").removeAttribute("aria-current");
@@ -240,6 +264,7 @@
       if (compact.matches) toggleNavigation(false);
       composer.discard();
       el("#chat").hidden = true;
+      el("#profilePage").hidden = true;
       el("#preferences").hidden = false;
       el("#settings").setAttribute("aria-current", "page");
       if (busy) return;
@@ -285,19 +310,14 @@
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
-    const picker = el("#theme");
-    picker.value = document.documentElement.dataset.theme;
-    picker.onchange = async () => {
-      picker.disabled = true;
-      try {
-        document.documentElement.dataset.theme = await post("/appearance", { theme: picker.value });
-      } catch (err) {
-        picker.value = document.documentElement.dataset.theme;
-        alert("Could not save appearance. " + err.message);
-      } finally {
-        picker.disabled = false;
-      }
-    };
+    setupProfile(el, api, post, showChat, () => {
+      if (compact.matches) toggleNavigation(false);
+      composer.discard();
+      el("#settings").removeAttribute("aria-current");
+      el("#preferences").hidden = true;
+      el("#chat").hidden = true;
+      el("#profilePage").hidden = false;
+    });
     let chatView = 0;
     async function select(s) {
       attachments.clear();
@@ -425,18 +445,18 @@
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();
-      el("textarea").value = "";
-      el("textarea").focus();
+      el("#chat textarea").value = "";
+      el("#chat textarea").focus();
     };
     el("#stop").onclick = () => post("/stop", { id });
     let sendingView = null;
-    el("main form").onsubmit = async (e) => {
+    el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
       if (sendingView === view) return;
       sendingView = view;
-      const input = el("textarea");
+      const input = el("#chat textarea");
       try {
         const message = await attachments.message(input.value);
         if (!message.text.trim() || view !== chatView) return;
@@ -453,10 +473,10 @@
       }
       await list();
     };
-    el("textarea").onkeydown = (e) => {
+    el("#chat textarea").onkeydown = (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        el("main form").requestSubmit();
+        el("#chat form").requestSubmit();
       }
     };
     list();

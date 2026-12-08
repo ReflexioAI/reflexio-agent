@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
@@ -76,6 +77,26 @@ serve(0, True, "")
                 page.keyboard.press("Escape")
                 assert sidebar.is_hidden()
                 page.set_viewport_size({"width": 1120, "height": 780})
+                page.get_by_role("button", name="Your profile", exact=True).click()
+                page.get_by_label("Name", exact=True).fill("Sam Rivera")
+                page.get_by_label("Email", exact=True).fill("sam@example.org")
+                page.get_by_label("About you").fill("I prefer short replies.")
+                icon = (
+                    Path(__file__).parents[1] / "src/reflexio_agent/interfaces/assets/app-icon.png"
+                )
+                page.get_by_label("Upload photo").set_input_files(icon)
+                page.locator(".avatar-editor img").wait_for()
+                page.get_by_role("button", name="Save profile").click()
+                page.get_by_text("Profile saved.", exact=True).wait_for()
+                page.reload()
+                page.locator(".account-toggle img").wait_for()
+                page.get_by_role("button", name="Sam Rivera", exact=True).click()
+                assert page.get_by_label("About you").input_value() == "I prefer short replies."
+                page.get_by_role("button", name="Remove", exact=True).click()
+                page.get_by_role("button", name="Save profile").click()
+                page.get_by_text("Profile saved.", exact=True).wait_for()
+                assert page.locator(".account-toggle .avatar").inner_text() == "SR"
+                page.get_by_role("button", name="Back to chat").click()
                 page.get_by_role("button", name="Settings").click()
                 page.get_by_label("Subscription or API key").select_option("anthropic")
                 page.get_by_label("New API key").fill("sample-claude-key")
