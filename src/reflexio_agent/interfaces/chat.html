@@ -63,7 +63,7 @@
     </section>
   </main>
   <main id="chat">
-    <header><h1 id="chatTitle">New conversation</h1></header>
+    <header><h1 id="chatTitle"></h1></header>
     <div class="empty"><span class="logo"></span><h2>What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
     <form>
@@ -335,7 +335,7 @@
       id = s;
       localStorage.session = s;
       el("#stop").hidden = true;
-      el("#chatTitle").textContent = s ? "Conversation" : "New conversation";
+      el("#chatTitle").textContent = s ? "Conversation" : "";
       for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
