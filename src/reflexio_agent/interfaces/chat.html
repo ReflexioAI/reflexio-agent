@@ -123,7 +123,7 @@
     const starPrompt = el("#starPrompt");
     el("#dismissStar").onclick = () => { starPrompt.hidden = true; };
     for (const link of document.querySelectorAll(".repository")) {
-      link.onclick = async event => {
+      const visit = async event => {
         if (desktop) event.preventDefault();
         try {
           await post("/visit-repository", {});
@@ -133,17 +133,30 @@
           if (desktop) alert(err.message + " " + link.href);
         }
       };
+      link.onclick = visit;
+      link.onauxclick = event => { if (event.button === 1) void visit(event); };
     }
+    let checkingPrompt = false;
     async function maybeShowStar(last) {
-      if (!promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
+      if (checkingPrompt || !promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
           last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
-      promptAfter = 0;
+      checkingPrompt = true;
       const view = chatView;
       try {
-        if (await post("/star-prompt", {}) && chatView === view &&
-            !el("#chat").hidden && document.hasFocus())
+        if (!await post("/star-prompt", {})) {
+          promptAfter = 0;
+          return;
+        }
+        if (promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
+          promptAfter = 0;
           starPrompt.hidden = false;
-      } catch { /* Keep optional invitations from interrupting chat. */ }
+          await post("/star-displayed", {});
+        }
+      } catch {
+        promptAfter = 0;
+      } finally {
+        checkingPrompt = false;
+      }
     }
     const composer = createComposer(api);
     composer.loadModels();
