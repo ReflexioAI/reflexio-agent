@@ -35,6 +35,7 @@ def agent_main():
         )
     modes.add_argument("--ask", metavar="MESSAGE", help="Ask once and print the answer")
     p.add_argument("--demo", action="store_true", help="Try chat without an account")
+    p.add_argument("--lan", action="store_true", help="Share desktop or web chat on trusted Wi-Fi")
     p.set_defaults(mode="terminal", session=None, session_key=False)
     a = p.parse_args()
     if a.mode == "setup" and a.demo:
@@ -43,6 +44,8 @@ def agent_main():
         if not a.ask.strip():
             p.error("--ask needs a message")
         a.mode, a.message = "ask", a.ask
+    if a.lan and a.mode not in {"web", "desktop"}:
+        p.error("Use --lan with --web or --desktop")
     a.port = 0 if a.mode == "desktop" else 8765
     if a.mode == "terminal" and not a.demo and sys.stdin.isatty():
         from reflexio_agent.configuration.setup import overview
@@ -64,6 +67,7 @@ def main(prog="reflexio"):
         sub.add_argument("--demo", action="store_true", help="Offline deterministic chat fixture")
         sub.add_argument("--session-key", action="store_true", help="Prompt for a process-only key")
         if name in {"desktop", "web"}:
+            sub.add_argument("--lan", action="store_true", help="Share chat on trusted Wi-Fi")
             sub.add_argument("--port", type=int, default=0 if name == "desktop" else 8765)
         else:
             sub.add_argument("--session")
@@ -158,7 +162,7 @@ def dispatch(p, a, plain=False):
         if a.mode in {"web", "desktop"}:
             from reflexio_agent.interfaces.web import serve
 
-            serve(a.port, a.demo, secret, desktop=a.mode == "desktop")
+            serve(a.port, a.demo, secret, desktop=a.mode == "desktop", lan=a.lan)
         elif a.mode == "terminal":
             from reflexio_agent.interfaces.terminal import chat
 

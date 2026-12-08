@@ -59,6 +59,18 @@ Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat wi
 
 Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the reflexio agent data directory and applies when either client opens.
 
+### Open the same agent on a phone or another laptop
+
+Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
+
+```sh
+reflexio-agent desktop --lan
+```
+
+Open the complete **Wi-Fi link** printed in the terminal on the other device. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Closing the host app ends sharing and the next launch creates a new link.
+
+The link grants access to your conversations and agent tools. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
+
 ### Model, effort and dictation
 
 In desktop or web chat, choose a model for the active connection beside the message box. For models with adjustable reasoning, the picker shows the level beside the model name. It starts at **Medium**. Choose **Low**, **High**, or **Let the model choose** in the picker. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.

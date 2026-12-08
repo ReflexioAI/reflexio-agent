@@ -23,6 +23,7 @@ dependencies = [
     "pywhispercpp>=1.5,<2",
     "numpy>=2",
     "huggingface-hub>=1,<2",
+    "ifaddr>=0.2,<1",
 ]
 
 [project.scripts]

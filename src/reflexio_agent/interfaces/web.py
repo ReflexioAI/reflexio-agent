@@ -4,7 +4,9 @@ import secrets
 import threading
 import time
 import webbrowser
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
@@ -39,8 +41,26 @@ def star_prompt_after(root: Path) -> float:
         return 0
 
 
-def serve(port, demo, secret, desktop=False):
+def lan_interfaces():
+    from ifaddr import get_adapters
+
+    private = tuple(IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+    addresses = {}
+    for adapter in get_adapters():
+        for addr in adapter.ips:
+            if isinstance(addr.ip, str):
+                interface = IPv4Interface((addr.ip, addr.network_prefix))
+                if any(interface.network.subnet_of(block) for block in private):
+                    addresses[addr.ip] = interface.network
+    return addresses
+
+
+def serve(port, demo, secret, desktop=False, lan=False):
+    networks = lan_interfaces() if lan else {}
+    if lan and not networks:
+        raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
     token = secrets.token_urlsafe(32)
+    lan_token = secrets.token_urlsafe(32)
 
     ui = Path(__file__).parent
     themes = ("system", "light", "dark")
@@ -73,7 +93,21 @@ def serve(port, demo, secret, desktop=False):
             self.wfile.write(body)
 
         def allowed(self):
-            return self.headers.get("Host") == f"127.0.0.1:{self.connection.getsockname()[1]}"
+            address, port = self.connection.getsockname()
+            host = self.headers.get("Host")
+            if host != f"{address}:{port}" and not (port == 80 and host == address):
+                return False
+            peer = IPv4Address(self.client_address[0])
+            if address == "127.0.0.1":
+                return peer.is_loopback
+            return address in networks and peer in networks[address]
+
+        def local(self):
+            return self.connection.getsockname()[0] == "127.0.0.1"
+
+        def authenticated(self):
+            expected = token if self.local() else lan_token
+            return self.headers.get("Authorization") == "Bearer " + expected
 
         def do_GET(self):
             if not self.allowed():
@@ -93,17 +127,20 @@ def serve(port, demo, secret, desktop=False):
                     (ui / "chat.html")
                     .read_bytes()
                     .replace(b"{{theme}}", theme.encode())
-                    .replace(b"{{desktop}}", str(desktop).lower().encode())
-                    .replace(b"{{star_prompt}}", str(prompt_after).encode())
+                    .replace(b"{{desktop}}", str(desktop and self.local()).lower().encode())
+                    .replace(b"{{star_prompt}}", str(prompt_after if self.local() else 0).encode())
+                    .replace(b"{{settings_hidden}}", b"" if self.local() else b"hidden")
                     .replace(b"{{repository}}", REPOSITORY_URL.encode())
                     .replace(b"{{repository_label}}", repository_label.encode()),
                     "text/html; charset=utf-8",
                 )
-            if self.headers.get("Authorization") != "Bearer " + token:
+            if not self.authenticated():
                 return self.reply(403, {})
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
+                if not self.local():
+                    return self.reply(403, {})
                 try:
                     return self.reply(200, {**overview(), "session_key": bool(secret)})
                 except Exception:
@@ -135,7 +172,7 @@ def serve(port, demo, secret, desktop=False):
         def do_POST(self):
             if (
                 not self.allowed()
-                or self.headers.get("Authorization") != "Bearer " + token
+                or not self.authenticated()
                 or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
                 or self.headers.get("Content-Type")
                 != ("application/octet-stream" if self.path == "/dictation" else "application/json")
@@ -143,6 +180,8 @@ def serve(port, demo, secret, desktop=False):
                 return self.reply(403, {})
             try:
                 size = int(self.headers["Content-Length"])
+                if not self.local() and self.path in {"/settings", "/credential", "/star-prompt"}:
+                    return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
                     from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
 
@@ -175,7 +214,7 @@ def serve(port, demo, secret, desktop=False):
                         return self.reply(503, {"error": "Invitation preference unavailable."})
                     return self.reply(200, True)
                 if self.path == "/visit-repository":
-                    if desktop and not webbrowser.open_new_tab(REPOSITORY_URL):
+                    if desktop and self.local() and not webbrowser.open_new_tab(REPOSITORY_URL):
                         return self.reply(503, {"error": "Could not open the system browser."})
                     if REPOSITORY_PUBLIC:
                         try:
@@ -279,18 +318,29 @@ def serve(port, demo, secret, desktop=False):
             except (ValueError, KeyError, TypeError):
                 self.reply(400, {})
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"reflexio agent · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
-    if desktop:
-        from reflexio_agent.interfaces.desktop import open_window
+    with ExitStack() as stack:
+        local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
+        local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
+        shared = False
+        for address in networks:
+            try:
+                listener = ThreadingHTTPServer((address, local.server_port), Handler)
+            except OSError as exc:
+                print(f"Could not share on {address}: {exc}", flush=True)
+                continue
+            stack.enter_context(listener)
+            threading.Thread(target=listener.serve_forever, daemon=True).start()
+            stack.callback(listener.shutdown)
+            print(f"Wi-Fi link · http://{address}:{local.server_port}/#{lan_token}", flush=True)
+            shared = True
+        if lan and not shared:
+            raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
+        print(f"reflexio agent · {local_url}", flush=True)
+        if desktop:
+            from reflexio_agent.interfaces.desktop import open_window
 
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            open_window(f"http://127.0.0.1:{server.server_port}/#{token}")
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
-    else:
-        server.serve_forever()
+            threading.Thread(target=local.serve_forever, daemon=True).start()
+            stack.callback(local.shutdown)
+            open_window(local_url)
+        else:
+            local.serve_forever()
