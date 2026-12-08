@@ -35,5 +35,5 @@ def open_window(url):
         except (FileNotFoundError, subprocess.CalledProcessError) as exc:
             raise SystemExit(
                 "Desktop requires a graphical display and Chromium. "
-                "Install it with uv run playwright install chromium."
+                "From the checkout, run ./.venv/bin/playwright install chromium."
             ) from exc

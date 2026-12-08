@@ -23,7 +23,11 @@ if [ -e "$command_path" ] || [ -L "$command_path" ]; then
         exit 1
     fi
 fi
-UV_PROJECT_ENVIRONMENT="$project/.venv" "$runner" sync --locked --inexact --no-dev --python 3.12
+interpreter=3.12
+if [ -x "$project/.venv/bin/python" ]; then
+    interpreter="$project/.venv/bin/python"
+fi
+UV_PROJECT_ENVIRONMENT="$project/.venv" "$runner" sync --locked --inexact --no-dev --python "$interpreter"
 if [ ! -L "$command_path" ]; then
     ln -s "$target" "$command_path"
 fi

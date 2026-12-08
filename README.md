@@ -82,7 +82,7 @@ Copy the repository's `.env.example` to the data directory as `.env` for nonsecr
 
 For coding, start Docker and run `docker pull python:3.12-slim`. Ask the agent to write a program and run its tests. Files persist in `workspaces/<session-id>/` inside the data directory. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
 
-For browser tasks, install Chromium with `uv run playwright install chromium` and configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action. The graphical UI displays screenshots and accepts text and PNG attachments. Stop or Ctrl-C requests cancellation at the next execution boundary.
+For browser tasks, install Chromium from the checkout with `./.venv/bin/playwright install chromium` and configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action. The graphical UI displays screenshots and accepts text and PNG attachments. Stop or Ctrl-C requests cancellation at the next execution boundary.
 
 Both interfaces accept the following commands:
 
