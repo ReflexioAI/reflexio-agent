@@ -44,3 +44,32 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     assert len(downloads) == 2
     assert len(commands) == 3
     assert "darwin-arm64.zip" in downloads[-1]
+
+
+def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
+    from urllib.parse import urlsplit
+
+    binary = tmp_path / "electron"
+    private = "http://127.0.0.1:1234/#private"
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop, "electron_runtime", lambda: binary)
+
+    def fail(args, **kwargs):
+        assert kwargs["input"] == private
+        assert "--no-sandbox" not in args
+        raise desktop.subprocess.CalledProcessError(1, args)
+
+    opened = []
+
+    def open_browser(uri):
+        assert private not in uri
+        path = desktop.Path(urlsplit(uri).path)
+        assert private in path.read_text()
+        opened.append(path)
+        return True
+
+    monkeypatch.setattr(desktop.subprocess, "run", fail)
+    monkeypatch.setattr(desktop.webbrowser, "open", open_browser)
+    monkeypatch.setattr(desktop.threading.Event, "wait", lambda self: None)
+    desktop.open_window(private)
+    assert len(opened) == 1 and not opened[0].exists()

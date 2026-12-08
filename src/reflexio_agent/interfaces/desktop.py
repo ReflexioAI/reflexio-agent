@@ -1,9 +1,12 @@
 import hashlib
+import html
 import os
 import platform
 import subprocess
 import sys
 import tempfile
+import threading
+import webbrowser
 from pathlib import Path
 
 import httpx
@@ -69,6 +72,7 @@ def electron_runtime() -> Path:
 
 
 def open_window(url):
+    executable = None
     try:
         executable = electron_runtime()
         # Keep the private server URL out of the process list.
@@ -79,6 +83,26 @@ def open_window(url):
             text=True,
             check=True,
         )
+    except subprocess.CalledProcessError as exc:
+        if sys.platform != "linux" or exc.cmd[0] != executable:
+            raise SystemExit("Could not start Reflexio Desktop. Try reflexio-agent --web.") from exc
+        # Some Linux distributions restrict user namespaces for downloaded binaries.
+        # Use the system browser with its normal sandbox and keep the chat server alive.
+        with tempfile.TemporaryDirectory() as temp:
+            start = Path(temp) / "reflexio.html"
+            start.write_text(f'<meta http-equiv="refresh" content="0;url={html.escape(url)}">')
+            print(
+                "Electron could not open a window. Opening chat in your default browser. "
+                "Press Ctrl+C here to quit.",
+                file=sys.stderr,
+                flush=True,
+            )
+            if not webbrowser.open(start.as_uri()):
+                print("Open the private chat URL printed above.", file=sys.stderr, flush=True)
+            try:
+                threading.Event().wait()
+            except KeyboardInterrupt:
+                pass
     except RuntimeError as exc:
         raise SystemExit(str(exc)) from exc
     except (OSError, subprocess.SubprocessError, httpx.HTTPError) as exc:
