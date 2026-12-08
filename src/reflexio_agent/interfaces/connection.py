@@ -57,9 +57,12 @@ def verify_link(url: str, local=False):
         with client.stream("GET", origin + "/connection-proof/" + nonce) as result:
             result.raise_for_status()
             expected = json.dumps(proof(parts.fragment, nonce)).encode()
-            if result.headers.get("Content-Length") != str(len(expected)):
+            if "Transfer-Encoding" in result.headers or result.headers.get("Content-Length") != str(
+                len(expected)
+            ):
                 raise ValueError("Unexpected service response.")
-            if not hmac.compare_digest(b"".join(result.iter_raw()), expected):
+            received = next(result.iter_raw(chunk_size=len(expected) + 1), b"")
+            if not hmac.compare_digest(received, expected):
                 raise ValueError("Link has expired.")
     return f"{origin}/?client=desktop#{parts.fragment}"
 

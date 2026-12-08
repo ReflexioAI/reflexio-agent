@@ -6,7 +6,7 @@ import secrets
 import socket
 import threading
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
@@ -328,6 +328,38 @@ def serve(port, demo, secret, lan=False):
             except (ValueError, KeyError, TypeError):
                 self.reply(400, {})
 
+    lan_slots = threading.BoundedSemaphore(32)
+
+    class LanServer(ThreadingHTTPServer):
+        def verify_request(self, request, client_address):
+            network = networks[request.getsockname()[0]]
+            return IPv4Address(client_address[0]) in network
+
+        def process_request(self, request, client_address):
+            if not lan_slots.acquire(blocking=False):
+                self.shutdown_request(request)
+                return
+            try:
+                super().process_request(request, client_address)
+            except BaseException:
+                lan_slots.release()
+                raise
+
+        def process_request_thread(self, request, client_address):
+            def stop_reading():
+                with suppress(OSError):
+                    request.shutdown(socket.SHUT_RD)
+
+            # Also limit a slow continuous upload, which resets the socket idle timeout.
+            deadline = threading.Timer(30, stop_reading)
+            try:
+                request.settimeout(15)
+                deadline.start()
+                super().process_request_thread(request, client_address)
+            finally:
+                deadline.cancel()
+                lan_slots.release()
+
     with ExitStack() as stack:
         try:
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
@@ -338,7 +370,7 @@ def serve(port, demo, secret, lan=False):
         shared = False
         for address in networks:
             try:
-                listener = ThreadingHTTPServer((address, local.server_port), Handler)
+                listener = LanServer((address, local.server_port), Handler)
             except OSError as exc:
                 print(f"Could not share on {address}: {exc}", flush=True)
                 continue
