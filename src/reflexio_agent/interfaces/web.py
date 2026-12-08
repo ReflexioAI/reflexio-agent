@@ -14,6 +14,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.setup import configure, overview
+from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
@@ -49,6 +50,7 @@ def serve(port, demo, secret, desktop=False):
     prompt_after = star_prompt_after(root) if desktop and REPOSITORY_PUBLIC else 0
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
+        "/assets/attachments.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/chat.css": "text/css",
         "/assets/logo-light.svg": "image/svg+xml",
@@ -123,9 +125,9 @@ def serve(port, demo, secret, desktop=False):
                     except FileNotFoundError:
                         pass
                     return self.reply(200, rows)
-                if len(parts) == 2 and parts[1].endswith(".png"):
-                    file = s.path / "artifacts" / (UUID(parts[1][:-4]).hex + ".png")
-                    return self.reply(200, file.read_bytes(), "image/png")
+                if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
+                    file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
+                    return self.reply(200, file.read_bytes(), IMAGE_TYPES[suffix])
             except (ValueError, OSError):
                 pass
             self.reply(404, {})
@@ -244,11 +246,15 @@ def serve(port, demo, secret, desktop=False):
                         config = for_turn(settings(), args.get("selection"))
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
-                    attachment = args.get("png")
+                    attachment = args.get("image") or args.get("png")
                     if attachment:
                         image = base64.b64decode(attachment, validate=True)
-                        if len(image) > 1000000 or not image.startswith(b"\x89PNG\r\n\x1a\n"):
-                            raise ValueError("Expected a PNG image under 1 MB")
+                        if len(image) > 1000000:
+                            return self.reply(413, {"error": "Choose an image up to 1 MB."})
+                        try:
+                            image_suffix(image)
+                        except ValueError as exc:
+                            return self.reply(400, {"error": str(exc)})
                     else:
                         image = None
 

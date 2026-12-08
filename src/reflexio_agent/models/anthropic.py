@@ -1,5 +1,7 @@
 """Translate the agent's chat and screenshot inputs to Anthropic Messages."""
 
+from reflexio_agent.core.attachments import IMAGE_TYPES
+
 
 def payload(model, messages, effort="default"):
     turns = []
@@ -16,13 +18,18 @@ def payload(model, messages, effort="default"):
                     blocks.append(part)
                 else:
                     url = part["image_url"]["url"]
-                    prefix = "data:image/png;base64,"
-                    if not url.startswith(prefix):
-                        raise ValueError("Expected inline PNG")
+                    prefix, separator, data = url.partition(";base64,")
+                    media_type = prefix.removeprefix("data:")
+                    if (
+                        not separator
+                        or prefix == media_type
+                        or media_type not in IMAGE_TYPES.values()
+                    ):
+                        raise ValueError("Expected inline image")
                     source = {
                         "type": "base64",
-                        "media_type": "image/png",
-                        "data": url[len(prefix) :],
+                        "media_type": media_type,
+                        "data": data,
                     }
                     blocks.append({"type": "image", "source": source})
             content = blocks

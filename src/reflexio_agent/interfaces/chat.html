@@ -67,10 +67,14 @@
       ></textarea>
       <p id="composerStatus" role="status"></p>
       <audio id="recording" controls hidden aria-label="Play recording"></audio>
-      <div id="attachment" hidden><span></span><button type="button" aria-label="Remove attachment">×</button></div>
+      <div id="attachment" hidden>
+        <img id="attachmentPreview" alt="Attachment preview" hidden />
+        <span id="attachmentStatus" role="status"></span>
+        <button id="removeAttachment" type="button" aria-label="Remove attachment">×</button>
+      </div>
       <footer>
         <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
-          <input type="file" id="attach" accept="text/*,image/png" aria-label="Attach file" />
+          <input type="file" id="attach" accept="text/*,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
         </label>
         <div class="composer-options">
           <details id="modelPicker">
@@ -96,6 +100,7 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
+  <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script>
     if (location.hash) {
@@ -165,6 +170,7 @@
         checkingPrompt = false;
       }
     }
+    const attachments = createAttachments();
     const composer = createComposer(api);
     composer.loadModels();
     let state, busy = false;
@@ -174,17 +180,6 @@
       navToggle.setAttribute("aria-expanded", String(open));
     }
     navToggle.onclick = () => toggleNavigation(navToggle.getAttribute("aria-expanded") === "false");
-    function updateAttachment() {
-      const file = el("#attach").files[0];
-      el("#attachment").hidden = !file;
-      el("#attachment span").textContent = file?.name || "";
-    }
-    el("#attach").onchange = updateAttachment;
-    el("#attachment button").onclick = () => {
-      el("#attach").value = "";
-      updateAttachment();
-      el("#attach").focus();
-    };
     function showChat() {
       toggleNavigation(false);
       el("#preferences").hidden = true;
@@ -283,6 +278,7 @@
     };
     let chatView = 0;
     async function select(s) {
+      attachments.clear();
       chatView++;
       starPrompt.hidden = true;
       composer.discard();
@@ -408,8 +404,6 @@
       select("");
       el("article").replaceChildren();
       el("textarea").value = "";
-      el("#attach").value = "";
-      updateAttachment();
       el("textarea").focus();
     };
     el("#stop").onclick = () => post("/stop", { id });
@@ -418,32 +412,15 @@
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
-      const input = el("textarea"),
-        file = el("#attach").files[0];
-      const png = file?.type === "image/png";
-      if (file && file.size > (png ? 1000000 : 16000)) {
-        alert("Choose text under 16 KB or a PNG under 1 MB");
-        return;
-      }
-      const text =
-        input.value +
-        (file && !png ? "\n" + file.name + "\n" + (await file.text()) : "");
-      if (!text.trim() || view !== chatView || sendingView === view) return;
+      if (sendingView === view) return;
       sendingView = view;
+      const input = el("textarea");
       try {
-        const image = png
-        ? await new Promise((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result.split(",")[1]);
-            r.onerror = reject;
-            r.readAsDataURL(file);
-          })
-        : null;
-        const session = await post("/send", { id: target, text, png: image, selection });
+        const message = await attachments.message(input.value);
+        if (!message.text.trim() || view !== chatView) return;
+        const session = await post("/send", { id: target, ...message, selection });
         if (view === chatView) {
           input.value = "";
-          el("#attach").value = "";
-          updateAttachment();
           await select(session);
         }
       } catch (err) {

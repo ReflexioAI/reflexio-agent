@@ -122,6 +122,9 @@ footer { position: relative; }
   background: var(--card); box-shadow: 0 4px 16px #0002;
 }
 #dismissStar { position: absolute; top: 4px; right: 4px; border: 0; background: transparent; }
+
+#chat.file-drag form { outline: 2px dashed var(--ring); outline-offset: 3px; }
+#attachmentPreview { width: 56px; height: 56px; object-fit: contain; }
 #preferences { overflow: auto; }
 #preferences section { width: min(calc(100% - 40px), 640px); margin: 32px auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 #preferences h2 { margin: 0 0 12px; letter-spacing: -.035em; }

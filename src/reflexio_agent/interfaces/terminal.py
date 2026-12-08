@@ -1,12 +1,92 @@
+import shlex
 import threading
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from prompt_toolkit import prompt
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.keys import Keys
 from rich.console import Console
 from rich.markdown import Markdown
 
+from reflexio_agent.core.attachments import image_suffix
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
+
+
+def display_text(value: str) -> str:
+    # Preserve normal Unicode shaping, but make terminal and bidi controls visible.
+    result = []
+    for ch in value.replace("\r\n", "\n"):
+        unsafe = (
+            (ch < " " and ch not in "\n\t")
+            or "\x7f" <= ch <= "\x9f"
+            or ch in "\u061c\u200e\u200f"
+            or "\u202a" <= ch <= "\u202e"
+            or "\u2066" <= ch <= "\u2069"
+            or "\ud800" <= ch <= "\udfff"
+        )
+        result.append(ascii(ch)[1:-1] if unsafe else ch)
+    return "".join(result)
+
+
+def dropped_path(text: str) -> Path | None:
+    explicit = text.startswith("/attach ")
+    raw = text.removeprefix("/attach ").strip()
+    if not explicit and not raw.startswith(("/", "~/", "./", "'", '"', "file://")):
+        return None
+    if raw.startswith("file://"):
+        if not explicit and any(char.isspace() for char in raw):
+            return None
+        uri = urlsplit(raw)
+        if uri.netloc not in ("", "localhost"):
+            if explicit:
+                raise ValueError("Drop a local file.")
+            return None
+        path = Path(unquote(uri.path))
+        return path
+
+    def is_file(path: Path):
+        try:
+            return path.expanduser().is_file()
+        except (OSError, ValueError, RuntimeError):
+            if explicit:
+                raise
+            return False
+
+    # Some terminals paste a raw path, others quote or shell-escape spaces.
+    if len(raw) < 4096 and "\x00" not in raw and is_file(Path(raw)):
+        return Path(raw).expanduser()
+    try:
+        words = shlex.split(raw)
+    except ValueError:
+        words = []
+    if len(words) == 1:
+        path = Path(words[0])
+        if explicit or is_file(path):
+            return path.expanduser()
+    if explicit:
+        raise ValueError("Use /attach with one local file path.")
+    return None
+
+
+def read_attachment(path: Path) -> tuple[str, bytes | None]:
+    if not path.is_file():
+        raise ValueError("Choose a regular file.")
+    with path.open("rb") as stream:
+        data = stream.read(1_000_001)
+    try:
+        image_suffix(data)
+    except ValueError:
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            raise
+        if len(data) > 16_000 or b"\x00" in data:
+            raise ValueError("Choose UTF-8 text up to 16 KB, or an image up to 1 MB.") from None
+        return f"\n{path.name}\n{data.decode('utf-8')}", None
+    if len(data) > 1_000_000:
+        raise ValueError("Choose an image up to 1 MB.")
+    return "", data
 
 
 def chat(identity, demo, secret):
@@ -16,20 +96,59 @@ def chat(identity, demo, secret):
     def render(events):
         for e in events:
             if e["kind"] == "assistant":
-                console.print(Markdown(str(e["data"])))
+                console.print(Markdown(display_text(str(e["data"]))))
             elif e["kind"] not in {"request", "usage"}:
-                console.print(e["kind"], e["data"], markup=False)
+                data = e["data"]
+                console.print(
+                    e["kind"], display_text(data) if isinstance(data, str) else data, markup=False
+                )
 
     console.print(
         "reflexio agent ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
     )
+    console.print(
+        "Drop a file or use /attach PATH. If the path appears in the input, press Enter to stage "
+        "it. When Attached appears, add an optional message and press Enter to send."
+    )
+    attachment = None
+    attachment_name = ""
+    attachment_error = ""
+    bindings = KeyBindings()
+
+    @bindings.add(Keys.BracketedPaste)
+    def paste(event):
+        nonlocal attachment, attachment_name, attachment_error
+        value = event.data.replace("\r\n", "\n").replace("\r", "\n")
+        try:
+            path = dropped_path(value.strip())
+            if path is not None:
+                attachment = read_attachment(path)
+                attachment_name = display_text(path.name)
+                attachment_error = ""
+                return
+        except (OSError, RuntimeError, ValueError) as exc:
+            attachment = None
+            attachment_error = display_text(str(exc))
+            return
+        event.current_buffer.insert_text(value)
+
+    def toolbar():
+        return attachment_error or (
+            f"Attached: {attachment_name}  ·  /detach" if attachment else ""
+        )
+
     render(s.events())
     while True:
         try:
-            text = prompt("You › ").strip()
+            text = prompt(
+                "You › ",
+                key_bindings=bindings,
+                bottom_toolbar=toolbar,
+            ).strip()
         except (EOFError, KeyboardInterrupt):
             return
-        if not text:
+        attachment_error = ""
+        if not text and not attachment:
             continue
         if text == "/quit":
             return
@@ -37,19 +156,54 @@ def chat(identity, demo, secret):
             console.print(sessions())
             continue
         if text == "/new" or text.startswith("/resume "):
+            attachment = None
             s = Session(str(uuid4()) if text == "/new" else text.split()[1])
             console.print(s.id)
             render(s.events())
             continue
+        if text == "/attach":
+            console.print("Use /attach PATH to stage a file.")
+            continue
+        if text == "/detach":
+            attachment = None
+            console.print("Attachment cleared.")
+            continue
+        try:
+            path = dropped_path(text)
+            if path is not None:
+                attachment = read_attachment(path)
+                attachment_name = display_text(path.name)
+                attachment_error = ""
+                console.print(
+                    f"Attached {attachment_name}. Add a message or press Enter to send.",
+                    markup=False,
+                )
+                continue
+        except (OSError, ValueError, RuntimeError) as exc:
+            attachment = None
+            console.print(display_text(str(exc)), markup=False)
+            continue
+        image = None
+        if attachment and text.partition(" ")[0] not in {
+            "/library",
+            "/tune",
+            "/show",
+            "/apply",
+            "/undo",
+            "/candidates",
+        }:
+            body, image = attachment
+            text = (text or "Review the attached file.") + body
+            attachment = None
         offset = len(s.events())
 
-        def work(s=s, text=text):
+        def work(s: Session, text: str, image: bytes | None):
             try:
-                send(s, text, demo, secret)
+                send(s, text, demo, secret, image=image)
             except Exception as exc:
-                console.print(type(exc).__name__, str(exc), markup=False)
+                console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 
-        thread = threading.Thread(target=work)
+        thread = threading.Thread(target=work, args=(s, text, image))
         thread.start()
         displayed = ""
         while thread.is_alive():
@@ -62,7 +216,9 @@ def chat(identity, demo, secret):
             except FileNotFoundError:
                 partial = ""
             if partial and partial.startswith(displayed):
-                console.print(partial[len(displayed) :], end="", markup=False, highlight=False)
+                console.print(
+                    display_text(partial[len(displayed) :]), end="", markup=False, highlight=False
+                )
                 displayed = partial
             items = s.events()
             render(items[offset:])
