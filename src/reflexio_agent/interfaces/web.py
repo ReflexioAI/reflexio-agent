@@ -24,13 +24,18 @@ REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 REPOSITORY_PUBLIC = False
 
 
-def star_prompt_due(root: Path) -> bool:
+def star_prompt_after(root: Path) -> float:
     first_launch = root / "first-desktop-launch"
     try:
         first_launch.touch(exist_ok=False)
     except FileExistsError:
         pass
-    return time.time() - first_launch.stat().st_mtime >= 7 * 24 * 3600
+    except OSError:
+        return 0
+    try:
+        return first_launch.stat().st_mtime + 7 * 24 * 3600
+    except OSError:
+        return 0
 
 
 def serve(port, demo, secret, desktop=False):
@@ -41,7 +46,8 @@ def serve(port, demo, secret, desktop=False):
     preference = home() / "appearance"
     root = preference.parent
     star_seen = root / "github-star-seen"
-    prompt_enabled = desktop and REPOSITORY_PUBLIC and star_prompt_due(root)
+    prompt_after = star_prompt_after(root) if desktop and REPOSITORY_PUBLIC else 0
+    repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/composer.js": "text/javascript",
         "/assets/chat.css": "text/css",
@@ -86,8 +92,9 @@ def serve(port, demo, secret, desktop=False):
                     .read_bytes()
                     .replace(b"{{theme}}", theme.encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
-                    .replace(b"{{star_prompt}}", str(prompt_enabled).lower().encode())
-                    .replace(b"{{repository}}", REPOSITORY_URL.encode()),
+                    .replace(b"{{star_prompt}}", str(prompt_after).encode())
+                    .replace(b"{{repository}}", REPOSITORY_URL.encode())
+                    .replace(b"{{repository_label}}", repository_label.encode()),
                     "text/html; charset=utf-8",
                 )
             if self.headers.get("Authorization") != "Bearer " + token:
@@ -156,7 +163,7 @@ def serve(port, demo, secret, desktop=False):
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
                 if self.path == "/star-prompt":
-                    if prompt_enabled:
+                    if prompt_after and time.time() >= prompt_after:
                         try:
                             star_seen.touch(exist_ok=False)
                         except OSError:
@@ -166,7 +173,11 @@ def serve(port, demo, secret, desktop=False):
                 if self.path == "/visit-repository":
                     if desktop and not webbrowser.open_new_tab(REPOSITORY_URL):
                         return self.reply(503, {"error": "Could not open the system browser."})
-                    star_seen.touch()
+                    if REPOSITORY_PUBLIC:
+                        try:
+                            star_seen.touch()
+                        except OSError:
+                            pass
                     return self.reply(200, True)
                 if self.path == "/settings":
                     if secret:

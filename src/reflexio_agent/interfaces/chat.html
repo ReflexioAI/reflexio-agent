@@ -50,7 +50,7 @@
       <button id="disconnect" hidden>Disconnect</button>
       <p id="feedback" role="status" aria-live="polite"></p>
       <h2>Project</h2>
-      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Star on GitHub ↗</a>
+      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
       <p><button id="back">Back to chat</button></p>
     </section>
   </main>
@@ -85,12 +85,12 @@
         ><button type="submit">Send</button>
       </footer>
     </form>
+    <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
+      <strong>Like Reflexio Agent?</strong>
+      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Give it a star on GitHub ↗</a>
+      <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
+    </div>
   </main>
-  <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
-    <strong>Like Reflexio Agent?</strong>
-    <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Give it a star on GitHub ↗</a>
-    <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
-  </div>
   <script src="/assets/composer.js"></script>
   <script>
     if (location.hash) {
@@ -118,7 +118,7 @@
       return r.json();
     }
     const desktop = "{{desktop}}" === "true";
-    let canPrompt = "{{star_prompt}}" === "true";
+    let promptAfter = Number("{{star_prompt}}");
     const openedAt = Date.now() / 1000;
     const starPrompt = el("#starPrompt");
     el("#dismissStar").onclick = () => { starPrompt.hidden = true; };
@@ -128,18 +128,18 @@
         try {
           await post("/visit-repository", {});
           starPrompt.hidden = true;
-          canPrompt = false;
+          promptAfter = 0;
         } catch (err) {
           if (desktop) alert(err.message + " " + link.href);
         }
       };
     }
     async function maybeShowStar(last) {
-      if (!canPrompt || !document.hasFocus() || el("#chat").hidden ||
+      if (!promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
           last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
-      canPrompt = false;
+      promptAfter = 0;
       try {
-        if (await post("/star-prompt", {}) && document.hasFocus() && !el("#chat").hidden)
+        if (await post("/star-prompt", {}))
           starPrompt.hidden = false;
       } catch { /* Keep optional invitations from interrupting chat. */ }
     }
