@@ -125,6 +125,9 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
             browser = Browser([base])
             try:
                 text, png = browser.act({"op": "open", "url": url})
+                assert browser.page
+                browser.page.locator("#recents small").wait_for(state="attached")
+                assert browser.page.locator("#history details[open]").count() == 0
                 assert "Message" in text and png.startswith(b"\x89PNG")
                 browser.act(
                     {"op": "fill", "selector": "#chat textarea", "value": "Hello from the browser"}
@@ -196,11 +199,13 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.get_by_role("button", name=f"Pin {title}", exact=True).click()
                 pinned = page.locator("#pinned").get_by_role("button", name=title, exact=True)
                 pinned.wait_for()
+                assert page.locator("#recents").is_hidden()
                 page.reload()
                 pinned.click()
                 assert pinned.get_attribute("aria-current") == "true"
                 page.get_by_role("button", name=f"Unpin {title}", exact=True).click()
                 page.locator("#recents").get_by_role("button", name=title, exact=True).wait_for()
+                assert page.locator("#pinned").is_hidden()
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
                 import httpx

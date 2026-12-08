@@ -1,4 +1,4 @@
-function setupProfile(el, api, post, showChat, showProfile) {
+function setupProfile(el, api, post, showProfile) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
@@ -19,7 +19,8 @@ function setupProfile(el, api, post, showChat, showProfile) {
   }
   function draw() {
     const name = saved.name || "Your profile";
-    el(".profile-link").textContent = el("#editProfile strong").textContent = name;
+    el("#firstName").textContent = saved.name.trim().split(/\s+/u)[0];
+    el("#editProfile strong").textContent = name;
     el("#editProfile small").textContent = saved.email || "Edit profile";
     for (const badge of document.querySelectorAll("#shortcuts .avatar")) {
       paintAvatar(badge, saved.name, saved.avatar);
@@ -50,15 +51,14 @@ function setupProfile(el, api, post, showChat, showProfile) {
     }
   }
   function open() {
-    menu.hidePopover();
+    if (!el("#profilePage").hidden) return;
     showProfile();
     if (!busy) {
       status.textContent = "";
       void load();
     }
   }
-  el("#editProfile").onclick = el(".profile-link").onclick = open;
-  el("#profileBack").onclick = showChat;
+  el("#editProfile").onclick = el("#profileNav").onclick = open;
   el("#profileName").oninput = preview;
   el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
   el("#avatarFile").onchange = async event => {
