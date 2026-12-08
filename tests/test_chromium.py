@@ -6,13 +6,19 @@ import pytest
 from reflexio_agent.tools.chromium import ensure_chromium
 
 
-def test_installs_once_in_active_environment(tmp_path, monkeypatch):
-    executable = tmp_path / "chrome"
+@pytest.mark.parametrize("partial", [False, True])
+def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
+    revision = tmp_path / "chromium-123"
+    executable = revision / "chrome-linux64" / "chrome"
+    executable.parent.mkdir(parents=True)
+    if partial:
+        executable.touch()
     calls = []
 
     def install(command, **kwargs):
         calls.append(command)
         executable.touch()
+        (revision / "INSTALLATION_COMPLETE").touch()
 
     monkeypatch.setattr(subprocess, "run", install)
     for _ in range(2):

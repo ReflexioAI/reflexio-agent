@@ -7,7 +7,12 @@ from pathlib import Path
 
 def ensure_chromium(executable: str) -> str:
     path = Path(executable)
-    if path.is_file():
+    # The executable may appear before extraction finishes. Playwright marks the
+    # revision directory complete only after its companion files are in place.
+    revision = next(
+        (parent for parent in path.parents if parent.name.startswith("chromium-")), None
+    )
+    if path.is_file() and revision and (revision / "INSTALLATION_COMPLETE").is_file():
         return executable
     print(
         "Downloading Chromium for Reflexio. The first launch may take a few minutes.",
