@@ -136,31 +136,26 @@
       link.onclick = visit;
       link.onauxclick = event => { if (event.button === 1) void visit(event); };
     }
-    let checkingPrompt = false, retryAfter = 0;
+    let checkingPrompt = false, retryAfter = 0, ownsInvitation = false;
     async function maybeShowStar(last) {
       if (checkingPrompt || Date.now() < retryAfter || !promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
           last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
       checkingPrompt = true;
       const view = chatView;
       try {
-        const claim = await post("/star-prompt", {});
-        if (!claim) {
+        // Only this window can display the invitation. Retain the grant if the user
+        // changes focus or chat, then display it during a later eligible update.
+        if (!ownsInvitation) ownsInvitation = await post("/star-prompt", {});
+        if (!ownsInvitation) {
           promptAfter = 0;
           return;
         }
-        if (claim.retry) {
-          retryAfter = claim.retry * 1000;
-          return;
-        }
-        if (Date.now() < claim.expires * 1000 && promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
+        if (promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
           promptAfter = 0;
           starPrompt.hidden = false;
-          await post("/star-displayed", {ticket: claim.ticket});
-        } else {
-          await post("/star-release", {ticket: claim.ticket});
         }
       } catch {
-        promptAfter = 0;
+        retryAfter = Date.now() + 60000;
       } finally {
         checkingPrompt = false;
       }
