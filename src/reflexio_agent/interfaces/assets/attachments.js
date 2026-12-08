@@ -21,6 +21,7 @@ function createAttachments() {
     const chosen = Array.from(files);
     clear();
     chip.hidden = false;
+    remove.hidden = false;
     if (chosen.length !== 1) {
       status.textContent = "Attach one file at a time.";
       return;
@@ -37,7 +38,6 @@ function createAttachments() {
       return;
     }
     staged = {file, isImage};
-    remove.hidden = false;
     status.textContent = file.name;
     if (isImage) {
       previewUrl = URL.createObjectURL(file);
@@ -66,6 +66,7 @@ function createAttachments() {
   });
 
   async function message(text) {
+    if (!staged && !chip.hidden) throw Error(status.textContent);
     if (!staged) return {text};
     const {file, isImage} = staged;
     if (isImage) {

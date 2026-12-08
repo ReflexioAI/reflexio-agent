@@ -15,6 +15,10 @@ from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
 
 
+def display_text(value: str) -> str:
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else ascii(ch)[1:-1] for ch in value)
+
+
 def dropped_path(text: str) -> Path | None:
     explicit = text.startswith("/attach ")
     raw = text.removeprefix("/attach ").strip()
@@ -80,9 +84,12 @@ def chat(identity, demo, secret):
     def render(events):
         for e in events:
             if e["kind"] == "assistant":
-                console.print(Markdown(str(e["data"])))
+                console.print(Markdown(display_text(str(e["data"]))))
             elif e["kind"] not in {"request", "usage"}:
-                console.print(e["kind"], e["data"], markup=False)
+                data = e["data"]
+                console.print(
+                    e["kind"], display_text(data) if isinstance(data, str) else data, markup=False
+                )
 
     console.print(
         "reflexio agent ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
@@ -104,12 +111,12 @@ def chat(identity, demo, secret):
             path = dropped_path(value.strip())
             if path is not None:
                 attachment = read_attachment(path)
-                attachment_name = path.name
+                attachment_name = display_text(path.name)
                 attachment_error = ""
                 return
         except (OSError, RuntimeError, ValueError) as exc:
             attachment = None
-            attachment_error = str(exc)
+            attachment_error = display_text(str(exc))
             return
         event.current_buffer.insert_text(value)
 
@@ -142,6 +149,9 @@ def chat(identity, demo, secret):
             console.print(s.id)
             render(s.events())
             continue
+        if text == "/attach":
+            console.print("Use /attach PATH to stage a file.")
+            continue
         if text == "/detach":
             attachment = None
             console.print("Attachment cleared.")
@@ -150,16 +160,16 @@ def chat(identity, demo, secret):
             path = dropped_path(text)
             if path is not None:
                 attachment = read_attachment(path)
-                attachment_name = path.name
+                attachment_name = display_text(path.name)
                 attachment_error = ""
                 console.print(
-                    f"Attached {path.name}. Add a message or press Enter to send.",
+                    f"Attached {attachment_name}. Add a message or press Enter to send.",
                     markup=False,
                 )
                 continue
         except (OSError, ValueError, RuntimeError) as exc:
             attachment = None
-            console.print(str(exc), markup=False)
+            console.print(display_text(str(exc)), markup=False)
             continue
         image = None
         if attachment and text.partition(" ")[0] not in {
@@ -179,7 +189,7 @@ def chat(identity, demo, secret):
             try:
                 send(s, text, demo, secret, image=image)
             except Exception as exc:
-                console.print(type(exc).__name__, str(exc), markup=False)
+                console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 
         thread = threading.Thread(target=work, args=(s, text, image))
         thread.start()
@@ -194,7 +204,9 @@ def chat(identity, demo, secret):
             except FileNotFoundError:
                 partial = ""
             if partial and partial.startswith(displayed):
-                console.print(partial[len(displayed) :], end="", markup=False, highlight=False)
+                console.print(
+                    display_text(partial[len(displayed) :]), end="", markup=False, highlight=False
+                )
                 displayed = partial
             items = s.events()
             render(items[offset:])
