@@ -9,7 +9,8 @@ def test_eligibility_deadline_survives_relaunch(tmp_path):
     deadline = web.star_prompt_after(tmp_path)
     assert started - 1 <= deadline - 7 * 86400 <= time.time()
     first_launch = tmp_path / "first-desktop-launch"
-    os.utime(first_launch, (started - 6 * 86400,) * 2)
+    six_days_ago = started - 6 * 86400
+    os.utime(first_launch, (six_days_ago, six_days_ago))
     assert abs(web.star_prompt_after(tmp_path) - (started + 86400)) < 1
 
 
