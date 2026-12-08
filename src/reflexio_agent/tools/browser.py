@@ -1,4 +1,5 @@
-import time
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import httpx
@@ -10,8 +11,34 @@ def origin(url):
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme in {"http", "https"} else ""
 
 
+FETCH_TIMEOUT = 8
+
+
+async def fetch_resource(method, url, headers, content, *, timeout: float = FETCH_TIMEOUT):
+    async with asyncio.timeout(timeout), httpx.AsyncClient(trust_env=False) as client:
+        async with client.stream(method, url, headers=headers, content=content) as response:
+            if (
+                300 <= response.status_code < 400
+                and "location" in response.headers
+                or response.headers.get("content-encoding", "identity") != "identity"
+            ):
+                raise ValueError("Unsupported redirect or encoding")
+            body = bytearray()
+            async for chunk in response.aiter_raw():
+                if len(body) + len(chunk) > 4 * 1024 * 1024:
+                    raise ValueError("Resource exceeds limit")
+                body.extend(chunk)
+            forwarded = {
+                k: v
+                for k, v in response.headers.items()
+                if k not in {"transfer-encoding", "connection", "content-length"}
+            }
+            return response.status_code, forwarded, bytes(body)
+
+
 class Browser:
     def __init__(self, origins):
+        self.transport = ThreadPoolExecutor(max_workers=1)
         self.origins = set(origins)
         self.driver = None
         self.page = None
@@ -30,40 +57,14 @@ class Browser:
                 req = request.request
                 headers = req.all_headers()
                 headers["accept-encoding"] = "identity"
-                deadline = time.monotonic() + 8
                 try:
-                    with httpx.stream(
-                        req.method,
-                        req.url,
-                        headers=headers,
-                        content=req.post_data_buffer,
-                        follow_redirects=False,
-                        trust_env=False,
-                        timeout=8,
-                    ) as response:
-                        if (
-                            300 <= response.status_code < 400
-                            and "location" in response.headers
-                            or response.headers.get("content-encoding", "identity") != "identity"
-                        ):
-                            return request.abort()
-                        body = bytearray()
-                        for chunk in response.iter_raw(chunk_size=65536):
-                            if (
-                                len(body) + len(chunk) > 4 * 1024 * 1024
-                                or time.monotonic() > deadline
-                            ):
-                                return request.abort()
-                            body.extend(chunk)
-                        forwarded = {
-                            k: v
-                            for k, v in response.headers.items()
-                            if k not in {"transfer-encoding", "connection", "content-length"}
-                        }
-                        return request.fulfill(
-                            status=response.status_code, headers=forwarded, body=bytes(body)
-                        )
-                except httpx.HTTPError:
+                    future = self.transport.submit(
+                        asyncio.run,
+                        fetch_resource(req.method, req.url, headers, req.post_data_buffer),
+                    )
+                    status, forwarded, body = future.result(timeout=FETCH_TIMEOUT + 1)
+                    return request.fulfill(status=status, headers=forwarded, body=body)
+                except (httpx.HTTPError, TimeoutError, ValueError):
                     return request.abort()
 
             ctx.route("**/*", route)
@@ -89,3 +90,4 @@ class Browser:
     def close(self):
         if self.driver:
             self.driver.stop()
+        self.transport.shutdown(wait=False, cancel_futures=True)

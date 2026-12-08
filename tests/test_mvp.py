@@ -266,6 +266,7 @@ def test_redirect_stops_before_unlisted_destination():
         def do_GET(self):
             if self.path == "/large":
                 self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
                 self.end_headers()
                 try:
                     self.wfile.write(b"a" * (5 << 20))
@@ -313,3 +314,37 @@ def test_preserves_workspace_on_export_error_and_untouched_inodes(tmp_path):
     with pytest.raises(ValueError, match="Cannot save workspace"):
         shell(path, "mkdir secret && mv keep secret/ && chmod 000 secret")
     assert keep.read_text() == "original and later"
+
+
+def test_browser_fetch_wall_clock_deadline():
+    import asyncio
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from reflexio_agent.tools.browser import fetch_resource
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            try:
+                for _ in range(60):
+                    self.wfile.write(b"x")
+                    time.sleep(0.05)
+            except OSError:
+                pass
+
+        def log_message(self, format, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Slow) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            with pytest.raises(TimeoutError):
+                asyncio.run(fetch_resource("GET", url, {}, None, timeout=0.3))
+        finally:
+            server.shutdown()
+            worker.join()
