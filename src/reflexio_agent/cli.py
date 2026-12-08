@@ -2,6 +2,7 @@ import argparse
 import getpass
 import json
 import os
+import sys
 from pathlib import Path
 from uuid import uuid4
 
@@ -12,9 +13,50 @@ from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
 
 
-def main():
+def agent_main():
+    """Everyday interface. Advanced subcommands share the original dispatcher."""
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        return main("reflexio-agent")
     os.umask(0o077)
-    p = argparse.ArgumentParser(prog="reflexio")
+    p = argparse.ArgumentParser(
+        prog="reflexio-agent",
+        description="Chat with your personal agent.",
+        epilog="For account and component commands, run reflexio-agent commands.",
+        allow_abbrev=False,
+    )
+    modes = p.add_mutually_exclusive_group()
+    for flag, help_text in [
+        ("setup", "Choose a subscription or API key"),
+        ("web", "Start the web chat"),
+        ("desktop", "Open the desktop app"),
+    ]:
+        modes.add_argument(
+            "--" + flag, dest="mode", action="store_const", const=flag, help=help_text
+        )
+    modes.add_argument("--ask", metavar="MESSAGE", help="Ask once and print the answer")
+    p.add_argument("--demo", action="store_true", help="Try chat without an account")
+    p.set_defaults(mode="terminal", session=None, session_key=False)
+    a = p.parse_args()
+    if a.mode == "setup" and a.demo:
+        p.error("--demo applies to chat")
+    if a.ask is not None:
+        if not a.ask.strip():
+            p.error("--ask needs a message")
+        a.mode, a.message = "ask", a.ask
+    a.port = 0 if a.mode == "desktop" else 8765
+    if a.mode == "terminal" and not a.demo and sys.stdin.isatty():
+        from reflexio_agent.configuration.setup import overview
+
+        state = overview()
+        if state["connections"][state["provider"]] == "Not set up":
+            if not setup(p):
+                return
+    dispatch(p, a, plain=True)
+
+
+def main(prog="reflexio"):
+    os.umask(0o077)
+    p = argparse.ArgumentParser(prog=prog)
     modes = p.add_subparsers(dest="mode", required=True)
     modes.add_parser("setup", help="Set up your model connection")
     for name in ("desktop", "web", "terminal", "ask"):
@@ -38,21 +80,31 @@ def main():
     sub.add_argument("kind")
     sub.add_argument("name")
     modes.add_parser("import").add_argument("file", type=Path)
-    a = p.parse_args()
-    if a.mode == "setup":
-        from reflexio_agent.interfaces.setup import wizard
+    if prog == "reflexio-agent" and sys.argv[1:] == ["commands"]:
+        p.print_help()
+        return
+    dispatch(p, p.parse_args())
 
-        try:
-            wizard()
-        except (EOFError, KeyboardInterrupt):
-            p.exit(1, "Setup cancelled.\n")
-        except Exception as exc:
-            p.exit(
-                1,
-                str(exc) + "\n"
-                if isinstance(exc, (RuntimeError, ValueError))
-                else "Setup failed. Check the OS keychain and provider connection.\n",
-            )
+
+def setup(p):
+    from reflexio_agent.interfaces.setup import wizard
+
+    try:
+        return wizard()
+    except (EOFError, KeyboardInterrupt):
+        p.exit(1, "Setup cancelled.\n")
+    except Exception as exc:
+        p.exit(
+            1,
+            str(exc) + "\n"
+            if isinstance(exc, (RuntimeError, ValueError))
+            else "Setup failed. Check the OS keychain and provider connection.\n",
+        )
+
+
+def dispatch(p, a, plain=False):
+    if a.mode == "setup":
+        setup(p)
     elif a.mode in {"login", "logout", "models"}:
         from reflexio_agent.secrets import chatgpt
 
@@ -115,7 +167,15 @@ def main():
             s = Session(a.session or str(uuid4()))
             offset = len(s.events())
             send(s, a.message, a.demo, secret)
-            print(json.dumps({"session": s.id, "events": s.events()[offset:]}))
+            events = s.events()[offset:]
+            if plain:
+                for item in events:
+                    if item["kind"] in {"assistant", "notice"}:
+                        print(item["data"])
+                    elif item["kind"] == "finished" and item["data"] != "complete":
+                        print(item["data"], file=sys.stderr)
+            else:
+                print(json.dumps({"session": s.id, "events": events}))
             if any(
                 e["kind"] == "finished" and e["data"] != "complete" for e in s.events()[offset:]
             ):
