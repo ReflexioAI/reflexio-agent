@@ -48,6 +48,7 @@ def test_terminal_commands_and_rejected_drops(tmp_path, monkeypatch):
 def test_terminal_text_drop_with_escaped_spaces(tmp_path):
     path = tmp_path / "my notes.md"
     path.write_text("Draft")
+    assert terminal.dropped_path(path.as_uri() + " is a URI") is None
     assert terminal.dropped_path(str(path).replace(" ", "\\ ")) == path
     assert terminal.read_attachment(path) == ("\nmy notes.md\nDraft", None)
     path.write_bytes(b"x" * 16001)

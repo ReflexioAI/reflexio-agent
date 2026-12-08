@@ -23,8 +23,11 @@ def dropped_path(text: str) -> Path | None:
     if raw.startswith("file://"):
         uri = urlsplit(raw)
         if uri.netloc not in ("", "localhost"):
-            raise ValueError("Drop a local file.")
-        return Path(unquote(uri.path))
+            if explicit:
+                raise ValueError("Drop a local file.")
+            return None
+        path = Path(unquote(uri.path))
+        return path if explicit or path.is_file() else None
     # Some terminals paste a raw path, others quote or shell-escape spaces.
     if len(raw) < 4096 and "\x00" not in raw and Path(raw).expanduser().is_file():
         return Path(raw).expanduser()
@@ -73,7 +76,10 @@ def chat(identity, demo, secret):
     console.print(
         "Reflexio ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
     )
-    console.print("Drop a file path and press Enter to attach it, or use /attach PATH.")
+    console.print(
+        "Drop a file or use /attach PATH. If the path appears in the input, press Enter to stage "
+        "it. When Attached appears, add an optional message and press Enter to send."
+    )
     attachment = None
     attachment_name = ""
     attachment_error = ""
