@@ -136,21 +136,28 @@
       link.onclick = visit;
       link.onauxclick = event => { if (event.button === 1) void visit(event); };
     }
-    let checkingPrompt = false;
+    let checkingPrompt = false, retryAfter = 0;
     async function maybeShowStar(last) {
-      if (checkingPrompt || !promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
+      if (checkingPrompt || Date.now() < retryAfter || !promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
           last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
       checkingPrompt = true;
       const view = chatView;
       try {
-        if (!await post("/star-prompt", {})) {
+        const claim = await post("/star-prompt", {});
+        if (!claim) {
           promptAfter = 0;
           return;
         }
-        if (promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
+        if (claim.retry) {
+          retryAfter = claim.retry * 1000;
+          return;
+        }
+        if (Date.now() < claim.expires * 1000 && promptAfter && chatView === view && !el("#chat").hidden && document.hasFocus()) {
           promptAfter = 0;
           starPrompt.hidden = false;
-          await post("/star-displayed", {});
+          await post("/star-displayed", {ticket: claim.ticket});
+        } else {
+          await post("/star-release", {ticket: claim.ticket});
         }
       } catch {
         promptAfter = 0;

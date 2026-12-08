@@ -47,8 +47,8 @@ def serve(port, demo, secret, desktop=False):
     root = preference.parent
     star_seen = root / "github-star-seen"
     prompt_after = star_prompt_after(root) if desktop and REPOSITORY_PUBLIC else 0
-    prompt_lock = FileLock(root / "github-star.lock", thread_local=False)
-    prompt_guard = threading.Lock()
+    prompt_lock = FileLock(root / "github-star.lock", timeout=1)
+    reservation_file = root / "github-star-reservation"
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/composer.js": "text/javascript",
@@ -164,26 +164,31 @@ def serve(port, demo, secret, desktop=False):
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
-                if self.path == "/star-prompt":
-                    if not prompt_after or time.time() < prompt_after:
-                        return self.reply(200, False)
-                    with prompt_guard:
-                        try:
-                            if not prompt_lock.is_locked:
-                                prompt_lock.acquire(timeout=0)
-                            if star_seen.exists():
-                                prompt_lock.release()
-                                return self.reply(200, False)
-                        except (OSError, Timeout):
-                            return self.reply(200, False)
-                    return self.reply(200, True)
-                if self.path == "/star-displayed":
-                    with prompt_guard:
-                        if prompt_lock.is_locked:
-                            try:
-                                star_seen.touch()
-                            finally:
-                                prompt_lock.release()
+                if self.path in {"/star-prompt", "/star-displayed", "/star-release"}:
+                    now = time.time()
+                    if not prompt_after or now < prompt_after:
+                        return self.reply(200, None)
+                    try:
+                        with prompt_lock:
+                            if self.path == "/star-prompt":
+                                if star_seen.exists():
+                                    return self.reply(200, None)
+                                if reservation_file.exists():
+                                    expires = reservation_file.stat().st_mtime + 30
+                                    if now < expires:
+                                        return self.reply(200, {"retry": expires})
+                                ticket = uuid4().hex
+                                reservation_file.write_text(ticket)
+                                return self.reply(200, {"ticket": ticket, "expires": now + 30})
+                            if (
+                                reservation_file.exists()
+                                and reservation_file.read_text() == args["ticket"]
+                            ):
+                                if self.path == "/star-displayed":
+                                    star_seen.touch()
+                                reservation_file.unlink()
+                    except (OSError, Timeout):
+                        return self.reply(200, None)
                     return self.reply(200, True)
                 if self.path == "/visit-repository":
                     if desktop and not webbrowser.open_new_tab(REPOSITORY_URL):
@@ -299,6 +304,5 @@ def serve(port, demo, secret, desktop=False):
             server.shutdown()
             server.server_close()
             thread.join()
-            prompt_lock.release(force=True)
     else:
         server.serve_forever()
