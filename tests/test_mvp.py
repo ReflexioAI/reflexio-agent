@@ -167,15 +167,17 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.wait_for_selector('html[data-theme="system"]')
                 assert background() == light
                 page.keyboard.press("Escape")
-                model = page.get_by_label("Model", exact=True)
-                effort = page.get_by_label("Effort", exact=True)
+                model = page.locator("#pickModel")
+                effort = page.locator("#pickEffort")
                 control = page.locator("#modelPicker summary")
                 assert control.inner_text() == "GPT-4o mini"
                 control.click()
-                model.select_option("gpt-5-mini")
+                model.click()
+                page.get_by_role("button", name="GPT-5 mini", exact=True).click()
                 assert page.locator("#levelName").inner_text() == "Medium"
-                assert effort.input_value() == "medium"
-                effort.select_option("high")
+                effort.click()
+                assert page.get_by_role("button", name="Medium", pressed=True).is_visible()
+                page.get_by_role("button", name="High", exact=True).click()
                 with page.expect_request(lambda request: request.url.endswith("/send")) as sending:
                     page.get_by_label("Message", exact=True).fill("Use the selected model")
                     page.get_by_role("button", name="Send", exact=True).click()
@@ -185,10 +187,10 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
                 control.click()
-                model.select_option("gpt-4o-mini")
+                model.click()
+                page.get_by_role("button", name="GPT-4o mini", exact=True).click()
                 assert effort.is_hidden()
                 control.press("Escape")
-                assert effort.is_disabled() and effort.input_value() == "default"
                 title = "Hello from the browser"
                 page.locator("#recents").get_by_role("button", name=title, exact=True).hover()
                 page.get_by_role("button", name=f"Pin {title}", exact=True).click()

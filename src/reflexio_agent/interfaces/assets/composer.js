@@ -1,6 +1,6 @@
 function createComposer(api) {
   const byId = (id) => document.getElementById(id);
-  const model = byId("model"), custom = byId("customModel"), effort = byId("effort");
+  const custom = byId("customModel");
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording"), player = byId("recording");
   const draft = document.querySelector("#chat textarea");
@@ -11,14 +11,75 @@ function createComposer(api) {
     "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra",
     "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6"
   };
-  let menu, active;
+  const summary = picker.querySelector("summary"), panels = picker.querySelector(".picker-panels");
+  const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
+  let menu, active, model, effort, currentRow;
+  const levelLabel = value => value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1);
+  const modelLabel = id => (!menu.custom && names[id]) || id || "Model ID";
+  const levels = () => menu.models[model] || [];
 
   function updateSummary() {
-    byId("modelName").textContent = menu.custom ? custom.value.trim() || "Model ID" :
-      model.selectedOptions[0]?.text || "Model";
-    byId("levelName").textContent = effort.disabled ? "" :
-      effort.value === "default" ? "Auto" : effort.selectedOptions[0].text;
+    byId("modelName").textContent = modelRow.querySelector("span").textContent = modelLabel(model);
+    effortRow.hidden = !levels().length;
+    effortRow.querySelector("span").textContent = levelLabel(effort);
+    byId("levelName").textContent = effortRow.hidden ? "" : levelLabel(effort);
   }
+  function closePanel(focus = false) {
+    const row = currentRow;
+    currentRow = null;
+    panel.hidden = true;
+    row?.setAttribute("aria-expanded", "false");
+    if (focus) row?.focus();
+  }
+  function position() {
+    if (!picker.open) return;
+    const rect = picker.closest("footer").getBoundingClientRect();
+    const below = rect.top < 245 && innerHeight - rect.bottom > rect.top;
+    panels.classList.toggle("below", below);
+    panels.classList.toggle("compact", rect.width < 500);
+    panels.style.setProperty("--picker-height", Math.max(1, (below ? innerHeight - rect.bottom : rect.top) - 12) + "px");
+  }
+  function openPanel(row) {
+    closePanel();
+    currentRow = row;
+    row.setAttribute("aria-expanded", "true");
+    const models = row === modelRow, editing = models && menu.custom;
+    byId("choiceTitle").textContent = models ? "Model" : "Reasoning effort";
+    byId("effortHint").hidden = models;
+    byId("customField").hidden = !editing;
+    const list = byId("choiceList");
+    list.replaceChildren();
+    const options = models ? Object.keys(menu.models) : [...levels(), "default"];
+    if (!editing) for (const value of options) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.textContent = models ? modelLabel(value) : levelLabel(value);
+      if (!models && value === "medium") {
+        const badge = document.createElement("small");
+        badge.textContent = "Recommended";
+        option.append(badge);
+      }
+      option.setAttribute("aria-pressed", String(value === (models ? model : effort)));
+      option.onclick = () => {
+        if (models && model !== value) {
+          model = value;
+          effort = levels().includes("medium") ? "medium" : "default";
+        } else if (!models) effort = value;
+        updateSummary();
+        closePanel(true);
+      };
+      list.append(option);
+    }
+    panel.hidden = false;
+    position();
+    (editing ? custom : list.querySelector('[aria-pressed=true]') || list.firstChild)?.focus();
+  }
+  modelRow.onclick = () => openPanel(modelRow);
+  effortRow.onclick = () => openPanel(effortRow);
+  byId("choiceBack").onclick = () => closePanel(true);
+  custom.oninput = () => { model = custom.value.trim(); updateSummary(); };
+  picker.ontoggle = () => picker.open ? position() : closePanel();
+  window.addEventListener("resize", position);
   document.addEventListener("pointerdown", e => {
     if (!picker.contains(e.target)) picker.open = false;
   });
@@ -26,32 +87,21 @@ function createComposer(api) {
     if (e.relatedTarget && !picker.contains(e.relatedTarget)) picker.open = false;
   });
   picker.onkeydown = e => {
-    if (e.key === "Escape") {
-      picker.open = false;
-      picker.querySelector("summary").focus();
-    }
-    if (e.key === "Enter" && e.target === custom) {
+    if (e.key === "Escape" || (e.key === "Enter" && e.target === custom)) {
       e.preventDefault();
-      picker.open = false;
-      picker.querySelector("summary").focus();
+      if (currentRow) closePanel(true);
+      else { picker.open = false; summary.focus(); }
+    }
+    if (["ArrowDown", "ArrowUp"].includes(e.key) && e.target.closest("#choiceList")) {
+      e.preventDefault();
+      (e.key === "ArrowDown" ? e.target.nextElementSibling || e.target.parentElement.firstChild :
+        e.target.previousElementSibling || e.target.parentElement.lastChild).focus();
     }
   };
-  effort.onchange = custom.oninput = updateSummary;
 
   function labelMicrophone(label) {
     mic.title = label;
     mic.setAttribute("aria-label", label);
-  }
-
-  function updateEfforts() {
-    const levels = menu.models[model.value] || [];
-    effort.replaceChildren(new Option("Let the model choose", "default"), ...levels.map(
-      (level) => new Option(level[0].toUpperCase() + level.slice(1), level)
-    ));
-    effort.disabled = !levels.length;
-    effort.parentElement.hidden = effort.disabled;
-    if (levels.includes("medium")) effort.value = "medium";
-    updateSummary();
   }
 
   async function loadModels() {
@@ -59,40 +109,30 @@ function createComposer(api) {
       const response = await api("/models");
       if (!response.ok) throw Error("Could not load model choices.");
       const next = await response.json();
-      const previous = menu && selection();
+      const same = menu?.provider === next.provider && menu.endpoint === next.endpoint;
       menu = next;
-      model.replaceChildren(...Object.keys(menu.models).map((id) => new Option((!menu.custom && names[id]) || id, id)));
-      model.disabled = false;
-      model.hidden = menu.custom;
-      model.parentElement.hidden = menu.custom;
-      custom.parentElement.hidden = !menu.custom;
-      custom.value = model.value = menu.model;
-      const same = previous?.provider === menu.provider && previous.endpoint === menu.endpoint;
-      if (same && (menu.custom || Object.hasOwn(menu.models, previous.model))) {
-        if (menu.custom) custom.value = previous.model;
-        else model.value = previous.model;
+      if (!same || (!menu.custom && !Object.hasOwn(menu.models, model))) {
+        model = menu.model;
+        effort = levels().includes("medium") ? "medium" : "default";
       }
-      updateEfforts();
-      if (same && Array.from(effort.options).some(o => o.value === previous.effort)) {
-        effort.value = previous.effort;
-        updateSummary();
-      }
+      if (!levels().includes(effort)) effort = "default";
+      custom.value = model;
+      modelRow.disabled = false;
+      closePanel();
+      updateSummary();
     } catch (err) {
       menu = null;
-      custom.parentElement.hidden = effort.parentElement.hidden = true;
+      closePanel();
       byId("modelName").textContent = "Model unavailable";
-      byId("levelName").textContent = "";
-      model.disabled = effort.disabled = true;
+      modelRow.querySelector("span").textContent = byId("levelName").textContent = "";
+      modelRow.disabled = effortRow.hidden = true;
       status.textContent = err.message;
     }
   }
 
   function selection() {
-    if (!menu) return null;
-    return { provider: menu.provider, endpoint: menu.endpoint,
-      model: menu.custom ? custom.value.trim() : model.value, effort: effort.value };
+    return menu && { provider: menu.provider, endpoint: menu.endpoint, model, effort };
   }
-  model.onchange = updateEfforts;
 
   function release(job) {
     clearTimeout(job.timer);

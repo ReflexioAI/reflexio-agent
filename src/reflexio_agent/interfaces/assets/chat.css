@@ -102,10 +102,22 @@ footer { position: relative; }
 #modelName { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 #levelName { color: var(--subtle); }
 #levelName:empty { display: none; }
-.picker-panel { position: absolute; z-index: 2; right: 0; bottom: calc(100% + 6px); width: min(260px, 100%); padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 4px 16px rgb(0 0 0 / 12%); }
-.picker-panel label { display: grid; gap: 4px; font-size: .8125rem; color: var(--subtle); }
-.picker-panel label:not([hidden]) ~ label:not([hidden]) { margin-top: 10px; }
-.picker-panel select, #customModel { width: 100%; padding: 8px; color: var(--ink); }
+.picker-panels { position: absolute; z-index: 3; right: 0; bottom: calc(100% + 6px); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 6px; max-width: 100%; }
+.picker-panels.below { bottom: auto; top: calc(100% + 6px); align-items: flex-start; }
+.picker-panel { width: 235px; max-width: 100%; max-height: var(--picker-height, 42dvh); overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 4px 18px rgb(0 0 0 / 12%); }
+.picker-panel button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 6px 9px; border: 0; background: transparent; text-align: left; }
+.picker-panel button:is([aria-expanded=true],:hover) { background: var(--accent); }
+.picker-root button span { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); }
+.picker-root button::after { content: ""; flex: none; width: 5px; height: 5px; border: solid var(--subtle); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+#choiceTitle, #customField { display: block; padding: 6px 9px; font-size: .82rem; color: var(--subtle); }
+#choicePanel { width: 250px; }
+#effortHint { margin: 0 9px 5px; font-size: .81rem; line-height: 1.4; color: var(--subtle); }
+#choiceList small { padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--subtle); font-size: .72rem; }
+#choiceList button[aria-pressed=true]::after { content: "✓"; margin-left: auto; color: var(--ring); }
+#choiceBack { display: none; color: var(--subtle); }
+.picker-panels.compact:has(#choicePanel:not([hidden])) .picker-root { display: none; }
+.picker-panels.compact #choiceBack { display: block; }
+#customModel { width: 100%; margin-top: 5px; padding: 8px; }
 .attach-tool { border: 1px solid var(--line); border-radius: 10px; }
 .attach-tool, .compose-actions button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .attach-tool { position: relative; width: 38px; }
