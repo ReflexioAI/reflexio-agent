@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
@@ -75,6 +76,7 @@ def serve(port, demo, secret, lan=False):
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/attachments.js": "text/javascript",
+        "/assets/profile.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/chat.css": "text/css",
         "/assets/logo-light.svg": "image/svg+xml",
@@ -149,6 +151,8 @@ def serve(port, demo, secret, lan=False):
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/profile":
+                return self.reply(200, read_profile())
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
@@ -249,6 +253,8 @@ def serve(port, demo, secret, lan=False):
                             {"error": "Check your OS keychain and provider connection."},
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
+                if self.path == "/profile":
+                    return self.reply(200, update_profile(args))
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

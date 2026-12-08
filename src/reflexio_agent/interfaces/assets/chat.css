@@ -159,3 +159,32 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
   #modelPicker summary { font-size: .8125rem; }
   footer, .compose-actions { gap: 3px; }
 }
+
+.profile-row, .account-card, .theme-row, .avatar-editor { display: flex; align-items: center; gap: 8px; }
+.profile-row { margin-top: 4px; }
+.profile-row button, .account-card, .theme-row button { border: 0; background: transparent; }
+.account-toggle { display: grid; place-items: center; padding: 4px; }
+.avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-link { flex: 1; text-align: left; padding-inline: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#accountMenu { position: fixed; inset: auto auto 64px 12px; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
+.account-card { width: 100%; text-align: left; padding: 10px; }
+.account-card span:last-child { min-width: 0; }
+.account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-card small, #profileForm p { color: var(--subtle); }
+.theme-row { justify-content: space-between; padding: 10px; border-top: 1px solid var(--line); font-size: .875rem; }
+.theme-row div { display: flex; border-radius: 8px; background: var(--sidebar); padding: 3px; }
+.theme-row button { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; font-size: 1.25rem; }
+.theme-row button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 4px #0002; }
+#profilePage { overflow: auto; }
+#profileForm { width: min(calc(100% - 32px), 560px); margin: 30px auto; padding: clamp(16px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+#profileForm h2 { margin: 0 0 16px; }
+#profileFields { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
+.avatar-editor .avatar { width: 54px; height: 54px; font-size: 1.15rem; }
+.upload { position: relative; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
+.upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.upload:focus-within { outline: 2px solid var(--ring); }
+#profileFields > label { display: block; margin: 16px 0 4px; font-weight: 500; }
+#profileFields > :is(input,textarea) { width: 100%; padding: 8px; border: 1px solid var(--input); border-radius: 8px; font-size: 1rem; }
+#profileFields button[type=submit] { background: var(--primary); color: var(--on-primary); }
+#profileForm p, #profileStatus { font-size: .875rem; }
