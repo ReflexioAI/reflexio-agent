@@ -2,6 +2,8 @@ import base64
 import json
 import secrets
 import threading
+import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -17,6 +19,19 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
 
+REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
+# Enable with the release that makes the repository public.
+REPOSITORY_PUBLIC = False
+
+
+def star_prompt_due(root: Path) -> bool:
+    first_launch = root / "first-desktop-launch"
+    try:
+        first_launch.touch(exist_ok=False)
+    except FileExistsError:
+        pass
+    return time.time() - first_launch.stat().st_mtime >= 7 * 24 * 3600
+
 
 def serve(port, demo, secret, desktop=False):
     token = secrets.token_urlsafe(32)
@@ -24,6 +39,9 @@ def serve(port, demo, secret, desktop=False):
     ui = Path(__file__).parent
     themes = ("system", "light", "dark")
     preference = home() / "appearance"
+    root = preference.parent
+    star_seen = root / "github-star-seen"
+    prompt_enabled = desktop and REPOSITORY_PUBLIC and star_prompt_due(root)
     assets = {
         "/assets/composer.js": "text/javascript",
         "/assets/chat.css": "text/css",
@@ -64,7 +82,12 @@ def serve(port, demo, secret, desktop=False):
                     theme = "system"
                 return self.reply(
                     200,
-                    (ui / "chat.html").read_bytes().replace(b"{{theme}}", theme.encode(), 1),
+                    (ui / "chat.html")
+                    .read_bytes()
+                    .replace(b"{{theme}}", theme.encode())
+                    .replace(b"{{desktop}}", str(desktop).lower().encode())
+                    .replace(b"{{star_prompt}}", str(prompt_enabled).lower().encode())
+                    .replace(b"{{repository}}", REPOSITORY_URL.encode()),
                     "text/html; charset=utf-8",
                 )
             if self.headers.get("Authorization") != "Bearer " + token:
@@ -132,6 +155,19 @@ def serve(port, demo, secret, desktop=False):
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/star-prompt":
+                    if prompt_enabled:
+                        try:
+                            star_seen.touch(exist_ok=False)
+                        except OSError:
+                            return self.reply(200, False)
+                        return self.reply(200, True)
+                    return self.reply(200, False)
+                if self.path == "/visit-repository":
+                    if desktop and not webbrowser.open_new_tab(REPOSITORY_URL):
+                        return self.reply(503, {"error": "Could not open the system browser."})
+                    star_seen.touch()
+                    return self.reply(200, True)
                 if self.path == "/settings":
                     if secret:
                         return self.reply(
