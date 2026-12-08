@@ -45,16 +45,23 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
         try:
             assert proc.stdout
             links = []
+            code = ""
             local_link = ""
             for line in proc.stdout:
                 if line.startswith("Wi-Fi link"):
                     links.append(line.split()[-1])
+                if line.startswith("Pairing code"):
+                    code = line.split()[-1]
                 if line.startswith("reflexio agent"):
                     local_link = line.split()[-1]
                     break
             assert links and local_link
-            lan, key = links[0].split("/#")
-            local, host_key = local_link.split("/#")
+            assert len(code) == 6 and code.isdigit() and "#" not in links[0]
+            lan, local = links[0], local_link
+            pair = client.post(lan + "/pair", json={"code": code}, headers={"Origin": lan})
+            pair.raise_for_status()
+            key = pair.json()["access"]
+            host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
             assert client.get(lan + "/sessions").status_code == 403
             assert client.get(local + "/settings", headers=headers).status_code == 403
@@ -77,9 +84,31 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 )
                 page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True)
                 page.goto(links[0])
+                field = page.get_by_label("Pairing code")
+                field.fill("000000" if code != "000000" else "111111")
+                page.get_by_role("button", name="Connect", exact=True).click()
+                page.get_by_text("Could not connect", exact=False).wait_for()
+                field.fill(code)
+                page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_label("Message", exact=True).fill("Hello from Wi-Fi")
                 page.get_by_role("button", name="Send", exact=True).click()
                 page.get_by_text("Offline demo: Hello from Wi-Fi", exact=True).wait_for()
                 browser.close()
+            wrong = "999999" if code != "999999" else "000000"
+            for _ in range(4):  # The browser already submitted one incorrect code.
+                assert (
+                    client.post(
+                        lan + "/pair", json={"code": wrong}, headers={"Origin": lan}
+                    ).status_code
+                    == 403
+                )
+            assert (
+                client.post(lan + "/pair", json={"code": code}, headers={"Origin": lan}).status_code
+                == 429
+            )
+            assert client.post(local + "/pair", json={}, headers={"Origin": lan}).status_code == 403
+            assert (
+                client.post(local + "/pair", json={}, headers={"Origin": local}).status_code == 200
+            )
         finally:
             proc.terminate()

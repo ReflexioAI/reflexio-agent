@@ -210,7 +210,10 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                     blocked = httpx.post(
                         base + "/send",
                         json={"id": identity, "text": "keep this draft"},
-                        headers={"Origin": base, "Authorization": "Bearer " + url.split("#")[1]},
+                        headers={
+                            "Origin": base,
+                            "Authorization": "Bearer " + page.evaluate("sessionStorage.access"),
+                        },
                     )
                 assert blocked.status_code == 409
 

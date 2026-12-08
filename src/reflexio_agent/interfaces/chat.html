@@ -136,17 +136,32 @@
   <script src="/assets/composer.js"></script>
   <script>
     if (location.hash) {
-      sessionStorage.access = location.hash.slice(1);
+      const [access, pickerKey] = location.hash.slice(1).split(".");
+      sessionStorage.access = access;
+      if (pickerKey && location.hostname === "127.0.0.1") {
+        sessionStorage.setItem("picker-" + new URLSearchParams(location.search).get("picker"), pickerKey);
+      }
       history.replaceState(null, "", location.pathname + location.search);
     }
     const launch = new URLSearchParams(location.search);
     const pickerPort = launch.get("picker");
     if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
       document.getElementById("agentHost").hidden = false;
-      document.getElementById("switchAgent").onclick = () => location.assign("http://127.0.0.1:" + pickerPort + "/");
+      document.getElementById("switchAgent").onclick = () => {
+        const key = sessionStorage.getItem("picker-" + pickerPort);
+        const theme = document.documentElement.dataset.theme || "system";
+        location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
+      };
     }
-    function api(path, options = {}) {
-      return fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
+    const local = "{{loopback}}" === "true";
+    const ready = local ? fetch("/pair", {method: "POST", headers: {"Content-Type":"application/json"}, body:"{}"})
+      .then(r => r.json()).then(data => { sessionStorage.access = data.access; }) : Promise.resolve();
+    if (!local && !sessionStorage.access) location.replace("/pair");
+    async function api(path, options = {}) {
+      await ready;
+      const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
+      if (!local && path === "/models" && response.status === 403) location.replace("/pair");
+      return response;
     }
     let id = localStorage.session || "",
       previous = "";

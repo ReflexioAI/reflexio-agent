@@ -1,49 +1,84 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect to an agent · Reflexio</title>
+<html lang="en" data-theme="{{theme}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to an agent · Reflexio</title><link rel="stylesheet" href="/assets/chat.css">
 <style>
-  :root {color-scheme: light dark; font: 16px/1.5 system-ui}
-  body {min-height: 95vh; display: grid; place-items: center; margin: 0}
-  main {width: min(26rem, 86vw)} h1 {font-size: 1.65rem}
-  input,button {box-sizing: border-box; font: inherit; border-radius: .5rem; padding: .65rem}
-  input {display:block; width:100%; margin:.4rem 0 1rem} button {cursor:pointer}
+body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
+.panel {width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.panel h1 {font-size:1.65rem;font-weight:600;letter-spacing:-.04em;margin:16px 0}
+.panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--page)}
+.panel label {font-weight:500}.primary,.primary:not(:disabled):hover {background:var(--primary);color:var(--on-primary);font-weight:600}
+.panel button {min-height:38px}.panel p {color:var(--subtle);font-size:.9rem}.panel p:empty {display:none}
+#nearby {border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
+#results {display:grid;gap:6px;margin-top:8px}#results button {text-align:left}
 </style>
-<main><h1>Connect to an agent</h1>
-<p>Paste the Wi-Fi link from the machine running Reflexio.</p>
-<form><label>Agent URL<input type="password" required autocomplete="off" spellcheck="false"></label>
-<button>Connect</button></form><p role="status" aria-live="polite"></p></main>
+<section class="panel"><div class="wordmark"><span class="logo"></span>reflexio agent</div>
+<h1>Connect to an agent</h1>
+<div id="nearby" hidden><button id="search">Find nearby agents</button><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div>
+<form><div class="fields"><label>Agent URL<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off"></label>
+<label id="codeField">Pairing code<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></label></div>
+<p id="hint">Enter the six digits printed on the host machine.</p>
+<button class="primary">Connect</button><button type="button" id="back" hidden>Back to chat</button></form><p id="feedback" role="status"></p></section>
 <script>
-const input = document.querySelector("input"), status = document.querySelector('[role="status"]');
-if (location.hash) {
-  delete sessionStorage.choseAgent;
+const el = id => document.getElementById(id);
+const desktop = "{{pairing}}" === "desktop";
+const theme = new URLSearchParams(location.search).get("theme");
+if (["dark","light","system"].includes(theme)) document.documentElement.dataset.theme = theme;
+if (desktop && location.hash) {
   sessionStorage.pickerKey = location.hash.slice(1);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", location.pathname + location.search);
 }
-async function connect(action) {
-  const manual = action === "connect";
-  const button = document.querySelector("button");
-  button.disabled = true;
-  status.textContent = manual ? "Connecting…" : "";
+async function request(path, body) {
+  const headers = {"Content-Type":"application/json"};
+  if (desktop) headers.Authorization = "Bearer " + sessionStorage.pickerKey;
+  const response = await fetch(path, {method:"POST", headers, body:JSON.stringify(body || {})});
+  if (!response.ok) throw Error(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code.");
+  return response.json();
+}
+function updateCode() {
+  let local = false;
+  try { local = ["localhost","127.0.0.1"].includes(new URL(el("url").value).hostname); } catch {}
+  el("codeField").hidden = el("hint").hidden = local;
+  el("code").disabled = local;
+}
+el("url").oninput = updateCode;
+async function go(back) {
   try {
-    const response = await fetch("/" + action, {
-      method: "POST", headers: { Authorization: "Bearer " + sessionStorage.pickerKey },
-      body: manual ? input.value.trim() : ""
-    });
-    const data = await response.json();
-    if (response.ok && data.target) {
-      sessionStorage.choseAgent = "yes";
+    const data = await request(desktop ? (back ? "/back" : "/connect") : "/pair",
+      {url:el("url").value,code:el("code").value});
+    if (desktop) {
       const target = new URL(data.target);
-      target.searchParams.set("picker", location.port);
-      location.assign(target.href);
-      return;
+      target.searchParams.set("picker",location.port);
+      location.replace(target.href);
+    } else {
+      sessionStorage.access = data.access;
+      location.replace("/");
     }
-    if (!manual) input.value = data.previous || "";
-    status.textContent = !manual ? "" : "Could not connect. Check that the agent is running and paste its current link.";
-  } catch { status.textContent = "Connection unavailable. Reopen the desktop app and try again."; }
-  finally { button.disabled = false; }
+  } catch (err) { el("feedback").textContent = err.message; }
 }
-document.querySelector("form").onsubmit = event => { event.preventDefault(); void connect("connect"); };
-window.addEventListener("pageshow", () => {
-  void connect(sessionStorage.choseAgent ? "previous" : "discover");
-});
+document.querySelector("form").onsubmit = event => { event.preventDefault(); void go(false); };
+el("back").onclick = () => go(true);
+if (desktop) {
+  el("nearby").hidden = false;
+  request("/state").then(data => {
+    if (!el("url").value) el("url").value = data.previous;
+    updateCode();
+    el("back").hidden = !data.connected;
+  }).catch(err => { el("feedback").textContent = err.message; });
+} else { el("url").value = location.origin; el("url").readOnly = true; }
+el("search").onclick = async () => {
+  el("search").disabled = true;
+  el("results").replaceChildren();
+  el("searchStatus").textContent = "Searching the local network…";
+  try {
+    const agents = await request("/search");
+    for (const agent of agents) {
+      const button = document.createElement("button");
+      button.textContent = agent.name + " · " + agent.url;
+      button.onclick = () => { el("url").value = agent.url; updateCode(); el("code").focus(); };
+      el("results").append(button);
+    }
+    el("searchStatus").textContent = agents.length ? "" : "No agents found. You can enter the host address manually.";
+  } catch { el("searchStatus").textContent = "Discovery unavailable. Enter the host address manually."; }
+  finally { el("search").disabled = false; }
+};
 </script></html>

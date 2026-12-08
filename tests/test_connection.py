@@ -32,25 +32,34 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             host_link = service.stdout.readline().split()[-1]
             assert (tmp_path / "host/service.url").stat().st_mode & 0o077 == 0
 
+            monkeypatch.setattr(
+                connection, "find_agents", lambda: [{"name": "Office", "url": host_link}]
+            )
+
             def window(url):
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch()
                     page = browser.new_page()
                     page.goto(url)
                     field = page.get_by_label("Agent URL")
-                    field.fill(stale)
+                    field.fill("http://127.0.0.1:1")
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_role("status")).to_contain_text("Could not connect")
-                    field.fill(host_link)
+                    page.get_by_role("button", name="Find nearby agents").click()
+                    page.get_by_role("button", name="Office", exact=False).click()
+                    expect(field).to_have_value(host_link)
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
                     page.get_by_role("button", name="Switch agent").click()
                     expect(field).to_have_value(host_link)
+                    expect(page.get_by_label("Pairing code")).to_be_hidden()
+                    page.get_by_role("button", name="Back to chat").click()
+                    expect(page.get_by_label("Message", exact=True)).to_be_visible()
                     browser.close()
 
             monkeypatch.setattr(desktop, "open_window", window)
             connection.open_client()
             assert service.poll() is None
-            connection.verify_link(host_link)
+            connection.verify_link((tmp_path / "host/service.url").read_text())
         finally:
             service.terminate()

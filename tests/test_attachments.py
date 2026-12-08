@@ -67,6 +67,7 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
 
     def window(url):
+        assert "?client=desktop&picker=" in url
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             page = browser.new_page()
@@ -87,6 +88,9 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             expect(page.locator("article img")).to_be_visible()
             assert list(Path(tmp_path).glob("sessions/*/artifacts/*.jpg"))
             expect(page.locator("#attachmentPreview")).to_be_hidden()
+            page.get_by_role("button", name="Switch agent").click()
+            page.get_by_role("button", name="Back to chat").click()
+            expect(page.locator("article img")).to_be_visible()
             browser.close()
 
     monkeypatch.setattr(desktop, "open_window", window)

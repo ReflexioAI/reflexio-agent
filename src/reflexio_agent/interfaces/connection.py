@@ -16,6 +16,7 @@ import httpx
 
 from reflexio_agent.configuration import home
 from reflexio_agent.interfaces import desktop
+from reflexio_agent.interfaces.discovery import find_agents
 
 
 def save_link(path: Path, url: str):
@@ -35,28 +36,36 @@ def proof(key: str, nonce: str):
     return hmac.new(key.encode(), nonce.encode(), hashlib.sha256).hexdigest()
 
 
-def verify_link(url: str, local=False):
+def agent_origin(url: str, local=False):
     parts = urlsplit(url)
-    address = IPv4Address(parts.hostname or "")
+    host = parts.hostname or ""
+    address = IPv4Address("127.0.0.1" if host == "localhost" else host)
     if (
         parts.scheme != "http"
         or not parts.port
-        or parts.netloc != f"{address}:{parts.port}"
+        or parts.netloc != f"{host}:{parts.port}"
         or parts.path not in {"", "/"}
         or parts.query
-        or not re.fullmatch(r"[A-Za-z0-9_-]{43}", parts.fragment)
+        or parts.fragment
         or (local and str(address) != "127.0.0.1")
         or not address.is_private
         or address.is_unspecified
     ):
         raise ValueError("Expected the complete private Reflexio link.")
+    return f"http://{address}:{parts.port}"
+
+
+def verify_link(url: str, local=False):
+    raw_origin, _, key = url.partition("#")
+    origin = agent_origin(raw_origin, local)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", key):
+        raise ValueError("Invalid launch key.")
     nonce = secrets.token_hex(16)
-    origin = f"http://{parts.netloc}"
     # Prove the service still holds the launch key before giving it to a renderer.
     with httpx.Client(trust_env=False, timeout=2) as client:
         with client.stream("GET", origin + "/connection-proof/" + nonce) as result:
             result.raise_for_status()
-            expected = json.dumps(proof(parts.fragment, nonce)).encode()
+            expected = json.dumps(proof(key, nonce)).encode()
             if "Transfer-Encoding" in result.headers or result.headers.get("Content-Length") != str(
                 len(expected)
             ):
@@ -64,11 +73,19 @@ def verify_link(url: str, local=False):
             received = next(result.iter_raw(chunk_size=len(expected) + 1), b"")
             if not hmac.compare_digest(received, expected):
                 raise ValueError("Link has expired.")
-    return f"{origin}/?client=desktop#{parts.fragment}"
+    return f"{origin}/?client=desktop#{key}"
 
 
 def open_client():
     key = secrets.token_urlsafe(32)
+
+    active_link = ""
+    assets = {
+        "chat.css": "text/css",
+        "ibm-plex-sans-latin-wght-normal.woff2": "font/woff2",
+        "logo-dark.svg": "image/svg+xml",
+        "logo-light.svg": "image/svg+xml",
+    }
 
     class Picker(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -84,45 +101,92 @@ def open_client():
             self.wfile.write(data)
 
         def do_GET(self):
-            if self.headers.get("Host") != authority or self.path != "/":
+            if self.headers.get("Host") != authority:
                 return self.reply(403, b"{}")
-            page = Path(__file__).with_name("connect.html")
-            self.reply(200, page.read_bytes(), "text/html; charset=utf-8")
+            path = urlsplit(self.path).path
+            ui = Path(__file__).parent
+            asset = path.removeprefix("/assets/")
+            if path.startswith("/assets/") and asset in assets:
+                return self.reply(200, (ui / "assets" / asset).read_bytes(), assets[asset])
+            if path != "/":
+                return self.reply(404, b"{}")
+            theme = read_link("appearance")
+            if theme not in {"light", "dark"}:
+                theme = "system"
+            page = (ui / "connect.html").read_bytes().replace(b"{{theme}}", theme.encode())
+            self.reply(200, page.replace(b"{{pairing}}", b"desktop"), "text/html; charset=utf-8")
 
         def do_POST(self):
+            nonlocal active_link
             if (
                 self.headers.get("Host") != authority
                 or self.headers.get("Origin") != f"http://{authority}"
                 or self.headers.get("Authorization") != "Bearer " + key
-                or self.path not in {"/discover", "/connect", "/previous"}
             ):
                 return self.reply(403, b"{}")
-            if self.path == "/previous":
-                return self.reply(
-                    200, json.dumps({"previous": read_link("last-agent.url")}).encode()
-                )
-            discover = self.path == "/discover"
             try:
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= size <= 2048:
-                    return self.reply(400, b"{}")
-                url = read_link("service.url") if discover else self.rfile.read(size).decode()
-                target = verify_link(url.strip(), local=discover)
-                if not discover:
-                    save_link(home() / "last-agent.url", url.strip())
+                if self.path == "/state":
+                    previous = read_link("last-agent.url").partition("#")[0]
+                    return self.reply(
+                        200,
+                        json.dumps({"previous": previous, "connected": bool(active_link)}).encode(),
+                    )
+                if self.path == "/search":
+                    return self.reply(200, json.dumps(find_agents()).encode())
+                if self.path == "/back":
+                    link = active_link
+                elif self.path == "/connect":
+                    size = int(self.headers.get("Content-Length", "0"))
+                    if not 0 < size <= 2048:
+                        raise ValueError()
+                    args = json.loads(self.rfile.read(size))
+                    address = agent_origin(args["url"].strip())
+                    code = args["code"].strip()
+                    if not address.startswith("http://127.0.0.1:") and not re.fullmatch(
+                        r"[0-9]{6}", code
+                    ):
+                        raise ValueError()
+                    with httpx.Client(trust_env=False, timeout=3) as client:
+                        with client.stream(
+                            "POST",
+                            address + "/pair",
+                            headers={"Origin": address.removesuffix(":80")},
+                            json={"code": code},
+                        ) as response:
+                            if response.status_code == 429:
+                                return self.reply(429, b"{}")
+                            response.raise_for_status()
+                            raw = next(response.iter_raw(chunk_size=129), b"")
+                            if len(raw) > 128:
+                                raise ValueError()
+                            access = json.loads(raw)["access"]
+                    link = address + "/#" + access
+                else:
+                    return self.reply(404, b"{}")
+                target = verify_link(link)
+                if self.path == "/connect":
+                    save_link(home() / "last-agent.url", link.partition("/#")[0])
+                    active_link = link
                 self.reply(200, json.dumps({"target": target}).encode())
-            except (ValueError, httpx.HTTPError, OSError):
-                self.reply(
-                    200 if discover else 400,
-                    json.dumps({"previous": read_link("last-agent.url")}).encode(),
-                )
+            except (ValueError, KeyError, AttributeError, TypeError, httpx.HTTPError, OSError):
+                self.reply(400, b"{}")
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Picker) as server:
         authority = f"127.0.0.1:{server.server_port}"
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            desktop.open_window(f"http://{authority}/#{key}")
+            start = f"http://{authority}/#{key}"
+            local = read_link("service.url")
+            try:
+                target = verify_link(local, local=True)
+            except (ValueError, httpx.HTTPError, OSError):
+                pass
+            else:
+                active_link = local
+                # Only the verified local renderer bootstraps the loopback picker capability.
+                start = target.replace("#", f"&picker={server.server_port}#") + "." + key
+            desktop.open_window(start)
         finally:
             server.shutdown()
             thread.join()

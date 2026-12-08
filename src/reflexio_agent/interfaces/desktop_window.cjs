@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   process.stdin.setEncoding("utf8");
   let url = "";
   for await (const chunk of process.stdin) url += chunk;
-  if (!/^http:\/\/127\.0\.0\.1:\d+\/#[-_A-Za-z0-9]+$/.test(url)) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/(?:\?client=desktop&picker=\d+)?#[-_A-Za-z0-9]{43}(?:\.[-_A-Za-z0-9]{43})?$/.test(url)) {
     dialog.showErrorBox("reflexio agent", "Start the desktop app with reflexio desktop.");
     app.exit(1);
     return;
@@ -19,7 +19,9 @@ app.whenReady().then(async () => {
     width: 1120, height: 780, show: false, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
-  const picker = new URL(url).origin;
+  const initial = new URL(url);
+  const pickerPort = initial.searchParams.get("picker");
+  const picker = pickerPort ? "http://127.0.0.1:" + pickerPort : initial.origin;
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url === "https://github.com/ReflexioAI/reflexio-agent") void shell.openExternal(url);
     return { action: "deny" };

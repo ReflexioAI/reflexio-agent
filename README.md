@@ -62,7 +62,7 @@ Start the service on the machine where you want the agent to work:
 reflexio-agent serve
 ```
 
-Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** asks for the complete link from your host. Use **Switch agent** in the sidebar to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Use **Switch agent** in the sidebar to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser. `reflexio-agent web` is an alias for running the service and printing its browser link.
 
@@ -74,9 +74,9 @@ Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
 reflexio-agent serve --lan
 ```
 
-Open the complete **Wi-Fi link** printed in the terminal on the other device. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch creates a new link.
+Open the printed **Wi-Fi link** on the other device, then enter the separate six-digit **Pairing code**. In the desktop app, **Find nearby agents** lists services advertised on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
 
-The link grants access to your conversations and agent tools. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
+Pairing grants access to your conversations and agent tools. Local desktop, browser and terminal use require no pairing code. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
 
 ### Model, effort and dictation
 
