@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import cast
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -332,7 +333,7 @@ def serve(port, demo, secret, lan=False):
 
     class LanServer(ThreadingHTTPServer):
         def verify_request(self, request, client_address):
-            network = networks[request.getsockname()[0]]
+            network = networks[cast(socket.socket, request).getsockname()[0]]
             return IPv4Address(client_address[0]) in network
 
         def process_request(self, request, client_address):
@@ -346,14 +347,16 @@ def serve(port, demo, secret, lan=False):
                 raise
 
         def process_request_thread(self, request, client_address):
+            connection = cast(socket.socket, request)
+
             def stop_reading():
                 with suppress(OSError):
-                    request.shutdown(socket.SHUT_RD)
+                    connection.shutdown(socket.SHUT_RD)
 
             # Also limit a slow continuous upload, which resets the socket idle timeout.
             deadline = threading.Timer(30, stop_reading)
             try:
-                request.settimeout(15)
+                connection.settimeout(15)
                 deadline.start()
                 super().process_request_thread(request, client_address)
             finally:
