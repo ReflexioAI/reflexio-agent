@@ -3,7 +3,10 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 import httpx
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
+
+from reflexio_agent.tools.chromium import ensure_chromium
 
 
 def origin(url):
@@ -36,6 +39,16 @@ async def fetch_resource(method, url, headers, content, *, timeout: float = FETC
             return response.status_code, forwarded, bytes(body)
 
 
+def launch_browser(chromium):
+    try:
+        return chromium.launch(env={})
+    except PlaywrightError as exc:
+        if "Executable doesn't exist" not in str(exc):
+            raise
+    executable = ensure_chromium(chromium.executable_path)
+    return chromium.launch(executable_path=executable, env={})
+
+
 class Browser:
     def __init__(self, origins):
         self.transport = ThreadPoolExecutor(max_workers=1)
@@ -48,7 +61,12 @@ class Browser:
             raise ValueError("Set browser_origins in config.yaml first")
         if self.page is None:
             self.driver = sync_playwright().start()
-            browser = self.driver.chromium.launch(env={})
+            try:
+                browser = launch_browser(self.driver.chromium)
+            except Exception:
+                self.driver.stop()
+                self.driver = None
+                raise
             ctx = browser.new_context(service_workers="block", accept_downloads=False)
 
             def route(request):

@@ -1,0 +1,49 @@
+import subprocess
+import sys
+
+import pytest
+
+from reflexio_agent.tools.chromium import ensure_chromium
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
+    revision = tmp_path / "chromium-123"
+    executable = revision / "chrome-linux64" / "chrome"
+    executable.parent.mkdir(parents=True)
+    if partial:
+        executable.touch()
+    calls = []
+
+    def install(command, **kwargs):
+        calls.append(command)
+        executable.touch()
+        (revision / "INSTALLATION_COMPLETE").touch()
+
+    monkeypatch.setattr(subprocess, "run", install)
+    for _ in range(2):
+        assert ensure_chromium(str(executable)) == str(executable)
+    assert calls == [[sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"]]
+
+
+def test_failed_download_can_retry(tmp_path, monkeypatch):
+    executable = tmp_path / "chrome"
+
+    def fail(command, **kwargs):
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="download failed"):
+        ensure_chromium(str(executable))
+    assert not executable.exists()
+
+
+def test_existing_headless_shell_works_without_installer(monkeypatch):
+    from unittest.mock import Mock
+
+    from reflexio_agent.tools import browser
+
+    chromium = Mock()
+    monkeypatch.setattr(browser, "ensure_chromium", lambda *_: pytest.fail("Unexpected download"))
+    assert browser.launch_browser(chromium) is chromium.launch.return_value
+    chromium.launch.assert_called_once_with(env={})

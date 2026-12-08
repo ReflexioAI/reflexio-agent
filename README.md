@@ -55,14 +55,9 @@ Claude subscription login inside Reflexio is unavailable. Anthropic reserves sub
 
 ## Desktop app
 
-With the Python environment installed above and Node.js 22.12+ available, launch the Electron app from this checkout:
+Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. Reflexio uses Electron when available. Otherwise it downloads Chromium on first use and reuses the installed browser for future launches and browser tasks. The first download needs an internet connection, and the window needs a graphical session.
 
-```sh
-npm --prefix desktop ci
-reflexio-agent --desktop --demo
-```
-
-Existing Chromium-only installations continue to use Playwright Chromium. Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
+Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
 
 ### Model, effort and dictation
 
@@ -86,9 +81,9 @@ Copy the repository's `.env.example` to the data directory as `.env` for nonsecr
 
 ## Working with the agent
 
-For coding, start Docker and run `docker pull python:3.12-slim`. Ask the agent to write a program and run its tests. Files persist in `workspaces/<session-id>/` inside the data directory. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
+For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Files persist in `workspaces/<session-id>/` inside the data directory. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
 
-For browser tasks, install Chromium from the checkout with `./.venv/bin/playwright install chromium` and configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action. The graphical UI displays screenshots and accepts text and PNG attachments. Stop or Ctrl-C requests cancellation at the next execution boundary.
+For browser tasks, configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action. The graphical UI displays screenshots and accepts text and PNG attachments. Stop or Ctrl-C requests cancellation at the next execution boundary.
 
 Both interfaces accept the following commands:
 
