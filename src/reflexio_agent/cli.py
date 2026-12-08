@@ -61,7 +61,9 @@ def main():
             p.error("Incompatible bundle or digest mismatch")
         print(propose(item["kind"], item["name"], item["body"], item.get("evidence", [])))
     else:
-        secret = getpass.getpass("Session API key: ") if a.session_key else ""
+        secret = (
+            (settings()["base_url"], getpass.getpass("Session API key: ")) if a.session_key else ""
+        )
         if a.mode == "web":
             from reflexio_agent.interfaces.web import serve
 

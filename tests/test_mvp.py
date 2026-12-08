@@ -115,7 +115,14 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
         try:
             assert proc.stdout
             url = proc.stdout.readline().strip().split()[-1]
-            browser = Browser([url])
+            from urllib.error import HTTPError
+            from urllib.request import urlopen
+
+            base = url.split("/#")[0]
+            with pytest.raises(HTTPError) as denied:
+                urlopen(base + "/sessions")
+            assert denied.value.code == 403
+            browser = Browser([base])
             try:
                 text, png = browser.act({"op": "open", "url": url})
                 assert "Message" in text and png.startswith(b"\x89PNG")
@@ -130,6 +137,16 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 ).wait_for()
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
+                import httpx
+                from filelock import FileLock
+
+                with FileLock(str(Session(identity).path / "run.lock")):
+                    blocked = httpx.post(
+                        base + "/send",
+                        json={"id": identity, "text": "keep this draft"},
+                        headers={"Origin": base, "Authorization": "Bearer " + url.split("#")[1]},
+                    )
+                assert blocked.status_code == 409
             finally:
                 browser.close()
         finally:
@@ -202,4 +219,72 @@ def test_otlp_export_omits_chat_content(tmp_path, monkeypatch):
             )
         finally:
             receiver.shutdown()
+            thread.join()
+
+
+def test_session_key_rejects_changed_endpoint(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_BASE_URL", "https://other.invalid")
+    with pytest.raises(ValueError, match="Provider changed"):
+        run(Session(str(uuid4())), "hello", secret=("https://original.invalid", "fixture"))
+
+
+@pytest.mark.docker
+def test_workspace_limit_and_teardown(tmp_path, monkeypatch):
+    import subprocess
+
+    from reflexio_agent.tools import shell as sandbox
+
+    path = tmp_path / "workspace"
+    assert shell(path, "df -T /work | tail -1 | awk '{print $2}'")["output"].strip() == "tmpfs"
+    original = sandbox.command
+    names = []
+
+    def interrupt(args, **kwargs):
+        if "bash" in args:
+            names.append(args[2])
+            raise TimeoutError
+        return original(args, **kwargs)
+
+    monkeypatch.setattr(sandbox, "command", interrupt)
+    with pytest.raises(TimeoutError):
+        shell(path, "sleep 60")
+    assert subprocess.run(["docker", "inspect", names[0]], capture_output=True).returncode == 1
+
+
+def test_redirect_stops_before_unlisted_destination():
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from playwright.sync_api import Error
+
+    from reflexio_agent.tools.browser import Browser
+
+    visits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/start":
+                self.send_response(302)
+                self.send_header("Location", f"http://localhost:{server.server_port}/elsewhere")
+            else:
+                visits.append(self.path)
+                self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        browser = Browser([base])
+        try:
+            with pytest.raises(Error):
+                browser.act({"op": "open", "url": base + "/start"})
+            assert not visits
+        finally:
+            browser.close()
+            server.shutdown()
             thread.join()

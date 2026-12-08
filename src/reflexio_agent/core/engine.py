@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+from contextlib import nullcontext
 from uuid import uuid4
 
 from filelock import FileLock
@@ -178,14 +179,30 @@ def invoke(env, task, context):
     return result["submission"]
 
 
-def run(session, message, demo=False, tune=False, secret="", image=None):
-    with FileLock(str(session.path / "run.lock"), timeout=0):
+def run(
+    session,
+    message,
+    demo=False,
+    tune=False,
+    secret: str | tuple[str, str] = "",
+    image=None,
+    reservation=None,
+):
+    with (
+        nullcontext()
+        if reservation is not None
+        else FileLock(str(session.path / "run.lock"), timeout=0)
+    ):
         identity = str(uuid4())
         config = settings()
+        if isinstance(secret, tuple):
+            endpoint, secret = secret
+            if endpoint != config["base_url"]:
+                raise ValueError("Provider changed. Restart to enter its key.")
         browser = Browser(config["browser_origins"])
 
         def clean(value):
-            if isinstance(value, str) and secret:
+            if isinstance(value, str) and isinstance(secret, str) and secret:
                 return value.replace(secret, "[redacted]")
             if isinstance(value, dict):
                 return {k: clean(v) for k, v in value.items()}

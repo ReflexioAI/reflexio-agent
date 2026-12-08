@@ -145,9 +145,16 @@
     </form>
   </main>
   <script>
+    if (location.hash) {
+      sessionStorage.access = location.hash.slice(1);
+      history.replaceState(null, "", location.pathname);
+    }
+    function api(path, options = {}) {
+      return fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
+    }
     async function keyAction(action) {
       const input = document.querySelector("#key");
-      const r = await fetch("/credential", {
+      const r = await api("/credential", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -175,7 +182,7 @@
         return n;
       };
     async function post(path, body) {
-      const r = await fetch(path, {
+      const r = await api(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -192,7 +199,7 @@
     async function update() {
       const active = id;
       if (!active) return;
-      const rows = await (await fetch("/" + active)).json();
+      const rows = await (await api("/" + active)).json();
       if (id !== active) return;
       const key =
         active +
@@ -229,8 +236,8 @@
         );
         if (e.data?.result?.artifact || e.data?.artifact) {
           const i = node("img", "");
-          i.src =
-            "/" + active + "/" + (e.data.result?.artifact || e.data.artifact);
+          const r=await api("/"+active+"/"+(e.data.result?.artifact||e.data.artifact));
+          if(r.ok){i.src=URL.createObjectURL(await r.blob());i.onload=()=>URL.revokeObjectURL(i.src);}
           s.append(i);
         }
         a.append(s);
@@ -238,7 +245,7 @@
       a.scrollTop = a.scrollHeight;
     }
     async function list() {
-      const ids = await (await fetch("/sessions")).json();
+      const ids = await (await api("/sessions")).json();
       el("nav").replaceChildren(
         ...ids.map((s) => {
           const b = node("button", s.slice(0, 8));
@@ -273,7 +280,8 @@
             r.readAsDataURL(file);
           })
         : null;
-      await select(await post("/send", { id, text, png: image }));
+      try { await select(await post("/send", { id, text, png: image })); }
+      catch(err){ alert(String(err)); return; }
       input.value = "";
       el("#attach").value = "";
       await list();

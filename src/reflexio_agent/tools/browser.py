@@ -21,10 +21,19 @@ class Browser:
             self.driver = sync_playwright().start()
             browser = self.driver.chromium.launch(env={})
             ctx = browser.new_context(service_workers="block", accept_downloads=False)
-            ctx.route(
-                "**/*",
-                lambda r: r.continue_() if origin(r.request.url) in self.origins else r.abort(),
-            )
+
+            def route(request):
+                if origin(request.request.url) not in self.origins:
+                    return request.abort()
+                response = request.fetch(max_redirects=0, timeout=8000)
+                try:
+                    if 300 <= response.status < 400 and "location" in response.headers:
+                        return request.abort()
+                    return request.fulfill(response=response)
+                finally:
+                    response.dispose()
+
+            ctx.route("**/*", route)
             ctx.route_web_socket("**/*", lambda ws: ws.close())
             self.page = ctx.new_page()
             self.page.set_default_timeout(8000)

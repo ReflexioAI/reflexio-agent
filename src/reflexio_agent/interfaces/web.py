@@ -1,10 +1,13 @@
 import base64
 import json
+import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
+
+from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import settings
 from reflexio_agent.core.sessions import Session
@@ -13,6 +16,8 @@ from reflexio_agent.secrets import credential
 
 
 def serve(port, demo, secret):
+    token = secrets.token_urlsafe(32)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
@@ -40,6 +45,8 @@ def serve(port, demo, secret):
                     Path(__file__).with_name("chat.html").read_bytes(),
                     "text/html; charset=utf-8",
                 )
+            if self.headers.get("Authorization") != "Bearer " + token:
+                return self.reply(403, {})
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
@@ -63,6 +70,7 @@ def serve(port, demo, secret):
         def do_POST(self):
             if (
                 not self.allowed()
+                or self.headers.get("Authorization") != "Bearer " + token
                 or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
                 or self.headers.get("Content-Type") != "application/json"
             ):
@@ -106,11 +114,19 @@ def serve(port, demo, secret):
                     else:
                         image = None
 
+                    reservation = FileLock(str(s.path / "run.lock"), thread_local=False)
+                    try:
+                        reservation.acquire(timeout=0)
+                    except Timeout:
+                        return self.reply(409, {"error": "Conversation is busy"})
+
                     def work():
                         try:
-                            send(s, text, demo, secret, image)
+                            send(s, text, demo, secret, image, reservation)
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
+                        finally:
+                            reservation.release()
 
                     threading.Thread(target=work, daemon=True).start()
                 elif self.path != "/new":
@@ -120,5 +136,5 @@ def serve(port, demo, secret):
                 self.reply(400, {})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"Reflexio · http://127.0.0.1:{server.server_port}", flush=True)
+    print(f"Reflexio · http://127.0.0.1:{server.server_port}/#{token}", flush=True)
     server.serve_forever()

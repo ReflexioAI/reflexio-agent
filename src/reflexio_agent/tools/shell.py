@@ -1,14 +1,22 @@
+import json
 import os
 import selectors
+import shutil
 import signal
 import subprocess
 import tempfile
 import time
 from contextlib import ExitStack
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
+
+from reflexio_agent.tools.workspace import restore, snapshot
 
 
-def command(args: list[str], *, timeout: int, stdin: str | None = None) -> dict[str, Any]:
+def command(
+    args: list[str], *, timeout: int, stdin: str | None = None, limit=65536
+) -> dict[str, Any]:
     """Bound output and host wait time, including tools that spawn subprocesses."""
     output = bytearray()
     error = ""
@@ -16,7 +24,7 @@ def command(args: list[str], *, timeout: int, stdin: str | None = None) -> dict[
         input_file = stack.enter_context(tempfile.TemporaryFile())
         if stdin is not None:
             encoded = stdin.encode()
-            if len(encoded) > 65536:
+            if len(encoded) > limit:
                 raise ValueError("Task input exceeded 64 KiB")
             input_file.write(encoded)
             input_file.seek(0)
@@ -46,8 +54,8 @@ def command(args: list[str], *, timeout: int, stdin: str | None = None) -> dict[
                     selector.unregister(process.stdout)
                     break
                 output.extend(chunk)
-                if len(output) > 65536:
-                    del output[65536:]
+                if len(output) > limit:
+                    del output[limit:]
                     error = "Output exceeded 64 KiB"
                     break
         if error:
@@ -66,33 +74,74 @@ def command(args: list[str], *, timeout: int, stdin: str | None = None) -> dict[
 
 
 def shell(workspace, script):
-    # Only an agent-owned scratch directory is mounted into the ephemeral container.
+    backup = workspace.with_name(workspace.name + ".previous")
+    if backup.exists():
+        if workspace.exists():
+            shutil.rmtree(backup)
+        else:
+            backup.rename(workspace)
     workspace.mkdir(exist_ok=True)
-    workspace.chmod(0o777)
-    return command(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "--network=none",
-            "--read-only",
-            "--cap-drop=ALL",
-            "--security-opt=no-new-privileges",
-            "--user=65534:65534",
-            "--cpus=1",
-            "--memory=256m",
-            "--pids-limit=64",
-            "--tmpfs=/tmp:size=32m",
-            "--mount",
-            f"type=bind,src={workspace},dst=/work",
-            "-w",
-            "/work",
-            "python:3.12-slim",
-            "timeout",
-            "25",
-            "bash",
-            "-c",
-            script,
-        ],
-        timeout=30,
-    )
+    initial = snapshot(workspace)
+    name = "reflexio-" + uuid4().hex
+    helper = Path(__file__).with_name("workspace.py").read_text()
+    transfer = ["docker", "exec", "-i", name, "python", "-I", "-c", helper]
+    try:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "--detach",
+                "--name",
+                name,
+                "--log-driver=none",
+                "--network=none",
+                "--read-only",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--user=65534:65534",
+                "--cpus=1",
+                "--memory=256m",
+                "--pids-limit=64",
+                "--tmpfs=/tmp:size=32m,nr_inodes=2048",
+                "--tmpfs=/work:size=16m,nr_inodes=1024,uid=65534,gid=65534",
+                "-w",
+                "/work",
+                "python:3.12-slim",
+                "sleep",
+                "90",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=20,
+        )
+        imported = command(
+            [*transfer, "load"], stdin=json.dumps(initial), timeout=10, limit=16 << 20
+        )
+        if imported["returncode"]:
+            raise ValueError("Cannot load task workspace")
+        result = command(
+            ["docker", "exec", name, "timeout", "-k", "1", "25", "bash", "-c", script], timeout=28
+        )
+        if result["exception_info"] or result["returncode"] in (124, 137):
+            return result
+        exported = command([*transfer, "save"], timeout=10, limit=16 << 20)
+        if exported["returncode"]:
+            raise ValueError("Cannot save workspace within transfer limits")
+        with tempfile.TemporaryDirectory(dir=workspace.parent) as temp:
+            stage = Path(temp) / "stage"
+            stage.mkdir()
+            restore(stage, json.loads(exported["output"]))
+            if snapshot(workspace) != initial:
+                raise ValueError("Workspace changed during execution")
+            workspace.rename(backup)
+            try:
+                stage.rename(workspace)
+            except OSError:
+                backup.rename(workspace)
+                raise
+            shutil.rmtree(backup)
+        return result
+    finally:
+        removed = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
+        if removed.returncode and b"No such container" not in removed.stderr:
+            raise RuntimeError("Docker could not confirm sandbox cleanup")
