@@ -86,10 +86,18 @@
         <div class="composer-options">
           <details id="modelPicker">
             <summary title="Choose model and reasoning level"><strong id="modelName">Model</strong><span id="levelName"></span></summary>
-            <div class="picker-panel">
-              <label>Model <select id="model" aria-label="Model" disabled></select></label>
-              <label hidden>Model ID <input id="customModel" aria-label="Custom model ID" maxlength="256" /></label>
-              <label hidden>Reasoning level <select id="effort" aria-label="Effort" disabled></select></label>
+            <div class="picker-panels">
+              <div class="picker-panel picker-root">
+                <button type="button" id="pickModel" aria-controls="choicePanel" aria-expanded="false" disabled>Model <span></span></button>
+                <button type="button" id="pickEffort" aria-controls="choicePanel" aria-expanded="false" hidden>Effort <span></span></button>
+              </div>
+              <div class="picker-panel" id="choicePanel" hidden>
+                <button type="button" id="choiceBack" aria-label="Back to model and effort">‹ Back</button>
+                <strong id="choiceTitle"></strong>
+                <p id="effortHint" hidden>Higher effort gives the model more time to reason and can use more tokens.</p>
+                <div id="choiceList" role="group" aria-labelledby="choiceTitle"></div>
+                <label id="customField" hidden>Model ID<input id="customModel" maxlength="256" autocomplete="off" /></label>
+              </div>
             </div>
           </details>
         </div>
