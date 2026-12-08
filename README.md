@@ -4,7 +4,22 @@ A local personal agent with graphical chat and an interactive terminal. Both int
 
 ## Start
 
-Install Python 3.12+ and uv. From this checkout:
+Install Python 3.12+ and uv, then clone the `main` branch:
+
+```sh
+git clone --branch main https://github.com/ReflexioAI/reflexio-agent.git
+cd reflexio-agent
+```
+
+If you already have a clone, update it from inside the repository:
+
+```sh
+git fetch origin
+git switch main
+git pull --ff-only origin main
+```
+
+Install the locked dependencies and try the offline demo:
 
 ```sh
 uv sync --locked
