@@ -44,11 +44,26 @@ aside {
 }
 .wordmark { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; }
 .logo { width: 28px; height: 28px; display: inline-block; background: var(--logo) center / contain no-repeat; }
+#newChat { display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 500; }
 .history { overflow: auto; flex: 1; }
-.history h2, section small {
+section small {
   font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--subtle);
 }
-.history h2 { margin: 8px; }
+nav.history { display: block; min-height: 0; }
+.history details + details { margin-top: 18px; }
+.history summary { cursor: pointer; color: var(--subtle); font-size: 13px; font-weight: 500; padding: 4px 8px; list-style: none; }
+.history summary::-webkit-details-marker { display: none; }
+.history summary::after { content: ""; display: inline-block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(-45deg); margin: 0 8px 2px; }
+.history details[open] > summary::after { transform: rotate(45deg); }
+.history small { display: block; padding: 4px 8px; color: var(--subtle); }
+.session-row { display: flex; align-items: center; border-radius: 6px; }
+.session-row:is(:hover, :focus-within, :has([aria-current=true])) { background: var(--accent); }
+.history .session-link { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 7px 8px; background: transparent; }
+#pinned .session-link::before { content: ""; display: inline-block; width: 11px; height: 9px; border: 1.5px solid currentColor; border-radius: 6px 6px 6px 1px; margin-right: 8px; }
+.history .pin-action { width: auto; padding: 4px 6px; font-size: 12px; color: var(--subtle); }
+@media (hover: hover) {
+  .session-row:not(:hover, :focus-within, :has([aria-current=true])) .pin-action { width: 0; opacity: 0; padding: 0; border: 0; overflow: hidden; }
+}
 nav button, #settings { width: 100%; text-align: left; border-color: transparent; background: transparent; }
 nav button:hover, #settings:hover { background: var(--accent); }
 .preferences { border-top: 1px solid var(--line); padding-top: 10px; }
@@ -84,8 +99,7 @@ main button[type="submit"] { background: var(--primary); color: var(--on-primary
   body { flex-direction: column; }
   aside { width: 100%; padding: 8px 12px; display: grid; grid-template-columns: 1fr auto; gap: 6px; border: 0; border-bottom: 1px solid var(--line); }
   .history, .preferences { grid-column: 1 / -1; }
-  .history h2 { display: none; }
-  nav { display: flex; overflow-x: auto; }
+  nav.history { max-height: 24dvh; }
   nav button, #settings { width: auto; }
   .preferences { display: flex; align-items: center; justify-content: space-between; padding-top: 4px; }
   .preferences label { gap: 8px; padding: 0; }

@@ -173,6 +173,16 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
                 model.select_option("gpt-4o-mini")
                 assert effort.is_disabled() and effort.input_value() == "default"
+                title = "Hello from the browser"
+                page.locator("#recents").get_by_role("button", name=title, exact=True).hover()
+                page.get_by_role("button", name=f"Pin {title}", exact=True).click()
+                pinned = page.locator("#pinned").get_by_role("button", name=title, exact=True)
+                pinned.wait_for()
+                page.reload()
+                pinned.click()
+                assert pinned.get_attribute("aria-current") == "true"
+                page.get_by_role("button", name=f"Unpin {title}", exact=True).click()
+                page.locator("#recents").get_by_role("button", name=title, exact=True).wait_for()
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
                 import httpx
@@ -185,6 +195,24 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                         headers={"Origin": base, "Authorization": "Bearer " + url.split("#")[1]},
                     )
                 assert blocked.status_code == 409
+
+                message = page.get_by_role("textbox", name="Message")
+                message.fill("Previous draft")
+                new_chat = page.get_by_role("button", name="New chat", exact=True)
+                new_chat.click()
+                new_chat.click()
+                assert message.input_value() == "" and message.evaluate(
+                    "e => e === document.activeElement"
+                )
+                assert page.locator("article").inner_text() == ""
+                assert len(list((tmp_path / "sessions").iterdir())) == 1
+                message.fill("A fresh conversation")
+                message.press("Enter")
+                page.get_by_text("Offline demo: A fresh conversation", exact=True).wait_for()
+                page.locator("#recents").get_by_role(
+                    "button", name="A fresh conversation", exact=True
+                ).wait_for()
+                assert page.evaluate("localStorage.session") != identity
             finally:
                 browser.close()
         finally:
@@ -386,3 +414,20 @@ def test_browser_fetch_wall_clock_deadline():
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import pin_session, sidebar_sessions
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    first, second = Session(str(uuid4())), Session(str(uuid4()))
+    first.add("a", "user", "Plan\nthe release")
+    second.add("b", "user", "Review settings")
+    pin_session(first.id, True)
+    assert sidebar_sessions() == [
+        {"id": second.id, "title": "Review settings", "pinned": False},
+        {"id": first.id, "title": "Plan the release", "pinned": True},
+    ]
+    first.add("a", "assistant", "Ready")
+    pin_session(first.id, False)
+    assert sidebar_sessions()[0] == {"id": first.id, "title": "Plan the release", "pinned": False}

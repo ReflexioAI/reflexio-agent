@@ -12,7 +12,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.setup import configure, overview
-from reflexio_agent.core.sessions import Session
+from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
@@ -78,6 +78,8 @@ def serve(port, demo, secret, desktop=False):
                     return self.reply(
                         409, {"error": "Check your local configuration and environment overrides."}
                     )
+            if path == "/sidebar":
+                return self.reply(200, sidebar_sessions())
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
@@ -146,6 +148,12 @@ def serve(port, demo, secret, desktop=False):
                             {"error": "Check your OS keychain and provider connection."},
                         )
                     return self.reply(200, {"saved": True, "warning": warning})
+                if self.path == "/pin":
+                    try:
+                        pin_session(args["id"], args["pinned"])
+                    except FileNotFoundError:
+                        return self.reply(404, {"error": "Conversation not found."})
+                    return self.reply(200, {"pinned": args["pinned"]})
                 if self.path == "/appearance":
                     theme = args["theme"]
                     if theme not in themes:
