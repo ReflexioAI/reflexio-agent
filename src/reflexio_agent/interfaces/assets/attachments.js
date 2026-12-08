@@ -24,10 +24,9 @@ function createAttachments() {
     }
     const file = chosen[0];
     const isImage = ["image/png", "image/jpeg", "image/webp"].includes(file.type)
-      || (!file.type && /\.(png|jpe?g|webp)$/i.test(file.name));
-    if (!isImage && file.type && !file.type.startsWith("text/") &&
-        !["application/json", "application/xml", "application/javascript"].includes(file.type)) {
-      status.textContent = "Choose a PNG, JPEG, WebP or text file.";
+      || /\.(png|jpe?g|webp)$/i.test(file.name);
+    if (isImage && !file.size) {
+      status.textContent = "Choose a non-empty image.";
       return;
     }
     if (file.size > (isImage ? 1000000 : 16000)) {

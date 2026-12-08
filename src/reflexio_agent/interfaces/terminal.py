@@ -18,7 +18,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 def dropped_path(text: str) -> Path | None:
     explicit = text.startswith("/attach ")
     raw = text.removeprefix("/attach ").strip()
-    if not explicit and not raw.startswith(("/", "~", "./", "'", '"', "file://")):
+    if not explicit and not raw.startswith(("/", "~/", "./", "'", '"', "file://")):
         return None
     if raw.startswith("file://"):
         uri = urlsplit(raw)
@@ -76,24 +76,30 @@ def chat(identity, demo, secret):
     console.print("Drop a file path and press Enter to attach it, or use /attach PATH.")
     attachment = None
     attachment_name = ""
+    attachment_error = ""
     bindings = KeyBindings()
 
     @bindings.add(Keys.BracketedPaste)
     def paste(event):
-        nonlocal attachment, attachment_name
+        nonlocal attachment, attachment_name, attachment_error
         value = event.data.replace("\r\n", "\n").replace("\r", "\n")
         try:
             path = dropped_path(value.strip())
-            if path is not None and path.is_file():
+            if path is not None:
                 attachment = read_attachment(path)
                 attachment_name = path.name
+                attachment_error = ""
                 return
-        except (OSError, RuntimeError, ValueError):
-            pass
+        except (OSError, RuntimeError, ValueError) as exc:
+            attachment = None
+            attachment_error = str(exc)
+            return
         event.current_buffer.insert_text(value)
 
     def toolbar():
-        return f"Attached: {attachment_name}  ·  /detach" if attachment else ""
+        return attachment_error or (
+            f"Attached: {attachment_name}  ·  /detach" if attachment else ""
+        )
 
     render(s.events())
     while True:
@@ -105,6 +111,7 @@ def chat(identity, demo, secret):
             ).strip()
         except (EOFError, KeyboardInterrupt):
             return
+        attachment_error = ""
         if not text and not attachment:
             continue
         if text == "/quit":
@@ -127,16 +134,25 @@ def chat(identity, demo, secret):
             if path is not None:
                 attachment = read_attachment(path)
                 attachment_name = path.name
+                attachment_error = ""
                 console.print(
                     f"Attached {path.name}. Add a message or press Enter to send.",
                     markup=False,
                 )
                 continue
         except (OSError, ValueError, RuntimeError) as exc:
+            attachment = None
             console.print(str(exc), markup=False)
             continue
         image = None
-        if attachment:
+        if attachment and text.partition(" ")[0] not in {
+            "/library",
+            "/tune",
+            "/show",
+            "/apply",
+            "/undo",
+            "/candidates",
+        }:
             body, image = attachment
             text = (text or "Review the attached file.") + body
             attachment = None

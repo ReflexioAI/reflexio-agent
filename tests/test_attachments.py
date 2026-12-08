@@ -23,6 +23,28 @@ def test_terminal_drop_into_existing_message(tmp_path, monkeypatch):
     assert send.call_args.kwargs["image"] == image.read_bytes()
 
 
+def test_terminal_commands_and_rejected_drops(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    good = tmp_path / "notes.txt"
+    good.write_text("private draft")
+    bad = tmp_path / "empty.jpg"
+    bad.touch()
+    send = Mock()
+    monkeypatch.setattr(terminal, "send", send)
+    with create_pipe_input() as keyboard, create_app_session(input=keyboard, output=DummyOutput()):
+        keyboard.send_text(
+            f"/attach {good}\r/library\rRead notes\r/attach {good}\r"
+            f"unchanged\x1b[200~{bad}\x1b[201~\r~10 minutes remain\r/quit\r"
+        )
+        terminal.chat(None, True, "")
+    assert [call.args[1] for call in send.call_args_list] == [
+        "/library",
+        "Read notes\nnotes.txt\nprivate draft",
+        "unchanged",
+        "~10 minutes remain",
+    ]
+
+
 def test_terminal_text_drop_with_escaped_spaces(tmp_path):
     path = tmp_path / "my notes.md"
     path.write_text("Draft")
