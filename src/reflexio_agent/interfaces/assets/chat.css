@@ -114,7 +114,7 @@ main button[type="submit"] { background: var(--primary); color: var(--on-primary
 #recording { max-width: 100%; margin-bottom: 8px; }
 .repository { color: var(--ink); text-underline-offset: 3px; }
 #starPrompt {
-  position: fixed; right: 16px; bottom: 16px; z-index: 1;
+  position: relative; align-self: flex-end; flex: none; margin: 0 16px 16px;
   display: grid; gap: 4px; max-width: calc(100vw - 32px);
   padding: 12px 44px 12px 16px; border: 1px solid var(--input); border-radius: 8px;
   background: var(--card); box-shadow: 0 4px 16px #0002;

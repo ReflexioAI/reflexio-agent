@@ -138,8 +138,10 @@
       if (!promptAfter || last?.time < promptAfter || !document.hasFocus() || el("#chat").hidden ||
           last?.kind !== "finished" || last.data !== "complete" || last.time < openedAt) return;
       promptAfter = 0;
+      const view = chatView;
       try {
-        if (await post("/star-prompt", {}))
+        if (await post("/star-prompt", {}) && chatView === view &&
+            !el("#chat").hidden && document.hasFocus())
           starPrompt.hidden = false;
       } catch { /* Keep optional invitations from interrupting chat. */ }
     }
@@ -244,6 +246,7 @@
     let chatView = 0;
     async function select(s) {
       chatView++;
+      starPrompt.hidden = true;
       composer.discard();
       showChat();
       id = s;
