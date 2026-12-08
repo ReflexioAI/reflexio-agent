@@ -8,7 +8,10 @@
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
   <aside id="sidebar">
     <div class="wordmark"><span class="logo"></span>reflexio agent</div>
-    <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
+    <nav class="chat-actions" aria-label="Chat actions">
+      <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
+      <button id="openSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg> Search</button>
+    </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
         <summary>Pinned</summary>
@@ -133,6 +136,11 @@
       <span id="profileStatus" role="status"></span>
     </form>
   </main>
+  <dialog id="chatSearch" aria-label="Search chats">
+    <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="search" aria-label="Search chats" placeholder="Search chats" maxlength="256" autocomplete="off" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
+    <div id="searchResults"></div>
+    <p id="searchStatus" role="status"></p>
+  </dialog>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
@@ -470,6 +478,60 @@
       }
     }
     window.addEventListener("focus", () => list());
+    const searchDialog = el("#chatSearch"), searchQuery = el("#searchQuery");
+    const results = el("#searchResults"), searchStatus = el("#searchStatus");
+    let searchTimer, searchRequest;
+    function cancelSearch() {
+      clearTimeout(searchTimer);
+      searchRequest?.abort();
+    }
+    function searchChats(delay) {
+      cancelSearch();
+      results.replaceChildren();
+      searchStatus.textContent = "Searching…";
+      const request = new AbortController();
+      searchRequest = request;
+      searchTimer = setTimeout(async () => {
+        try {
+          const response = await api("/search?q=" + encodeURIComponent(searchQuery.value.trim()), {signal: request.signal});
+          if (!response.ok) throw Error();
+          const matches = await response.json();
+          if (request.signal.aborted) return;
+          searchStatus.textContent = matches.length ? "" : searchQuery.value.trim() ? "No matching chats" : "No chats yet";
+          for (const match of matches) {
+            const button = node("button", "");
+            button.append(node("strong", match.title));
+            if (match.snippet && match.snippet !== match.title) button.append(node("small", match.snippet));
+            button.onclick = () => {
+              searchDialog.close();
+              select(match.id);
+              el("#chat textarea").focus();
+            };
+            results.append(button);
+          }
+        } catch {
+          if (!request.signal.aborted) searchStatus.textContent = "Could not search chats.";
+        }
+      }, delay);
+    }
+    el("#openSearch").onclick = () => {
+      searchQuery.value = "";
+      searchDialog.showModal();
+      searchQuery.focus();
+      searchChats(0);
+    };
+    el("#closeSearch").onclick = () => searchDialog.close();
+    searchDialog.onclose = cancelSearch;
+    searchDialog.onkeydown = event => {
+      if (event.key === "Escape") event.stopPropagation();
+      if (event.key === "Enter" && event.target === searchQuery) results.firstElementChild?.click();
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const next = event.key === "ArrowDown" ? event.target.nextElementSibling : event.target.previousElementSibling;
+        (results.contains(next) ? next : event.key === "ArrowDown" ? results.firstElementChild : results.lastElementChild)?.focus();
+      }
+    };
+    searchQuery.oninput = () => searchChats(140);
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();

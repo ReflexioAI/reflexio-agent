@@ -12,7 +12,7 @@ from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import cast
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
@@ -164,6 +164,11 @@ def serve(port, demo, secret, lan=False):
                     return self.reply(
                         409, {"error": "Check your local configuration and environment overrides."}
                     )
+            if path == "/search":
+                query = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
+                if len(query) > 256:
+                    return self.reply(400, {"error": "Search up to 256 characters."})
+                return self.reply(200, sidebar_sessions(query)[:50])
             if path == "/sidebar":
                 return self.reply(200, sidebar_sessions())
             if path == "/sessions":
