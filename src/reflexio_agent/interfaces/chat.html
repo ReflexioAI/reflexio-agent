@@ -56,6 +56,15 @@
         placeholder="Message Reflexio"
         rows="2"
       ></textarea>
+      <div class="composer-options">
+        <label>Model <select id="model" aria-label="Model" disabled></select></label>
+        <input id="customModel" aria-label="Custom model ID" maxlength="256" hidden />
+        <label>Effort <select id="effort" aria-label="Effort" disabled><option>Default</option></select></label>
+        <button type="button" id="dictate">Dictate</button>
+        <button type="button" id="discardRecording" hidden>Discard recording</button>
+      </div>
+      <p id="composerStatus" role="status"></p>
+      <audio id="recording" controls hidden aria-label="Play recording"></audio>
       <footer>
         <label
           >Attach
@@ -69,6 +78,7 @@
       </footer>
     </form>
   </main>
+  <script src="/assets/composer.js"></script>
   <script>
     if (location.hash) {
       sessionStorage.access = location.hash.slice(1);
@@ -91,9 +101,11 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw Error("Request failed: " + r.status);
+      if (!r.ok) throw Error((await r.json()).error || "Request failed: " + r.status);
       return r.json();
     }
+    const composer = createComposer(api);
+    composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
     function showChat() {
@@ -129,6 +141,7 @@
       renderConnection();
     }
     el("#settings").onclick = async () => {
+      composer.discard();
       el("#chat").hidden = true;
       el("#preferences").hidden = false;
       el("#settings").setAttribute("aria-current", "page");
@@ -167,6 +180,7 @@
         const data = await response.json();
         if (!response.ok) throw Error(data.error || "Could not update connection.");
         await loadSettings(false);
+        await composer.loadModels();
         el("#feedback").textContent = data.warning || (action === "remove" ? "Disconnected." : "Ready for your next message.");
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
@@ -188,6 +202,7 @@
       }
     };
     async function select(s) {
+      composer.discard();
       showChat();
       id = s;
       localStorage.session = s;
@@ -265,6 +280,7 @@
     el("#stop").onclick = () => post("/stop", { id });
     el("main form").onsubmit = async (e) => {
       e.preventDefault();
+      if (el("#chat button[type=submit]").disabled) return;
       const input = el("textarea"),
         file = el("#attach").files[0];
       const png = file?.type === "image/png";
@@ -284,8 +300,8 @@
             r.readAsDataURL(file);
           })
         : null;
-      try { await select(await post("/send", { id, text, png: image })); }
-      catch(err){ alert(String(err)); return; }
+      try { await select(await post("/send", { id, text, png: image, selection: composer.selection() })); }
+      catch(err){ await composer.loadModels(); alert(String(err)); return; }
       input.value = "";
       el("#attach").value = "";
       await list();

@@ -1,4 +1,4 @@
-def payload(model, messages):
+def payload(model, messages, effort="default"):
     turns = []
     instructions = []
     for msg in messages:
@@ -14,9 +14,12 @@ def payload(model, messages):
                     for part in content
                 ]
             turns.append({"role": msg["role"], "content": content})
-    return dict(
+    body: dict = dict(
         model=model, input=turns, instructions="\n".join(instructions), stream=True, store=False
     )
+    if effort != "default":
+        body["reasoning"] = {"effort": effort}
+    return body
 
 
 def chunk(data):

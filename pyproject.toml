@@ -20,6 +20,9 @@ dependencies = [
     "prompt-toolkit>=3.0.53",
     "python-dotenv>=1.2.4",
     "pyjwt[crypto]>=2.10,<3",
+    "pywhispercpp>=1.5,<2",
+    "numpy>=2",
+    "huggingface-hub>=1,<2",
 ]
 
 [project.scripts]

@@ -26,11 +26,17 @@ def candidates():
 
 
 def send(
-    session, text, demo=False, secret: str | tuple[str, str] = "", image=None, reservation=None
+    session,
+    text,
+    demo=False,
+    secret: str | tuple[str, str] = "",
+    image=None,
+    reservation=None,
+    config=None,
 ):
     cmd, _, arg = text.partition(" ")
     if cmd == "/tune":
-        run(session, "", demo, True, secret, reservation=reservation)
+        run(session, "", demo, True, secret, reservation=reservation, config=config)
     elif cmd in {"/candidates", "/show", "/apply", "/undo", "/library"}:
         if cmd == "/candidates":
             value = "\n".join(
@@ -51,7 +57,7 @@ def send(
             value = f"{cmd[1:]} {item['kind']}/{item['name']}"
         session.add(str(uuid4()), "notice", value or "No entries.")
     else:
-        run(session, text, demo, secret=secret, image=image, reservation=reservation)
+        run(session, text, demo, secret=secret, image=image, reservation=reservation, config=config)
 
 
 def stop(session: Session):

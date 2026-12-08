@@ -14,6 +14,7 @@ from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
+from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
 
 
@@ -24,6 +25,7 @@ def serve(port, demo, secret, desktop=False):
     themes = ("system", "light", "dark")
     preference = home() / "appearance"
     assets = {
+        "/assets/composer.js": "text/javascript",
         "/assets/chat.css": "text/css",
         "/assets/logo-light.svg": "image/svg+xml",
         "/assets/logo-dark.svg": "image/svg+xml",
@@ -67,6 +69,8 @@ def serve(port, demo, secret, desktop=False):
                 )
             if self.headers.get("Authorization") != "Bearer " + token:
                 return self.reply(403, {})
+            if path == "/models":
+                return self.reply(200, choices(settings()))
             if path == "/settings":
                 try:
                     return self.reply(200, {**overview(), "session_key": bool(secret)})
@@ -99,11 +103,30 @@ def serve(port, demo, secret, desktop=False):
                 not self.allowed()
                 or self.headers.get("Authorization") != "Bearer " + token
                 or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
-                or self.headers.get("Content-Type") != "application/json"
+                or self.headers.get("Content-Type")
+                != ("application/octet-stream" if self.path == "/dictation" else "application/json")
             ):
                 return self.reply(403, {})
             try:
                 size = int(self.headers["Content-Length"])
+                if self.path == "/dictation":
+                    from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
+
+                    if not 0 < size <= MAX_BYTES or size % 2:
+                        return self.reply(413, {"error": "Record up to two minutes at a time."})
+                    try:
+                        transcript = transcribe(self.rfile.read(size))
+                    except BlockingIOError as exc:
+                        return self.reply(409, {"error": str(exc)})
+                    except Exception:
+                        return self.reply(
+                            503,
+                            {
+                                "error": "Local transcription failed. "
+                                "The first recording needs a speech model download."
+                            },
+                        )
+                    return self.reply(200, {"text": transcript})
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
@@ -160,6 +183,10 @@ def serve(port, demo, secret, desktop=False):
                     if not isinstance(text, str) or not text.strip():
                         raise ValueError()
 
+                    try:
+                        config = for_turn(settings(), args.get("selection"))
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
                     attachment = args.get("png")
                     if attachment:
                         image = base64.b64decode(attachment, validate=True)
@@ -176,7 +203,7 @@ def serve(port, demo, secret, desktop=False):
 
                     def work():
                         try:
-                            send(s, text, demo, secret, image, reservation)
+                            send(s, text, demo, secret, image, reservation, config)
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
                         finally:
