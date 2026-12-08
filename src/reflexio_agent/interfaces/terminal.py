@@ -16,11 +16,19 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 
 
 def display_text(value: str) -> str:
-    # Keep tabs, line breaks and Unicode text intact. Escape C0/C1 terminal controls.
-    return "".join(
-        ascii(ch)[1:-1] if (ch < " " and ch not in "\n\t") or "\x7f" <= ch <= "\x9f" else ch
-        for ch in value.replace("\r\n", "\n")
-    )
+    # Preserve normal Unicode shaping, but make terminal and bidi controls visible.
+    result = []
+    for ch in value.replace("\r\n", "\n"):
+        unsafe = (
+            (ch < " " and ch not in "\n\t")
+            or "\x7f" <= ch <= "\x9f"
+            or ch in "\u061c\u200e\u200f"
+            or "\u202a" <= ch <= "\u202e"
+            or "\u2066" <= ch <= "\u2069"
+            or "\ud800" <= ch <= "\udfff"
+        )
+        result.append(ascii(ch)[1:-1] if unsafe else ch)
+    return "".join(result)
 
 
 def dropped_path(text: str) -> Path | None:
