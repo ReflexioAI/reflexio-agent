@@ -55,7 +55,7 @@ Claude subscription login inside Reflexio is unavailable. Anthropic reserves sub
 
 ## Desktop app
 
-Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. Reflexio uses Electron when available. Otherwise it downloads Chromium on first use and reuses the installed browser for future launches and browser tasks. The first download needs an internet connection, and the window needs a graphical session.
+Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. On macOS and Linux, Reflexio automatically downloads and verifies its Electron desktop runtime on first launch. Future launches reuse that runtime. Your personal Chrome installation and profile are independent. If Linux prevents Electron from opening a window, Reflexio opens the same local chat in the system browser. Press Ctrl+C in the terminal to end that session. Browser automation uses its own Playwright browser. The first download needs an internet connection, and the window needs a graphical session.
 
 Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
 
