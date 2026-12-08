@@ -1,4 +1,4 @@
-# Reflexio Agent
+# reflexio agent
 
 A local personal agent with graphical chat and an interactive terminal. Both interfaces can resume the same conversation, use browser and coding tools, and propose reusable skills, profile memories, workflows, tools and subagents.
 
@@ -43,7 +43,7 @@ git pull --ff-only origin main
 
 Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider: chatgpt`, `provider: openai` or `provider: anthropic` in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
 
-| Use inside Reflexio | One-time setup | Start chatting |
+| Use inside reflexio agent | One-time setup | Start chatting |
 | --- | --- | --- |
 | ChatGPT plan | `reflexio-agent login chatgpt` and approve plan usage in the browser | `REFLEXIO_PROVIDER=chatgpt reflexio-agent web` |
 | OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent web` |
@@ -51,19 +51,19 @@ Use these advanced commands to manage individual connections. The same provider 
 
 Replace `web` with `terminal` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `reflexio-agent models chatgpt` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `reflexio-agent logout chatgpt` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
 
-Claude subscription login inside Reflexio is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
 
 ## Desktop app
 
-Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. On macOS and Linux, Reflexio automatically downloads and verifies its Electron desktop runtime on first launch. Future launches reuse that runtime. Your personal Chrome installation and profile are independent. If Linux prevents Electron from opening a window, Reflexio opens the same local chat in the system browser. Press Ctrl+C in the terminal to end that session. Browser automation uses its own Playwright browser. The first download needs an internet connection, and the window needs a graphical session.
+Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. On macOS and Linux, reflexio agent automatically downloads and verifies its Electron desktop runtime on first launch. Future launches reuse that runtime. Your personal Chrome installation and profile are independent. If Linux prevents Electron from opening a window, reflexio agent opens the same local chat in the system browser. Press Ctrl+C in the terminal to end that session. Browser automation uses its own Playwright browser. The first download needs an internet connection, and the window needs a graphical session.
 
-Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
+Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the reflexio agent data directory and applies when either client opens.
 
 ### Model, effort and dictation
 
-In desktop or web chat, choose a model for the active connection beside the message box. Effort starts at **Default**. Supported models also offer **Low**, **Medium** and **High**. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.
+In desktop or web chat, choose a model for the active connection beside the message box. For models with adjustable reasoning, the picker shows the level beside the model name. It starts at **Medium**. Choose **Low**, **High**, or **Let the model choose** in the picker. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.
 
-Click **Dictate**, allow the system-default microphone, then click **Finish dictation**. Reflexio adds the transcript to the draft for editing before you send. Use the audio controls to listen through the system-default speaker or headphones. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
+Click the microphone icon, allow microphone access, then click the icon again to finish recording. reflexio agent adds the transcript to the draft for editing before you send. Use the audio controls to listen through the system-default speaker or headphones. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
 
 ## Personal settings
 

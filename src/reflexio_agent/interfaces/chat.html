@@ -3,12 +3,13 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Reflexio · Conversations</title>
+  /><title>reflexio agent · Conversations</title>
   <link rel="stylesheet" href="/assets/chat.css" />
   <aside>
-    <div class="wordmark"><span class="logo"></span>Reflexio</div>
-    <button id="newChat"><span aria-hidden="true">＋</span> New chat</button>
-    <nav class="history" aria-label="Conversations">
+    <div class="wordmark"><span class="logo"></span>reflexio agent</div>
+    <button id="mobileNav" aria-label="Conversation navigation" aria-expanded="false" aria-controls="history shortcuts"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
+    <nav id="history" class="history" aria-label="Conversations">
       <details open>
         <summary>Pinned</summary>
         <div id="pinned"></div>
@@ -18,15 +19,15 @@
         <div id="recents"></div>
       </details>
     </nav>
-    <div class="preferences">
-      <label>Appearance
+    <div class="preferences" id="shortcuts">
+      <label><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg>Appearance
         <select id="theme">
           <option value="system">System</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
       </label>
-      <button id="settings">Settings</button>
+      <button id="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>Settings</button>
     </div>
   </aside>
   <main id="preferences" hidden>
@@ -55,34 +56,38 @@
     </section>
   </main>
   <main id="chat">
-    <header><h1>Conversation</h1></header>
-    <div class="empty"><span class="logo"></span><h2>Start a conversation</h2></div>
+    <header><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z"/></svg><h1 id="chatTitle">New conversation</h1></header>
+    <div class="empty"><span class="logo"></span><h2>What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
     <form>
       <textarea
         aria-label="Message"
-        placeholder="Message Reflexio"
+        placeholder="Message reflexio agent"
         rows="2"
       ></textarea>
-      <div class="composer-options">
-        <label>Model <select id="model" aria-label="Model" disabled></select></label>
-        <input id="customModel" aria-label="Custom model ID" maxlength="256" hidden />
-        <label>Effort <select id="effort" aria-label="Effort" disabled><option>Default</option></select></label>
-        <button type="button" id="dictate">Dictate</button>
-        <button type="button" id="discardRecording" hidden>Discard recording</button>
-      </div>
       <p id="composerStatus" role="status"></p>
       <audio id="recording" controls hidden aria-label="Play recording"></audio>
+      <div id="attachment" hidden><span></span><button type="button" aria-label="Remove attachment">×</button></div>
       <footer>
-        <label
-          >Attach
-          <input
-            type="file"
-            id="attach"
-            accept="text/*,image/png"
-            aria-label="Attach file" /></label
-        ><button type="button" id="stop">Stop</button
-        ><button type="submit">Send</button>
+        <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
+          <input type="file" id="attach" accept="text/*,image/png" aria-label="Attach file" />
+        </label>
+        <div class="composer-options">
+          <details id="modelPicker">
+            <summary title="Choose model and reasoning level"><strong id="modelName">Model</strong><span id="levelName"></span></summary>
+            <div class="picker-panel">
+              <label>Model <select id="model" aria-label="Model" disabled></select></label>
+              <label hidden>Model ID <input id="customModel" aria-label="Custom model ID" maxlength="256" /></label>
+              <label hidden>Reasoning level <select id="effort" aria-label="Effort" disabled></select></label>
+            </div>
+          </details>
+        </div>
+        <div class="compose-actions">
+          <button type="button" id="discardRecording" hidden>Discard recording</button>
+          <button type="button" id="dictate" aria-label="Start recording" title="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3"/></svg></button>
+          <button type="button" id="stop" hidden>Stop</button>
+          <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+        </div>
       </footer>
     </form>
     <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
@@ -164,7 +169,24 @@
     composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
+    const navToggle = el("#mobileNav");
+    function toggleNavigation(open) {
+      navToggle.setAttribute("aria-expanded", String(open));
+    }
+    navToggle.onclick = () => toggleNavigation(navToggle.getAttribute("aria-expanded") === "false");
+    function updateAttachment() {
+      const file = el("#attach").files[0];
+      el("#attachment").hidden = !file;
+      el("#attachment span").textContent = file?.name || "";
+    }
+    el("#attach").onchange = updateAttachment;
+    el("#attachment button").onclick = () => {
+      el("#attach").value = "";
+      updateAttachment();
+      el("#attach").focus();
+    };
     function showChat() {
+      toggleNavigation(false);
       el("#preferences").hidden = true;
       el("#chat").hidden = false;
       el("#settings").removeAttribute("aria-current");
@@ -198,6 +220,7 @@
     }
     el("#settings").onclick = async () => {
       starPrompt.hidden = true;
+      toggleNavigation(false);
       composer.discard();
       el("#chat").hidden = true;
       el("#preferences").hidden = false;
@@ -266,7 +289,8 @@
       showChat();
       id = s;
       localStorage.session = s;
-      el("#stop").disabled = !s;
+      el("#stop").hidden = true;
+      el("#chatTitle").textContent = s ? "Conversation" : "New conversation";
       for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
@@ -285,6 +309,10 @@
         rows.length +
         ":" +
         (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : "");
+      const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
+      el("#stop").hidden = lastRun?.kind !== "started";
+      const firstMessage = rows.find(e => e.kind === "user");
+      if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = firstMessage.data;
       if (key === previous) return;
       previous = key;
       const a = el("article");
@@ -296,11 +324,12 @@
         )
           continue;
         const s = node("section", "");
+        s.dataset.kind = e.kind;
         s.append(
           node(
             "small",
             e.kind === "assistant"
-              ? "Reflexio"
+              ? "reflexio agent"
               : e.kind === "user"
                 ? "You"
                 : e.kind,
@@ -380,9 +409,9 @@
       el("article").replaceChildren();
       el("textarea").value = "";
       el("#attach").value = "";
+      updateAttachment();
       el("textarea").focus();
     };
-    el("#stop").disabled = !id;
     el("#stop").onclick = () => post("/stop", { id });
     let sendingView = null;
     el("main form").onsubmit = async (e) => {
@@ -414,6 +443,7 @@
         if (view === chatView) {
           input.value = "";
           el("#attach").value = "";
+          updateAttachment();
           await select(session);
         }
       } catch (err) {

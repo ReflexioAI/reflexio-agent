@@ -1,6 +1,6 @@
 {
   "name": "reflexio-agent-desktop",
-  "productName": "Reflexio",
+  "productName": "reflexio agent",
   "private": true,
   "version": "0.1.0",
   "main": "main.cjs",

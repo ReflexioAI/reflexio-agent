@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog } = require("electron");
-app.setName("Reflexio");
+app.setName("reflexio agent");
 
 app.whenReady().then(async () => {
   // The Python launcher owns the server and passes its private URL via stdin.
@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   let url = "";
   for await (const chunk of process.stdin) url += chunk;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/#[-_A-Za-z0-9]+$/.test(url)) {
-    dialog.showErrorBox("Reflexio", "Start the desktop app with reflexio desktop.");
+    dialog.showErrorBox("reflexio agent", "Start the desktop app with reflexio desktop.");
     app.exit(1);
     return;
   }
@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(url);
   } catch {
-    dialog.showErrorBox("Reflexio", "Could not open the local conversation window.");
+    dialog.showErrorBox("reflexio agent", "Could not open the local conversation window.");
     app.exit(1);
   }
 });

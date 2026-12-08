@@ -21,7 +21,7 @@ def chat(identity, demo, secret):
                 console.print(e["kind"], e["data"], markup=False)
 
     console.print(
-        "Reflexio ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
+        "reflexio agent ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
     )
     render(s.events())
     while True:

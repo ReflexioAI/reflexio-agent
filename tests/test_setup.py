@@ -82,6 +82,14 @@ serve(0, True, "")
                 page.get_by_text("Disconnected.", exact=True).wait_for()
                 page.get_by_role("button", name="Back to chat").click()
                 assert page.get_by_label("Message").is_visible()
+                page.route("**/send", lambda route: route.fulfill(json="first-run"))
+                page.route("**/first-run", lambda route: route.fulfill(json=[{"kind": "started"}]))
+                page.route("**/stop", lambda route: route.fulfill(json=True))
+                page.get_by_label("Message").fill("Start a run")
+                page.get_by_role("button", name="Send", exact=True).click()
+                with page.expect_request("**/stop") as stopped:
+                    page.get_by_role("button", name="Stop", exact=True).click(timeout=5000)
+                assert stopped.value.post_data_json == {"id": "first-run"}
                 browser.close()
         finally:
             proc.terminate()
