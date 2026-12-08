@@ -8,6 +8,7 @@ def wizard():
     providers = list(LABELS)
     for i, provider in enumerate(providers, 1):
         print(f"{i}. {LABELS[provider]} ({state['connections'][provider]})")
+    print("Claude subscriptions work in Claude Code. Claude in Reflexio uses separate API billing.")
     while True:
         choice = input("Choose a connection [1–3], or q to cancel: ").strip()
         if choice.lower() == "q":
