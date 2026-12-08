@@ -172,13 +172,13 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
   footer, .compose-actions { gap: 3px; }
 }
 
-.profile-row, .account-card, .theme-row, .avatar-editor { display: flex; align-items: center; gap: 8px; }
-.profile-row { margin-top: 4px; }
-.profile-row button, .account-card, .theme-row button { border: 0; background: transparent; }
-.account-toggle { display: grid; place-items: center; padding: 4px; }
+.account-toggle, .account-card, .theme-row, .avatar-editor { display: flex; align-items: center; gap: 8px; }
+.account-toggle, .account-card, .theme-row button { border: 0; background: transparent; }
+.account-toggle { max-width: 100%; padding: 4px; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.profile-link { flex: 1; text-align: left; padding-inline: 0; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#firstName:empty { display: none; }
+#firstName { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #accountMenu { position: fixed; inset: auto auto 64px 12px; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
@@ -200,3 +200,19 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #profileFields > :is(input,textarea) { width: 100%; padding: 8px; border: 1px solid var(--input); border-radius: 8px; font-size: 1rem; }
 #profileFields button[type=submit] { background: var(--primary); color: var(--on-primary); }
 #profileForm p, #profileStatus { font-size: .875rem; }
+
+body:has(#settingsSidebar:not([hidden])) :is(#sidebar, #sidebarToggle) { display: none; }
+#settingsSidebar { padding-top: 12px; gap: 24px; }
+.mac-window #settingsSidebar { padding-top: 50px; }
+#settingsSidebar button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; text-align: left; border: 0; background: transparent; }
+#settingsSidebar button:is(:hover,[aria-current=page]) { background: var(--accent); }
+#settingsSidebar h2 { margin: 0 10px 7px; font-size: .8rem; font-weight: 600; color: var(--subtle); }
+@media (max-width: 700px) {
+  body:has(#settingsSidebar:not([hidden])) { flex-direction: column; }
+  #settingsSidebar { position: relative; inset: auto; flex: none; width: 100%; gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none; }
+  .mac-window #settingsSidebar { padding-top: 46px; }
+  #settingsSidebar nav { display: flex; gap: 4px; }
+  #settingsSidebar h2 { display: none; }
+  #settingsSidebar button { width: auto; }
+  body:has(#settingsSidebar:not([hidden])) main header { padding-left: 20px; }
+}
