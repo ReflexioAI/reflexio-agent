@@ -88,7 +88,9 @@ def open_window(url):
             raise SystemExit("Could not start Reflexio Desktop. Try reflexio-agent --web.") from exc
         # Some Linux distributions restrict user namespaces for downloaded binaries.
         # Use the system browser with its normal sandbox and keep the chat server alive.
-        with tempfile.TemporaryDirectory() as temp:
+        # Confined browsers (including Ubuntu's Firefox Snap) have a private /tmp.
+        # The home interface grants access to non-hidden paths in the user's real home.
+        with tempfile.TemporaryDirectory(prefix="Reflexio-", dir=Path.home()) as temp:
             start = Path(temp) / "reflexio.html"
             start.write_text(f'<meta http-equiv="refresh" content="0;url={html.escape(url)}">')
             print(

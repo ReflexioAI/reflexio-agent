@@ -49,6 +49,7 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
 def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
     from urllib.parse import urlsplit
 
+    monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
     binary = tmp_path / "electron"
     private = "http://127.0.0.1:1234/#private"
     monkeypatch.setattr(desktop.sys, "platform", "linux")
@@ -64,6 +65,9 @@ def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
     def open_browser(uri):
         assert private not in uri
         path = desktop.Path(urlsplit(uri).path)
+        assert path.parent.parent == tmp_path
+        assert not path.parent.name.startswith(".")
+        assert path.parent.stat().st_mode & 0o077 == 0
         assert private in path.read_text()
         opened.append(path)
         return True
