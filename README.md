@@ -42,7 +42,7 @@ uv run reflexio terminal
 
 The setup wizard guides you through browser sign-in for a ChatGPT subscription or prompts for an OpenAI or Claude API key. The selection applies to the next chat turn across clients. You can also open **Settings** in the chat sidebar to inspect connection status, switch to a saved connection, replace a key or disconnect a subscription. Environment overrides still apply.
 
-For a separate desktop window, install Chromium with `uv run playwright install chromium`, then run `uv run reflexio desktop` on your laptop. Desktop and web share Settings and conversation history.
+For a separate window, see [Desktop app](#desktop-app). Desktop and web share Settings and conversation history.
 
 The key command prompts without echoing and stores credentials under the endpoint URL in the OS keychain. Use `reflexio key status` or `reflexio key delete` to manage the entry. On a host without a usable credential store, use `web --session-key` or `terminal --session-key` for a process-only key. Credential setup on this version is local to the machine running the engine.
 
@@ -59,6 +59,17 @@ Run the commands below from the checkout after `uv sync --locked`. The same prov
 Replace `web` with `terminal` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `uv run reflexio models chatgpt` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `uv run reflexio logout chatgpt` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
 
 Claude subscription login inside Reflexio is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+
+## Desktop app
+
+With the Python environment installed above and Node.js 22.12+ available, launch the Electron app from this checkout:
+
+```sh
+npm --prefix desktop ci
+npm --prefix desktop start -- --demo
+```
+
+The same launcher is available as `uv run reflexio desktop --demo`. Existing Chromium-only installations continue to use Playwright Chromium. Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the Reflexio data directory and applies when either client opens.
 
 ## Personal settings
 

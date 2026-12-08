@@ -7,6 +7,12 @@ from playwright.sync_api import sync_playwright
 
 
 def open_window(url):
+    desktop = Path(__file__).resolve().parents[3] / "desktop"
+    launcher = desktop / "node_modules" / "electron" / "cli.js"
+    if launcher.is_file() and (desktop / "main.cjs").is_file():
+        subprocess.run(["node", str(launcher), str(desktop)], input=url, text=True, check=True)
+        return
+
     with sync_playwright() as playwright:
         executable = playwright.chromium.executable_path
     with tempfile.TemporaryDirectory(prefix="reflexio-desktop-") as profile:

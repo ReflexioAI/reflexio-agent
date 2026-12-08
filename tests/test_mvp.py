@@ -135,6 +135,30 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 browser.page.get_by_text(
                     "Offline demo: Hello from the browser", exact=True
                 ).wait_for()
+                page = browser.page
+                picker = page.get_by_label("Appearance")
+
+                def background():
+                    return page.evaluate("getComputedStyle(document.body).backgroundColor")
+
+                assert picker.input_value() == "system"
+                page.emulate_media(color_scheme="light")
+                light = background()
+                page.emulate_media(color_scheme="dark")
+                dark = background()
+                assert light != dark
+                picker.select_option("light")
+                page.wait_for_selector('html[data-theme="light"]')
+                assert background() == light
+                page.reload()
+                assert picker.input_value() == "light" and background() == light
+                picker.select_option("dark")
+                page.wait_for_selector('html[data-theme="dark"]')
+                page.emulate_media(color_scheme="light")
+                assert background() == dark
+                picker.select_option("system")
+                page.wait_for_selector('html[data-theme="system"]')
+                assert background() == light
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
                 import httpx

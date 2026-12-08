@@ -1,0 +1,9 @@
+{
+  "name": "reflexio-agent-desktop",
+  "productName": "Reflexio",
+  "private": true,
+  "version": "0.1.0",
+  "main": "main.cjs",
+  "scripts": { "start": "uv run --project .. reflexio desktop" },
+  "devDependencies": { "electron": "45.6.1" }
+}

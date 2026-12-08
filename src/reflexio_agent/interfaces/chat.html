@@ -1,130 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{theme}}">
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>Reflexio · Conversations</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      display: flex;
-      height: 100dvh;
-      font: 16px/1.55 system-ui;
-      color: #23352f;
-      background: #fafbf8;
-    }
-    [hidden] { display: none !important; }
-    aside { display: flex; flex-direction: column; }
-    aside nav { flex: 1; overflow-y: auto; }
-    #settings[aria-current="page"] { background: #d6e6d9; border-color: #97b09f; }
-    #preferences { overflow: auto; }
-    #preferences section { max-width: 680px; }
-    #preferences h2 { font-size: 21px; margin-bottom: 4px; }
-    #preferences label { display: block; margin-top: 16px; }
-    #preferences input, #preferences select {
-      font: inherit; background: white; color: inherit; border: 1px solid #cbd5cc;
-      border-radius: 7px; padding: 8px 12px; width: 100%; max-width: 440px;
-    }
-    #preferences button { margin: 12px 4px 0 0; }
-    #applyConnection { background: #24533e; color: white; }
-    aside {
-      padding: 22px;
-      width: 240px;
-      background: #edf1eb;
-      overflow: auto;
-    }
-    h1 {
-      font-size: 23px;
-      margin: 0 0 22px;
-    }
-    button,
-    textarea {
-      font: inherit;
-    }
-    button {
-      background: #fff;
-      border: 1px solid #cbd5cc;
-      color: inherit;
-      border-radius: 8px;
-      padding: 7px 13px;
-      cursor: pointer;
-    }
-    aside button {
-      display: block;
-      width: 100%;
-      margin: 8px 0;
-      text-align: left;
-    }
-    main {
-      display: flex;
-      flex: 1;
-      min-width: 0;
-      flex-direction: column;
-    }
-    header {
-      padding: 14px 5%;
-      border-bottom: 1px solid #dde4dc;
-    }
-    article {
-      overflow: auto;
-      flex: 1;
-    }
-    section,
-    form {
-      width: min(92%, 800px);
-      margin: 16px auto;
-    }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      font: inherit;
-      margin: 4px 0;
-    }
-    small {
-      color: #52675d;
-    }
-    img {
-      max-width: 100%;
-    }
-    form {
-      padding: 12px;
-      border: 1px solid #cbd5cc;
-      background: white;
-      border-radius: 14px;
-    }
-    textarea {
-      width: 100%;
-      resize: vertical;
-      border: 0;
-      padding: 6px;
-    }
-    footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-    button[type="submit"] {
-      background: #24533e;
-      color: white;
-    }
-    @media (max-width: 650px) {
-      aside {
-        width: 110px;
-        padding: 8px;
-      }
-      aside button {
-        font-size: 12px;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="/assets/chat.css" />
   <aside>
-    <h1>Reflexio</h1>
-    <button id="newChat">New chat</button>
-    <nav></nav>
-    <button id="settings">Settings</button>
+    <div class="wordmark"><span class="logo"></span>Reflexio</div>
+    <button id="newChat"><span aria-hidden="true">＋</span> New chat</button>
+    <div class="history">
+      <h2>Conversations</h2>
+      <nav aria-label="Conversations"></nav>
+    </div>
+    <div class="preferences">
+      <label>Appearance
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+      <button id="settings">Settings</button>
+    </div>
   </aside>
   <main id="preferences" hidden>
     <header>Settings</header>
@@ -150,7 +47,8 @@
     </section>
   </main>
   <main id="chat">
-    <header>Conversation</header>
+    <header><h1>Conversation</h1></header>
+    <div class="empty"><span class="logo"></span><h2>Start a conversation</h2></div>
     <article aria-live="polite"></article>
     <form>
       <textarea
@@ -165,7 +63,7 @@
             type="file"
             id="attach"
             accept="text/*,image/png"
-            style="width: 100px" /></label
+            aria-label="Attach file" /></label
         ><button type="button" id="stop">Stop</button
         ><button type="submit">Send</button>
       </footer>
@@ -276,10 +174,26 @@
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
+    const picker = el("#theme");
+    picker.value = document.documentElement.dataset.theme;
+    picker.onchange = async () => {
+      picker.disabled = true;
+      try {
+        document.documentElement.dataset.theme = await post("/appearance", { theme: picker.value });
+      } catch (err) {
+        picker.value = document.documentElement.dataset.theme;
+        alert("Could not save appearance. " + err.message);
+      } finally {
+        picker.disabled = false;
+      }
+    };
     async function select(s) {
       showChat();
       id = s;
       localStorage.session = s;
+      for (const row of el("nav").children) {
+        row.setAttribute("aria-current", String(row.dataset.id === s));
+      }
       previous = "";
       await update();
     }
@@ -336,6 +250,9 @@
       el("nav").replaceChildren(
         ...ids.map((s) => {
           const b = node("button", s.slice(0, 8));
+          b.title = s;
+          b.dataset.id = s;
+          b.setAttribute("aria-current", String(s === id));
           b.onclick = () => select(s);
           return b;
         }),
