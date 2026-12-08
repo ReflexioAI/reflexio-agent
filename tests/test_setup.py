@@ -85,3 +85,14 @@ serve(0, True, "")
                 browser.close()
         finally:
             proc.terminate()
+
+
+def test_custom_endpoint_never_removes_official_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_BASE_URL", "https://custom.example/v1")
+    calls = []
+    monkeypatch.setattr(setup, "credential", lambda action, account: calls.append(action) or "key")
+    assert "CLI" in setup.overview()["connections"]["openai"]
+    with pytest.raises(ValueError, match="CLI"):
+        setup.configure("openai", "remove")
+    assert "delete" not in calls

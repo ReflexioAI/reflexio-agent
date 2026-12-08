@@ -21,10 +21,24 @@ def account(provider):
     return ENDPOINTS[provider]
 
 
+CUSTOM = "CLI-managed endpoint. Use reflexio key."
+
+
+def custom_endpoint(provider, current):
+    return (
+        provider == current["provider"]
+        and provider in ENDPOINTS
+        and (current["base_url"] != ENDPOINTS[provider])
+    )
+
+
 def overview():
     current = settings()
     connections = {}
     for provider in LABELS:
+        if custom_endpoint(provider, current):
+            connections[provider] = CUSTOM
+            continue
         try:
             saved = bool(credential("get", account(provider)))
             connections[provider] = "Saved" if saved else "Not set up"
@@ -58,9 +72,11 @@ def selection(provider):
 def configure(provider, action, value=""):
     if provider not in LABELS or action not in {"activate", "connect", "remove"}:
         raise ValueError("Unknown connection or action")
+    if custom_endpoint(provider, settings()):
+        raise ValueError(CUSTOM)
     if action == "remove":
         if provider == "chatgpt":
-            chatgpt.logout()
+            return chatgpt.logout()
         elif credential("get", account(provider)):
             credential("delete", account(provider))
         return

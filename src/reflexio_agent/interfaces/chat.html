@@ -211,7 +211,9 @@
       const saved = status === "Saved";
       el("#activeConnection").textContent = state
         ? "Active: " + labels[state.provider] + " · " + state.model + " · " + state.endpoint : "";
-      el("#keyField").hidden = plan;
+      const managed = status?.startsWith("CLI-managed");
+      el("#keyField").hidden = plan || managed;
+      el("#applyConnection").hidden = managed;
       el("#connectionState").textContent = status || "";
       el("#applyConnection").textContent = plan ? "Continue with ChatGPT" : "Save key and use";
       el("#selectConnection").hidden = !saved || provider === state?.provider;
@@ -267,7 +269,7 @@
         const data = await response.json();
         if (!response.ok) throw Error(data.error || "Could not update connection.");
         await loadSettings(false);
-        el("#feedback").textContent = action === "remove" ? "Disconnected." : "Ready for your next message.";
+        el("#feedback").textContent = data.warning || (action === "remove" ? "Disconnected." : "Ready for your next message.");
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
     }

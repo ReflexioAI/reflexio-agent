@@ -6,7 +6,7 @@ import json
 import secrets
 import time
 import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
@@ -41,6 +41,8 @@ def save(account, tokens, previous):
     if SCOPE not in scope.split():
         raise ValueError("ChatGPT plan permission was not granted")
     record = {**previous, **tokens, "scope": scope, "expires": time.time() + tokens["expires_in"]}
+    if not record.get("refresh_token") or not record.get("access_token"):
+        raise ValueError("ChatGPT did not issue renewable credentials. Sign in again.")
     credential("set", account, json.dumps(record))
 
 
@@ -50,6 +52,8 @@ def login():
     callback: dict[str, list[str]] = {}
 
     class Callback(BaseHTTPRequestHandler):
+        timeout = 3
+
         def log_message(self, format, *args):
             pass
 
@@ -65,7 +69,10 @@ def login():
             self.end_headers()
             self.wfile.write(b"Return to Reflexio to finish sign-in.")
 
-    with FileLock(str(home() / "chatgpt-auth.lock")), HTTPServer(("127.0.0.1", 0), Callback) as srv:
+    with (
+        FileLock(str(home() / "chatgpt-auth.lock")),
+        ThreadingHTTPServer(("127.0.0.1", 0), Callback) as srv,
+    ):
         previous = json.loads(credential("get", account) or "{}")
         redirect = f"http://127.0.0.1:{srv.server_port}/auth/callback"
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -141,6 +148,7 @@ def logout():
         stored = credential("get", account)
         if stored:
             record = json.loads(stored)
+            warning = None
             try:
                 response = httpx.post(
                     ISSUER + "/api/accounts/oauth/revoke",
@@ -151,6 +159,7 @@ def logout():
                     },
                 )
                 response.raise_for_status()
-            except httpx.HTTPError:
-                print("Remote revocation unconfirmed. Disconnect Reflexio in ChatGPT settings.")
+            except (httpx.HTTPError, KeyError):
+                warning = "Remote revocation unconfirmed. Disconnect Reflexio in ChatGPT settings."
             credential("delete", account)
+            return warning

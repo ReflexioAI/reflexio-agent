@@ -201,6 +201,11 @@ def run(
                 raise ValueError("Provider changed. Restart to enter its key.")
         browser = Browser(config["browser_origins"])
 
+        def refresh():
+            nonlocal secret
+            secret = chatgpt.access_token()
+            return secret
+
         def clean(value):
             if isinstance(value, str) and isinstance(secret, str) and secret:
                 return value.replace(secret, "[redacted]")
@@ -249,7 +254,15 @@ def run(
                 if not secret:
                     raise ValueError("Set the provider key using reflexio key.")
             message = clean(message)
-            requests = Requests(config, event, check, demo, secret, preview)
+            requests = Requests(
+                config,
+                event,
+                check,
+                demo,
+                secret,
+                preview,
+                refresh if not demo and config["provider"] == "chatgpt" else None,
+            )
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():

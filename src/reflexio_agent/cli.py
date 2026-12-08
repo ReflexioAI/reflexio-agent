@@ -68,7 +68,9 @@ def main():
                 if model.get("visibility") == "list":
                     print(model["slug"], model.get("display_name", ""))
         else:
-            (chatgpt.login if a.mode == "login" else chatgpt.logout)()
+            warning = (chatgpt.login if a.mode == "login" else chatgpt.logout)()
+            if warning:
+                print(warning)
     elif a.mode == "key":
         if settings()["provider"] == "chatgpt":
             p.error("Use reflexio login chatgpt or reflexio logout chatgpt")

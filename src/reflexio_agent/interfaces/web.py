@@ -95,7 +95,7 @@ def serve(port, demo, secret, desktop=False):
                             {"error": "Restart without --session-key to manage saved connections."},
                         )
                     try:
-                        configure(args["provider"], args["action"], args.get("value", ""))
+                        warning = configure(args["provider"], args["action"], args.get("value", ""))
                     except (ValueError, RuntimeError) as exc:
                         return self.reply(400, {"error": str(exc)})
                     except Exception:
@@ -103,7 +103,7 @@ def serve(port, demo, secret, desktop=False):
                             409,
                             {"error": "Check your OS keychain and provider connection."},
                         )
-                    return self.reply(200, {"saved": True})
+                    return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/credential":
                     if settings()["provider"] == "chatgpt":
                         return self.reply(409, {"status": "Use reflexio login chatgpt."})

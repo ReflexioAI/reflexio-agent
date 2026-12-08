@@ -9,13 +9,14 @@ from reflexio_agent.observability import span
 
 
 class Requests:
-    def __init__(self, config, event, check, demo=False, secret="", preview=None):
+    def __init__(self, config, event, check, demo=False, secret="", preview=None, refresh=None):
         self.config = config
         self.event = event
         self.check = check
         self.left = config["calls"]
         self.demo = demo
         self.secret = secret
+        self.refresh = refresh
         self.preview = preview
         self.image: bytes | None = None
 
@@ -23,6 +24,8 @@ class Requests:
         self.check()
         if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
+        if self.refresh:
+            self.secret = self.refresh()
         self.left -= 1
         self.event("request", {"purpose": purpose, "remaining": self.left})
         if self.demo:
