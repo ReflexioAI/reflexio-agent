@@ -24,6 +24,7 @@ On your first terminal launch, choose a ChatGPT subscription, OpenAI API key, or
 | --- | --- |
 | `reflexio-agent` | Start terminal chat |
 | `reflexio-agent --demo` | Try terminal chat offline |
+| `reflexio-agent serve` | Run the agent service on this machine |
 | `reflexio-agent --web` | Start web chat and print the private launch URL |
 | `reflexio-agent --desktop` | Open the desktop window (see Desktop app below) |
 | `reflexio-agent --ask "Summarize my plan"` | Print a single reply |
@@ -55,9 +56,27 @@ Claude subscription login inside reflexio agent is unavailable. Anthropic reserv
 
 ## Desktop app
 
-Run `reflexio-agent --desktop` (or `reflexio-agent desktop`) to open the chat window. On macOS and Linux, reflexio agent automatically downloads and verifies its Electron desktop runtime on first launch. Future launches reuse that runtime. Your personal Chrome installation and profile are independent. If Linux prevents Electron from opening a window, reflexio agent opens the same local chat in the system browser. Press Ctrl+C in the terminal to end that session. Browser automation uses its own Playwright browser. The first download needs an internet connection, and the window needs a graphical session.
+Start the service on the machine where you want the agent to work:
 
-Omit `--demo` to use the configured provider. The desktop app starts its own local server and shares conversation history with the web and terminal clients. Desktop and web use the same chat interface. **Appearance** defaults to **System** and follows OS theme changes while the app is open. Choose **Light** or **Dark** to override it. The choice is saved in the reflexio agent data directory and applies when either client opens.
+```sh
+reflexio-agent serve
+```
+
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** asks for the complete link from your host. Use **Switch agent** in the sidebar to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
+
+On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser. `reflexio-agent web` is an alias for running the service and printing its browser link.
+
+### Open the same agent on a phone or another laptop
+
+Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
+
+```sh
+reflexio-agent serve --lan
+```
+
+Open the complete **Wi-Fi link** printed in the terminal on the other device. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch creates a new link.
+
+The link grants access to your conversations and agent tools. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
 
 ### Model, effort and dictation
 
