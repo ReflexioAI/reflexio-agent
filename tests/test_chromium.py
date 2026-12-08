@@ -1,0 +1,32 @@
+import subprocess
+import sys
+
+import pytest
+
+from reflexio_agent.tools.chromium import ensure_chromium
+
+
+def test_installs_once_in_active_environment(tmp_path, monkeypatch):
+    executable = tmp_path / "chrome"
+    calls = []
+
+    def install(command, **kwargs):
+        calls.append(command)
+        executable.touch()
+
+    monkeypatch.setattr(subprocess, "run", install)
+    for _ in range(2):
+        assert ensure_chromium(str(executable)) == str(executable)
+    assert calls == [[sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"]]
+
+
+def test_failed_download_can_retry(tmp_path, monkeypatch):
+    executable = tmp_path / "chrome"
+
+    def fail(command, **kwargs):
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="download failed"):
+        ensure_chromium(str(executable))
+    assert not executable.exists()

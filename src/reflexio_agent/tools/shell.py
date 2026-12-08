@@ -91,6 +91,7 @@ def shell(workspace, script):
                 "docker",
                 "run",
                 "--detach",
+                "--pull=missing",
                 "--name",
                 name,
                 "--log-driver=none",
@@ -112,7 +113,7 @@ def shell(workspace, script):
             ],
             check=True,
             capture_output=True,
-            timeout=20,
+            timeout=180,  # Allow the daemon to download the image on first use.
         )
         imported = command(
             [*transfer, "load"], stdin=json.dumps(initial), timeout=10, limit=16 << 20

@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 import httpx
 from playwright.sync_api import sync_playwright
 
+from reflexio_agent.tools.chromium import ensure_chromium
+
 
 def origin(url):
     parsed = urlsplit(url)
@@ -48,7 +50,13 @@ class Browser:
             raise ValueError("Set browser_origins in config.yaml first")
         if self.page is None:
             self.driver = sync_playwright().start()
-            browser = self.driver.chromium.launch(env={})
+            try:
+                executable = ensure_chromium(self.driver.chromium.executable_path)
+                browser = self.driver.chromium.launch(executable_path=executable, env={})
+            except Exception:
+                self.driver.stop()
+                self.driver = None
+                raise
             ctx = browser.new_context(service_workers="block", accept_downloads=False)
 
             def route(request):
