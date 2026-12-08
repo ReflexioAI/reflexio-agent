@@ -1,9 +1,11 @@
 import base64
+import html
 import json
+import re
 import secrets
+import socket
 import threading
 import time
-import webbrowser
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
@@ -18,6 +20,7 @@ from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
+from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
@@ -55,7 +58,7 @@ def lan_interfaces():
     return addresses
 
 
-def serve(port, demo, secret, desktop=False, lan=False):
+def serve(port, demo, secret, lan=False):
     networks = lan_interfaces() if lan else {}
     if lan and not networks:
         raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
@@ -67,7 +70,7 @@ def serve(port, demo, secret, desktop=False, lan=False):
     preference = home() / "appearance"
     root = preference.parent
     star_seen = root / "github-star-seen"
-    prompt_after = star_prompt_after(root) if desktop and REPOSITORY_PUBLIC else 0
+    prompt_after = 0
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/attachments.js": "text/javascript",
@@ -86,6 +89,7 @@ def serve(port, demo, secret, desktop=False, lan=False):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
             self.send_header("Content-Type", content)
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -110,12 +114,19 @@ def serve(port, demo, secret, desktop=False, lan=False):
             return self.headers.get("Authorization") == "Bearer " + expected
 
         def do_GET(self):
+            nonlocal prompt_after
             if not self.allowed():
                 return self.reply(403, {})
             path = urlsplit(self.path).path
+            if re.fullmatch(r"/connection-proof/[a-f0-9]{32}", path):
+                key = token if self.local() else lan_token
+                return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
             if path in assets:
                 return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
             if path == "/":
+                desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
+                if desktop and REPOSITORY_PUBLIC and not prompt_after:
+                    prompt_after = star_prompt_after(root)
                 try:
                     theme = preference.read_text()
                 except FileNotFoundError:
@@ -127,8 +138,9 @@ def serve(port, demo, secret, desktop=False, lan=False):
                     (ui / "chat.html")
                     .read_bytes()
                     .replace(b"{{theme}}", theme.encode())
-                    .replace(b"{{desktop}}", str(desktop and self.local()).lower().encode())
-                    .replace(b"{{star_prompt}}", str(prompt_after if self.local() else 0).encode())
+                    .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
+                    .replace(b"{{desktop}}", str(desktop).lower().encode())
+                    .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
                     .replace(b"{{settings_hidden}}", b"" if self.local() else b"hidden")
                     .replace(b"{{repository}}", REPOSITORY_URL.encode())
                     .replace(b"{{repository_label}}", repository_label.encode()),
@@ -214,8 +226,6 @@ def serve(port, demo, secret, desktop=False, lan=False):
                         return self.reply(503, {"error": "Invitation preference unavailable."})
                     return self.reply(200, True)
                 if self.path == "/visit-repository":
-                    if desktop and self.local() and not webbrowser.open_new_tab(REPOSITORY_URL):
-                        return self.reply(503, {"error": "Could not open the system browser."})
                     if REPOSITORY_PUBLIC:
                         try:
                             star_seen.touch()
@@ -319,6 +329,10 @@ def serve(port, demo, secret, desktop=False, lan=False):
                 self.reply(400, {})
 
     with ExitStack() as stack:
+        try:
+            stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
+        except Timeout as exc:
+            raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = False
@@ -335,12 +349,8 @@ def serve(port, demo, secret, desktop=False, lan=False):
             shared = True
         if lan and not shared:
             raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
+        record = root / "service.url"
+        save_link(record, local_url)
+        stack.callback(record.unlink, missing_ok=True)
         print(f"reflexio agent · {local_url}", flush=True)
-        if desktop:
-            from reflexio_agent.interfaces.desktop import open_window
-
-            threading.Thread(target=local.serve_forever, daemon=True).start()
-            stack.callback(local.shutdown)
-            open_window(local_url)
-        else:
-            local.serve_forever()
+        local.serve_forever()

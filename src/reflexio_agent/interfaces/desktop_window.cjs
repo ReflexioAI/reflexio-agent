@@ -1,9 +1,9 @@
-const { app, BrowserWindow, dialog } = require("electron");
+const { app, BrowserWindow, dialog, shell } = require("electron");
 const icon = require("node:path").join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
 
 app.whenReady().then(async () => {
-  // The Python launcher owns the server and passes its private URL via stdin.
+  // The launcher passes the private connection-screen URL via stdin.
   process.stdin.setEncoding("utf8");
   let url = "";
   for await (const chunk of process.stdin) url += chunk;
@@ -19,8 +19,20 @@ app.whenReady().then(async () => {
     width: 1120, height: 780, show: false, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  const picker = new URL(url).origin;
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === "https://github.com/ReflexioAI/reflexio-agent") void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-redirect", event => event.preventDefault());
+  win.webContents.on("will-navigate", event => {
+    const next = new URL(event.url);
+    if (next.origin === picker && next.pathname === "/") return;
+    if (new URL(win.webContents.getURL()).origin === picker &&
+        next.protocol === "http:" && next.pathname === "/" &&
+        next.searchParams.get("client") === "desktop" && /^#[-_A-Za-z0-9]{43}$/.test(next.hash)) return;
+    event.preventDefault();
+  });
   win.once("ready-to-show", () => win.show());
   try {
     await win.loadURL(url);

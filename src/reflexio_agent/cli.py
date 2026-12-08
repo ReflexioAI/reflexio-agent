@@ -28,6 +28,7 @@ def agent_main():
     for flag, help_text in [
         ("setup", "Choose a subscription or API key"),
         ("web", "Start the web chat"),
+        ("serve", "Run the agent service"),
         ("desktop", "Open the desktop app"),
     ]:
         modes.add_argument(
@@ -35,18 +36,20 @@ def agent_main():
         )
     modes.add_argument("--ask", metavar="MESSAGE", help="Ask once and print the answer")
     p.add_argument("--demo", action="store_true", help="Try chat without an account")
-    p.add_argument("--lan", action="store_true", help="Share desktop or web chat on trusted Wi-Fi")
+    p.add_argument("--lan", action="store_true", help="Share the agent on trusted Wi-Fi")
     p.set_defaults(mode="terminal", session=None, session_key=False)
     a = p.parse_args()
+    if a.mode == "desktop" and a.demo:
+        p.error("Use reflexio-agent serve --demo to run an offline agent")
     if a.mode == "setup" and a.demo:
         p.error("--demo applies to chat")
     if a.ask is not None:
         if not a.ask.strip():
             p.error("--ask needs a message")
         a.mode, a.message = "ask", a.ask
-    if a.lan and a.mode not in {"web", "desktop"}:
-        p.error("Use --lan with --web or --desktop")
-    a.port = 0 if a.mode == "desktop" else 8765
+    if a.lan and a.mode not in {"web", "serve"}:
+        p.error("Use --lan with --serve or --web")
+    a.port = 8765
     if a.mode == "terminal" and not a.demo and sys.stdin.isatty():
         from reflexio_agent.configuration.setup import overview
 
@@ -62,13 +65,15 @@ def main(prog="reflexio"):
     p = argparse.ArgumentParser(prog=prog)
     modes = p.add_subparsers(dest="mode", required=True)
     modes.add_parser("setup", help="Set up your model connection")
-    for name in ("desktop", "web", "terminal", "ask"):
+    for name in ("desktop", "web", "serve", "terminal", "ask"):
         sub = modes.add_parser(name)
+        if name == "desktop":
+            continue
         sub.add_argument("--demo", action="store_true", help="Offline deterministic chat fixture")
         sub.add_argument("--session-key", action="store_true", help="Prompt for a process-only key")
-        if name in {"desktop", "web"}:
+        if name in {"serve", "web"}:
             sub.add_argument("--lan", action="store_true", help="Share chat on trusted Wi-Fi")
-            sub.add_argument("--port", type=int, default=0 if name == "desktop" else 8765)
+            sub.add_argument("--port", type=int, default=8765)
         else:
             sub.add_argument("--session")
         if name == "ask":
@@ -107,7 +112,11 @@ def setup(p):
 
 
 def dispatch(p, a, plain=False):
-    if a.mode == "setup":
+    if a.mode == "desktop":
+        from reflexio_agent.interfaces.connection import open_client
+
+        open_client()
+    elif a.mode == "setup":
         setup(p)
     elif a.mode in {"login", "logout", "models"}:
         from reflexio_agent.secrets import chatgpt
@@ -159,10 +168,10 @@ def dispatch(p, a, plain=False):
         secret = (
             (settings()["base_url"], getpass.getpass("Session API key: ")) if a.session_key else ""
         )
-        if a.mode in {"web", "desktop"}:
+        if a.mode in {"web", "serve"}:
             from reflexio_agent.interfaces.web import serve
 
-            serve(a.port, a.demo, secret, desktop=a.mode == "desktop", lan=a.lan)
+            serve(a.port, a.demo, secret, lan=a.lan)
         elif a.mode == "terminal":
             from reflexio_agent.interfaces.terminal import chat
 

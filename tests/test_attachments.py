@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -7,7 +9,7 @@ from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
-from reflexio_agent.interfaces import desktop, terminal, web
+from reflexio_agent.interfaces import connection, desktop, terminal
 
 
 def test_terminal_display_preserves_unicode_and_normalizes_line_endings():
@@ -69,6 +71,7 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             browser = playwright.chromium.launch()
             page = browser.new_page()
             page.goto(url)
+            page.get_by_label("Message", exact=True).wait_for()
             page.evaluate("""async () => {
               const canvas = document.createElement("canvas");
               const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
@@ -87,4 +90,22 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             browser.close()
 
     monkeypatch.setattr(desktop, "open_window", window)
-    web.serve(0, True, "", desktop=True)
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "from reflexio_agent.cli import agent_main; agent_main()",
+            "serve",
+            "--demo",
+            "--port",
+            "0",
+        ],
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as service:
+        try:
+            assert service.stdout and service.stdout.readline()
+            connection.open_client()
+            assert service.poll() is None
+        finally:
+            service.terminate()

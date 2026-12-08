@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to an agent · Reflexio</title>
+<style>
+  :root {color-scheme: light dark; font: 16px/1.5 system-ui}
+  body {min-height: 95vh; display: grid; place-items: center; margin: 0}
+  main {width: min(26rem, 86vw)} h1 {font-size: 1.65rem}
+  input,button {box-sizing: border-box; font: inherit; border-radius: .5rem; padding: .65rem}
+  input {display:block; width:100%; margin:.4rem 0 1rem} button {cursor:pointer}
+</style>
+<main><h1>Connect to an agent</h1>
+<p>Paste the Wi-Fi link from the machine running Reflexio.</p>
+<form><label>Agent URL<input type="password" required autocomplete="off" spellcheck="false"></label>
+<button>Connect</button></form><p role="status" aria-live="polite"></p></main>
+<script>
+const input = document.querySelector("input"), status = document.querySelector('[role="status"]');
+if (location.hash) {
+  delete sessionStorage.choseAgent;
+  sessionStorage.pickerKey = location.hash.slice(1);
+  history.replaceState(null, "", "/");
+}
+async function connect(action) {
+  const manual = action === "connect";
+  const button = document.querySelector("button");
+  button.disabled = true;
+  status.textContent = manual ? "Connecting…" : "";
+  try {
+    const response = await fetch("/" + action, {
+      method: "POST", headers: { Authorization: "Bearer " + sessionStorage.pickerKey },
+      body: manual ? input.value.trim() : ""
+    });
+    const data = await response.json();
+    if (response.ok && data.target) {
+      sessionStorage.choseAgent = "yes";
+      const target = new URL(data.target);
+      target.searchParams.set("picker", location.port);
+      location.assign(target.href);
+      return;
+    }
+    if (!manual) input.value = data.previous || "";
+    status.textContent = !manual ? "" : "Could not connect. Check that the agent is running and paste its current link.";
+  } catch { status.textContent = "Connection unavailable. Reopen the desktop app and try again."; }
+  finally { button.disabled = false; }
+}
+document.querySelector("form").onsubmit = event => { event.preventDefault(); void connect("connect"); };
+window.addEventListener("pageshow", () => {
+  void connect(sessionStorage.choseAgent ? "previous" : "discover");
+});
+</script></html>

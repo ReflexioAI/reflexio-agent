@@ -27,6 +27,7 @@
           <option value="dark">Dark</option>
         </select>
       </label>
+      <div id="agentHost" hidden>Connected to {{host_name}}<button id="switchAgent">Switch agent</button></div>
       <button id="settings" {{settings_hidden}}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>Settings</button>
     </div>
   </aside>
@@ -105,7 +106,13 @@
   <script>
     if (location.hash) {
       sessionStorage.access = location.hash.slice(1);
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    const launch = new URLSearchParams(location.search);
+    const pickerPort = launch.get("picker");
+    if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
+      document.getElementById("agentHost").hidden = false;
+      document.getElementById("switchAgent").onclick = () => location.assign("http://127.0.0.1:" + pickerPort + "/");
     }
     function api(path, options = {}) {
       return fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
@@ -134,7 +141,7 @@
     el("#dismissStar").onclick = () => { starPrompt.hidden = true; };
     for (const link of document.querySelectorAll(".repository")) {
       const visit = async event => {
-        if (desktop) event.preventDefault();
+
         try {
           await post("/visit-repository", {});
           starPrompt.hidden = true;

@@ -100,7 +100,7 @@ def open_window(url):
                 flush=True,
             )
             if not webbrowser.open(start.as_uri()):
-                print("Open the private chat URL printed above.", file=sys.stderr, flush=True)
+                print(f"Open this private link to connect: {url}", file=sys.stderr, flush=True)
             try:
                 threading.Event().wait()
             except KeyboardInterrupt:
