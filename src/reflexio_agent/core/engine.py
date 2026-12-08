@@ -13,6 +13,7 @@ from minisweagent.exceptions import Submitted
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.context import Catalog
+from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.learning import extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
@@ -64,7 +65,8 @@ class Adapter:
                 {
                     "type": "image_url",
                     "image_url": {
-                        "url": "data:image/png;base64," + base64.b64encode(image).decode()
+                        "url": f"data:{IMAGE_TYPES[image_suffix(image)]};base64,"
+                        + base64.b64encode(image).decode()
                     },
                 },
             ]
@@ -275,7 +277,10 @@ def run(
                 else:
                     event("user", message)
                     if image:
-                        event("attachment", {"artifact": session.artifact(image, ".png").name})
+                        event(
+                            "attachment",
+                            {"artifact": session.artifact(image, image_suffix(image)).name},
+                        )
                         requests.image = image
                     prior = [
                         (e["kind"], e["data"])

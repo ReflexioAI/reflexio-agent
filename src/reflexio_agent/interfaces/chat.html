@@ -73,13 +73,18 @@
       </div>
       <p id="composerStatus" role="status"></p>
       <audio id="recording" controls hidden aria-label="Play recording"></audio>
+      <div class="attachment-row">
+        <img id="attachmentPreview" alt="Attachment preview" hidden />
+        <span id="attachmentStatus" role="status"></span>
+        <button id="removeAttachment" type="button" hidden>Remove attachment</button>
+      </div>
       <footer>
         <label
           >Attach
           <input
             type="file"
             id="attach"
-            accept="text/*,image/png"
+            accept="text/*,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp"
             aria-label="Attach file" /></label
         ><button type="button" id="stop">Stop</button
         ><button type="submit">Send</button>
@@ -91,6 +96,7 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
+  <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script>
     if (location.hash) {
@@ -160,6 +166,7 @@
         checkingPrompt = false;
       }
     }
+    const attachments = createAttachments();
     const composer = createComposer(api);
     composer.loadModels();
     let state, busy = false;
@@ -260,6 +267,7 @@
     };
     let chatView = 0;
     async function select(s) {
+      attachments.clear();
       chatView++;
       starPrompt.hidden = true;
       composer.discard();
@@ -379,7 +387,6 @@
       select("");
       el("article").replaceChildren();
       el("textarea").value = "";
-      el("#attach").value = "";
       el("textarea").focus();
     };
     el("#stop").disabled = !id;
@@ -389,31 +396,15 @@
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
-      const input = el("textarea"),
-        file = el("#attach").files[0];
-      const png = file?.type === "image/png";
-      if (file && file.size > (png ? 1000000 : 16000)) {
-        alert("Choose text under 16 KB or a PNG under 1 MB");
-        return;
-      }
-      const text =
-        input.value +
-        (file && !png ? "\n" + file.name + "\n" + (await file.text()) : "");
-      if (!text.trim() || view !== chatView || sendingView === view) return;
+      if (sendingView === view) return;
       sendingView = view;
+      const input = el("textarea");
       try {
-        const image = png
-        ? await new Promise((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = () => resolve(r.result.split(",")[1]);
-            r.onerror = reject;
-            r.readAsDataURL(file);
-          })
-        : null;
-        const session = await post("/send", { id: target, text, png: image, selection });
+        const message = await attachments.message(input.value);
+        if (!message.text.trim() || view !== chatView) return;
+        const session = await post("/send", { id: target, ...message, selection });
         if (view === chatView) {
           input.value = "";
-          el("#attach").value = "";
           await select(session);
         }
       } catch (err) {

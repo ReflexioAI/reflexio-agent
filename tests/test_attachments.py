@@ -1,0 +1,62 @@
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
+
+from reflexio_agent.interfaces import desktop, terminal, web
+
+
+def test_terminal_drop_into_existing_message(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    image = tmp_path / "screen shot.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+    send = Mock()
+    monkeypatch.setattr(terminal, "send", send)
+    with create_pipe_input() as keyboard, create_app_session(input=keyboard, output=DummyOutput()):
+        keyboard.send_text(f"Describe this\x1b[200~{image.as_uri()}\x1b[201~\r/quit\r")
+        terminal.chat(None, True, "")
+    assert send.call_args.args[1] == "Describe this"
+    assert send.call_args.kwargs["image"] == image.read_bytes()
+
+
+def test_terminal_text_drop_with_escaped_spaces(tmp_path):
+    path = tmp_path / "my notes.md"
+    path.write_text("Draft")
+    assert terminal.dropped_path(str(path).replace(" ", "\\ ")) == path
+    assert terminal.read_attachment(path) == ("\nmy notes.md\nDraft", None)
+    path.write_bytes(b"x" * 16001)
+    with pytest.raises(ValueError):
+        terminal.read_attachment(path)
+
+
+def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def window(url):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page()
+            page.goto(url)
+            page.evaluate("""async () => {
+              const canvas = document.createElement("canvas");
+              const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
+              const dataTransfer = new DataTransfer();
+              dataTransfer.items.add(new File([blob], "test.jpg", {type: blob.type}));
+              document.querySelector("textarea").dispatchEvent(new DragEvent("drop", {
+                bubbles: true, cancelable: true, dataTransfer
+              }));
+            }""")
+            expect(page.locator("#attachmentPreview")).to_be_visible()
+            expect(page.locator("#attachmentStatus")).to_have_text("test.jpg")
+            page.get_by_role("button", name="Send", exact=True).click()
+            expect(page.locator("article img")).to_be_visible()
+            assert list(Path(tmp_path).glob("sessions/*/artifacts/*.jpg"))
+            expect(page.locator("#attachmentPreview")).to_be_hidden()
+            browser.close()
+
+    monkeypatch.setattr(desktop, "open_window", window)
+    web.serve(0, True, "", desktop=True)

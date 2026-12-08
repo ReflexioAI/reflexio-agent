@@ -1,12 +1,62 @@
+import shlex
 import threading
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
 from prompt_toolkit import prompt
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.keys import Keys
 from rich.console import Console
 from rich.markdown import Markdown
 
+from reflexio_agent.core.attachments import image_suffix
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send, sessions, stop
+
+
+def dropped_path(text: str) -> Path | None:
+    explicit = text.startswith("/attach ")
+    raw = text.removeprefix("/attach ").strip()
+    if not explicit and not raw.startswith(("/", "~", "./", "'", '"', "file://")):
+        return None
+    if raw.startswith("file://"):
+        uri = urlsplit(raw)
+        if uri.netloc not in ("", "localhost"):
+            raise ValueError("Drop a local file.")
+        return Path(unquote(uri.path))
+    # Some terminals paste a raw path, others quote or shell-escape spaces.
+    if len(raw) < 4096 and "\x00" not in raw and Path(raw).expanduser().is_file():
+        return Path(raw).expanduser()
+    try:
+        words = shlex.split(raw)
+    except ValueError:
+        words = []
+    if len(words) == 1:
+        path = Path(words[0]).expanduser()
+        if explicit or path.is_file():
+            return path
+    if explicit:
+        raise ValueError("Use /attach with one local file path.")
+    return None
+
+
+def read_attachment(path: Path) -> tuple[str, bytes | None]:
+    if not path.is_file():
+        raise ValueError("Choose a regular file.")
+    with path.open("rb") as stream:
+        data = stream.read(1_000_001)
+    try:
+        image_suffix(data)
+    except ValueError:
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            raise
+        if len(data) > 16_000 or b"\x00" in data:
+            raise ValueError("Choose UTF-8 text up to 16 KB, or an image up to 1 MB.") from None
+        return f"\n{path.name}\n{data.decode('utf-8')}", None
+    if len(data) > 1_000_000:
+        raise ValueError("Choose an image up to 1 MB.")
+    return "", data
 
 
 def chat(identity, demo, secret):
@@ -23,13 +73,39 @@ def chat(identity, demo, secret):
     console.print(
         "Reflexio ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
     )
+    console.print("Drop a file path and press Enter to attach it, or use /attach PATH.")
+    attachment = None
+    attachment_name = ""
+    bindings = KeyBindings()
+
+    @bindings.add(Keys.BracketedPaste)
+    def paste(event):
+        nonlocal attachment, attachment_name
+        value = event.data.replace("\r\n", "\n").replace("\r", "\n")
+        try:
+            path = dropped_path(value.strip())
+            if path is not None and path.is_file():
+                attachment = read_attachment(path)
+                attachment_name = path.name
+                return
+        except (OSError, RuntimeError, ValueError):
+            pass
+        event.current_buffer.insert_text(value)
+
+    def toolbar():
+        return f"Attached: {attachment_name}  ·  /detach" if attachment else ""
+
     render(s.events())
     while True:
         try:
-            text = prompt("You › ").strip()
+            text = prompt(
+                "You › ",
+                key_bindings=bindings,
+                bottom_toolbar=toolbar,
+            ).strip()
         except (EOFError, KeyboardInterrupt):
             return
-        if not text:
+        if not text and not attachment:
             continue
         if text == "/quit":
             return
@@ -37,19 +113,42 @@ def chat(identity, demo, secret):
             console.print(sessions())
             continue
         if text == "/new" or text.startswith("/resume "):
+            attachment = None
             s = Session(str(uuid4()) if text == "/new" else text.split()[1])
             console.print(s.id)
             render(s.events())
             continue
+        if text == "/detach":
+            attachment = None
+            console.print("Attachment cleared.")
+            continue
+        try:
+            path = dropped_path(text)
+            if path is not None:
+                attachment = read_attachment(path)
+                attachment_name = path.name
+                console.print(
+                    f"Attached {path.name}. Add a message or press Enter to send.",
+                    markup=False,
+                )
+                continue
+        except (OSError, ValueError, RuntimeError) as exc:
+            console.print(str(exc), markup=False)
+            continue
+        image = None
+        if attachment:
+            body, image = attachment
+            text = (text or "Review the attached file.") + body
+            attachment = None
         offset = len(s.events())
 
-        def work(s=s, text=text):
+        def work(s: Session, text: str, image: bytes | None):
             try:
-                send(s, text, demo, secret)
+                send(s, text, demo, secret, image=image)
             except Exception as exc:
                 console.print(type(exc).__name__, str(exc), markup=False)
 
-        thread = threading.Thread(target=work)
+        thread = threading.Thread(target=work, args=(s, text, image))
         thread.start()
         displayed = ""
         while thread.is_alive():
