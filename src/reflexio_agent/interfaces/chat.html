@@ -412,7 +412,6 @@
       updateAttachment();
       el("textarea").focus();
     };
-    el("#stop").disabled = !id;
     el("#stop").onclick = () => post("/stop", { id });
     let sendingView = null;
     el("main form").onsubmit = async (e) => {
