@@ -23,6 +23,7 @@ dependencies = [
 ]
 
 [project.scripts]
+reflexio-agent = "reflexio_agent.cli:agent_main"
 reflexio = "reflexio_agent.cli:main"
 
 [build-system]

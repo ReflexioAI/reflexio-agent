@@ -11,7 +11,7 @@ def wizard():
     while True:
         choice = input("Choose a connection [1–3], or q to cancel: ").strip()
         if choice.lower() == "q":
-            return
+            return False
         if choice in {"1", "2", "3"}:
             break
     provider = providers[int(choice) - 1]
@@ -24,4 +24,5 @@ def wizard():
         print(f"Create a key in {console}, then paste it below. Your input is hidden.")
         value = getpass(f"Enter your {LABELS[provider]}: ")
     configure(provider, action, value)
-    print(f"{LABELS[provider]} selected. Start chatting with reflexio desktop, web or terminal.")
+    print(f"{LABELS[provider]} selected. Run reflexio-agent to chat.")
+    return True
