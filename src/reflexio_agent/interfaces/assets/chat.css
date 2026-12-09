@@ -431,3 +431,10 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 .forecast-card .ac-textBlock { color: var(--ink) !important; font-family: inherit !important; overflow-wrap: anywhere; }
 .forecast-track { position: relative; height: 4px; margin: 4px 2px; border-radius: 4px; background: var(--accent); }
 .forecast-track span { position: absolute; height: 100%; min-width: 2px; border-radius: inherit; background: var(--primary); }
+
+body:has(#providerUsage[hidden]) { --usage-height: 0px; }
+#preferences .usage-preference { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 12px 4px; cursor: pointer; }
+#preferences #showUsageBar { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
+#showUsageBar::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
+#showUsageBar:checked { background: var(--ink); }
+#showUsageBar:checked::before { transform: translateX(14px); background: var(--page); }

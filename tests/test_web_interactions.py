@@ -146,6 +146,18 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     expect(page.locator("#usageRows")).to_contain_text("Quota unavailable")
     page.locator("#usageRows button").click()
     expect(page.get_by_role("link", name="View plan usage")).to_be_visible()
+    report["providers"].append(
+        {
+            "provider": "codex",
+            "status": "ready",
+            "account_name": "Host account",
+            "limits": [{"used": 8, "label": "Weekly", "reset": 602200}],
+        }
+    )
+    page.locator("#panelRefresh").click()
+    expect(bar).not_to_contain_text("Quota unavailable")
+    expect(page.locator("#usageRows button")).to_have_count(1)
+    expect(page.locator("#usageRows")).to_contain_text("Codex · Host account")
 
 
 def test_one_time_star_invitation_after_successful_desktop_conversation(chat_page: Page):

@@ -273,6 +273,7 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
         setup.account("openai"): "first-key",
     }
     monkeypatch.setattr(setup, "credential", lambda action, account: keys.get(account, ""))
+    monkeypatch.setattr(setup, "host_reading", lambda refresh: ({}, {}))
     config = {"provider": "openai", "base_url": setup.account("openai")}
     connection = usage.connection_id("openai", config["base_url"], "first-key")
     (tmp_path / "usage.sqlite3").touch()

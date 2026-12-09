@@ -52,7 +52,7 @@ def test_missing_cli_is_cached(monkeypatch):
 
 
 @pytest.mark.unit
-def test_explicit_host_meter_can_be_enabled_and_disabled(tmp_path, monkeypatch):
+def test_signed_in_host_meter_is_included_by_default(tmp_path, monkeypatch):
     from reflexio_agent.configuration import settings, setup
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -65,11 +65,12 @@ def test_explicit_host_meter_can_be_enabled_and_disabled(tmp_path, monkeypatch):
             {"rateLimits": {"primary": {"usedPercent": 15, "resetsAt": int(time.time()) + 7200}}},
         ),
     )
-    setup.configure("chatgpt", "host_quota", True)
     host = setup.usage_report(settings())["providers"][-1]
     assert host["provider"] == "codex" and host["limits"][0]["used"] == 15
-    setup.configure("chatgpt", "host_quota", False)
-    assert all(p["provider"] != "codex" for p in setup.usage_report(settings())["providers"])
+    monkeypatch.setattr(setup, "host_reading", lambda refresh: ({}, {}))
+    assert all(
+        entry["provider"] != "codex" for entry in setup.usage_report(settings())["providers"]
+    )
 
 
 @pytest.mark.integration
