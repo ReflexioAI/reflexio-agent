@@ -81,7 +81,7 @@ function createReplyActions(retry) {
     voice.dataset.speech = reply.id;
     voice.onclick = () => {
       const content = section.cloneNode(true);
-      for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, template")) controls.remove();
+      for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, .code-preview-body, template")) controls.remove();
       for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
       speak(reply.id, content.textContent.trim(), feedback);
     };

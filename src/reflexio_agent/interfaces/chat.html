@@ -218,13 +218,11 @@
       <button type="button" data-code="wrap" aria-label="Wrap lines" title="Wrap lines" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 11h13a4 4 0 0 1 0 8h-4m3-3-3 3 3 3M3 16h4"/></svg></button>
       <button type="button" data-code="copy" aria-label="Copy code" title="Copy code"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
       <button type="button" data-code="preview" aria-label="Preview" title="Preview"><svg viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></svg></button>
+      <button type="button" data-code="download" aria-label="Download code" title="Download code"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></button>
+      <button type="button" data-code="back" aria-label="Back to code" title="Back to code"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-4-13-3 16"/></svg></button>
       <span class="code-feedback" role="status"></span>
     </div>
   </template>
-  <dialog id="codePreview" class="popup" closedby="any" aria-labelledby="codePreviewTitle">
-    <div class="code-toolbar"><strong id="codePreviewTitle"></strong><button type="button" aria-label="Close preview">×</button></div>
-    <div class="markdown code-preview-body"></div>
-  </dialog>
   <dialog id="imageViewer" aria-label="Attached image viewer" closedby="any">
     <button type="button" aria-label="Close image viewer" autofocus>×</button>
     <img alt="Full-size attachment" />
@@ -762,14 +760,11 @@
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
     setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")));
-    const codePreview = el("#codePreview");
-    codePreview.querySelector("button").onclick = () => codePreview.close();
-    codePreview.onclose = () => codePreview.querySelector(".code-preview-body").replaceChildren();
     el("article").addEventListener("click", async event => {
       const button = event.target.closest("button[data-code]");
       if (!button) return;
       const card = button.closest(".code-card");
-      const pre = card.querySelector("pre");
+      const pre = card.querySelector(":scope > pre");
       if (button.dataset.code === "wrap") {
         button.setAttribute("aria-pressed", String(pre.classList.toggle("wrapped")));
       } else if (button.dataset.code === "copy") {
@@ -779,9 +774,20 @@
           feedback.textContent = "Copied";
         } catch { feedback.textContent = "Copy failed"; }
         setTimeout(() => { feedback.textContent = ""; }, 1800);
+      } else if (button.dataset.code === "download") {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([pre.textContent], {type: "text/plain;charset=utf-8"}));
+        link.download = "snippet." + card.dataset.extension;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      } else if (button.dataset.code === "back") {
+        card.querySelector(".code-preview-body").remove();
+        card.classList.remove("previewing");
+        card.querySelector('[data-code="preview"]').focus({preventScroll: true});
       } else {
         const rendered = card.querySelector(".rendered-code");
-        const body = codePreview.querySelector(".code-preview-body");
+        const body = node("div", "");
+        body.className = "code-preview-body";
         if (rendered?.classList.contains("document-preview")) {
           const frame = document.createElement("iframe");
           frame.title = "HTML document preview";
@@ -798,8 +804,9 @@
           link.target = "_blank";
           link.rel = "noopener noreferrer";
         }
-        el("#codePreviewTitle").textContent = card.dataset.language + (rendered ? " preview" : " source");
-        codePreview.showModal();
+        card.append(body);
+        card.classList.add("previewing");
+        card.querySelector('[data-code="back"]').focus({preventScroll: true});
       }
     });
     const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
@@ -900,6 +907,7 @@
           s.setAttribute("aria-label", "Weather forecast");
           s.append(await renderForecast(forecast));
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
+          if (e.kind === "assistant" && e.id) s.dataset.eventId = e.id;
           s.className = "markdown";
           s.setAttribute("aria-label", "Assistant reply");
           s.innerHTML = e.markdown_html;
@@ -911,6 +919,7 @@
               preview.title = "Preview source";
               preview.setAttribute("aria-label", preview.title);
             }
+            if (e.kind === "draft") toolbar.querySelector('[data-code="preview"]').hidden = true;
             card.prepend(toolbar);
           }
           for (const link of s.querySelectorAll("a")) {
@@ -980,8 +989,24 @@
         transcript.append(s);
       }
       if (id !== active || previous !== key) return;
-      a.replaceChildren(transcript);
-      a.scrollTop = a.scrollHeight;
+      // Completed messages are immutable. Keep live previews connected during transcript polls.
+      const openSections = Array.from(a.children).filter(section =>
+        section.dataset.eventId && section.querySelector(".previewing"));
+      if (openSections.length && a.dataset.sessionId === active) {
+        const desired = Array.from(transcript.children, fresh =>
+          openSections.find(old => old.dataset.eventId === fresh.dataset.eventId) || fresh);
+        const retained = new Set(desired);
+        for (const old of Array.from(a.children)) if (!retained.has(old)) old.remove();
+        let next = a.firstChild;
+        for (const section of desired) {
+          if (section === next) next = next.nextSibling;
+          else a.insertBefore(section, next);
+        }
+      } else {
+        a.replaceChildren(transcript);
+        a.scrollTop = a.scrollHeight;
+      }
+      a.dataset.sessionId = active;
       const currentLink = document.querySelector('.session-link[aria-current="true"]');
       if (lastRun?.kind === "finished" || (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user"))) {
         await list();
