@@ -9,25 +9,38 @@ function createAttachments() {
   let staged = null, previewUrl = null;
 
   const uploadLimit = 1000000;
-  let preparing = null;
+  let preparing = null, lastPreparation = Promise.resolve();
 
   async function fitImage(file) {
-    const bitmap = await createImageBitmap(file);
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.decoding = "async";
     try {
+      // Read the intrinsic dimensions before requesting decoded pixels.
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(Error("Could not read this image. Try another file."));
+        image.src = url;
+      });
+      const {naturalWidth: width, naturalHeight: height} = image;
+      if (!width || !height || width * height > 32000000) {
+        throw Error("Choose an image up to 32 megapixels.");
+      }
       const canvas = document.createElement("canvas");
-      let scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      let scale = Math.min(1, 2048 / Math.max(width, height));
       for (;;) {
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
         const ctx = canvas.getContext("2d");
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.9));
-        if (!blob) throw Error();
+        if (!blob) throw Error("Could not prepare this image. Try another file.");
         if (blob.size <= uploadLimit) return blob;
         scale *= 0.75;
       }
     } finally {
-      bitmap.close();
+      image.removeAttribute("src");
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -67,13 +80,14 @@ function createAttachments() {
     }
     if (isImage && file.size > uploadLimit) {
       status.textContent = "Preparing image…";
-      const task = fitImage(file);
+      const task = lastPreparation.then(() => preparing === task ? fitImage(file) : null);
+      lastPreparation = task.then(() => {}, () => {});
       preparing = task;
       try {
         file = await task;
-        if (preparing !== task) return;
-      } catch {
-        if (preparing === task) status.textContent = "Could not read this image. Try another file.";
+        if (preparing !== task || !file) return;
+      } catch (error) {
+        if (preparing === task) status.textContent = error.message || "Could not prepare this image.";
         return;
       } finally {
         // A removed or replaced attachment must never reappear.
