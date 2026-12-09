@@ -14,11 +14,11 @@
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
-        <summary>Pinned</summary>
+        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 3 6 6-3 1-3 5 1 2-2 2-4-4-6 6 6-6-4-4 2-2 2 1 5-3z"/></svg>Pinned</summary>
         <div id="pinned"></div>
       </details>
       <details>
-        <summary>Recents</summary>
+        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Recents</summary>
         <div id="recents"></div>
       </details>
     </nav>
@@ -34,6 +34,10 @@
           <button data-theme="system" title="System" aria-label="System"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg></button>
         </div></div>
       </div>
+      <section id="providerUsage" aria-label="Provider usage">
+        <div class="usage-heading"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h3l3-9 4 12 3-10 2 4h3"/></svg><strong id="usageProvider">Provider usage</strong><button id="refreshUsage" title="Refresh usage" aria-label="Refresh usage">↻</button></div>
+        <div id="usageValues"></div>
+      </section>
     </div>
   </aside>
   <aside id="settingsSidebar" hidden aria-label="Settings">
@@ -44,6 +48,7 @@
       <button id="connectionNav" aria-controls="preferences" {{settings_hidden}}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>Model connection</button>
     </nav>
   </aside>
+  <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
   <main id="preferences" hidden>
     <header>Settings</header>
     <section>
@@ -236,6 +241,40 @@
     composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
+    let usageRequest = 0;
+    async function refreshUsage() {
+      const request = ++usageRequest;
+      const values = el("#usageValues");
+      try {
+        const response = await api("/usage");
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (request !== usageRequest) return;
+        el("#usageProvider").textContent = ({openai: "OpenAI", anthropic: "Claude", chatgpt: "ChatGPT"})[data.provider] + " usage";
+        values.replaceChildren();
+        values.title = data.observed ? "Last reported " + new Date(data.observed * 1000).toLocaleString() : "";
+        for (const limit of data.limits) {
+          const row = node("div", ""), meter = document.createElement("meter");
+          meter.max = 100;
+          meter.value = limit.used;
+          meter.setAttribute("aria-label", limit.label + " used");
+          row.append(node("span", limit.label), meter, node("span", limit.used + "%"));
+          if (limit.reset) {
+            const minutes = Math.max(1, Math.ceil((limit.reset * 1000 - Date.now()) / 60000));
+            const reset = node("span", minutes < 60 ? minutes + "m" : Math.ceil(minutes / 60) + "h");
+            reset.title = "Resets " + new Date(limit.reset * 1000).toLocaleString();
+            row.append(reset);
+          }
+          values.append(row);
+        }
+        if (!data.limits.length) values.textContent = data.tokens == null ? "No usage reported" : data.tokens.toLocaleString() + " tokens · last request";
+      } catch {
+        if (request === usageRequest) values.textContent = "Usage unavailable";
+      }
+    }
+    el("#refreshUsage").onclick = refreshUsage;
+    refreshUsage();
+    setInterval(() => { if (!document.hidden) refreshUsage(); }, 15000);
     const navToggle = el("#sidebarToggle");
     const compact = matchMedia("(max-width: 700px)");
     if (navigator.userAgent.includes("Electron/") && navigator.userAgent.includes("Macintosh")) {
@@ -356,6 +395,7 @@
         if (!response.ok) throw Error(data.error || "Could not update connection.");
         await loadSettings(false);
         await composer.loadModels();
+        refreshUsage();
         el("#feedback").textContent = data.warning || (action === "remove" ? "Disconnected." : "Ready for your next message.");
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
@@ -454,6 +494,7 @@
           row.className = "session-row";
           const link = node("button", s.title);
           link.className = "session-link";
+          link.prepend(el("#chatRowIcon").content.cloneNode(true));
           link.title = s.title;
           link.dataset.id = s.id;
           link.setAttribute("aria-current", String(s.id === id));

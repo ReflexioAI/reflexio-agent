@@ -232,3 +232,16 @@ body:has(#settingsSidebar:not([hidden])) :is(#sidebar, #sidebarToggle) { display
   #settingsSidebar button { width: auto; }
   body:has(#settingsSidebar:not([hidden])) main header { padding-left: 20px; }
 }
+
+.history summary .icon, .session-link .icon { width: 15px; height: 15px; margin-right: 8px; vertical-align: -2px; }
+#providerUsage { margin-top: 6px; border-top: 1px solid var(--line); padding: 5px 5px 0; color: var(--subtle); font-size: .75rem; }
+.usage-heading, #usageValues > div { display: flex; align-items: center; gap: 6px; }
+.usage-heading .icon { width: 15px; height: 15px; }
+.usage-heading strong { font-weight: 500; }
+#refreshUsage { margin-left: auto; padding: 3px 7px; background: transparent; border: 0; }
+#usageValues { font-variant-numeric: tabular-nums; }
+#usageValues meter { flex: 1; min-width: 20px; height: 8px; }
+@supports (bottom: anchor(top)) {
+  .account-toggle { anchor-name: --account-toggle; }
+  #accountMenu { position-anchor: --account-toggle; bottom: calc(anchor(top) + 6px); }
+}
