@@ -1094,9 +1094,9 @@
       ["/tune", "Consolidate existing memories and skills"],
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
-      ["/show ID", "Inspect a proposal and its evidence"],
+      ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
-      ["/undo ID", "Undo an applied change"],
+      ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
@@ -1146,7 +1146,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
-      draft.value = option.dataset.command.replace(" ID", " ");
+      draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
       draft.dispatchEvent(new Event("input"));
       closeCommands();
       draft.focus();

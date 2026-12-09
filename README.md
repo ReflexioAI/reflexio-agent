@@ -32,7 +32,7 @@ Run `reflexio-agent --help` for the command list. Add `--help` after a command t
 | `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
 | `key set`, `key status`, `key delete` | Manage the configured provider's key |
 | `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |
-| `component apply ID`, `component undo ID` | Apply or undo a candidate |
+| `component apply ID`, `component undo TARGET` | Apply or undo a proposal, or undo a named memory change with `memory/NAME` |
 
 `chat`, `ask`, and `service start` also accept `--demo` for offline use and `--session-key` to prompt for a temporary API key.
 
@@ -117,6 +117,7 @@ Both interfaces accept the following commands:
 
 | Command | Purpose |
 | --- | --- |
+| `/show memory/NAME`, `/undo memory/NAME` | Read the active note or reverse its latest recorded change |
 | `/library` | List installed personal components |
 | `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
 | `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
@@ -125,7 +126,7 @@ Both interfaces accept the following commands:
 
 Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
 
-The online extractor runs after a successful live reply if request budget remains. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. Existing nested notes remain readable and editable. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+The online extractor runs after a successful live reply if request budget remains. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
 
 To exchange a named component with RSI Labs, export its entry, evaluate a candidate in Labs, then import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
 

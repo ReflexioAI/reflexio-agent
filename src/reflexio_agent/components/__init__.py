@@ -16,7 +16,7 @@ from reflexio_agent.workflows import steps
 
 FILES = {
     "skills": "SKILL.md",
-    "memory": "note.md",
+    "memory": "{name}.md",
     "tools": "tool.sh",
     "workflows": "workflow.json",
     "subagents": "instructions.md",
@@ -27,9 +27,8 @@ def target(kind: str, name: str) -> Path:
     if kind not in FILES or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or len(name) > 64:
         raise ValueError("Invalid component kind or name")
     base = home() / kind
-    path = base / name / FILES[kind]
-    if kind == "memory" and not path.exists():
-        path = base / (name + ".md")
+    folder = base if kind == "memory" else base / name
+    path = folder / FILES[kind].format(name=name)
     if path.resolve() != path:
         raise ValueError("Component paths must be local files")
     return path
@@ -68,11 +67,39 @@ def propose(kind, name, body, evidence, *, expected: str | None = "current"):
 def apply(identity):
     with FileLock(str(home() / "changes.lock")):
         item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
-        _write(item["kind"], item["name"], item["body"], item["base"])
+        _write(
+            item["kind"], item["name"], item["body"], item["base"], backup=item["kind"] == "memory"
+        )
         return item
 
 
+def show(identity):
+    if identity.startswith("memory/"):
+        return target("memory", identity.removeprefix("memory/")).read_text()
+    return (home() / "learning" / "candidates" / str(UUID(identity))).read_text()
+
+
 def undo(identity):
+    if identity.startswith("memory/"):
+        name = identity.removeprefix("memory/")
+        with FileLock(str(home() / "changes.lock")):
+            target("memory", name)
+            marker = _history_file(name, "latest.json")
+            if not marker.is_file():
+                raise ValueError("No recorded memory change to undo.")
+            change = json.loads(marker.read_text())
+            previous = change["before"]
+            body = None
+            if previous is not None:
+                if not re.fullmatch("[0-9a-f]{64}", previous):
+                    raise ValueError("Invalid memory history.")
+                body = _history_file(name, previous + ".md").read_text()
+                if digest(body) != previous:
+                    raise ValueError("Saved memory revision has changed.")
+            _write("memory", name, body, change["after"])
+            marker.unlink()
+            return {"kind": "memory", "name": name}
+
     item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
     return apply(
         propose(
@@ -90,21 +117,36 @@ def _write(kind, name, body, expected, *, backup=False):
     old = path.read_text() if path.exists() else None
     if digest(old) != expected:
         raise ValueError("Component changed since proposal")
-    if backup and old is not None and old != body:
-        revision = home() / "history" / "memory" / name / (expected + ".md")
-        if revision.resolve() != revision:
-            raise ValueError("Memory history must use local files")
-        revision.parent.mkdir(parents=True, exist_ok=True)
-        tmp = revision.with_name(uuid4().hex)
-        tmp.write_text(old)
-        os.replace(tmp, revision)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if old == body:
+        return
+    if backup:
+        if old is not None:
+            _replace_text(_history_file(name, expected + ".md"), old)
+        _replace_text(
+            _history_file(name, "latest.json"),
+            json.dumps({"before": expected, "after": digest(body)}),
+        )
     if body is None:
         path.unlink(missing_ok=True)
     else:
-        tmp = path.with_name(uuid4().hex)
-        tmp.write_text(body)
+        _replace_text(path, body)
+
+
+def _history_file(name, filename):
+    path = home() / "history" / "memory" / name / filename
+    if path.resolve() != path:
+        raise ValueError("Memory history must use local files")
+    return path
+
+
+def _replace_text(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(uuid4().hex)
+    try:
+        tmp.write_text(text)
         os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def save_memory(name, body, expected):

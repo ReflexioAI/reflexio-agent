@@ -63,7 +63,9 @@ def agent_main():
     components = modes.add_parser("component", help="Exchange components and manage candidates")
     actions = components.add_subparsers(dest="action", required=True)
     for name in ("apply", "undo"):
-        actions.add_parser(name).add_argument("id", metavar="CANDIDATE_ID")
+        actions.add_parser(name).add_argument(
+            "id", metavar="CANDIDATE_ID" if name == "apply" else "MEMORY/NAME_OR_ID"
+        )
     export = actions.add_parser("export")
     export.add_argument("kind")
     export.add_argument("name")

@@ -124,11 +124,11 @@ def test_anthropic_multimodal_messages_and_stream_events():
 
 
 @pytest.mark.integration
-def test_full_text_retrieval_and_legacy_memory(tmp_path, monkeypatch):
+def test_full_text_retrieval_by_name_and_body(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    legacy = tmp_path / "memory" / "food-preferences" / "note.md"
-    legacy.parent.mkdir(parents=True)
-    legacy.write_text("General preferences. " * 60 + "\n\nI like kimchi soup.")
+    note = tmp_path / "memory" / "food-preferences.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("General preferences. " * 60 + "\n\nI like kimchi soup.")
     skill = "---\nname: cooking\ndescription: Kitchen procedures\n---\nFerment cabbage."
     apply(propose("skills", "cooking", skill, []))
     catalog = Catalog.load()
@@ -265,3 +265,33 @@ def test_personal_instruction_file_validation(tmp_path, monkeypatch):
     path.symlink_to(tmp_path / "other")
     with pytest.raises(ValueError, match="local text file"):
         personal_instructions()
+
+
+@pytest.mark.integration
+def test_named_memory_show_and_undo(tmp_path, monkeypatch):
+    from reflexio_agent.components import digest, save_memory, undo
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    path = target("memory", "food-preferences")
+    name = "memory/food-preferences"
+    save_memory("food-preferences", "Sushi", None)
+    shared.send(session, "/show " + name)
+    assert session.events()[-1]["data"] == "Sushi"
+    shared.send(session, "/undo " + name)
+    assert not path.exists()
+    shared.send(session, "/undo " + name)
+    assert "No recorded" in session.events()[-1]["data"]
+    path.write_text("Soup")
+    save_memory("food-preferences", "Tofu", digest("Soup"))
+    path.write_text("Hand edit")
+    with pytest.raises(ValueError, match="changed"):
+        undo(name)
+    assert path.read_text() == "Hand edit"
+    path.write_text("Tofu")
+    undo(name)
+    assert path.read_text() == "Soup"
+    save_memory("food-preferences", None, digest("Soup"))
+    undo(name)
+    assert path.read_text() == "Soup"
+    assert not (tmp_path / "learning").exists()
