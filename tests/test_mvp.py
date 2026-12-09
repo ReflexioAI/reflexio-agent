@@ -76,9 +76,20 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
         elif len(calls) == 2:
             answer = {"reply": "Draft ready.", "title": "Ignored premium title"}
         elif len(calls) == 4:
-            assert json["model"] == "gpt-4o-mini"
-            assert json["max_tokens"] == 64
-            answer = {"title": "CSV workflow setup"}
+            assert url == "https://api.openai.com/v1/responses"
+            assert json["model"] == "gpt-6-luna"
+            assert json["reasoning"] == {"effort": "low"}
+            assert json["max_output_tokens"] == 256
+            events = [
+                {"type": "response.output_text.delta", "delta": '{"title":"CSV workflow setup"}'},
+                {"type": "response.completed", "response": {}},
+            ]
+            yield httpx.Response(
+                200,
+                request=httpx.Request("POST", url),
+                text="".join("data: " + codec.dumps(event) + "\n\n" for event in events),
+            )
+            return
         else:
             answer = {
                 "changes": [
