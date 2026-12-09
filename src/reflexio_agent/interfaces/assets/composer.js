@@ -7,6 +7,20 @@ function createComposer(api) {
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
   const wave = byId("voiceWave");
   const draft = document.querySelector("#chat textarea");
+  if (!CSS.supports("field-sizing", "content")) {
+    function fitDraft() {
+      draft.style.height = "auto";
+      if (draft.value && draft.clientWidth) draft.style.height = draft.scrollHeight + "px";
+    }
+    draft.addEventListener("input", fitDraft);
+    let width;
+    new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width !== width) {
+        width = entry.contentRect.width;
+        fitDraft();
+      }
+    }).observe(draft);
+  }
   draft.form.addEventListener("click", event => {
     if (bar.hidden && event.target.matches("form, footer, .composer-options, .compose-actions")) {
       draft.focus();
