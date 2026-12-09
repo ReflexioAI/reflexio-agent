@@ -5,9 +5,8 @@ import pytest
 
 from reflexio_agent.models import codex_quota as quota
 
-pytestmark = pytest.mark.unit
 
-
+@pytest.mark.unit
 def test_weekly_quota_requires_same_account_and_workspace(monkeypatch):
     reset = int(time.time()) + 604800
     bucket = {"secondary": {"resetsAt": reset, "usedPercent": 0, "windowDurationMins": 10080}}
@@ -31,11 +30,13 @@ def test_weekly_quota_requires_same_account_and_workspace(monkeypatch):
     assert not quota.matching_limits(grant)
 
 
+@pytest.mark.unit
 def test_provider_quota_excludes_expired_and_model_specific_windows():
     assert not quota.quota_windows({"rateLimits": {"primary": {"resetsAt": 1, "usedPercent": 10}}})
     assert not quota.quota_windows({"rateLimitsByLimitId": {"model": {"secondary": {}}}})
 
 
+@pytest.mark.unit
 def test_missing_cli_is_cached(monkeypatch):
     monkeypatch.setattr(quota, "_cache", {})
     calls = []
@@ -50,6 +51,7 @@ def test_missing_cli_is_cached(monkeypatch):
     assert len(calls) == 1
 
 
+@pytest.mark.unit
 def test_explicit_host_meter_can_be_enabled_and_disabled(tmp_path, monkeypatch):
     from reflexio_agent.configuration import settings, setup
 
@@ -68,3 +70,35 @@ def test_explicit_host_meter_can_be_enabled_and_disabled(tmp_path, monkeypatch):
     assert host["provider"] == "codex" and host["limits"][0]["used"] == 15
     setup.configure("chatgpt", "host_quota", False)
     assert all(p["provider"] != "codex" for p in setup.usage_report(settings())["providers"])
+
+
+@pytest.mark.integration
+def test_cli_protocol_reads_quota_without_starting_a_turn(tmp_path, monkeypatch):
+    import asyncio
+    import os
+    import sys
+
+    cli = tmp_path / "codex"
+    cli.write_text(
+        f"#!{sys.executable}\n"
+        """import json, sys
+assert sys.argv[1:] == ["app-server", "--listen", "stdio://"]
+def receive(method):
+    msg = json.loads(input())
+    assert msg["method"] == method
+    return msg.get("id")
+def reply(method, result):
+    print(json.dumps({"id": receive(method), "result": result}), flush=True)
+reply("initialize", {})
+receive("initialized")
+reply("account/read", {"account": {"type": "chatgpt"}})
+print('{"method":"account/updated"}', flush=True)
+reply("account/rateLimits/read", {"rateLimits": {"primary": {"usedPercent": 8}}})
+sys.stdin.read()
+"""
+    )
+    cli.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    account, report = asyncio.run(quota._read())
+    assert account["type"] == "chatgpt"
+    assert quota.quota_windows(report) == [{"label": "Primary", "reset": None, "used": 8}]
