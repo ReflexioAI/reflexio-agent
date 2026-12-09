@@ -1,0 +1,115 @@
+"""Read the matching ChatGPT account's quota from the host Codex CLI."""
+
+import asyncio
+import json
+import time
+from threading import Lock
+
+import jwt
+
+from reflexio_agent.models.usage import stream_limits
+
+_lock = Lock()
+_cache = {}
+
+
+async def _read():
+    process = await asyncio.create_subprocess_exec(
+        "codex",
+        "app-server",
+        "--listen",
+        "stdio://",
+        cwd="/",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    assert process.stdin and process.stdout
+    writer, reader = process.stdin, process.stdout
+
+    async def request(sequence, method, params):
+        writer.write(
+            json.dumps({"id": sequence, "method": method, "params": params}).encode() + b"\n"
+        )
+        await writer.drain()
+        while line := await reader.readline():
+            message = json.loads(line)
+            if message.get("id") == sequence:
+                return message["result"]
+        raise EOFError
+
+    try:
+        async with asyncio.timeout(8):
+            await request(
+                1, "initialize", {"clientInfo": {"name": "reflexio-agent", "version": "1"}}
+            )
+            writer.write(b'{"method":"initialized"}\n')
+            account = (await request(2, "account/read", {}))["account"]
+            if not account or account.get("type") != "chatgpt":
+                return {}, {}
+            return account, await request(3, "account/rateLimits/read", {})
+    finally:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+        await process.wait()
+
+
+def host_reading(refresh=False):
+    with _lock:
+        age = time.monotonic() - _cache.get("time", float("-inf"))
+        if age >= (3 if refresh else 300):
+            try:
+                account, report = asyncio.run(_read())
+            except (OSError, LookupError, ValueError, EOFError, TimeoutError):
+                account, report = {}, {}
+            _cache.update(time=time.monotonic(), account=account, report=report)
+        return _cache["account"], _cache["report"]
+
+
+def matching_limits(grant, refresh=False):
+    # These claims come from the host's previously authenticated OAuth grant.
+    try:
+        claims = jwt.decode(grant["id_token"], options={"verify_signature": False})
+    except (KeyError, jwt.PyJWTError):
+        return []
+    if claims.get("sub") != grant["sub"]:
+        return []
+    account, report = host_reading(refresh)
+    if not (
+        claims.get("email_verified") is True
+        and claims.get("email")
+        and claims["email"] == account.get("email")
+    ):
+        return []
+    auth = claims.get("https://api.openai.com/auth") or {}
+    workspace = auth.get("chatgpt_account_id")
+    if workspace and report.get("accountId"):
+        if workspace != report["accountId"]:
+            return []
+    else:
+        # Email alone cannot distinguish two workspaces belonging to the same user.
+        personal = {"free", "plus", "pro", "prolite", "go"}
+        plan = auth.get("chatgpt_plan_type")
+        if not (plan in personal and plan == account.get("planType")):
+            return []
+    return quota_windows(report)
+
+
+def quota_windows(report):
+    buckets = report.get("rateLimitsByLimitId") or {}
+    bucket = buckets.get("codex") if buckets else report.get("rateLimits")
+    if not bucket or bucket.get("limitId") not in (None, "codex"):
+        return []
+    limits = []
+    for key in ("primary", "secondary"):
+        window = bucket.get(key) or {}
+        sample = {"used_percent": window.get("usedPercent"), "reset_at": window.get("resetsAt")}
+        for limit in stream_limits({"rate_limits": {key: sample}}):
+            if window.get("windowDurationMins") == 10080:
+                limit["label"] = "Weekly"
+            if not limit["reset"] or limit["reset"] > time.time():
+                limits.append(limit)
+    return limits

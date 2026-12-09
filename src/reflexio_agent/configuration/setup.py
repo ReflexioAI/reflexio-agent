@@ -16,6 +16,7 @@ from reflexio_agent.configuration import (
     read_config,
     settings,
 )
+from reflexio_agent.models.codex_quota import host_reading, matching_limits, quota_windows
 from reflexio_agent.models.usage import connection_id, record, response_limits, snapshot
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential
 
@@ -83,6 +84,7 @@ def overview():
             statuses[provider][slot] = status
         connections[provider] = statuses[provider].get(selected, "Not set up")
     return {
+        "show_host_codex_usage": current.get("show_host_codex_usage") is True,
         "statuses": statuses,
         "accounts": current.get("accounts", {}),
         "selected_accounts": current.get("selected_accounts", {}),
@@ -111,6 +113,12 @@ def selection(provider):
 
 
 def configure(provider, action, value="", account_id=None, name=""):
+    if provider == "chatgpt" and action == "host_quota" and isinstance(value, bool):
+        with FileLock(str(home() / "config.lock")):
+            config = read_config()
+            config["show_host_codex_usage"] = value
+            write_config(config)
+        return
     if provider not in LABELS or action not in {"activate", "connect", "remove", "add"}:
         raise ValueError("Unknown connection or action")
     with FileLock(str(home() / "accounts.lock")):
@@ -211,6 +219,7 @@ def write_config(config):
 def usage_report(current, session_key="", *, refresh=False):
     active = current["provider"]
     providers = []
+    host_matched = False
     candidates = [active] if session_key else dict.fromkeys([active, *LABELS])
     for provider in candidates:
         profile = current.get("provider_settings", {}).get(provider, {})
@@ -228,6 +237,7 @@ def usage_report(current, session_key="", *, refresh=False):
         connection = None
         name = None
         status = "ready"
+        live_limits = []
         refresh_status = None
         try:
             if session_key and (session_key[1] or session_key[0] != endpoint):
@@ -243,10 +253,14 @@ def usage_report(current, session_key="", *, refresh=False):
                 if provider == "chatgpt":
                     grant = json.loads(saved)
                     identity = (grant["sub"], grant["client_id"])
+                    live_limits = matching_limits(grant, refresh)
                 else:
                     identity = saved
                 connection = connection_id(provider, endpoint, identity)
-                if refresh and isinstance(identity, tuple):
+                if live_limits:
+                    host_matched = True
+                    refresh_status = "updated"
+                if refresh and isinstance(identity, tuple) and not live_limits:
                     refresh_status = "failed"
                     _, token = chatgpt.grant(identity, account=chatgpt.selected_account(current))
                     with httpx.stream(
@@ -270,9 +284,21 @@ def usage_report(current, session_key="", *, refresh=False):
             providers.append(
                 {
                     **snapshot(provider, connection),
+                    **({"limits": live_limits} if live_limits else {}),
                     "status": status,
                     "account_name": name,
                     "refresh_status": refresh_status,
+                }
+            )
+    if current.get("show_host_codex_usage") is True and not session_key and not host_matched:
+        _, host_report = host_reading(refresh)
+        if limits := quota_windows(host_report):
+            providers.append(
+                {
+                    "provider": "codex",
+                    "account_name": "Host account",
+                    "status": "ready",
+                    "limits": limits,
                 }
             )
     return {

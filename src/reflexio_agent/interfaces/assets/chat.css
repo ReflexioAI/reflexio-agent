@@ -365,7 +365,9 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageRows button:hover, #usageRows button:focus-visible { background: var(--accent); }
 #usageRows button::after { content: "›"; color: var(--subtle); }
 #usageRows button strong { min-width: 0; overflow-wrap: anywhere; }
-#usageRows small { margin-left: auto; }
+#usageRows small, #usageRows .quota-window { margin-left: auto; }
+#usageRows .quota-window { gap: 8px; }
+#usageRows .quota-window meter { width: 48px; }
 #detailBody { margin: 8px 0; padding: 12px; border-radius: 8px; background: var(--page); font-size: .85rem; }
 #detailBody > div { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 #detailBody small { display: block; margin-top: 10px; }

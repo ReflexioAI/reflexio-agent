@@ -62,6 +62,7 @@
       <p id="activeConnection"></p>
       <p>Accounts on <strong>{{host_name}}</strong></p>
       <div id="accountCards"></div>
+      <label id="hostQuotaSetting" hidden><input type="checkbox" id="hostQuota"> Show host Codex usage on this and paired devices</label>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
@@ -349,7 +350,7 @@
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
     let usageRequest = 0, refreshingManually = false, feedbackTimer;
     let usageProviders = [], usageRevision = "";
-    const providerNames = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
+    const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
     let detailProvider = "", usageNow = 0;
     function providerIcon(provider) {
       return el(provider === "anthropic" ? "#claudeIcon" : "#openaiIcon").content.cloneNode(true);
@@ -379,9 +380,7 @@
     function usageFallback(entry) {
       if (entry.status === "unconfigured") return "Not connected";
       if (entry.status === "unavailable") return "Connection unavailable";
-      if (entry.requests) return entry.requests.toLocaleString() + (entry.requests === 1 ? " request here" : " requests here");
-      if (entry.tokens != null) return entry.tokens.toLocaleString() + " tokens last request";
-      return "No usage reported";
+      return "Quota unavailable";
     }
     function renderDetail(entry) {
       const body = el("#detailBody");
@@ -434,8 +433,8 @@
           };
           rows.append(button);
         }
-        const summary = limits.length ? limits.map(limit => limit.label + " " + limit.used + "%").join(" · ") : usageFallback(entry);
-        button.replaceChildren(providerIcon(entry.provider), node("strong", group.title), node("small", summary));
+        const summary = summaryWindow ? quotaWindow(summaryWindow, now) : node("small", usageFallback(entry));
+        button.replaceChildren(providerIcon(entry.provider), node("strong", group.title), summary);
         if (detailProvider === entry.provider) renderDetail(entry);
       }
       for (const button of Array.from(rows.children)) {
@@ -655,6 +654,8 @@
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
+      el("#hostQuotaSetting").hidden = Boolean(state.session_key);
+      el("#hostQuota").checked = Boolean(state.show_host_codex_usage);
       if (initial) { provider = ""; slot = ""; adding = false; }
       else if (adding || (slot && !state.accounts?.[provider]?.[slot])) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
@@ -723,6 +724,17 @@
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
     }
+    el("#hostQuota").onchange = async event => {
+      const toggle = event.target;
+      toggle.disabled = true;
+      try {
+        await post("/settings", {provider: "chatgpt", action: "host_quota", value: toggle.checked});
+        await refreshUsage(false, true);
+      } catch (err) {
+        toggle.checked = !toggle.checked;
+        el("#feedback").textContent = err.message;
+      } finally { toggle.disabled = false; }
+    };
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
