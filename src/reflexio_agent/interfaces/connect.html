@@ -3,24 +3,34 @@
 <title>Connect to an agent · Reflexio</title><link rel="stylesheet" href="/assets/chat.css">
 <style>
 body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
-.panel {width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.panel {position:relative;width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--line);border-radius:18px;background:var(--card)}
 .panel h1 {font-size:1.65rem;font-weight:600;letter-spacing:-.04em;margin:16px 0}
 .panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--page)}
 .panel label {font-weight:500}.primary,.primary:not(:disabled):hover {background:var(--primary);color:var(--on-primary);font-weight:600}
 .panel button {min-height:38px}.panel p {color:var(--subtle);font-size:.9rem}.panel p:empty {display:none}
 #nearby {border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
 #results {display:grid;gap:6px;margin-top:8px}#results button {text-align:left}
+html.overlay {background:transparent}
+html.overlay body {background:rgb(0 0 0 / 38%)}
+#closePicker {position:absolute;right:12px;top:12px;border:0;border-radius:50%;background:transparent;font-size:1.3rem;width:38px}
+#closePicker:hover,#help:hover {background:var(--accent)}
+#help {min-height:0;width:1.25rem;height:1.25rem;padding:0;border-radius:50%;font-size:.78rem;color:var(--subtle)}
+#hint {margin:6px 0}
 </style>
-<section class="panel"><small id="settingsLabel" hidden>Settings</small><div class="wordmark"><span class="logo"></span>reflexio agent</div>
-<h1>Connect to an agent</h1>
+<section class="panel"><button id="closePicker" hidden aria-label="Close switch agent">×</button><div class="wordmark"><span class="logo"></span>reflexio agent</div>
+<h1 id="pickerTitle">Connect to an agent</h1>
 <div id="nearby" hidden><button id="search">Find nearby agents</button><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div>
 <form><div class="fields"><label>Agent URL<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off"></label>
-<label id="codeField">Pairing code<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></label></div>
-<p id="hint">Enter the six digits printed on the host machine.</p>
-<button class="primary">Connect</button><button type="button" id="back" hidden>Back to chat</button></form><p id="feedback" role="status"></p></section>
+<div id="codeField"><label for="code">Pairing code</label> <button type="button" id="help" aria-label="How to find the pairing code" aria-controls="hint" aria-expanded="false">?</button>
+<p id="hint" hidden>On the computer running the agent, look in the terminal where you started it with <code>--lan</code>. The six-digit code appears below the network address.</p>
+<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></div></div>
+<button class="primary">Connect</button></form><p id="feedback" role="status"></p></section>
 <script>
 const el = id => document.getElementById(id);
 const desktop = "{{pairing}}" === "desktop";
+const overlay = desktop && new URLSearchParams(location.search).has("overlay");
+document.documentElement.classList.toggle("overlay", overlay);
+let connecting = false;
 const theme = new URLSearchParams(location.search).get("theme");
 if (["dark","light","system"].includes(theme)) document.documentElement.dataset.theme = theme;
 if (desktop && location.hash) {
@@ -37,11 +47,23 @@ async function request(path, body) {
 function updateCode() {
   let local = false;
   try { local = ["localhost","127.0.0.1"].includes(new URL(el("url").value).hostname); } catch {}
-  el("codeField").hidden = el("hint").hidden = local;
+  el("codeField").hidden = local;
+  showHelp(false);
   el("code").disabled = local;
 }
+function showHelp(open) {
+  el("hint").hidden = !open;
+  el("help").setAttribute("aria-expanded", String(open));
+}
+let pinned = false;
+el("help").onpointerenter = event => { if (event.pointerType === "mouse") showHelp(true); };
+el("codeField").onpointerleave = () => { if (!pinned) showHelp(false); };
+el("help").onclick = () => { pinned = !pinned; showHelp(pinned); };
+el("help").onblur = () => { pinned = false; showHelp(false); };
 el("url").oninput = updateCode;
 async function go(back) {
+  if (connecting) return;
+  connecting = true;
   try {
     const data = await request(desktop ? (back ? "/back" : "/connect") : "/pair",
       {url:el("url").value,code:el("code").value});
@@ -53,19 +75,34 @@ async function go(back) {
       sessionStorage.access = data.access;
       location.replace("/");
     }
-  } catch (err) { el("feedback").textContent = err.message; }
+  } catch (err) { connecting = false; el("feedback").textContent = err.message; }
 }
 document.querySelector("form").onsubmit = event => { event.preventDefault(); void go(false); };
-el("back").onclick = () => go(true);
+function dismiss() {
+  if (connecting || el("closePicker").hidden) return;
+  if (overlay) location.assign("/dismiss");
+  else void go(true);
+}
+el("closePicker").onclick = dismiss;
+document.addEventListener("click", event => {
+  if (!event.target.closest(".panel")) dismiss();
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if (!el("hint").hidden) { pinned = false; showHelp(false); }
+  else dismiss();
+});
 if (desktop) {
   el("nearby").hidden = false;
   request("/state").then(data => {
     if (!el("url").value) el("url").value = data.previous;
     updateCode();
-    el("back").hidden = !data.connected;
+    el("closePicker").hidden = !data.connected;
     if (data.connected) {
       document.title = "Switch agent · Reflexio";
-      el("settingsLabel").hidden = false;
+      document.querySelector(".panel").setAttribute("role", "dialog");
+      document.querySelector(".panel").setAttribute("aria-labelledby", "pickerTitle");
+      el("search").focus();
       document.querySelector(".wordmark").hidden = true;
       document.querySelector("h1").textContent = "Switch agent";
     }
