@@ -331,22 +331,27 @@
       divider.setAttribute("aria-valuemin", sidebarMin);
       sidebar.append(divider);
 
-      let startX, startWidth;
+      let pointer = null, startX, startWidth;
       divider.onpointerdown = event => {
-        if (!event.isPrimary || event.button !== 0) return;
+        if (pointer !== null || !event.isPrimary || event.button !== 0) return;
+        pointer = event.pointerId;
         startX = event.clientX;
         startWidth = sidebar.getBoundingClientRect().width;
         divider.setPointerCapture(event.pointerId);
       };
       divider.onpointermove = event => {
-        if (divider.hasPointerCapture(event.pointerId)) applyWidth(startWidth + event.clientX - startX);
+        if (event.pointerId === pointer) applyWidth(startWidth + event.clientX - startX);
       };
       divider.onpointerup = event => {
-        if (divider.hasPointerCapture(event.pointerId) && !compact.matches) {
-          saveWidth(startWidth + event.clientX - startX);
-        }
+        if (event.pointerId !== pointer || compact.matches) return;
+        const width = clampWidth(startWidth + event.clientX - startX);
+        if (width !== startWidth) saveWidth(width);
       };
-      divider.onlostpointercapture = () => applyWidth(preferredWidth);
+      divider.onlostpointercapture = event => {
+        if (event.pointerId !== pointer) return;
+        pointer = null;
+        applyWidth(preferredWidth);
+      };
       divider.onkeydown = event => {
         const width = sidebar.getBoundingClientRect().width;
         const target = {ArrowLeft: width - 16, ArrowRight: width + 16, Home: sidebarMin, End: sidebarMax()};
