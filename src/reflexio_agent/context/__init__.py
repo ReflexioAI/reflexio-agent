@@ -21,9 +21,11 @@ class Catalog:
         for kind in kinds:
             file = FILES[kind]
             folder = home() / kind
-            names = {path.parent.name for path in folder.glob("*/" + file)}
-            if kind == "memory":
-                names.update(path.stem for path in folder.glob("*.md"))
+            names = (
+                {path.stem for path in folder.glob("*.md")}
+                if kind == "memory"
+                else {path.parent.name for path in folder.glob("*/" + file)}
+            )
             for name in sorted(names):
                 try:
                     entry = target(kind, name)

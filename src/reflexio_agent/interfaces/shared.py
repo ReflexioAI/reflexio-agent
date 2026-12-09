@@ -1,7 +1,7 @@
 import json
-from uuid import UUID, uuid4
+from uuid import uuid4
 
-from reflexio_agent.components import apply, undo
+from reflexio_agent.components import apply, show, undo
 from reflexio_agent.configuration import home
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
@@ -57,18 +57,23 @@ def send(
                 if (i := json.loads(p.read_text()))
             )
         elif cmd == "/show":
-            value = (home() / "learning" / "candidates" / str(UUID(arg))).read_text()
+            try:
+                value = show(arg.strip())
+            except (FileNotFoundError, ValueError) as exc:
+                value = "Entry not found." if isinstance(exc, FileNotFoundError) else str(exc)
         elif cmd == "/library":
             value = "\n".join(
-                str(p.relative_to(home()))
+                f"memory/{p.stem}" if k == "memory" else str(p.relative_to(home()))
                 for k in ("skills", "memory", "workflows", "subagents", "tools")
-                for pattern in (("*/*", "*.md") if k == "memory" else ("*/*",))
-                for p in (home() / k).glob(pattern)
+                for p in (home() / k).glob("*.md" if k == "memory" else "*/*")
                 if p.is_file()
             )
         else:
-            item = (apply if cmd == "/apply" else undo)(arg)
-            value = f"{cmd[1:]} {item['kind']}/{item['name']}"
+            try:
+                item = (apply if cmd == "/apply" else undo)(arg.strip())
+                value = f"{cmd[1:]} {item['kind']}/{item['name']}"
+            except ValueError as exc:
+                value = str(exc)
         session.add(str(uuid4()), "notice", value or "No entries.")
     else:
         run(session, text, demo, secret=secret, image=image, reservation=reservation, config=config)

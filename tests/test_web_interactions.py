@@ -441,7 +441,7 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     expect(draft).to_have_value("/tune")
     expect(menu).to_be_hidden()
     draft.fill("/sh")
-    menu.get_by_role("option", name="/show ID", exact=False).click()
+    menu.get_by_role("option", name="/show TARGET", exact=False).click()
     expect(draft).to_have_value("/show ")
     draft.fill("/ex")
     draft.press("Escape")
