@@ -724,6 +724,43 @@ def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
     expect(visual.get_by_text("Practice")).to_have_css("color", "rgb(35, 69, 103)")
     expect(visual.locator("img, script")).to_have_count(0)
     expect(chat_page.locator(".markdown pre")).to_contain_text("<p>Example code</p>")
+    card = chat_page.locator(".code-card")
+    expect(card.locator(".code-language")).to_have_text("HTML")
+    expect(card.locator("code .nt").first).to_be_visible()
+    wrap = card.get_by_role("button", name="Wrap lines")
+    wrap.click()
+    expect(card.locator("pre")).to_have_css("white-space", "pre-wrap")
+    wrap.click()
+    expect(wrap).to_have_attribute("aria-pressed", "false")
+    chat_page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    card.get_by_role("button", name="Copy code").click()
+    expect(card.get_by_role("status")).to_have_text("Copied")
+    assert chat_page.evaluate("navigator.clipboard.readText()") == "<p>Example code</p>\n"
+    card.get_by_role("button", name="Preview").click()
+    dialog = chat_page.get_by_role("dialog", name="HTML preview")
+    expect(dialog.locator(".code-preview-body > p")).to_have_text("Example code")
+    dialog.get_by_role("button", name="Close preview").click()
+    expect(dialog).to_be_hidden()
+
+
+def test_code_preview_markdown_and_plain_source(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(str(uuid4()), "assistant", "```md\n## Schedule\n```\n\n```unknown\n<a>\n```")
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    cards = chat_page.locator(".code-card")
+    cards.first.get_by_role("button", name="Preview", exact=True).click()
+    dialog = chat_page.get_by_role("dialog")
+    expect(dialog.get_by_role("heading", name="Schedule")).to_be_visible()
+    chat_page.keyboard.press("Escape")
+    cards.last.get_by_role("button", name="Preview source").click()
+    expect(dialog.locator("pre")).to_have_text("<a>")
+    expect(dialog.locator("a")).to_have_count(0)
 
 
 @pytest.mark.parametrize("theme,width", [("light", 1000), ("dark", 375)])
