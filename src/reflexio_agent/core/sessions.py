@@ -5,12 +5,13 @@ import shutil
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import UUID, uuid4
 
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.core.attachments import IMAGE_TYPES
 
 
 class Session:
@@ -67,6 +68,60 @@ class Session:
         path = folder / (uuid4().hex + suffix)
         path.write_bytes(data)
         return path
+
+    def retry_branch(self, reply_id):
+        """Fork the conversation immediately before the selected user turn."""
+        with self.writer:
+            events = self.events()
+            reply = next(
+                (e for e in events if e["id"] == reply_id and e["kind"] == "assistant"), None
+            )
+            if reply is None:
+                raise ValueError("Reply not found.")
+            turn = [e for e in events if e["run"] == reply["run"]]
+            prompt = next((e["data"] for e in turn if e["kind"] == "user"), None)
+            if not isinstance(prompt, str) or not prompt.strip():
+                raise ValueError("Original prompt not found.")
+
+            def artifact(name):
+                path = Path(name)
+                if (
+                    path.name != name
+                    or path.suffix not in IMAGE_TYPES
+                    or UUID(path.stem).hex != path.stem
+                ):
+                    raise ValueError("Invalid attachment.")
+                return self.path / "artifacts" / name
+
+            image = next(
+                (
+                    artifact(e["data"]["artifact"]).read_bytes()
+                    for e in turn
+                    if e["kind"] == "attachment"
+                ),
+                None,
+            )
+            branch_id = str(uuid4())
+            with TemporaryDirectory(dir=self.path.parent.parent) as tmp:
+                branch = Path(tmp) / branch_id
+                files = branch / "artifacts"
+                files.mkdir(parents=True)
+                with (branch / "events.jsonl").open("w", encoding="utf-8") as journal:
+                    for event in events:
+                        if event["run"] == reply["run"]:
+                            break
+                        data = event["data"]
+                        if event["kind"] in {"attachment", "tool_result"} and isinstance(
+                            data, dict
+                        ):
+                            result = data.get("result", data)
+                            if isinstance(result, dict) and isinstance(result.get("artifact"), str):
+                                source = artifact(result["artifact"])
+                                if source.is_file():
+                                    shutil.copyfile(source, files / source.name)
+                        journal.write(json.dumps(event) + "\n")
+                branch.rename(self.path.parent / branch_id)
+            return Session(branch_id), prompt, image
 
 
 def sidebar_sessions(query: str = "", *, include_updated: bool = False):
