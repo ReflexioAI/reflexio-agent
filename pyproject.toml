@@ -43,6 +43,7 @@ mini-swe-agent = { git = "https://github.com/SWE-agent/mini-swe-agent", rev = "0
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.16.10",
 ]
 
@@ -59,4 +60,11 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["docker: requires a working Docker daemon and the configured image"]
+addopts = "--strict-markers"
+markers = [
+    "unit: exercises one component in isolation",
+    "integration: exercises cooperating components or external infrastructure",
+    "e2e: exercises a user workflow through an application entry point",
+    "evaluation: deterministic offline agent behavior scenarios",
+    "docker: requires a working Docker daemon and the configured image",
+]

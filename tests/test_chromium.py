@@ -6,6 +6,7 @@ import pytest
 from reflexio_agent.tools.chromium import ensure_chromium
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("partial", [False, True])
 def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
     revision = tmp_path / "chromium-123"
@@ -26,6 +27,7 @@ def test_installs_once_in_active_environment(tmp_path, monkeypatch, partial):
     assert calls == [[sys.executable, "-m", "playwright", "install", "--no-shell", "chromium"]]
 
 
+@pytest.mark.unit
 def test_failed_download_can_retry(tmp_path, monkeypatch):
     executable = tmp_path / "chrome"
 
@@ -38,6 +40,7 @@ def test_failed_download_can_retry(tmp_path, monkeypatch):
     assert not executable.exists()
 
 
+@pytest.mark.unit
 def test_existing_headless_shell_works_without_installer(monkeypatch):
     from unittest.mock import Mock
 

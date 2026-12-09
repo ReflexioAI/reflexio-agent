@@ -12,11 +12,13 @@ from prompt_toolkit.output import DummyOutput
 from reflexio_agent.interfaces import connection, desktop, terminal
 
 
+@pytest.mark.unit
 def test_terminal_display_preserves_unicode_and_normalizes_line_endings():
     assert terminal.display_text("\u202e\udcff") == r"\u202e\udcff"
     assert terminal.display_text("Q4\xa0👩‍💻\r\nend\x1b") == "Q4\xa0👩‍💻\nend\\x1b"
 
 
+@pytest.mark.integration
 def test_terminal_drop_into_existing_message(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     image = tmp_path / "screen shot.png"
@@ -30,6 +32,7 @@ def test_terminal_drop_into_existing_message(tmp_path, monkeypatch):
     assert send.call_args.kwargs["image"] == image.read_bytes()
 
 
+@pytest.mark.integration
 def test_terminal_commands_and_rejected_drops(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     good = tmp_path / "notes.txt"
@@ -52,6 +55,7 @@ def test_terminal_commands_and_rejected_drops(tmp_path, monkeypatch):
     ]
 
 
+@pytest.mark.integration
 def test_terminal_text_drop_with_escaped_spaces(tmp_path):
     path = tmp_path / "my notes.md"
     path.write_text("Draft")
@@ -63,6 +67,7 @@ def test_terminal_text_drop_with_escaped_spaces(tmp_path):
         terminal.read_attachment(path)
 
 
+@pytest.mark.e2e
 def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
 

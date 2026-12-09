@@ -6,3 +6,6 @@ __pycache__/
 .orca/
 dist/
 node_modules/
+.coverage
+coverage/
+test-results/

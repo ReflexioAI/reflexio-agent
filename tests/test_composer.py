@@ -5,6 +5,7 @@ from reflexio_agent.models import Requests
 from reflexio_agent.models.choices import choices, for_turn
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     "provider,model",
     [("anthropic", "claude-sonnet-4-6"), ("openai", "gpt-5-mini"), ("chatgpt", "gpt-6.2-sol")],
@@ -39,6 +40,7 @@ def test_selected_model_and_effort_reach_provider(monkeypatch, provider, model):
     assert "effort" not in config
 
 
+@pytest.mark.unit
 def test_custom_model_and_stale_connection():
     config = dict(provider="openai", model="local", base_url="http://localhost:8080/v1")
     menu = choices(config)

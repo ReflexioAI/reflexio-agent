@@ -11,6 +11,7 @@ from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
+@pytest.mark.e2e
 def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
     # Prefer an isolated loopback listener where supported. Other hosts use a LAN adapter.
     setup = ""
@@ -129,6 +130,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             proc.terminate()
 
 
+@pytest.mark.e2e
 def test_auto_sharing_survives_interface_discovery_failure(tmp_path):
     setup = """from reflexio_agent.interfaces import web
 def offline():

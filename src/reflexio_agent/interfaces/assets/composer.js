@@ -1,3 +1,4 @@
+/* exported createComposer */
 function createComposer(api) {
   const byId = (id) => document.getElementById(id);
   const custom = byId("customModel");

@@ -11,6 +11,7 @@ from reflexio_agent.configuration import settings, setup
 from reflexio_agent.interfaces import setup as cli_setup
 
 
+@pytest.mark.integration
 def test_wizard_and_switching(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     path = tmp_path / "config.yaml"
@@ -36,6 +37,7 @@ def test_wizard_and_switching(tmp_path, monkeypatch):
     assert keys[setup.account("anthropic")] == "sample-secret"
 
 
+@pytest.mark.e2e
 def test_settings_sidebar(tmp_path, monkeypatch):
     # Exercise the real protected HTTP endpoints with an isolated credential store.
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -229,6 +231,7 @@ serve(0, True, "")
             proc.terminate()
 
 
+@pytest.mark.integration
 def test_custom_endpoint_never_removes_official_key(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_BASE_URL", "https://custom.example/v1")
@@ -240,6 +243,7 @@ def test_custom_endpoint_never_removes_official_key(tmp_path, monkeypatch):
     assert "delete" not in calls
 
 
+@pytest.mark.integration
 def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
     from reflexio_agent import cli
 
@@ -258,6 +262,7 @@ def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
     assert writes == [setup.ENDPOINTS["openai"]]
 
 
+@pytest.mark.integration
 def test_named_accounts_keep_separate_keys_and_usage(tmp_path, monkeypatch):
     from reflexio_agent.configuration import credential_slot
     from reflexio_agent.models import usage
