@@ -2,6 +2,26 @@
 
 Read README.md and docs/design.md before making changes.
 
+## Developing the agent
+
+Reflexio is a personal agent that improves through use. Keep the shared harness
+small. Before adding a built-in, ask what capability the agent needs to solve
+this class of requests. Reuse an existing capability when it suffices. Add a
+general mechanism to the core only when a local component needs it to work.
+
+- Give the model factual runtime context, such as the formats the active client
+  can display. A user's preferred card design belongs in their local instructions
+  or skills.
+- Let the agent create and refine tools, skills, rules and conventions, memories,
+  workflows, subagents, connectors, and plugins locally as the user's needs emerge.
+  Use the user's requests and feedback to guide changes to content, context, and
+  the local harness. Keep each component independently replaceable.
+- When a new request exposes a gap, distinguish a shared capability from a
+  particular use of it. For example, sandboxed HTML preview belongs in the
+  renderer. A recurring evening planner belongs in the user's local components.
+
+## Repository workflow
+
 Start feature branches from an up-to-date `origin/main`. Open pull requests with
 `main` as the base. Merge approved changes through those pull requests after the
 requested review and repository checks pass. Users install from `main`.
