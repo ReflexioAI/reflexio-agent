@@ -8,8 +8,13 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 .panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--page)}
 .panel label {font-weight:500}.primary,.primary:not(:disabled):hover {background:var(--primary);color:var(--on-primary);font-weight:600}
 .panel button {min-height:38px}.panel p {color:var(--subtle);font-size:.9rem}.panel p:empty {display:none}
-#nearby {border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
-#results {display:grid;gap:6px;margin-top:8px}#results button {text-align:left}
+#address {position:relative}
+#address:has(#search:not([hidden])) input {padding-right:42px}
+#search {position:absolute;right:3px;bottom:2px;width:38px;border:0;background:transparent}
+#nearby {position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1;padding:5px;max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 6px 18px #0002}
+#results button {width:100%;text-align:left;border:0;background:transparent;overflow-wrap:anywhere}
+#results button:hover,#results button:focus-visible,#search:hover {background:var(--accent)}
+#searchStatus {margin:5px 8px}
 html.overlay {background:transparent}
 html.overlay body {background:rgb(0 0 0 / 38%)}
 #closePicker {position:absolute;right:12px;top:12px;border:0;border-radius:50%;background:transparent;font-size:1.3rem;width:38px}
@@ -19,8 +24,10 @@ html.overlay body {background:rgb(0 0 0 / 38%)}
 </style>
 <section class="panel"><button id="closePicker" hidden aria-label="Close switch agent">×</button><div class="wordmark"><span class="logo"></span>reflexio agent</div>
 <h1 id="pickerTitle">Connect to an agent</h1>
-<div id="nearby" hidden><button id="search">Find nearby agents</button><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div>
-<form><div class="fields"><label>Agent URL<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off"></label>
+<form><div class="fields"><div id="address"><label for="url">Agent URL</label>
+<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off">
+<button type="button" id="search" hidden aria-label="Show nearby agents" aria-expanded="false" aria-controls="nearby"><svg aria-hidden="true" width="14" height="10" viewBox="0 0 14 10"><path d="m2 2 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+<div id="nearby" hidden><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div></div>
 <div id="codeField"><label for="code">Pairing code</label> <button type="button" id="help" aria-label="How to find the pairing code" aria-controls="hint" aria-expanded="false">?</button>
 <p id="hint" hidden>On the computer running the agent, look in the terminal where you started it with <code>--lan</code>. The six-digit code appears below the network address.</p>
 <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></div></div>
@@ -85,15 +92,17 @@ function dismiss() {
 }
 el("closePicker").onclick = dismiss;
 document.addEventListener("click", event => {
+  if (!event.target.closest("#address")) closeNearby();
   if (!event.target.closest(".panel")) dismiss();
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
-  if (!el("hint").hidden) { pinned = false; showHelp(false); }
+  if (!el("nearby").hidden) { closeNearby(); el("search").focus(); }
+  else if (!el("hint").hidden) { pinned = false; showHelp(false); }
   else dismiss();
 });
 if (desktop) {
-  el("nearby").hidden = false;
+  el("search").hidden = false;
   request("/state").then(data => {
     if (!el("url").value) el("url").value = data.previous;
     updateCode();
@@ -108,20 +117,32 @@ if (desktop) {
     }
   }).catch(err => { el("feedback").textContent = err.message; });
 } else { el("url").value = location.origin; el("url").readOnly = true; }
+let discovery = 0;
+function closeNearby() {
+  el("nearby").hidden = true;
+  el("search").setAttribute("aria-expanded", "false");
+}
+el("address").onfocusout = event => {
+  if (event.relatedTarget && !el("address").contains(event.relatedTarget)) closeNearby();
+};
 el("search").onclick = async () => {
-  el("search").disabled = true;
+  if (!el("nearby").hidden) { closeNearby(); return; }
+  const current = ++discovery;
+  el("nearby").hidden = false;
+  el("search").setAttribute("aria-expanded", "true");
   el("results").replaceChildren();
   el("searchStatus").textContent = "Searching the local network…";
   try {
     const agents = await request("/search");
+    if (current !== discovery) return;
     for (const agent of agents) {
       const button = document.createElement("button");
+      button.type = "button";
       button.textContent = agent.name + " · " + agent.url;
-      button.onclick = () => { el("url").value = agent.url; updateCode(); el("code").focus(); };
+      button.onclick = () => { el("url").value = agent.url; updateCode(); closeNearby(); el(el("code").disabled ? "url" : "code").focus(); };
       el("results").append(button);
     }
     el("searchStatus").textContent = agents.length ? "" : "No agents found. You can enter the host address manually.";
-  } catch { el("searchStatus").textContent = "Discovery unavailable. Enter the host address manually."; }
-  finally { el("search").disabled = false; }
+  } catch { if (current === discovery) el("searchStatus").textContent = "Discovery unavailable. Enter the host address manually."; }
 };
 </script></html>
