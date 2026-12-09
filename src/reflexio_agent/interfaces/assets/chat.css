@@ -41,16 +41,20 @@ button:not(:disabled):active { opacity: .78; }
 .icon { width: 18px; height: 18px; flex-shrink: 0; }
 .logo { width: 30px; height: 30px; display: inline-block; background: var(--logo) center / contain no-repeat; }
 
-:root { --toggle-left: 10px; }
-.mac-window { --toggle-left: 84px; }
-#sidebarToggle { position: absolute; top: 6px; left: var(--toggle-left); z-index: 4; width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+:root { --toolbar-left: 14px; --brand-width: 3.5rem; }
+.mac-window { --toolbar-left: 84px; }
+.sidebar-toolbar {
+  position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
+  display: flex; align-items: center; color: var(--subtle); -webkit-app-region: drag;
+}
+.sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 600; }
+#sidebarToggle { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
 #sidebarToggle:hover { background: var(--accent); }
-body:has(#sidebar[hidden]) header { padding-left: calc(var(--toggle-left) + 44px); }
+body:has(#sidebar[hidden]) header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
 .mac-window header, .mac-window aside::before { -webkit-app-region: drag; }
 .mac-window aside::before { content: ""; position: absolute; inset: 0 0 auto; height: 46px; }
 aside { position: relative; }
 aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
-.wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
 .chat-actions { display: grid; gap: 2px; }
 .chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
 .chat-actions button:is(:hover,:focus-visible), .history summary:hover { background: var(--accent); }
@@ -91,9 +95,15 @@ header { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; g
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
-#chat:has(article:empty) .empty { display: grid; justify-items: center; gap: 18px; margin: auto 16px 24px; padding-top: 32px; }
-.empty .logo { width: 52px; height: 52px; }
-.empty h2 { margin: 0; font-size: clamp(2rem, 4vw, 3.35rem); font-weight: 500; line-height: 1.12; letter-spacing: -.055em; text-align: center; }
+#chat:has(article:empty) .empty {
+  display: flex; align-items: center; justify-content: center; gap: .625em;
+  margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
+}
+.empty .logo { width: 1em; height: 1em; flex: none; }
+.empty h2 {
+  margin: 0; font: 400 1em/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: -.02em; text-wrap: balance;
+}
 article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
 article section, #chat form { width: min(calc(100% - 48px), 740px); margin: 24px auto; }
@@ -179,7 +189,7 @@ footer { position: relative; }
 
 @media (max-width: 700px) {
   aside { position: absolute; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
-  header { padding-left: calc(var(--toggle-left) + 44px); }
+  header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
   article section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }
@@ -224,7 +234,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #profileFields button[type=submit] { background: var(--primary); color: var(--on-primary); }
 #profileForm p, #profileStatus { font-size: .875rem; }
 
-body:has(#settingsSidebar:not([hidden])) :is(#sidebar, #sidebarToggle) { display: none; }
+body:has(#settingsSidebar:not([hidden])) :is(#sidebar, .sidebar-toolbar) { display: none; }
 #settingsSidebar { padding-top: 12px; gap: 24px; }
 .mac-window #settingsSidebar { padding-top: 50px; }
 #settingsSidebar button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; text-align: left; border: 0; background: transparent; }
