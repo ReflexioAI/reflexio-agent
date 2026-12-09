@@ -96,6 +96,7 @@ serve(0, True, "")
                 assert sidebar.is_hidden()
                 page.set_viewport_size({"width": 1120, "height": 780})
                 account = page.get_by_role("button", name="Account menu")
+                assert page.locator("#greeting").inner_text() == "What’s on your mind?"
                 assert account.inner_text().strip() == "Me"
                 account.click()
                 page.locator("#editProfile").click()
@@ -112,6 +113,7 @@ serve(0, True, "")
                 page.reload()
                 page.locator(".account-toggle img").wait_for()
                 assert page.locator("#firstName").inner_text() == "Sam"
+                assert page.locator("#greeting").inner_text() == "Hi, Sam"
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
                 page.get_by_role("button", name="Profile", exact=True).click()

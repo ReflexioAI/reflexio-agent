@@ -19,7 +19,9 @@ function setupProfile(el, api, post, showProfile) {
   }
   function draw() {
     const name = saved.name || "Your profile";
-    el("#firstName").textContent = saved.name.trim().split(/\s+/u)[0];
+    const firstName = saved.name.trim().split(/\s+/u)[0];
+    el("#firstName").textContent = firstName;
+    el("#greeting").textContent = firstName ? `Hi, ${firstName}` : "What’s on your mind?";
     el("#editProfile strong").textContent = name;
     el("#editProfile small").textContent = saved.email || "Edit profile";
     for (const badge of document.querySelectorAll("#shortcuts .avatar")) {
