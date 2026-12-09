@@ -82,6 +82,7 @@ def open_client():
 
     active_link = ""
     assets = {
+        "popup.css": "text/css",
         "chat.css": "text/css",
         "ibm-plex-sans-latin-wght-normal.woff2": "font/woff2",
         "logo-dark.svg": "image/svg+xml",
@@ -127,7 +128,9 @@ def open_client():
                 return self.reply(403, b"{}")
             try:
                 if self.path == "/state":
-                    previous = read_link("last-agent.url").partition("#")[0]
+                    previous = (
+                        (active_link or read_link("last-agent.url")).partition("#")[0].rstrip("/")
+                    )
                     return self.reply(
                         200,
                         json.dumps({"previous": previous, "connected": bool(active_link)}).encode(),

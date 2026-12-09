@@ -1,0 +1,40 @@
+:root {
+  --popup-blur: blur(3px);
+  --popup-shade: rgb(0 0 0 / 38%);
+}
+
+.popup::backdrop,
+.popup-disclosure[open]::before,
+html:not(.overlay) .popup-address:has([aria-expanded="true"])::before {
+  background: var(--popup-shade);
+  backdrop-filter: var(--popup-blur);
+}
+.popup-disclosure[open]::before,
+html:not(.overlay) .popup-address:has([aria-expanded="true"])::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+.popup-disclosure[open] > summary,
+.popup-address:has([aria-expanded="true"]) > :is(input, label) { position: relative; z-index: 9; }
+.popup-disclosure[open] > .picker-panels,
+.popup-address:has([aria-expanded="true"]) > :is(button, #nearby) { z-index: 9; }
+
+/* Electron draws its picker in a separate view above the conversation. */
+html.overlay { background: transparent; }
+html.overlay body { background: var(--popup-shade); }
+
+dialog.popup {
+  max-width: calc(100vw - 32px);
+  max-height: 76dvh;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 12px 48px #0003;
+}
+.message-popup { width: 24rem; padding: 20px; }
+.message-popup p { margin: 0 0 20px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.message-popup form { display: flex; justify-content: flex-end; gap: 8px; }
