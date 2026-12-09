@@ -286,9 +286,12 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #chat form[data-listening] #composerStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 #agentHost {
+  display: inline-flex; align-items: center; gap: 6px;
   margin-left: auto; max-width: 45%; min-width: 0; flex-shrink: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: .8125rem; color: var(--subtle); background: transparent;
   -webkit-app-region: no-drag;
 }
+#agentHost span { overflow: hidden; text-overflow: ellipsis; }
+#agentHost svg { flex: none; }
 #agentHost:hover { background: var(--accent); color: var(--ink); }
