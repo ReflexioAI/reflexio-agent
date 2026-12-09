@@ -185,14 +185,18 @@ def dispatch(p, a):
             events = s.events()[offset:]
             if not a.json:
                 for item in events:
-                    if item["kind"] in {"assistant", "notice"}:
+                    if item["kind"] == "assistant":
+                        from reflexio_agent.interfaces.rich_reply import terminal_reply
+
+                        print(terminal_reply(item["data"]))
+                    elif item["kind"] == "notice":
                         print(item["data"])
                     elif item["kind"] == "tool_result":
                         from rich.console import Console
 
-                        from reflexio_agent.interfaces.terminal import tool_display
+                        from reflexio_agent.interfaces.terminal import tool_forecast_table
 
-                        if (table := tool_display(item["data"])) is not None:
+                        if (table := tool_forecast_table(item["data"])) is not None:
                             Console().print(table)
                     elif item["kind"] == "finished" and item["data"] != "complete":
                         print(item["data"], file=sys.stderr)

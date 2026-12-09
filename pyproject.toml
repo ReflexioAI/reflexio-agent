@@ -28,6 +28,7 @@ dependencies = [
     "spake2>=0.9,<1",
     "cryptography>=46",
     "markdown-it-py>=4.2,<5",
+    "nh3>=0.3,<0.4",
 ]
 
 [project.scripts]

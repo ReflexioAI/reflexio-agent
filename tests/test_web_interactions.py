@@ -695,40 +695,32 @@ def test_chat_activity_follows_host_across_polls(chat_page):
     expect(indicator).to_be_hidden()
 
 
-def test_composed_answer_card_replays_across_clients(chat_page, tmp_path, monkeypatch):
+def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
     from uuid import uuid4
 
-    from reflexio_agent.core.engine import Environment
     from reflexio_agent.core.sessions import Session
-    from reflexio_agent.interfaces.terminal import tool_display
+    from reflexio_agent.interfaces.rich_reply import terminal_reply
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
-    env = Environment(session, None, None, None, None)
-    args = {
-        "title": "Sprint <plan>",
-        "blocks": [
-            {"type": "heading", "text": "Tasks"},
-            {"type": "metric", "icon": "⏱", "label": "Budget", "value": "4 hours"},
-            {"type": "row", "label": "Owner", "value": "Jo"},
-            {"type": "text", "text": "Review <b>both</b>"},
-            {
-                "type": "chart",
-                "label": "Hours",
-                "points": [
-                    {"label": "Build", "value": 3},
-                    {"label": "Review", "value": 1},
-                ],
-            },
-        ],
-    }
-    event = {"tool": "present_card", "result": env.dispatch("present_card", args, "")}
-    assert "Build: 3" in str(tool_display(event))
-    session.add(str(uuid4()), "tool_result", event)
+    reply = (
+        "Study plan\n\n```rich-html\n<section style='display:grid;position:fixed'>"
+        "<h3>Afternoon</h3><p>Reading · 3 hours <progress max='4' value='3'></progress></p>"
+        "<details><summary>Breakdown</summary><span style='color:#234567'>Practice</span>"
+        "</details><img src='/unwanted'><script>ignored()</script></section>\n```\n\n"
+        "```html\n<p>Example code</p>\n```"
+    )
+    session.add(str(uuid4()), "assistant", reply)
+    assert "Reading · 3 hours" in terminal_reply(reply)
+    assert "<section" not in terminal_reply(reply)
+    assert "<p>Example code</p>" in terminal_reply(reply)
     chat_page.evaluate("(id) => localStorage.session = id", session.id)
     chat_page.reload()
-    card = chat_page.get_by_label("Answer card")
-    expect(card.get_by_role("heading", name="Sprint <plan>")).to_be_visible()
-    expect(card.locator("p")).to_have_text("Review <b>both</b>")
-    expect(card.locator("progress").last).to_have_attribute("max", "3")
-    expect(card.locator("progress").last).to_have_attribute("value", "1")
+    visual = chat_page.locator(".rich-reply")
+    expect(visual.locator("section")).to_have_css("display", "grid")
+    expect(visual.locator("section")).to_have_css("position", "static")
+    expect(visual.locator("progress")).to_have_attribute("value", "3")
+    visual.get_by_text("Breakdown").click()
+    expect(visual.get_by_text("Practice")).to_have_css("color", "rgb(35, 69, 103)")
+    expect(visual.locator("img, script")).to_have_count(0)
+    expect(chat_page.locator(".markdown pre")).to_contain_text("<p>Example code</p>")

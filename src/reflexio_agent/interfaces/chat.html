@@ -810,22 +810,17 @@
       const userTurns = new Map();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
-        const answerCard = e.kind === "tool_result" && e.answer_card_html;
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
-          (e.kind === "tool_result" && !forecast && !answerCard && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
+          (e.kind === "tool_result" && !forecast && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (answerCard) {
-          s.className = "answer-card";
-          s.setAttribute("aria-label", "Answer card");
-          s.innerHTML = answerCard;
-        } else if (forecast) {
+        if (forecast) {
           s.setAttribute("aria-label", "Weather forecast");
           s.append(await renderForecast(forecast));
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {

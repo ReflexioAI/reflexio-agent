@@ -15,9 +15,8 @@ from rich.text import Text
 
 from reflexio_agent.core.attachments import image_suffix
 from reflexio_agent.core.sessions import Session
-from reflexio_agent.interfaces.cards import render_card
+from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
-from reflexio_agent.tools.cards import event_card
 
 
 def display_text(value: str) -> str:
@@ -57,12 +56,6 @@ def tool_forecast_table(event):
             "—" if rain is None else f"{rain}%",
         )
     return table
-
-
-def tool_display(event):
-    if card := event_card(event):
-        return Text(display_text(render_card(card, html=False)))
-    return tool_forecast_table(event)
 
 
 def dropped_path(text: str) -> Path | None:
@@ -135,10 +128,10 @@ def _chat(identity, demo, secret, learning_worker):
     def render(events):
         for e in events:
             if e["kind"] == "assistant":
-                console.print(Markdown(display_text(str(e["data"]))))
+                console.print(Markdown(display_text(terminal_reply(str(e["data"])))))
             elif e["kind"] == "tool_result":
                 result = e["data"].get("result") if isinstance(e["data"], dict) else None
-                table = tool_display(e["data"])
+                table = tool_forecast_table(e["data"])
                 if table is not None:
                     console.print(table)
                 elif isinstance(result, dict) and isinstance(result.get("artifact"), str):

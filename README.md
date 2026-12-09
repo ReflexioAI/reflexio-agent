@@ -138,7 +138,7 @@ reflexio-agent component import evaluated-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
-For a visual answer, try “Show my four-hour study plan as a card with a time breakdown.” The model can combine headings, icons, metrics, labeled rows and horizontal bar charts in one reply. Web and desktop render the card inline, including when you reopen the chat. Terminal chat and one-shot ask show the same labels and values as text.
+Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
 ## Personal instructions
 
