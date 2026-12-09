@@ -94,7 +94,15 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .session-row:is(:hover, :focus-within, :has([aria-current=true])), #settings[aria-current=page] { background: var(--accent); }
 .session-row button, #settings { background: transparent; border: 0; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.pin-action { font-size: .78rem; color: var(--subtle); }
+.pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
+.pin-action[aria-pressed=true] svg { fill: currentColor; }
+#sessionOptions { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
+#sessionOptions svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+#sessionOptions button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
+#sessionOptions button:is(:hover,:focus-visible) { background: var(--accent); }
+#sessionOptions [data-action=delete] { color: light-dark(#ab2626, #ff8585); }
+#renameChat input { display: block; margin: 6px 0 14px; width: 100%; }
+#renameChat form > div { display: flex; justify-content: flex-end; gap: 8px; }
 @media (hover: hover) {
   .session-row:not(:hover, :focus-within, :has([aria-current=true])) .pin-action { width: 0; opacity: 0; padding: 0; overflow: hidden; }
 }

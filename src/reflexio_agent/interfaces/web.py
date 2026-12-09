@@ -21,7 +21,7 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
+from reflexio_agent.core.sessions import Session, change_session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
@@ -364,6 +364,14 @@ def serve(port, demo, secret, lan=False):
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/profile":
                     return self.reply(200, update_profile(args))
+                if self.path == "/session-action":
+                    try:
+                        change_session(args["id"], args["action"], args.get("title"))
+                    except Timeout:
+                        return self.reply(409, {"error": "Wait for the current reply to finish."})
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
+                    return self.reply(200, True)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])
@@ -446,6 +454,8 @@ def serve(port, demo, secret, lan=False):
                 elif self.path != "/new":
                     return self.reply(404, {})
                 self.reply(200, s.id)
+            except FileNotFoundError:
+                self.reply(404, {"error": "Conversation not found."})
             except (ValueError, KeyError, TypeError):
                 self.reply(400, {})
 

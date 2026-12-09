@@ -115,3 +115,21 @@ def test_learning_command_reports_progress_before_reviewing_history(
     assert spy.call_args.kwargs == {"offline": offline}
     assert session.events()[-2]["data"] == ["example-id"]
     assert session.events()[-1]["data"] == "complete"
+
+
+def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
+    from filelock import FileLock, Timeout
+
+    from reflexio_agent.core.sessions import change_session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add("1", "user", "My conversation")
+    artifact = session.artifact(b"image", ".png")
+    with FileLock(session.path / "run.lock"), pytest.raises(Timeout):
+        change_session(session.id, "delete")
+    change_session(session.id, "delete")
+    assert not artifact.exists() and not session.log.exists()
+    assert not sidebar_sessions("conversation") and not shared.sessions()
+    with pytest.raises(FileNotFoundError):
+        Session(session.id)

@@ -1,7 +1,9 @@
 import json
 import os
+import shutil
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
 from filelock import FileLock
@@ -13,12 +15,18 @@ class Session:
     def __init__(self, identity: str):
         self.id = str(UUID(identity))
         self.path = home() / "sessions" / self.id
+        self.ensure_available()
         self.path.mkdir(parents=True, exist_ok=True)
         self.log = self.path / "events.jsonl"
         self.writer = FileLock(str(self.path / "writer.lock"))
 
+    def ensure_available(self):
+        if (self.path / "deleted").exists():
+            raise FileNotFoundError(self.id)
+
     def events(self):
         with self.writer:
+            self.ensure_available()
             if not self.log.exists():
                 return []
             data = self.log.read_bytes()
@@ -63,7 +71,12 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                 continue
         except ValueError:
             continue
-        title = None
+        if (folder / "deleted").exists() or (not needle and (folder / "archived").exists()):
+            continue
+        try:
+            title = (folder / "title.txt").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            title = None
         snippet = None
         try:
             with (folder / "events.jsonl").open("rb") as journal:
@@ -116,3 +129,35 @@ def pin_session(identity, pinned):
         marker.touch()
     else:
         marker.unlink(missing_ok=True)
+
+
+def change_session(identity, action, title=None):
+    if not isinstance(identity, str):
+        raise ValueError("Expected a session ID.")
+    folder = home() / "sessions" / str(UUID(identity))
+    if not folder.is_dir():
+        raise FileNotFoundError(identity)
+    session = Session(identity)
+    with FileLock(str(folder / "run.lock"), timeout=0), session.writer:
+        session.ensure_available()
+        if action == "rename":
+            if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
+                raise ValueError("Use a title between 1 and 100 characters.")
+            with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
+                tmp.write(title.strip())
+            Path(tmp.name).replace(folder / "title.txt")
+        elif action == "archive":
+            (folder / "archived").touch()
+            pin_session(identity, False)
+        elif action == "delete":
+            pin_session(identity, False)
+            (folder / "deleted").touch()
+            for item in folder.iterdir():
+                if item.name in {"run.lock", "writer.lock", "deleted"}:
+                    continue
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+        else:
+            raise ValueError("Unknown conversation action.")
