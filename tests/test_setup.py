@@ -36,6 +36,7 @@ def test_wizard_and_switching(tmp_path, monkeypatch):
     assert keys[setup.account("anthropic")] == "sample-secret"
 
 
+@pytest.mark.browser
 def test_settings_sidebar(tmp_path, monkeypatch):
     # Exercise the real protected HTTP endpoints with an isolated credential store.
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

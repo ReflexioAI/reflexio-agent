@@ -7,6 +7,13 @@ import pytest
 from playwright.sync_api import expect, sync_playwright
 
 
+@pytest.fixture(autouse=True)
+def isolated_provider_environment(monkeypatch):
+    for key in ("PROVIDER", "BASE_URL", "MODEL", "CALLS", "OTLP_ENDPOINT"):
+        monkeypatch.delenv(f"REFLEXIO_{key}", raising=False)
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
+
+
 @pytest.fixture
 def launch_link(tmp_path):
     # Model the public-release desktop invitation with a week-old installation.

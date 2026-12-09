@@ -9,6 +9,13 @@ import pytest
 from playwright.sync_api import Browser, Page
 
 
+def pytest_sessionstart():
+    from reflexio_agent.interfaces import connection
+
+    expected = Path(os.environ["REFLEXIO_JS_ROOT"]) / "src"
+    assert Path(connection.__file__).is_relative_to(expected), connection.__file__
+
+
 @pytest.fixture(autouse=True)
 def collect_browser_coverage(monkeypatch):
     directory = Path(os.environ["REFLEXIO_JS_DATA"])
@@ -38,6 +45,9 @@ def collect_browser_coverage(monkeypatch):
                         if (counters) console.debug(PREFIX + id + ":" + JSON.stringify(counters));
                     }
                     window.flushTestCoverage = flush;
+                    for (const event of ["click", "input", "keydown", "focusout"]) {
+                        addEventListener(event, () => queueMicrotask(flush));
+                    }
                     addEventListener("pagehide", flush);
                     addEventListener("load", flush);
                     // Some tests terminate the browser driver without a pagehide event.

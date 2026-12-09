@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createInstrumenter } = require("istanbul-lib-instrument");
+const { instrument, originalCoverage, typed } = require("./instrument.cjs");
 const { createCoverageMap } = require("istanbul-lib-coverage");
 const { createContext } = require("istanbul-lib-report");
 const reports = require("istanbul-reports");
@@ -13,22 +13,6 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "reflexio-js-"));
 const data = path.join(temp, "coverage");
 const map = createCoverageMap({});
 const scriptExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const typed = /\.(?:[cm]?ts|tsx)$/;
-
-function instrument(source, filename, typescript = false) {
-  const collector = createInstrumenter({
-    compact: true,
-    parserPlugins: [...(typescript ? ["typescript"] : []), ...(/x$/.test(filename) ? ["jsx"] : [])],
-  });
-  const code = collector.instrumentSync(source, filename);
-  map.addFileCoverage(collector.lastFileCoverage());
-  if (!typescript) return code;
-  return require("@babel/core").transformSync(code, {
-    filename, configFile: false, babelrc: false,
-    plugins: [[require("@babel/plugin-transform-typescript"), { isTSX: filename.endsWith("tsx") }]],
-  }).code;
-}
-
 function copyTree(relative) {
   for (const entry of fs.readdirSync(path.join(root, relative), { withFileTypes: true })) {
     if (["node_modules", "__pycache__"].includes(entry.name)) continue;
@@ -38,7 +22,7 @@ function copyTree(relative) {
       fs.mkdirSync(dest);
       copyTree(file);
     } else if (scriptExtension.test(file) && !/\.d\.[cm]?ts$/.test(file)) {
-      fs.writeFileSync(dest, instrument(fs.readFileSync(path.join(root, file), "utf8"), file, typed.test(file)));
+      fs.writeFileSync(dest, instrument(map, fs.readFileSync(path.join(root, file), "utf8"), file));
     } else if (file.endsWith(".html")) {
       const html = fs.readFileSync(path.join(root, file), "utf8");
       let inline = 0;
@@ -46,7 +30,7 @@ function copyTree(relative) {
         if (!body.trim() || /\bsrc\s*=/.test(open)) return tag;
         const prefix = "\n".repeat(html.slice(0, offset).split("\n").length - 1);
         const key = inline++ ? file + "#" + inline : file;
-        return open + instrument(prefix + body, key) + close;
+        return open + instrument(map, prefix + body, key) + close;
       });
       fs.writeFileSync(dest, output);
     } else {
@@ -65,20 +49,21 @@ function run(command, args) {
   if (result.status !== 0) throw Error(command + " tests failed");
 }
 
-try {
+async function main() {
   fs.mkdirSync(data);
   for (const dir of ["src", "desktop"]) {
     fs.mkdirSync(path.join(temp, dir));
     copyTree(dir);
   }
-  run("uv", ["run", "--locked", "pytest", "-p", "browser_coverage", "-q", ...process.argv.slice(2)]);
-  run(process.execPath, ["--test", "tests/js/desktop.test.cjs"]);
+  run("uv", ["run", "--locked", "pytest", "-m", "browser", "-p", "browser_coverage", "-q", ...process.argv.slice(2)]);
+  run(process.execPath, ["--test", "tests/js/**/*.test.{js,cjs,mjs,ts,cts,mts}"]);
   for (const file of fs.readdirSync(data)) map.merge(JSON.parse(fs.readFileSync(path.join(data, file), "utf8")));
-  const context = createContext({ dir: path.join(root, "coverage-js"), coverageMap: map });
+  const original = await originalCoverage(map);
+  const context = createContext({ dir: path.join(root, "coverage-js"), coverageMap: original });
   reports.create("text", {maxCols: 160}).execute(context);
   reports.create("json").execute(context);
   for (const [name, isTypeScript] of [["JavaScript", false], ["TypeScript", true]]) {
-    const group = createCoverageMap(map.toJSON());
+    const group = createCoverageMap(original.toJSON());
     group.filter(file => typed.test(file) === isTypeScript);
     if (!group.files().length) continue;
     const summary = group.getCoverageSummary();
@@ -89,6 +74,6 @@ try {
       }
     }
   }
-} finally {
-  fs.rmSync(temp, { recursive: true, force: true });
 }
+
+main().finally(() => fs.rmSync(temp, { recursive: true, force: true }));

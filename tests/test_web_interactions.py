@@ -1,4 +1,7 @@
+import pytest
 from playwright.sync_api import Page, expect
+
+pytestmark = pytest.mark.browser
 
 
 def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
@@ -82,7 +85,9 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
             }
         ],
     }
+    page.clock.install()
     page.route("**/usage", lambda route: route.fulfill(json=report))
+    page.reload()
     page.locator("#refreshUsage").click()
     bar = page.locator("#usageValues")
     expect(bar.get_by_label("Hourly used")).to_have_attribute("value", "24")
@@ -97,6 +102,11 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     expect(page.locator("#usageRows")).to_have_text("Usage unavailable")
     page.locator("#panelRefresh").click()
     expect(page.locator("#usageRows")).to_contain_text("24%")
+    page.route("**/usage?since=r1", lambda route: route.fulfill(json={"now": 1301}))
+    with page.expect_response("**/usage?since=r1"):
+        page.clock.fast_forward(15000)
+    expect(bar.get_by_label("Hourly used")).to_have_count(0)
+    expect(bar.get_by_label("Weekly used")).to_have_attribute("value", "60")
 
 
 def test_one_time_star_invitation_after_successful_desktop_conversation(chat_page: Page):
@@ -295,3 +305,100 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
 
     monkeypatch.setattr(desktop, "open_window", open_overlay)
     connection.open_client()
+
+
+def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Page):
+    page = chat_page
+    divider = page.get_by_role("separator", name="Resize sidebar")
+    divider.press("Home")
+    expect(divider).to_have_attribute("aria-valuenow", "200")
+    divider.press("ArrowRight")
+    expect(divider).to_have_attribute("aria-valuetext", "216 pixels")
+    page.reload()
+    expect(divider).to_have_attribute("aria-valuenow", "216")
+    page.set_viewport_size({"width": 390, "height": 844})
+    toggle = page.get_by_role("button", name="Show sidebar")
+    toggle.click()
+    page.keyboard.press("Escape")
+    expect(toggle).to_be_focused()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
+def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Quarterly notes")
+    draft.press("Enter")
+    pin = page.get_by_role("button", name="Pin Quarterly notes")
+    page.route("**/pin", lambda r: r.fulfill(status=503, json={"error": "Try again."}), times=1)
+    pin.click()
+    message = page.get_by_role("dialog", name="Message")
+    expect(message).to_contain_text("Try again.")
+    message.get_by_role("button", name="Close").click()
+    pin.click()
+    expect(page.get_by_role("button", name="Unpin Quarterly notes")).to_be_visible()
+
+
+def test_settings_reports_load_errors_and_records_star_visit(chat_page: Page):
+    page = chat_page
+    page.route("**/settings", lambda r: r.fulfill(status=503, json={}), times=1)
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    expect(page.locator("#feedback")).to_have_text("Could not load settings.")
+    link = page.locator("#preferences .repository")
+    url = "https://github.com/ReflexioAI/reflexio-agent"
+    page.context.route(url, lambda r: r.fulfill(body="Project page"))
+    page.route("**/visit-repository", lambda r: r.fulfill(status=503, json={}), times=1)
+    with page.expect_popup() as popup:
+        link.click()
+    expect(popup.value).to_have_url(url)
+    popup.value.close()
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text(url)
+    dialog.get_by_role("button", name="Close").click()
+    with page.expect_response("**/visit-repository") as response:
+        link.click(button="middle")
+    assert response.value.ok
+
+
+def test_model_choices_failure_does_not_show_stale_options(chat_page: Page):
+    page = chat_page
+    page.route("**/models", lambda r: r.fulfill(status=503))
+    page.reload()
+    expect(page.locator("#modelName")).to_have_text("Model unavailable")
+    page.locator("#modelPicker summary").click()
+    expect(page.locator("#pickModel")).to_be_disabled()
+    expect(page.locator("#pickEffort")).to_be_hidden()
+    expect(page.locator("#composerStatus")).to_have_text("Could not load model choices.")
+
+
+def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: Page):
+    page = chat_page
+    page.clock.install()
+    page.reload()
+    claims = []
+
+    def claim(route):
+        claims.append(route.request)
+        if len(claims) == 1:
+            route.fulfill(status=503, json={})
+        else:
+            route.fulfill(json=False)
+
+    page.route("**/star-prompt", claim)
+    draft = page.get_by_role("textbox", name="Message")
+    with page.expect_response("**/star-prompt") as first:
+        draft.fill("First reply")
+        draft.press("Enter")
+    assert first.value.status == 503
+    invitation = page.get_by_role("region", name="Support Reflexio Agent")
+    expect(invitation).to_be_hidden()
+    page.clock.fast_forward(5000)
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("First reply")
+    assert len(claims) == 1
+    with page.expect_response("**/star-prompt") as retry:
+        page.clock.fast_forward(61000)
+    assert retry.value.json() is False
+    page.clock.fast_forward(61000)
+    expect(invitation).to_be_hidden()
+    assert len(claims) == 2

@@ -1,4 +1,7 @@
+import pytest
 from playwright.sync_api import Page, expect
+
+pytestmark = pytest.mark.browser
 
 # Three 16x24 WebP images encoded by libwebp (lossless, lossy, and alpha).
 WEBP_SAMPLES = {
@@ -130,3 +133,106 @@ def test_profile_load_failure_can_be_retried_from_settings(chat_page: Page):
     page.locator("#profileNav").click()
     expect(page.get_by_label("Name", exact=True)).to_be_enabled()
     expect(page.locator("#profileStatus")).to_be_empty()
+
+
+def test_avatar_upload_crops_to_square_and_remove_restores_initials(chat_page: Page):
+    import base64
+
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.locator("#editProfile").click()
+    page.get_by_label("Name", exact=True).fill("Ada Lovelace")
+    page.get_by_label("Upload photo").set_input_files(
+        {
+            "name": "portrait.webp",
+            "mimeType": "image/webp",
+            "buffer": base64.b64decode(WEBP_SAMPLES["alpha"]),
+        }
+    )
+    avatar = page.locator(".avatar-editor .avatar")
+    assert avatar.locator("img").evaluate("""async img => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight, img.src.startsWith('data:image/png;')];
+    }""") == [160, 160, True]
+    page.get_by_role("button", name="Save profile").click()
+    expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
+    page.get_by_role("button", name="Remove", exact=True).click()
+    expect(avatar).to_have_text("AL")
+    page.get_by_role("button", name="Save profile").click()
+    expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
+    expect(page.locator(".account-toggle .avatar")).to_have_text("AL")
+
+
+def test_clipboard_file_item_can_be_sent_while_resize_is_pending(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Inspect the clipboard image.")
+    draft.evaluate("""async field => {
+        const canvas = document.createElement("canvas");
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        const file = new File([blob, new Uint8Array(1000000)], "clipboard.png", {type:"image/png"});
+        const gate = new Promise(resolve => { window.completeRead = resolve; });
+        file.arrayBuffer = async () => {
+          await gate;
+          return Blob.prototype.arrayBuffer.call(file);
+        };
+        // Some clipboards expose images through items only, alongside a plain text entry.
+        const paste = new Event("paste", {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, "clipboardData", { value: { files: [],
+          items: [{kind: "string"}, {kind: "file", getAsFile: () => file}]
+        } });
+        field.dispatchEvent(paste);
+    }""")
+    expect(page.locator("#attachmentStatus")).to_have_text("Preparing image…")
+    draft.press("Enter")
+    page.evaluate("window.completeRead()")
+    turn = page.get_by_role("region", name="Your message")
+    expect(turn).to_have_text("Inspect the clipboard image.")
+    expect(turn.get_by_role("img", name="Attached image")).to_be_visible()
+
+
+def test_invalid_large_image_can_be_replaced_after_send_failure(chat_page: Page):
+    page = chat_page
+    page.locator("#attach").evaluate("""input => {
+        const transfer = new DataTransfer();
+        const file = new File([new Uint8Array(1000001)], "blank.jpg", {type: "image/jpeg"});
+        transfer.items.add(file);
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    }""")
+    expect(page.locator("#attachmentStatus")).to_have_text("Choose a PNG, JPEG or WebP image.")
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Keep this draft")
+    draft.press("Enter")
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text("Choose a PNG, JPEG or WebP image.")
+    dialog.get_by_role("button", name="Close").click()
+    page.get_by_role("button", name="Remove attachment").click()
+    expect(draft).to_have_value("Keep this draft")
+    expect(page.locator("#attachment")).to_be_hidden()
+
+
+def test_model_picker_supports_keyboard_navigation_and_load_failures(chat_page: Page):
+    page = chat_page
+    page.locator("#modelPicker summary").click()
+    page.locator("#pickModel").click()
+    options = page.locator("#choiceList button")
+    first = options.first
+    expect(first).to_be_focused()
+    first.press("ArrowUp")
+    expect(options.last).to_be_focused()
+    options.last.press("ArrowDown")
+    expect(first).to_be_focused()
+    first.press("ArrowDown")
+    expect(options.nth(1)).to_be_focused()
+    options.nth(1).press("ArrowUp")
+    expect(first).to_be_focused()
+    first.press("Escape")
+    expect(page.locator("#pickModel")).to_be_focused()
+    page.route("**/models", lambda route: route.fulfill(status=503), times=1)
+    page.reload()
+    expect(page.locator("#modelName")).to_have_text("Model unavailable")
+    expect(page.locator("#composerStatus")).to_have_text("Could not load model choices.")
+    expect(page.locator("#pickModel")).to_be_disabled()
+    page.reload()
+    expect(page.locator("#pickModel")).to_be_enabled()

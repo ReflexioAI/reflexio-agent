@@ -60,7 +60,10 @@ typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["docker: requires a working Docker daemon and the configured image"]
+markers = [
+    "browser: exercises the Reflexio web UI in a real browser",
+    "docker: requires a working Docker daemon and the configured image",
+]
 
 [tool.coverage.run]
 branch = true

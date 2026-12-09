@@ -5,12 +5,13 @@ import sys
 
 import httpx
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
+@pytest.mark.browser
 def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
     # Prefer an isolated loopback listener where supported. Other hosts use a LAN adapter.
     setup = ""
@@ -106,6 +107,13 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 assert page.locator("#composerStatus").inner_text() == ""
                 page.get_by_role("button", name="Send", exact=True).click()
                 page.get_by_text("Offline demo: Hello from Wi-Fi", exact=True).wait_for()
+                page.get_by_role("button", name="Account menu").click()
+                page.get_by_role("button", name="Settings", exact=True).click()
+                expect(page.locator("#feedback")).to_have_text(
+                    "Open Settings on the agent host to manage saved accounts."
+                )
+                expect(page.locator("#accountCards")).to_contain_text("Host connection")
+                expect(page.locator("#accountCards button")).to_have_count(0)
                 browser.close()
             wrong = "999999" if code != "999999" else "000000"
             for _ in range(
