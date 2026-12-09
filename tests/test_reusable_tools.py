@@ -89,3 +89,50 @@ def test_connector_checks_access_on_reuse_and_does_not_save_errors(env, monkeypa
         env.dispatch("use_tool", {"name": "metrics"}, "")
     with pytest.raises(ValueError, match="name"):
         reusable.tool_path("../escape")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("definition", "inputs", "reason"),
+    [
+        ({"script": "ls", "endpoint": "example", "parameters": []}, {}, "one script or endpoint"),
+        ({"script": "ls", "parameters": ["dir", "dir"]}, {}, "parameter names"),
+        ({"script": "ls", "parameters": ["dir"]}, {}, "Expected inputs: dir"),
+        ({"script": "ls", "parameters": ["dir"]}, {"dir": ["foo"]}, "strings or numbers"),
+        ({"script": "", "parameters": []}, {}, "Expected a shell script"),
+        ({"endpoint": None, "parameters": []}, {}, "Invalid connector endpoint"),
+    ],
+)
+def test_invalid_builds_never_save(env, definition, inputs, reason):
+    with pytest.raises(ValueError, match=reason):
+        env.dispatch(
+            "build_tool", {"name": "invalid", "definition": definition, "inputs": inputs}, ""
+        )
+    assert not reusable.inventory()
+
+
+@pytest.mark.unit
+def test_saved_tool_cannot_resolve_outside_directory(env, tmp_path):
+    with pytest.raises(ValueError, match="Unknown saved tool"):
+        env.dispatch("use_tool", {"name": "missing"}, "")
+    path = reusable.tool_path("linked")
+    path.parent.mkdir()
+    path.symlink_to(tmp_path / "other.json")
+    with pytest.raises(ValueError, match="Invalid generated tool path"):
+        env.dispatch("use_tool", {"name": "linked"}, "")
+
+
+@pytest.mark.unit
+def test_large_and_unreachable_source(env, monkeypatch):
+    endpoint = "https://api.open-meteo.com/v1/forecast"
+
+    async def large(*args):
+        return 200, {}, b"x" * 32001
+
+    async def timeout(*args):
+        raise httpx.ReadTimeout("provider timed out")
+
+    for fetch, reason in [(large, "too large"), (timeout, "Could not reach")]:
+        monkeypatch.setattr(reusable, "fetch_resource", fetch)
+        with pytest.raises(ValueError, match=reason):
+            reusable.fetch_json(endpoint, {}, env.browser)
