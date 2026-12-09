@@ -118,7 +118,7 @@ def usage_report(current, session_key=""):
         connection = None
         status = "ready"
         try:
-            if session_key:
+            if session_key and (session_key[1] or session_key[0] != endpoint):
                 saved = session_key[1] if session_key[0] == endpoint else ""
             else:
                 saved = credential("get", account(provider) if provider == "chatgpt" else endpoint)

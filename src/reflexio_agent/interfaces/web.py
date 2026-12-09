@@ -176,7 +176,7 @@ def serve(port, demo, secret, lan=False):
                 now = time.time()
                 # Recheck keychain-only changes at least every five minutes.
                 revisions = [str(int(now // 300))]
-                for name in ("usage.sqlite3", "config.yaml", ".env"):
+                for name in ("usage.sqlite3", "config.yaml", ".env", "credentials.changed"):
                     try:
                         revisions.append(str((root / name).stat().st_mtime_ns))
                     except FileNotFoundError:

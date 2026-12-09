@@ -278,9 +278,11 @@
           }
           group.append(row);
         }
-        if (!limits.length) {
+        if (!limits.length || entry.tokens_observed > entry.limits_observed) {
           const empty = {ready: "Awaiting a usage report", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
-          group.append(node("div", entry.tokens == null ? (empty[entry.status] || empty.ready) : entry.tokens.toLocaleString() + " tokens · last reported request"));
+          const reading = node("div", entry.tokens == null ? (empty[entry.status] || empty.ready) : entry.tokens.toLocaleString() + " tokens · last reported request");
+          if (entry.tokens_observed) reading.title = "Last reported " + new Date(entry.tokens_observed * 1000).toLocaleString();
+          group.append(reading);
         }
         values.append(group);
       }
