@@ -22,6 +22,7 @@
       <details>
         <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Recents</summary>
         <div id="recents"></div>
+        <button id="viewRecents" aria-controls="recentsPage" hidden>View all</button>
       </details>
     </nav>
   </aside>
@@ -72,6 +73,20 @@
       <h2>Project</h2>
       <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
     </section>
+  </main>
+  <main id="recentsPage" aria-labelledby="recentsHeading" hidden>
+    <header><button id="returnToChat">← Back to chat</button></header>
+    <div class="recents-content">
+      <div class="recents-tools">
+        <h1 id="recentsHeading" tabindex="-1">Recents</h1>
+        <input id="recentQuery" type="search" aria-label="Search recent sessions" placeholder="Search recents…" hidden>
+        <button id="toggleRecentSearch" aria-label="Search recent sessions" aria-controls="recentQuery" aria-expanded="false">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
+        </button>
+      </div>
+      <div id="recentList"></div>
+      <p id="recentStatus" role="status"></p>
+    </div>
   </main>
   <main id="chat">
     <header><h1 id="chatTitle"></h1><button id="agentHost" hidden
@@ -446,6 +461,7 @@
       }
     });
     function showChat() {
+      el("#recentsPage").hidden = true;
       if (compact.matches) toggleNavigation(false);
       el("#settingsSidebar").hidden = true;
       el("#profilePage").hidden = true;
@@ -532,6 +548,7 @@
       renderConnection();
     }
     function showSettingsPage(page) {
+      el("#recentsPage").hidden = true;
       el("#accountMenu").hidePopover();
       starPrompt.hidden = true;
       composer.discard();
@@ -697,6 +714,71 @@
         await list();
       }
     }
+    const recentLimit = 10;
+    const recentsPage = el("#recentsPage"), recentQuery = el("#recentQuery");
+    const recentDate = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", year: "numeric"});
+    let recentSessions = [];
+    function pinAction(session) {
+      const action = node("button", session.pinned ? "Unpin" : "Pin");
+      action.className = "pin-action";
+      action.title = action.textContent + " " + session.title;
+      action.setAttribute("aria-label", action.title);
+      action.onclick = async () => {
+        action.disabled = true;
+        try {
+          await post("/pin", {id: session.id, pinned: !session.pinned});
+          await list(recentsPage.hidden ? session.id : undefined);
+          if (!recentsPage.hidden) el("#toggleRecentSearch").focus();
+        } catch (err) {
+          action.disabled = false;
+          void showMessagePopup(err.message);
+        }
+      };
+      return action;
+    }
+    function renderRecents() {
+      const query = recentQuery.value.trim().toLocaleLowerCase();
+      const rows = recentSessions.filter(s => s.title.toLocaleLowerCase().includes(query)).map(s => {
+        const row = node("button", "");
+        const date = new Date(s.updated_ms);
+        const time = node("time", recentDate.format(date));
+        time.dateTime = date.toISOString();
+        row.append(node("span", s.title), time);
+        row.onclick = () => { select(s.id); el("#chat textarea").focus(); };
+        const entry = node("div", "");
+        entry.className = "recent-entry";
+        entry.append(row, pinAction(s));
+        return entry;
+      });
+      el("#recentList").replaceChildren(...rows);
+      el("#recentStatus").textContent = rows.length ? "" : query ? "No matching sessions" : "No recent sessions";
+    }
+    function toggleRecentSearch(open) {
+      recentQuery.hidden = !open;
+      el("#toggleRecentSearch").setAttribute("aria-expanded", String(open));
+      if (open) recentQuery.focus();
+      else recentQuery.value = "";
+      renderRecents();
+    }
+    el("#toggleRecentSearch").onclick = () => toggleRecentSearch(recentQuery.hidden);
+    recentQuery.oninput = renderRecents;
+    recentQuery.onkeydown = event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        toggleRecentSearch(false);
+        el("#toggleRecentSearch").focus();
+      }
+    };
+    el("#viewRecents").onclick = () => {
+      if (compact.matches) toggleNavigation(false);
+      composer.discard();
+      el("#chat").hidden = true;
+      recentsPage.hidden = false;
+      toggleRecentSearch(false);
+      el("#recentsHeading").focus();
+      recentsPage.scrollTop = 0;
+    };
+    el("#returnToChat").onclick = () => { showChat(); el("#chat textarea").focus(); };
     let listRequest = 0;
     async function list(focusId) {
       const request = ++listRequest;
@@ -704,9 +786,13 @@
       if (!response.ok || request !== listRequest) return;
       const sessions = await response.json();
       if (request !== listRequest) return;
+      recentSessions = sessions.filter(s => !s.pinned);
+      el("#viewRecents").hidden = !recentSessions.length;
+      if (!recentsPage.hidden) renderRecents();
       for (const group of ["pinned", "recents"]) {
         const pinned = group === "pinned";
-        const rows = sessions.filter(s => s.pinned === pinned).map(s => {
+        const preview = pinned ? sessions.filter(s => s.pinned) : recentSessions.slice(0, recentLimit);
+        const rows = preview.map(s => {
           const row = node("div", "");
           row.className = "session-row";
           const link = node("button", s.title);
@@ -716,20 +802,7 @@
           link.dataset.id = s.id;
           link.setAttribute("aria-current", String(s.id === id));
           link.onclick = () => select(s.id);
-          const action = node("button", pinned ? "Unpin" : "Pin");
-          action.className = "pin-action";
-          action.title = (pinned ? "Unpin " : "Pin ") + s.title;
-          action.setAttribute("aria-label", action.title);
-          action.onclick = async () => {
-            action.disabled = true;
-            try {
-              await post("/pin", { id: s.id, pinned: !pinned });
-              await list(s.id);
-            } catch (err) {
-              action.disabled = false;
-              void showMessagePopup(err.message);
-            }
-          };
+          const action = pinAction(s);
           row.append(link, action);
           return row;
         });

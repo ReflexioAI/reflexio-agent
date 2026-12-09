@@ -221,7 +221,7 @@ def serve(port, demo, secret, lan=False):
                     return self.reply(400, {"error": "Search up to 256 characters."})
                 return self.reply(200, sidebar_sessions(query)[:50])
             if path == "/sidebar":
-                return self.reply(200, sidebar_sessions())
+                return self.reply(200, sidebar_sessions(include_updated=True))
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
