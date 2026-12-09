@@ -27,7 +27,7 @@ from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
-from reflexio_agent.models.usage import snapshot
+from reflexio_agent.models.usage import invalidate, snapshot
 from reflexio_agent.secrets import credential
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -305,6 +305,8 @@ def serve(port, demo, secret, lan=False):
                             409,
                             {"error": "Check your OS keychain and provider connection."},
                         )
+                    if args["action"] in {"connect", "remove"}:
+                        invalidate(args["provider"])
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/profile":
                     return self.reply(200, update_profile(args))
@@ -331,6 +333,8 @@ def serve(port, demo, secret, lan=False):
                         raise ValueError()
                     try:
                         value = credential(action, config["base_url"], args.get("value", ""))
+                        if action in {"set", "delete"}:
+                            invalidate(config["provider"])
                     except Exception:
                         return self.reply(
                             409, {"status": "Keychain unavailable. Use --session-key."}

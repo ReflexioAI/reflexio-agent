@@ -7,6 +7,7 @@ from datetime import datetime
 from threading import Lock
 
 _latest: dict[tuple[str, str], dict] = {}
+_generation: dict[str, int] = {}
 _lock = Lock()
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h|d)")
 _SECONDS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -54,9 +55,24 @@ def response_limits(provider, headers, now):
     return windows
 
 
-def record(config, observed, limits, tokens=None):
+def generation(provider):
+    with _lock:
+        return _generation.get(provider, 0)
+
+
+def invalidate(provider):
+    with _lock:
+        _generation[provider] = _generation.get(provider, 0) + 1
+        for key in list(_latest):
+            if key[0] == provider:
+                del _latest[key]
+
+
+def record(config, epoch, observed, limits, tokens=None):
     key = (config["provider"], config["base_url"])
     with _lock:
+        if epoch != _generation.get(key[0], 0):
+            return
         if observed >= _latest.get(key, {}).get("observed", 0):
             _latest[key] = {"observed": observed, "limits": limits, "tokens": tokens}
 

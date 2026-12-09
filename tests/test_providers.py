@@ -232,3 +232,15 @@ def test_provider_limit_windows(provider, headers, used, reset):
     (window,) = response_limits(provider, headers, 100)
     assert window["used"] == used
     assert window["reset"] == reset
+
+
+def test_reconnect_discards_usage_from_in_flight_request():
+    from reflexio_agent.models import usage
+
+    config = {"provider": "openai", "base_url": "test"}
+    epoch = usage.generation("openai")
+    usage.record(config, epoch, 1, [], 42)
+    assert usage.snapshot(config)["tokens"] == 42
+    usage.invalidate("openai")
+    usage.record(config, epoch, 2, [], 99)
+    assert usage.snapshot(config)["tokens"] is None
