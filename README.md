@@ -22,13 +22,18 @@ Try asking, “I prefer vegetarian meals and have 20 minutes to cook. What could
 
 ## Open desktop or web chat
 
-After connecting your account, start the agent service:
+After connecting your account, start the agent service in a terminal:
 
 ```sh
-reflexio-agent service start --local-only
+reflexio-agent service start
 ```
 
-Leave that terminal running. Open the **Open on this computer** link it prints for web chat, or run `reflexio-agent desktop` in another terminal for the desktop app. Open **Recents** to continue your conversation. You can drop an image into the chat or type `/` to browse commands and skills. Press Ctrl+C in the service terminal when you're done.
+Leave the service running and choose how to open chat:
+
+- **Browser:** Copy the full URL printed beside **Open on this computer**, including the code after `#`. Paste it into your browser’s address bar on the same computer and press Enter.
+- **Desktop app:** Open a second terminal and run `reflexio-agent desktop`. The app connects to the running service automatically.
+
+In either interface, open **Recents** to continue your conversation. You can drop an image into chat or type `/` to browse commands and skills. To stop the service, press Ctrl+C in its terminal.
 
 ## Guides
 
