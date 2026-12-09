@@ -567,3 +567,32 @@ def test_tool_journal_is_hidden_but_failed_turn_explains_recovery(chat_page: Pag
     expect(transcript).to_contain_text("Check Docker on the agent host")
     expect(transcript.locator("section")).to_have_count(2)
     expect(transcript).not_to_contain_text("internal-id")
+
+
+def test_forecast_reply_renders_markdown_from_session(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "**Seven-day forecast?**")
+    session.add(
+        run,
+        "assistant",
+        "**Forecast**\n\n| Day | Conditions | High / Low | Rain |\n|---|---|---|---|\n"
+        "| Wed | Sunny | 18 / 6°C | 0% |\n\n`weather`\n\n<script>ignored</script>\n\n"
+        "[Source](https://example.org) [unsupported](file:///tmp/note)",
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    reply = chat_page.get_by_label("Assistant reply")
+    expect(reply.get_by_role("columnheader")).to_have_count(4)
+    expect(reply.get_by_role("cell", name="Sunny")).to_be_visible()
+    expect(reply.locator("strong")).to_have_text("Forecast")
+    expect(reply.locator("code")).to_have_text("weather")
+    expect(reply.locator("script")).to_have_count(0)
+    expect(reply).to_contain_text("<script>ignored</script>")
+    expect(reply.get_by_role("link")).to_have_count(1)
+    expect(chat_page.get_by_label("Your message")).to_have_text("**Seven-day forecast?**")

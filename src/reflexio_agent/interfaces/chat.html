@@ -787,7 +787,15 @@
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (e.kind === "user" || e.kind === "assistant") {
+        if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
+          s.className = "markdown";
+          s.setAttribute("aria-label", "Assistant reply");
+          s.innerHTML = e.markdown_html;
+          for (const link of s.querySelectorAll("a")) {
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+          }
+        } else if (e.kind === "user" || e.kind === "assistant") {
           s.setAttribute("aria-label", e.kind === "user" ? "Your message" : "Assistant reply");
           s.append(node("p", e.data));
           if (e.kind === "user") userTurns.set(e.run, s);

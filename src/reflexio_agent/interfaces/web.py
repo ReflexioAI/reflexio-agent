@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 from contextlib import ExitStack, suppress
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
+from markdown_it import MarkdownIt
 
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
@@ -39,6 +41,22 @@ from reflexio_agent.secrets import credential
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 # Enable with the release that makes the repository public.
 REPOSITORY_PUBLIC = False
+
+
+class ChatMarkdown(MarkdownIt):
+    def validateLink(self, url: str) -> bool:
+        return url.lower().startswith(("https://", "http://"))
+
+
+# Replies may contain arbitrary model or tool output. Escape raw HTML and keep
+# images on the authenticated attachment path instead of fetching remote media.
+_markdown = ChatMarkdown("commonmark", {"html": False}).enable(["table", "strikethrough"])
+_markdown.disable("image")
+
+
+@lru_cache(maxsize=64)
+def render_reply(source: str) -> str:
+    return _markdown.render(source)
 
 
 def star_prompt_after(root: Path) -> float:
@@ -260,6 +278,9 @@ def serve(port, demo, secret, lan=False):
                         rows.append({"kind": "draft", "data": partial.read_text()})
                     except FileNotFoundError:
                         pass
+                    for row in rows:
+                        if row["kind"] in {"assistant", "draft"}:
+                            row["markdown_html"] = render_reply(str(row["data"]))
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
