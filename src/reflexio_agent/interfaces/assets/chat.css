@@ -51,7 +51,23 @@ body:has(#sidebar[hidden]) header { padding-left: calc(var(--toggle-left) + 44px
 aside { position: relative; }
 aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
 .wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
-#newChat { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-weight: 500; box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent); }
+.chat-actions { display: grid; gap: 2px; }
+.chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
+.chat-actions button:is(:hover,:focus-visible), .history summary:hover { background: var(--accent); }
+.history summary { border-radius: 8px; }
+#chatSearch { width: min(520px, calc(100vw - 32px)); max-height: 76dvh; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 12px 48px #0003; }
+#chatSearch::backdrop { background: rgb(0 0 0 / 30%); }
+.search-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+.search-bar input { width: 100%; min-width: 0; border: 0; padding: 5px; background: transparent; font-size: 1rem; }
+.search-bar button, #searchResults button { background: transparent; border: 0; }
+#searchResults { padding: 6px; }
+#searchResults button { display: grid; gap: 2px; padding: 9px 12px; width: 100%; text-align: left; }
+#searchResults button:is(:hover,:focus-visible) { background: var(--accent); }
+#searchResults :is(strong,small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#searchResults small, #searchStatus { color: var(--subtle); }
+#searchStatus { padding: 0 18px 12px; }
+#searchStatus:empty { display: none; }
+
 .history { flex: 1; min-height: 0; overflow: auto; }
 .history details + details { margin-top: 24px; }
 .history summary { list-style: none; padding: 5px 8px; font-size: .8rem; font-weight: 600; color: var(--subtle); }
