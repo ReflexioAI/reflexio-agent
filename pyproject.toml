@@ -29,6 +29,7 @@ dependencies = [
     "cryptography>=46",
     "markdown-it-py>=4.2,<5",
     "nh3>=0.3,<0.4",
+    "pygments>=2.19,<3",
 ]
 
 [project.scripts]

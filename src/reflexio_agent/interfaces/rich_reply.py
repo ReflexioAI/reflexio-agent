@@ -2,11 +2,16 @@
 
 import re
 from functools import lru_cache
+from html import escape
 from html.parser import HTMLParser
 
 import nh3
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
+from pygments import highlight
+from pygments.formatters.html import HtmlFormatter
+from pygments.lexers import get_lexer_by_name
+from pygments.util import ClassNotFound
 
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
@@ -68,7 +73,31 @@ class ReplyRenderer(RendererHTML):
         token = tokens[idx]
         if token.info.strip() == "rich-html":
             return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
-        return super().fence(tokens, idx, options, env)
+        language = next(iter(token.info.split()), "").lower()
+        label = language or "Code"
+        source = token.content
+        code = escape(source)
+        if language and len(source) <= 32000:
+            try:
+                lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
+            except ClassNotFound:
+                pass
+            else:
+                label = lexer.name
+                code = highlight(source, lexer, HtmlFormatter(nowrap=True))
+        preview = ""
+        if language in {"html", "htm"}:
+            preview = '<template class="rendered-code">' + _fragment(token) + "</template>"
+        elif language in {"md", "markdown"}:
+            preview = (
+                '<template class="rendered-code">'
+                + _preview_markdown.render(source)
+                + "</template>"
+            )
+        return (
+            f'<div class="code-card" data-language="{escape(label)}">'
+            f"<pre><code>{code}</code></pre>{preview}</div>\n"
+        )
 
 
 class ChatMarkdown(MarkdownIt):
@@ -76,6 +105,7 @@ class ChatMarkdown(MarkdownIt):
         return url.lower().startswith(("https://", "http://"))
 
 
+_preview_markdown = ChatMarkdown("commonmark", {"html": False}).disable("image")
 _markdown = ChatMarkdown("commonmark", {"html": False}, renderer_cls=ReplyRenderer)
 _markdown.enable(["table", "strikethrough"]).disable("image")
 
