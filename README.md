@@ -148,7 +148,7 @@ delegated agents and workflow steps. Edits take effect on the next turn across d
 web and terminal. Personal instructions are sent to your configured chat model. Memory
 extraction and tuning use their own prompts.
 
-Chats get a short topic title alongside the agent’s reply once there is enough context. Renaming a chat keeps your chosen title in the sidebar and chat header.
+Automatic chat titles use a short excerpt of the exchange and a separate lightweight model: GPT-4o mini on the OpenAI API, Claude Haiku 5.5 on Anthropic, or GPT-6 Luna at low effort with ChatGPT sign-in. Naming uses the remaining request budget after the reply and learning step. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Without one, or when naming is unavailable, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.
 
 ## Development
 
