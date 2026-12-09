@@ -53,6 +53,8 @@ or labeled meter/progress elements with visible values and units. Simple inline 
 typography, spacing, flex and grid layouts are supported. For proportions, use a flex row
 with one segment per value (flex: VALUE 1 0; min-width: 0), a solid background-color,
 and contrasting labels. Put labels that cannot fit into a separate legend with units.
+For an ordered breakdown, list entries in sequence with aligned values so repeated segments
+are easy to identify. Related totals can share an equal-column grid (repeat(3,1fr) for three).
 Use the same scale and category colors across comparisons. Inherit text color on unfilled
 surfaces so the answer works in light and dark themes. Scripts, media and forms are
 unavailable. Use ordinary Markdown for prose and normal code fences for source examples.

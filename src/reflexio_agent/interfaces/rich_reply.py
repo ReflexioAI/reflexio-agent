@@ -17,7 +17,9 @@ _styles = set(
     "color background-color accent-color font-size font-weight text-align border-radius display "
     "flex-wrap flex-direction flex flex-grow flex-shrink flex-basis gap padding align-items "
     "justify-content grid-template-columns width min-width max-width height min-height max-height "
-    "box-sizing line-height border border-color border-width border-style".split()
+    "box-sizing line-height border border-color border-width border-style border-top border-bottom "
+    "margin margin-top margin-bottom margin-left margin-right padding-top padding-bottom "
+    "padding-left padding-right".split()
 )
 
 
@@ -42,7 +44,13 @@ def _attribute(tag, name, value):
             "border-color",
             "accent-color",
         } and re.fullmatch(r"(?:rgba?|hsla?)\([0-9.% ,/+-]+\)", raw, re.I)
-        if literal or color:
+        # Limit repeat counts and track syntax while supporting common responsive grids.
+        grid = key == "grid-template-columns" and re.fullmatch(
+            r"repeat\(\s*(?:[1-9]|1[0-2])\s*,\s*(?:[1-9]fr|minmax\(\s*0\s*,\s*1fr\s*\))\s*\)",
+            raw,
+            re.I,
+        )
+        if literal or color or grid:
             declarations.append(f"{key}:{raw}")
     return ";".join(declarations) or None
 
@@ -50,10 +58,11 @@ def _attribute(tag, name, value):
 _cleaner = nh3.Cleaner(
     tags=_tags,
     attributes={
-        "*": {"style"},
+        "*": {"style", "aria-label"},
         "meter": {"min", "max", "value"},
         "progress": {"max", "value"},
     },
+    tag_attribute_values={"div": {"role": {"img"}}, "span": {"aria-hidden": {"true"}}},
     attribute_filter=_attribute,
     filter_style_properties=_styles,
 )
