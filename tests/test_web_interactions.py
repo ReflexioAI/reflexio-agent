@@ -910,3 +910,54 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     expect(chat_page.get_by_role("group", name="Reply actions")).to_have_count(2)
     assert [e["data"] for e in branch.events() if e["kind"] == "user"] == ["first", "second"]
     assert len(source.events()) == 9
+
+
+def test_code_palette_follows_appearance_and_preserves_contrast(chat_page):
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
+    html = render_reply(
+        '```python\ndef count():\n    # count entries\n    return len("abc") + 3\n```'
+    )
+    chat_page.evaluate(
+        """html => {
+          const section = document.createElement('section');
+          section.className = 'markdown';
+          section.innerHTML = html;
+          document.body.append(section);
+        }""",
+        html,
+    )
+    code = chat_page.locator(".code-card pre code").last
+    palettes = {}
+    for theme, system in [
+        ("light", "dark"),
+        ("dark", "light"),
+        ("system", "light"),
+        ("system", "dark"),
+    ]:
+        chat_page.emulate_media(color_scheme=system)
+        chat_page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        background, *colors = code.evaluate(
+            """code => [
+              getComputedStyle(code.parentElement).backgroundColor,
+              ...['.k', '.nf', '.c1', '.nb', '.s2', '.mi'].map(selector =>
+                getComputedStyle(code.querySelector(selector)).color)
+            ]"""
+        )
+
+        def luminance(color):
+            channels = [
+                int(n) / 255 for n in color.removeprefix("rgb(").removesuffix(")").split(",")
+            ]
+            linear = [n / 12.92 if n <= 0.04045 else ((n + 0.055) / 1.055) ** 2.4 for n in channels]
+            return sum(n * w for n, w in zip(linear, (0.2126, 0.7152, 0.0722), strict=True))
+
+        assert len(set(colors)) == len(colors)
+        for color in colors:
+            low, high = sorted([luminance(background), luminance(color)])
+            assert (high + 0.05) / (low + 0.05) >= 4.5
+        if theme == "system":
+            assert colors == palettes[system]
+        else:
+            palettes[theme] = colors
+    assert palettes["light"] != palettes["dark"]
