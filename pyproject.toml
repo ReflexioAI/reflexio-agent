@@ -30,6 +30,8 @@ dependencies = [
     "markdown-it-py>=4.2,<5",
     "nh3>=0.3,<0.4",
     "pygments>=2.19,<3",
+    "sherpa-onnx==1.13.8",
+    "sherpa-onnx-core==1.13.8",
 ]
 
 [project.scripts]

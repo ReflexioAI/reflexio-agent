@@ -77,6 +77,14 @@
       <button id="disconnect" hidden>Disconnect</button>
       </div>
       <p id="feedback" role="status" aria-live="polite"></p>
+      <h2>Read aloud</h2>
+      <label for="speechEngine">Playback voice</label>
+      <select id="speechEngine">
+        <option value="local">Local neural voice · Kokoro</option>
+        <option value="system">Device voice</option>
+        <option value="elevenlabs">ElevenLabs · cloud voice</option>
+      </select>
+      <p id="speechHint"></p>
       <h2>Project</h2>
       <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
     </section>
@@ -817,6 +825,22 @@
       viewerImage.removeAttribute("src");
     };
     let retryingView = null;
+    const speechEngine = el("#speechEngine");
+    speechEngine.value = localStorage.speechEngine || "local";
+    if (!speechEngine.value) speechEngine.value = "local";
+    function speechHint() {
+      el("#speechHint").textContent = {
+        local: "First playback downloads a 132 MB English and Mandarin voice model to the agent host.",
+        system: "Use voices available on this device.",
+        elevenlabs: "Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply."
+      }[speechEngine.value];
+    }
+    speechHint();
+    speechEngine.onchange = () => {
+      replyActions.stop();
+      localStorage.speechEngine = speechEngine.value;
+      speechHint();
+    };
     const replyActions = createReplyActions(async (reply, section) => {
       const view = chatView;
       if (sendingView === view) return;
@@ -841,6 +865,11 @@
         if (retryingView === view) retryingView = null;
         if (sendingView === view) sendingView = null;
       }
+    }, speechEngine, async (engine, text, signal) => {
+      const response = await api("/speech", {method: "POST", signal,
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
+      if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
+      return response.blob();
     });
     let chatView = 0;
     async function select(s) {
