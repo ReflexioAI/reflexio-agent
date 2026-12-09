@@ -23,6 +23,8 @@ from reflexio_agent.configuration.setup import configure, overview
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.connection import proof, save_link
+from reflexio_agent.interfaces.discovery import advertise
+from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
@@ -65,6 +67,9 @@ def serve(port, demo, secret, lan=False):
     if lan and not networks:
         raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
     token = secrets.token_urlsafe(32)
+    pairing_code = f"{secrets.randbelow(1000000):06d}"
+    failed_pairs = []
+    pairing_lock = threading.Lock()
     lan_token = secrets.token_urlsafe(32)
 
     ui = Path(__file__).parent
@@ -102,7 +107,12 @@ def serve(port, demo, secret, lan=False):
         def allowed(self):
             address, port = self.connection.getsockname()
             host = self.headers.get("Host")
-            if host != f"{address}:{port}" and not (port == 80 and host == address):
+            hosts = {f"{address}:{port}"}
+            if address == "127.0.0.1":
+                hosts.add(f"localhost:{port}")
+            if port == 80:
+                hosts.update(h.split(":")[0] for h in tuple(hosts))
+            if host not in hosts:
                 return False
             peer = IPv4Address(self.client_address[0])
             if address == "127.0.0.1":
@@ -126,7 +136,13 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
             if path in assets:
                 return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
-            if path == "/":
+            if path == "/local-start" and self.local():
+                return self.reply(
+                    200,
+                    b"Open the private link printed by the host or run reflexio-agent desktop.",
+                    "text/plain; charset=utf-8",
+                )
+            if path in {"/", "/pair"}:
                 desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
                 if desktop and REPOSITORY_PUBLIC and not prompt_after:
                     prompt_after = star_prompt_after(root)
@@ -138,9 +154,11 @@ def serve(port, demo, secret, lan=False):
                     theme = "system"
                 return self.reply(
                     200,
-                    (ui / "chat.html")
+                    (ui / ("connect.html" if path == "/pair" else "chat.html"))
                     .read_bytes()
                     .replace(b"{{theme}}", theme.encode())
+                    .replace(b"{{pairing}}", b"browser")
+                    .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
@@ -194,7 +212,6 @@ def serve(port, demo, secret, lan=False):
         def do_POST(self):
             if (
                 not self.allowed()
-                or not self.authenticated()
                 or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
                 or self.headers.get("Content-Type")
                 != ("application/octet-stream" if self.path == "/dictation" else "application/json")
@@ -202,6 +219,34 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(403, {})
             try:
                 size = int(self.headers["Content-Length"])
+                if self.path == "/pair":
+                    if not 0 < size <= 128:
+                        return self.reply(400, {})
+                    args = json.loads(self.rfile.read(size))
+                    if self.local():
+                        return self.reply(403, {})
+                    with pairing_lock:
+                        now = time.monotonic()
+                        failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
+                        if len(failed_pairs) >= 5:
+                            return self.reply(429, {})
+                        message = args.get("message") if isinstance(args, dict) else None
+                        if message is not None:
+                            failed_pairs.append(now)
+                        elif not isinstance(args, dict) or args.get("code") != pairing_code:
+                            failed_pairs.append(now)
+                            return self.reply(403, {})
+                    if message is not None:
+                        address, port = self.connection.getsockname()
+                        return self.reply(
+                            200,
+                            seal_access(
+                                f"http://{address}:{port}", pairing_code, message, lan_token
+                            ),
+                        )
+                    return self.reply(200, {"access": lan_token})
+                if not self.authenticated():
+                    return self.reply(403, {})
                 if not self.local() and self.path in {"/settings", "/credential", "/star-prompt"}:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
@@ -381,7 +426,7 @@ def serve(port, demo, secret, lan=False):
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
-        shared = False
+        shared = []
         for address in networks:
             try:
                 listener = LanServer((address, local.server_port), Handler)
@@ -391,10 +436,19 @@ def serve(port, demo, secret, lan=False):
             stack.enter_context(listener)
             threading.Thread(target=listener.serve_forever, daemon=True).start()
             stack.callback(listener.shutdown)
-            print(f"Wi-Fi link · http://{address}:{local.server_port}/#{lan_token}", flush=True)
-            shared = True
+            print(f"Wi-Fi link · http://{address}:{local.server_port}", flush=True)
+            shared.append(address)
         if lan and not shared:
             raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
+        if shared:
+            print(f"Pairing code · {pairing_code}", flush=True)
+            try:
+                advertise(stack, shared, local.server_port)
+            except Exception:
+                print(
+                    "Discovery unavailable. Use the printed address and pairing code.",
+                    flush=True,
+                )
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)

@@ -24,6 +24,9 @@ dependencies = [
     "numpy>=2",
     "huggingface-hub>=1,<2",
     "ifaddr>=0.2,<1",
+    "zeroconf>=0.148,<1",
+    "spake2>=0.9,<1",
+    "cryptography>=46",
 ]
 
 [project.scripts]
