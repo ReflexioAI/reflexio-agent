@@ -90,7 +90,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 )
                 page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True)
                 page.goto(links[0])
-                field = page.get_by_label("Pairing code")
+                field = page.get_by_label("Pairing code", exact=True)
                 field.fill("000000" if code != "000000" else "111111")
                 page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_text("Could not connect", exact=False).wait_for()

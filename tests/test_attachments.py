@@ -103,7 +103,7 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             assert list(Path(tmp_path).glob("sessions/*/artifacts/*.jpg"))
             expect(page.locator("#attachmentPreview")).to_be_hidden()
             page.get_by_role("button", name="Switch agent").click()
-            page.get_by_role("button", name="Back to chat").click()
+            page.get_by_role("button", name="Close switch agent").click()
             expect(page.locator("article img")).to_be_visible()
             browser.close()
 
