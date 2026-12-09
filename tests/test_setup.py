@@ -130,6 +130,7 @@ serve(0, True, "")
                 panel.get_by_role("button", name="Manage accounts").click()
                 assert page.get_by_role("heading", name="AI provider accounts").is_visible()
                 usage_switch = page.get_by_role("switch", name="Show provider usage bar")
+                assert usage_switch.evaluate("el => el.offsetWidth") == 34
                 usage_switch.uncheck()
                 assert bar.is_hidden()
                 assert page.evaluate("localStorage.showUsageBar") == "false"
