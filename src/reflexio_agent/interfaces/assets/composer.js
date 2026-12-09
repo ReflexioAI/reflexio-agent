@@ -3,6 +3,8 @@ function createComposer(api) {
   const custom = byId("customModel");
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording"), player = byId("recording");
+  const bar = byId("voiceBar"), finishButton = byId("finishRecording");
+  const wave = byId("voiceWave");
   const draft = document.querySelector("#chat textarea");
   const send = document.querySelector("#chat button[type=submit]");
   const picker = byId("modelPicker");
@@ -134,8 +136,48 @@ function createComposer(api) {
     return menu && { provider: menu.provider, endpoint: menu.endpoint, model, effort };
   }
 
+  function showWave(job) {
+    job.context = new AudioContext();
+    const analyser = job.context.createAnalyser();
+    analyser.fftSize = 1024;
+    job.source = job.context.createMediaStreamSource(job.stream);
+    job.source.connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const levels = [];
+    const pen = wave.getContext("2d");
+    let last = 0;
+    function draw(time) {
+      if (time - last >= 32) {
+        last = time;
+        const width = wave.clientWidth;
+        const count = Math.ceil(width / 5);
+        analyser.getFloatTimeDomainData(samples);
+        let energy = 0;
+        for (const value of samples) energy += value * value;
+        levels.push(Math.min(1, 4 * Math.sqrt(energy / samples.length)));
+        if (levels.length > count) levels.splice(0, levels.length - count);
+        if (wave.width !== width) wave.width = width;
+        pen.clearRect(0, 0, width, wave.height);
+        pen.fillStyle = getComputedStyle(wave).color;
+        for (let i = 0; i < count; i++) {
+          const level = levels[i - count + levels.length] || 0;
+          const height = Math.max(2, Math.round(level * (wave.height - 2)));
+          pen.fillRect(i * 5, (wave.height - height) / 2, 2, height);
+        }
+      }
+      job.frame = requestAnimationFrame(draw);
+    }
+    job.frame = requestAnimationFrame(draw);
+  }
+
   function release(job) {
     clearTimeout(job.timer);
+    cancelAnimationFrame(job.frame);
+    if (job.context && job.context.state !== "closed") {
+      job.source?.disconnect();
+      void job.context.close();
+      job.context = null;
+    }
     job.stream?.getTracks().forEach(track => track.stop());
   }
 
@@ -151,7 +193,8 @@ function createComposer(api) {
     player.pause();
     player.removeAttribute("src");
     player.load();
-    discardButton.hidden = player.hidden = true;
+    bar.hidden = player.hidden = true;
+    delete draft.form.dataset.listening;
     send.disabled = false;
     mic.disabled = false;
     labelMicrophone("Start recording");
@@ -161,12 +204,14 @@ function createComposer(api) {
   async function finish(job, blob) {
     release(job);
     if (active !== job) return;
+    delete draft.form.dataset.listening;
+    finishButton.disabled = true;
     mic.disabled = true;
     labelMicrophone("Transcribing…");
     status.textContent = "Transcribing locally. First use downloads the speech model.";
     job.url = URL.createObjectURL(blob);
     player.src = job.url;
-    player.hidden = false;
+
     try {
       // decodeAudioData resamples to the context rate. Mix all channels into mono.
       const decoder = new OfflineAudioContext(1, 1, 16000);
@@ -184,13 +229,16 @@ function createComposer(api) {
       if (!response.ok) throw Error(data.error || "Could not transcribe recording.");
       if (data.text) {
         draft.value += (draft.value && !/\s$/.test(draft.value) ? " " : "") + data.text;
-        draft.focus();
+        draft.dispatchEvent(new Event("input", {bubbles:true}));
       }
       status.textContent = data.text ? "Transcript added to draft." : "No speech detected.";
     } catch (err) {
       if (active === job) status.textContent = err.message;
     } finally {
       if (active === job) {
+        bar.hidden = true;
+        player.hidden = false;
+        draft.focus();
         send.disabled = false;
         mic.disabled = false;
         labelMicrophone("Start recording");
@@ -199,17 +247,15 @@ function createComposer(api) {
   }
 
   mic.onclick = async () => {
-    if (active?.recorder?.state === "recording") {
-      active.recorder.stop();
-      mic.disabled = true;
-      return;
-    }
     discard();
     const job = { abort: new AbortController() };
     active = job;
     send.disabled = true;
     mic.disabled = true;
-    discardButton.hidden = false;
+    bar.hidden = false;
+    wave.getContext("2d").clearRect(0, 0, wave.width, wave.height);
+    finishButton.disabled = true;
+    discardButton.focus();
     labelMicrophone("Waiting for microphone permission");
     status.textContent = "Waiting for microphone permission…";
     try {
@@ -231,8 +277,10 @@ function createComposer(api) {
       };
       recorder.start();
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
-      mic.disabled = false;
-      labelMicrophone("Finish recording");
+      draft.form.dataset.listening = "";
+      finishButton.disabled = false;
+      finishButton.focus();
+      showWave(job);
       status.textContent = "Recording from your default microphone…";
     } catch (err) {
       if (active === job) {
@@ -241,7 +289,13 @@ function createComposer(api) {
       }
     }
   };
-  discardButton.onclick = discard;
+  finishButton.onclick = () => {
+    if (active?.recorder?.state === "recording") {
+      finishButton.disabled = true;
+      active.recorder.stop();
+    }
+  };
+  discardButton.onclick = () => { discard(); draft.focus(); };
   window.addEventListener("pagehide", discard);
   return { loadModels, selection, discard };
 }
