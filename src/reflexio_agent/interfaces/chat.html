@@ -62,7 +62,7 @@
       <p id="activeConnection"></p>
       <p>Accounts on <strong>{{host_name}}</strong></p>
       <div id="accountCards"></div>
-      <label id="hostQuotaSetting" hidden><input type="checkbox" id="hostQuota"> Show host Codex usage on this and paired devices</label>
+      <label class="usage-preference">Show provider usage bar<input id="showUsageBar" type="checkbox" role="switch" checked></label>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
@@ -443,11 +443,20 @@
       }
       if (!usageProviders.some(entry => entry.provider === detailProvider)) el("#providerDetail").hidePopover();
     }
+    const usageSwitch = el("#showUsageBar");
+    usageSwitch.checked = localStorage.showUsageBar !== "false";
+    el("#providerUsage").hidden = !usageSwitch.checked;
+    usageSwitch.onchange = () => {
+      localStorage.showUsageBar = String(usageSwitch.checked);
+      el("#providerUsage").hidden = !usageSwitch.checked;
+      el("#usagePanel").hidePopover();
+      if (usageSwitch.checked) refreshUsage();
+    };
     setInterval(() => {
       if (!document.hidden && !el("#refreshUsage").disabled) refreshUsage(true);
     }, 15000);
     async function refreshUsage(poll = false, manual = false) {
-      if (refreshingManually) return;
+      if (!usageSwitch.checked || refreshingManually) return;
       refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
@@ -458,7 +467,11 @@
         const data = await response.json();
         if (request !== usageRequest) return;
         if (data.providers || data.provider) {
-          usageProviders = data.providers || [data];
+          const connected = (data.providers || [data]).filter(entry => entry.status === "ready");
+          const hostMeter = connected.some(entry => entry.provider === "codex");
+          usageProviders = connected.filter(entry => !(hostMeter && entry.provider === "chatgpt"
+            && !entry.account_name && !entry.limits.length));
+          el("#providerUsage").hidden = !usageSwitch.checked || !usageProviders.length;
           usageRevision = data.revision || "";
         }
         renderUsage(data.now ?? Date.now() / 1000);
@@ -655,8 +668,6 @@
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
-      el("#hostQuotaSetting").hidden = Boolean(state.session_key);
-      el("#hostQuota").checked = Boolean(state.show_host_codex_usage);
       if (initial) { provider = ""; slot = ""; adding = false; }
       else if (adding || (slot && !state.accounts?.[provider]?.[slot])) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
@@ -725,17 +736,6 @@
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
     }
-    el("#hostQuota").onchange = async event => {
-      const toggle = event.target;
-      toggle.disabled = true;
-      try {
-        await post("/settings", {provider: "chatgpt", action: "host_quota", value: toggle.checked});
-        await refreshUsage(false, true);
-      } catch (err) {
-        toggle.checked = !toggle.checked;
-        el("#feedback").textContent = err.message;
-      } finally { toggle.disabled = false; }
-    };
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");

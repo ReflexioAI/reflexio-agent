@@ -45,7 +45,8 @@ def test_settings_sidebar(tmp_path, monkeypatch):
     server_code = """
 from reflexio_agent.configuration import setup
 from reflexio_agent.interfaces.web import serve
-keys = {}
+keys = {setup.account("openai"): "fixture-key"}
+setup.host_reading = lambda refresh: ({}, {})
 def credential(action, account, value=""):
     if action == "set":
         keys[account] = value
@@ -128,6 +129,12 @@ serve(0, True, "")
                 detail.get_by_role("button", name="Close provider details").click()
                 panel.get_by_role("button", name="Manage accounts").click()
                 assert page.get_by_role("heading", name="AI provider accounts").is_visible()
+                usage_switch = page.get_by_role("switch", name="Show provider usage bar")
+                usage_switch.uncheck()
+                assert bar.is_hidden()
+                assert page.evaluate("localStorage.showUsageBar") == "false"
+                usage_switch.check()
+                bar.wait_for()
                 page.get_by_role("button", name="Add Claude API key account").click()
                 page.get_by_label("Account name").fill("Work")
                 page.get_by_label("New API key").fill("work-key")

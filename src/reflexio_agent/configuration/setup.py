@@ -84,7 +84,6 @@ def overview():
             statuses[provider][slot] = status
         connections[provider] = statuses[provider].get(selected, "Not set up")
     return {
-        "show_host_codex_usage": current.get("show_host_codex_usage") is True,
         "statuses": statuses,
         "accounts": current.get("accounts", {}),
         "selected_accounts": current.get("selected_accounts", {}),
@@ -113,12 +112,6 @@ def selection(provider):
 
 
 def configure(provider, action, value: str | bool = "", account_id=None, name=""):
-    if provider == "chatgpt" and action == "host_quota" and isinstance(value, bool):
-        with FileLock(str(home() / "config.lock")):
-            config = read_config()
-            config["show_host_codex_usage"] = value
-            write_config(config)
-        return
     if (
         not isinstance(value, str)
         or provider not in LABELS
@@ -294,7 +287,7 @@ def usage_report(current, session_key="", *, refresh=False):
                     "refresh_status": refresh_status,
                 }
             )
-    if current.get("show_host_codex_usage") is True and not session_key and not host_matched:
+    if not session_key and not host_matched:
         _, host_report = host_reading(refresh)
         if limits := quota_windows(host_report):
             providers.append(
