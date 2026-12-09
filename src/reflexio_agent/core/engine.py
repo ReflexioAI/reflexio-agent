@@ -377,10 +377,10 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    title = " ".join(clean(env.title or "").split())[:100]
-                    if title:
+                    title = clean(env.title)
+                    if isinstance(title, str) and title.strip():
                         with suppress(OSError):
-                            write_title(session.path, title)
+                            write_title(session.path, " ".join(title.split())[:100])
                     if requests.left:
                         try:
                             ids = extract(
