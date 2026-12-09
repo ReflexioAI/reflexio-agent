@@ -14,7 +14,8 @@ function createAttachments() {
     input.value = "";
     status.textContent = "";
     info.textContent = "";
-    doc.hidden = preview.hidden = remove.hidden = true;
+    doc.setAttribute("hidden", "");
+    preview.hidden = remove.hidden = true;
     preview.removeAttribute("src");
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
@@ -43,7 +44,7 @@ function createAttachments() {
     status.textContent = file.name || (isImage ? "Pasted image" : "Attached file");
     info.textContent = (isImage ? "Image" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
-    doc.hidden = isImage;
+    doc.toggleAttribute("hidden", isImage);
     if (isImage) {
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
