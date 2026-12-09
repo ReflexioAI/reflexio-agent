@@ -125,7 +125,8 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     page.locator("#panelRefresh").click()
     expect(page.locator("#usageRows")).to_have_text("Usage unavailable")
     page.locator("#panelRefresh").click()
-    expect(page.locator("#usageRows")).to_contain_text("24%")
+    expect(page.locator("#usageRows").get_by_label("Weekly used")).to_have_attribute("value", "60")
+    expect(page.locator("#usageRows")).to_contain_text("6d 23h")
     page.route("**/usage?since=r1", lambda route: route.fulfill(json={"now": 1301}))
     with page.expect_response("**/usage?since=r1"):
         page.clock.fast_forward(15000)
@@ -141,8 +142,8 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
         }
     ]
     page.locator("#panelRefresh").click()
-    expect(bar).to_have_text("7 requests here")
-    expect(page.locator("#usageRows")).to_contain_text("7 requests here")
+    expect(bar).to_have_text("Quota unavailable")
+    expect(page.locator("#usageRows")).to_contain_text("Quota unavailable")
     page.locator("#usageRows button").click()
     expect(page.get_by_role("link", name="View plan usage")).to_be_visible()
 
