@@ -191,6 +191,7 @@ def run(
     image=None,
     reservation=None,
     config=None,
+    extract_only=False,
 ):
     with (
         nullcontext()
@@ -247,10 +248,13 @@ def run(
             session.add(abandoned, "finished", "Interrupted before completion")
         (session.path / "partial.txt").unlink(missing_ok=True)
         catalog = Catalog.load()
-        event(
-            "started",
-            {"components": catalog.versions(), "model": "fixture" if demo else config["model"]},
-        )
+        started = {
+            "components": catalog.versions(),
+            "model": "fixture" if demo else config["model"],
+        }
+        if tune or extract_only:
+            started["command"] = "/tune" if tune else "/extract"
+        event("started", started)
         try:
             if not demo and config["provider"] == "chatgpt":
                 if secret:
@@ -278,8 +282,8 @@ def run(
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
                     event("trace", format(operation.get_span_context().trace_id, "032x"))
-                if tune:
-                    event("candidates", extract(history, requests, catalog, True))
+                if tune or extract_only:
+                    event("candidates", extract(history, requests, catalog, offline=tune))
                 else:
                     event("user", message)
                     if image:

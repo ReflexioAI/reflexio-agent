@@ -402,3 +402,39 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
     page.clock.fast_forward(61000)
     expect(invitation).to_be_hidden()
     assert len(claims) == 2
+
+
+def test_chat_command_menu_and_background_review(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    menu = page.get_by_role("listbox", name="Chat commands")
+    draft.fill("/")
+    expect(menu.get_by_role("option")).to_have_count(7)
+    draft.press("ArrowDown")
+    draft.press("Tab")
+    expect(draft).to_have_value("/tune")
+    expect(menu).to_be_hidden()
+    draft.fill("/sh")
+    menu.get_by_role("option", name="/show ID", exact=False).click()
+    expect(draft).to_have_value("/show ")
+    draft.fill("/ex")
+    draft.press("Escape")
+    expect(menu).to_be_hidden()
+    draft.fill("/extract")
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [{"kind": "started", "run": "r", "data": {"command": "/extract"}}]
+    page.route("**/" + session, lambda route: route.fulfill(json=rows))
+    page.route("**/send", lambda route: route.fulfill(json=session))
+    draft.press("Enter")
+    transcript = page.locator("article")
+    expect(transcript.get_by_role("status")).to_have_text(
+        "Extracting memories from this conversation…"
+    )
+    rows.extend(
+        [
+            {"kind": "candidates", "run": "r", "data": ["example-id"]},
+            {"kind": "finished", "run": "r", "data": "complete"},
+        ]
+    )
+    expect(transcript.get_by_role("status")).to_have_count(0)
+    expect(transcript).to_contain_text("/show example-id")

@@ -104,7 +104,9 @@ def chat(identity, demo, secret):
                 )
 
     console.print(
-        "reflexio agent ·", s.id, "· /sessions /resume ID /new /tune /candidates /library /quit"
+        "reflexio agent ·",
+        s.id,
+        "· /sessions /resume ID /new /extract /tune /candidates /library /quit",
     )
     console.print(
         "Drop a file or use /attach PATH. If the path appears in the input, press Enter to stage "
@@ -187,6 +189,7 @@ def chat(identity, demo, secret):
         if attachment and text.partition(" ")[0] not in {
             "/library",
             "/tune",
+            "/extract",
             "/show",
             "/apply",
             "/undo",
