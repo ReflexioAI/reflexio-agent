@@ -72,6 +72,8 @@ def serve(port, demo, secret, lan=False):
     if lan and not networks:
         raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
     token = secrets.token_urlsafe(32)
+    launch_code = "".join(secrets.choice("23456789abcdefghjkmnpqrstuvwxyz") for _ in range(8))
+    failed_launches = []
     browser_key = secrets.token_urlsafe(16)
     pairing_code = f"{secrets.randbelow(1000000):06d}"
     failed_pairs = []
@@ -252,6 +254,24 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(403, {})
             try:
                 size = int(self.headers["Content-Length"])
+                if self.path == "/local-start":
+                    if not self.local():
+                        return self.reply(403, {})
+                    if not 0 < size <= 128:
+                        return self.reply(400, {})
+                    args = json.loads(self.rfile.read(size))
+                    code = args.get("code") if isinstance(args, dict) else None
+                    with pairing_lock:
+                        now = time.monotonic()
+                        failed_launches[:] = [t for t in failed_launches if now - t < 60]
+                        if len(failed_launches) >= 5:
+                            return self.reply(429, {})
+                        if not isinstance(code, str) or not secrets.compare_digest(
+                            code.encode(), launch_code.encode()
+                        ):
+                            failed_launches.append(now)
+                            return self.reply(403, {})
+                    return self.reply(200, {"access": browser_key})
                 if self.path == "/pair":
                     if not 0 < size <= 128:
                         return self.reply(400, {})
@@ -495,7 +515,7 @@ def serve(port, demo, secret, lan=False):
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
         print(
-            f"Open on this computer: http://127.0.0.1:{local.server_port}/#{browser_key}",
+            f"Open on this computer: http://127.0.0.1:{local.server_port}/#{launch_code}",
             flush=True,
         )
         if shared:

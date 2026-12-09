@@ -191,13 +191,27 @@
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script>
+    const local = "{{loopback}}" === "true";
+    let launchExchange;
+    async function exchangeLocalCode(code) {
+      const response = await fetch("/local-start", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})
+      });
+      if (!response.ok) throw Error("Could not open the local link.");
+      sessionStorage.access = (await response.json()).access;
+    }
     if (location.hash) {
       const [access, pickerKey] = location.hash.slice(1).split(".");
-      sessionStorage.access = access;
+      history.replaceState(null, "", location.pathname + location.search);
+      if (local && access.length === 8) {
+        sessionStorage.removeItem("access");
+        launchExchange = exchangeLocalCode(access).catch(() => location.replace("/local-start"));
+      } else {
+        sessionStorage.access = access;
+      }
       if (pickerKey && location.hostname === "127.0.0.1") {
         sessionStorage.setItem("picker-" + new URLSearchParams(location.search).get("picker"), pickerKey);
       }
-      history.replaceState(null, "", location.pathname + location.search);
     }
     const launch = new URLSearchParams(location.search);
     const pickerPort = launch.get("picker");
@@ -210,10 +224,10 @@
         location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
       };
     }
-    const local = "{{loopback}}" === "true";
     const loginPath = local ? "/local-start" : "/pair";
-    if (!sessionStorage.access) location.replace(loginPath);
+    if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
     async function api(path, options = {}) {
+      if (launchExchange) await launchExchange;
       const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
