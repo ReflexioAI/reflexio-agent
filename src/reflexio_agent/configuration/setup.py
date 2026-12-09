@@ -119,10 +119,7 @@ def configure(provider, action, value="", account_id=None, name=""):
                     credential("set", key, value.strip())
             except Exception:
                 if action == "add" and not credential("get", key):
-                    with FileLock(str(home() / "config.lock")):
-                        config = read_config()
-                        config.get("accounts", {}).get(provider, {}).pop(slot, None)
-                        write_config(config)
+                    release_slot(provider, slot)
                 raise
         elif action == "remove":
             if provider == "chatgpt":
@@ -150,8 +147,16 @@ def configure(provider, action, value="", account_id=None, name=""):
                         raise ValueError("Could not save this account. " + warning) from exc
                 else:
                     credential("delete", key)
+                release_slot(provider, slot)
             raise
         return warning
+
+
+def release_slot(provider, slot):
+    with FileLock(str(home() / "config.lock")):
+        config = read_config()
+        config.get("accounts", {}).get(provider, {}).pop(slot, None)
+        write_config(config)
 
 
 def write_config(config):
