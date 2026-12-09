@@ -7,6 +7,8 @@ from reflexio_agent.core import engine
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces import shared
 
+pytestmark = pytest.mark.integration
+
 
 def test_reopen_after_interrupted_turn_and_tune_empty_history(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

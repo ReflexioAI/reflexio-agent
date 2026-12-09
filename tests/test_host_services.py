@@ -9,6 +9,8 @@ import pytest
 from reflexio_agent import secrets
 from reflexio_agent.interfaces import dictation, discovery, web
 
+pytestmark = pytest.mark.unit
+
 
 def test_transcription_normalizes_pcm_and_caches_model(monkeypatch):
     download = Mock(return_value="model.bin")

@@ -10,6 +10,8 @@ import pytest
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import terminal
 
+pytestmark = pytest.mark.integration
+
 
 def test_terminal_navigation_and_attachment_feedback(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

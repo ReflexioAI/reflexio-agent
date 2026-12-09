@@ -1,9 +1,12 @@
 import os
 import time
 
+import pytest
+
 from reflexio_agent.interfaces import web
 
 
+@pytest.mark.unit
 def test_eligibility_deadline_survives_relaunch(tmp_path):
     started = time.time()
     deadline = web.star_prompt_after(tmp_path)
@@ -14,5 +17,6 @@ def test_eligibility_deadline_survives_relaunch(tmp_path):
     assert abs(web.star_prompt_after(tmp_path) - (started + 86400)) < 1
 
 
+@pytest.mark.unit
 def test_marker_failure_disables_only_the_invitation(tmp_path):
     assert web.star_prompt_after(tmp_path / "missing-parent") == 0

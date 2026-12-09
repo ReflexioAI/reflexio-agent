@@ -1,7 +1,7 @@
 import pytest
 from playwright.sync_api import Page, expect
 
-pytestmark = pytest.mark.browser
+pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 # Three 16x24 WebP images encoded by libwebp (lossless, lossy, and alpha).
 WEBP_SAMPLES = {

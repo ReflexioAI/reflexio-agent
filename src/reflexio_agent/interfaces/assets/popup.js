@@ -1,3 +1,4 @@
+/* exported showMessagePopup */
 function showMessagePopup(message, confirmLabel) {
   const dialog = document.querySelector("#messagePopup").content.firstElementChild.cloneNode(true);
   dialog.querySelector("p").textContent = message;

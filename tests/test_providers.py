@@ -12,6 +12,7 @@ from reflexio_agent.core.sessions import Session
 from reflexio_agent.secrets import chatgpt
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("provider", "reports_tokens"), [("chatgpt", True), ("chatgpt", False), ("anthropic", True)]
 )
@@ -74,6 +75,7 @@ def sse(events):
     return "".join("data: " + json.dumps(event) + "\n\n" for event in events)
 
 
+@pytest.mark.integration
 def test_chatgpt_rejects_custom_endpoint_and_api_key(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
@@ -87,6 +89,7 @@ def test_chatgpt_rejects_custom_endpoint_and_api_key(tmp_path, monkeypatch):
     assert "reflexio-agent chatgpt login" in session.log.read_text()
 
 
+@pytest.mark.integration
 def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     store = {}
@@ -122,6 +125,7 @@ def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
     assert record["refresh_token"] == "rotated" and record["expires"] > time.time()
 
 
+@pytest.mark.integration
 @pytest.mark.parametrize("grant", [True, False])
 def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
     import base64
@@ -213,6 +217,7 @@ def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
             sock.close()
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "provider,headers,used,reset",
     [
@@ -252,6 +257,7 @@ def test_provider_limit_windows(provider, headers, used, reset):
     assert window["reset"] == reset
 
 
+@pytest.mark.integration
 def test_multi_provider_usage(tmp_path, monkeypatch):
     from reflexio_agent.configuration import setup
     from reflexio_agent.models import usage

@@ -29,6 +29,7 @@ def command(tmp_path, monkeypatch):
     return invoke
 
 
+@pytest.mark.integration
 def test_component_bundle_round_trip(command, capsys, tmp_path):
     bundle = tmp_path / "bundle.json"
     body = "Use short answers"
@@ -51,6 +52,7 @@ def test_component_bundle_round_trip(command, capsys, tmp_path):
     assert "digest mismatch" in capsys.readouterr().err
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("exception", "message"),
     [
@@ -67,6 +69,7 @@ def test_setup_reports_actionable_failure(command, monkeypatch, capsys, exceptio
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.unit
 def test_graphical_and_terminal_entry_points(command, monkeypatch):
     window, chat = Mock(), Mock()
     monkeypatch.setattr(connection, "open_client", window)
@@ -78,6 +81,7 @@ def test_graphical_and_terminal_entry_points(command, monkeypatch):
     chat.assert_called_once_with(None, False, ("https://api.openai.com/v1", "one-run"))
 
 
+@pytest.mark.integration
 def test_plan_subcommands(command, monkeypatch, capsys):
     sign_in = Mock(return_value=None)
     sign_out = Mock(return_value="Revoke in account settings")
@@ -108,6 +112,7 @@ def test_plan_subcommands(command, monkeypatch, capsys):
     sign_out.assert_called_once_with()
 
 
+@pytest.mark.unit
 def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
     saved = Mock(side_effect=["sample", ""])
     monkeypatch.setattr(cli, "credential", saved)
@@ -121,6 +126,7 @@ def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
     assert "chatgpt login" in capsys.readouterr().err
 
 
+@pytest.mark.integration
 def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
     def failed(session, *args):
         session.add("run", "finished", "provider disconnected")

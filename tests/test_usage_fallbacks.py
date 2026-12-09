@@ -4,6 +4,8 @@ from reflexio_agent.configuration import settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.models import choices, usage
 
+pytestmark = pytest.mark.integration
+
 
 def test_invalid_and_expired_windows_fall_back_to_token_sample(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

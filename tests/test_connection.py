@@ -9,6 +9,7 @@ from reflexio_agent.interfaces import connection, desktop
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypatch):
     client = tmp_path / "client"
     client.mkdir()

@@ -15,6 +15,7 @@ from reflexio_agent.skills import metadata
 from reflexio_agent.workflows import steps
 
 
+@pytest.mark.integration
 def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
@@ -67,18 +68,21 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     assert "error" in execute("unknown")
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("body", ["", "---\nname: other\n---", "---\nname: glossary\n---"])
 def test_skill_requires_matching_name_and_description(body):
     with pytest.raises(ValueError):
         metadata("glossary", body)
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("value", [[], [" "], "weekly", ["repeat"] * 21])
 def test_invalid_workflow(value):
     with pytest.raises(ValueError, match="step instructions"):
         steps(json.dumps(value))
 
 
+@pytest.mark.integration
 def test_catalog_skips_incomplete_and_oversized_entries(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     for name, body in [("pending", "No metadata yet"), ("large", "x" * 200001)]:
@@ -96,6 +100,7 @@ def test_catalog_skips_incomplete_and_oversized_entries(tmp_path, monkeypatch):
     assert not target("memory", "note").exists()
 
 
+@pytest.mark.unit
 def test_anthropic_multimodal_messages_and_stream_events():
     text = {"type": "text", "text": "Describe"}
     image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,YQ=="}}

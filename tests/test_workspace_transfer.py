@@ -9,6 +9,8 @@ import pytest
 
 from reflexio_agent.tools import shell, workspace
 
+pytestmark = pytest.mark.integration
+
 
 def test_workspace_transfer_preserves_bytes_and_executable_mode(tmp_path):
     source = tmp_path / "source"

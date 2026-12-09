@@ -6,6 +6,8 @@ from uuid import uuid4
 import httpx
 import pytest
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def host(tmp_path):

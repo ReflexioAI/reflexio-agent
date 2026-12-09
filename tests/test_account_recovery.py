@@ -5,6 +5,8 @@ import pytest
 from reflexio_agent.configuration import read_config, setup
 from reflexio_agent.secrets import NoKeychain
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("arguments", "message"),

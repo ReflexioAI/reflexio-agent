@@ -8,6 +8,7 @@ from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.shell import shell
 
 
+@pytest.mark.integration
 def test_cross_client_and_partial_write(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     s = Session(str(uuid4()))
@@ -24,6 +25,7 @@ def test_cross_client_and_partial_write(tmp_path, monkeypatch):
     assert [e["seq"] for e in events] == list(range(1, len(events) + 1))
 
 
+@pytest.mark.integration
 def test_candidate_conflict_and_undo(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     first = propose("memory", "format", "Use CSV.", ["event"])
@@ -39,6 +41,7 @@ def test_candidate_conflict_and_undo(tmp_path, monkeypatch):
     assert path.read_text() == "Use CSV."
 
 
+@pytest.mark.integration
 @pytest.mark.docker
 def test_real_docker_workspace(tmp_path):
     path = tmp_path / "workspace"
@@ -49,6 +52,8 @@ def test_real_docker_workspace(tmp_path):
     assert not (path / "events.jsonl").exists()
 
 
+@pytest.mark.integration
+@pytest.mark.evaluation
 def test_model_tool_and_extraction(tmp_path, monkeypatch):
     import httpx
 
@@ -98,6 +103,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
     import os
     import subprocess
@@ -255,6 +261,8 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
             proc.terminate()
 
 
+@pytest.mark.integration
+@pytest.mark.evaluation
 def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
     from reflexio_agent.models import Requests
 
@@ -277,6 +285,7 @@ def test_nested_agent_cannot_exceed_parent_budget(tmp_path, monkeypatch):
     assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
 
 
+@pytest.mark.integration
 def test_otlp_export_omits_chat_content(tmp_path, monkeypatch):
     from http.server import BaseHTTPRequestHandler, HTTPServer
     from queue import Queue
@@ -324,6 +333,7 @@ def test_otlp_export_omits_chat_content(tmp_path, monkeypatch):
             thread.join()
 
 
+@pytest.mark.unit
 def test_session_key_rejects_changed_endpoint(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_BASE_URL", "https://other.invalid")
@@ -331,6 +341,7 @@ def test_session_key_rejects_changed_endpoint(tmp_path, monkeypatch):
         run(Session(str(uuid4())), "hello", secret=("https://original.invalid", "fixture"))
 
 
+@pytest.mark.integration
 @pytest.mark.docker
 def test_workspace_limit_and_teardown(tmp_path, monkeypatch):
     import subprocess
@@ -354,6 +365,7 @@ def test_workspace_limit_and_teardown(tmp_path, monkeypatch):
     assert subprocess.run(["docker", "inspect", names[0]], capture_output=True).returncode == 1
 
 
+@pytest.mark.integration
 def test_redirect_stops_before_unlisted_destination():
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
@@ -403,6 +415,7 @@ def test_redirect_stops_before_unlisted_destination():
             thread.join()
 
 
+@pytest.mark.integration
 @pytest.mark.docker
 def test_preserves_workspace_on_export_error_and_untouched_inodes(tmp_path):
     path = tmp_path / "workspace"
@@ -418,6 +431,7 @@ def test_preserves_workspace_on_export_error_and_untouched_inodes(tmp_path):
     assert keep.read_text() == "original and later"
 
 
+@pytest.mark.integration
 def test_browser_fetch_wall_clock_deadline():
     import asyncio
     import time
@@ -452,6 +466,7 @@ def test_browser_fetch_wall_clock_deadline():
             worker.join()
 
 
+@pytest.mark.integration
 def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
     from reflexio_agent.core.sessions import pin_session, sidebar_sessions
 

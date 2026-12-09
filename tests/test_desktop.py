@@ -7,6 +7,7 @@ import pytest
 from reflexio_agent.interfaces import desktop
 
 
+@pytest.mark.unit
 def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
@@ -46,6 +47,7 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     assert "darwin-arm64.zip" in downloads[-1]
 
 
+@pytest.mark.unit
 def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
     from urllib.parse import urlsplit
 
