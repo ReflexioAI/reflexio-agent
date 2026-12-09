@@ -1169,6 +1169,7 @@
     draft.addEventListener("blur", closeCommands);
     draft.onkeydown = (e) => {
       if (e.isComposing) return;
+      if (searching && e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
       if (!commandMenu.hidden && !e.shiftKey) {
         const options = [...commandMenu.children];
         const active = options.findIndex(row => row.getAttribute("aria-selected") === "true");
@@ -1177,7 +1178,6 @@
           highlightCommand(options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]);
           return;
         }
-        if (e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
         if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
           e.preventDefault();
           chooseCommand(options[active]);
