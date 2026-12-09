@@ -906,6 +906,7 @@
               preview.title = "Preview source";
               preview.setAttribute("aria-label", preview.title);
             }
+            if (e.kind === "draft") toolbar.querySelector('[data-code="preview"]').hidden = true;
             card.prepend(toolbar);
           }
           for (const link of s.querySelectorAll("a")) {
@@ -975,7 +976,7 @@
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>
         section.dataset.eventId && section.querySelector(".previewing"));
-      if (openSections.length) {
+      if (openSections.length && a.dataset.sessionId === active) {
         const desired = Array.from(transcript.children, fresh =>
           openSections.find(old => old.dataset.eventId === fresh.dataset.eventId) || fresh);
         const retained = new Set(desired);
@@ -989,6 +990,7 @@
         a.replaceChildren(transcript);
         a.scrollTop = a.scrollHeight;
       }
+      a.dataset.sessionId = active;
       const currentLink = document.querySelector('.session-link[aria-current="true"]');
       if (lastRun?.kind === "finished" || (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user"))) {
         await list();
