@@ -536,10 +536,10 @@ def serve(port, demo, secret, lan=False):
             flush=True,
         )
         if shared:
-            print("\nOn another device on the same network, open:")
+            print()
             for address in shared:
-                print(f"  http://{address}:{local.server_port}")
-            print(f"Then enter pairing code: {pairing_code}", flush=True)
+                print(f"Same network: http://{address}:{local.server_port}")
+            print(f"    Pair code: {pairing_code}", flush=True)
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
         local.serve_forever()
