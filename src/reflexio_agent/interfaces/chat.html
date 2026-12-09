@@ -39,7 +39,7 @@
     <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage">↻</button></div>
     <div id="usageRows"></div>
     <div id="providerDetail" class="popup" popover aria-labelledby="detailName">
-      <div class="usage-heading"><strong id="detailName"></strong><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
+      <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage">⟳</button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
       <div id="detailBody"></div>
       <a id="planUsage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>View plan usage ↗</a>
     </div>
@@ -416,20 +416,61 @@
       body.replaceChildren();
       el("#detailName").textContent = providerNames[entry.provider];
       body.append(node("strong", entry.account_name || "System default"));
-      for (const limit of currentLimits(entry)) {
-        const line = node("div", "");
-        line.append(node("span", limit.label), quotaWindow(limit, usageNow));
-        body.append(line);
+      const details = entry.details || {};
+      const date = value => new Date(value * 1000).toLocaleString();
+      function field(label, value) {
+        if (value == null || value === "") return;
+        const row = node("div", "");
+        row.append(node("span", label), node("span", String(value)));
+        body.append(row);
       }
-      if (!currentLimits(entry).length) {
+      function showWindow(limit) {
+        const window = quotaWindow(limit, usageNow);
+        window.classList.add("detail-window");
+        window.prepend(node("strong", limit.label));
+        if (limit.reset) window.lastChild.textContent = "Resets in " + window.lastChild.textContent;
+        body.append(window);
+        if (limit.remaining != null) field("Remaining", limit.remaining.toLocaleString() + " of " + limit.limit.toLocaleString());
+      }
+      field("Plan", details.planType);
+      field("Account", details.email);
+      field("Workspace", details.workspaceName);
+      if (details.ordinaryUsageAllowed != null) field("Included usage", details.ordinaryUsageAllowed ? "Available" : "Unavailable");
+      currentLimits(entry).forEach(showWindow);
+      for (const group of details.groups || []) {
+        if (!group.primary) body.append(node("h4", group.name));
+        if (!group.primary || !details.planType) field("Plan", group.planType);
+        field("Model", group.normalModelSlug);
+        if (!group.primary) currentLimits(group).forEach(showWindow);
+        const credits = group.credits || {};
+        if (credits.unlimited) field("Credits", "Unlimited");
+        else if (credits.balance != null) field("Credits", credits.balance);
+        else if (credits.hasCredits != null) field("Credits", credits.hasCredits ? "Available" : "None available");
+        field("Limit status", group.rateLimitReachedType?.replaceAll("_", " "));
+        if (group.spendControlReached != null) field("Spend control", group.spendControlReached ? "Limit reached" : "Within limit");
+        const spending = group.spending || {};
+        field("Spending limit", spending.limit);
+        field("Spent", spending.used);
+        if (spending.remainingPercent != null) field("Spending allowance remaining", spending.remainingPercent + "%");
+        if (spending.resetsAt) field("Spending allowance resets", date(spending.resetsAt));
+      }
+      field("Resets available", details.availableCount);
+      for (const credit of details.resetCredits || []) {
+        body.append(node("h4", credit.title || "Reset credit"));
+        if (credit.description) body.append(node("p", credit.description));
+        field("Status", credit.status);
+        if (credit.grantedAt) field("Granted", date(credit.grantedAt));
+        if (credit.expiresAt) field("Expires", date(credit.expiresAt));
+      }
+      if (!currentLimits(entry).length && !details.groups?.length) {
         const status = {unconfigured: "No connection configured", unavailable: "Connection unavailable"};
         body.append(node("p", status[entry.status] || "Quota not reported"));
       }
       if (entry.tokens != null) body.append(node("p", entry.tokens.toLocaleString() + " tokens · last reported request"));
       if (entry.requests) body.append(node("p", entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here"));
-      const observed = Math.max(entry.limits_observed || 0, entry.tokens_observed || 0, entry.requests_observed || 0);
+      const observed = Math.max(entry.provider_observed || 0, entry.limits_observed || 0, entry.tokens_observed || 0, entry.requests_observed || 0);
       if (observed) body.append(node("small", "Last observed " + new Date(observed * 1000).toLocaleString()));
-      el("#planUsage").hidden = entry.provider !== "chatgpt" || entry.status !== "ready";
+      el("#planUsage").hidden = !["chatgpt", "codex"].includes(entry.provider) || entry.status !== "ready";
     }
     function renderUsage(now) {
       usageNow = now;
@@ -488,7 +529,7 @@
       refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
-      el("#panelRefresh").disabled = el("#refreshUsage").disabled = true;
+      el("#detailRefresh").disabled = el("#panelRefresh").disabled = el("#refreshUsage").disabled = true;
       try {
         const response = await api(manual ? "/usage?refresh=1" : poll === true && usageRevision ? "/usage?since=" + encodeURIComponent(usageRevision) : "/usage");
         if (!response.ok) throw Error();
@@ -516,12 +557,12 @@
       } finally {
         if (request === usageRequest) {
           refreshingManually = false;
-          el("#panelRefresh").disabled = el("#refreshUsage").disabled = false;
+          el("#detailRefresh").disabled = el("#panelRefresh").disabled = el("#refreshUsage").disabled = false;
         }
       }
     }
     el("#manageAccounts").onclick = () => { el("#usagePanel").hidePopover(); el("#connectionNav").click(); };
-    el("#panelRefresh").onclick = el("#refreshUsage").onclick = () => refreshUsage(false, true);
+    el("#detailRefresh").onclick = el("#panelRefresh").onclick = el("#refreshUsage").onclick = () => refreshUsage(false, true);
     refreshUsage();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");

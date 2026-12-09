@@ -151,6 +151,40 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
             "provider": "codex",
             "status": "ready",
             "account_name": "Host account",
+            "provider_observed": 1400,
+            "details": {
+                "email": "test@example.org",
+                "workspaceName": "Personal",
+                "planType": "promax",
+                "availableCount": 1,
+                "ordinaryUsageAllowed": True,
+                "resetCredits": [
+                    {
+                        "title": "Weekly reset",
+                        "description": "One reset",
+                        "status": "available",
+                        "grantedAt": 1200,
+                        "expiresAt": 90000,
+                    }
+                ],
+                "groups": [
+                    {"name": "Codex", "primary": True, "credits": {"balance": "5741"}},
+                    {
+                        "name": "Reviews",
+                        "normalModelSlug": "Review",
+                        "planType": "pro",
+                        "limits": [{"label": "5-hour", "used": 50, "reset": 99999}],
+                        "credits": {"unlimited": True},
+                        "spendControlReached": False,
+                        "spending": {
+                            "limit": "20",
+                            "used": "10",
+                            "remainingPercent": 50,
+                            "resetsAt": 99999,
+                        },
+                    },
+                ],
+            },
             "limits": [{"used": 8, "label": "Weekly", "reset": 602200}],
         }
     )
@@ -158,6 +192,11 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     expect(bar).not_to_contain_text("Quota unavailable")
     expect(page.locator("#usageRows button")).to_have_count(1)
     expect(page.locator("#usageRows")).to_contain_text("Codex · Host account")
+    page.locator("#usageRows button").click()
+    detail = page.locator("#providerDetail")
+    for value in ("5741", "Weekly reset", "Expires", "promax", "Resets available", "Reviews"):
+        expect(detail).to_contain_text(value)
+    expect(detail.get_by_label("5-hour used")).to_have_attribute("value", "50")
 
 
 def test_one_time_star_invitation_after_successful_desktop_conversation(chat_page: Page):
