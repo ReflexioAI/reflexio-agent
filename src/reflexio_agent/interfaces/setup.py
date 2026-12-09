@@ -28,4 +28,5 @@ def wizard():
         value = getpass(f"Enter your {LABELS[provider]}: ")
     configure(provider, action, value, account_id=state["selected_accounts"].get(provider, ""))
     print(f"{LABELS[provider]} selected. Run reflexio-agent to chat.")
+    print("To customize chat instructions, run reflexio-agent setup --instructions.")
     return True

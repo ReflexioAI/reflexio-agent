@@ -21,7 +21,9 @@ def agent_main():
         prog="reflexio-agent", description="Run without a command to open terminal chat."
     )
     modes = p.add_subparsers(dest="mode", required=True)
-    modes.add_parser("setup", help="Choose a subscription or API key")
+    modes.add_parser("setup", help="Set up the agent").add_argument(
+        "--instructions", action="store_true", help="Create an optional personal AGENTS.md starter"
+    )
     modes.add_parser("desktop", help="Open the desktop app")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--demo", action="store_true", help="Try offline without an account")
@@ -100,6 +102,10 @@ def dispatch(p, a):
         from reflexio_agent.interfaces.connection import open_client
 
         open_client()
+    elif a.mode == "setup" and a.instructions:
+        from reflexio_agent.configuration.instructions import create_instruction_starter
+
+        create_instruction_starter()
     elif a.mode == "setup":
         setup(p)
     elif a.mode == "chatgpt":
