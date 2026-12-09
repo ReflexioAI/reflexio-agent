@@ -21,7 +21,7 @@ class Session:
         self.writer = FileLock(str(self.path / "writer.lock"))
 
     def ensure_available(self):
-        if (self.path / "deleted").exists():
+        if self.path.is_symlink() or (self.path / "deleted").exists():
             raise FileNotFoundError(self.id)
 
     def events(self):
@@ -67,7 +67,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
     rows = []
     for folder in (root / "sessions").glob("*"):
         try:
-            if str(UUID(folder.name)) != folder.name or not folder.is_dir():
+            if str(UUID(folder.name)) != folder.name or folder.is_symlink() or not folder.is_dir():
                 continue
         except ValueError:
             continue

@@ -133,3 +133,14 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     assert not sidebar_sessions("conversation") and not shared.sessions()
     with pytest.raises(FileNotFoundError):
         Session(session.id)
+
+    external = tmp_path / "external"
+    external.mkdir()
+    protected = external / "notes.txt"
+    protected.write_text("keep")
+    alias = session.path.parent / str(uuid4())
+    alias.symlink_to(external, target_is_directory=True)
+    with pytest.raises(FileNotFoundError):
+        change_session(alias.name, "delete")
+    assert protected.read_text() == "keep"
+    assert not sidebar_sessions() and not shared.sessions()
