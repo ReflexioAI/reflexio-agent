@@ -82,6 +82,7 @@ def open_client():
 
     active_link = ""
     assets = {
+        "popup.css": "text/css",
         "chat.css": "text/css",
         "ibm-plex-sans-latin-wght-normal.woff2": "font/woff2",
         "logo-dark.svg": "image/svg+xml",

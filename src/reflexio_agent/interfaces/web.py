@@ -83,6 +83,8 @@ def serve(port, demo, secret, lan=False):
         "/assets/attachments.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
+        "/assets/popup.js": "text/javascript",
+        "/assets/popup.css": "text/css",
         "/assets/chat.css": "text/css",
         "/assets/logo-light.svg": "image/svg+xml",
         "/assets/logo-dark.svg": "image/svg+xml",

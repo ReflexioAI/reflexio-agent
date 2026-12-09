@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
     });
     const chat = win.webContents;
-    const blur = chat.insertCSS("html { filter: blur(3px); }");
+    const blur = chat.insertCSS("html { filter: var(--popup-blur, blur(3px)); }");
     view.webContents.once("destroyed", () => {
       void blur.then(key => {
         if (!chat.isDestroyed()) return chat.removeInsertedCSS(key);
