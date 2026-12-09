@@ -85,6 +85,20 @@ def shell(workspace, script):
     name = "reflexio-" + uuid4().hex
     helper = Path(__file__).with_name("workspace.py").read_text()
     transfer = ["docker", "exec", "-i", name, "python", "-I", "-c", helper]
+    # Check the daemon before attempting creation. An offline daemon cannot confirm removal.
+    try:
+        subprocess.run(
+            ["docker", "version", "--format", "{{.Server.Version}}"],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError("Install Docker on the agent host to run shell commands.") from exc
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError(
+            "Cannot reach Docker. Start Docker on the agent host and check daemon access."
+        ) from exc
     try:
         subprocess.run(
             [
@@ -149,7 +163,17 @@ def shell(workspace, script):
                 raise
             shutil.rmtree(backup)
         return result
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            "Docker could not start the task sandbox. Check the host daemon and "
+            "that it can pull python:3.12-slim."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Docker timed out starting the task sandbox.") from exc
     finally:
-        removed = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
+        try:
+            removed = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError("Docker could not confirm sandbox cleanup") from exc
         if removed.returncode and b"No such container" not in removed.stderr:
             raise RuntimeError("Docker could not confirm sandbox cleanup")

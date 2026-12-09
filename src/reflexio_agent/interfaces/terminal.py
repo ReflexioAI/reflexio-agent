@@ -97,7 +97,11 @@ def chat(identity, demo, secret):
         for e in events:
             if e["kind"] == "assistant":
                 console.print(Markdown(display_text(str(e["data"]))))
-            elif e["kind"] not in {"request", "usage"}:
+            elif e["kind"] == "tool_result":
+                result = e["data"].get("result") if isinstance(e["data"], dict) else None
+                if isinstance(result, dict) and isinstance(result.get("artifact"), str):
+                    console.print("Artifact:", display_text(result["artifact"]), markup=False)
+            elif e["kind"] not in {"request", "usage", "tool_started"}:
                 data = e["data"]
                 console.print(
                     e["kind"], display_text(data) if isinstance(data, str) else data, markup=False

@@ -265,3 +265,21 @@ def test_personal_instruction_file_validation(tmp_path, monkeypatch):
     path.symlink_to(tmp_path / "other")
     with pytest.raises(ValueError, match="local text file"):
         personal_instructions()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("origins", [set(), {"https://example.org"}])
+def test_tool_instructions_reflect_browser_access(monkeypatch, origins):
+    agent = Mock()
+    agent.run.return_value = {"exit_status": "Submitted", "submission": "Done"}
+    monkeypatch.setattr(engine, "DefaultAgent", Mock(return_value=agent))
+    env = SimpleNamespace(
+        instructions="",
+        requests=SimpleNamespace(config={"calls": 1}),
+        browser=SimpleNamespace(origins=origins),
+    )
+    engine.invoke(env, "Look up a page", "")
+    instructions = agent.run.call_args.kwargs["instructions"]
+    assert "without network access" in instructions
+    assert ("browser(op=" in instructions) == bool(origins)
+    assert ("https://example.org" if origins else "Browsing is disabled") in instructions
