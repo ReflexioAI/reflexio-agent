@@ -12,7 +12,12 @@ def _text(obj, key, limit=300):
 
 def _number(obj, key):
     value = obj.get(key)
-    if type(value) not in (int, float) or abs(value) > 1e15 or not isfinite(value):
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or abs(value) > 1e15
+        or not isfinite(value)
+    ):
         raise ValueError(f"{key} must be a finite number within ±1e15.")
     return value
 
@@ -29,7 +34,7 @@ def present_card(args):
         if not isinstance(block, dict):
             raise ValueError("Each card block must be an object.")
         kind = _text(block, "type", 12)
-        item = {"type": kind}
+        item: dict = {"type": kind}
         if kind in ("heading", "text"):
             item["text"] = _text(block, "text")
         elif kind in ("metric", "row"):
