@@ -85,7 +85,9 @@ class Requests:
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
                 )
-                provider_usage.record(self.usage_connection, observed, limits)
+                provider_usage.record(
+                    self.usage_connection, observed, limits, accepted=plan and response.is_success
+                )
                 response.raise_for_status()
                 counts = {}
                 content = ""

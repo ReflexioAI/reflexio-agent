@@ -28,9 +28,11 @@
   <div id="providerUsage" role="region" aria-label="Provider usage">
     <span>Used</span>
     <div id="usageValues"></div>
+    <a id="planUsage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>View plan usage ↗</a>
     <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg>
     </button>
+    <span id="usageFeedback" role="status"></span>
   </div>
   <aside id="settingsSidebar" hidden aria-label="Settings">
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
@@ -258,11 +260,12 @@
     composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
-    let usageRequest = 0;
+    let usageRequest = 0, feedbackTimer;
     let usageProviders = [], usageRevision = "";
     function renderUsage(now) {
       const values = el("#usageValues");
       values.replaceChildren();
+      el("#planUsage").hidden = !usageProviders.some(entry => entry.provider === "chatgpt" && entry.status === "ready");
       for (const entry of usageProviders) {
         const group = node("section", "");
         group.append(node("strong", {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"}[entry.provider]));
@@ -283,8 +286,15 @@
           }
           group.append(row);
         }
-        if (!limits.length || entry.tokens_observed > entry.limits_observed) {
-          const empty = {ready: "Awaiting a usage report", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
+        const newerRequests = entry.requests_observed > Math.max(
+          limits.length ? entry.limits_observed : 0, entry.tokens_observed || 0
+        );
+        if (newerRequests) {
+          const count = node("div", entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here");
+          count.title = "Last accepted request " + new Date(entry.requests_observed * 1000).toLocaleString();
+          group.append(count);
+        } else if (!limits.length || entry.tokens_observed > entry.limits_observed) {
+          const empty = {ready: "No local usage recorded", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
           const reading = node("div", entry.tokens == null ? (empty[entry.status] || empty.ready) : entry.tokens.toLocaleString() + " tokens · last reported request");
           if (entry.tokens_observed) reading.title = "Last reported " + new Date(entry.tokens_observed * 1000).toLocaleString();
           group.append(reading);
@@ -295,7 +305,7 @@
     setInterval(() => {
       if (!document.hidden && !el("#refreshUsage").disabled) refreshUsage(true);
     }, 15000);
-    async function refreshUsage(poll = false) {
+    async function refreshUsage(poll = false, manual = false) {
       const request = ++usageRequest;
       const values = el("#usageValues");
       el("#refreshUsage").disabled = true;
@@ -309,13 +319,18 @@
           usageRevision = data.revision || "";
         }
         renderUsage(data.now ?? Date.now() / 1000);
+        if (manual) {
+          el("#usageFeedback").textContent = "Checked";
+          clearTimeout(feedbackTimer);
+          feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
+        }
       } catch {
-        if (request === usageRequest) { usageProviders = []; usageRevision = ""; values.textContent = "Usage unavailable"; }
+        if (request === usageRequest) { usageProviders = []; usageRevision = ""; el("#planUsage").hidden = true; el("#usageFeedback").textContent = ""; values.textContent = "Usage unavailable"; }
       } finally {
         if (request === usageRequest) el("#refreshUsage").disabled = false;
       }
     }
-    el("#refreshUsage").onclick = refreshUsage;
+    el("#refreshUsage").onclick = () => refreshUsage(false, true);
     refreshUsage();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");

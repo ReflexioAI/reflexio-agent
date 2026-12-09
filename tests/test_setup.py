@@ -36,8 +36,9 @@ def test_wizard_and_switching(tmp_path, monkeypatch):
     assert keys[setup.account("anthropic")] == "sample-secret"
 
 
-def test_settings_sidebar(tmp_path):
+def test_settings_sidebar(tmp_path, monkeypatch):
     # Exercise the real protected HTTP endpoints with an isolated credential store.
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     server_code = """
 from reflexio_agent.configuration import setup
 from reflexio_agent.interfaces.web import serve
@@ -49,7 +50,8 @@ def credential(action, account, value=""):
         keys.pop(account)
     return keys.get(account, "")
 setup.credential = credential
-setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), "fixture-grant")
+grant = '{"sub":"fixture","client_id":"test"}'
+setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), grant)
 serve(0, True, "")
 """
     with subprocess.Popen(
@@ -158,6 +160,22 @@ serve(0, True, "")
                 page.locator("#provider").select_option("chatgpt")
                 page.get_by_role("button", name="Continue with ChatGPT").click()
                 page.get_by_text("Active: ChatGPT", exact=False).wait_for()
+                plan = bar.get_by_role("link", name="View plan usage")
+                plan.wait_for()
+                assert plan.get_attribute("href") == "https://chatgpt.com/settings/usage"
+                bar.get_by_role("button", name="Refresh usage").click()
+                bar.get_by_text("Checked", exact=True).wait_for()
+                from reflexio_agent.models import usage
+
+                connection_id = usage.connection_id(
+                    "chatgpt", setup.chatgpt.API, ("fixture", "test")
+                )
+                usage.record(connection_id, 100, [], 42, accepted=True)
+                bar.get_by_role("button", name="Refresh usage").click()
+                bar.get_by_text("42 tokens · last reported request").wait_for()
+                usage.record(connection_id, 101, [], accepted=True)
+                bar.get_by_role("button", name="Refresh usage").click()
+                bar.get_by_text("2 requests recorded here").wait_for()
                 page.locator("#provider").select_option("anthropic")
                 page.get_by_role("button", name="Use saved connection").click()
                 page.get_by_text("Active: Claude", exact=False).wait_for()

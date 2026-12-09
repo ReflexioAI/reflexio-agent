@@ -275,6 +275,8 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageValues meter { width: 42px; height: 8px; }
 #refreshUsage { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 5px; border: 0; background: transparent; }
 @media (pointer: coarse) { body { --usage-height: 46px; } #refreshUsage { width: 44px; } }
+#planUsage { color: inherit; }
+#usageFeedback:empty { display: none; }
 #refreshUsage svg { width: 15px; height: 15px; }
 #refreshUsage:disabled { opacity: .5; }
 @supports (bottom: anchor(top)) {
