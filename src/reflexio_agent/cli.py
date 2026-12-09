@@ -6,8 +6,10 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+from filelock import FileLock
+
 from reflexio_agent.components import apply, digest, propose, target, undo
-from reflexio_agent.configuration import credential_slot, settings
+from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
@@ -105,7 +107,8 @@ def dispatch(p, a):
                 if model.get("visibility") == "list":
                     print(model["slug"], model.get("display_name", ""))
         else:
-            warning = (chatgpt.login if a.action == "login" else chatgpt.logout)()
+            with FileLock(str(home() / "accounts.lock")):
+                warning = (chatgpt.login if a.action == "login" else chatgpt.logout)()
             if warning:
                 print(warning)
     elif a.mode == "key":
@@ -113,8 +116,14 @@ def dispatch(p, a):
         if config["provider"] == "chatgpt":
             p.error("Use reflexio-agent chatgpt login or reflexio-agent chatgpt logout")
         endpoint = config["base_url"]
-        value = getpass.getpass(f"API key for {endpoint}: ") if a.action == "set" else ""
-        result = credential(a.action, credential_slot(config, config["provider"], endpoint), value)
+        provider = config["provider"]
+        slot = selected_slot(config, provider, endpoint)
+        name = config.get("accounts", {}).get(provider, {}).get(slot, "System default")
+        value = getpass.getpass(f"API key for {name} ({endpoint}): ") if a.action == "set" else ""
+        with FileLock(str(home() / "accounts.lock")):
+            if slot and slot not in read_config().get("accounts", {}).get(provider, {}):
+                p.error("The selected account was removed.")
+            result = credential(a.action, credential_slot(config, provider, endpoint), value)
         print(("Configured" if result else "Missing") if a.action == "status" else "Updated")
     elif a.mode == "component" and a.action in {"apply", "undo"}:
         print((apply if a.action == "apply" else undo)(a.id)["name"])

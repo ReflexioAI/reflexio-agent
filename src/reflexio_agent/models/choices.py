@@ -1,5 +1,7 @@
 """Composer choices for the active connection and its supported effort levels."""
 
+from reflexio_agent.configuration import selected_slot
+
 EFFORTS = ("low", "medium", "high")
 MODELS = {
     "openai": {"gpt-4o-mini": (), "gpt-5-mini": EFFORTS, "gpt-5": EFFORTS},
@@ -17,6 +19,7 @@ def choices(config):
     return {
         "provider": provider,
         "endpoint": config["base_url"],
+        "account": selected_slot(config, provider, config["base_url"]),
         "model": config["model"],
         "custom": custom,
         "models": {config["model"]: (), **models},
@@ -28,7 +31,7 @@ def for_turn(config, selection):
         return config
     menu = choices(config)
     if not isinstance(selection, dict) or any(
-        selection.get(key) != menu[key] for key in ("provider", "endpoint")
+        selection.get(key) != menu[key] for key in ("provider", "endpoint", "account")
     ):
         raise ValueError("The connection changed. Reload the model list before sending.")
     model, effort = selection.get("model"), selection.get("effort")

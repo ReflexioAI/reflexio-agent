@@ -54,9 +54,14 @@ def settings(config: dict | None = None) -> dict:
     return values
 
 
-def credential_slot(config, provider, key):
+def selected_slot(config, provider, key):
     slot = config.get("selected_accounts", {}).get(provider)
     official = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1"}
     if slot and (provider == "chatgpt" or key == official.get(provider)):
-        return f"{key}:{slot}"
-    return key
+        return slot
+    return None
+
+
+def credential_slot(config, provider, key):
+    slot = selected_slot(config, provider, key)
+    return f"{key}:{slot}" if slot else key

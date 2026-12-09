@@ -308,7 +308,7 @@
         const detail = group.cloneNode(true);
         const accountName = entry.account_name;
         if (accountName) detail.querySelector("strong").append(" · " + accountName);
-        const timestamp = Math.max(observed || 0, entry.requests_observed || 0);
+        const timestamp = Math.max(observed || 0, entry.tokens_observed || 0, entry.requests_observed || 0);
         if (timestamp) detail.append(node("small", "Last observed " + new Date(timestamp * 1000).toLocaleString()));
         el("#usageRows").append(detail);
       }
@@ -475,7 +475,7 @@
           heading.append(add);
         }
         for (const [key, name] of Object.entries({"": state?.remoteNames?.[id] || (local ? "System default" : "Host connection"), ...state?.accounts?.[id]})) {
-          const active = state?.provider === id && selected === key;
+          const active = !state?.temporary_key && state?.provider === id && selected === key;
           const row = node(local ? "button" : "p", name);
           const status = state?.statuses?.[id]?.[key] || state?.connections[id] || (state ? "No reading" : "");
           row.append(node("small", active && status === "Saved" ? "Active" : status));
@@ -495,7 +495,7 @@
       const status = state?.statuses?.[provider]?.[slot] || state?.connections[provider];
       const saved = status === "Saved";
       el("#activeConnection").textContent = state
-        ? ["Active: " + labels[state.provider], state.model, state.endpoint].filter(Boolean).join(" · ") : "";
+        ? ["Active: " + labels[state.provider], state.temporary_key ? "Temporary session key" : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
       const managed = status?.startsWith("CLI-managed");
       el("#keyField").hidden = plan || managed;
       el("#applyConnection").hidden = managed;

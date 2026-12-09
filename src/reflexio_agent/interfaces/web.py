@@ -194,7 +194,14 @@ def serve(port, demo, secret, lan=False):
                 if not self.local():
                     return self.reply(403, {})
                 try:
-                    return self.reply(200, {**overview(), "session_key": bool(secret)})
+                    return self.reply(
+                        200,
+                        {
+                            **overview(),
+                            "session_key": bool(secret),
+                            "temporary_key": bool(secret and secret[1]),
+                        },
+                    )
                 except Exception:
                     return self.reply(
                         409, {"error": "Check your local configuration and environment overrides."}
@@ -343,22 +350,23 @@ def serve(port, demo, secret, lan=False):
                     Path(tmp.name).replace(preference)
                     return self.reply(200, theme)
                 if self.path == "/credential":
-                    config = settings()
-                    if config["provider"] == "chatgpt":
-                        return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
-                    action = args.get("action")
-                    if action not in {"set", "status", "delete"}:
-                        raise ValueError()
-                    try:
-                        value = credential(
-                            action,
-                            credential_slot(config, config["provider"], config["base_url"]),
-                            args.get("value", ""),
-                        )
-                    except Exception:
-                        return self.reply(
-                            409, {"status": "Keychain unavailable. Use --session-key."}
-                        )
+                    with FileLock(str(home() / "accounts.lock")):
+                        config = settings()
+                        if config["provider"] == "chatgpt":
+                            return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
+                        action = args.get("action")
+                        if action not in {"set", "status", "delete"}:
+                            raise ValueError()
+                        try:
+                            value = credential(
+                                action,
+                                credential_slot(config, config["provider"], config["base_url"]),
+                                args.get("value", ""),
+                            )
+                        except Exception:
+                            return self.reply(
+                                409, {"status": "Keychain unavailable. Use --session-key."}
+                            )
                     return self.reply(
                         200,
                         {
