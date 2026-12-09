@@ -176,8 +176,6 @@ footer { position: relative; }
 .picker-root button::after { content: ""; flex: none; width: 5px; height: 5px; border: solid var(--subtle); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 #choiceTitle, #customField { display: block; padding: 6px 9px; font-size: .82rem; color: var(--subtle); }
 #choicePanel { width: 250px; }
-#effortHint { margin: 0 9px 5px; font-size: .81rem; line-height: 1.4; color: var(--subtle); }
-#choiceList small { padding: 1px 6px; border-radius: 6px; background: var(--accent); color: var(--subtle); font-size: .72rem; }
 #choiceList button[aria-pressed=true]::after { content: "✓"; margin-left: auto; color: var(--ring); }
 #choiceBack { display: none; color: var(--subtle); }
 .picker-panels.compact:has(#choicePanel:not([hidden])) .picker-root { display: none; }
