@@ -53,6 +53,9 @@ def setup_key(provider, slot, current):
             else current.get("provider_settings", {}).get(provider, {})
         )
         endpoint = profile.get("base_url", key)
+        override = current.get("endpoint_override")
+        if override and official_endpoint(provider, override):
+            endpoint = override
         if official_endpoint(provider, endpoint):
             return endpoint
     return key
@@ -214,6 +217,12 @@ def usage_report(current, session_key=""):
             if provider == active
             else profile.get("base_url", ENDPOINTS.get(provider, chatgpt.API))
         )
+        if (
+            provider != active
+            and current.get("endpoint_override")
+            and official_endpoint(provider, current["endpoint_override"])
+        ):
+            endpoint = current["endpoint_override"]
         connection = None
         name = None
         status = "ready"

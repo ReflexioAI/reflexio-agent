@@ -43,6 +43,7 @@ def settings(config: dict | None = None) -> dict:
         **config,
         "provider": provider,
     }
+    values["endpoint_override"] = os.getenv("REFLEXIO_BASE_URL") or env.get("REFLEXIO_BASE_URL")
     for key in ("model", "base_url", "otlp_endpoint", "calls"):
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
