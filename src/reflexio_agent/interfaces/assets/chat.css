@@ -139,7 +139,7 @@ footer { position: relative; }
 .attach-tool { position: relative; width: 38px; }
 .attach-tool input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .compose-actions { margin-left: auto; }
-#dictate, #discardRecording { border: 0; background: transparent; }
+#dictate { border: 0; background: transparent; }
 #dictate { min-width: 44px; }
 #dictate:hover { background: var(--accent); }
 #chat button[type=submit] { width: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); }
@@ -252,3 +252,14 @@ body:has(#settingsSidebar:not([hidden])) :is(#sidebar, #sidebarToggle) { display
   .account-toggle { anchor-name: --account-toggle; }
   #accountMenu { position-anchor: --account-toggle; bottom: calc(anchor(top) + 6px); }
 }
+
+
+#voiceBar { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+#voiceBar button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+#discardRecording { font-size: 1.3rem; }
+#voiceWave { flex: 1; min-width: 0; height: 32px; color: var(--subtle); }
+#chat form:has(#voiceBar:not([hidden])) :is(textarea, .attach-tool, .composer-options, #dictate) { display: none; }
+#chat form:has(#voiceBar:not([hidden])) footer { flex-wrap: nowrap; margin: 0; }
+#chat form:has(#voiceBar:not([hidden])) button[type=submit],
+#chat form:has(#recording:not([hidden])) button[type=submit] { background: #278644; color: white; }
+#chat form[data-listening] #composerStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
