@@ -35,12 +35,15 @@
           <button data-theme="system" title="System" aria-label="System"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></svg></button>
         </div></div>
       </div>
-      <section id="providerUsage" aria-label="Provider usage">
-        <div class="usage-heading"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h3l3-9 4 12 3-10 2 4h3"/></svg><strong id="usageProvider">Provider usage</strong><button id="refreshUsage" title="Refresh usage" aria-label="Refresh usage">↻</button></div>
-        <div id="usageValues"></div>
-      </section>
     </div>
   </aside>
+  <div id="providerUsage" role="region" aria-label="Provider usage">
+    <span>Used</span>
+    <div id="usageValues"></div>
+    <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg>
+    </button>
+  </div>
   <aside id="settingsSidebar" hidden aria-label="Settings">
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
@@ -254,36 +257,46 @@
     async function refreshUsage() {
       const request = ++usageRequest;
       const values = el("#usageValues");
+      el("#refreshUsage").disabled = true;
       try {
         const response = await api("/usage");
         if (!response.ok) throw Error();
         const data = await response.json();
         if (request !== usageRequest) return;
-        el("#usageProvider").textContent = ({openai: "OpenAI", anthropic: "Claude", chatgpt: "ChatGPT"})[data.provider] + " usage";
         values.replaceChildren();
-        values.title = data.observed ? "Last reported " + new Date(data.observed * 1000).toLocaleString() : "";
-        for (const limit of data.limits) {
-          const row = node("div", ""), meter = document.createElement("meter");
-          meter.max = 100;
-          meter.value = limit.used;
-          meter.setAttribute("aria-label", limit.label + " used");
-          row.append(node("span", limit.label), meter, node("span", limit.used + "%"));
-          if (limit.reset) {
-            const minutes = Math.max(1, Math.ceil((limit.reset * 1000 - Date.now()) / 60000));
-            const reset = node("span", minutes < 60 ? minutes + "m" : Math.ceil(minutes / 60) + "h");
-            reset.title = "Resets " + new Date(limit.reset * 1000).toLocaleString();
-            row.append(reset);
+        for (const entry of data.providers) {
+          const group = node("section", "");
+          group.append(node("strong", {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"}[entry.provider]));
+          group.title = entry.observed ? "Last reported " + new Date(entry.observed * 1000).toLocaleString() : "";
+          for (const limit of entry.limits) {
+            const row = node("div", ""), meter = document.createElement("meter");
+            meter.max = 100;
+            meter.value = limit.used;
+            meter.setAttribute("aria-label", limit.label + " used");
+            row.append(node("span", limit.label), meter, node("span", limit.used + "%"));
+            if (limit.reset) {
+              const minutes = Math.max(1, Math.ceil((limit.reset * 1000 - Date.now()) / 60000));
+              const reset = node("span", minutes < 60 ? minutes + "m" : Math.ceil(minutes / 60) + "h");
+              reset.title = "Resets " + new Date(limit.reset * 1000).toLocaleString();
+              row.append(reset);
+            }
+            group.append(row);
           }
-          values.append(row);
+          if (!entry.limits.length) {
+            const empty = {ready: "Awaiting a usage report", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
+            group.append(node("div", entry.tokens == null ? empty[entry.status] : entry.tokens.toLocaleString() + " tokens · last reported request"));
+          }
+          values.append(group);
         }
-        if (!data.limits.length) values.textContent = data.tokens == null ? "No usage reported" : data.tokens.toLocaleString() + " tokens · last request";
       } catch {
         if (request === usageRequest) values.textContent = "Usage unavailable";
+      } finally {
+        if (request === usageRequest) el("#refreshUsage").disabled = false;
       }
     }
     el("#refreshUsage").onclick = refreshUsage;
     refreshUsage();
-    setInterval(() => { if (!document.hidden) refreshUsage(); }, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");
     const compact = matchMedia("(max-width: 700px)");
     if (navigator.userAgent.includes("Electron/") && navigator.userAgent.includes("Macintosh")) {
@@ -451,6 +464,7 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = firstMessage.data;
       if (key === previous) return;
+      if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");
       a.replaceChildren();

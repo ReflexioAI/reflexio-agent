@@ -19,7 +19,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
-from reflexio_agent.configuration.setup import configure, overview
+from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
 from reflexio_agent.interfaces.connection import proof, save_link
@@ -27,7 +27,6 @@ from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
-from reflexio_agent.models.usage import invalidate, snapshot
 from reflexio_agent.secrets import credential
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -173,7 +172,7 @@ def serve(port, demo, secret, lan=False):
             if path == "/profile":
                 return self.reply(200, read_profile())
             if path == "/usage":
-                return self.reply(200, snapshot(settings()))
+                return self.reply(200, usage_report(settings(), secret))
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
@@ -305,8 +304,6 @@ def serve(port, demo, secret, lan=False):
                             409,
                             {"error": "Check your OS keychain and provider connection."},
                         )
-                    if args["action"] in {"connect", "remove"}:
-                        invalidate(args["provider"])
                     return self.reply(200, {"saved": True, "warning": warning})
                 if self.path == "/profile":
                     return self.reply(200, update_profile(args))
@@ -333,8 +330,6 @@ def serve(port, demo, secret, lan=False):
                         raise ValueError()
                     try:
                         value = credential(action, config["base_url"], args.get("value", ""))
-                        if action in {"set", "delete"}:
-                            invalidate(config["provider"])
                     except Exception:
                         return self.reply(
                             409, {"status": "Keychain unavailable. Use --session-key."}

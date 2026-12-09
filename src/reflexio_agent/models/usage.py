@@ -1,14 +1,16 @@
-"""Usage reported by model responses observed during this agent process."""
+"""Last reported metrics for each model connection."""
 
+import hashlib
+import json
 import math
 import re
+import sqlite3
 import time
+from contextlib import closing
 from datetime import datetime
-from threading import Lock
 
-_latest: dict[tuple[str, str], dict] = {}
-_generation: dict[str, int] = {}
-_lock = Lock()
+from reflexio_agent.configuration import home
+
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h|d)")
 _SECONDS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
@@ -55,35 +57,50 @@ def response_limits(provider, headers, now):
     return windows
 
 
-def generation(provider):
-    with _lock:
-        return _generation.get(provider, 0)
+def connection_id(provider, endpoint, identity):
+    parts = json.dumps([provider, endpoint.rstrip("/"), identity]).encode()
+    return hashlib.sha256(parts).hexdigest()
 
 
-def invalidate(provider):
-    with _lock:
-        _generation[provider] = _generation.get(provider, 0) + 1
-        for key in list(_latest):
-            if key[0] == provider:
-                del _latest[key]
+def record(connection, observed, limits, tokens=None):
+    samples = []
+    if limits:
+        samples.append((connection, "limits", observed, json.dumps(limits)))
+    if tokens is not None:
+        samples.append((connection, "tokens", observed, json.dumps(tokens)))
+    if not samples:
+        return
+    try:
+        with closing(sqlite3.connect(home() / "usage.sqlite3")) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS samples (
+                connection TEXT, metric TEXT, observed REAL, value TEXT,
+                PRIMARY KEY (connection, metric))""")
+            db.executemany(
+                """INSERT INTO samples VALUES (?, ?, ?, ?)
+                ON CONFLICT(connection, metric) DO UPDATE SET
+                    observed=excluded.observed, value=excluded.value
+                WHERE excluded.observed >= samples.observed""",
+                samples,
+            )
+    except (OSError, sqlite3.Error):
+        # Telemetry must not interrupt a model response.
+        pass
 
 
-def record(config, epoch, observed, limits, tokens=None):
-    key = (config["provider"], config["base_url"])
-    with _lock:
-        if epoch != _generation.get(key[0], 0):
-            return
-        if observed >= _latest.get(key, {}).get("observed", 0):
-            _latest[key] = {"observed": observed, "limits": limits, "tokens": tokens}
-
-
-def snapshot(config):
-    key = (config["provider"], config["base_url"])
-    with _lock:
-        data = _latest.get(key, {})
-    return {
-        "provider": key[0],
-        "observed": data.get("observed"),
-        "tokens": data.get("tokens"),
-        "limits": [w for w in data.get("limits", []) if not w["reset"] or w["reset"] > time.time()],
-    }
+def snapshot(provider, connection):
+    result = {"provider": provider, "tokens": None, "limits": [], "observed": None}
+    path = home() / "usage.sqlite3"
+    if connection and path.exists():
+        with closing(sqlite3.connect(path)) as db:
+            rows = db.execute(
+                "SELECT metric, observed, value FROM samples WHERE connection=?", (connection,)
+            ).fetchall()
+        for metric, observed, value in rows:
+            value = json.loads(value)
+            if metric == "limits":
+                value = [w for w in value if not w["reset"] or w["reset"] > time.time()]
+                if not value:
+                    continue
+            result[metric] = value
+            result["observed"] = max(result["observed"] or 0, observed)
+    return result

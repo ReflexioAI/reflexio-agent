@@ -234,13 +234,24 @@ def test_provider_limit_windows(provider, headers, used, reset):
     assert window["reset"] == reset
 
 
-def test_reconnect_discards_usage_from_in_flight_request():
+def test_multi_provider_usage(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import setup
     from reflexio_agent.models import usage
 
-    config = {"provider": "openai", "base_url": "test"}
-    epoch = usage.generation("openai")
-    usage.record(config, epoch, 1, [], 42)
-    assert usage.snapshot(config)["tokens"] == 42
-    usage.invalidate("openai")
-    usage.record(config, epoch, 2, [], 99)
-    assert usage.snapshot(config)["tokens"] is None
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    keys = {
+        setup.account("chatgpt"): json.dumps({"sub": "user", "client_id": "client"}),
+        setup.account("openai"): "first-key",
+    }
+    monkeypatch.setattr(setup, "credential", lambda action, account: keys.get(account, ""))
+    config = {"provider": "openai", "base_url": setup.account("openai")}
+    connection = usage.connection_id("openai", config["base_url"], "first-key")
+    usage.record(connection, 2, [], 42)
+    usage.record(connection, 3, [])
+    usage.record(connection, 1, [], 10)
+    report = setup.usage_report(config)
+    assert [p["provider"] for p in report["providers"]] == ["openai", "chatgpt"]
+    assert report["providers"][0]["tokens"] == 42
+    keys[config["base_url"]] = "replacement"
+    usage.record(connection, 4, [], 99)
+    assert setup.usage_report(config)["tokens"] is None
