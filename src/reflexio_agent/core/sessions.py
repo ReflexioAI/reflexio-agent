@@ -135,7 +135,9 @@ def pin_session(identity, pinned):
 def change_session(identity, action, title=None):
     if not isinstance(identity, str):
         raise ValueError("Expected a session ID.")
-    folder = home() / "sessions" / str(UUID(identity))
+    if identity != str(UUID(identity)):
+        raise ValueError("Expected a canonical session ID.")
+    folder = home() / "sessions" / identity
     if folder.is_symlink() or not folder.is_dir():
         raise FileNotFoundError(identity)
     with FileLock(str(folder / "run.lock"), timeout=0), FileLock(str(folder / "writer.lock")):
