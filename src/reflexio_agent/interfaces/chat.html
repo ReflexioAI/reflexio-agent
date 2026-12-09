@@ -286,13 +286,16 @@
           }
           group.append(row);
         }
-        if (!limits.length || entry.tokens_observed > entry.limits_observed) {
+        const newerRequests = entry.requests_observed > Math.max(
+          limits.length ? entry.limits_observed : 0, entry.tokens_observed || 0
+        );
+        if (newerRequests) {
+          const count = node("div", entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here");
+          count.title = "Last accepted request " + new Date(entry.requests_observed * 1000).toLocaleString();
+          group.append(count);
+        } else if (!limits.length || entry.tokens_observed > entry.limits_observed) {
           const empty = {ready: "No local usage recorded", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
           const reading = node("div", entry.tokens == null ? (empty[entry.status] || empty.ready) : entry.tokens.toLocaleString() + " tokens · last reported request");
-          if (entry.tokens == null && entry.requests) {
-            reading.textContent = entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here";
-            reading.title = "Last accepted request " + new Date(entry.requests_observed * 1000).toLocaleString();
-          }
           if (entry.tokens_observed) reading.title = "Last reported " + new Date(entry.tokens_observed * 1000).toLocaleString();
           group.append(reading);
         }
