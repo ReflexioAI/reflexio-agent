@@ -213,6 +213,7 @@
     <p id="searchStatus" role="status"></p>
   </dialog>
   <script src="/assets/popup.js"></script>
+  <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
@@ -784,15 +785,20 @@
       const userTurns = new Map();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
+        const forecast = e.kind === "tool_result" && e.data?.tool === "forecast" &&
+          e.data.result?.type === "weather.forecast.v1" && e.data.result;
         if (
           ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
-          (e.kind === "tool_result" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
+          (e.kind === "tool_result" && !forecast && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
+        if (forecast) {
+          s.setAttribute("aria-label", "Weather forecast");
+          s.append(await renderForecast(forecast));
+        } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
           s.className = "markdown";
           s.setAttribute("aria-label", "Assistant reply");
           s.innerHTML = e.markdown_html;

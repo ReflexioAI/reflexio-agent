@@ -25,7 +25,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import reusable
+from reflexio_agent.tools import reusable, weather
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
@@ -49,6 +49,10 @@ use_tool(name,inputs) runs a saved definition; list_tools() lists saved names.
 Connectors can use configured HTTPS browser origins and these public Open-Meteo endpoints:
 https://geocoding-api.open-meteo.com/v1/search (name, count) and
 https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperature_unit).
+For daily forecasts use forecast(location,latitude,longitude,optional days,optional unit)
+with geocoded coordinates and a resolved place label. Days defaults to 7 (1–16);
+unit is celsius or fahrenheit. A successful result is displayed as a forecast card or table;
+summarize briefly unless the user asks for details.
 For current weather, resolve the city using conversation context, then request current
 temperature_2m,weather_code and report location, time, units and source from the result.
 Clarify if location is ambiguous. Compose steps as needed; use propose for reusable
@@ -148,6 +152,8 @@ class Environment:
                 folder / self.session.id,
                 args["script"] if tool == "shell" else self.catalog.entries["tools", args["name"]],
             )
+        if tool == "forecast":
+            return weather.forecast(args, self.browser)
         if tool == "list_tools":
             return reusable.inventory()
         if tool in {"build_tool", "use_tool"}:

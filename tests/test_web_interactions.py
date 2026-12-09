@@ -610,3 +610,52 @@ def test_forecast_reply_renders_markdown_from_session(chat_page, tmp_path, monke
     expect(reply).to_contain_text("<script>ignored</script>")
     expect(reply.get_by_role("link")).to_have_count(1)
     expect(chat_page.get_by_label("Your message")).to_have_text("**Seven-day forecast?**")
+
+
+def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from rich.console import Console
+
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.interfaces.terminal import tool_forecast_table
+    from reflexio_agent.tools import weather
+
+    def response(source, inputs, browser):
+        assert source == weather.SOURCE
+        assert inputs["timezone"] == "auto" and inputs["temperature_unit"] == "fahrenheit"
+        return {
+            "data": {
+                "daily": {
+                    "time": ["2026-12-09", "2026-12-10"],
+                    "weather_code": [0, 999],
+                    "temperature_2m_min": [20, 25],
+                    "temperature_2m_max": [25, 30],
+                    "precipitation_probability_max": [0, None],
+                }
+            }
+        }
+
+    monkeypatch.setattr(weather, "fetch_json", response)
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    args = dict(location="Sunnyvale", latitude=37.3, longitude=-122, unit="fahrenheit")
+    with pytest.raises(ValueError):
+        weather.forecast({**args, "days": 0}, None)
+    event = {"tool": "forecast", "result": weather.forecast(args, None)}
+    table = tool_forecast_table(event)
+    assert table is not None
+    console = Console(width=80)
+    with console.capture() as capture:
+        console.print(table)
+    assert "20 / 25°F" in capture.get() and "Unknown" in capture.get()
+    session = Session(str(uuid4()))
+    session.add(str(uuid4()), "tool_result", event)
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    card = chat_page.get_by_label("Weather forecast")
+    expect(card).to_contain_text("Sunnyvale")
+    expect(card.locator(".forecast-track")).to_have_count(2)
+    assert card.locator(".forecast-track span").last.evaluate("el => el.style.left") == "50%"
+    expect(card).to_contain_text("25 / 30°F")
+    expect(card).to_contain_text("Open-Meteo")
+    assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
