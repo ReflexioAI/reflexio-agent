@@ -143,11 +143,11 @@ def configure(provider, action, value="", account_id=None, name=""):
             if action == "add":
                 if provider == "chatgpt":
                     warning = chatgpt.logout(key, forget=True)
-                    if warning:
-                        raise ValueError("Could not save this account. " + warning) from exc
                 else:
                     credential("delete", key)
                 release_slot(provider, slot)
+                if warning:
+                    raise ValueError("Could not save this account. " + warning) from exc
             raise
         return warning
 
