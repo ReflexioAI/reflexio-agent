@@ -55,14 +55,13 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             launch_code = local_link.split("#")[1]
             assert len(launch_code) == 8
             assert proc.stdout.readline() == "\n"
-            assert proc.stdout.readline().strip() == "On another device on the same network, open:"
             links = []
             line = proc.stdout.readline()
-            while line.startswith("  http://"):
-                links.append(line.strip())
+            while line.startswith("Same network: http://"):
+                links.append(line.removeprefix("Same network: ").strip())
                 line = proc.stdout.readline()
             assert links and all("#" not in link for link in links)
-            assert line.startswith("Then enter pairing code: ")
+            assert line.startswith("    Pair code: ")
             code = line.split()[-1]
             assert len(code) == 6 and code.isdigit()
             lan, local = links[0], local_link.partition("/#")[0]
