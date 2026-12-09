@@ -21,7 +21,10 @@ def agent_main():
     p = argparse.ArgumentParser(
         prog="reflexio-agent",
         description="Chat with your personal agent.",
-        epilog="For account and component commands, run reflexio-agent commands.",
+        epilog=(
+            "Start the service with reflexio-agent service start. "
+            "List all commands with reflexio-agent commands."
+        ),
         allow_abbrev=False,
     )
     modes = p.add_mutually_exclusive_group()
@@ -40,7 +43,7 @@ def agent_main():
     p.set_defaults(mode="terminal", session=None, session_key=False)
     a = p.parse_args()
     if a.mode == "desktop" and a.demo:
-        p.error("Use reflexio-agent serve --demo to run an offline agent")
+        p.error("Use reflexio-agent service start --demo to run an offline agent")
     if a.mode == "setup" and a.demo:
         p.error("--demo applies to chat")
     if a.ask is not None:
@@ -48,7 +51,7 @@ def agent_main():
             p.error("--ask needs a message")
         a.mode, a.message = "ask", a.ask
     if a.lan and a.mode not in {"web", "serve"}:
-        p.error("Use --lan with --serve or --web")
+        p.error("Use reflexio-agent service start --lan or reflexio-agent --web --lan")
     a.port = 8765
     if a.mode == "terminal" and not a.demo and sys.stdin.isatty():
         from reflexio_agent.configuration.setup import overview
@@ -65,17 +68,30 @@ def main(prog="reflexio"):
     p = argparse.ArgumentParser(prog=prog)
     modes = p.add_subparsers(dest="mode", required=True)
     modes.add_parser("setup", help="Set up your model connection")
-    for name in ("desktop", "web", "serve", "terminal", "ask"):
-        sub = modes.add_parser(name)
-        if name == "desktop":
-            continue
-        sub.add_argument("--demo", action="store_true", help="Offline deterministic chat fixture")
-        sub.add_argument("--session-key", action="store_true", help="Prompt for a process-only key")
-        if name in {"serve", "web"}:
-            sub.add_argument("--lan", action="store_true", help="Share chat on trusted Wi-Fi")
-            sub.add_argument("--port", type=int, default=8765)
-        else:
-            sub.add_argument("--session")
+    chat_options = argparse.ArgumentParser(add_help=False)
+    chat_options.add_argument(
+        "--demo", action="store_true", help="Offline deterministic chat fixture"
+    )
+    chat_options.add_argument(
+        "--session-key", action="store_true", help="Prompt for a process-only key"
+    )
+    server_options = argparse.ArgumentParser(add_help=False, parents=[chat_options])
+    server_options.add_argument(
+        "--lan", action="store_true", help="Allow connections from other devices on trusted Wi-Fi"
+    )
+    server_options.add_argument(
+        "--port", type=int, default=8765, help="Listen on this port (default: 8765)"
+    )
+    service = modes.add_parser("service", help="Manage the agent service")
+    actions = service.add_subparsers(required=True)
+    start = actions.add_parser("start", parents=[server_options], help="Start the agent service")
+    start.set_defaults(mode="serve")
+    modes.add_parser("desktop")
+    for name in ("web", "serve"):
+        modes.add_parser(name, parents=[server_options])
+    for name in ("terminal", "ask"):
+        sub = modes.add_parser(name, parents=[chat_options])
+        sub.add_argument("--session")
         if name == "ask":
             sub.add_argument("message")
     for action in ("login", "logout", "models"):
