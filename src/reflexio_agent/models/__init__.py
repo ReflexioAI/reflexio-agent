@@ -141,6 +141,10 @@ class Requests:
                             last_update = time.monotonic()
                 if (claude or plan) and not completed:
                     raise ValueError("Incomplete provider response")
+                if purpose in {"extract", "tune"}:
+                    lines = content.strip().splitlines()
+                    if lines and lines[0].lower() in {"```", "```json"} and lines[-1] == "```":
+                        content = "\n".join(lines[1:-1])
                 result = json.loads(content)
                 if not isinstance(result, dict):
                     raise ValueError("Expected a JSON object")

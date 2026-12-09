@@ -670,6 +670,9 @@
           s.setAttribute("aria-label", e.kind === "user" ? "Your message" : "Assistant reply");
           s.append(node("p", e.data));
           if (e.kind === "user") userTurns.set(e.run, s);
+        } else if (e.kind === "learning_error") {
+          s.append(node("small", "Memory"), node("p",
+            "Memory extraction didn’t finish. Run /tune to retry using this conversation."));
         } else if (e.kind !== "attachment") {
           s.append(node("small", e.kind), node("pre",
             typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));

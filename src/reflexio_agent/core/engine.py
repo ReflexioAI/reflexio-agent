@@ -15,7 +15,7 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.learning import extract
+from reflexio_agent.learning import InvalidLearningResponse, extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -315,6 +315,10 @@ def run(
                                 event("candidates", ids)
                         except InterruptedError:
                             raise
+                        except InvalidLearningResponse as exc:
+                            event("learning_error", str(exc))
+                        except json.JSONDecodeError:
+                            event("learning_error", "The model returned invalid JSON.")
                         except Exception as exc:
                             event("learning_error", type(exc).__name__)
             event("finished", "complete")
