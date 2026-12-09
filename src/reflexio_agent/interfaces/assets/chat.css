@@ -55,6 +55,7 @@ body:has(#sidebar[hidden]) header { padding-left: calc(var(--toolbar-left) + var
 .mac-window aside::before { content: ""; position: absolute; inset: 0 0 auto; height: 46px; }
 aside { position: relative; }
 aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
+.wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
 .chat-actions { display: grid; gap: 2px; }
 .chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
 .chat-actions button:is(:hover,:focus-visible), .history summary:hover { background: var(--accent); }
