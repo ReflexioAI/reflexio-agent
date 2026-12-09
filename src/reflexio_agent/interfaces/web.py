@@ -173,7 +173,9 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(200, read_profile())
             if path == "/usage":
                 # An idle bar can check for writes without unlocking the host keychain.
-                revisions = []
+                now = time.time()
+                # Recheck keychain-only changes at least every five minutes.
+                revisions = [str(int(now // 300))]
                 for name in ("usage.sqlite3", "config.yaml", ".env"):
                     try:
                         revisions.append(str((root / name).stat().st_mtime_ns))
@@ -181,8 +183,10 @@ def serve(port, demo, secret, lan=False):
                         revisions.append("0")
                 revision = "-".join(revisions)
                 if parse_qs(urlsplit(self.path).query).get("since") == [revision]:
-                    return self.reply(200, None)
-                return self.reply(200, {**usage_report(settings(), secret), "revision": revision})
+                    return self.reply(200, {"now": now})
+                return self.reply(
+                    200, {**usage_report(settings(), secret), "revision": revision, "now": now}
+                )
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
