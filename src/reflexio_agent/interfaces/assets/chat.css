@@ -167,7 +167,6 @@ footer { position: relative; }
 #attachment #removeAttachment { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); }
 #composerStatus { color: var(--subtle); font-size: .8125rem; }
 #composerStatus:empty { display: none; }
-#recording { max-width: 100%; margin-bottom: 8px; }
 .repository { color: var(--ink); text-underline-offset: 3px; }
 #starPrompt {
   position: relative; align-self: flex-end; flex: none; margin: 0 16px 16px;
@@ -273,6 +272,5 @@ body:has(#settingsSidebar:not([hidden])) :is(#sidebar, .sidebar-toolbar) { displ
 #voiceWave { flex: 1; min-width: 0; height: 32px; color: var(--subtle); }
 #chat form:has(#voiceBar:not([hidden])) :is(textarea, .attach-tool, .composer-options, #dictate) { display: none; }
 #chat form:has(#voiceBar:not([hidden])) footer { flex-wrap: nowrap; margin: 0; }
-#chat form:has(#voiceBar:not([hidden])) button[type=submit],
-#chat form:has(#recording:not([hidden])) button[type=submit] { background: #278644; color: white; }
+#chat form:has(#voiceBar:not([hidden])) button[type=submit] { background: #278644; color: white; }
 #chat form[data-listening] #composerStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
