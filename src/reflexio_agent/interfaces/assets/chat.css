@@ -483,7 +483,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .code-card { margin: .85em 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
 .code-toolbar { display: flex; align-items: center; gap: 3px; min-height: 38px; padding: 3px 9px 3px 14px; background: var(--sidebar); color: var(--subtle); font-weight: 500; }
-.code-language, #codePreviewTitle { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .82rem; }
+.code-language { margin-right: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .82rem; }
 .code-toolbar button { display: grid; place-items: center; width: 32px; height: 32px; border: none; border-radius: 7px; background: transparent; color: inherit; cursor: pointer; }
 .code-toolbar button:hover, .code-toolbar button[aria-pressed=true] { background: var(--accent); color: var(--ink); }
 .code-toolbar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -491,7 +491,9 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-card pre, .code-preview-body pre { margin: 0; tab-size: 4; line-height: 1.55; }
 .code-card pre { max-height: min(60dvh, 36rem); overflow: auto; border-top: 1px solid var(--line); border-radius: 0; }
 .markdown pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
-#codePreview { padding: 0; width: min(760px, 92vw); }
+.code-card:not(.previewing) :is([data-code="download"], [data-code="back"]),
+.code-card.previewing > pre,
+.code-card.previewing :is([data-code="wrap"], [data-code="copy"], [data-code="preview"]) { display: none; }
 .code-preview-body { padding: 16px; border-top: 1px solid var(--line); max-height: 62dvh; overflow: auto; }
 .markdown code :is(.k,.kd,.kn,.kr,.kc,.kt,.ow,.nt) { color: var(--ring); font-weight: 600; }
 .markdown code :is(.s,.s1,.s2,.sa,.sb,.sc,.sd,.se,.sh,.si,.sr,.ss) { color: var(--subtle); }
@@ -500,4 +502,4 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .markdown code :is(.c,.c1,.cm,.cp,.cs) { color: var(--subtle); font-style: italic; }
 
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
-.code-preview-body > iframe { display: block; width: 100%; height: min(80dvh, 58rem); border: 0; }
+.code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }

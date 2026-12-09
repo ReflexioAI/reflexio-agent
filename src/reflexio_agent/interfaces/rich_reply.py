@@ -118,8 +118,22 @@ class ReplyRenderer(RendererHTML):
                 + _preview_markdown.render(source)
                 + "</template>"
             )
+        extension = {
+            "markdown": "md",
+            "javascript": "js",
+            "typescript": "ts",
+            "python": "py",
+            "rust": "rs",
+            "html": "html",
+            "bash": "sh",
+            "powershell": "ps1",
+            "kotlin": "kt",
+            "c++": "cpp",
+            "csharp": "cs",
+            "ruby": "rb",
+        }.get(language, language if language in _languages else "txt")
         return (
-            f'<div class="code-card" data-language="{escape(label)}">'
+            f'<div class="code-card" data-language="{escape(label)}" data-extension="{extension}">'
             f"<pre><code>{code}</code></pre>{preview}</div>\n"
         )
 

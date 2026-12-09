@@ -737,10 +737,15 @@ def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
     expect(card.get_by_role("status")).to_have_text("Copied")
     assert chat_page.evaluate("navigator.clipboard.readText()") == "<p>Example code</p>\n"
     card.get_by_role("button", name="Preview").click()
-    dialog = chat_page.get_by_role("dialog", name="HTML preview")
-    expect(dialog.locator(".code-preview-body > p")).to_have_text("Example code")
-    dialog.get_by_role("button", name="Close preview").click()
-    expect(dialog).to_be_hidden()
+    expect(card.locator(".code-preview-body > p")).to_have_text("Example code")
+    expect(card.locator("pre")).to_be_hidden()
+    with chat_page.expect_download() as pending:
+        card.get_by_role("button", name="Download code").click()
+    download = pending.value
+    assert download.suggested_filename == "snippet.html"
+    assert download.path().read_bytes() == b"<p>Example code</p>\n"
+    card.get_by_role("button", name="Back to code").click()
+    expect(card.locator("pre")).to_be_visible()
 
 
 def test_code_preview_markdown_and_plain_source(chat_page, tmp_path, monkeypatch):
@@ -755,12 +760,10 @@ def test_code_preview_markdown_and_plain_source(chat_page, tmp_path, monkeypatch
     chat_page.reload()
     cards = chat_page.locator(".code-card")
     cards.first.get_by_role("button", name="Preview", exact=True).click()
-    dialog = chat_page.get_by_role("dialog")
-    expect(dialog.get_by_role("heading", name="Schedule")).to_be_visible()
-    chat_page.keyboard.press("Escape")
+    expect(cards.first.get_by_role("heading", name="Schedule")).to_be_visible()
     cards.last.get_by_role("button", name="Preview source").click()
-    expect(dialog.locator("pre")).to_have_text("<a>")
-    expect(dialog.locator("a")).to_have_count(0)
+    expect(cards.last.locator(".code-preview-body pre")).to_have_text("<a>")
+    expect(cards.last.locator(".code-preview-body a")).to_have_count(0)
 
 
 @pytest.mark.parametrize("theme,width", [("light", 1000), ("dark", 375)])
@@ -850,11 +853,14 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     expect(button).to_be_visible()
     expect(chat_page.locator("iframe")).to_have_count(0)
     button.click()
-    frame = chat_page.frame_locator("#codePreview iframe")
+    frame = chat_page.frame_locator(".code-card iframe")
     frame.get_by_text("Calculate").click()
     expect(frame.locator("output")).to_have_text("210 min")
     expect(frame.locator("output")).to_have_css("color", "rgb(82, 127, 202)")
-    expect(chat_page.locator("#codePreview iframe")).to_have_attribute("sandbox", "allow-scripts")
+    expect(chat_page.locator(".code-card iframe")).to_have_attribute("sandbox", "allow-scripts")
     assert frame.locator("body").evaluate("() => self.origin") == "null"
-    chat_page.get_by_role("button", name="Close preview").click()
-    expect(chat_page.locator("#codePreview iframe")).to_have_count(0)
+    session.add(str(uuid4()), "assistant", "Conversation updated.")
+    expect(chat_page.get_by_text("Conversation updated.", exact=True)).to_be_visible()
+    expect(frame.locator("output")).to_have_text("210 min")
+    chat_page.get_by_role("button", name="Back to code").click()
+    expect(chat_page.locator(".code-card iframe")).to_have_count(0)
