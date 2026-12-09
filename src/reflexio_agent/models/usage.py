@@ -13,7 +13,7 @@ _SECONDS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 def _reset(value, now, provider):
-    if not value:
+    if not value or len(value) > 64:
         return None
     if provider == "chatgpt":
         return int(value)
