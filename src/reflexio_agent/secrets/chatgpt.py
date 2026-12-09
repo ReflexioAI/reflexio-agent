@@ -135,7 +135,7 @@ def grant(expected: tuple[str, str] | None = None) -> tuple[tuple[str, str], str
     with FileLock(str(home() / "chatgpt-auth.lock")):
         stored = credential("get", account)
         if not stored:
-            raise ValueError("Run reflexio login chatgpt first")
+            raise ValueError("Run reflexio-agent chatgpt login first")
         record = json.loads(stored)
         identity = (record["sub"], record["client_id"])
         if expected is not None and identity != expected:

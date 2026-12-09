@@ -1,3 +1,4 @@
+import json
 import sys
 
 import pytest
@@ -23,6 +24,24 @@ def test_first_launch_offers_setup_and_respects_cancel(monkeypatch):
 
 def test_one_shot_demo_prints_reply(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "--ask", "Hi", "--demo"])
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Hi", "--demo"])
     cli.agent_main()
     assert capsys.readouterr().out.strip() == "Offline demo: Hi"
+
+
+def test_ask_json_preserves_machine_output(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Hi", "--demo", "--json"])
+    cli.agent_main()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["session"] and reply["events"][-1]["kind"] == "finished"
+
+
+@pytest.mark.parametrize(
+    "args", [["web"], ["serve"], ["--ask", "Hi"], ["desktop", "--lan"], ["key"]]
+)
+def test_removed_aliases_and_misplaced_options_are_rejected(args, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", *args])
+    with pytest.raises(SystemExit) as error:
+        cli.agent_main()
+    assert error.value.code == 2

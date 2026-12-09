@@ -338,7 +338,7 @@ def serve(port, demo, secret, lan=False):
                 if self.path == "/credential":
                     config = settings()
                     if config["provider"] == "chatgpt":
-                        return self.reply(409, {"status": "Use reflexio login chatgpt."})
+                        return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
                     action = args.get("action")
                     if action not in {"set", "status", "delete"}:
                         raise ValueError()

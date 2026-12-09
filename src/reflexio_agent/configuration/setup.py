@@ -23,7 +23,7 @@ def account(provider):
     return ENDPOINTS[provider]
 
 
-CUSTOM = "CLI-managed endpoint. Use reflexio key."
+CUSTOM = "CLI-managed endpoint. Use reflexio-agent key set."
 
 
 def custom_endpoint(provider, current):
