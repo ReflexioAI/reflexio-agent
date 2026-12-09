@@ -6,7 +6,14 @@ from uuid import uuid4
 import yaml
 from filelock import FileLock
 
-from reflexio_agent.configuration import credential_slot, home, read_config, settings
+from reflexio_agent.configuration import (
+    OFFICIAL_ENDPOINTS,
+    credential_slot,
+    home,
+    official_endpoint,
+    read_config,
+    settings,
+)
 from reflexio_agent.models.usage import connection_id, snapshot
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential
 
@@ -15,7 +22,7 @@ LABELS = {
     "openai": "OpenAI API key",
     "anthropic": "Claude API key",
 }
-ENDPOINTS = {"openai": chatgpt.API, "anthropic": "https://api.anthropic.com/v1"}
+ENDPOINTS = OFFICIAL_ENDPOINTS
 
 
 def account(provider):
@@ -31,8 +38,24 @@ def custom_endpoint(provider, current):
     return (
         provider == current["provider"]
         and provider in ENDPOINTS
-        and (current["base_url"] != ENDPOINTS[provider])
+        and not official_endpoint(provider, current["base_url"])
     )
+
+
+def setup_key(provider, slot, current):
+    key = account(provider)
+    if slot:
+        return key + ":" + slot
+    if provider != "chatgpt":
+        profile = (
+            current
+            if provider == current["provider"]
+            else current.get("provider_settings", {}).get(provider, {})
+        )
+        endpoint = profile.get("base_url", key)
+        if official_endpoint(provider, endpoint):
+            return endpoint
+    return key
 
 
 def overview():
@@ -48,7 +71,7 @@ def overview():
                 status = CUSTOM
             else:
                 try:
-                    key = account(provider) + (":" + slot if slot else "")
+                    key = setup_key(provider, slot, current)
                     status = "Saved" if credential("get", key) else "Not set up"
                 except Exception:
                     status = "Keychain unavailable"
@@ -77,7 +100,7 @@ def selection(provider):
     if effective["provider"] != provider:
         raise ValueError("Change REFLEXIO_PROVIDER in your environment or .env before switching.")
     endpoint = ENDPOINTS.get(provider, chatgpt.API)
-    if effective["base_url"] != endpoint:
+    if effective["base_url"].rstrip("/") != endpoint:
         raise ValueError("Setup uses the official endpoint. Check your base_url overrides.")
     return config
 
@@ -101,10 +124,9 @@ def configure(provider, action, value="", account_id=None, name=""):
             if name.casefold() in {n.casefold() for n in ["System default", *profiles.values()]}:
                 raise ValueError("Choose a different account name for this provider.")
             slot = uuid4().hex
-        key = account(provider) + (":" + slot if slot else "")
+        target = current if action == "remove" else settings(selection(provider))
+        key = setup_key(provider, slot, target)
         warning = None
-        if action != "remove":
-            selection(provider)
         if action == "add":
             # Publish the slot first so even a process exit leaves a manageable account.
             with FileLock(str(home() / "config.lock")):

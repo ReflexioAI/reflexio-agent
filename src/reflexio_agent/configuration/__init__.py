@@ -54,10 +54,19 @@ def settings(config: dict | None = None) -> dict:
     return values
 
 
+OFFICIAL_ENDPOINTS = {
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+}
+
+
+def official_endpoint(provider, key):
+    return key.rstrip("/") == OFFICIAL_ENDPOINTS.get(provider)
+
+
 def selected_slot(config, provider, key):
     slot = config.get("selected_accounts", {}).get(provider)
-    official = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1"}
-    if slot and (provider == "chatgpt" or key.rstrip("/") == official.get(provider)):
+    if slot and (provider == "chatgpt" or official_endpoint(provider, key)):
         return slot
     return None
 

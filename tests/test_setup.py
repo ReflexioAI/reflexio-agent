@@ -285,6 +285,11 @@ def test_named_accounts_keep_separate_keys_and_usage(tmp_path, monkeypatch):
     report = setup.usage_report(settings())
     assert (report["account_name"], report["tokens"]) == ("Work", 31)
     assert keys[credential_slot(settings(), "openai", endpoint)] == "work-key"
+    monkeypatch.setenv("REFLEXIO_BASE_URL", endpoint + "/")
+    assert setup.overview()["connections"]["openai"] == "Saved"
+    assert keys[credential_slot(settings(), "openai", endpoint + "/")] == "work-key"
+    setup.configure("openai", "activate", account_id=work)
+    monkeypatch.delenv("REFLEXIO_BASE_URL")
     setup.configure("openai", "remove", account_id=personal)
     assert settings()["selected_accounts"]["openai"] == work
     setup.configure("openai", "remove", account_id=work)
