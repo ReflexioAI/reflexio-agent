@@ -53,7 +53,6 @@ function createComposer(api) {
     row.setAttribute("aria-expanded", "true");
     const models = row === modelRow, editing = models && menu.custom;
     byId("choiceTitle").textContent = models ? "Model" : "Reasoning effort";
-    byId("effortHint").hidden = models;
     byId("customField").hidden = !editing;
     const list = byId("choiceList");
     list.replaceChildren();
@@ -62,11 +61,6 @@ function createComposer(api) {
       const option = document.createElement("button");
       option.type = "button";
       option.textContent = models ? modelLabel(value) : levelLabel(value);
-      if (!models && value === "medium") {
-        const badge = document.createElement("small");
-        badge.textContent = "Recommended";
-        option.append(badge);
-      }
       option.setAttribute("aria-pressed", String(value === (models ? model : effort)));
       option.onclick = () => {
         if (models && model !== value) {
