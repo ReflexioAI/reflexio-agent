@@ -3,7 +3,7 @@ import html from "eslint-plugin-html";
 import globals from "globals";
 import ts from "typescript-eslint";
 
-const browserFunctions = ["renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer"];
+const browserFunctions = ["createReplyActions", "copyChatText", "renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer"];
 
 export default ts.config(
   { ignores: ["**/node_modules/**", ".venv/**", ".orca/**", "dist/**", "test-results/**", "coverage/**"] },

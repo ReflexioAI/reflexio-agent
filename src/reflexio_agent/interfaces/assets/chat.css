@@ -503,3 +503,11 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
 .code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }
+
+.reply-actions { display: flex; align-items: center; gap: 2px; margin-top: .45rem; color: var(--subtle); }
+.reply-actions button { display: grid; place-items: center; width: 32px; height: 32px; padding: 6px; border: 0; border-radius: 7px; background: transparent; }
+.reply-actions button:hover, .reply-actions button:focus-visible { color: var(--ink); background: var(--accent); }
+.reply-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.reply-actions [data-speech] path { display: none; }
+.reply-actions [data-state="read"] .read, .reply-actions [data-state="pause"] .pause, .reply-actions [data-state="resume"] .resume { display: initial; }
+.reply-actions [role="status"] { font-size: .8rem; }

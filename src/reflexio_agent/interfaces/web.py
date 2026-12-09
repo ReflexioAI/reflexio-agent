@@ -101,6 +101,7 @@ def serve(port, demo, secret, lan=False):
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/attachments.js": "text/javascript",
+        "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
@@ -468,26 +469,29 @@ def serve(port, demo, secret, lan=False):
                 s = Session(args.get("id") or str(uuid4()))
                 if self.path == "/stop":
                     stop(s)
-                elif self.path == "/send":
-                    text = args["text"]
-                    if not isinstance(text, str) or not text.strip():
-                        raise ValueError()
-
+                elif self.path in {"/send", "/retry"}:
                     try:
                         config = for_turn(settings(), args.get("selection"))
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
-                    attachment = args.get("image") or args.get("png")
-                    if attachment:
-                        image = base64.b64decode(attachment, validate=True)
-                        if len(image) > 1000000:
-                            return self.reply(413, {"error": "Choose an image up to 1 MB."})
-                        try:
-                            image_suffix(image)
-                        except ValueError as exc:
-                            return self.reply(400, {"error": str(exc)})
+                    if self.path == "/retry":
+                        s, text, image = s.retry_branch(args["reply"])
                     else:
-                        image = None
+                        text = args["text"]
+                        if not isinstance(text, str) or not text.strip():
+                            raise ValueError()
+
+                        attachment = args.get("image") or args.get("png")
+                        if attachment:
+                            image = base64.b64decode(attachment, validate=True)
+                            if len(image) > 1000000:
+                                return self.reply(413, {"error": "Choose an image up to 1 MB."})
+                            try:
+                                image_suffix(image)
+                            except ValueError as exc:
+                                return self.reply(400, {"error": str(exc)})
+                        else:
+                            image = None
 
                     reservation = FileLock(str(s.path / "run.lock"), thread_local=False)
                     try:
