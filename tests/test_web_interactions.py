@@ -1,0 +1,404 @@
+import pytest
+from playwright.sync_api import Page, expect
+
+pytestmark = [pytest.mark.browser, pytest.mark.e2e]
+
+
+def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
+    page = chat_page
+    # Ask Chromium to emit chunks during capture. This lets the test stop as soon as
+    # the real encoder has produced audio, independent of CI scheduling.
+    page.evaluate("""() => {
+        const start = MediaRecorder.prototype.start;
+        MediaRecorder.prototype.start = function() {
+            window.gotAudioChunk = false;
+            this.addEventListener("dataavailable", event => {
+                if (event.data.size) window.gotAudioChunk = true;
+            });
+            start.call(this, 100);
+        };
+    }""")
+    responses = iter(
+        [(200, {"text": "a recorded phrase"}), (503, {"error": "Speech model offline."})]
+    )
+    pcm_lengths = []
+
+    def transcribe(route):
+        assert route.request.headers["content-type"] == "application/octet-stream"
+        pcm_lengths.append(len(route.request.post_data_buffer))
+        status, data = next(responses)
+        route.fulfill(status=status, json=data)
+
+    page.route("**/dictation", transcribe)
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Before recording")
+    mic = page.get_by_role("button", name="Start recording")
+    finish = page.get_by_role("button", name="Stop and transcribe")
+    for success in (True, False):
+        mic.click()
+        expect(finish).to_be_enabled()
+        expect(page.locator("#composerStatus")).to_contain_text("Recording from")
+        page.wait_for_function("() => window.gotAudioChunk")
+        finish.click()
+        expect(page.get_by_role("group", name="Voice recording")).to_be_hidden()
+        if not success:
+            expect(page.locator("#composerStatus")).to_have_text("Speech model offline.")
+        expect(draft).to_have_value("Before recording a recorded phrase")
+        expect(draft).to_be_focused()
+    assert len(pcm_lengths) == 2 and all(n > 0 and n % 2 == 0 for n in pcm_lengths)
+    mic.click()
+    expect(finish).to_be_enabled()
+    page.get_by_role("button", name="Cancel dictation").click()
+    expect(mic).to_be_enabled()
+    expect(draft).to_have_value("Before recording a recorded phrase")
+    assert len(pcm_lengths) == 2
+
+
+def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
+    page = chat_page
+    page.evaluate("""() => { navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Permission denied", "NotAllowedError");
+    }; }""")
+    page.get_by_role("button", name="Start recording").click()
+    expect(page.locator("#composerStatus")).to_have_text("Allow microphone access to record.")
+    expect(page.get_by_role("button", name="Send", exact=True)).to_be_enabled()
+
+
+def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(chat_page: Page):
+    page = chat_page
+    report = {
+        "provider": "openai",
+        "now": 1000,
+        "revision": "r1",
+        "providers": [
+            {
+                "provider": "openai",
+                "status": "ready",
+                "account_name": "Work",
+                "limits_observed": 900,
+                "tokens_observed": 0,
+                "limits": [
+                    {"used": 24, "label": "Hourly", "reset": 1300},
+                    {"used": 60, "label": "Weekly", "reset": 8200},
+                    {"used": 99, "label": "Expired", "reset": 999},
+                ],
+            }
+        ],
+    }
+    page.clock.install()
+    page.route("**/usage", lambda route: route.fulfill(json=report))
+    page.reload()
+    page.locator("#refreshUsage").click()
+    bar = page.locator("#usageValues")
+    expect(bar.get_by_label("Hourly used")).to_have_attribute("value", "24")
+    expect(bar).to_contain_text("5m")
+    expect(bar).to_contain_text("2h")
+    expect(bar).not_to_contain_text("Expired")
+    page.locator("#openUsage").click()
+    expect(page.locator("#usageRows")).to_contain_text("OpenAI · Work")
+    expect(page.locator("#usageRows small")).to_contain_text("Last observed")
+    page.route("**/usage", lambda route: route.fulfill(status=503), times=1)
+    page.locator("#panelRefresh").click()
+    expect(page.locator("#usageRows")).to_have_text("Usage unavailable")
+    page.locator("#panelRefresh").click()
+    expect(page.locator("#usageRows")).to_contain_text("24%")
+    page.route("**/usage?since=r1", lambda route: route.fulfill(json={"now": 1301}))
+    with page.expect_response("**/usage?since=r1"):
+        page.clock.fast_forward(15000)
+    expect(bar.get_by_label("Hourly used")).to_have_count(0)
+    expect(bar.get_by_label("Weekly used")).to_have_attribute("value", "60")
+
+
+def test_one_time_star_invitation_after_successful_desktop_conversation(chat_page: Page):
+    page = chat_page
+    invitation = page.get_by_role("region", name="Support Reflexio Agent")
+    expect(invitation).to_be_hidden()
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Hello desktop")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Hello desktop")
+    expect(invitation).to_be_visible()
+    expect(invitation.get_by_role("link")).to_have_attribute(
+        "href", "https://github.com/ReflexioAI/reflexio-agent"
+    )
+    page.get_by_role("button", name="Dismiss star invitation").click()
+    page.get_by_role("button", name="New chat", exact=True).click()
+    draft.fill("Another turn")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Another turn")
+    expect(invitation).to_be_hidden()
+
+
+def test_attachment_picker_validates_files_and_sends_text(chat_page: Page):
+    page = chat_page
+    picker = page.get_by_label("Attach file")
+    status = page.locator("#attachmentStatus")
+    for name, mime, content, message in [
+        ("empty.png", "image/png", b"", "Choose a non-empty image."),
+        ("long.txt", "text/plain", b"x" * 16_001, "Choose text up to 16 KB."),
+    ]:
+        picker.set_input_files({"name": name, "mimeType": mime, "buffer": content})
+        expect(status).to_have_text(message)
+        page.get_by_role("button", name="Remove attachment").click()
+        expect(status).to_be_hidden()
+    picker.set_input_files({"name": "binary.txt", "mimeType": "text/plain", "buffer": b"\xff"})
+    page.get_by_role("button", name="Send", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text("Choose a UTF-8 text file.")
+    dialog.get_by_role("button", name="Close").click()
+    picker.set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"First line"})
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Read")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Your message")).to_have_text(
+        "Read notes.txt First line"
+    )
+
+
+def test_profile_save_and_photo_errors_are_retryable(chat_page: Page):
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.route("**/appearance", lambda route: route.fulfill(status=500, json={}))
+    page.get_by_role("button", name="Dark", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text("Could not save appearance.")
+    dialog.get_by_role("button", name="Close").click()
+    if not page.locator("#editProfile").is_visible():
+        page.get_by_role("button", name="Account menu").click()
+    page.locator("#editProfile").click()
+    name = page.get_by_role("textbox", name="Name", exact=True)
+    expect(name).to_be_enabled()
+    page.get_by_label("Upload photo").set_input_files(
+        {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"Hello"}
+    )
+    status = page.locator("#profileStatus")
+    expect(status).to_contain_text("Choose a PNG, JPEG or WebP photo")
+    page.route("**/profile", lambda route: route.fulfill(status=500, json={}), times=1)
+    name.fill("Reader")
+    page.get_by_role("button", name="Save profile").click()
+    expect(status).to_have_text("Could not save profile. Please try again.")
+    page.get_by_role("button", name="Save profile").click()
+    expect(status).to_have_text("Profile saved.")
+
+
+def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
+    page = chat_page
+    menu = {
+        "provider": "openai",
+        "custom": True,
+        "endpoint": "http://localhost:12345/v1",
+        "model": "local-model",
+        "models": {"local-model": []},
+    }
+    page.route("**/models", lambda route: route.fulfill(json=menu))
+    page.reload()
+    page.locator("#modelPicker summary").click()
+    page.locator("#pickModel").click()
+    model = page.get_by_role("textbox", name="Model ID")
+    model.fill("local-chat")
+    model.press("Enter")
+    expect(page.locator("#modelName")).to_have_text("local-chat")
+    expect(page.locator("#choicePanel")).to_be_hidden()
+    page.keyboard.press("Escape")
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Please keep this draft")
+    page.route("**/send", lambda route: route.fulfill(status=409, json={"error": "Busy session"}))
+    with page.expect_request("**/send") as sent:
+        draft.press("Enter")
+    body = sent.value.post_data_json
+    assert isinstance(body, dict) and body["selection"]["model"] == "local-chat"
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Busy session")
+    page.get_by_role("button", name="Close", exact=True).click()
+    expect(draft).to_have_value("Please keep this draft")
+    expect(page.locator("#modelName")).to_have_text("local-chat")
+
+
+def test_search_keyboard_selection_after_server_error(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("A keyboard-accessible conversation")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("keyboard")
+    page.get_by_role("button", name="New chat", exact=True).click()
+    page.route("**/search?*", lambda route: route.fulfill(status=503), times=1)
+    page.get_by_role("button", name="Search", exact=True).click()
+    expect(page.locator("#searchStatus")).to_have_text("Could not search chats.")
+    query = page.get_by_role("searchbox", name="Search chats")
+    query.fill("keyboard")
+    result = page.locator("#searchResults button")
+    expect(result).to_contain_text("keyboard")
+    query.press("ArrowDown")
+    expect(result).to_be_focused()
+    query.press("Enter")
+    expect(page.get_by_role("dialog", name="Search chats")).to_be_hidden()
+    expect(draft).to_be_focused()
+    expect(page.get_by_role("region", name="Your message")).to_have_text(
+        "A keyboard-accessible conversation"
+    )
+
+
+def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: Page):
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Add Claude API key account").click()
+    save = page.get_by_role("button", name="Save key and use")
+    save.click()
+    name = page.get_by_role("textbox", name="Account name")
+    expect(name).to_be_focused()
+    name.fill("Testing")
+    save.click()
+    key = page.get_by_label("New API key")
+    expect(key).to_be_focused()
+    expect(page.locator("#feedback")).to_have_text("Enter your API key.")
+    page.route(
+        "**/settings",
+        lambda route: route.fulfill(status=409, json={"error": "Keychain locked."}),
+        times=1,
+    )
+    key.fill("not-a-real-key")
+    save.click()
+    expect(page.locator("#feedback")).to_have_text("Keychain locked.")
+    expect(key).to_have_value("")
+    expect(name).to_have_value("Testing")
+    expect(save).to_be_enabled()
+
+
+def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    from reflexio_agent.interfaces import connection, desktop
+
+    # Use the same verified local endpoint for both the desktop chat and its picker.
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def open_overlay(link):
+        initial = urlsplit(link)
+        picker_port = parse_qs(initial.query)["picker"][0]
+        picker_key = initial.fragment.split(".")[-1]
+        page = chat_page
+        page.goto(f"http://127.0.0.1:{picker_port}/?overlay&theme=dark#{picker_key}")
+        expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        page.route("**/search", lambda route: route.fulfill(json=[]))
+        search = page.get_by_role("button", name="Show nearby agents")
+        search.click()
+        expect(page.locator("#searchStatus")).to_contain_text("No agents found")
+        page.keyboard.press("Escape")
+        expect(search).to_be_focused()
+        page.route("**/search", lambda route: route.fulfill(status=503), times=1)
+        search.click()
+        expect(page.locator("#searchStatus")).to_contain_text("Discovery unavailable")
+        search.click()
+        expect(page.locator("#nearby")).to_be_hidden()
+        page.get_by_label("Agent URL").fill("http://192.168.1.2:8765")
+        page.get_by_label("Pairing code", exact=True).fill("123456")
+        page.route("**/connect", lambda route: route.fulfill(status=429))
+        page.get_by_role("button", name="Connect", exact=True).click()
+        expect(page.locator("#feedback")).to_contain_text("Too many attempts")
+        # In Electron this navigation closes the native overlay instead of loading a page.
+        page.route("**/dismiss", lambda route: route.fulfill(body="dismissed"))
+        with page.expect_request("**/dismiss"):
+            page.get_by_role("button", name="Close switch agent").click()
+
+    monkeypatch.setattr(desktop, "open_window", open_overlay)
+    connection.open_client()
+
+
+def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Page):
+    page = chat_page
+    divider = page.get_by_role("separator", name="Resize sidebar")
+    divider.press("Home")
+    expect(divider).to_have_attribute("aria-valuenow", "200")
+    divider.press("ArrowRight")
+    expect(divider).to_have_attribute("aria-valuetext", "216 pixels")
+    page.reload()
+    expect(divider).to_have_attribute("aria-valuenow", "216")
+    page.set_viewport_size({"width": 390, "height": 844})
+    toggle = page.get_by_role("button", name="Show sidebar")
+    toggle.click()
+    page.keyboard.press("Escape")
+    expect(toggle).to_be_focused()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
+def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Quarterly notes")
+    draft.press("Enter")
+    pin = page.get_by_role("button", name="Pin Quarterly notes")
+    page.route("**/pin", lambda r: r.fulfill(status=503, json={"error": "Try again."}), times=1)
+    pin.click()
+    message = page.get_by_role("dialog", name="Message")
+    expect(message).to_contain_text("Try again.")
+    message.get_by_role("button", name="Close").click()
+    pin.click()
+    expect(page.get_by_role("button", name="Unpin Quarterly notes")).to_be_visible()
+
+
+def test_settings_reports_load_errors_and_records_star_visit(chat_page: Page):
+    page = chat_page
+    page.route("**/settings", lambda r: r.fulfill(status=503, json={}), times=1)
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    expect(page.locator("#feedback")).to_have_text("Could not load settings.")
+    link = page.locator("#preferences .repository")
+    url = "https://github.com/ReflexioAI/reflexio-agent"
+    page.context.route(url, lambda r: r.fulfill(body="Project page"))
+    page.route("**/visit-repository", lambda r: r.fulfill(status=503, json={}), times=1)
+    with page.expect_popup() as popup:
+        link.click()
+    expect(popup.value).to_have_url(url)
+    popup.value.close()
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text(url)
+    dialog.get_by_role("button", name="Close").click()
+    with page.expect_response("**/visit-repository") as response:
+        link.click(button="middle")
+    assert response.value.ok
+
+
+def test_model_choices_failure_does_not_show_stale_options(chat_page: Page):
+    page = chat_page
+    page.route("**/models", lambda r: r.fulfill(status=503))
+    page.reload()
+    expect(page.locator("#modelName")).to_have_text("Model unavailable")
+    page.locator("#modelPicker summary").click()
+    expect(page.locator("#pickModel")).to_be_disabled()
+    expect(page.locator("#pickEffort")).to_be_hidden()
+    expect(page.locator("#composerStatus")).to_have_text("Could not load model choices.")
+
+
+def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: Page):
+    page = chat_page
+    page.clock.install()
+    page.reload()
+    claims = []
+
+    def claim(route):
+        claims.append(route.request)
+        if len(claims) == 1:
+            route.fulfill(status=503, json={})
+        else:
+            route.fulfill(json=False)
+
+    page.route("**/star-prompt", claim)
+    draft = page.get_by_role("textbox", name="Message")
+    with page.expect_response("**/star-prompt") as first:
+        draft.fill("First reply")
+        draft.press("Enter")
+    assert first.value.status == 503
+    invitation = page.get_by_role("region", name="Support Reflexio Agent")
+    expect(invitation).to_be_hidden()
+    page.clock.fast_forward(5000)
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("First reply")
+    assert len(claims) == 1
+    with page.expect_response("**/star-prompt") as retry:
+        page.clock.fast_forward(61000)
+    assert retry.value.json() is False
+    page.clock.fast_forward(61000)
+    expect(invitation).to_be_hidden()
+    assert len(claims) == 2

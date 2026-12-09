@@ -1,0 +1,57 @@
+import os
+import subprocess
+import sys
+from time import time
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+
+@pytest.fixture(autouse=True)
+def isolated_provider_environment(monkeypatch):
+    for key in ("PROVIDER", "BASE_URL", "MODEL", "CALLS", "OTLP_ENDPOINT"):
+        monkeypatch.delenv(f"REFLEXIO_{key}", raising=False)
+    monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
+
+
+@pytest.fixture
+def launch_link(tmp_path):
+    # Model the public-release desktop invitation with a week-old installation.
+    marker = tmp_path / "first-desktop-launch"
+    marker.touch()
+    installed_at = time() - 8 * 24 * 60 * 60
+    os.utime(marker, (installed_at, installed_at))
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "from reflexio_agent.interfaces import web; web.REPOSITORY_PUBLIC = True; "
+            "web.serve(0, True, '')",
+        ],
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as server:
+        try:
+            assert server.stdout
+            yield server.stdout.readline().split()[-1]
+        finally:
+            server.terminate()
+
+
+@pytest.fixture
+def chat_page(launch_link):
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(
+            args=[
+                "--use-fake-device-for-media-stream",
+                "--use-fake-ui-for-media-stream",
+            ]
+        )
+        try:
+            page = browser.new_page(user_agent="Reflexio Desktop Electron/45")
+            page.goto(launch_link)
+            expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+            yield page
+        finally:
+            browser.close()

@@ -1,0 +1,95 @@
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.core import engine
+from reflexio_agent.core.sessions import Session, pin_session, sidebar_sessions
+from reflexio_agent.interfaces import shared
+
+pytestmark = pytest.mark.integration
+
+
+def test_reopen_after_interrupted_turn_and_tune_empty_history(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add("old", "started", {})
+    shared.send(session, "/tune", demo=True)
+    events = session.events()
+    assert [(e["run"], e["data"]) for e in events if e["kind"] == "finished"] == [
+        ("old", "Interrupted before completion"),
+        (events[-1]["run"], "complete"),
+    ]
+    assert events[-2]["kind"] == "candidates" and events[-2]["data"] == []
+
+
+@pytest.mark.parametrize(
+    ("error", "finished"),
+    [
+        (InterruptedError("cancelled"), "InterruptedError: cancelled"),
+        (OSError("read only"), "complete"),
+    ],
+)
+def test_extraction_interruption_and_failure(tmp_path, monkeypatch, error, finished):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    monkeypatch.setattr(engine, "extract", Mock(side_effect=error))
+    engine.run(session, "hello", demo=True)
+    events = session.events()
+    assert events[-1]["data"] == finished
+    assert any(e["kind"] == "assistant" for e in events)
+    if isinstance(error, OSError) and not isinstance(error, InterruptedError):
+        assert events[-2]["kind"] == "learning_error" and events[-2]["data"] == "OSError"
+
+
+def test_stop_marks_current_run_and_next_turn_can_resume(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    shared.stop(session)
+    assert not list(session.path.glob("cancel-*"))
+
+    def interrupted(env, task, context):
+        shared.stop(session)
+        return "incomplete answer"
+
+    monkeypatch.setattr(engine, "invoke", interrupted)
+    engine.run(session, "stop me", demo=True)
+    assert session.events()[-1]["data"] == "InterruptedError: Run cancelled"
+    assert not any(e["kind"] == "assistant" for e in session.events())
+
+
+def test_missing_key_finishes_turn_and_clears_partial(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
+    monkeypatch.setattr(engine, "credential", Mock(return_value=""))
+    session = Session(str(uuid4()))
+    (session.path / "partial.txt").write_text("old draft")
+    engine.run(session, "hello")
+    assert "Set the provider key" in session.events()[-1]["data"]
+    assert not (session.path / "partial.txt").exists()
+
+
+def test_sidebar_handles_partial_journal_and_search(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add("first", "user", "")
+    session.add("first", "assistant", "Answer with extra  whitespace")
+    with session.log.open("ab") as stream:
+        stream.write(b'{"partial"')
+    (session.path.parent / "other-directory").mkdir()
+    (session.path.parent / str(uuid4())).touch()
+    assert sidebar_sessions("missing") == []
+    assert sidebar_sessions("extra") == [
+        {
+            "id": session.id,
+            "title": "New chat",
+            "snippet": "Answer with extra whitespace",
+            "pinned": False,
+        }
+    ]
+    with pytest.raises(ValueError, match="pin state"):
+        pin_session(session.id, "yes")
+    pin_session(session.id, True)
+    assert sidebar_sessions()[0]["pinned"]
+    pin_session(session.id, False)
+    assert not sidebar_sessions()[0]["pinned"]

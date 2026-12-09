@@ -62,9 +62,22 @@ typeCheckingMode = "standard"
 testpaths = ["tests"]
 addopts = "--strict-markers"
 markers = [
+    "browser: exercises the Reflexio web UI in a real browser",
     "unit: exercises one component in isolation",
     "integration: exercises cooperating components or external infrastructure",
     "e2e: exercises a user workflow through an application entry point",
     "evaluation: deterministic offline agent behavior scenarios",
     "docker: requires a working Docker daemon and the configured image",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["reflexio_agent"]
+patch = ["subprocess"]
+sigterm = true
+
+[tool.coverage.report]
+include_namespace_packages = true
+precision = 2
+fail_under = 91
+show_missing = true

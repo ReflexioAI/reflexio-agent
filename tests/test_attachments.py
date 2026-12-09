@@ -67,6 +67,7 @@ def test_terminal_text_drop_with_escaped_spaces(tmp_path):
         terminal.read_attachment(path)
 
 
+@pytest.mark.browser
 @pytest.mark.e2e
 def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

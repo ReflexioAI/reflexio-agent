@@ -152,6 +152,7 @@ uv run ruff format --check .
 uv run pyright --threads 4
 uv run pytest -q -rs --cov=reflexio_agent
 npm run check
+npm run coverage
 ```
 
 | Scope | Python | JavaScript and TypeScript |
@@ -164,3 +165,7 @@ npm run check
 Tag new pytest cases with one test tier. Add the `evaluation` marker to offline behavioral scenarios such as profile personalization, tool selection, and nested-agent budgets. Evaluations also run in the full suite and use no provider credentials.
 
 ESLint checks browser scripts (including inline HTML), Electron entry points, and test code. TypeScript uses strict type checking. Vitest exercises UI components and their interactions. Playwright drives the shared chat UI against a temporary offline agent.
+
+The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The minimum combined score is 91%. Use `uv run coverage html` to inspect the latest Python run.
+
+The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/` and `desktop/`, including files with zero hits. JavaScript and executable TypeScript each require at least 91% statements and 91% lines. The report is written to `coverage-js/coverage-final.json`.

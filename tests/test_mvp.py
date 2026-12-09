@@ -102,6 +102,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
     assert "fixture" not in s.log.read_text()
 
 
+@pytest.mark.browser
 @pytest.mark.e2e
 def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
     import os
