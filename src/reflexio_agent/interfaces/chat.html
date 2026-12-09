@@ -254,6 +254,38 @@
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
     let usageRequest = 0;
+    let usageProviders = [];
+    function renderUsage() {
+      const values = el("#usageValues");
+      values.replaceChildren();
+      for (const entry of usageProviders) {
+        const group = node("section", "");
+        group.append(node("strong", {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"}[entry.provider]));
+        const limits = entry.limits.filter(limit => !limit.reset || limit.reset * 1000 > Date.now());
+        const observed = limits.length ? entry.limits_observed : entry.tokens_observed;
+        group.title = observed ? "Last reported " + new Date(observed * 1000).toLocaleString() : "";
+        for (const limit of limits) {
+          const row = node("div", ""), meter = document.createElement("meter");
+          meter.max = 100;
+          meter.value = limit.used;
+          meter.setAttribute("aria-label", limit.label + " used");
+          row.append(node("span", limit.label), meter, node("span", limit.used + "%"));
+          if (limit.reset) {
+            const minutes = Math.max(1, Math.ceil((limit.reset * 1000 - Date.now()) / 60000));
+            const reset = node("span", minutes < 60 ? minutes + "m" : Math.ceil(minutes / 60) + "h");
+            reset.title = "Resets " + new Date(limit.reset * 1000).toLocaleString();
+            row.append(reset);
+          }
+          group.append(row);
+        }
+        if (!limits.length) {
+          const empty = {ready: "Awaiting a usage report", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
+          group.append(node("div", entry.tokens == null ? (empty[entry.status] || empty.ready) : entry.tokens.toLocaleString() + " tokens · last reported request"));
+        }
+        values.append(group);
+      }
+    }
+    setInterval(() => { if (!document.hidden && usageProviders.length) renderUsage(); }, 15000);
     async function refreshUsage() {
       const request = ++usageRequest;
       const values = el("#usageValues");
@@ -263,33 +295,10 @@
         if (!response.ok) throw Error();
         const data = await response.json();
         if (request !== usageRequest) return;
-        values.replaceChildren();
-        for (const entry of data.providers) {
-          const group = node("section", "");
-          group.append(node("strong", {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"}[entry.provider]));
-          group.title = entry.observed ? "Last reported " + new Date(entry.observed * 1000).toLocaleString() : "";
-          for (const limit of entry.limits) {
-            const row = node("div", ""), meter = document.createElement("meter");
-            meter.max = 100;
-            meter.value = limit.used;
-            meter.setAttribute("aria-label", limit.label + " used");
-            row.append(node("span", limit.label), meter, node("span", limit.used + "%"));
-            if (limit.reset) {
-              const minutes = Math.max(1, Math.ceil((limit.reset * 1000 - Date.now()) / 60000));
-              const reset = node("span", minutes < 60 ? minutes + "m" : Math.ceil(minutes / 60) + "h");
-              reset.title = "Resets " + new Date(limit.reset * 1000).toLocaleString();
-              row.append(reset);
-            }
-            group.append(row);
-          }
-          if (!entry.limits.length) {
-            const empty = {ready: "Awaiting a usage report", unconfigured: "No connection configured", unavailable: "Connection unavailable"};
-            group.append(node("div", entry.tokens == null ? empty[entry.status] : entry.tokens.toLocaleString() + " tokens · last reported request"));
-          }
-          values.append(group);
-        }
+        usageProviders = data.providers || [data];
+        renderUsage();
       } catch {
-        if (request === usageRequest) values.textContent = "Usage unavailable";
+        if (request === usageRequest) { usageProviders = []; values.textContent = "Usage unavailable"; }
       } finally {
         if (request === usageRequest) el("#refreshUsage").disabled = false;
       }

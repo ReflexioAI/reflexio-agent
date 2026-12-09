@@ -91,10 +91,13 @@ def snapshot(provider, connection):
     result = {"provider": provider, "tokens": None, "limits": [], "observed": None}
     path = home() / "usage.sqlite3"
     if connection and path.exists():
-        with closing(sqlite3.connect(path)) as db:
-            rows = db.execute(
-                "SELECT metric, observed, value FROM samples WHERE connection=?", (connection,)
-            ).fetchall()
+        try:
+            with closing(sqlite3.connect(path)) as db:
+                rows = db.execute(
+                    "SELECT metric, observed, value FROM samples WHERE connection=?", (connection,)
+                ).fetchall()
+        except sqlite3.Error:
+            return result
         for metric, observed, value in rows:
             value = json.loads(value)
             if metric == "limits":
@@ -102,5 +105,6 @@ def snapshot(provider, connection):
                 if not value:
                     continue
             result[metric] = value
-            result["observed"] = max(result["observed"] or 0, observed)
+            result[metric + "_observed"] = observed
+        result["observed"] = result.get("limits_observed", result.get("tokens_observed"))
     return result

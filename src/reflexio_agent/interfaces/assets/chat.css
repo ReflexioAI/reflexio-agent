@@ -191,7 +191,7 @@ footer { position: relative; }
 #applyConnection { background: var(--primary); color: var(--on-primary); }
 
 @media (max-width: 700px) {
-  aside { position: absolute; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
+  aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
   header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
   article section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
@@ -267,6 +267,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageValues strong { font-weight: 600; }
 #usageValues meter { width: 42px; height: 8px; }
 #refreshUsage { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 5px; border: 0; background: transparent; }
+@media (pointer: coarse) { body { --usage-height: 46px; } #refreshUsage { width: 44px; } }
 #refreshUsage svg { width: 15px; height: 15px; }
 #refreshUsage:disabled { opacity: .5; }
 @supports (bottom: anchor(top)) {

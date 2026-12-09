@@ -246,12 +246,18 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "credential", lambda action, account: keys.get(account, ""))
     config = {"provider": "openai", "base_url": setup.account("openai")}
     connection = usage.connection_id("openai", config["base_url"], "first-key")
+    (tmp_path / "usage.sqlite3").touch()
+    assert setup.usage_report(config)["observed"] is None
+    limits = [{"label": "Requests", "used": 40, "reset": None}]
+    usage.record(connection, 1, limits)
     usage.record(connection, 2, [], 42)
     usage.record(connection, 3, [])
     usage.record(connection, 1, [], 10)
     report = setup.usage_report(config)
     assert [p["provider"] for p in report["providers"]] == ["openai", "chatgpt"]
     assert report["providers"][0]["tokens"] == 42
+    assert report["limits"] == limits and report["observed"] == 1
+    assert report["tokens_observed"] == 2
     keys[config["base_url"]] = "replacement"
     usage.record(connection, 4, [], 99)
     assert setup.usage_report(config)["tokens"] is None
