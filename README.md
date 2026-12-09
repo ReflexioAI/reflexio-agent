@@ -18,18 +18,25 @@ The installer sets up Python and the locked dependencies. Keep the checkout in p
 reflexio-agent
 ```
 
-On your first terminal launch, choose a ChatGPT subscription, OpenAI API key, or Claude API key when prompted. Use `reflexio-agent --setup` to change your connection later. Keys are stored in the OS keychain.
+On your first terminal launch, choose a ChatGPT subscription, OpenAI API key, or Claude API key when prompted. Use `reflexio-agent setup` to change your connection later. Keys are stored in the OS keychain.
 
-| Command | What it does |
+Run `reflexio-agent --help` for the command list. Add `--help` after a command to see its arguments.
+
+| After `reflexio-agent` | What it does |
 | --- | --- |
-| `reflexio-agent` | Start terminal chat |
-| `reflexio-agent --demo` | Try terminal chat offline |
-| `reflexio-agent service start` | Run the agent service on this machine |
-| `reflexio-agent --web` | Start web chat and print the private launch URL |
-| `reflexio-agent --desktop` | Open the desktop window (see Desktop app below) |
-| `reflexio-agent --ask "Summarize my plan"` | Print a single reply |
-| `reflexio-agent --help` | Show everyday options |
-| `reflexio-agent commands` | Show advanced subcommands |
+| `chat [--session ID]` | Start or resume terminal chat. Running the executable alone starts a new chat. |
+| `ask MESSAGE [--session ID] [--json]` | Print one reply. Use `--json` for the session ID and events. |
+| `setup` | Choose a subscription or API key |
+| `desktop` | Open the desktop app |
+| `service start [--lan] [--port PORT]` | Start the service and print its browser link. Add `--lan` for other devices. |
+| `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
+| `key set`, `key status`, `key delete` | Manage the configured provider's key |
+| `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |
+| `component apply ID`, `component undo ID` | Apply or undo a candidate |
+
+`chat`, `ask`, and `service start` also accept `--demo` for offline use and `--session-key` to prompt for a temporary API key.
+
+**Updating scripts from an earlier version.** Use the `reflexio-agent` executable. Replace `web`, `serve`, `--web`, or `--serve` with `service start`. Replace `terminal` with `chat` and move terminal options after it (for example, `chat --demo`). Drop the leading dashes from `--setup`, `--desktop`, and `--ask`. Scripts that parsed JSON from `ask` should add `--json`. Use `chatgpt login` in place of `login chatgpt`, and likewise for `logout` and `models`. Prefix `export`, `import`, `apply`, and `undo` with `component`. Use `key set` for the former bare `key` and `--help` for `commands`.
 
 To update an existing installation, run these commands inside the checkout:
 
@@ -46,11 +53,11 @@ Use these advanced commands to manage individual connections. The same provider 
 
 | Use inside reflexio agent | One-time setup | Start chatting |
 | --- | --- | --- |
-| ChatGPT plan | `reflexio-agent login chatgpt` and approve plan usage in the browser | `REFLEXIO_PROVIDER=chatgpt reflexio-agent web` |
-| OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent web` |
-| Claude API key | `REFLEXIO_PROVIDER=anthropic reflexio-agent key set` | `REFLEXIO_PROVIDER=anthropic reflexio-agent web` |
+| ChatGPT plan | `reflexio-agent chatgpt login` and approve plan usage in the browser | `REFLEXIO_PROVIDER=chatgpt reflexio-agent service start` |
+| OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent service start` |
+| Claude API key | `REFLEXIO_PROVIDER=anthropic reflexio-agent key set` | `REFLEXIO_PROVIDER=anthropic reflexio-agent service start` |
 
-Replace `web` with `terminal` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `reflexio-agent models chatgpt` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `reflexio-agent logout chatgpt` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
+Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `reflexio-agent chatgpt models` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `reflexio-agent chatgpt logout` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
 
 Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
 
@@ -64,7 +71,7 @@ reflexio-agent service start
 
 Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the hostname at the top of chat, or open **Settings → Switch agent**, to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
 
-On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser. `reflexio-agent web` is an alias for running the service and printing its browser link.
+On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
 
 ### Open the same agent on a phone or another laptop
 
@@ -74,7 +81,7 @@ Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
 reflexio-agent service start --lan
 ```
 
-Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the address under **On another device on the same network** and enter the six-digit pairing code shown beneath it. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
+Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the address under **On another device on the same network** and enter the six-digit pairing code shown beneath it. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent service start --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
 
 Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. The bar shows limits and token counts reported by requests on this agent. Refresh reloads those readings. Local desktop and terminal sessions require no pairing code. For local web chat, open the private local link printed by the host. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
 
@@ -118,9 +125,9 @@ The online extractor runs after a successful live reply if request budget remain
 To exchange a named component with RSI Labs, export its entry, evaluate a candidate in Labs, then import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
 
 ```sh
-reflexio-agent export skills weekly-review > weekly-review.json
-reflexio-agent import evaluated-weekly-review.json
-reflexio-agent apply CANDIDATE-UUID
+reflexio-agent component export skills weekly-review > weekly-review.json
+reflexio-agent component import evaluated-weekly-review.json
+reflexio-agent component apply CANDIDATE-UUID
 ```
 
 ## Development

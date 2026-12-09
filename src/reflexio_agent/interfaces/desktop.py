@@ -29,7 +29,7 @@ def electron_runtime() -> Path:
     arch = {"aarch64": "arm64", "x86_64": "x64"}.get(arch, arch)
     target = f"{sys.platform}-{arch}"
     if target not in DIGESTS:
-        raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent --web.")
+        raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent service start.")
     binary = Path(
         "Electron.app/Contents/MacOS/Electron" if sys.platform == "darwin" else "electron"
     )
@@ -85,7 +85,9 @@ def open_window(url):
         )
     except subprocess.CalledProcessError as exc:
         if sys.platform != "linux" or exc.cmd[0] != executable:
-            raise SystemExit("Could not start Reflexio Desktop. Try reflexio-agent --web.") from exc
+            raise SystemExit(
+                "Could not start Reflexio Desktop. Try reflexio-agent service start."
+            ) from exc
         # Some Linux distributions restrict user namespaces for downloaded binaries.
         # Use the system browser with its normal sandbox and keep the chat server alive.
         # Confined browsers (including Ubuntu's Firefox Snap) have a private /tmp.
@@ -110,5 +112,5 @@ def open_window(url):
     except (OSError, subprocess.SubprocessError, httpx.HTTPError) as exc:
         raise SystemExit(
             f"Could not start Reflexio Desktop ({type(exc).__name__}). "
-            "Try again or use reflexio-agent --web."
+            "Try again or use reflexio-agent service start."
         ) from exc

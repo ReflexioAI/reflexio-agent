@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   let url = "";
   for await (const chunk of process.stdin) url += chunk;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/(?:\?client=desktop&picker=\d+)?#[-_A-Za-z0-9]{43}(?:\.[-_A-Za-z0-9]{43})?$/.test(url)) {
-    dialog.showErrorBox("reflexio agent", "Start the desktop app with reflexio desktop.");
+    dialog.showErrorBox("reflexio agent", "Start the desktop app with reflexio-agent desktop.");
     app.exit(1);
     return;
   }

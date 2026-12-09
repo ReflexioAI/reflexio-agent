@@ -196,7 +196,7 @@ def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "openai")
-    monkeypatch.setattr(sys, "argv", ["reflexio", "key", "set"])
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "key", "set"])
     writes = []
 
     def enter(_):
@@ -205,5 +205,5 @@ def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli.getpass, "getpass", enter)
     monkeypatch.setattr(cli, "credential", lambda action, account, key: writes.append(account))
-    cli.main()
+    cli.agent_main()
     assert writes == [setup.ENDPOINTS["openai"]]

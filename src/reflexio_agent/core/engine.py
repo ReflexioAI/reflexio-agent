@@ -253,12 +253,12 @@ def run(
         try:
             if not demo and config["provider"] == "chatgpt":
                 if secret:
-                    raise ValueError("Use reflexio login chatgpt with the ChatGPT provider")
+                    raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
                 plan_identity, secret = chatgpt.grant()
             elif not demo and not secret:
                 secret = credential("get", config["base_url"])
                 if not secret:
-                    raise ValueError("Set the provider key using reflexio key.")
+                    raise ValueError("Set the provider key using reflexio-agent key set.")
             message = clean(message)
             requests = Requests(
                 config,
