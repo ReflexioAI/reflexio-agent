@@ -85,7 +85,7 @@ def selection(provider):
 def configure(provider, action, value="", account_id=None, name=""):
     if provider not in LABELS or action not in {"activate", "connect", "remove", "add"}:
         raise ValueError("Unknown connection or action")
-    with FileLock(str(home() / "config.lock")):
+    with FileLock(str(home() / "accounts.lock")):
         current = settings()
         if custom_endpoint(provider, current):
             raise ValueError(CUSTOM)
@@ -98,10 +98,13 @@ def configure(provider, action, value="", account_id=None, name=""):
             name = name.strip()
             if not name or len(name) > 80:
                 raise ValueError("Enter an account name of up to 80 characters.")
+            if name.casefold() in {n.casefold() for n in ["System default", *profiles.values()]}:
+                raise ValueError("Choose a different account name for this provider.")
             slot = uuid4().hex
         key = account(provider) + (":" + slot if slot else "")
         warning = None
-        config = read_config() if action == "remove" else selection(provider)
+        if action != "remove":
+            selection(provider)
         if action in {"connect", "add"}:
             if provider == "chatgpt":
                 chatgpt.login(key)
@@ -114,20 +117,27 @@ def configure(provider, action, value="", account_id=None, name=""):
                 credential("delete", key)
         elif not credential("get", key):
             raise ValueError("Set up this connection before selecting it.")
-        accounts = config.setdefault("accounts", {}).setdefault(provider, {})
-        if action == "add":
-            accounts[slot] = name
-        if action == "remove":
-            accounts.pop(slot, None)
-            if slot == selected:
-                config.setdefault("selected_accounts", {}).pop(provider, None)
-        else:
-            config.setdefault("selected_accounts", {})[provider] = slot
         try:
-            write_config(config)
-        except OSError:
+            with FileLock(str(home() / "config.lock")):
+                config = read_config() if action == "remove" else selection(provider)
+                accounts = config.setdefault("accounts", {}).setdefault(provider, {})
+                if action == "add":
+                    accounts[slot] = name
+                if action == "remove":
+                    accounts.pop(slot, None)
+                    if slot == selected:
+                        config.setdefault("selected_accounts", {}).pop(provider, None)
+                else:
+                    config.setdefault("selected_accounts", {})[provider] = slot
+                write_config(config)
+        except Exception as exc:
             if action == "add":
-                credential("delete", key)
+                if provider == "chatgpt":
+                    warning = chatgpt.logout(key, forget=True)
+                    if warning:
+                        raise ValueError("Could not save this account. " + warning) from exc
+                else:
+                    credential("delete", key)
             raise
         return warning
 
@@ -157,13 +167,18 @@ def usage_report(current, session_key=""):
             else profile.get("base_url", ENDPOINTS.get(provider, chatgpt.API))
         )
         connection = None
+        name = None
         status = "ready"
         try:
             if session_key and (session_key[1] or session_key[0] != endpoint):
                 saved = session_key[1] if session_key[0] == endpoint else ""
             else:
                 key = account(provider) if provider == "chatgpt" else endpoint
-                saved = credential("get", credential_slot(current, provider, key))
+                selected_key = credential_slot(current, provider, key)
+                saved = credential("get", selected_key)
+                if selected_key != key:
+                    slot = current["selected_accounts"][provider]
+                    name = current.get("accounts", {}).get(provider, {}).get(slot)
             if saved:
                 if provider == "chatgpt":
                     grant = json.loads(saved)
@@ -176,10 +191,6 @@ def usage_report(current, session_key=""):
         except Exception:
             status = "unavailable"
         if connection or provider == active:
-            slot = current.get("selected_accounts", {}).get(provider)
-            name = (
-                current.get("accounts", {}).get(provider, {}).get(slot) if not session_key else None
-            )
             providers.append(
                 {**snapshot(provider, connection), "status": status, "account_name": name}
             )
