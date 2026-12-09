@@ -47,7 +47,7 @@ button:not(:disabled):active { opacity: .78; }
   position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
   display: flex; align-items: center; color: var(--subtle); -webkit-app-region: drag;
 }
-.sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 600; }
+.sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
 #sidebarToggle { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
 #sidebarToggle:hover { background: var(--accent); }
 body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
