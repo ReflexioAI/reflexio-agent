@@ -40,7 +40,10 @@ def tool_forecast_table(event):
     data = event.get("result")
     if not isinstance(data, dict) or data.get("type") != "weather.forecast.v1":
         return None
-    table = Table(title=Text(display_text(data["location"])), caption="Source: Open-Meteo")
+    table = Table(
+        title=Text(display_text(data["location"])),
+        caption=Text("Source: " + display_text(data["source_name"])),
+    )
     for label in ("Date", "Conditions", "Low / High", "Precipitation"):
         table.add_column(label)
     for day in data["days"]:

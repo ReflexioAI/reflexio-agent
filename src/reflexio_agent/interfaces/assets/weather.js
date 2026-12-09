@@ -21,7 +21,7 @@ async function renderForecast(data) {
     weekday: "short", month: "short", day: "numeric", timeZone: "UTC"
   }).format(new Date(day.date + "T00:00:00Z")));
   const precipitation = day => day.precipitation == null ? "—" : day.precipitation + "%";
-  const source = "Source: Open-Meteo · Daily precipitation probability";
+  const source = "Source: " + data.source_name + " · Daily precipitation probability";
   const fallback = document.createElement("div");
   try {
     const sdk = await loadForecastLibrary();
@@ -40,10 +40,11 @@ async function renderForecast(data) {
         column("26px", {type: "Image", url: "/assets/weather/" + icon + ".svg", altText: ""}),
         column(1.3, text(day.condition)),
         column(1.4, text(day.low + " / " + day.high + unit, {id: "range" + index})),
-        column("auto", text(precipitation(day)))
+        column("40px", text(precipitation(day), {wrap: false, horizontalAlignment: "Right"}))
       ]};
     });
     const card = new sdk.AdaptiveCard();
+    card.hostConfig = new sdk.HostConfig({fontFamily: "inherit", separator: {lineThickness: 1, lineColor: "#40808080"}});
     card.parse({type: "AdaptiveCard", version: "1.5", body: [
       text(location, {weight: "Bolder", size: "Large"}),
       text(days.length + "-day forecast · " + unit),

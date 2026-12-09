@@ -79,6 +79,7 @@ def forecast(args, browser):
         type="weather.forecast.v1",
         location=location.strip(),
         source=SOURCE,
+        source_name="Open-Meteo",
         unit="°F" if unit == "fahrenheit" else "°C",
         days=rows,
     )
