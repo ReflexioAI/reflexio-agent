@@ -170,6 +170,7 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.wait_for_selector('html[data-theme="system"]')
                 assert background() == light
                 page.keyboard.press("Escape")
+                assert page.get_by_role("button", name="Start recording").is_visible()
                 model = page.locator("#pickModel")
                 effort = page.locator("#pickEffort")
                 control = page.locator("#modelPicker summary")
