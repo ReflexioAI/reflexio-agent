@@ -8,7 +8,31 @@ function createAttachments() {
   const info = document.querySelector("#attachmentInfo"), doc = document.querySelector("#attachmentDocument");
   let staged = null, previewUrl = null;
 
+  const uploadLimit = 1000000;
+  let preparing = null;
+
+  async function fitImage(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      let scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+      for (;;) {
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.9));
+        if (!blob) throw Error();
+        if (blob.size <= uploadLimit) return blob;
+        scale *= 0.75;
+      }
+    } finally {
+      bitmap.close();
+    }
+  }
+
   function clear() {
+    preparing = null;
     staged = null;
     chip.hidden = true;
     input.value = "";
@@ -20,7 +44,7 @@ function createAttachments() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
   }
-  function stage(files) {
+  async function stage(files) {
     const chosen = Array.from(files);
     clear();
     chip.hidden = false;
@@ -29,19 +53,35 @@ function createAttachments() {
       status.textContent = "Attach one file at a time.";
       return;
     }
-    const file = chosen[0];
+    const original = chosen[0];
+    let file = original;
     const isImage = ["image/png", "image/jpeg", "image/webp"].includes(file.type)
       || /\.(png|jpe?g|webp)$/i.test(file.name);
     if (isImage && !file.size) {
       status.textContent = "Choose a non-empty image.";
       return;
     }
-    if (file.size > (isImage ? 1000000 : 16000)) {
-      status.textContent = isImage ? "Choose an image up to 1 MB." : "Choose text up to 16 KB.";
+    if (file.size > (isImage ? 20000000 : 16000)) {
+      status.textContent = isImage ? "Choose an image up to 20 MB." : "Choose text up to 16 KB.";
       return;
     }
+    if (isImage && file.size > uploadLimit) {
+      status.textContent = "Preparing image…";
+      const task = fitImage(file);
+      preparing = task;
+      try {
+        file = await task;
+        if (preparing !== task) return;
+      } catch {
+        if (preparing === task) status.textContent = "Could not read this image. Try another file.";
+        return;
+      } finally {
+        // A removed or replaced attachment must never reappear.
+        if (preparing === task) preparing = null;
+      }
+    }
     staged = {file, isImage};
-    status.textContent = file.name || (isImage ? "Pasted image" : "Attached file");
+    status.textContent = original.name || (isImage ? "Pasted image" : "Attached file");
     info.textContent = (isImage ? "Image" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
     doc.toggleAttribute("hidden", isImage);
@@ -85,6 +125,11 @@ function createAttachments() {
   });
 
   async function message(text) {
+    if (preparing) {
+      const task = preparing;
+      const file = await task.catch(() => null);
+      if (!file || staged?.file !== file) throw Error(status.textContent || "Attachment changed.");
+    }
     if (!staged && !chip.hidden) throw Error(status.textContent);
     if (!staged) return {text};
     const {file, isImage} = staged;

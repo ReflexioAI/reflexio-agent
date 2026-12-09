@@ -105,6 +105,30 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             page.get_by_role("button", name="Switch agent").click()
             page.get_by_role("button", name="Close switch agent").click()
             expect(page.locator("article img")).to_be_visible()
+            page.evaluate("""async () => {
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 1024;
+              const ctx = canvas.getContext("2d"), pixels = ctx.createImageData(1024, 1024);
+              for (let i = 0; i < pixels.data.length; i += 65536) {
+                crypto.getRandomValues(pixels.data.subarray(i, i + 65536));
+              }
+              ctx.putImageData(pixels, 0, 0);
+              const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+              if (png.size <= 1000000) throw Error("Fixture must exceed the upload limit");
+              const clipboardData = new DataTransfer();
+              clipboardData.items.add(new File([png], "clipboard.png", {type: "image/png"}));
+              document.querySelector("#chat textarea").dispatchEvent(new ClipboardEvent("paste", {
+                bubbles: true, cancelable: true, clipboardData
+              }));
+            }""")
+            preview = page.locator("#attachmentPreview")
+            expect(preview).to_be_visible()
+            preview.evaluate("img => img.decode()")
+            draft.fill("What is this animal?")
+            page.get_by_role("button", name="Send", exact=True).click()
+            expect(page.locator("article img")).to_have_count(2)
+            (image,) = Path(tmp_path).glob("sessions/*/artifacts/*.webp")
+            assert 0 < image.stat().st_size <= 1_000_000
             browser.close()
 
     monkeypatch.setattr(desktop, "open_window", window)
