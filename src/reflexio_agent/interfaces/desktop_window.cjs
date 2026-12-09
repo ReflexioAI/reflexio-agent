@@ -45,6 +45,13 @@ app.whenReady().then(async () => {
     const view = new WebContentsView({
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
     });
+    const chat = win.webContents;
+    const blur = chat.insertCSS("html { filter: blur(3px); }");
+    view.webContents.once("destroyed", () => {
+      void blur.then(key => {
+        if (!chat.isDestroyed()) return chat.removeInsertedCSS(key);
+      }).catch(() => {});
+    });
     overlay = view;
     win.contentView.addChildView(view);
     sizeOverlay();
