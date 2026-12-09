@@ -37,15 +37,11 @@ class Requests:
         self.image: bytes | None = None
 
     def conversation_title(self, message, reply):
-        model = {"anthropic": "claude-haiku-5-5", "chatgpt": "gpt-6-luna"}.get(
-            self.config["provider"]
-        )
-        if self.config["provider"] == "openai":
-            model = (
-                "gpt-4o-mini"
-                if official_endpoint("openai", self.config["base_url"])
-                else self.config.get("title_model")
-            )
+        provider = self.config["provider"]
+        if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+            model = self.config.get("title_model")
+        else:
+            model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
         if self.demo or not self.left or not model:
             return None
         messages = [
@@ -87,6 +83,7 @@ class Requests:
         claude = self.config.get("provider") == "anthropic"
         plan = self.config.get("provider") == "chatgpt"
         endpoint = self.config["base_url"].rstrip("/")
+        responses_api = plan or (purpose == "title" and official_endpoint("openai", endpoint))
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
         effort = "low" if purpose == "title" else self.config.get("effort", "default")
@@ -96,8 +93,11 @@ class Requests:
                 payload.update(thinking={"type": "disabled"}, max_tokens=64)
             path = "/messages"
             headers = {"x-api-key": self.secret, "anthropic-version": "2023-06-01"}
-        elif plan:
+        elif responses_api:
             payload = chatgpt.payload(model, messages, effort)
+            if not plan:
+                payload["max_output_tokens"] = 256  # Includes reasoning and visible output.
+                payload["text"] = {"format": {"type": "json_object"}}
             path = "/responses"
         elif endpoint == "https://api.openai.com/v1" and MODELS["openai"].get(model):
             payload["max_completion_tokens"] = payload.pop("max_tokens")
@@ -136,7 +136,7 @@ class Requests:
                         delta, usage = anthropic.chunk(data)
                         content += delta
                         completed = data["type"] == "message_stop"
-                    elif plan:
+                    elif responses_api:
                         delta, usage = chatgpt.chunk(data)
                         content += delta
                         completed = data["type"] == "response.completed"
@@ -170,7 +170,7 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
-                if (claude or plan) and not completed:
+                if (claude or responses_api) and not completed:
                     raise ValueError("Incomplete provider response")
                 if purpose in {"extract", "tune"}:
                     lines = content.strip().splitlines()
