@@ -113,7 +113,7 @@ serve(0, True, "")
                 page.reload()
                 page.locator(".account-toggle img").wait_for()
                 assert page.locator("#firstName").inner_text() == "Sam"
-                assert page.locator("#greeting").inner_text() == "Hi, Sam"
+                assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
                 page.get_by_role("button", name="Profile", exact=True).click()
