@@ -226,8 +226,7 @@
     const starPrompt = el("#starPrompt");
     el("#dismissStar").onclick = () => { starPrompt.hidden = true; };
     for (const link of document.querySelectorAll(".repository")) {
-      const visit = async event => {
-
+      const visit = async () => {
         try {
           await post("/visit-repository", {});
           starPrompt.hidden = true;

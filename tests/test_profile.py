@@ -1,11 +1,15 @@
 from uuid import uuid4
 
+import pytest
+
 from reflexio_agent.configuration.profile import update_profile
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.models import Requests
 
 
+@pytest.mark.integration
+@pytest.mark.evaluation
 def test_chat_uses_current_profile_on_each_turn(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     contexts = []

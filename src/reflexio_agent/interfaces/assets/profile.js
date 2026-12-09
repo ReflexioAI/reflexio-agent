@@ -1,3 +1,5 @@
+/* exported setupProfile */
+/* global showMessagePopup */
 function setupProfile(el, api, post, showProfile) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");

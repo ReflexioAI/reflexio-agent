@@ -1,3 +1,4 @@
+/* exported createAttachments */
 // Paste, drop, and the file picker share one preview and outgoing attachment.
 function createAttachments() {
   const chat = document.querySelector("#chat"), input = document.querySelector("#attach");

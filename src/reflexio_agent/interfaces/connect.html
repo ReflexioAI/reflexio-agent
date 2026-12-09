@@ -51,7 +51,7 @@ async function request(path, body) {
 }
 function updateCode() {
   let local = false;
-  try { local = ["localhost","127.0.0.1"].includes(new URL(el("url").value).hostname); } catch {}
+  try { local = ["localhost","127.0.0.1"].includes(new URL(el("url").value).hostname); } catch { /* An incomplete URL still needs the pairing field. */ }
   el("codeField").hidden = local;
   showHelp(false);
   el("code").disabled = local;
