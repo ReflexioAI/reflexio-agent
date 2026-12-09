@@ -143,7 +143,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height
 article img { max-width: 100%; }
 #chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
-#chat form:focus-within { border-color: var(--ring); }
+#chat textarea { caret-color: var(--ink); }
+#chat textarea:focus { outline: none; }
+#chat textarea::placeholder { color: light-dark(#707070, #888); }
 textarea { width: 100%; resize: none; min-height: 72px; max-height: 25dvh; overflow-y: auto; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; font-size: 1.0625rem; }
 footer, .composer-options, .compose-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 footer { margin-top: 4px; }

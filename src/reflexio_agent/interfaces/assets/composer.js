@@ -7,6 +7,11 @@ function createComposer(api) {
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
   const wave = byId("voiceWave");
   const draft = document.querySelector("#chat textarea");
+  draft.form.addEventListener("click", event => {
+    if (bar.hidden && event.target.matches("form, footer, .composer-options, .compose-actions")) {
+      draft.focus();
+    }
+  });
   const send = document.querySelector("#chat button[type=submit]");
   const picker = byId("modelPicker");
   const names = {
