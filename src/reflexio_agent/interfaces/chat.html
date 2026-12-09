@@ -816,22 +816,38 @@
       URL.revokeObjectURL(viewerImage.src);
       viewerImage.removeAttribute("src");
     };
-    const replyActions = createReplyActions(async reply => {
+    let retryingView = null;
+    const replyActions = createReplyActions(async (reply, section) => {
       const view = chatView;
       if (sendingView === view) return;
       sendingView = view;
+      retryingView = view;
+      replyActions.stop();
+      section.dataset.retrying = "";
+      const activity = el("#runActivity");
+      activity.textContent = "Regenerating…";
+      activity.hidden = false;
       try {
         const branch = await post("/retry", {id, reply, selection: composer.selection()});
         if (view === chatView) await select(branch);
         await list();
       } catch (error) {
-        if (view === chatView) void showMessagePopup(String(error));
+        if (view === chatView) {
+          delete section.dataset.retrying;
+          activity.hidden = true;
+          void showMessagePopup(String(error));
+        }
       } finally {
+        if (retryingView === view) retryingView = null;
         if (sendingView === view) sendingView = null;
       }
     });
     let chatView = 0;
     async function select(s) {
+      const article = el("article");
+      if (article.dataset.sessionId === s) {
+        article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
+      }
       replyActions.stop();
       attachments.clear();
       chatView++;
@@ -867,7 +883,7 @@
       }
       if (!response.ok) return;
       const rows = await response.json();
-      if (id !== active || view !== chatView) return;
+      if (id !== active || view !== chatView || retryingView === view) return;
       const key =
         active +
         ":" +
@@ -988,7 +1004,7 @@
         }
         transcript.append(s);
       }
-      if (id !== active || previous !== key) return;
+      if (id !== active || previous !== key || retryingView === view) return;
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>
         section.dataset.eventId && section.querySelector(".previewing"));
