@@ -117,6 +117,7 @@
     </header>
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
+    <div id="runActivity" role="status" hidden>Working…</div>
     <form>
       <div id="attachment" hidden>
         <img id="attachmentPreview" alt="Attached image preview" hidden />
@@ -754,6 +755,7 @@
       starPrompt.hidden = true;
       closeCommands();
       el("#commandPending").hidden = true;
+      el("#runActivity").hidden = true;
       composer.discard();
       showChat();
       id = s;
@@ -767,9 +769,14 @@
       await update();
     }
     async function update() {
-      const active = id;
+      const active = id, view = chatView;
       if (!active) return;
-      const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}});
+      const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
+      if (view !== chatView) return;
+      if (!response?.ok && !el("#runActivity").hidden) {
+        el("#runActivity").textContent = "Reconnecting…";
+      }
+      if (!response) return;
       if (response.status === 404 && id === active) {
         el("#newChat").click();
         await list();
@@ -777,7 +784,7 @@
       }
       if (!response.ok) return;
       const rows = await response.json();
-      if (id !== active) return;
+      if (id !== active || view !== chatView) return;
       const key =
         active +
         ":" +
@@ -785,6 +792,12 @@
         ":" +
         (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : "");
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
+      const activity = el("#runActivity");
+      const working = response.headers.get("X-Reflexio-Working") === "1";
+      if (sendingView !== view) {
+        activity.hidden = !working;
+        if (working && activity.textContent !== "Working…") activity.textContent = "Working…";
+      }
       void maybeShowStar(lastRun);
       el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
@@ -797,8 +810,8 @@
       const userTurns = new Map();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
-        const forecast = e.kind === "tool_result" && e.data?.tool === "forecast" &&
-          e.data.result?.type === "weather.forecast.v1" && e.data.result;
+        const forecast = e.kind === "tool_result" && (e.forecast ||
+          (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
           (e.kind === "tool_result" && !forecast && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
@@ -1121,6 +1134,8 @@
       try {
         const message = await attachments.message(input.value);
         if (!message.text.trim() || view !== chatView) return;
+        el("#runActivity").textContent = "Sending…";
+        el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection });
         if (view === chatView) {
           input.value = "";
@@ -1128,7 +1143,7 @@
           await select(session);
         }
       } catch (err) {
-        if (view === chatView) { await composer.loadModels(); void showMessagePopup(String(err)); }
+        if (view === chatView) { el("#runActivity").hidden = true; await composer.loadModels(); void showMessagePopup(String(err)); }
         return;
       } finally {
         if (chatView === view) pending.hidden = true;

@@ -669,6 +669,27 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
     expect(card).to_contain_text("Sunnyvale")
     expect(card.locator(".forecast-track")).to_have_count(2)
     assert card.locator(".forecast-track span").last.evaluate("el => el.style.left") == "50%"
-    expect(card).to_contain_text("25 / 30°F")
+    expect(card.locator(".forecast-day").last).to_contain_text("30°")
+    expect(card.locator(".forecast-high")).to_have_text("25°F")
     expect(card).to_contain_text("Open-Meteo")
     assert card.locator("img").first.evaluate("el => el.complete && el.naturalWidth > 0")
+
+
+def test_chat_activity_follows_host_across_polls(chat_page):
+    session = "11111111-1111-4111-8111-111111111111"
+    working = "1"
+    rows = [{"kind": "started", "run": "old", "data": {}}]
+    chat_page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session)
+    chat_page.reload()
+    indicator = chat_page.locator("#runActivity")
+    expect(indicator).to_be_visible()
+    expect(indicator).to_have_text("Working…")
+    working = "0"
+    expect(indicator).to_be_hidden()
+    working = "1"
+    expect(indicator).to_be_visible()
+    chat_page.locator("#newChat").click()
+    expect(indicator).to_be_hidden()

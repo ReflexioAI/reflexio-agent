@@ -50,6 +50,10 @@ def forecast(args, browser):
         daily=FIELDS,
     )
     daily = fetch_json(SOURCE, params, browser)["data"]["daily"]
+    return daily_card(daily, location, "°F" if unit == "fahrenheit" else "°C", days)
+
+
+def daily_card(daily, location, unit, days):
     dates = daily["time"]
     if not isinstance(dates, list) or not 0 < len(dates) <= days:
         raise ValueError("Invalid forecast dates.")
@@ -80,6 +84,34 @@ def forecast(args, browser):
         location=location.strip(),
         source=SOURCE,
         source_name="Open-Meteo",
-        unit="°F" if unit == "fahrenheit" else "°C",
+        unit=unit,
         days=rows,
     )
+
+
+def connector_card(event):
+    """Recognize daily Open-Meteo observations from saved tools, including on replay."""
+    if not isinstance(event, dict) or event.get("tool") not in ("use_tool", "build_tool"):
+        return None
+    result = event.get("result")
+    if not isinstance(result, dict) or result.get("source") != SOURCE:
+        return None
+    try:
+        data = result["data"]
+        units = data["daily_units"]
+        unit = units["temperature_2m_min"]
+        if unit not in ("°C", "°F") or units["temperature_2m_max"] != unit:
+            return None
+        daily = dict(data["daily"])
+        dates = daily["time"]
+        if not isinstance(dates, list) or not 1 <= len(dates) <= 16:
+            return None
+        daily.setdefault("precipitation_probability_max", [None] * len(dates))
+        if "weather_code" not in daily:
+            daily["weather_code"] = daily["weathercode"]
+        lat, lon = data["latitude"], data["longitude"]
+        if numeric(lat) and numeric(lon):
+            return daily_card(daily, f"{lat:.2f}°, {lon:.2f}°", unit, 16)
+    except (TypeError, ValueError, KeyError):
+        pass
+    return None

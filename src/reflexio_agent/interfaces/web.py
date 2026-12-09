@@ -38,6 +38,7 @@ from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools.weather import connector_card
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 # Enable with the release that makes the repository public.
@@ -104,6 +105,8 @@ def serve(port, demo, secret, lan=False):
     pairing_code = f"{secrets.randbelow(1000000):06d}"
     failed_pairs = []
     pairing_lock = threading.Lock()
+    active_chats: set[str] = set()
+    activity_lock = threading.Lock()
     lan_token = secrets.token_urlsafe(32)
 
     ui = Path(__file__).parent
@@ -134,9 +137,11 @@ def serve(port, demo, secret, lan=False):
         def log_message(self, format, *args):
             pass
 
-        def reply(self, code, data, content="application/json", *, encoding=None):
+        def reply(self, code, data, content="application/json", *, encoding=None, working=None):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
+            if working is not None:
+                self.send_header("X-Reflexio-Working", "1" if working else "0")
             if encoding:
                 self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Type", content)
@@ -294,6 +299,13 @@ def serve(port, demo, secret, lan=False):
                         for row in rows:
                             if row["kind"] in {"assistant", "draft"}:
                                 row["markdown_html"] = render_reply(str(row["data"]))
+                            elif row["kind"] == "tool_result" and (
+                                card := connector_card(row["data"])
+                            ):
+                                row["forecast"] = card
+                        with activity_lock:
+                            working = s.id in active_chats
+                        return self.reply(200, rows, working=working)
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
@@ -515,9 +527,19 @@ def serve(port, demo, secret, lan=False):
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
                         finally:
+                            with activity_lock:
+                                active_chats.discard(s.id)
                             reservation.release()
 
-                    threading.Thread(target=work, daemon=True).start()
+                    with activity_lock:
+                        active_chats.add(s.id)
+                    try:
+                        threading.Thread(target=work, daemon=True).start()
+                    except RuntimeError:
+                        with activity_lock:
+                            active_chats.discard(s.id)
+                        reservation.release()
+                        raise
                 elif self.path != "/new":
                     return self.reply(404, {})
                 self.reply(200, s.id)
