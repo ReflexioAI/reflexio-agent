@@ -1,0 +1,34 @@
+# Command-line reference
+
+Run `reflexio-agent --help` for the command list. Add `--help` after a command to see its arguments.
+
+| After `reflexio-agent` | What it does |
+| --- | --- |
+| `chat [--session ID]` | Start or resume terminal chat. Running the executable alone starts a new chat. |
+| `ask MESSAGE [--session ID] [--json]` | Print one reply. Use `--json` for the session ID and events. |
+| `setup` | Choose a subscription or API key |
+| `desktop` | Open the desktop app |
+| `service start [--local-only] [--port PORT]` | Print local and private-network links plus a pairing code when sharing is available. |
+| `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
+| `key set`, `key status`, `key delete` | Manage the configured provider's key |
+| `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |
+| `component apply ID`, `component undo TARGET` | Apply or undo a proposal, or undo a named memory change with `memory/NAME` |
+
+`chat`, `ask`, and `service start` also accept `--demo` for offline use and `--session-key` to prompt for a temporary API key.
+
+## Update an installation
+
+To update an existing installation, run these commands inside the checkout:
+
+```sh
+git fetch origin
+git switch main
+git pull --ff-only origin main
+./install.sh
+```
+
+## Migrate older scripts
+
+**Updating scripts from an earlier version.** Use the `reflexio-agent` executable. Replace `web`, `serve`, `--web`, or `--serve` with `service start`. Replace `terminal` with `chat` and move terminal options after it (for example, `chat --demo`). Drop the leading dashes from `--setup`, `--desktop`, and `--ask`. Scripts that parsed JSON from `ask` should add `--json`. Use `chatgpt login` in place of `login chatgpt`, and likewise for `logout` and `models`. Prefix `export`, `import`, `apply`, and `undo` with `component`. Use `key set` for the former bare `key` and `--help` for `commands`.
+
+[Back to the quickstart](../README.md)

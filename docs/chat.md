@@ -1,0 +1,51 @@
+# Using chat
+
+## Desktop app
+
+Start the service on the machine where you want the agent to work:
+
+```sh
+reflexio-agent service start
+```
+
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the computer icon beside the chat title to see the host and connection status, then choose **Switch agent** to connect elsewhere. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
+
+On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
+
+### Open the same agent on a phone or another laptop
+
+Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
+
+```sh
+reflexio-agent service start
+```
+
+Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the **Same network** URL and enter the six digits shown beside **Pair code**. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
+
+Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
+
+### Model, effort and dictation
+
+In desktop or web chat, choose a model for the active connection beside the message box. For models with adjustable reasoning, the picker shows the level beside the model name. It starts at **Medium**. Choose **Low**, **High**, or **Let the model choose** in the picker. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.
+
+Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
+
+## Attach files
+
+In desktop and web chat, paste one file into the composer, drop it onto the conversation, or use **Attach**. Review the attachment, optionally add a message, then send. In terminal chat, drop a local file and look for **Attached**. If your terminal inserts a path as plain text, press Enter on the path alone to stage it. You can also use `/attach PATH`. Add an optional message and press Enter to send. Use `/detach` to remove it. Desktop and web chat accept PNG, JPEG and WebP images up to 20 MB and automatically resize larger files of up to 32 megapixels to fit the 1 MB sending limit. Terminal chat accepts images up to 1 MB. All three accept UTF-8 text files up to 16 KB. Stop or Ctrl-C requests cancellation at the next execution boundary.
+
+## Read replies aloud
+
+Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.
+
+Choose **Settings → AI provider accounts → Read aloud** to change playback on this device. **Device voice** uses the operating system. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
+
+## Visual answers
+
+Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
+
+## Chat titles
+
+Automatic chat titles use a short excerpt of the exchange and a separate lightweight model: GPT-6 Luna at low effort for both the OpenAI API and ChatGPT sign-in, or Claude Haiku 5.5 on Anthropic. Naming uses the remaining request budget after reserving a call for extraction. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Without one, or when naming is unavailable, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.
+
+[Back to the quickstart](../README.md)

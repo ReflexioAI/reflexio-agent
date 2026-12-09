@@ -1,0 +1,50 @@
+# Accounts and configuration
+
+## Choose how to pay for the model
+
+In desktop or web chat on the host, open **Settings → AI provider accounts** to add named logins, switch the active account, or disconnect an account. Existing credentials appear under **System default**. Paired devices can view the host’s current connections.
+
+Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider: chatgpt`, `provider: openai` or `provider: anthropic` in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
+
+| Use inside reflexio agent | One-time setup | Start chatting |
+| --- | --- | --- |
+| ChatGPT plan | `reflexio-agent chatgpt login` and approve plan usage in the browser | `REFLEXIO_PROVIDER=chatgpt reflexio-agent service start` |
+| OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent service start` |
+| Claude API key | `REFLEXIO_PROVIDER=anthropic reflexio-agent key set` | `REFLEXIO_PROVIDER=anthropic reflexio-agent service start` |
+
+Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `reflexio-agent chatgpt models` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `reflexio-agent chatgpt logout` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
+
+Claude subscription login inside reflexio agent is unavailable. Anthropic reserves subscription OAuth for its own applications and directs third-party chat applications to use API credentials. [Anthropic authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+
+## Provider usage
+
+Each provider icon shows its reported quota usage and time until reset. The bar prioritizes the weekly or secondary window, then the highest reported utilization. For ChatGPT, the host also checks the signed-in Codex CLI for a matching account’s plan quota. Sign in to Codex on the host with the same ChatGPT account and workspace to use this source. A signed-in host Codex CLI shares its quota meter automatically with the desktop and paired browsers. Use **Settings → AI provider accounts → Show provider usage bar** to show or hide the footer on this device. The bar shows “Quota unavailable” when there is no verified reading. Click the strip to see all providers, then select one for its quota windows, locally recorded requests, and latest token count. ChatGPT’s account usage link is in its detail panel. Manual refresh also checks the selected ChatGPT account via its model catalog and uses any quota headers it returns. This sends no inference request. ChatGPT may expose plan-wide usage only in its account settings.
+
+## Personal settings
+
+The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:
+
+```yaml
+model: gpt-4o-mini
+base_url: https://api.openai.com/v1
+calls: 12
+browser_origins:
+  - https://example.org
+```
+
+Copy the repository's `.env.example` to the data directory as `.env` for nonsecret overrides. Process variables take precedence. Keep provider credentials in the keychain. OTLP export is off by default. To enable it, set `REFLEXIO_OTLP_ENDPOINT` to an OTLP/HTTP traces endpoint. Local history works independently of the exporter.
+
+## Personal instructions
+
+Reflexio works with its built-in prompt on a fresh install. To add standing instructions,
+edit `~/.reflexio-agent/AGENTS.md` or run `reflexio-agent setup --instructions` to create
+a starter. With `REFLEXIO_HOME` set, use that directory instead. The starter command
+preserves an existing file. Use a regular UTF-8 file up to 16 KiB.
+
+For example, write “Ask before booking a restaurant.” The host reads the file at the
+start of each chat turn, including resumed conversations, and shares that snapshot with
+delegated agents and workflow steps. Edits take effect on the next turn across desktop,
+web and terminal. Personal instructions are sent to your configured chat model. Memory
+extraction and tuning use their own prompts.
+
+[Back to the quickstart](../README.md)
