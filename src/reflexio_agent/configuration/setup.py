@@ -38,22 +38,24 @@ def custom_endpoint(provider, current):
 def overview():
     current = settings()
     connections = {}
-    defaults = {}
+    statuses = {}
     for provider in LABELS:
-        if custom_endpoint(provider, current):
-            connections[provider] = CUSTOM
-            continue
-        try:
-            key = account(provider)
-            default = bool(credential("get", key))
-            defaults[provider] = "Saved" if default else "Not set up"
-            selected = credential_slot(current, provider, key)
-            saved = default if selected == key else bool(credential("get", selected))
-            connections[provider] = "Saved" if saved else "Not set up"
-        except Exception:
-            connections[provider] = "Keychain unavailable"
+        slots = ["", *current.get("accounts", {}).get(provider, {})]
+        selected = current.get("selected_accounts", {}).get(provider, "")
+        statuses[provider] = {}
+        for slot in slots:
+            if custom_endpoint(provider, current):
+                status = CUSTOM
+            else:
+                try:
+                    key = account(provider) + (":" + slot if slot else "")
+                    status = "Saved" if credential("get", key) else "Not set up"
+                except Exception:
+                    status = "Keychain unavailable"
+            statuses[provider][slot] = status
+        connections[provider] = statuses[provider].get(selected, "Not set up")
     return {
-        "defaults": defaults,
+        "statuses": statuses,
         "accounts": current.get("accounts", {}),
         "selected_accounts": current.get("selected_accounts", {}),
         "provider": current["provider"],
@@ -83,7 +85,7 @@ def selection(provider):
 def configure(provider, action, value="", account_id=None, name=""):
     if provider not in LABELS or action not in {"activate", "connect", "remove", "add"}:
         raise ValueError("Unknown connection or action")
-    with FileLock(str(home() / "accounts.lock")):
+    with FileLock(str(home() / "config.lock")):
         current = settings()
         if custom_endpoint(provider, current):
             raise ValueError(CUSTOM)
@@ -99,8 +101,7 @@ def configure(provider, action, value="", account_id=None, name=""):
             slot = uuid4().hex
         key = account(provider) + (":" + slot if slot else "")
         warning = None
-        if action != "remove":
-            selection(provider)
+        config = read_config() if action == "remove" else selection(provider)
         if action in {"connect", "add"}:
             if provider == "chatgpt":
                 chatgpt.login(key)
@@ -108,23 +109,26 @@ def configure(provider, action, value="", account_id=None, name=""):
                 credential("set", key, value.strip())
         elif action == "remove":
             if provider == "chatgpt":
-                warning = chatgpt.logout(key)
+                warning = chatgpt.logout(key, forget=bool(slot))
             elif credential("get", key):
                 credential("delete", key)
         elif not credential("get", key):
             raise ValueError("Set up this connection before selecting it.")
-        with FileLock(str(home() / "config.lock")):
-            config = read_config() if action == "remove" else selection(provider)
-            accounts = config.setdefault("accounts", {}).setdefault(provider, {})
-            if action == "add":
-                accounts[slot] = name
-            if action == "remove":
-                accounts.pop(slot, None)
-                if slot == selected:
-                    config.setdefault("selected_accounts", {}).pop(provider, None)
-            else:
-                config.setdefault("selected_accounts", {})[provider] = slot
+        accounts = config.setdefault("accounts", {}).setdefault(provider, {})
+        if action == "add":
+            accounts[slot] = name
+        if action == "remove":
+            accounts.pop(slot, None)
+            if slot == selected:
+                config.setdefault("selected_accounts", {}).pop(provider, None)
+        else:
+            config.setdefault("selected_accounts", {})[provider] = slot
+        try:
             write_config(config)
+        except OSError:
+            if action == "add":
+                credential("delete", key)
+            raise
         return warning
 
 

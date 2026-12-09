@@ -206,10 +206,11 @@ def run(
         browser = Browser(config["browser_origins"])
 
         plan_identity = None
+        plan_account = None
 
         def refresh():
             nonlocal secret
-            _, secret = chatgpt.grant(plan_identity)
+            _, secret = chatgpt.grant(plan_identity, account=plan_account)
             return secret
 
         def clean(value):
@@ -254,7 +255,8 @@ def run(
             if not demo and config["provider"] == "chatgpt":
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
-                plan_identity, secret = chatgpt.grant()
+                plan_account = chatgpt.selected_account(config)
+                plan_identity, secret = chatgpt.grant(account=plan_account)
             elif not demo and not secret:
                 secret = credential(
                     "get", credential_slot(config, config["provider"], config["base_url"])

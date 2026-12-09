@@ -459,6 +459,8 @@
     }
     function renderConnection() {
       const cards = el("#accountCards");
+      const editor = el("#accountEditor");
+      cards.after(editor);
       cards.replaceChildren();
       for (const [id, title] of Object.entries(labels)) {
         const card = node("div", ""), heading = node("h3", title);
@@ -472,10 +474,10 @@
           add.onclick = () => chooseAccount(id, "", true);
           heading.append(add);
         }
-        for (const [key, name] of Object.entries({"": "System default", ...state?.accounts?.[id]})) {
+        for (const [key, name] of Object.entries({"": state?.remoteNames?.[id] || (local ? "System default" : "Host connection"), ...state?.accounts?.[id]})) {
           const active = state?.provider === id && selected === key;
           const row = node(local ? "button" : "p", name);
-          const status = (key ? "Saved" : state?.defaults?.[id]) || state?.connections[id] || "";
+          const status = state?.statuses?.[id]?.[key] || state?.connections[id] || (state ? "No reading" : "");
           row.append(node("small", active && status === "Saved" ? "Active" : status));
           if (local) {
             row.disabled = busy || !state || state.session_key;
@@ -484,12 +486,13 @@
           card.append(row);
         }
         cards.append(card);
+        if (id === provider) card.append(editor);
       }
       el("#accountEditor").hidden = !local || !provider || !state || state.session_key;
       el("#nameField").hidden = !adding;
       el("#editingAccount").textContent = (labels[provider] || "") + " · " + (adding ? "Add account" : state?.accounts?.[provider]?.[slot] || "System default");
       const plan = provider === "chatgpt";
-      const status = slot ? "Saved" : state?.defaults?.[provider] || state?.connections[provider];
+      const status = state?.statuses?.[provider]?.[slot] || state?.connections[provider];
       const saved = status === "Saved";
       el("#activeConnection").textContent = state
         ? ["Active: " + labels[state.provider], state.model, state.endpoint].filter(Boolean).join(" · ") : "";
@@ -499,7 +502,7 @@
       el("#connectionState").textContent = adding ? "" : status || "";
       el("#applyConnection").textContent = plan ? "Continue with ChatGPT" : "Save key and use";
       el("#selectConnection").hidden = adding || !saved || (provider === state?.provider && slot === (state?.selected_accounts?.[provider] || ""));
-      el("#disconnect").hidden = adding || !saved;
+      el("#disconnect").hidden = adding || managed || (!saved && !slot);
       for (const selector of ["#accountName", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
         el(selector).disabled = busy || !state || state.session_key;
     }
@@ -508,7 +511,7 @@
         const response = await api("/usage");
         if (!response.ok) throw Error("Could not load connections.");
         const report = await response.json();
-        state = {provider: report.provider, connections: Object.fromEntries(report.providers.map(item =>
+        state = {provider: report.provider, remoteNames: Object.fromEntries(report.providers.map(item => [item.provider, item.account_name])), connections: Object.fromEntries(report.providers.map(item =>
           [item.provider, item.status === "ready" ? "Saved" : "Unavailable"]))};
         el("#feedback").textContent = "Open Settings on the agent host to manage saved accounts.";
         renderConnection();
@@ -543,10 +546,6 @@
       }
     }
     el("#settings").onclick = el("#connectionNav").onclick = async () => {
-      if (el("#connectionNav").hidden) {
-        el("#profileNav").click();
-        return;
-      }
       if (!el("#preferences").hidden) return;
       showSettingsPage(el("#preferences"));
       if (busy) return;
@@ -570,7 +569,7 @@
         el("#key").focus();
         return;
       }
-      if (action === "remove" && !(await showMessagePopup("Disconnect " + labels[provider] + "?", "Disconnect"))) return;
+      if (action === "remove" && !(await showMessagePopup("Disconnect " + (state.accounts?.[provider]?.[slot] || "System default") + " from " + labels[provider] + "?", "Disconnect"))) return;
       busy = true;
       renderConnection();
       el("#key").value = "";

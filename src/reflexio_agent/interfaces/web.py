@@ -164,7 +164,6 @@ def serve(port, demo, secret, lan=False):
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
-                    .replace(b"{{settings_hidden}}", b"" if self.local() else b"hidden")
                     .replace(b"{{repository}}", REPOSITORY_URL.encode())
                     .replace(b"{{repository_label}}", repository_label.encode()),
                     "text/html; charset=utf-8",
