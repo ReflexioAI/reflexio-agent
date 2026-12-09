@@ -164,3 +164,33 @@ def test_search_without_sqlite_fts(monkeypatch):
     catalog = Catalog({("memory", "food"): "Likes sushi."}, {})
     assert "Likes sushi" in catalog.retrieve("sushi")
     assert catalog.retrieve("unmatched") == ""
+
+
+@pytest.mark.integration
+def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monkeypatch):
+    from reflexio_agent.learning import InvalidLearningResponse, extract
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    apply(propose("memory", "large", "A" * 19000, []))
+    apply(propose("memory", "food", "Sushi", []))
+    catalog = Catalog.load()
+    evidence = [
+        {"id": "u", "kind": "user", "data": "Forget sushi."},
+        {"id": "t", "kind": "tool_result", "data": "Example"},
+    ]
+    requests = Mock()
+    change = {"kind": "memory", "name": "food", "body": None, "sources": ["u"]}
+    for invalid in ({**change, "sources": ["t"]}, {**change, "name": "large"}):
+        requests.ask.return_value = {"changes": [invalid]}
+        with pytest.raises(InvalidLearningResponse):
+            extract(evidence, requests, catalog, offline=True)
+    assert target("memory", "food").read_text() == "Sushi"
+    requests.ask.return_value = {"changes": [change]}
+    assert extract(evidence, requests, catalog, offline=True) == [
+        {"memory": "food", "removed": True}
+    ]
+    assert not target("memory", "food").exists()
+    assert next((tmp_path / "history" / "memory" / "food").glob("*.md")).read_text() == "Sushi"
+    assert catalog.retrieve("!!!") == ""
+    with pytest.raises(ValueError, match="text query"):
+        catalog.retrieve(None)
