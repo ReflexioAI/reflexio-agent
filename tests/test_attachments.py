@@ -125,6 +125,8 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             expect(page.get_by_role("region", name="Assistant reply").first).to_be_visible()
             assert list(Path(tmp_path).glob("sessions/*/artifacts/*.jpg"))
             expect(page.locator("#attachmentPreview")).to_be_hidden()
+            page.get_by_role("button", name="Agent details").click()
+            expect(page.locator("#machineStatus")).to_have_text("Connected")
             page.get_by_role("button", name="Switch agent").click()
             page.get_by_role("button", name="Close switch agent").click()
             expect(page.locator("article img")).to_be_visible()

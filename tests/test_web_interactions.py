@@ -4,6 +4,24 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
+def test_browser_agent_details_and_switch(chat_page: Page):
+    page = chat_page
+    page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
+    details = page.get_by_role("button", name="Agent details")
+    details.click()
+    expect(page.locator("#machineName")).to_have_text("Office Mac")
+    expect(page.locator("#machineStatus")).to_have_text("Connected")
+    page.keyboard.press("Escape")
+    expect(page.locator("#hostDetails")).to_be_hidden()
+    details.click()
+    page.get_by_role("button", name="Switch agent").click()
+    dialog = page.get_by_role("dialog", name="Switch agent")
+    dialog.get_by_label("Agent URL").fill("http://127.0.0.1:8765/#abcd2345")
+    page.route("http://127.0.0.1:8765/", lambda route: route.fulfill(body="Next agent"))
+    dialog.get_by_role("button", name="Open agent").click()
+    expect(page).to_have_url("http://127.0.0.1:8765/#abcd2345")
+
+
 def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
     page = chat_page
     # Ask Chromium to emit chunks during capture. This lets the test stop as soon as

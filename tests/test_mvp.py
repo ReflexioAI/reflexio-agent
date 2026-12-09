@@ -74,7 +74,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
                 "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
             }
         elif len(calls) == 2:
-            answer = {"reply": "Draft ready."}
+            answer = {"reply": "Draft ready.", "title": "CSV workflow setup"}
         else:
             answer = {
                 "changes": [
@@ -97,6 +97,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx, "stream", stream)
     s = Session(str(uuid4()))
     run(s, "Remember I use CSV.", secret="fixture")
+    assert (s.path / "title.txt").read_text() == "CSV workflow setup"
     assert len(calls) == 3
     assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 1
     assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."
