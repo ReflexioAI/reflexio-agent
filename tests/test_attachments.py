@@ -129,6 +129,22 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             expect(page.locator("article img")).to_have_count(2)
             (image,) = Path(tmp_path).glob("sessions/*/artifacts/*.webp")
             assert 0 < image.stat().st_size <= 1_000_000
+            page.evaluate("""() => {
+              const bytes = new Uint8Array(1000001);
+              bytes.set([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);
+              const header = new DataView(bytes.buffer);
+              header.setUint32(16, 10000);
+              header.setUint32(20, 10000);
+              window.createImageBitmap = () => { throw Error("Unexpected image decode"); };
+              const clipboardData = new DataTransfer();
+              clipboardData.items.add(new File([bytes], "large.png", {type:"image/png"}));
+              document.querySelector("#chat textarea").dispatchEvent(new ClipboardEvent("paste", {
+                bubbles: true, cancelable: true, clipboardData
+              }));
+            }""")
+            expect(page.locator("#attachmentStatus")).to_have_text(
+                "Choose an image up to 32 megapixels."
+            )
             browser.close()
 
     monkeypatch.setattr(desktop, "open_window", window)

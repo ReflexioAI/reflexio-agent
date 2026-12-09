@@ -11,21 +11,51 @@ function createAttachments() {
   const uploadLimit = 1000000;
   let preparing = null, lastPreparation = Promise.resolve();
 
-  async function fitImage(file) {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.decoding = "async";
-    try {
-      // Read the intrinsic dimensions before requesting decoded pixels.
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = () => reject(Error("Could not read this image. Try another file."));
-        image.src = url;
-      });
-      const {naturalWidth: width, naturalHeight: height} = image;
-      if (!width || !height || width * height > 32000000) {
-        throw Error("Choose an image up to 32 megapixels.");
+  // Inspect encoded dimensions before asking the browser to allocate decoded pixels.
+  function imageDimensions(buffer) {
+    const bytes = new DataView(buffer);
+    const u8 = n => bytes.getUint8(n), u16 = n => bytes.getUint16(n);
+    const tag = n => String.fromCharCode(...new Uint8Array(buffer, n, 4));
+    if (bytes.getUint32(0) === 0x89504e47 && bytes.getUint32(4) === 0x0d0a1a0a &&
+        tag(12) === "IHDR") return [bytes.getUint32(16), bytes.getUint32(20)];
+    if (tag(0) === "RIFF" && tag(8) === "WEBP") {
+      if (tag(12) === "VP8X") {
+        const le24 = n => bytes.getUint16(n, true) + (u8(n + 2) << 16);
+        return [1 + le24(24), 1 + le24(27)];
       }
+      if (tag(12) === "VP8L" && u8(20) === 0x2f) {
+        const bits = bytes.getUint32(21, true);
+        return [1 + (bits & 0x3fff), 1 + ((bits >>> 14) & 0x3fff)];
+      }
+      if (tag(12) === "VP8 ") {
+        return [bytes.getUint16(26, true) & 0x3fff, bytes.getUint16(28, true) & 0x3fff];
+      }
+    }
+    if (u16(0) === 0xffd8) {
+      let offset = 2;
+      while (offset < buffer.byteLength && u8(offset) === 0xff) {
+        while (u8(offset) === 0xff) offset++;
+        const marker = u8(offset++);
+        if (marker === 0xda || marker === 0xd9) break;
+        const length = u16(offset);
+        if (length < 2 || offset + length > buffer.byteLength) break;
+        if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+          return [u16(offset + 5), u16(offset + 3)];
+        }
+        offset += length;
+      }
+    }
+    throw Error("Choose a PNG, JPEG or WebP image.");
+  }
+
+  async function fitImage(file) {
+    const [encodedWidth, encodedHeight] = imageDimensions(await file.arrayBuffer());
+    if (!encodedWidth || !encodedHeight || encodedWidth * encodedHeight > 32000000) {
+      throw Error("Choose an image up to 32 megapixels.");
+    }
+    const image = await createImageBitmap(file);
+    try {
+      const {width, height} = image;
       const canvas = document.createElement("canvas");
       let scale = Math.min(1, 2048 / Math.max(width, height));
       for (;;) {
@@ -39,8 +69,7 @@ function createAttachments() {
         scale *= 0.75;
       }
     } finally {
-      image.removeAttribute("src");
-      URL.revokeObjectURL(url);
+      image.close();
     }
   }
 
