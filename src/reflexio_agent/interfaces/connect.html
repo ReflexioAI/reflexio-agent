@@ -11,7 +11,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 #nearby {border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:16px}
 #results {display:grid;gap:6px;margin-top:8px}#results button {text-align:left}
 </style>
-<section class="panel"><div class="wordmark"><span class="logo"></span>reflexio agent</div>
+<section class="panel"><small id="settingsLabel" hidden>Settings</small><div class="wordmark"><span class="logo"></span>reflexio agent</div>
 <h1>Connect to an agent</h1>
 <div id="nearby" hidden><button id="search">Find nearby agents</button><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div>
 <form><div class="fields"><label>Agent URL<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off"></label>
@@ -63,6 +63,12 @@ if (desktop) {
     if (!el("url").value) el("url").value = data.previous;
     updateCode();
     el("back").hidden = !data.connected;
+    if (data.connected) {
+      document.title = "Switch agent · Reflexio";
+      el("settingsLabel").hidden = false;
+      document.querySelector(".wordmark").hidden = true;
+      document.querySelector("h1").textContent = "Switch agent";
+    }
   }).catch(err => { el("feedback").textContent = err.message; });
 } else { el("url").value = location.origin; el("url").readOnly = true; }
 el("search").onclick = async () => {
