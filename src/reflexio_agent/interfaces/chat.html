@@ -454,11 +454,13 @@
         if (spending.remainingPercent != null) field("Spending allowance remaining", spending.remainingPercent + "%");
         if (spending.resetsAt) field("Spending allowance resets", date(spending.resetsAt));
       }
+      if (details.availableCount != null || details.resetCredits?.length) body.append(node("h4", "Account resets"));
       field("Resets available", details.availableCount);
       for (const credit of details.resetCredits || []) {
         body.append(node("h4", credit.title || "Reset credit"));
         if (credit.description) body.append(node("p", credit.description));
         field("Status", credit.status);
+        field("Type", credit.resetType === "codexRateLimits" ? "Codex rate limits" : credit.resetType);
         if (credit.grantedAt) field("Granted", date(credit.grantedAt));
         if (credit.expiresAt) field("Expires", date(credit.expiresAt));
       }

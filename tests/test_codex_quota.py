@@ -120,6 +120,6 @@ def test_details_keep_credit_and_model_data_out_of_account_summary():
     details = result["details"]
     assert details["planType"] == "promax" and details["availableCount"] == 1
     assert details["resetCredits"] == [{"expiresAt": 2000000000, "status": "available"}]
-    reviews, standard = details["groups"]
+    standard, reviews = details["groups"]
     assert reviews["limits"][0]["used"] == 81
     assert standard["credits"] == {"balance": "5741", "hasCredits": True}

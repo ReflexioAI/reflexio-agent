@@ -172,7 +172,7 @@ def provider_usage(account, report):
             _fields(item, ("title", "description", "status", "grantedAt", "expiresAt", "resetType"))
             for item in resets.get("credits") or []
         ],
-        "groups": groups,
+        "groups": sorted(groups, key=lambda group: not group["primary"]),
     }
     return {
         "details": details,
