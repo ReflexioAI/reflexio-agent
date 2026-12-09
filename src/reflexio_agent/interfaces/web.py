@@ -63,7 +63,12 @@ def lan_interfaces():
 
 
 def serve(port, demo, secret, lan=False):
-    networks = lan_interfaces() if lan is not False else {}
+    try:
+        networks = lan_interfaces() if lan is not False else {}
+    except OSError as exc:
+        if lan:
+            raise SystemExit("Could not inspect network interfaces for --lan.") from exc
+        networks = {}
     if lan and not networks:
         raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
     token = secrets.token_urlsafe(32)

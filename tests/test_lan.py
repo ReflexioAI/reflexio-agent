@@ -127,3 +127,30 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             )
         finally:
             proc.terminate()
+
+
+def test_auto_sharing_survives_interface_discovery_failure(tmp_path):
+    setup = """from reflexio_agent.interfaces import web
+def offline():
+    raise OSError("Adapter unavailable")
+web.lan_interfaces = offline
+from reflexio_agent.cli import agent_main
+agent_main()
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", setup, "service", "start", "--demo", "--port", "0"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+    ) as proc:
+        try:
+            assert proc.stdout
+            origin, key = proc.stdout.readline().split()[-1].split("/#")
+            assert proc.stdout.readline().startswith("Local access only.")
+            with httpx.Client(trust_env=False) as client:
+                result = client.get(
+                    origin + "/sessions", headers={"Authorization": "Bearer " + key}
+                )
+                result.raise_for_status()
+        finally:
+            proc.terminate()
