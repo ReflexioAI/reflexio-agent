@@ -141,7 +141,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
         except FileNotFoundError:
             title = None
         snippet = None
-        has_content = False
+        first_message = None
         try:
             with (folder / "events.jsonl").open("rb") as journal:
                 updated = os.fstat(journal.fileno()).st_mtime_ns
@@ -158,17 +158,17 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                         continue
                     if not isinstance(data, str) or not (message := " ".join(data.split())):
                         continue
-                    has_content = True
-                    if not title:
-                        title = message[:100]
+                    if first_message is None:
+                        first_message = message[:100]
                     if needle and snippet is None and needle in message.casefold():
                         snippet = message[:180]
-                    if title is not None and (not needle or snippet is not None):
+                    if not needle or snippet is not None:
                         break
         except FileNotFoundError:
             continue
-        if not has_content:
+        if first_message is None:
             continue
+        title = title or first_message
         if needle and snippet is None and needle not in title.casefold():
             continue
         rows.append(
