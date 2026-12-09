@@ -511,8 +511,8 @@
         const response = await api("/usage");
         if (!response.ok) throw Error("Could not load connections.");
         const report = await response.json();
-        state = {provider: report.provider, remoteNames: Object.fromEntries(report.providers.map(item => [item.provider, item.account_name])), connections: Object.fromEntries(report.providers.map(item =>
-          [item.provider, item.status === "ready" ? "Saved" : "Unavailable"]))};
+        state = {provider: report.provider, temporary_key: report.temporary_key, remoteNames: Object.fromEntries(report.providers.map(item => [item.provider, item.account_name])), connections: Object.fromEntries(report.providers.map(item =>
+          [item.provider, report.temporary_key ? "Temporary session key" : item.status === "ready" ? "Saved" : "Unavailable"]))};
         el("#feedback").textContent = "Open Settings on the agent host to manage saved accounts.";
         renderConnection();
         return;

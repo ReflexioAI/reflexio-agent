@@ -105,11 +105,25 @@ def configure(provider, action, value="", account_id=None, name=""):
         warning = None
         if action != "remove":
             selection(provider)
+        if action == "add":
+            # Publish the slot first so even a process exit leaves a manageable account.
+            with FileLock(str(home() / "config.lock")):
+                config = read_config()
+                config.setdefault("accounts", {}).setdefault(provider, {})[slot] = name
+                write_config(config)
         if action in {"connect", "add"}:
-            if provider == "chatgpt":
-                chatgpt.login(key)
-            else:
-                credential("set", key, value.strip())
+            try:
+                if provider == "chatgpt":
+                    chatgpt.login(key)
+                else:
+                    credential("set", key, value.strip())
+            except Exception:
+                if action == "add" and not credential("get", key):
+                    with FileLock(str(home() / "config.lock")):
+                        config = read_config()
+                        config.get("accounts", {}).get(provider, {}).pop(slot, None)
+                        write_config(config)
+                raise
         elif action == "remove":
             if provider == "chatgpt":
                 warning = chatgpt.logout(key, forget=bool(slot))
@@ -121,8 +135,6 @@ def configure(provider, action, value="", account_id=None, name=""):
             with FileLock(str(home() / "config.lock")):
                 config = read_config() if action == "remove" else selection(provider)
                 accounts = config.setdefault("accounts", {}).setdefault(provider, {})
-                if action == "add":
-                    accounts[slot] = name
                 if action == "remove":
                     accounts.pop(slot, None)
                     if slot == selected:
@@ -194,4 +206,8 @@ def usage_report(current, session_key=""):
             providers.append(
                 {**snapshot(provider, connection), "status": status, "account_name": name}
             )
-    return {**providers[0], "providers": providers}
+    return {
+        **providers[0],
+        "providers": providers,
+        "temporary_key": bool(session_key and session_key[1]),
+    }
