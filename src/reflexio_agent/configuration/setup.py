@@ -107,7 +107,8 @@ def configure(provider, action, value=""):
 def usage_report(current, session_key=""):
     active = current["provider"]
     providers = []
-    for provider in dict.fromkeys([active, *LABELS]):
+    candidates = [active] if session_key else dict.fromkeys([active, *LABELS])
+    for provider in candidates:
         profile = current.get("provider_settings", {}).get(provider, {})
         endpoint = (
             current["base_url"]
@@ -117,7 +118,7 @@ def usage_report(current, session_key=""):
         connection = None
         status = "ready"
         try:
-            if provider == active and session_key:
+            if session_key:
                 saved = session_key[1] if session_key[0] == endpoint else ""
             else:
                 saved = credential("get", account(provider) if provider == "chatgpt" else endpoint)

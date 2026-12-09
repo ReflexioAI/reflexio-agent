@@ -254,7 +254,7 @@
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
     let usageRequest = 0;
-    let usageProviders = [];
+    let usageProviders = [], usageRevision = "";
     function renderUsage() {
       const values = el("#usageValues");
       values.replaceChildren();
@@ -285,20 +285,25 @@
         values.append(group);
       }
     }
-    setInterval(() => { if (!document.hidden && usageProviders.length) renderUsage(); }, 15000);
-    async function refreshUsage() {
+    setInterval(() => {
+      if (!document.hidden && !el("#refreshUsage").disabled) refreshUsage(true);
+    }, 15000);
+    async function refreshUsage(poll = false) {
       const request = ++usageRequest;
       const values = el("#usageValues");
       el("#refreshUsage").disabled = true;
       try {
-        const response = await api("/usage");
+        const response = await api(poll === true && usageRevision ? "/usage?since=" + encodeURIComponent(usageRevision) : "/usage");
         if (!response.ok) throw Error();
         const data = await response.json();
         if (request !== usageRequest) return;
-        usageProviders = data.providers || [data];
+        if (data) {
+          usageProviders = data.providers || [data];
+          usageRevision = data.revision || "";
+        }
         renderUsage();
       } catch {
-        if (request === usageRequest) { usageProviders = []; values.textContent = "Usage unavailable"; }
+        if (request === usageRequest) { usageProviders = []; usageRevision = ""; values.textContent = "Usage unavailable"; }
       } finally {
         if (request === usageRequest) el("#refreshUsage").disabled = false;
       }

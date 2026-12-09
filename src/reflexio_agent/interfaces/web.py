@@ -172,7 +172,17 @@ def serve(port, demo, secret, lan=False):
             if path == "/profile":
                 return self.reply(200, read_profile())
             if path == "/usage":
-                return self.reply(200, usage_report(settings(), secret))
+                # An idle bar can check for writes without unlocking the host keychain.
+                revisions = []
+                for name in ("usage.sqlite3", "config.yaml", ".env"):
+                    try:
+                        revisions.append(str((root / name).stat().st_mtime_ns))
+                    except FileNotFoundError:
+                        revisions.append("0")
+                revision = "-".join(revisions)
+                if parse_qs(urlsplit(self.path).query).get("since") == [revision]:
+                    return self.reply(200, None)
+                return self.reply(200, {**usage_report(settings(), secret), "revision": revision})
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
