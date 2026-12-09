@@ -49,7 +49,7 @@ def credential(action, account, value=""):
         keys.pop(account)
     return keys.get(account, "")
 setup.credential = credential
-setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), "fixture-grant")
+setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), '{"sub":"fixture","client_id":"test"}')
 serve(0, True, "")
 """
     with subprocess.Popen(
@@ -158,6 +158,11 @@ serve(0, True, "")
                 page.locator("#provider").select_option("chatgpt")
                 page.get_by_role("button", name="Continue with ChatGPT").click()
                 page.get_by_text("Active: ChatGPT", exact=False).wait_for()
+                plan = bar.get_by_role("link", name="View plan usage")
+                plan.wait_for()
+                assert plan.get_attribute("href") == "https://chatgpt.com/settings/usage"
+                bar.get_by_role("button", name="Refresh usage").click()
+                bar.get_by_text("Checked", exact=True).wait_for()
                 page.locator("#provider").select_option("anthropic")
                 page.get_by_role("button", name="Use saved connection").click()
                 page.get_by_text("Active: Claude", exact=False).wait_for()

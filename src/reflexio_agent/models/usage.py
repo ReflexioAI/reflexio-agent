@@ -62,19 +62,26 @@ def connection_id(provider, endpoint, identity):
     return hashlib.sha256(parts).hexdigest()
 
 
-def record(connection, observed, limits, tokens=None):
+def record(connection, observed, limits, tokens=None, *, accepted=False):
     samples = []
     if limits:
         samples.append((connection, "limits", observed, json.dumps(limits)))
     if tokens is not None:
         samples.append((connection, "tokens", observed, json.dumps(tokens)))
-    if not samples:
+    if not samples and not accepted:
         return
     try:
         with closing(sqlite3.connect(home() / "usage.sqlite3")) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS samples (
                 connection TEXT, metric TEXT, observed REAL, value TEXT,
                 PRIMARY KEY (connection, metric))""")
+            if accepted:
+                db.execute(
+                    """INSERT INTO samples VALUES (?, 'requests', ?, '1')
+                    ON CONFLICT(connection, metric) DO UPDATE SET
+                        observed=max(samples.observed, excluded.observed), value=samples.value + 1""",
+                    (connection, observed),
+                )
             db.executemany(
                 """INSERT INTO samples VALUES (?, ?, ?, ?)
                 ON CONFLICT(connection, metric) DO UPDATE SET
@@ -106,5 +113,7 @@ def snapshot(provider, connection):
                     continue
             result[metric] = value
             result[metric + "_observed"] = observed
-        result["observed"] = result.get("limits_observed", result.get("tokens_observed"))
+        result["observed"] = result.get(
+            "limits_observed", result.get("tokens_observed", result.get("requests_observed"))
+        )
     return result

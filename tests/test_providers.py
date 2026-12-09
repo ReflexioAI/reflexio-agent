@@ -12,8 +12,10 @@ from reflexio_agent.core.sessions import Session
 from reflexio_agent.secrets import chatgpt
 
 
-@pytest.mark.parametrize("provider", ["chatgpt", "anthropic"])
-def test_provider_chat(tmp_path, monkeypatch, provider):
+@pytest.mark.parametrize(
+    ("provider", "reports_tokens"), [("chatgpt", True), ("chatgpt", False), ("anthropic", True)]
+)
+def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
     monkeypatch.setenv("REFLEXIO_CALLS", "1")
@@ -31,7 +33,10 @@ def test_provider_chat(tmp_path, monkeypatch, provider):
             assert json["input"][-1]["role"] == "user"
             events = [
                 {"type": "response.output_text.delta", "delta": answer},
-                {"type": "response.completed", "response": {"usage": {"output_tokens": 4}}},
+                {
+                    "type": "response.completed",
+                    "response": {"usage": {"output_tokens": 4}} if reports_tokens else {},
+                },
             ]
         else:
             assert url == "https://api.anthropic.com/v1/messages"
@@ -49,7 +54,18 @@ def test_provider_chat(tmp_path, monkeypatch, provider):
     run(session, "Hi", secret="claude-key" if provider == "anthropic" else "")
     assert len(calls) == 1
     assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == ["Hello!"]
-    assert [e["data"] for e in session.events() if e["kind"] == "usage"] == [{"output_tokens": 4}]
+    assert [e["data"] for e in session.events() if e["kind"] == "usage"] == (
+        [{"output_tokens": 4}] if reports_tokens else []
+    )
+    if provider == "chatgpt":
+        from reflexio_agent.configuration import setup
+
+        monkeypatch.setattr(
+            setup, "credential", lambda *args: '{"sub":"user","client_id":"client"}'
+        )
+        report = setup.usage_report(settings())
+        assert report["requests"] == 1
+        assert report["tokens"] == (4 if reports_tokens else None)
 
 
 def sse(events):

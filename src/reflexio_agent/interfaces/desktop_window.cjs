@@ -80,7 +80,9 @@ app.whenReady().then(async () => {
   win.on("resize", sizeOverlay);
   win.on("close", closeOverlay);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === "https://github.com/ReflexioAI/reflexio-agent") void shell.openExternal(url);
+    if (url === "https://github.com/ReflexioAI/reflexio-agent" || url === "https://chatgpt.com/settings/usage") {
+      void shell.openExternal(url);
+    }
     return { action: "deny" };
   });
   win.webContents.on("will-redirect", event => event.preventDefault());
