@@ -112,14 +112,18 @@ def selection(provider):
     return config
 
 
-def configure(provider, action, value="", account_id=None, name=""):
+def configure(provider, action, value: str | bool = "", account_id=None, name=""):
     if provider == "chatgpt" and action == "host_quota" and isinstance(value, bool):
         with FileLock(str(home() / "config.lock")):
             config = read_config()
             config["show_host_codex_usage"] = value
             write_config(config)
         return
-    if provider not in LABELS or action not in {"activate", "connect", "remove", "add"}:
+    if (
+        not isinstance(value, str)
+        or provider not in LABELS
+        or action not in {"activate", "connect", "remove", "add"}
+    ):
         raise ValueError("Unknown connection or action")
     with FileLock(str(home() / "accounts.lock")):
         current = settings()
