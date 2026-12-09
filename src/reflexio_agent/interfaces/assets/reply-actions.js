@@ -15,13 +15,16 @@ async function copyChatText(value, trigger) {
 
 function createReplyActions(retry) {
   const synth = window.speechSynthesis;
+  // Chromium may populate the voice list asynchronously after the first query.
+  synth?.getVoices?.();
   let reading = null;
   function updateButtons(root = document) {
     for (const button of root.querySelectorAll("button[data-speech]")) {
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
-      button.title = {read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state];
-      button.setAttribute("aria-label", button.title);
+      const label = {read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state];
+      button.setAttribute("aria-label", label);
+      if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
     }
   }
   function stop() {
@@ -41,7 +44,19 @@ function createReplyActions(retry) {
       return;
     }
     stop();
-    const chunks = text.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu) || [];
+    const splitLong = sentence => sentence.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu) || [];
+    const locale = navigator.language;
+    const chunks = Intl.Segmenter
+      ? Array.from(new Intl.Segmenter(locale, {granularity: "sentence"}).segment(text),
+        part => splitLong(part.segment)).flat()
+      : splitLong(text);
+    const voices = synth.getVoices?.() || [];
+    const language = locale.split("-")[0].toLowerCase();
+    const quality = voice => /premium/i.test(voice.name) ? 3 :
+      /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
+    const preferred = voices.filter(v => v.localService && quality(v) &&
+      v.lang.split(/[-_]/)[0].toLowerCase() === language).sort((a, b) =>
+      quality(b) - quality(a) || Number(b.lang === locale) - Number(a.lang === locale))[0];
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -52,6 +67,7 @@ function createReplyActions(retry) {
         return;
       }
       const utterance = new SpeechSynthesisUtterance(chunks[current.index++]);
+      if (preferred) utterance.voice = preferred;
       current.utterance = utterance;
       utterance.onend = next;
       utterance.onerror = () => {
@@ -87,7 +103,26 @@ function createReplyActions(retry) {
     };
     const again = row.querySelector("[data-retry]");
     again.hidden = !canRetry;
-    again.onclick = () => retry(reply.id);
+    again.onclick = () => retry(reply.id, section);
+    for (const button of row.querySelectorAll("button")) {
+      button.removeAttribute("title");
+      const tip = document.createElement("span");
+      tip.className = "reply-tip";
+      tip.setAttribute("aria-hidden", "true");
+      tip.textContent = button.getAttribute("aria-label");
+      button.append(tip);
+      function position() {
+        const box = button.getBoundingClientRect();
+        tip.style.left = Math.max(6, Math.min(innerWidth - tip.offsetWidth - 6,
+          box.left + (box.width - tip.offsetWidth) / 2)) + "px";
+        tip.style.top = (box.bottom + tip.offsetHeight + 6 < innerHeight ?
+          box.bottom + 5 : box.top - tip.offsetHeight - 5) + "px";
+      }
+      button.onpointerenter = button.onfocus = () => { tip.hidden = false; position(); };
+      button.onpointerleave = button.onblur = () => { tip.hidden = true; };
+      button.onkeydown = event => { if (event.key === "Escape") tip.hidden = true; };
+      tip.hidden = true;
+    }
     section.append(row);
     updateButtons(row);
   }

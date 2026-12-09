@@ -888,6 +888,8 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
         source.add(run, "assistant", f"**Answer** to {prompt}")
         source.add(run, "finished", "complete")
     chat_page.add_init_script("""Object.defineProperty(window, "speechSynthesis", {value: {
+        getVoices() {return [{name: "Basic", lang: navigator.language, localService: true},
+            {name: "Enhanced", lang: navigator.language, localService: true}];},
         speak(u) { window.spoken = u; }, pause() {}, resume() {}, cancel() {}
     }});
     Object.defineProperty(window, "SpeechSynthesisUtterance", {value: class {
@@ -900,11 +902,22 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     row.get_by_role("button", name="Copy reply").click()
     assert chat_page.evaluate("navigator.clipboard.readText()") == "**Answer** to second"
     for name in ("Read aloud", "Pause reading", "Resume reading"):
-        row.get_by_role("button", name=name).click()
+        control = row.get_by_role("button", name=name)
+        control.hover()
+        expect(control.locator(".reply-tip")).to_be_visible()
+        expect(control.locator(".reply-tip")).to_have_text(name)
+        control.click()
+    assert chat_page.evaluate("window.spoken.voice.name") == "Enhanced"
     assert chat_page.evaluate("window.spoken.text") == "Answer to second"
     chat_page.evaluate("window.spoken.onend()")
     expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
+    retry_requests = []
+    chat_page.route("**/retry", lambda route: retry_requests.append(route))
     row.get_by_role("button", name="Retry in a new chat").click()
+    expect(chat_page.get_by_text("Regenerating…")).to_be_visible()
+    expect(chat_page.get_by_text("Answer", exact=True)).to_have_count(3)
+    expect(chat_page.get_by_text("Answer", exact=True).nth(1)).to_be_hidden()
+    retry_requests[0].continue_()
     chat_page.wait_for_function("id => localStorage.session !== id", arg=source.id)
     branch = Session(chat_page.evaluate("localStorage.session"))
     expect(chat_page.get_by_role("group", name="Reply actions")).to_have_count(2)
