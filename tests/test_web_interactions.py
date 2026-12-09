@@ -79,7 +79,7 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
                 "tokens_observed": 0,
                 "limits": [
                     {"used": 24, "label": "Hourly", "reset": 1300},
-                    {"used": 60, "label": "Weekly", "reset": 8200},
+                    {"used": 60, "label": "Weekly", "reset": 602200},
                     {"used": 99, "label": "Expired", "reset": 999},
                 ],
             }
@@ -90,13 +90,18 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     page.reload()
     page.locator("#refreshUsage").click()
     bar = page.locator("#usageValues")
-    expect(bar.get_by_label("Hourly used")).to_have_attribute("value", "24")
-    expect(bar).to_contain_text("5m")
-    expect(bar).to_contain_text("2h")
+    expect(bar.get_by_label("Weekly used")).to_have_attribute("value", "60")
+    expect(bar).not_to_contain_text("OpenAI")
+    expect(bar).to_contain_text("6d 23h")
     expect(bar).not_to_contain_text("Expired")
-    page.locator("#openUsage").click()
+    bar.get_by_label("Weekly used").click()
     expect(page.locator("#usageRows")).to_contain_text("OpenAI · Work")
-    expect(page.locator("#usageRows small")).to_contain_text("Last observed")
+    page.locator("#usageRows button").click()
+    expect(page.locator("#providerDetail")).to_be_visible()
+    expect(page.locator("#detailBody")).to_contain_text("5m")
+    expect(page.locator("#detailBody small")).to_contain_text("Last observed")
+    page.keyboard.press("Escape")
+    expect(page.locator("#usagePanel")).to_be_visible()
     page.route("**/usage", lambda route: route.fulfill(status=503), times=1)
     page.locator("#panelRefresh").click()
     expect(page.locator("#usageRows")).to_have_text("Usage unavailable")
