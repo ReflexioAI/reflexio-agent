@@ -119,6 +119,11 @@ def serve(port, demo, secret, lan=False):
         "/assets/composer.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
+        "/assets/weather.js": "text/javascript",
+        **{
+            f"/assets/weather/{icon.name}": "image/svg+xml"
+            for icon in (ui / "assets/weather").glob("*.svg")
+        },
         "/assets/chat.css": "text/css",
         "/assets/logo-light.svg": "image/svg+xml",
         "/assets/logo-dark.svg": "image/svg+xml",
@@ -129,9 +134,11 @@ def serve(port, demo, secret, lan=False):
         def log_message(self, format, *args):
             pass
 
-        def reply(self, code, data, content="application/json"):
+        def reply(self, code, data, content="application/json", *, encoding=None):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
+            if encoding:
+                self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Type", content)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -173,6 +180,10 @@ def serve(port, demo, secret, lan=False):
             if re.fullmatch(r"/connection-proof/[a-f0-9]{32}", path):
                 key = token if self.local() else lan_token
                 return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
+            if path == "/assets/weather/adaptivecards.min.js":
+                return self.reply(
+                    200, (ui / (path[1:] + ".gz")).read_bytes(), "text/javascript", encoding="gzip"
+                )
             if path in assets:
                 return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
             if path == "/local-start" and self.local():

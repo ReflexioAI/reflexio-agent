@@ -187,6 +187,13 @@ def dispatch(p, a):
                 for item in events:
                     if item["kind"] in {"assistant", "notice"}:
                         print(item["data"])
+                    elif item["kind"] == "tool_result":
+                        from rich.console import Console
+
+                        from reflexio_agent.interfaces.terminal import tool_forecast_table
+
+                        if (table := tool_forecast_table(item["data"])) is not None:
+                            Console().print(table)
                     elif item["kind"] == "finished" and item["data"] != "complete":
                         print(item["data"], file=sys.stderr)
             else:

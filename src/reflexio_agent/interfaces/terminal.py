@@ -10,6 +10,8 @@ from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.keys import Keys
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.table import Table
+from rich.text import Text
 
 from reflexio_agent.core.attachments import image_suffix
 from reflexio_agent.core.sessions import Session
@@ -30,6 +32,29 @@ def display_text(value: str) -> str:
         )
         result.append(ascii(ch)[1:-1] if unsafe else ch)
     return "".join(result)
+
+
+def tool_forecast_table(event):
+    if not isinstance(event, dict) or event.get("tool") != "forecast":
+        return None
+    data = event.get("result")
+    if not isinstance(data, dict) or data.get("type") != "weather.forecast.v1":
+        return None
+    table = Table(
+        title=Text(display_text(data["location"])),
+        caption=Text("Source: " + display_text(data["source_name"])),
+    )
+    for label in ("Date", "Conditions", "Low / High", "Precipitation"):
+        table.add_column(label)
+    for day in data["days"]:
+        rain = day["precipitation"]
+        table.add_row(
+            day["date"],
+            day["condition"],
+            f"{day['low']} / {day['high']}{data['unit']}",
+            "—" if rain is None else f"{rain}%",
+        )
+    return table
 
 
 def dropped_path(text: str) -> Path | None:
@@ -105,7 +130,10 @@ def _chat(identity, demo, secret, learning_worker):
                 console.print(Markdown(display_text(str(e["data"]))))
             elif e["kind"] == "tool_result":
                 result = e["data"].get("result") if isinstance(e["data"], dict) else None
-                if isinstance(result, dict) and isinstance(result.get("artifact"), str):
+                table = tool_forecast_table(e["data"])
+                if table is not None:
+                    console.print(table)
+                elif isinstance(result, dict) and isinstance(result.get("artifact"), str):
                     console.print("Artifact:", display_text(result["artifact"]), markup=False)
             elif e["kind"] not in {"request", "usage", "tool_started", "learning_error"}:
                 data = e["data"]

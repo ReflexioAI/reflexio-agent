@@ -426,3 +426,8 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #commandMenu svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #commandMenu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #commandDescription { position: fixed; z-index: 4; overflow: auto; overflow-wrap: anywhere; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); box-shadow: 0 3px 14px rgb(0 0 0 / 12%); font-size: .8125rem; }
+
+.forecast-card.ac-adaptiveCard { background: var(--card) !important; border: 1px solid var(--line); border-radius: 14px; }
+.forecast-card .ac-textBlock { color: var(--ink) !important; font-family: inherit !important; overflow-wrap: anywhere; }
+.forecast-track { position: relative; height: 4px; margin: 4px 2px; border-radius: 4px; background: var(--accent); }
+.forecast-track span { position: absolute; height: 100%; min-width: 2px; border-radius: inherit; background: var(--primary); }
