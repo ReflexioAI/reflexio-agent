@@ -290,7 +290,7 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
 @pytest.mark.integration
 @pytest.mark.evaluation
 def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch):
-    from reflexio_agent.components import apply, target
+    from reflexio_agent.components import target
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
@@ -328,10 +328,9 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
     monkeypatch.setattr(httpx, "stream", stream)
     run(session, preference)
     events = session.events()
-    assert [e["kind"] for e in events][-3:] == ["request", "candidates", "finished"]
+    assert [e["kind"] for e in events][-3:] == ["request", "memory_updated", "finished"]
     assert next(e["data"] for e in events if e["kind"] == "assistant") == reply
-    (candidate,) = events[-2]["data"]
+    assert events[-2]["data"]["memory"] == "food-preferences"
     path = target("memory", "food-preferences")
-    assert not path.exists()
-    assert apply(candidate)["evidence"] == [next(e["id"] for e in events if e["kind"] == "user")]
+    assert not (tmp_path / "learning" / "candidates").exists()
     assert path.read_text() == preference

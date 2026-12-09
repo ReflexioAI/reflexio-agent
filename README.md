@@ -125,7 +125,7 @@ Both interfaces accept the following commands:
 
 Type `/` in desktop or web chat to browse commands. Type more to filter, then use the arrow keys and Enter to select.
 
-The online extractor runs after a successful live reply if request budget remains. It can propose profile Markdown or a standard Agent Skills directory entry. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+The online extractor runs after a successful live reply if request budget remains. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. Existing nested notes remain readable and editable. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
 
 To exchange a named component with RSI Labs, export its entry, evaluate a candidate in Labs, then import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
 

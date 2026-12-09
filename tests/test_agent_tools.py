@@ -121,3 +121,76 @@ def test_anthropic_multimodal_messages_and_stream_events():
         anthropic.chunk({"type": "error"})
     with pytest.raises(ValueError, match="output limit"):
         anthropic.chunk({"type": "message_delta", "delta": {"stop_reason": "max_tokens"}})
+
+
+@pytest.mark.integration
+def test_full_text_retrieval_and_legacy_memory(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    legacy = tmp_path / "memory" / "food-preferences" / "note.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("General preferences. " * 60 + "\n\nI like kimchi soup.")
+    skill = "---\nname: cooking\ndescription: Kitchen procedures\n---\nFerment cabbage."
+    apply(propose("skills", "cooking", skill, []))
+    catalog = Catalog.load()
+    assert "food-preferences" in catalog.retrieve("preferences")
+    assert "kimchi soup" in catalog.retrieve("kimchi")
+    assert "skills/cooking" in catalog.retrieve("fermenting")
+    assert "skills/cooking" in catalog.retrieve("cabbage")
+    assert catalog.retrieve("nonexistent") == ""
+
+
+@pytest.mark.integration
+def test_memory_extraction_preserves_newer_edits(tmp_path, monkeypatch):
+    from reflexio_agent.components import digest, save_memory
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    save_memory("food", "Likes sushi.", None)
+    base = digest("Likes sushi.")
+    save_memory("food", "Likes sushi and tofu.", base)
+    with pytest.raises(ValueError, match="changed"):
+        save_memory("food", "Likes soup.", base)
+    assert target("memory", "food").read_text() == "Likes sushi and tofu."
+    assert base is not None
+    assert (tmp_path / "history" / "memory" / "food" / (base + ".md")).read_text() == "Likes sushi."
+
+
+@pytest.mark.unit
+def test_search_without_sqlite_fts(monkeypatch):
+    import sqlite3
+
+    db = Mock()
+    db.execute.side_effect = sqlite3.OperationalError("no such module: fts5")
+    monkeypatch.setattr(sqlite3, "connect", lambda _: db)
+    catalog = Catalog({("memory", "food"): "Likes sushi."}, {})
+    assert "Likes sushi" in catalog.retrieve("sushi")
+    assert catalog.retrieve("unmatched") == ""
+
+
+@pytest.mark.integration
+def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monkeypatch):
+    from reflexio_agent.learning import InvalidLearningResponse, extract
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    apply(propose("memory", "large", "A" * 19000, []))
+    apply(propose("memory", "food", "Sushi", []))
+    catalog = Catalog.load()
+    evidence = [
+        {"id": "u", "kind": "user", "data": "Forget sushi."},
+        {"id": "t", "kind": "tool_result", "data": "Example"},
+    ]
+    requests = Mock()
+    change = {"kind": "memory", "name": "food", "body": None, "sources": ["u"]}
+    for invalid in ({**change, "sources": ["t"]}, {**change, "name": "large"}):
+        requests.ask.return_value = {"changes": [invalid]}
+        with pytest.raises(InvalidLearningResponse):
+            extract(evidence, requests, catalog, offline=True)
+    assert target("memory", "food").read_text() == "Sushi"
+    requests.ask.return_value = {"changes": [change]}
+    assert extract(evidence, requests, catalog, offline=True) == [
+        {"memory": "food", "removed": True}
+    ]
+    assert not target("memory", "food").exists()
+    assert next((tmp_path / "history" / "memory" / "food").glob("*.md")).read_text() == "Sushi"
+    assert catalog.retrieve("!!!") == ""
+    with pytest.raises(ValueError, match="text query"):
+        catalog.retrieve(None)

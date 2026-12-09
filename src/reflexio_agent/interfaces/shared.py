@@ -62,7 +62,9 @@ def send(
             value = "\n".join(
                 str(p.relative_to(home()))
                 for k in ("skills", "memory", "workflows", "subagents", "tools")
-                for p in (home() / k).glob("*/*")
+                for pattern in (("*/*", "*.md") if k == "memory" else ("*/*",))
+                for p in (home() / k).glob(pattern)
+                if p.is_file()
             )
         else:
             item = (apply if cmd == "/apply" else undo)(arg)
