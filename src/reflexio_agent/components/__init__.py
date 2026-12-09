@@ -28,6 +28,8 @@ def target(kind: str, name: str) -> Path:
         raise ValueError("Invalid component kind or name")
     base = home() / kind
     path = base / name / FILES[kind]
+    if kind == "memory" and not path.exists():
+        path = base / (name + ".md")
     if path.resolve() != path:
         raise ValueError("Component paths must be local files")
     return path
@@ -66,17 +68,7 @@ def propose(kind, name, body, evidence, *, expected: str | None = "current"):
 def apply(identity):
     with FileLock(str(home() / "changes.lock")):
         item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
-        path = target(item["kind"], item["name"])
-        old = path.read_text() if path.exists() else None
-        if digest(old) != item["base"]:
-            raise ValueError("Component changed since proposal")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if item["body"] is None:
-            path.unlink(missing_ok=True)
-        else:
-            tmp = path.with_name(uuid4().hex)
-            tmp.write_text(item["body"])
-            os.replace(tmp, path)
+        _write(item["kind"], item["name"], item["body"], item["base"])
         return item
 
 
@@ -91,3 +83,24 @@ def undo(identity):
             expected=digest(item["body"]),
         )
     )
+
+
+def _write(kind, name, body, expected):
+    path = target(kind, name)
+    old = path.read_text() if path.exists() else None
+    if digest(old) != expected:
+        raise ValueError("Component changed since proposal")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if body is None:
+        path.unlink(missing_ok=True)
+    else:
+        tmp = path.with_name(uuid4().hex)
+        tmp.write_text(body)
+        os.replace(tmp, path)
+
+
+def save_memory(name, body, expected):
+    if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
+        raise ValueError("Invalid memory text")
+    with FileLock(str(home() / "changes.lock")):
+        _write("memory", name, body, expected)

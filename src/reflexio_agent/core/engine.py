@@ -29,7 +29,8 @@ PROMPT = """
 You are a personal assistant. Return one JSON object per turn: {"reply":"final answer"} or
 {"tool":"name","args":{...}}. Tools: shell(script) runs bash in the user's isolated task
 workspace, browser(op=open/inspect/click/fill/scroll,url/selector/value/pixels),
-read(kind,name,optional resource) reads a component. propose(kind,name,body) drafts a reusable
+search(query) finds memories and skills by name or full text. read(kind,name,optional resource)
+reads a component. propose(kind,name,body) drafts a reusable
 component, run_tool(name) executes an installed shell tool, delegate(name,task) uses a
 subagent, workflow(name) executes ordered steps. Component kinds: skills (standard
 SKILL.md), memory (Markdown), tools (bash), workflows (JSON list of instructions),
@@ -129,12 +130,16 @@ class Environment:
             text, image = self.browser.act(args)
             self.requests.image = image
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+        if tool == "search":
+            return self.catalog.retrieve(args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
             if args["kind"] == "skills" and args.get("resource"):
                 return resource(entry, args["resource"])
             return self.catalog.entries[args["kind"], args["name"]][:50000]
         if tool == "propose":
+            if args["kind"] == "memory":
+                return "Memory is saved by extraction after a reply when budget is available."
             return propose(
                 args["kind"],
                 args["name"],
@@ -278,12 +283,23 @@ def run(
                 refresh if not demo and config["provider"] == "chatgpt" else None,
                 plan_identity,
             )
+
+            def record_learning(changes):
+                proposals = []
+                for change in changes:
+                    if isinstance(change, dict):
+                        event("memory_updated", change)
+                    else:
+                        proposals.append(change)
+                if proposals or not changes:
+                    event("candidates", proposals)
+
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
                     event("trace", format(operation.get_span_context().trace_id, "032x"))
                 if tune or extract_only:
-                    event("candidates", extract(history, requests, catalog, offline=tune))
+                    record_learning(extract(history, requests, catalog, offline=tune))
                 else:
                     event("user", message)
                     if image:
@@ -304,6 +320,12 @@ def run(
                         + json.dumps(prior[-16:])[-12000:]
                         + "\nCatalog:\n"
                         + catalog.retrieve(message)
+                        + "\nInstalled tools, workflows and subagents:\n"
+                        + "\n".join(
+                            f"{k}/{n}"
+                            for k, n in catalog.entries
+                            if k in {"tools", "workflows", "subagents"}
+                        )[:3000]
                         + chat_background(),
                     )
                     check()
@@ -316,7 +338,7 @@ def run(
                                 catalog,
                             )
                             if ids:
-                                event("candidates", ids)
+                                record_learning(ids)
                         except InterruptedError:
                             raise
                         except InvalidLearningResponse as exc:

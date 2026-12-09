@@ -98,7 +98,8 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
     s = Session(str(uuid4()))
     run(s, "Remember I use CSV.", secret="fixture")
     assert len(calls) == 3
-    assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 2
+    assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 1
+    assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."
     assert "fixture" not in s.log.read_text()
 
 

@@ -121,3 +121,31 @@ def test_anthropic_multimodal_messages_and_stream_events():
         anthropic.chunk({"type": "error"})
     with pytest.raises(ValueError, match="output limit"):
         anthropic.chunk({"type": "message_delta", "delta": {"stop_reason": "max_tokens"}})
+
+
+@pytest.mark.integration
+def test_full_text_retrieval_and_legacy_memory(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    legacy = tmp_path / "memory" / "food-preferences" / "note.md"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("General preferences. " * 60 + "\n\nI like kimchi soup.")
+    skill = "---\nname: cooking\ndescription: Kitchen procedures\n---\nFerment cabbage."
+    apply(propose("skills", "cooking", skill, []))
+    catalog = Catalog.load()
+    assert "food-preferences" in catalog.retrieve("preferences")
+    assert "kimchi soup" in catalog.retrieve("kimchi")
+    assert "skills/cooking" in catalog.retrieve("cabbage")
+    assert catalog.retrieve("nonexistent") == ""
+
+
+@pytest.mark.integration
+def test_memory_extraction_preserves_newer_edits(tmp_path, monkeypatch):
+    from reflexio_agent.components import digest, save_memory
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    save_memory("food", "Likes sushi.", None)
+    base = digest("Likes sushi.")
+    save_memory("food", "Likes sushi and tofu.", base)
+    with pytest.raises(ValueError, match="changed"):
+        save_memory("food", "Likes soup.", base)
+    assert target("memory", "food").read_text() == "Likes sushi and tofu."

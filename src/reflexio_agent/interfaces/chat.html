@@ -750,6 +750,8 @@
             status.setAttribute("role", "status");
             s.append(status);
           }
+        } else if (e.kind === "memory_updated") {
+          s.append(node("small", (e.data.removed ? "Removed memory · " : "Saved memory · ") + e.data.memory));
         } else if (e.kind === "candidates" && Array.isArray(e.data)) {
           s.append(node("small", "Proposed changes"));
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
