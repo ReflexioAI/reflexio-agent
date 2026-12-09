@@ -27,6 +27,7 @@ from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
+from reflexio_agent.models.usage import snapshot
 from reflexio_agent.secrets import credential
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -171,6 +172,8 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(403, {})
             if path == "/profile":
                 return self.reply(200, read_profile())
+            if path == "/usage":
+                return self.reply(200, snapshot(settings()))
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":

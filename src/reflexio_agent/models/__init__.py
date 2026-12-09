@@ -5,6 +5,7 @@ import httpx
 from pydantic_core import from_json
 
 from reflexio_agent.models import anthropic, chatgpt
+from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
 
@@ -67,7 +68,13 @@ class Requests:
                 timeout=60,
                 json=payload,
             ) as response:
+                observed = time.time()
+                limits = provider_usage.response_limits(
+                    self.config["provider"], response.headers, observed
+                )
+                provider_usage.record(self.config, observed, limits)
                 response.raise_for_status()
+                counts = {}
                 content = ""
                 last_update = 0
                 completed = False
@@ -92,7 +99,21 @@ class Requests:
                         for choice in data.get("choices", [])[:1]:
                             content += choice["delta"].get("content") or ""
                     if usage:
-                        self.event("usage", {k: v for k, v in usage.items() if isinstance(v, int)})
+                        reported = {k: v for k, v in usage.items() if type(v) is int and v >= 0}
+                        self.event("usage", reported)
+                        counts.update(reported)
+                        token_fields = (
+                            "input_tokens",
+                            "output_tokens",
+                            "prompt_tokens",
+                            "completion_tokens",
+                            "cache_creation_input_tokens",
+                            "cache_read_input_tokens",
+                        )
+                        tokens = counts.get("total_tokens")
+                        if tokens is None and any(k in counts for k in token_fields):
+                            tokens = sum(counts.get(k, 0) for k in token_fields)
+                        provider_usage.record(self.config, observed, limits, tokens)
                     if len(content) > 100000:
                         raise ValueError("Provider response too long")
                     if purpose == "chat" and self.preview and time.monotonic() - last_update > 0.12:

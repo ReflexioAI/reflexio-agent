@@ -193,3 +193,42 @@ def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
     finally:
         for sock in sockets:
             sock.close()
+
+
+@pytest.mark.parametrize(
+    "provider,headers,used,reset",
+    [
+        (
+            "chatgpt",
+            {"x-codex-primary-used-percent": "25", "x-codex-primary-reset-at": "120"},
+            25,
+            120,
+        ),
+        (
+            "openai",
+            {
+                "x-ratelimit-limit-tokens": "100",
+                "x-ratelimit-remaining-tokens": "40",
+                "x-ratelimit-reset-tokens": "1m2s",
+            },
+            60,
+            162,
+        ),
+        (
+            "anthropic",
+            {
+                "anthropic-ratelimit-requests-limit": "100",
+                "anthropic-ratelimit-requests-remaining": "12",
+                "anthropic-ratelimit-requests-reset": "1970-01-01T00:03:00Z",
+            },
+            88,
+            180,
+        ),
+    ],
+)
+def test_provider_limit_windows(provider, headers, used, reset):
+    from reflexio_agent.models.usage import response_limits
+
+    (window,) = response_limits(provider, headers, 100)
+    assert window["used"] == used
+    assert window["reset"] == reset
