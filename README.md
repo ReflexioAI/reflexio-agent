@@ -123,7 +123,7 @@ Both interfaces accept the following commands:
 | `/extract` | Look for preferences and reusable procedures in the current conversation on demand |
 | `/tune` | Propose consolidation using the current conversation and installed learning content |
 
-Type `/` in desktop or web chat to browse commands. Type more to filter, then use the arrow keys and Enter to select.
+Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
 
 The online extractor runs after a successful live reply if request budget remains. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. Existing nested notes remain readable and editable. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
 

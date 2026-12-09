@@ -488,3 +488,30 @@ def test_conversation_options(chat_page: Page):
     page.get_by_role("searchbox").fill("Sushi night")
     page.locator("#searchResults button").click()
     expect(page.locator("article")).to_contain_text("Dinner plans")
+
+
+def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
+    for name in ("weekly-review", "tune"):
+        folder = tmp_path / "skills" / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Review this week's progress.\n---\nSummarize."
+        )
+    draft = chat_page.get_by_role("textbox", name="Message")
+    draft.fill("/")
+    menu = chat_page.get_by_role("listbox", name="Chat commands")
+    skill = menu.get_by_role("option", name="/weekly-review", exact=True)
+    expect(skill).to_be_visible()
+    expect(skill.locator("svg")).to_have_count(1)
+    expect(menu.get_by_role("option", name="/skill:tune", exact=True)).to_be_visible()
+    skill.hover()
+    tip = chat_page.get_by_role("tooltip")
+    expect(tip).to_have_text("Review this week's progress.")
+    expect(menu).not_to_contain_text("Review this week's progress.")
+    expect(skill).to_have_css("font-weight", "400")
+    skill.click()
+    expect(draft).to_have_value("/weekly-review")
+    expect(tip).to_be_hidden()
+    draft.fill("/weekly-r")
+    draft.press("Tab")
+    expect(draft).to_have_value("/weekly-review")

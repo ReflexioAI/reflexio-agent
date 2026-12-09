@@ -15,10 +15,11 @@ class Catalog:
     descriptions: dict
 
     @classmethod
-    def load(cls):
+    def load(cls, kinds=FILES):
         entries = {}
         descriptions = {}
-        for kind, file in FILES.items():
+        for kind in kinds:
+            file = FILES[kind]
             folder = home() / kind
             names = {path.parent.name for path in folder.glob("*/" + file)}
             if kind == "memory":

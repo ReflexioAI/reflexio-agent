@@ -20,6 +20,7 @@ from filelock import FileLock, Timeout
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
+from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import (
     Session,
@@ -187,6 +188,14 @@ def serve(port, demo, secret, lan=False):
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/skills":
+                return self.reply(
+                    200,
+                    [
+                        {"name": name, "description": description}
+                        for (_, name), description in Catalog.load(("skills",)).descriptions.items()
+                    ],
+                )
             if path == "/profile":
                 return self.reply(200, read_profile())
             if path == "/usage":

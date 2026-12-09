@@ -194,3 +194,23 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
     assert catalog.retrieve("!!!") == ""
     with pytest.raises(ValueError, match="text query"):
         catalog.retrieve(None)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("invocation", ["/weekly-review Plan Monday", "/skill:weekly-review"])
+def test_explicit_skill_supplies_installed_instructions(tmp_path, monkeypatch, invocation):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = tmp_path / "skills/weekly-review"
+    folder.mkdir(parents=True)
+    body = "---\nname: weekly-review\ndescription: Review progress.\n---\nGroup tasks by project."
+    (folder / "SKILL.md").write_text(body)
+    captured = []
+
+    def reply(env, message, context):
+        captured.append((message, context))
+        return "Reviewed"
+
+    monkeypatch.setattr(engine, "invoke", reply)
+    engine.run(Session(str(uuid4())), invocation, demo=True)
+    assert captured[0][0] == invocation
+    assert f"User-selected skill: skills/weekly-review\n{body}" in captured[0][1]
