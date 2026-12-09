@@ -25,7 +25,6 @@
       </details>
     </nav>
     <div class="preferences" id="shortcuts">
-      <div id="agentHost" hidden>Connected to {{host_name}}<button id="switchAgent">Switch agent</button></div>
       <button class="account-toggle" popovertarget="accountMenu" aria-label="Account menu"><span class="avatar"></span><span id="firstName"></span></button>
       <div id="accountMenu" popover>
         <button class="account-card" id="editProfile"><span class="avatar"></span><span><strong>Your profile</strong><small>Edit profile</small></span></button>
@@ -48,6 +47,7 @@
       <h2>Settings</h2>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
       <button id="connectionNav" aria-controls="preferences" {{settings_hidden}}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>Model connection</button>
+      <button id="switchAgent" hidden>Switch agent</button>
     </nav>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
@@ -76,7 +76,8 @@
     </section>
   </main>
   <main id="chat">
-    <header><h1 id="chatTitle"></h1></header>
+    <header><h1 id="chatTitle"></h1><button id="agentHost" hidden
+      title="Switch agent" aria-label="Switch agent, connected to {{host_name}}">{{host_name}}</button></header>
     <div class="empty"><span class="logo"></span><h2>What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
     <form>
@@ -168,7 +169,9 @@
     const pickerPort = launch.get("picker");
     if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
       document.getElementById("agentHost").hidden = false;
-      document.getElementById("switchAgent").onclick = () => {
+      document.getElementById("switchAgent").hidden = false;
+      document.getElementById("settings").hidden = false;
+      document.getElementById("agentHost").onclick = document.getElementById("switchAgent").onclick = () => {
         const key = sessionStorage.getItem("picker-" + pickerPort);
         const theme = document.documentElement.dataset.theme || "system";
         location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
@@ -349,7 +352,7 @@
       el("#settingsSidebar").hidden = false;
       el("#chat").hidden = true;
       el("#key").value = "";
-      for (const item of el("#settingsSidebar nav").querySelectorAll("button")) {
+      for (const item of el("#settingsSidebar nav").querySelectorAll("button[aria-controls]")) {
         const target = el("#" + item.getAttribute("aria-controls"));
         target.hidden = target !== page;
         if (target.hidden) item.removeAttribute("aria-current");
@@ -360,6 +363,10 @@
       }
     }
     el("#settings").onclick = el("#connectionNav").onclick = async () => {
+      if (el("#connectionNav").hidden) {
+        el("#profileNav").click();
+        return;
+      }
       if (!el("#preferences").hidden) return;
       showSettingsPage(el("#preferences"));
       if (busy) return;

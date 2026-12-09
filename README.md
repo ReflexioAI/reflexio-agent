@@ -62,7 +62,7 @@ Start the service on the machine where you want the agent to work:
 reflexio-agent serve
 ```
 
-Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Use **Switch agent** in the sidebar to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the hostname at the top of chat, or open **Settings → Switch agent**, to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser. `reflexio-agent web` is an alias for running the service and printing its browser link.
 
