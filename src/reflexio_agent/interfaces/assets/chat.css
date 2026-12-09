@@ -191,7 +191,7 @@ footer { position: relative; }
 #applyConnection { background: var(--primary); color: var(--on-primary); }
 
 @media (max-width: 700px) {
-  aside { position: absolute; inset: 0 auto 0 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
+  aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
   header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
   article section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
@@ -254,13 +254,22 @@ body:has(#settingsSidebar:not([hidden])) :is(#sidebar, .sidebar-toolbar) { displ
 }
 
 .history summary .icon, .session-link .icon { width: 15px; height: 15px; margin-right: 8px; vertical-align: -2px; }
-#providerUsage { margin-top: 6px; border-top: 1px solid var(--line); padding: 5px 5px 0; color: var(--subtle); font-size: .75rem; }
-.usage-heading, #usageValues > div { display: flex; align-items: center; gap: 6px; }
-.usage-heading .icon { width: 15px; height: 15px; }
-.usage-heading strong { font-weight: 500; }
-#refreshUsage { margin-left: auto; padding: 3px 7px; background: transparent; border: 0; }
-#usageValues { font-variant-numeric: tabular-nums; }
-#usageValues meter { flex: 1; min-width: 20px; height: 8px; }
+body { --usage-height: 32px; padding-bottom: var(--usage-height); }
+#providerUsage {
+  position: fixed; inset: auto 0 0; z-index: 3; height: var(--usage-height);
+  display: flex; align-items: center; gap: 10px; padding-inline: 12px;
+  color: var(--subtle); background: var(--sidebar); border-top: 1px solid var(--line);
+  white-space: nowrap; font-size: .75rem; font-variant-numeric: tabular-nums;
+}
+#usageValues, #usageValues section, #usageValues section > div { display: flex; align-items: center; gap: 5px; }
+#usageValues { min-width: 0; overflow-x: auto; gap: 14px; scrollbar-width: thin; }
+#usageValues section { flex: none; }
+#usageValues strong { font-weight: 600; }
+#usageValues meter { width: 42px; height: 8px; }
+#refreshUsage { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 5px; border: 0; background: transparent; }
+@media (pointer: coarse) { body { --usage-height: 46px; } #refreshUsage { width: 44px; } }
+#refreshUsage svg { width: 15px; height: 15px; }
+#refreshUsage:disabled { opacity: .5; }
 @supports (bottom: anchor(top)) {
   .account-toggle { anchor-name: --account-toggle; }
   #accountMenu { position-anchor: --account-toggle; bottom: calc(anchor(top) + 6px); }

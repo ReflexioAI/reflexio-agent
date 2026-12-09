@@ -1,3 +1,4 @@
+import json
 import os
 from tempfile import NamedTemporaryFile
 
@@ -5,6 +6,7 @@ import yaml
 from filelock import FileLock
 
 from reflexio_agent.configuration import home, read_config, settings
+from reflexio_agent.models.usage import connection_id, snapshot
 from reflexio_agent.secrets import chatgpt, credential
 
 LABELS = {
@@ -100,3 +102,37 @@ def configure(provider, action, value=""):
             finally:
                 if os.path.exists(tmp.name):
                     os.unlink(tmp.name)
+
+
+def usage_report(current, session_key=""):
+    active = current["provider"]
+    providers = []
+    candidates = [active] if session_key else dict.fromkeys([active, *LABELS])
+    for provider in candidates:
+        profile = current.get("provider_settings", {}).get(provider, {})
+        endpoint = (
+            current["base_url"]
+            if provider == active
+            else profile.get("base_url", ENDPOINTS.get(provider, chatgpt.API))
+        )
+        connection = None
+        status = "ready"
+        try:
+            if session_key and (session_key[1] or session_key[0] != endpoint):
+                saved = session_key[1] if session_key[0] == endpoint else ""
+            else:
+                saved = credential("get", account(provider) if provider == "chatgpt" else endpoint)
+            if saved:
+                if provider == "chatgpt":
+                    grant = json.loads(saved)
+                    identity = (grant["sub"], grant["client_id"])
+                else:
+                    identity = saved
+                connection = connection_id(provider, endpoint, identity)
+            else:
+                status = "unconfigured"
+        except Exception:
+            status = "unavailable"
+        if connection or provider == active:
+            providers.append({**snapshot(provider, connection), "status": status})
+    return {**providers[0], "providers": providers}

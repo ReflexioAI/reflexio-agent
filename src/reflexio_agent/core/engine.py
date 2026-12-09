@@ -268,6 +268,7 @@ def run(
                 secret,
                 preview,
                 refresh if not demo and config["provider"] == "chatgpt" else None,
+                plan_identity,
             )
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)

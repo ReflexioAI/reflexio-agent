@@ -11,9 +11,21 @@ from reflexio_agent.observability import span
 
 
 class Requests:
-    def __init__(self, config, event, check, demo=False, secret="", preview=None, refresh=None):
+    def __init__(
+        self,
+        config,
+        event,
+        check,
+        demo=False,
+        secret="",
+        preview=None,
+        refresh=None,
+        plan_identity=None,
+    ):
         self.config = config
-        self.usage_epoch = provider_usage.generation(config["provider"])
+        self.usage_connection = provider_usage.connection_id(
+            config["provider"], config["base_url"], plan_identity or secret
+        )
         self.event = event
         self.check = check
         self.left = config["calls"]
@@ -73,7 +85,7 @@ class Requests:
                 limits = provider_usage.response_limits(
                     self.config["provider"], response.headers, observed
                 )
-                provider_usage.record(self.config, self.usage_epoch, observed, limits)
+                provider_usage.record(self.usage_connection, observed, limits)
                 response.raise_for_status()
                 counts = {}
                 content = ""
@@ -114,9 +126,7 @@ class Requests:
                         tokens = counts.get("total_tokens")
                         if tokens is None and any(k in counts for k in token_fields):
                             tokens = sum(counts.get(k, 0) for k in token_fields)
-                        provider_usage.record(
-                            self.config, self.usage_epoch, observed, limits, tokens
-                        )
+                        provider_usage.record(self.usage_connection, observed, [], tokens)
                     if len(content) > 100000:
                         raise ValueError("Provider response too long")
                     if purpose == "chat" and self.preview and time.monotonic() - last_update > 0.12:
