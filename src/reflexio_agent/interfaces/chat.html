@@ -751,7 +751,7 @@
     async function update() {
       const active = id;
       if (!active) return;
-      const response = await api("/" + active);
+      const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}});
       if (response.status === 404 && id === active) {
         el("#newChat").click();
         await list();

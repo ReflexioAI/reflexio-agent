@@ -278,9 +278,10 @@ def serve(port, demo, secret, lan=False):
                         rows.append({"kind": "draft", "data": partial.read_text()})
                     except FileNotFoundError:
                         pass
-                    for row in rows:
-                        if row["kind"] in {"assistant", "draft"}:
-                            row["markdown_html"] = render_reply(str(row["data"]))
+                    if self.headers.get("X-Reflexio-Render") == "markdown":
+                        for row in rows:
+                            if row["kind"] in {"assistant", "draft"}:
+                                row["markdown_html"] = render_reply(str(row["data"]))
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
