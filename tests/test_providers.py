@@ -19,7 +19,9 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", provider)
     monkeypatch.setenv("REFLEXIO_CALLS", "1")
-    monkeypatch.setattr(chatgpt, "grant", lambda expected=None: (("user", "client"), "plan-token"))
+    monkeypatch.setattr(
+        chatgpt, "grant", lambda expected=None, account=None: (("user", "client"), "plan-token")
+    )
     answer = json.dumps({"reply": "Hello!"})
     calls = []
 

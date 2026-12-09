@@ -51,7 +51,7 @@ def credential(action, account, value=""):
     return keys.get(account, "")
 setup.credential = credential
 grant = '{"sub":"fixture","client_id":"test"}'
-setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), grant)
+setup.chatgpt.login = lambda account: credential("set", account, grant)
 serve(0, True, "")
 """
     with subprocess.Popen(
@@ -105,6 +105,27 @@ serve(0, True, "")
                     bar.get_by_role("button", name="Refresh usage").click()
                 assert bar.get_by_text("OpenAI", exact=True).is_visible()
                 assert bar.evaluate("e => e.getBoundingClientRect().bottom === innerHeight")
+                bar.get_by_role("button", name="Show provider usage").click()
+                panel = page.locator("#usagePanel")
+                assert panel.is_visible()
+                assert (
+                    panel.evaluate("p => getComputedStyle(p, '::backdrop').backdropFilter")
+                    == "none"
+                )
+                panel.get_by_role("button", name="Compact").click()
+                assert (
+                    panel.get_by_role("button", name="Compact").get_attribute("aria-pressed")
+                    == "true"
+                )
+                panel.get_by_role("button", name="Manage accounts").click()
+                assert page.get_by_role("heading", name="AI provider accounts").is_visible()
+                page.get_by_role("button", name="Add Claude API key account").click()
+                page.get_by_label("Account name").fill("Work")
+                page.get_by_label("New API key").fill("work-key")
+                page.get_by_role("button", name="Save key and use").click()
+                page.get_by_text("Ready for your next message.").wait_for()
+                page.get_by_role("button", name="Work Active").wait_for()
+                page.get_by_role("button", name="Back to chat").click()
                 page.reload()
                 assert_toggle_outside_drag_regions()
                 page.get_by_role("button", name="Show sidebar").click()
@@ -151,13 +172,17 @@ serve(0, True, "")
                 page.get_by_role("button", name="Back to chat").click()
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
-                page.get_by_label("Subscription or API key").select_option("anthropic")
+                page.locator(".provider-card").filter(has_text="Claude API key").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_label("New API key").fill("sample-claude-key")
                 page.get_by_role("button", name="Save key and use").click()
                 page.get_by_text("Ready for your next message.").wait_for()
                 assert page.locator("#activeConnection").inner_text().startswith("Active: Claude")
                 assert page.locator("#key").input_value() == ""
-                page.locator("#provider").select_option("chatgpt")
+                page.locator(".provider-card").filter(has_text="ChatGPT subscription").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_role("button", name="Continue with ChatGPT").click()
                 page.get_by_text("Active: ChatGPT", exact=False).wait_for()
                 plan = bar.get_by_role("link", name="View plan usage")
@@ -176,11 +201,17 @@ serve(0, True, "")
                 usage.record(connection_id, 101, [], accepted=True)
                 bar.get_by_role("button", name="Refresh usage").click()
                 bar.get_by_text("2 requests recorded here").wait_for()
-                page.locator("#provider").select_option("anthropic")
+                page.locator(".provider-card").filter(has_text="Claude API key").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_role("button", name="Use saved connection").click()
                 page.get_by_text("Active: Claude", exact=False).wait_for()
                 page.get_by_role("button", name="Disconnect").click()
                 confirmation = page.get_by_role("dialog", name="Confirm action")
+                assert (
+                    confirmation.evaluate("d => getComputedStyle(d, '::backdrop').backdropFilter")
+                    == "blur(3px)"
+                )
                 confirmation.get_by_role("button", name="Disconnect").click()
                 page.get_by_text("Disconnected.", exact=True).wait_for()
                 page.get_by_role("button", name="Back to chat").click()
@@ -225,3 +256,43 @@ def test_key_set_keeps_prompt_endpoint(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "credential", lambda action, account, key: writes.append(account))
     cli.agent_main()
     assert writes == [setup.ENDPOINTS["openai"]]
+
+
+def test_named_accounts_keep_separate_keys_and_usage(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import credential_slot
+    from reflexio_agent.models import usage
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    keys = {}
+
+    def credential(action, account, value=""):
+        if action == "set":
+            keys[account] = value
+        if action == "delete":
+            del keys[account]
+        return keys.get(account, "")
+
+    monkeypatch.setattr(setup, "credential", credential)
+    endpoint = setup.account("openai")
+    setup.configure("openai", "connect", "default-key")
+    setup.configure("openai", "add", "work-key", name="Work")
+    work = settings()["selected_accounts"]["openai"]
+    usage.record(usage.connection_id("openai", endpoint, "work-key"), 100, [], 31)
+    setup.configure("openai", "add", "personal-key", name="Personal")
+    personal = settings()["selected_accounts"]["openai"]
+    assert setup.usage_report(settings())["tokens"] is None
+    setup.configure("openai", "activate", account_id=work)
+    report = setup.usage_report(settings())
+    assert (report["account_name"], report["tokens"]) == ("Work", 31)
+    assert keys[credential_slot(settings(), "openai", endpoint)] == "work-key"
+    monkeypatch.setenv("REFLEXIO_BASE_URL", endpoint + "/")
+    assert setup.overview()["connections"]["openai"] == "Saved"
+    assert keys[credential_slot(settings(), "openai", endpoint + "/")] == "work-key"
+    setup.configure("openai", "activate", account_id=work)
+    monkeypatch.delenv("REFLEXIO_BASE_URL")
+    setup.configure("openai", "remove", account_id=personal)
+    assert settings()["selected_accounts"]["openai"] == work
+    setup.configure("openai", "remove", account_id=work)
+    assert keys == {endpoint: "default-key"}
+    assert setup.usage_report(settings())["tokens"] is None
+    assert "work-key" not in (tmp_path / "config.yaml").read_text()

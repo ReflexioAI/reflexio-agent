@@ -7,7 +7,9 @@ def wizard():
     state = overview()
     providers = list(LABELS)
     for i, provider in enumerate(providers, 1):
-        print(f"{i}. {LABELS[provider]} ({state['connections'][provider]})")
+        slot = state["selected_accounts"].get(provider, "")
+        name = state["accounts"].get(provider, {}).get(slot, "System default")
+        print(f"{i}. {LABELS[provider]} · {name} ({state['connections'][provider]})")
     print("Claude subscriptions work in Claude Code. In reflexio agent, Claude uses API billing.")
     while True:
         choice = input("Choose a connection [1–3], or q to cancel: ").strip()
@@ -24,6 +26,6 @@ def wizard():
         console = "OpenAI Platform" if provider == "openai" else "Claude Console"
         print(f"Create a key in {console}, then paste it below. Your input is hidden.")
         value = getpass(f"Enter your {LABELS[provider]}: ")
-    configure(provider, action, value)
+    configure(provider, action, value, account_id=state["selected_accounts"].get(provider, ""))
     print(f"{LABELS[provider]} selected. Run reflexio-agent to chat.")
     return True

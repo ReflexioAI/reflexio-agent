@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
@@ -164,7 +164,6 @@ def serve(port, demo, secret, lan=False):
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
-                    .replace(b"{{settings_hidden}}", b"" if self.local() else b"hidden")
                     .replace(b"{{repository}}", REPOSITORY_URL.encode())
                     .replace(b"{{repository_label}}", repository_label.encode()),
                     "text/html; charset=utf-8",
@@ -195,7 +194,14 @@ def serve(port, demo, secret, lan=False):
                 if not self.local():
                     return self.reply(403, {})
                 try:
-                    return self.reply(200, {**overview(), "session_key": bool(secret)})
+                    return self.reply(
+                        200,
+                        {
+                            **overview(),
+                            "session_key": bool(secret),
+                            "temporary_key": bool(secret and secret[1]),
+                        },
+                    )
                 except Exception:
                     return self.reply(
                         409, {"error": "Check your local configuration and environment overrides."}
@@ -312,7 +318,13 @@ def serve(port, demo, secret, lan=False):
                             {"error": "Restart without --session-key to manage saved connections."},
                         )
                     try:
-                        warning = configure(args["provider"], args["action"], args.get("value", ""))
+                        warning = configure(
+                            args["provider"],
+                            args["action"],
+                            args.get("value", ""),
+                            args.get("account_id"),
+                            args.get("name", ""),
+                        )
                     except (ValueError, RuntimeError) as exc:
                         return self.reply(400, {"error": str(exc)})
                     except Exception:
@@ -338,18 +350,23 @@ def serve(port, demo, secret, lan=False):
                     Path(tmp.name).replace(preference)
                     return self.reply(200, theme)
                 if self.path == "/credential":
-                    config = settings()
-                    if config["provider"] == "chatgpt":
-                        return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
-                    action = args.get("action")
-                    if action not in {"set", "status", "delete"}:
-                        raise ValueError()
-                    try:
-                        value = credential(action, config["base_url"], args.get("value", ""))
-                    except Exception:
-                        return self.reply(
-                            409, {"status": "Keychain unavailable. Use --session-key."}
-                        )
+                    with FileLock(str(home() / "accounts.lock")):
+                        config = settings()
+                        if config["provider"] == "chatgpt":
+                            return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
+                        action = args.get("action")
+                        if action not in {"set", "status", "delete"}:
+                            raise ValueError()
+                        try:
+                            value = credential(
+                                action,
+                                credential_slot(config, config["provider"], config["base_url"]),
+                                args.get("value", ""),
+                            )
+                        except Exception:
+                            return self.reply(
+                                409, {"status": "Keychain unavailable. Use --session-key."}
+                            )
                     return self.reply(
                         200,
                         {

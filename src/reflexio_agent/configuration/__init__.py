@@ -43,6 +43,7 @@ def settings(config: dict | None = None) -> dict:
         **config,
         "provider": provider,
     }
+    values["endpoint_override"] = os.getenv("REFLEXIO_BASE_URL") or env.get("REFLEXIO_BASE_URL")
     for key in ("model", "base_url", "otlp_endpoint", "calls"):
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
@@ -52,3 +53,27 @@ def settings(config: dict | None = None) -> dict:
         raise ValueError("ChatGPT sign-in requires the official OpenAI API endpoint")
     values["calls"] = max(1, int(values["calls"]))
     return values
+
+
+OFFICIAL_ENDPOINTS = {
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+}
+
+
+def official_endpoint(provider, key):
+    return key.rstrip("/") == OFFICIAL_ENDPOINTS.get(provider)
+
+
+def selected_slot(config, provider, key):
+    slot = config.get("selected_accounts", {}).get(provider)
+    if slot and (provider == "chatgpt" or official_endpoint(provider, key)):
+        return slot
+    return None
+
+
+def credential_slot(config, provider, key):
+    slot = selected_slot(config, provider, key)
+    if slot and provider != "chatgpt":
+        key = key.rstrip("/")
+    return f"{key}:{slot}" if slot else key

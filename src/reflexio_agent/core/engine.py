@@ -11,7 +11,7 @@ from minisweagent.agents.default import DefaultAgent
 from minisweagent.exceptions import Submitted
 
 from reflexio_agent.components import digest, propose, target
-from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
@@ -206,10 +206,11 @@ def run(
         browser = Browser(config["browser_origins"])
 
         plan_identity = None
+        plan_account = None
 
         def refresh():
             nonlocal secret
-            _, secret = chatgpt.grant(plan_identity)
+            _, secret = chatgpt.grant(plan_identity, account=plan_account)
             return secret
 
         def clean(value):
@@ -254,9 +255,12 @@ def run(
             if not demo and config["provider"] == "chatgpt":
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
-                plan_identity, secret = chatgpt.grant()
+                plan_account = chatgpt.selected_account(config)
+                plan_identity, secret = chatgpt.grant(account=plan_account)
             elif not demo and not secret:
-                secret = credential("get", config["base_url"])
+                secret = credential(
+                    "get", credential_slot(config, config["provider"], config["base_url"])
+                )
                 if not secret:
                     raise ValueError("Set the provider key using reflexio-agent key set.")
             message = clean(message)

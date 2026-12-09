@@ -324,3 +324,27 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #agentHost span { overflow: hidden; text-overflow: ellipsis; }
 #agentHost svg { flex: none; }
 #agentHost:hover { background: var(--accent); color: var(--ink); }
+
+#openUsage, #panelRefresh { padding: 3px 6px; color: inherit; border: 0; background: transparent; }
+#usagePanel {
+  position: fixed; inset: auto auto calc(var(--usage-height) + 5px) 6px; margin: 0;
+  width: min(380px, calc(100vw - 12px)); max-height: calc(100dvh - var(--usage-height) - 16px);
+  overflow: auto; padding: 12px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px #0003;
+}
+.usage-heading, .usage-modes, #manageAccounts, .provider-card h3, .provider-card > button {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.usage-modes { margin: 8px 0; gap: 2px; background: var(--sidebar); border-radius: 6px; padding: 2px; }
+.usage-modes button { width: 50%; border: 0; background: transparent; }
+.usage-modes [aria-pressed=true] { background: var(--card); }
+#usageRows section { padding: 10px 4px; border-bottom: 1px solid var(--line); }
+#usageRows section > div { display: flex; align-items: center; gap: 8px; font-size: .83rem; }
+#usageRows meter { width: 64px; }
+#usageRows small, .provider-card small { color: var(--subtle); }
+#usagePanel.compact section { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 4px; }
+#usagePanel.compact small { display: none; }
+#manageAccounts { width: 100%; margin-top: 6px; background: transparent; border: 0; }
+.provider-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 12px 0; }
+.provider-card h3 { margin: 0; font-size: 1rem; }
+.provider-card > button { width: 100%; }

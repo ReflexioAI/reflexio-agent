@@ -3,20 +3,11 @@
   --popup-shade: rgb(0 0 0 / 38%);
 }
 
-.popup::backdrop,
-.popup-disclosure[open]::before,
-html:not(.overlay) .popup-address:has([aria-expanded="true"])::before {
+dialog.popup::backdrop {
   background: var(--popup-shade);
   backdrop-filter: var(--popup-blur);
 }
-.popup-disclosure[open]::before,
-html:not(.overlay) .popup-address:has([aria-expanded="true"])::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 8;
-  pointer-events: none;
-}
+[popover]::backdrop { background: transparent; backdrop-filter: none; }
 .popup-disclosure[open] > summary,
 .popup-address:has([aria-expanded="true"]) > :is(input, label) { position: relative; z-index: 9; }
 .popup-disclosure[open] > .picker-panels,

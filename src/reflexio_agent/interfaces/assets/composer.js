@@ -111,7 +111,7 @@ function createComposer(api) {
       const response = await api("/models");
       if (!response.ok) throw Error("Could not load model choices.");
       const next = await response.json();
-      const same = menu?.provider === next.provider && menu.endpoint === next.endpoint;
+      const same = menu?.provider === next.provider && menu.endpoint === next.endpoint && menu.account === next.account;
       menu = next;
       if (!same || (!menu.custom && !Object.hasOwn(menu.models, model))) {
         model = menu.model;
@@ -133,7 +133,7 @@ function createComposer(api) {
   }
 
   function selection() {
-    return menu && { provider: menu.provider, endpoint: menu.endpoint, model, effort };
+    return menu && { provider: menu.provider, endpoint: menu.endpoint, account: menu.account, model, effort };
   }
 
   function showWave(job) {
