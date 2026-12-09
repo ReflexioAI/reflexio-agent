@@ -858,3 +858,40 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     assert frame.locator("body").evaluate("() => self.origin") == "null"
     chat_page.get_by_role("button", name="Close preview").click()
     expect(chat_page.locator("#codePreview iframe")).to_have_count(0)
+
+
+def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    source = Session(str(uuid4()))
+    for prompt in ["first", "second", "third"]:
+        run = str(uuid4())
+        source.add(run, "user", prompt)
+        source.add(run, "assistant", f"**Answer** to {prompt}")
+        source.add(run, "finished", "complete")
+    chat_page.add_init_script("""Object.defineProperty(window, "speechSynthesis", {value: {
+        speak(u) { window.spoken = u; }, pause() {}, resume() {}, cancel() {}
+    }});
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {value: class {
+        constructor(text) {this.text = text;}
+    }});""")
+    chat_page.evaluate("(id) => localStorage.session = id", source.id)
+    chat_page.reload()
+    row = chat_page.get_by_role("group", name="Reply actions").nth(1)
+    chat_page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    row.get_by_role("button", name="Copy reply").click()
+    assert chat_page.evaluate("navigator.clipboard.readText()") == "**Answer** to second"
+    for name in ("Read aloud", "Pause reading", "Resume reading"):
+        row.get_by_role("button", name=name).click()
+    assert chat_page.evaluate("window.spoken.text") == "Answer to second"
+    chat_page.evaluate("window.spoken.onend()")
+    expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
+    row.get_by_role("button", name="Retry in a new chat").click()
+    chat_page.wait_for_function("id => localStorage.session !== id", arg=source.id)
+    branch = Session(chat_page.evaluate("localStorage.session"))
+    expect(chat_page.get_by_role("group", name="Reply actions")).to_have_count(2)
+    assert [e["data"] for e in branch.events() if e["kind"] == "user"] == ["first", "second"]
+    assert len(source.events()) == 9
