@@ -82,7 +82,7 @@ def test_sidebar_handles_partial_journal_and_search(tmp_path, monkeypatch):
     assert sidebar_sessions("extra") == [
         {
             "id": session.id,
-            "title": "New chat",
+            "title": "Answer with extra whitespace",
             "snippet": "Answer with extra whitespace",
             "pinned": False,
         }
@@ -244,3 +244,16 @@ def test_retry_rejects_missing_reply_prompt_or_invalid_image(tmp_path, monkeypat
     with pytest.raises(ValueError, match="Invalid attachment"):
         source.retry_branch(reply["id"])
     assert [p.name for p in source.path.parent.iterdir()] == [source.id]
+
+
+def test_recents_omit_empty_sessions_until_they_have_content(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    first, second = Session(str(uuid4())), Session(str(uuid4()))
+    second.add("run", "started", {})
+    second.add("run", "user", "  ")
+    assert not sidebar_sessions(include_updated=True)
+    assert not sidebar_sessions("new chat")
+    first.add("run", "user", "New chat")
+    assert sidebar_sessions() == [{"id": first.id, "title": "New chat", "pinned": False}]
+    second.add("run", "notice", "No entries.")
+    assert {row["id"] for row in sidebar_sessions()} == {first.id, second.id}

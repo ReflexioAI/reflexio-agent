@@ -1052,8 +1052,7 @@
         a.scrollTop = a.scrollHeight;
       }
       a.dataset.sessionId = active;
-      const currentLink = document.querySelector('.session-link[aria-current="true"]');
-      if (lastRun?.kind === "finished" || (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user"))) {
+      if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
       }
     }

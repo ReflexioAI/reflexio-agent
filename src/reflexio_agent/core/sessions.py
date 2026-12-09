@@ -141,6 +141,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
         except FileNotFoundError:
             title = None
         snippet = None
+        first_message = None
         try:
             with (folder / "events.jsonl").open("rb") as journal:
                 updated = os.fstat(journal.fileno()).st_mtime_ns
@@ -148,20 +149,26 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                     if not line.endswith(b"\n"):
                         break  # A turn may still be appending its last event.
                     event = json.loads(line)
-                    if event["kind"] not in {"user", "assistant"} or not isinstance(
-                        event["data"], str
+                    kind, data = event["kind"], event["data"]
+                    if kind == "started" and isinstance(data, dict):
+                        data = data.get("command")
+                    elif kind not in {"user", "assistant", "notice"} and not (
+                        kind == "finished" and data != "complete"
                     ):
                         continue
-                    message = " ".join(event["data"].split())
-                    if title is None and event["kind"] == "user":
-                        title = message[:100] or "New chat"
+                    if not isinstance(data, str) or not (message := " ".join(data.split())):
+                        continue
+                    if first_message is None:
+                        first_message = message[:100]
                     if needle and snippet is None and needle in message.casefold():
                         snippet = message[:180]
-                    if title is not None and (not needle or snippet is not None):
+                    if not needle or snippet is not None:
                         break
         except FileNotFoundError:
-            updated = folder.stat().st_mtime_ns
-        title = title or "New chat"
+            continue
+        if first_message is None:
+            continue
+        title = title or first_message
         if needle and snippet is None and needle not in title.casefold():
             continue
         rows.append(
