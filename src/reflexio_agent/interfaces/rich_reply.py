@@ -12,17 +12,39 @@ _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
 )
-# Only local styling. Exclude URL-bearing declarations, selectors and functions.
+# All accepted properties draw or lay out local content.
 _styles = set(
     "color background-color accent-color font-size font-weight text-align border-radius display "
-    "flex-wrap flex-direction gap padding align-items justify-content grid-template-columns".split()
+    "flex-wrap flex-direction flex flex-grow flex-shrink flex-basis gap padding align-items "
+    "justify-content grid-template-columns width min-width max-width height min-height max-height "
+    "box-sizing line-height border border-color border-width border-style".split()
 )
 
 
 def _attribute(tag, name, value):
-    if name == "style" and not re.fullmatch(r"[a-zA-Z0-9#.%:; ,\s-]{1,512}", value):
+    if name != "style":
+        return value
+    if len(value) > 2048:
         return None
-    return value
+    declarations = []
+    for declaration in value.split(";"):
+        key, _, raw = declaration.partition(":")
+        key, raw = key.strip().lower(), raw.strip()
+        # A solid background shorthand can be expressed as a color-only property.
+        if key == "background":
+            key = "background-color"
+        if key not in _styles:
+            continue
+        literal = re.fullmatch(r"[a-zA-Z0-9#.% ,\s-]+", raw)
+        color = key in {
+            "color",
+            "background-color",
+            "border-color",
+            "accent-color",
+        } and re.fullmatch(r"(?:rgba?|hsla?)\([0-9.% ,/+-]+\)", raw, re.I)
+        if literal or color:
+            declarations.append(f"{key}:{raw}")
+    return ";".join(declarations) or None
 
 
 _cleaner = nh3.Cleaner(

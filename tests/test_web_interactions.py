@@ -724,3 +724,34 @@ def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
     expect(visual.get_by_text("Practice")).to_have_css("color", "rgb(35, 69, 103)")
     expect(visual.locator("img, script")).to_have_count(0)
     expect(chat_page.locator(".markdown pre")).to_contain_text("<p>Example code</p>")
+
+
+@pytest.mark.parametrize("theme,width", [("light", 1000), ("dark", 375)])
+def test_rich_reply_preserves_segment_geometry_and_fill(chat_page, theme, width):
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
+    reply = (
+        "```rich-html\n<div style='display:flex;gap:2px'>"
+        "<span style='flex:3 1 0;min-width:0;height:28px;background:#225588;color:white'>75</span>"
+        "<span style='flex:1 1 0;min-width:0;background:rgb(50, 100, 70);color:white;"
+        "box-shadow:var(--shadow)'>25</span></div>\n```"
+    )
+    chat_page.set_viewport_size({"width": width, "height": 700})
+    chat_page.evaluate(
+        """([theme, html]) => {
+            document.documentElement.dataset.theme = theme;
+            const section = document.createElement('section');
+            section.className = 'markdown';
+            section.innerHTML = html;
+            document.querySelector('article').append(section);
+        }""",
+        [theme, render_reply(reply)],
+    )
+    left, right = chat_page.locator(".rich-reply span").all()
+    expect(left).to_have_css("background-color", "rgb(34, 85, 136)")
+    expect(right).to_have_css("background-color", "rgb(50, 100, 70)")
+    expect(right).to_have_css("color", "rgb(255, 255, 255)")
+    expect(left).to_have_css("height", "28px")
+    assert left.evaluate("el => el.offsetWidth") == pytest.approx(
+        3 * right.evaluate("el => el.offsetWidth"), abs=2
+    )
