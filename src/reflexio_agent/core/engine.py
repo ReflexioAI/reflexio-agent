@@ -313,6 +313,15 @@ def run(
                         for e in history
                         if e["kind"] in {"user", "assistant"}
                     ]
+                    skill_context = ""
+                    if isinstance(message, str) and message.startswith("/"):
+                        command = message.split(maxsplit=1)[0][1:]
+                        name = command.removeprefix("skill:")
+                        if ("skills", name) in catalog.entries:
+                            skill_context = (
+                                f"\nUser-selected skill: skills/{name}\n"
+                                + catalog.entries["skills", name]
+                            )
                     output = invoke(
                         Environment(session, event, requests, browser, catalog),
                         message,
@@ -326,7 +335,8 @@ def run(
                             for k, n in catalog.entries
                             if k in {"tools", "workflows", "subagents"}
                         )[:3000]
-                        + chat_background(),
+                        + chat_background()
+                        + skill_context,
                     )
                     check()
                     event("assistant", output)

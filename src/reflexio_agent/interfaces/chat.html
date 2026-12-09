@@ -123,6 +123,7 @@
         rows="2"
       ></textarea>
       <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
+      <div id="commandDescription" role="tooltip" hidden></div>
       <p id="commandPending" role="status" hidden></p>
       <p id="composerStatus" role="status"></p>
       <footer>
@@ -1062,46 +1063,113 @@
       ["/apply ID", "Apply a proposal"],
       ["/undo ID", "Undo an applied change"],
     ];
+    const commandDescription = el("#commandDescription");
+    const commandIcons = {
+      "/extract": "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
+      "/tune": "M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M8 14v6",
+      "/candidates": "M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1",
+      "/library": "M4 4h4v16H4zM11 4h3v16h-3zM16 6l3-1 3 14-3 1z",
+      "/show": "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm13 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0",
+      "/apply": "m4 12 5 5L20 6",
+      "/undo": "m9 4-6 6 6 6m-5-6h10a6 6 0 0 1 6 6v3",
+      skill: "M5 3h12v13H8a3 3 0 0 0 0 5h10a3 3 0 0 0 3-3v-2h-4M5 3v15M8 7h6m-6 4h4",
+    };
+    let skillCommands = [], menuSession = 0, searching = false;
     function closeCommands() {
-      commandMenu.hidden = true;
+      searching = false;
+      menuSession++;
+      commandMenu.hidden = commandDescription.hidden = true;
       draft.removeAttribute("aria-activedescendant");
     }
-    function highlightCommand(option) {
-      for (const row of commandMenu.children) row.setAttribute("aria-selected", String(row === option));
+    function positionDescription() {
+      const option = commandMenu.querySelector('[aria-selected="true"]');
+      if (!option || commandMenu.hidden) return;
+      const menu = commandMenu.getBoundingClientRect(), row = option.getBoundingClientRect();
+      const roomRight = innerWidth - menu.right - 12, roomLeft = menu.left - 12;
+      const beside = Math.max(roomRight, roomLeft) >= 145;
+      const width = Math.min(256, beside ? Math.max(roomRight, roomLeft) : innerWidth - 16);
+      const left = beside ? (roomRight >= roomLeft ? menu.right + 5 : menu.left - width - 5) : menu.left;
+      const below = menu.top < innerHeight - menu.bottom;
+      commandDescription.style.width = width + "px";
+      commandDescription.style.left = Math.max(8, Math.min(innerWidth - width - 8, left)) + "px";
+      commandDescription.style.maxHeight = (beside ? innerHeight - 16 :
+        Math.max(40, (below ? innerHeight - menu.bottom : menu.top) - 12)) + "px";
+      const height = commandDescription.offsetHeight;
+      const top = beside ? row.top : below ? menu.bottom + 4 : menu.top - height - 4;
+      commandDescription.style.top = Math.max(8, Math.min(innerHeight - height - 8, top)) + "px";
+    }
+    function highlightCommand(option, scroll = true) {
+      const previous = commandMenu.querySelector('[aria-selected="true"]');
+      previous?.setAttribute("aria-selected", "false");
+      previous?.removeAttribute("aria-describedby");
+      option.setAttribute("aria-selected", "true");
+      option.setAttribute("aria-describedby", "commandDescription");
       draft.setAttribute("aria-activedescendant", option.id);
-      option.scrollIntoView({block: "nearest"});
+      if (scroll) option.scrollIntoView({block: "nearest"});
+      commandDescription.textContent = option.dataset.description;
+      commandDescription.hidden = false;
+      positionDescription();
     }
     function chooseCommand(option) {
       draft.value = option.dataset.command.replace(" ID", " ");
       closeCommands();
       draft.focus();
     }
-    function filterCommands() {
+    function renderCommands() {
       const query = draft.value.toLowerCase();
-      const matches = /^\/[^\s/]*$/.test(query) ? commands.filter(([name]) => name.startsWith(query)) : [];
-      closeCommands();
-      if (!matches.length) return;
+      const matches = [...commands, ...skillCommands].filter(([name]) => name.startsWith(query));
+      const selected = commandMenu.querySelector('[aria-selected="true"]')?.dataset.command;
+      commandMenu.hidden = commandDescription.hidden = !matches.length;
+      if (!matches.length) { draft.removeAttribute("aria-activedescendant"); return; }
       const bounds = draft.form.getBoundingClientRect();
       const above = bounds.top >= innerHeight - bounds.bottom;
       commandMenu.classList.toggle("below", !above);
-      commandMenu.style.maxHeight = Math.max(60, (above ? bounds.top : innerHeight - bounds.bottom) - 16) + "px";
-      commandMenu.replaceChildren(...matches.map(([name, description], index) => {
+      commandMenu.style.maxHeight = Math.min(350, Math.max(60, (above ? bounds.top : innerHeight - bounds.bottom) - 16)) + "px";
+      commandMenu.replaceChildren(...matches.map(([name, description, type], index) => {
         const option = node("div", "");
         option.id = "commandOption" + index;
         option.dataset.command = name;
+        option.dataset.description = description;
         option.setAttribute("role", "option");
-        option.append(node("strong", name), node("small", description));
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(svg.namespaceURI, "path");
+        path.setAttribute("d", commandIcons[type || name.split(" ")[0]]);
+        svg.append(path);
+        option.append(svg, node("span", name));
+        option.onpointerenter = () => highlightCommand(option, false);
         option.onmousedown = event => event.preventDefault();
         option.onclick = () => chooseCommand(option);
         return option;
       }));
-      commandMenu.hidden = false;
-      highlightCommand(commandMenu.firstElementChild);
+      highlightCommand([...commandMenu.children].find(row => row.dataset.command === selected) || commandMenu.firstElementChild);
     }
+    async function filterCommands() {
+      if (!/^\/[^\s/]*$/.test(draft.value)) { closeCommands(); return; }
+      renderCommands();
+      if (searching) return;
+      searching = true;
+      const session = ++menuSession;
+      try {
+        const response = await api("/skills");
+        if (!response.ok) return;
+        const skills = await response.json();
+        if (session !== menuSession) return;
+        skillCommands = skills.map(({name, description}) => {
+          const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
+          return [(collision ? "/skill:" : "/") + name, description, "skill"];
+        });
+        renderCommands();
+      } catch { /* Built-in commands remain available while the host is offline. */ }
+    }
+    commandMenu.addEventListener("scroll", positionDescription);
+    window.addEventListener("resize", () => { if (searching) renderCommands(); });
     draft.addEventListener("input", filterCommands);
     draft.addEventListener("blur", closeCommands);
     draft.onkeydown = (e) => {
       if (e.isComposing) return;
+      if (searching && e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
       if (!commandMenu.hidden && !e.shiftKey) {
         const options = [...commandMenu.children];
         const active = options.findIndex(row => row.getAttribute("aria-selected") === "true");
@@ -1110,7 +1178,6 @@
           highlightCommand(options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]);
           return;
         }
-        if (e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
         if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
           e.preventDefault();
           chooseCommand(options[active]);

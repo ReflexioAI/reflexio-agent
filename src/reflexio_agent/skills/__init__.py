@@ -6,7 +6,10 @@ import yaml
 
 def metadata(name, body):
     match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", body, re.S)
-    meta = yaml.safe_load(match[1]) if match else None
+    try:
+        meta = yaml.safe_load(match[1]) if match else None
+    except yaml.YAMLError as exc:
+        raise ValueError("SKILL.md needs valid YAML frontmatter") from exc
     if not isinstance(meta, dict) or meta.get("name") != name:
         raise ValueError("SKILL.md needs matching name frontmatter")
     description = meta.get("description")
