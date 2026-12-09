@@ -795,7 +795,7 @@
           frame.referrerPolicy = "no-referrer";
           frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
           const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
-          frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + pre.textContent;
+          frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' + pre.textContent;
           body.replaceChildren(frame);
         } else {
           body.replaceChildren(rendered ? rendered.content.cloneNode(true) : pre.cloneNode(true));

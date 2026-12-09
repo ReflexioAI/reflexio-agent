@@ -30,6 +30,11 @@ from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
 
+GRAPHICAL_REPLY = """Interface: graphical chat. Replies support Markdown and fenced rich-html
+for sanitized inline HTML. A fenced html document starting with <!doctype html> supports
+self-contained CSS and JavaScript in a sandboxed preview. The preview exposes the chat's
+active light or dark scheme through the CSS prefers-color-scheme media feature."""
+
 PROMPT = """
 You are a personal assistant. Return one JSON object per turn: {"reply":"final answer"} or
 {"tool":"name","args":{...}}. Tools: shell(script) runs bash in the user's isolated task
@@ -46,20 +51,7 @@ and saves a new tool on success. definition has parameters (ordered list of inpu
 and either script (sandboxed bash, inputs as "$1", "$2", etc.) or endpoint (HTTPS JSON GET
 without a query string; inputs become query parameters). Keep user data in inputs.
 use_tool(name,inputs) runs a saved definition; list_tools() lists saved names.
-For replies where a visual layout helps (comparisons, plans, trends), you can compose
-semantic HTML directly inside a fenced Markdown block labeled rich-html in the reply string.
-Choose the layout to fit the content. Use headings, sections, lists, tables, details/summary,
-or labeled meter/progress elements with visible values and units. Simple inline colors,
-typography, spacing, flex and grid layouts are supported. For proportions, use a flex row
-with one segment per value (flex: VALUE 1 0; min-width: 0), a solid background-color,
-and contrasting labels. Put labels that cannot fit into a separate legend with units.
-For an ordered breakdown, list entries in sequence with aligned values so repeated segments
-are easy to identify. Related totals can share an equal-column grid (repeat(3,1fr) for three).
-Use the same scale and category colors across comparisons. Inherit text color on unfilled
-surfaces so the answer works in light and dark themes. Scripts, media and forms are
-unavailable inline. For an interactive document, use a fenced html block starting with
-<!doctype html> and self-contained CSS and JavaScript. The user can open it with Preview.
-Use ordinary Markdown for prose and normal code fences for source examples.
+{reply_guidance}
 Connectors can use configured HTTPS browser origins and these public Open-Meteo endpoints:
 https://geocoding-api.open-meteo.com/v1/search (name, count) and
 https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperature_unit).
@@ -131,7 +123,19 @@ class Adapter:
 class Environment:
     config = None
 
-    def __init__(self, session, event, requests, browser, catalog, depth=0, *, instructions=""):
+    def __init__(
+        self,
+        session,
+        event,
+        requests,
+        browser,
+        catalog,
+        depth=0,
+        *,
+        instructions="",
+        html_preview=False,
+    ):
+        self.html_preview = html_preview
         self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -218,6 +222,7 @@ class Environment:
                 self.catalog,
                 1,
                 instructions=self.instructions,
+                html_preview=self.html_preview,
             )
             results = []
             for step in steps:
@@ -251,7 +256,13 @@ def invoke(env, task, context):
         if env.browser.origins
         else "Browsing is disabled. JSON connectors to supported public endpoints remain available."
     )
-    result = agent.run(task, instructions=PROMPT.replace("{browser_tools}", browser_tools))
+    reply_guidance = (
+        GRAPHICAL_REPLY if env.html_preview else "Interface: text. HTML preview is unavailable."
+    )
+    instructions = PROMPT.replace("{reply_guidance}", reply_guidance).replace(
+        "{browser_tools}", browser_tools
+    )
+    result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":
         raise RuntimeError(result["exit_status"])
     return result["submission"]
@@ -268,6 +279,7 @@ def run(
     config=None,
     extract_only=False,
     learning_worker=None,
+    html_preview=False,
 ):
     with (
         nullcontext()
@@ -437,6 +449,7 @@ def run(
                         browser,
                         catalog,
                         instructions=personal_instructions(),
+                        html_preview=html_preview,
                     )
                     output = invoke(
                         env,

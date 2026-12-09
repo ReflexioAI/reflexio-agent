@@ -842,6 +842,7 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
         "assistant",
         "```html\n<!DOCTYPE html><html><head><style>"
         ":root {--ink:#527fca} #total {color:var(--ink)}"
+        "@media(prefers-color-scheme:dark){:root {--ink:#ffffff}}"
         "</style></head><body><button>Calculate</button><output id='total'></output>"
         "<script>document.querySelector('button').onclick = () => {"
         "document.querySelector('output').textContent = (90 + 90 + 30) + ' min';"
@@ -849,13 +850,21 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     )
     chat_page.evaluate("(id) => localStorage.session = id", session.id)
     chat_page.reload()
+    # Let Chromium resolve embedded color schemes instead of forcing light in every frame.
+    chat_page.emulate_media(color_scheme="null")
     button = chat_page.get_by_role("button", name="Preview", exact=True)
     expect(button).to_be_visible()
     expect(chat_page.locator("iframe")).to_have_count(0)
     button.click()
     frame = chat_page.frame_locator(".code-card iframe")
+    chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
     frame.get_by_text("Calculate").click()
     expect(frame.locator("output")).to_have_text("210 min")
+    expect(frame.locator("output")).to_have_css("color", "rgb(82, 127, 202)")
+    chat_page.evaluate("document.documentElement.dataset.theme = 'dark'")
+    expect(frame.locator("output")).to_have_css("color", "rgb(255, 255, 255)")
+    chat_page.emulate_media(color_scheme="light")
+    chat_page.evaluate("document.documentElement.dataset.theme = 'system'")
     expect(frame.locator("output")).to_have_css("color", "rgb(82, 127, 202)")
     expect(chat_page.locator(".code-card iframe")).to_have_attribute("sandbox", "allow-scripts")
     assert frame.locator("body").evaluate("() => self.origin") == "null"
