@@ -539,7 +539,7 @@ def serve(port, demo, secret, lan=False):
                         with activity_lock:
                             active_chats.discard(s.id)
                         reservation.release()
-                        raise
+                        return self.reply(503, {"error": "Could not start the chat worker."})
                 elif self.path != "/new":
                     return self.reply(404, {})
                 self.reply(200, s.id)
