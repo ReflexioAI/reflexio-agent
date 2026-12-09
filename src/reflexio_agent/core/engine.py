@@ -12,6 +12,7 @@ from minisweagent.exceptions import Submitted
 
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
@@ -90,7 +91,8 @@ class Adapter:
 class Environment:
     config = None
 
-    def __init__(self, session, event, requests, browser, catalog, depth=0):
+    def __init__(self, session, event, requests, browser, catalog, depth=0, *, instructions=""):
+        self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
@@ -158,7 +160,13 @@ class Environment:
                     workflow_steps(self.catalog.entries["workflows", args["name"]]),
                 )
             child = Environment(
-                self.session, self.event, self.requests, self.browser, self.catalog, 1
+                self.session,
+                self.event,
+                self.requests,
+                self.browser,
+                self.catalog,
+                1,
+                instructions=self.instructions,
             )
             results = []
             for step in steps:
@@ -173,6 +181,10 @@ class Environment:
 
 
 def invoke(env, task, context):
+    if env.instructions:
+        context = (
+            "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
+        )
     agent = DefaultAgent(
         Adapter(env.requests, context),
         env,
@@ -323,7 +335,14 @@ def run(
                                 + catalog.entries["skills", name]
                             )
                     output = invoke(
-                        Environment(session, event, requests, browser, catalog),
+                        Environment(
+                            session,
+                            event,
+                            requests,
+                            browser,
+                            catalog,
+                            instructions=personal_instructions(),
+                        ),
                         message,
                         "Conversation history: "
                         + json.dumps(prior[-16:])[-12000:]

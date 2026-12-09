@@ -135,6 +135,19 @@ reflexio-agent component import evaluated-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
+## Personal instructions
+
+Reflexio works with its built-in prompt on a fresh install. To add standing instructions,
+edit `~/.reflexio-agent/AGENTS.md` or run `reflexio-agent setup --instructions` to create
+a starter. With `REFLEXIO_HOME` set, use that directory instead. The starter command
+preserves an existing file. Use a regular UTF-8 file up to 16 KiB.
+
+For example, write “Ask before booking a restaurant.” The host reads the file at the
+start of each chat turn, including resumed conversations, and shares that snapshot with
+delegated agents and workflow steps. Edits take effect on the next turn across desktop,
+web and terminal. Personal instructions are sent to your configured chat model. Memory
+extraction and tuning use their own prompts.
+
 ## Development
 
 See [the design and implementation plan](docs/design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and browsers from the repository root. The Python and Node Playwright packages can require different Chromium builds.

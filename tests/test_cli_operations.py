@@ -139,3 +139,17 @@ def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         command("ask", " ")
     assert "non-empty" in capsys.readouterr().err
+
+
+@pytest.mark.integration
+def test_personal_instructions_starter(command, tmp_path):
+    from reflexio_agent.configuration.instructions import personal_instructions
+
+    assert personal_instructions() == ""
+    path = tmp_path / "AGENTS.md"
+    assert not path.exists()
+    command("setup", "--instructions")
+    assert "Personal instructions" in personal_instructions()
+    path.write_text("My own rules.")
+    command("setup", "--instructions")
+    assert personal_instructions() == "My own rules."

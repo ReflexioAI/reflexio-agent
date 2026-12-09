@@ -214,3 +214,54 @@ def test_explicit_skill_supplies_installed_instructions(tmp_path, monkeypatch, i
     engine.run(Session(str(uuid4())), invocation, demo=True)
     assert captured[0][0] == invocation
     assert f"User-selected skill: skills/weekly-review\n{body}" in captured[0][1]
+
+
+@pytest.mark.integration
+def test_personal_instructions_per_turn_and_delegation(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    path = tmp_path / "AGENTS.md"
+    path.write_text("First personal preference")
+    apply(propose("subagents", "editor", "Proofread", []))
+    session = Session(str(uuid4()))
+    seen = []
+    ask = engine.Requests.ask
+
+    def inspect(self, messages, purpose):
+        seen.append((purpose, json.dumps(messages)))
+        reply = ask(self, messages, purpose)
+        if len(seen) == 1:
+            path.write_text("Updated personal preference")
+            return {"tool": "delegate", "args": {"name": "editor", "task": "Check spelling"}}
+        return reply
+
+    monkeypatch.setattr(engine.Requests, "ask", inspect)
+    engine.run(session, "Check this", demo=True)
+    assert [purpose for purpose, _ in seen] == ["chat", "chat", "chat", "extract"]
+    assert all("First personal preference" in text for _, text in seen[:3])
+    assert "First personal preference" not in seen[-1][1]
+    engine.run(session, "Next message", demo=True)
+    assert "Updated personal preference" in seen[-2][1]
+    assert "First personal preference" not in seen[-2][1]
+    assert "Updated personal preference" not in seen[-1][1]
+    engine.run(session, "", tune=True, demo=True)
+    assert seen[-1][0] == "tune" and "Updated personal preference" not in seen[-1][1]
+
+
+@pytest.mark.unit
+def test_personal_instruction_file_validation(tmp_path, monkeypatch):
+    from reflexio_agent.configuration.instructions import MAX_BYTES, personal_instructions
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    path = tmp_path / "AGENTS.md"
+    path.write_bytes(b" \n")
+    assert personal_instructions() == ""
+    path.write_bytes(b"x" * (MAX_BYTES + 1))
+    with pytest.raises(ValueError, match="16 KiB"):
+        personal_instructions()
+    path.write_bytes(b"\xff")
+    with pytest.raises(ValueError, match="UTF-8"):
+        personal_instructions()
+    path.unlink()
+    path.symlink_to(tmp_path / "other")
+    with pytest.raises(ValueError, match="local text file"):
+        personal_instructions()
