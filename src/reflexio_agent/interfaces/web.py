@@ -63,10 +63,16 @@ def lan_interfaces():
 
 
 def serve(port, demo, secret, lan=False):
-    networks = lan_interfaces() if lan else {}
+    try:
+        networks = lan_interfaces() if lan is not False else {}
+    except OSError as exc:
+        if lan:
+            raise SystemExit("Could not inspect network interfaces for --lan.") from exc
+        networks = {}
     if lan and not networks:
         raise SystemExit("Connect to a private IPv4 Wi-Fi or Ethernet network and try --lan again.")
     token = secrets.token_urlsafe(32)
+    browser_key = secrets.token_urlsafe(16)
     pairing_code = f"{secrets.randbelow(1000000):06d}"
     failed_pairs = []
     pairing_lock = threading.Lock()
@@ -126,7 +132,10 @@ def serve(port, demo, secret, lan=False):
 
         def authenticated(self):
             expected = token if self.local() else lan_token
-            return self.headers.get("Authorization") == "Bearer " + expected
+            authorization = self.headers.get("Authorization")
+            return authorization == "Bearer " + expected or (
+                self.local() and authorization == "Bearer " + browser_key
+            )
 
         def do_GET(self):
             nonlocal prompt_after
@@ -485,10 +494,15 @@ def serve(port, demo, secret, lan=False):
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
-        print(f"Open on this computer: {local_url}", flush=True)
+        print(
+            f"Open on this computer: http://127.0.0.1:{local.server_port}/#{browser_key}",
+            flush=True,
+        )
         if shared:
             print("\nOn another device on the same network, open:")
             for address in shared:
                 print(f"  http://{address}:{local.server_port}")
             print(f"Then enter pairing code: {pairing_code}", flush=True)
+        elif lan is None:
+            print("Local access only. No private network listener is available.", flush=True)
         local.serve_forever()

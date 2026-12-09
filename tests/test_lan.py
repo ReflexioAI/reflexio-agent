@@ -34,7 +34,6 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 "service",
                 "start",
                 "--demo",
-                "--lan",
                 "--port",
                 "0",
             ],
@@ -51,6 +50,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 local_line = proc.stdout.readline()
             assert local_line.startswith("Open on this computer: http://127.0.0.1:")
             local_link = local_line.split()[-1]
+            browser_key = local_link.split("#")[1]
+            assert len(browser_key) == 22
             assert proc.stdout.readline() == "\n"
             assert proc.stdout.readline().strip() == "On another device on the same network, open:"
             links = []
@@ -69,6 +70,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             assert pair_desktop(lan, code) == key
             host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
+            browser_headers = {"Authorization": "Bearer " + browser_key}
+            assert client.get(local + "/sessions", headers=browser_headers).status_code == 200
+            assert client.get(lan + "/sessions", headers=browser_headers).status_code == 403
             assert client.get(lan + "/sessions").status_code == 403
             assert client.get(local + "/settings", headers=headers).status_code == 403
             assert client.get(lan + "/settings", headers=headers).status_code == 403
@@ -121,5 +125,32 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             assert (
                 client.post(local + "/pair", json={}, headers={"Origin": local}).status_code == 403
             )
+        finally:
+            proc.terminate()
+
+
+def test_auto_sharing_survives_interface_discovery_failure(tmp_path):
+    setup = """from reflexio_agent.interfaces import web
+def offline():
+    raise OSError("Adapter unavailable")
+web.lan_interfaces = offline
+from reflexio_agent.cli import agent_main
+agent_main()
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", setup, "service", "start", "--demo", "--port", "0"],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+    ) as proc:
+        try:
+            assert proc.stdout
+            origin, key = proc.stdout.readline().split()[-1].split("/#")
+            assert proc.stdout.readline().startswith("Local access only.")
+            with httpx.Client(trust_env=False) as client:
+                result = client.get(
+                    origin + "/sessions", headers={"Authorization": "Bearer " + key}
+                )
+                result.raise_for_status()
         finally:
             proc.terminate()

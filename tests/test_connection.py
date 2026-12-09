@@ -20,6 +20,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             "from reflexio_agent.cli import agent_main; agent_main()",
             "service",
             "start",
+            "--local-only",
             "--demo",
             "--port",
             "0",
@@ -50,7 +51,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     page.get_by_role("button", name="Show nearby agents").click()
                     page.get_by_role("button", name="Office", exact=False).click()
                     expect(field).to_have_value(host_link)
-                    (client / "service.url").write_text(private_link)
+                    (client / "service.url").write_text((tmp_path / "host/service.url").read_text())
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
                     (client / "last-agent.url").write_text("http://127.0.0.1:1")
