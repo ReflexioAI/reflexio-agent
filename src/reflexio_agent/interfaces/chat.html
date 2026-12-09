@@ -844,6 +844,10 @@
     });
     let chatView = 0;
     async function select(s) {
+      const article = el("article");
+      if (article.dataset.sessionId === s) {
+        article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
+      }
       replyActions.stop();
       attachments.clear();
       chatView++;
