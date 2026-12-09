@@ -543,6 +543,7 @@ def test_tool_journal_is_hidden_but_failed_turn_explains_recovery(chat_page: Pag
         {"kind": "tool_started", "data": "browser"},
         {"kind": "tool_result", "data": {"call": "internal-id", "result": {"error": "blocked"}}},
         {"kind": "tool_started", "data": "shell"},
+        {"kind": "learning_error", "data": "The model returned invalid JSON."},
         {"kind": "finished", "data": "RuntimeError: Docker could not confirm sandbox cleanup"},
     ]
     page.route("**/" + session, lambda route: route.fulfill(json=rows))

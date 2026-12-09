@@ -340,3 +340,20 @@ def test_tool_instructions_reflect_browser_access(monkeypatch, origins):
     assert "without network access" in instructions
     assert ("browser(op=" in instructions) == bool(origins)
     assert ("https://example.org" if origins else "Browsing is disabled") in instructions
+
+
+@pytest.mark.unit
+def test_large_tool_result_preserves_memory_evidence_ids():
+    from reflexio_agent.learning import extract
+
+    events = [
+        {"id": "question", "kind": "user", "data": "What's the weather?"},
+        {"id": "weather", "kind": "tool_result", "data": {"forecast": "x" * 40000}},
+        {"id": "reply", "kind": "assistant", "data": "Clear skies."},
+    ]
+    requests = Mock()
+    requests.ask.return_value = {"changes": []}
+    assert extract(events, requests, Catalog({}, {})) == []
+    prompt = requests.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:")[0]
+    assert len(prompt) <= 24000
+    assert [row["id"] for row in json.loads(prompt)] == ["question", "weather", "reply"]

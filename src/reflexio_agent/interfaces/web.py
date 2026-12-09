@@ -6,6 +6,7 @@ import secrets
 import socket
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
@@ -461,7 +462,16 @@ def serve(port, demo, secret, lan=False):
 
                     def work():
                         try:
-                            send(s, text, demo, secret, image, reservation, config)
+                            send(
+                                s,
+                                text,
+                                demo,
+                                secret,
+                                image,
+                                reservation,
+                                config,
+                                learning_worker=learning_worker,
+                            )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
                         finally:
@@ -515,6 +525,9 @@ def serve(port, demo, secret, lan=False):
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
         except Timeout as exc:
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
+        learning_worker = stack.enter_context(
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory")
+        )
         resume_deletions()
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"

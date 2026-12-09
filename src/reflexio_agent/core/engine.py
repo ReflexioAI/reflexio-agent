@@ -1,9 +1,11 @@
 import base64
 import json
+import logging
 import os
 from contextlib import nullcontext
 from uuid import uuid4
 
+import httpx
 from filelock import FileLock
 
 os.environ.setdefault("MSWEA_SILENT_STARTUP", "1")
@@ -243,6 +245,7 @@ def run(
     reservation=None,
     config=None,
     extract_only=False,
+    learning_worker=None,
 ):
     with (
         nullcontext()
@@ -340,6 +343,43 @@ def run(
                 if proposals or not changes:
                     event("candidates", proposals)
 
+            def report_learning_error(reason):
+                logging.getLogger("reflexio_agent.learning").info(
+                    "Automatic memory extraction failed (session=%s run=%s): %s",
+                    session.id,
+                    identity,
+                    reason,
+                )
+                try:
+                    event("learning_error", reason)
+                except FileNotFoundError:
+                    pass  # Conversation deleted while the job was running.
+
+            def learn():
+                try:
+                    evidence = [e for e in session.events() if e["run"] == identity]
+                    if learning_worker is None:
+                        ids = extract(evidence, requests, catalog)
+                    else:
+                        ids = extract(
+                            evidence, requests, Catalog.load(), commit=session.learning_commit
+                        )
+                    if ids:
+                        record_learning(ids)
+                except InterruptedError:
+                    if learning_worker is None:
+                        raise
+                except Exception as exc:
+                    if isinstance(exc, InvalidLearningResponse):
+                        reason = str(exc)
+                    elif isinstance(exc, json.JSONDecodeError):
+                        reason = "The model returned invalid JSON."
+                    elif isinstance(exc, httpx.HTTPStatusError):
+                        reason = f"Provider returned HTTP {exc.response.status_code}."
+                    else:
+                        reason = type(exc).__name__
+                    report_learning_error(reason)
+
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
@@ -396,25 +436,11 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if requests.left:
-                        try:
-                            ids = extract(
-                                [e for e in session.events() if e["run"] == identity],
-                                requests,
-                                catalog,
-                            )
-                            if ids:
-                                record_learning(ids)
-                        except InterruptedError:
-                            raise
-                        except InvalidLearningResponse as exc:
-                            event("learning_error", str(exc))
-                        except json.JSONDecodeError:
-                            event("learning_error", "The model returned invalid JSON.")
-                        except Exception as exc:
-                            event("learning_error", type(exc).__name__)
+                    if requests.left and learning_worker is None:
+                        learn()
                     if (
                         not demo
+                        and (learning_worker is None or requests.left > 1)
                         and not (session.path / "title.txt").exists()
                         and not any(
                             e["kind"] == "request" and e["data"].get("purpose") == "title"
@@ -430,6 +456,11 @@ def run(
                         except Exception as exc:
                             event("title_error", type(exc).__name__)
             event("finished", "complete")
+            if learning_worker is not None and not (tune or extract_only) and requests.left:
+                try:
+                    learning_worker.submit(learn)
+                except RuntimeError:
+                    report_learning_error("Memory worker is shutting down.")
         except Exception as exc:
             event(
                 "finished",

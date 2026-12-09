@@ -3,6 +3,7 @@ import logging
 import os
 import shutil
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
@@ -24,6 +25,12 @@ class Session:
     def ensure_available(self):
         if self.path.is_symlink() or (self.path / "deleted").exists():
             raise FileNotFoundError(self.id)
+
+    @contextmanager
+    def learning_commit(self):
+        with self.writer:
+            self.ensure_available()
+            yield
 
     def events(self):
         with self.writer:

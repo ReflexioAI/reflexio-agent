@@ -746,7 +746,6 @@
       if (!response.ok) return;
       const rows = await response.json();
       if (id !== active) return;
-      void maybeShowStar(rows.at(-1));
       const key =
         active +
         ":" +
@@ -754,6 +753,7 @@
         ":" +
         (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : "");
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
+      void maybeShowStar(lastRun);
       el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
@@ -766,7 +766,7 @@
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
         if (
-          ["usage", "request", "tool_started"].includes(e.kind) ||
+          ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
           (e.kind === "tool_result" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
@@ -791,9 +791,6 @@
           s.append(node("small", "Proposed changes"));
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
           for (const candidate of e.data) s.append(node("pre", "/show " + candidate));
-        } else if (e.kind === "learning_error") {
-          s.append(node("small", "Memory"), node("p",
-            "Memory extraction didn’t finish. Run /extract to retry using this conversation."));
         } else if (e.kind === "finished") {
           const reason = String(e.data).replace(/^(?:RuntimeError|ValueError|InterruptedError):\s*/, "");
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
