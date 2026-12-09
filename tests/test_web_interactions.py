@@ -912,6 +912,10 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert chat_page.evaluate("window.spoken.text") == "Answer to second"
     chat_page.evaluate("window.spoken.onend()")
     expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
+    row.get_by_role("button", name="Read aloud").click()
+    chat_page.evaluate("window.spoken.onerror()")
+    expect(row.get_by_text("Read aloud unavailable")).to_be_visible()
+    expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
     retry_requests = []
     chat_page.route("**/retry", lambda route: retry_requests.append(route))
     row.get_by_role("button", name="Retry in a new chat").click()
