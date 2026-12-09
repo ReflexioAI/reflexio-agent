@@ -510,6 +510,7 @@ def serve(port, demo, secret, lan=False):
                                 reservation,
                                 config,
                                 learning_worker=learning_worker,
+                                html_preview=True,
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
