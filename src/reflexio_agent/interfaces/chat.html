@@ -120,7 +120,7 @@
       <textarea
         aria-label="Message" aria-autocomplete="list" aria-controls="commandMenu" aria-haspopup="listbox"
         placeholder="Message reflexio agent"
-        rows="2"
+        rows="1"
       ></textarea>
       <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
       <div id="commandDescription" role="tooltip" hidden></div>
@@ -1018,7 +1018,8 @@
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();
-      el("#chat textarea").value = "";
+      draft.value = "";
+      draft.dispatchEvent(new Event("input"));
       el("#chat textarea").focus();
     };
     el("#stop").onclick = () => post("/stop", { id });
@@ -1042,6 +1043,7 @@
         const session = await post("/send", { id: target, ...message, selection });
         if (view === chatView) {
           input.value = "";
+          input.dispatchEvent(new Event("input"));
           await select(session);
         }
       } catch (err) {
@@ -1112,6 +1114,7 @@
     }
     function chooseCommand(option) {
       draft.value = option.dataset.command.replace(" ID", " ");
+      draft.dispatchEvent(new Event("input"));
       closeCommands();
       draft.focus();
     }
