@@ -272,7 +272,7 @@
     document.querySelector("#webSwitch form").onsubmit = event => {
       if (event.submitter?.value === "connect") {
         const target = new URL(document.querySelector("#webSwitch input").value);
-        if (/^https?:$/.test(target.protocol)) location.assign(target.origin + "/");
+        if (/^https?:$/.test(target.protocol)) location.assign(target.origin + "/" + target.hash);
       }
     };
     const loginPath = local ? "/local-start" : "/pair";

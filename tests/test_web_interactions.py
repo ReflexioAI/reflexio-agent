@@ -16,10 +16,10 @@ def test_browser_agent_details_and_switch(chat_page: Page):
     details.click()
     page.get_by_role("button", name="Switch agent").click()
     dialog = page.get_by_role("dialog", name="Switch agent")
-    dialog.get_by_label("Agent URL").fill("http://office.test:8765")
-    page.route("http://office.test:8765/", lambda route: route.fulfill(body="Next agent"))
+    dialog.get_by_label("Agent URL").fill("http://127.0.0.1:8765/#abcd2345")
+    page.route("http://127.0.0.1:8765/", lambda route: route.fulfill(body="Next agent"))
     dialog.get_by_role("button", name="Open agent").click()
-    expect(page).to_have_url("http://office.test:8765/")
+    expect(page).to_have_url("http://127.0.0.1:8765/#abcd2345")
 
 
 def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
