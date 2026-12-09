@@ -782,7 +782,7 @@ def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monke
     expect(visual).to_have_css("border-top-width", "0px")
     expect(visual.locator("h3")).to_have_css("margin-bottom", "4px")
     expect(visual.get_by_role("img", name="Timeline")).to_be_visible()
-    grid = visual.locator("div").filter(has=chat_page.get_by_text("87.5%", exact=True))
+    grid = visual.locator("section > div").filter(has=chat_page.get_by_text("87.5%", exact=True))
     expect(grid).to_have_css("border-top-width", "1px")
     cells = grid.locator(":scope > div")
     assert len(set(cells.evaluate_all("els => els.map(el => el.offsetTop)"))) == 1
