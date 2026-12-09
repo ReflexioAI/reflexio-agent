@@ -85,11 +85,19 @@ def undo(identity):
     )
 
 
-def _write(kind, name, body, expected):
+def _write(kind, name, body, expected, *, backup=False):
     path = target(kind, name)
     old = path.read_text() if path.exists() else None
     if digest(old) != expected:
         raise ValueError("Component changed since proposal")
+    if backup and old is not None and old != body:
+        revision = home() / "history" / "memory" / name / (expected + ".md")
+        if revision.resolve() != revision:
+            raise ValueError("Memory history must use local files")
+        revision.parent.mkdir(parents=True, exist_ok=True)
+        tmp = revision.with_name(uuid4().hex)
+        tmp.write_text(old)
+        os.replace(tmp, revision)
     path.parent.mkdir(parents=True, exist_ok=True)
     if body is None:
         path.unlink(missing_ok=True)
@@ -103,4 +111,4 @@ def save_memory(name, body, expected):
     if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
         raise ValueError("Invalid memory text")
     with FileLock(str(home() / "changes.lock")):
-        _write("memory", name, body, expected)
+        _write("memory", name, body, expected, backup=True)

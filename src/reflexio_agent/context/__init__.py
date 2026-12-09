@@ -53,7 +53,10 @@ class Catalog:
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
-            db.execute("CREATE VIRTUAL TABLE docs USING fts5(kind UNINDEXED, name, body)")
+            db.execute(
+                "CREATE VIRTUAL TABLE docs USING fts5("
+                "kind UNINDEXED, name, body, tokenize='porter unicode61')"
+            )
             db.executemany(
                 "INSERT INTO docs VALUES (?, ?, ?)",
                 (

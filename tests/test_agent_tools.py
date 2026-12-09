@@ -134,6 +134,7 @@ def test_full_text_retrieval_and_legacy_memory(tmp_path, monkeypatch):
     catalog = Catalog.load()
     assert "food-preferences" in catalog.retrieve("preferences")
     assert "kimchi soup" in catalog.retrieve("kimchi")
+    assert "skills/cooking" in catalog.retrieve("fermenting")
     assert "skills/cooking" in catalog.retrieve("cabbage")
     assert catalog.retrieve("nonexistent") == ""
 
@@ -149,3 +150,5 @@ def test_memory_extraction_preserves_newer_edits(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="changed"):
         save_memory("food", "Likes soup.", base)
     assert target("memory", "food").read_text() == "Likes sushi and tofu."
+    assert base is not None
+    assert (tmp_path / "history" / "memory" / "food" / (base + ".md")).read_text() == "Likes sushi."
