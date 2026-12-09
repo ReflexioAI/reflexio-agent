@@ -1,0 +1,63 @@
+import hashlib
+import io
+import tarfile
+import wave
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import httpx
+import pytest
+
+from reflexio_agent.interfaces import speech
+
+pytestmark = pytest.mark.unit
+
+
+def test_download_verification_and_cached_install(tmp_path, monkeypatch):
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:bz2") as bundle:
+        entry = tarfile.TarInfo(f"{speech.MODEL}/tokens.txt")
+        entry.size = 3
+        bundle.addfile(entry, io.BytesIO(b"abc"))
+    data = archive.getvalue()
+    response = Mock()
+    response.iter_bytes.side_effect = lambda: iter([data])
+    stream = Mock(return_value=nullcontext(response))
+    monkeypatch.setattr(httpx, "stream", stream)
+    with pytest.raises(ValueError, match="verification"):
+        speech.model_files(tmp_path)
+    assert not (tmp_path / speech.MODEL).exists()
+    monkeypatch.setattr(speech, "ARCHIVE_SHA256", hashlib.sha256(data).hexdigest())
+    folder = speech.model_files(tmp_path)
+    assert (folder / "tokens.txt").read_bytes() == b"abc"
+    assert speech.model_files(tmp_path) == folder and stream.call_count == 2
+
+
+def test_local_and_cloud_speech(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    voice = Mock()
+    voice.generate.return_value = SimpleNamespace(sample_rate=24000, samples=[0.1, -0.1])
+    monkeypatch.setattr(speech, "local_voice", lambda _: voice)
+    clip, mime = speech.synthesize("local", "hello")
+    with wave.open(io.BytesIO(clip)) as audio:
+        assert mime == "audio/wav" and audio.getnframes() == 2 and audio.getframerate() == 24000
+    voice.generate.return_value.samples = []
+    with pytest.raises(ValueError, match="could not read"):
+        speech.synthesize("local", "hello")
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="API_KEY"):
+        speech.synthesize("elevenlabs", "hello")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "test-only")
+    post = Mock(side_effect=[httpx.Response(401), httpx.Response(200, content=b"audio")])
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(ValueError, match="401"):
+        speech.synthesize("elevenlabs", "hello")
+    assert speech.synthesize("elevenlabs", "hello") == (b"audio", "audio/mpeg")
+    assert post.call_args.kwargs["json"]["text"] == "hello"
+    assert post.call_args.kwargs["headers"]["xi-api-key"] == "test-only"
+    with speech._lock, pytest.raises(BlockingIOError):
+        speech.synthesize("local", "hello")
+    for engine, text in [("unknown", "hello"), ("local", ""), ("local", "x" * 601)]:
+        with pytest.raises(ValueError):
+            speech.synthesize(engine, text)

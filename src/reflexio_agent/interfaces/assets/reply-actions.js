@@ -13,13 +13,14 @@ async function copyChatText(value, trigger) {
   }
 }
 
-function createReplyActions(retry) {
+function createReplyActions(retry, engineSelect, fetchClip) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
   let reading = null;
   function updateButtons(root = document) {
     for (const button of root.querySelectorAll("button[data-speech]")) {
+      button.hidden = engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
       const label = {read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state];
@@ -28,9 +29,18 @@ function createReplyActions(retry) {
     }
   }
   function stop() {
-    if (!reading) return;
+    if (!reading) { updateButtons(); return; }
+    const current = reading;
     reading = null;
-    synth.cancel();
+    if (current.audio) {
+      current.abort.abort();
+      current.audio.onended = current.audio.onerror = null;
+      current.audio.pause();
+      current.audio.removeAttribute("src");
+      current.audio.load();
+      if (current.url) URL.revokeObjectURL(current.url);
+      current.status("");
+    } else synth.cancel();
     updateButtons();
   }
   window.addEventListener("pagehide", stop);
@@ -38,18 +48,70 @@ function createReplyActions(retry) {
   function speak(id, text, feedback) {
     if (reading?.id === id) {
       reading.paused = !reading.paused;
-      if (reading.paused) synth.pause();
+      if (reading.audio) {
+        if (reading.paused) reading.audio.pause();
+        else if (reading.url) { reading.status(""); void reading.audio.play().catch(reading.fail); }
+      } else if (reading.paused) synth.pause();
       else synth.resume();
       updateButtons();
       return;
     }
     stop();
     const splitLong = sentence => sentence.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu) || [];
+    text = text.replace(/\s+/gu, " ").trim();
     const locale = navigator.language;
     const chunks = Intl.Segmenter
       ? Array.from(new Intl.Segmenter(locale, {granularity: "sentence"}).segment(text),
         part => splitLong(part.segment)).flat()
       : splitLong(text);
+    const engine = engineSelect.value;
+    if (engine !== "system") {
+      const audio = new Audio();
+      const passages = [];
+      for (const part of chunks) {
+        if (!part.trim()) continue;
+        if (passages.length && passages.at(-1).length + part.length <= 500) {
+          passages[passages.length - 1] += part;
+        } else passages.push(part.trimStart());
+      }
+      const status = message => {
+        const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
+        (button?.parentElement.querySelector('[role="status"]') || feedback).textContent = message;
+      };
+      const current = {id, paused: false, audio, abort: new AbortController(), status,
+        url: "", index: 0, fail(error) {
+          if (reading !== current || error?.name === "AbortError") return;
+          if (error?.name === "NotAllowedError" && current.url) {
+            current.paused = true;
+            status("Press Resume reading to play.");
+            updateButtons();
+            return;
+          }
+          stop();
+          status(error?.message || "Audio playback failed");
+        }};
+      reading = current;
+      async function nextClip() {
+        if (reading !== current) return;
+        if (current.url) URL.revokeObjectURL(current.url);
+        current.url = "";
+        if (current.index === passages.length) { stop(); return; }
+        status(engine === "local" ? "Preparing local voice…" : "Preparing voice…");
+        try {
+          const clip = await fetchClip(engine, passages[current.index++], current.abort.signal);
+          if (reading !== current) return;
+          current.url = URL.createObjectURL(clip);
+          audio.src = current.url;
+          status("");
+          if (!current.paused) await audio.play();
+        } catch (error) { current.fail(error); }
+      }
+      audio.onended = nextClip;
+      audio.onerror = current.fail;
+      updateButtons();
+      void nextClip();
+      return;
+    }
     const voices = synth.getVoices?.() || [];
     const language = locale.split("-")[0].toLowerCase();
     const quality = voice => /premium/i.test(voice.name) ? 3 :
@@ -93,7 +155,6 @@ function createReplyActions(retry) {
       setTimeout(() => { feedback.textContent = ""; }, 1800);
     };
     const voice = row.querySelector("[data-speech]");
-    voice.hidden = !synth || !window.SpeechSynthesisUtterance;
     voice.dataset.speech = reply.id;
     voice.onclick = () => {
       const content = section.cloneNode(true);

@@ -377,6 +377,21 @@ def serve(port, demo, secret, lan=False):
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/speech":
+                    from reflexio_agent.interfaces.speech import synthesize
+
+                    try:
+                        clip, mime = synthesize(args["engine"], args["text"])
+                    except BlockingIOError as exc:
+                        return self.reply(409, {"error": str(exc)})
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
+                    except Exception:
+                        return self.reply(
+                            503,
+                            {"error": "Speech unavailable. Check host network and disk space."},
+                        )
+                    return self.reply(200, clip, mime)
                 if self.path == "/star-prompt":
                     if not prompt_after or time.time() < prompt_after:
                         return self.reply(200, False)

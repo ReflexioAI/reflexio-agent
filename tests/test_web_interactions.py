@@ -887,7 +887,8 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
         source.add(run, "user", prompt)
         source.add(run, "assistant", f"**Answer** to {prompt}")
         source.add(run, "finished", "complete")
-    chat_page.add_init_script("""Object.defineProperty(window, "speechSynthesis", {value: {
+    chat_page.add_init_script("""localStorage.speechEngine = "system";
+    Object.defineProperty(window, "speechSynthesis", {value: {
         getVoices() {return [{name: "Basic", lang: navigator.language, localService: true},
             {name: "Enhanced", lang: navigator.language, localService: true}];},
         speak(u) { window.spoken = u; }, pause() {}, resume() {}, cancel() {}
@@ -910,6 +911,10 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert chat_page.evaluate("window.spoken.voice.name") == "Enhanced"
     assert chat_page.evaluate("window.spoken.text") == "Answer to second"
     chat_page.evaluate("window.spoken.onend()")
+    expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
+    row.get_by_role("button", name="Read aloud").click()
+    chat_page.evaluate("window.spoken.onerror()")
+    expect(row.get_by_text("Read aloud unavailable")).to_be_visible()
     expect(row.get_by_role("button", name="Read aloud")).to_be_visible()
     retry_requests = []
     chat_page.route("**/retry", lambda route: retry_requests.append(route))
@@ -974,3 +979,70 @@ def test_code_palette_follows_appearance_and_preserves_contrast(chat_page):
         else:
             palettes[theme] = colors
     assert palettes["light"] != palettes["dark"]
+
+
+def test_neural_read_aloud_pauses_pending_clip_and_switches_provider(chat_page):
+    page = chat_page
+    page.evaluate("""() => {
+      window.Audio = class {
+        constructor() {window.testAudio = this; this.plays = 0;}
+        play() {this.plays++; return Promise.resolve();}
+        pause() {} load() {} removeAttribute() {}
+      };
+    }""")
+    page.get_by_role("textbox", name="Message").fill("Hello there")
+    page.get_by_role("button", name="Send", exact=True).click()
+    read = page.get_by_role("button", name="Read aloud", exact=True)
+    pending = []
+    page.route("**/speech", lambda route: pending.append(route))
+    read.click()
+    expect(page.get_by_text("Preparing local voice…")).to_be_visible()
+    page.get_by_role("button", name="Pause reading").click()
+    assert pending[0].request.post_data_json["engine"] == "local"
+    pending[0].fulfill(content_type="audio/wav", body=b"test")
+    page.wait_for_function("window.testAudio.src?.startsWith('blob:')")
+    assert page.evaluate("window.testAudio.plays") == 0
+    page.get_by_role("button", name="Resume reading").click()
+    assert page.evaluate("window.testAudio.plays") == 1
+    page.evaluate("window.testAudio.onended()")
+    expect(read).to_be_visible()
+    page.evaluate("""() => {
+      const select = document.querySelector('#speechEngine');
+      select.value = 'elevenlabs'; select.dispatchEvent(new Event('change'));
+    }""")
+    read.click()
+    expect(page.get_by_text("Preparing voice…")).to_be_visible()
+    assert pending[1].request.post_data_json["engine"] == "elevenlabs"
+    pending[1].fulfill(status=400, json={"error": "Set the host key."})
+    expect(page.get_by_text("Set the host key.")).to_be_visible()
+    expect(read).to_be_visible()
+
+
+def test_read_aloud_recovers_from_autoplay_block_and_cleans_up_on_exit(chat_page):
+    page = chat_page
+    page.evaluate("""() => {
+      window.Audio = class {
+        constructor() { window.clip = this; }
+        async play() {
+          if (!this.blocked) {
+            this.blocked = true;
+            throw new DOMException("Playback needs a gesture", "NotAllowedError");
+          }
+          this.playing = true;
+        }
+        pause() { this.playing = false; }
+        removeAttribute() { delete this.src; }
+        load() {}
+      };
+    }""")
+    page.route("**/speech", lambda route: route.fulfill(content_type="audio/wav", body=b"clip"))
+    page.get_by_role("textbox", name="Message").fill("Read this aloud")
+    page.get_by_role("button", name="Send", exact=True).click()
+    read = page.get_by_role("button", name="Read aloud", exact=True)
+    read.click()
+    expect(page.get_by_text("Press Resume reading to play.")).to_be_visible()
+    page.get_by_role("button", name="Resume reading").click()
+    assert page.evaluate("window.clip.playing")
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    expect(read).to_be_visible()
+    assert page.evaluate("!window.clip.playing && !window.clip.src && !window.clip.onended")
