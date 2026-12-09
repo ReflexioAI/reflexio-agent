@@ -52,8 +52,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 local_line = proc.stdout.readline()
             assert local_line.startswith("Open on this computer: http://127.0.0.1:")
             local_link = local_line.split()[-1]
-            browser_key = local_link.split("#")[1]
-            assert len(browser_key) == 22
+            launch_code = local_link.split("#")[1]
+            assert len(launch_code) == 8
             assert proc.stdout.readline() == "\n"
             assert proc.stdout.readline().strip() == "On another device on the same network, open:"
             links = []
@@ -72,6 +72,21 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             assert pair_desktop(lan, code) == key
             host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
+            assert (
+                client.get(
+                    local + "/sessions", headers={"Authorization": "Bearer " + launch_code}
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    lan + "/local-start", json={"code": launch_code}, headers={"Origin": lan}
+                ).status_code
+                == 403
+            )
+            browser_key = client.post(
+                local + "/local-start", json={"code": launch_code}, headers={"Origin": local}
+            ).json()["access"]
             browser_headers = {"Authorization": "Bearer " + browser_key}
             assert client.get(local + "/sessions", headers=browser_headers).status_code == 200
             assert client.get(lan + "/sessions", headers=browser_headers).status_code == 403
@@ -158,6 +173,9 @@ agent_main()
             origin, key = proc.stdout.readline().split()[-1].split("/#")
             assert proc.stdout.readline().startswith("Local access only.")
             with httpx.Client(trust_env=False) as client:
+                key = client.post(
+                    origin + "/local-start", headers={"Origin": origin}, json={"code": key}
+                ).json()["access"]
                 result = client.get(
                     origin + "/sessions", headers={"Authorization": "Bearer " + key}
                 )

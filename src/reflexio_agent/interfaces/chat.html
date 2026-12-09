@@ -175,14 +175,27 @@
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
-  <script>
+  <script type="module">
     if (location.hash) {
       const [access, pickerKey] = location.hash.slice(1).split(".");
-      sessionStorage.access = access;
+      history.replaceState(null, "", location.pathname + location.search);
+      if ("{{loopback}}" === "true" && access.length === 8) {
+        sessionStorage.removeItem("access");
+        try {
+          const response = await fetch("/local-start", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({code: access})
+          });
+          if (response.ok) sessionStorage.access = (await response.json()).access;
+        } catch {
+          location.replace("/local-start");
+        }
+      } else {
+        sessionStorage.access = access;
+      }
       if (pickerKey && location.hostname === "127.0.0.1") {
         sessionStorage.setItem("picker-" + new URLSearchParams(location.search).get("picker"), pickerKey);
       }
-      history.replaceState(null, "", location.pathname + location.search);
     }
     const launch = new URLSearchParams(location.search);
     const pickerPort = launch.get("picker");

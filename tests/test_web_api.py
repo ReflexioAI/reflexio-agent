@@ -44,12 +44,22 @@ web.serve(0, True, "")
             origin, key = proc.stdout.readline().split()[-1].split("/#")
             with httpx.Client(
                 base_url=origin,
-                headers={"Authorization": "Bearer " + key, "Origin": origin},
+                headers={"Origin": origin},
                 trust_env=False,
             ) as client:
+                result = client.post("/local-start", json={"code": key})
+                result.raise_for_status()
+                client.headers["Authorization"] = "Bearer " + result.json()["access"]
                 yield client
         finally:
             proc.terminate()
+
+
+def test_local_launch_limits_incorrect_codes(host):
+    for _ in range(5):
+        assert host.post("/local-start", json={"code": "invalid"}).status_code == 403
+    assert host.post("/local-start", json={"code": "invalid"}).status_code == 429
+    assert host.get("/sessions").status_code == 200
 
 
 def test_service_preferences_credentials_and_usage(host, tmp_path):
