@@ -326,7 +326,8 @@ def test_interrupted_memory_write_keeps_last_successful_undo(tmp_path, monkeypat
 
 @pytest.mark.unit
 @pytest.mark.parametrize("origins", [set(), {"https://example.org"}])
-def test_tool_instructions_reflect_browser_access(monkeypatch, origins):
+@pytest.mark.parametrize("html_preview", [False, True])
+def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, html_preview):
     agent = Mock()
     agent.run.return_value = {"exit_status": "Submitted", "submission": "Done"}
     monkeypatch.setattr(engine, "DefaultAgent", Mock(return_value=agent))
@@ -334,10 +335,13 @@ def test_tool_instructions_reflect_browser_access(monkeypatch, origins):
         instructions="",
         requests=SimpleNamespace(config={"calls": 1}),
         browser=SimpleNamespace(origins=origins),
+        html_preview=html_preview,
     )
     engine.invoke(env, "Look up a page", "")
     instructions = agent.run.call_args.kwargs["instructions"]
     assert "without network access" in instructions
+    assert ("fenced rich-html" in instructions) == html_preview
+    assert ("HTML preview is unavailable" in instructions) != html_preview
     assert ("browser(op=" in instructions) == bool(origins)
     assert ("https://example.org" if origins else "Browsing is disabled") in instructions
 
