@@ -32,28 +32,34 @@ async function renderForecast(data) {
       output.didProcess = true;
     };
     const text = (value, extra = {}) => ({type: "TextBlock", text: value, wrap: true, ...extra});
-    const column = (width, item) => ({type: "Column", width, items: [item], verticalContentAlignment: "Center"});
-    const rows = days.map((day, index) => {
-      const icon = forecastIcons.has(day.icon) ? day.icon : "not-available";
-      return {type: "ColumnSet", separator: true, columns: [
-        column(1, text(labels[index])),
-        column("26px", {type: "Image", url: "/assets/weather/" + icon + ".svg", altText: ""}),
-        column(1.3, text(day.condition)),
-        column(1.4, text(day.low + " / " + day.high + unit, {id: "range" + index})),
-        column("40px", text(precipitation(day), {wrap: false, horizontalAlignment: "Right"}))
-      ]};
-    });
+    const node = (tag, value, className) => {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      element.className = className;
+      return element;
+    };
+    const image = day => {
+      const icon = document.createElement("img");
+      icon.src = "/assets/weather/" + (forecastIcons.has(day.icon) ? day.icon : "not-available") + ".svg";
+      icon.alt = "";
+      return icon;
+    };
+    const dateFormat = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", timeZone: "UTC"});
+    const dateRange = dateFormat.formatRange(new Date(days[0].date), new Date(days.at(-1).date));
     const card = new sdk.AdaptiveCard();
-    card.hostConfig = new sdk.HostConfig({fontFamily: "inherit", separator: {lineThickness: 1, lineColor: "#40808080"}});
+    card.hostConfig = new sdk.HostConfig({fontFamily: "inherit"});
     card.parse({type: "AdaptiveCard", version: "1.5", body: [
-      text(location, {weight: "Bolder", size: "Large"}),
-      text(days.length + "-day forecast · " + unit),
-      text(labels[0] + " · " + days[0].condition + " · High " + days[0].high + unit +
-        " / Low " + days[0].low + unit, {weight: "Bolder"}),
-      ...rows, text(source, {size: "Small"})
+      text(location + " · " + dateRange, {size: "Small"}),
     ]});
     const panel = card.render();
     panel.classList.add("forecast-card");
+    const first = days[0];
+    const hero = node("div", "", "forecast-hero");
+    const details = node("div", "", "forecast-details");
+    details.append(node("strong", first.condition + " · Forecast high", ""), node("span", "Low " + first.low + unit, ""));
+    hero.append(image(first), node("strong", first.high + unit, "forecast-high"), details);
+    hero.setAttribute("aria-label", labels[0] + " forecast high " + first.high + unit);
+    panel.append(hero);
     const minimum = Math.min(...days.map(day => day.low));
     const maximum = Math.max(...days.map(day => day.high));
     days.forEach((day, i) => {
@@ -65,9 +71,17 @@ async function renderForecast(data) {
       bar.style.left = (scale ? 100 * (day.low - minimum) / scale : 50) + "%";
       bar.style.right = (scale ? 100 * (maximum - day.high) / scale : 50) + "%";
       track.append(bar);
-      card.getElementById("range" + i).renderedElement.append(track);
+      const row = node("div", "", "forecast-day");
+      const condition = node("span", "", "forecast-condition");
+      condition.append(image(day), node("span", day.condition, ""));
+      row.append(node("time", labels[i], ""), condition, node("span", day.low + "°", "forecast-low"),
+        track, node("strong", day.high + "°", ""), node("span", precipitation(day), "forecast-rain"));
+      panel.append(row);
     });
-    return panel;
+    panel.append(node("small", source, "forecast-source"));
+    const group = document.createElement("div");
+    group.append(node("h3", days.length + "-day weather forecast", "forecast-title"), panel);
+    return group;
   } catch {
     fallback.textContent = [location, ...days.map((day, i) =>
       [labels[i], day.condition, day.low + " / " + day.high + unit, precipitation(day)].join(" · ")), source].join("\n");

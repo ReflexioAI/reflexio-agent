@@ -10,7 +10,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def host(tmp_path):
+def host(tmp_path, request):
+    if getattr(request, "param", None) == "workers":
+        (tmp_path / "test-workers").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
 from reflexio_agent.interfaces import web, dictation
@@ -31,6 +33,19 @@ def credential(action, key, value):
 web.credential = credential
 web.REPOSITORY_PUBLIC = True
 web.star_prompt_after = lambda _: 1
+if (home() / "test-workers").exists():
+    import time
+    start = web.threading.Thread.start
+    def start_worker(thread):
+        if (home() / "fail-start").exists() and "(work)" in thread.name:
+            raise RuntimeError("no threads")
+        return start(thread)
+    web.threading.Thread.start = start_worker
+    def delayed(*args, **kwargs):
+        while not (home() / "release").exists():
+            time.sleep(.01)
+        raise OSError("worker failed")
+    web.send = delayed
 web.serve(0, True, "")
 """
     with subprocess.Popen(
@@ -112,3 +127,27 @@ def test_dictation_http_outcomes(host):
         )
         assert response.status_code == status
         assert response.json().get("text") == ("hello" if status == 200 else None)
+
+
+@pytest.mark.parametrize("host", ["workers"], indirect=True)
+def test_activity_after_send_and_worker_failure(host, tmp_path):
+    from time import monotonic, sleep
+
+    session = host.post("/new", json={}).json()
+    message = {"id": session, "text": "Hello"}
+    failed_start = tmp_path / "fail-start"
+    failed_start.touch()
+    assert host.post("/send", json=message).status_code == 503
+    failed_start.unlink()
+    assert host.post("/send", json=message).status_code == 200
+    headers = {"X-Reflexio-Render": "markdown"}
+    assert host.get("/" + session, headers=headers).headers["X-Reflexio-Working"] == "1"
+    (tmp_path / "release").touch()
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        response = host.get("/" + session, headers=headers)
+        if response.headers["X-Reflexio-Working"] == "0":
+            assert response.json()[-1]["kind"] == "notice"
+            return
+        sleep(0.02)
+    pytest.fail("Failed worker remained active")

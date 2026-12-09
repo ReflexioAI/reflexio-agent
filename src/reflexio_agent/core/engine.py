@@ -52,7 +52,9 @@ https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperatur
 For daily forecasts use forecast(location,latitude,longitude,optional days,optional unit)
 with geocoded coordinates and a resolved place label. Days defaults to 7 (1–16);
 unit is celsius or fahrenheit. A successful result is displayed as a forecast card or table;
-summarize briefly unless the user asks for details.
+When asked to show or redraw a weather card, call forecast even if a prior reply contains
+a forecast table. The UI renders the tool result. Use a short summary for the core forecast;
+report requested extras like wind or UV separately. Avoid duplicating the card as a table.
 For current weather, resolve the city using conversation context, then request current
 temperature_2m,weather_code and report location, time, units and source from the result.
 Clarify if location is ambiguous. Compose steps as needed; use propose for reusable

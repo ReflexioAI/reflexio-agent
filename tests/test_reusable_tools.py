@@ -136,3 +136,65 @@ def test_large_and_unreachable_source(env, monkeypatch):
         monkeypatch.setattr(reusable, "fetch_resource", fetch)
         with pytest.raises(ValueError, match=reason):
             reusable.fetch_json(endpoint, {}, env.browser)
+
+
+@pytest.mark.unit
+def test_saved_connector_forecast_card_preserves_missing_precipitation():
+    from reflexio_agent.tools.weather import SOURCE, connector_card
+
+    daily = {
+        "time": ["2026-12-09"],
+        "weathercode": [0],
+        "temperature_2m_min": [5],
+        "temperature_2m_max": [18],
+    }
+    event = {
+        "tool": "use_tool",
+        "result": {
+            "source": SOURCE,
+            "data": {
+                "latitude": 37.37,
+                "longitude": -122.04,
+                "daily": daily,
+                "daily_units": {"temperature_2m_min": "°C", "temperature_2m_max": "°C"},
+            },
+        },
+    }
+    card = connector_card(event)
+    assert card and isinstance(card["days"], list)
+    assert card["days"][0]["precipitation"] is None
+    assert card["location"] == "37.37°, -122.04°"
+    assert "precipitation_probability_max" not in daily
+    daily["temperature_2m_min"] = []
+    assert connector_card(event) is None
+
+
+@pytest.mark.unit
+def test_connector_only_formats_complete_comparable_daily_temperatures():
+    from reflexio_agent.tools.weather import SOURCE, connector_card
+
+    data = {
+        "latitude": -33.0,
+        "longitude": 18.4,
+        "daily_units": {"temperature_2m_min": "°F", "temperature_2m_max": "°F"},
+        "daily": {
+            "time": ["2026-12-09"],
+            "weather_code": [0],
+            "temperature_2m_min": [-2],
+            "temperature_2m_max": [30],
+            "precipitation_probability_max": [9],
+        },
+    }
+
+    def card(payload, source=SOURCE):
+        return connector_card({"tool": "build_tool", "result": {"source": source, "data": payload}})
+
+    assert card(data)
+    assert not card(data, "https://example.org")
+    assert not card({**data, "latitude": None})
+    assert not card({**data, "daily_units": {"temperature_2m_min": "K"}})
+    assert not card(
+        {**data, "daily_units": {"temperature_2m_min": "°F", "temperature_2m_max": "°C"}}
+    )
+    assert not card({**data, "daily": {"time": []}})
+    assert not card({**data, "daily": {**data["daily"], "temperature_2m_min": [50]}})
