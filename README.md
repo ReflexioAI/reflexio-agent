@@ -1,6 +1,6 @@
 # Reflexio Agent
 
-Reflexio is a personal AI agent you run on your Mac or Linux computer. Chat in the terminal, desktop app, or browser. It can remember your preferences and learn skills you can reuse in later conversations.
+Reflexio is a personal AI agent you run on your Mac or Linux computer. Chat in the desktop app, browser, or terminal. It can remember your preferences and learn skills you can reuse in later conversations.
 
 ## Install
 
@@ -14,26 +14,28 @@ cd reflexio-agent
 
 The installer sets up Python and the dependencies. Keep the cloned folder in place and open a new terminal when installation finishes.
 
-## Have your first conversation
-
-Run `reflexio-agent`. On first launch, follow the prompts to connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. You can change the connection later with `reflexio-agent setup`. To explore terminal chat before connecting an account, run `reflexio-agent chat --demo`.
-
-Try asking, “I prefer vegetarian meals and have 20 minutes to cook. What could I make tonight?” Then ask for a shopping list. To see what Reflexio has remembered, type `/library`.
-
 ## Open desktop or web chat
 
-After connecting your account, start the agent service in a terminal:
+Start the agent service on the computer where you installed Reflexio:
 
 ```sh
 reflexio-agent service start
 ```
 
-Leave the service running and choose how to open chat:
+Leave that terminal running. Choose where to chat:
 
-- **Browser:** Copy the full URL printed beside **Open on this computer**, including the code after `#`. Paste it into your browser’s address bar on the same computer and press Enter.
-- **Desktop app:** Open a second terminal and run `reflexio-agent desktop`. The app connects to the running service automatically.
+- **Desktop app:** Open a second terminal on the same computer and run `reflexio-agent desktop`. The app connects to the service automatically.
+- **Web browser:** Copy the full URL printed beside **Open on this computer**, including the code after `#`. Paste it into your browser’s address bar on that computer and press Enter.
 
-In either interface, open **Recents** to continue your conversation. You can drop an image into chat or type `/` to browse commands and skills. To stop the service, press Ctrl+C in its terminal.
+In the app or browser, open **Settings → AI provider accounts** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
+
+## Connect from a phone or another computer
+
+1. Connect both devices to the same trusted private network. Keep the computer running the agent service awake.
+2. On the other device, open a browser and enter the **Same network** URL printed in the service terminal.
+3. Enter the six-digit **Pair code** from that terminal. Open **Recents** to continue an existing chat.
+
+To pair another desktop app or troubleshoot a missing **Same network** link, see the [connection guide](docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop). To stop the service, press Ctrl+C in its terminal.
 
 ## Guides
 
