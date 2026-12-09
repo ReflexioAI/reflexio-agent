@@ -1,21 +1,24 @@
 from importlib.resources import files
 
+from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
+
 
 def build_system_prompt(browser_origins, *, html_preview):
-    resources = files(__package__)
-    system = resources.joinpath("system.md").read_text(encoding="utf-8").rstrip("\n")
-    browser_tools = (
-        "browser(op=open/inspect/click/fill/scroll,url/selector/value/pixels) can access "
-        + ", ".join(sorted(browser_origins))
-        + " and returns a screenshot."
+    resources = files("reflexio_agent")
+    system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
+    tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    browser = (
+        "browser(op=open/inspect/click/fill/scroll,url/selector/value/pixels) returns screenshots. "
+        "Allowed browser origins: " + ", ".join(sorted(browser_origins))
         if browser_origins
-        else "Browsing is disabled. JSON connectors to supported public endpoints remain available."
+        else "Browsing is disabled."
     )
-    reply_guidance = (
-        resources.joinpath("graphical.md").read_text(encoding="utf-8").rstrip("\n")
+    connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
+        ", ".join(sorted(PUBLIC_ENDPOINTS))
+    )
+    interface = (
+        resources.joinpath("context", "graphical.md").read_text(encoding="utf-8").strip()
         if html_preview
         else "Interface: text. HTML preview is unavailable."
     )
-    return system.replace("{reply_guidance}", reply_guidance).replace(
-        "{browser_tools}", browser_tools
-    )
+    return "\n\n".join((system, tools, browser, connectors, interface))
