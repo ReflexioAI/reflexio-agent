@@ -1,10 +1,11 @@
-// The file picker and file drops share the same staged attachment.
+// Paste, drop, and the file picker share one preview and outgoing attachment.
 function createAttachments() {
   const chat = document.querySelector("#chat"), input = document.querySelector("#attach");
   const chip = document.querySelector("#attachment");
   const preview = document.querySelector("#attachmentPreview");
   const remove = document.querySelector("#removeAttachment");
   const status = document.querySelector("#attachmentStatus");
+  const info = document.querySelector("#attachmentInfo"), doc = document.querySelector("#attachmentDocument");
   let staged = null, previewUrl = null;
 
   function clear() {
@@ -12,7 +13,8 @@ function createAttachments() {
     chip.hidden = true;
     input.value = "";
     status.textContent = "";
-    preview.hidden = remove.hidden = true;
+    info.textContent = "";
+    doc.hidden = preview.hidden = remove.hidden = true;
     preview.removeAttribute("src");
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
@@ -38,7 +40,10 @@ function createAttachments() {
       return;
     }
     staged = {file, isImage};
-    status.textContent = file.name;
+    status.textContent = file.name || (isImage ? "Pasted image" : "Attached file");
+    info.textContent = (isImage ? "Image" : "Text file") + " · " +
+      (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
+    doc.hidden = isImage;
     if (isImage) {
       previewUrl = URL.createObjectURL(file);
       preview.src = previewUrl;
@@ -46,6 +51,19 @@ function createAttachments() {
     }
   }
 
+  chat.querySelector("form").addEventListener("paste", event => {
+    if (!event.clipboardData) return;
+    const files = Array.from(event.clipboardData.files);
+    if (!files.length) {
+      for (const item of event.clipboardData.items) {
+        const file = item.kind === "file" && item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    stage(files);
+  });
   input.onchange = () => { if (input.files.length) stage(input.files); };
   remove.onclick = () => { clear(); input.focus(); };
   window.addEventListener("dragover", event => {

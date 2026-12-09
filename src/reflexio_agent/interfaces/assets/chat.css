@@ -144,9 +144,16 @@ footer { position: relative; }
 #dictate:hover { background: var(--accent); }
 #chat button[type=submit] { width: 38px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); }
 #chat button[type=submit]:disabled { opacity: .55; }
-#attachment { display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; padding-left: 10px; border-radius: 8px; background: var(--accent); font-size: .875rem; }
-#attachment span { overflow-wrap: anywhere; }
-#attachment button { border: 0; background: transparent; }
+#attachment { position: relative; display: flex; align-items: center; gap: 9px; width: fit-content; max-width: 100%; margin: 0 0 8px; padding: 9px 36px 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
+#attachment:has(#attachmentPreview:not([hidden])) { display: grid; width: 128px; gap: 0; padding: 0; }
+#attachmentPreview { width: 100%; height: 116px; object-fit: contain; border-radius: 11px 11px 0 0; }
+.attachment-caption { min-width: 0; }
+#attachment:has(#attachmentPreview:not([hidden])) .attachment-caption { padding: 5px 8px; border-top: 1px solid var(--line); }
+#attachmentStatus, #attachmentInfo { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#attachmentStatus { font-size: .8125rem; font-weight: 500; }
+#attachmentInfo { font-size: .72rem; color: var(--subtle); }
+#attachmentInfo:empty { display: none; }
+#attachment #removeAttachment { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); }
 #composerStatus { color: var(--subtle); font-size: .8125rem; }
 #composerStatus:empty { display: none; }
 #recording { max-width: 100%; margin-bottom: 8px; }
@@ -160,7 +167,7 @@ footer { position: relative; }
 #dismissStar { position: absolute; top: 4px; right: 4px; border: 0; background: transparent; }
 
 #chat.file-drag form { outline: 2px dashed var(--ring); outline-offset: 3px; }
-#attachmentPreview { width: 56px; height: 56px; object-fit: contain; }
+
 #preferences { overflow: auto; }
 #preferences section { width: min(calc(100% - 40px), 640px); margin: 32px auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 #preferences h2 { margin: 0 0 12px; letter-spacing: -.035em; }

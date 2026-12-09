@@ -73,6 +73,20 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             page = browser.new_page()
             page.goto(url)
             page.get_by_label("Message", exact=True).wait_for()
+            draft = page.get_by_label("Message", exact=True)
+            draft.fill("Review this")
+            page.evaluate("""() => {
+              const clipboardData = new DataTransfer();
+              clipboardData.items.add(new File(["Notes"], "my notes.txt", {type: "text/plain"}));
+              document.querySelector("#chat textarea").dispatchEvent(new ClipboardEvent("paste", {
+                bubbles: true, cancelable: true, clipboardData
+              }));
+            }""")
+            expect(page.locator("#attachmentDocument")).to_be_visible()
+            expect(page.locator("#attachmentStatus")).to_have_text("my notes.txt")
+            expect(draft).to_have_value("Review this")
+            page.get_by_role("button", name="Remove attachment").click()
+            expect(page.locator("#attachment")).to_be_hidden()
             page.evaluate("""async () => {
               const canvas = document.createElement("canvas");
               const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
