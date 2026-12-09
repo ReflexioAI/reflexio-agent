@@ -2,7 +2,7 @@ function createComposer(api) {
   const byId = (id) => document.getElementById(id);
   const custom = byId("customModel");
   const status = byId("composerStatus"), mic = byId("dictate");
-  const discardButton = byId("discardRecording"), player = byId("recording");
+  const discardButton = byId("discardRecording");
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
   const wave = byId("voiceWave");
   const draft = document.querySelector("#chat textarea");
@@ -188,12 +188,8 @@ function createComposer(api) {
       job.abort.abort();
       if (job.recorder?.state === "recording") job.recorder.stop();
       release(job);
-      if (job.url) URL.revokeObjectURL(job.url);
     }
-    player.pause();
-    player.removeAttribute("src");
-    player.load();
-    bar.hidden = player.hidden = true;
+    bar.hidden = true;
     delete draft.form.dataset.listening;
     send.disabled = false;
     mic.disabled = false;
@@ -209,8 +205,6 @@ function createComposer(api) {
     mic.disabled = true;
     labelMicrophone("Transcribing…");
     status.textContent = "Transcribing locally. First use downloads the speech model.";
-    job.url = URL.createObjectURL(blob);
-    player.src = job.url;
 
     try {
       // decodeAudioData resamples to the context rate. Mix all channels into mono.
@@ -231,13 +225,13 @@ function createComposer(api) {
         draft.value += (draft.value && !/\s$/.test(draft.value) ? " " : "") + data.text;
         draft.dispatchEvent(new Event("input", {bubbles:true}));
       }
-      status.textContent = data.text ? "Transcript added to draft." : "No speech detected.";
+      status.textContent = data.text ? "" : "No speech detected.";
     } catch (err) {
       if (active === job) status.textContent = err.message;
     } finally {
       if (active === job) {
         bar.hidden = true;
-        player.hidden = false;
+        active = null;
         draft.focus();
         send.disabled = false;
         mic.disabled = false;

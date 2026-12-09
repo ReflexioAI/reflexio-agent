@@ -82,7 +82,7 @@ Pairing grants access to your conversations and agent tools. Local desktop and t
 
 In desktop or web chat, choose a model for the active connection beside the message box. For models with adjustable reasoning, the picker shows the level beside the model name. It starts at **Medium**. Choose **Low**, **High**, or **Let the model choose** in the picker. These choices apply to subsequent sends in the open composer. For a custom OpenAI-compatible endpoint, enter its model ID.
 
-Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Use the audio controls to listen through the system-default speaker or headphones. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
+Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
 
 ## Personal settings
 
