@@ -2,7 +2,7 @@
 
 import re
 from functools import lru_cache
-from html import escape
+from html import escape, unescape
 from html.parser import HTMLParser
 
 import nh3
@@ -11,8 +11,13 @@ from markdown_it.renderer import RendererHTML
 from pygments import highlight
 from pygments.formatters.html import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
-from pygments.util import ClassNotFound
 
+# Use source-language lexers only. Some Pygments aliases decode token dumps or archives.
+_languages = frozenset(
+    "html htm xml svg css scss js javascript jsx ts typescript tsx json python py "
+    "bash sh shell zsh powershell yaml yml toml ini md markdown sql rs rust go "
+    "c cpp c++ csharp cs java kotlin swift ruby rb php diff dockerfile".split()
+)
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -77,14 +82,17 @@ class ReplyRenderer(RendererHTML):
         label = language or "Code"
         source = token.content
         code = escape(source)
-        if language and len(source) <= 32000:
+        if language in _languages and len(source) <= 32000:
             try:
-                lexer = get_lexer_by_name(language, stripnl=False, ensurenl=False)
-            except ClassNotFound:
-                pass
-            else:
+                alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
+                lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
                 label = lexer.name
-                code = highlight(source, lexer, HtmlFormatter(nowrap=True))
+                styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
+                # Keep the visible and copied source exact if a lexer normalizes whitespace.
+                if unescape(re.sub(r"<[^>]+>", "", styled)) == source:
+                    code = styled
+            except RecursionError:
+                pass
         preview = ""
         if language in {"html", "htm"}:
             preview = '<template class="rendered-code">' + _fragment(token) + "</template>"
