@@ -20,14 +20,14 @@ def test_weekly_quota_requires_same_account_and_workspace(monkeypatch):
         "https://api.openai.com/auth": {"chatgpt_account_id": "work"},
     }
     grant = {"sub": "a", "id_token": jwt.encode(claims, "unused-for-test-signature" * 2)}
-    assert quota.matching_limits(grant) == [{"label": "Weekly", "reset": reset, "used": 0}]
+    assert quota.matching_usage(grant)["limits"] == [{"label": "Weekly", "reset": reset, "used": 0}]
     report["accountId"] = "other"
-    assert not quota.matching_limits(grant)
+    assert not quota.matching_usage(grant)
     del report["accountId"]
-    assert not quota.matching_limits(grant)
+    assert not quota.matching_usage(grant)
     report["accountId"] = "work"
     account["email"] = "another@example.com"
-    assert not quota.matching_limits(grant)
+    assert not quota.matching_usage(grant)
 
 
 @pytest.mark.unit
@@ -103,3 +103,23 @@ sys.stdin.read()
     account, report = asyncio.run(quota._read())
     assert account["type"] == "chatgpt"
     assert quota.quota_windows(report) == [{"label": "Primary", "reset": None, "used": 8}]
+
+
+@pytest.mark.unit
+def test_details_keep_credit_and_model_data_out_of_account_summary():
+    report = {
+        "rateLimits": {"credits": {"balance": "5741", "hasCredits": True}},
+        "rateLimitsByLimitId": {"reviews": {"primary": {"usedPercent": 81}}},
+        "rateLimitResetCredits": {
+            "availableCount": 1,
+            "credits": [{"expiresAt": 2000000000, "status": "available", "id": "opaque"}],
+        },
+    }
+    result = quota.provider_usage({"planType": "promax"}, report)
+    assert result["limits"] == []
+    details = result["details"]
+    assert details["planType"] == "promax" and details["availableCount"] == 1
+    assert details["resetCredits"] == [{"expiresAt": 2000000000, "status": "available"}]
+    standard, reviews = details["groups"]
+    assert reviews["limits"][0]["used"] == 81
+    assert standard["credits"] == {"balance": "5741", "hasCredits": True}

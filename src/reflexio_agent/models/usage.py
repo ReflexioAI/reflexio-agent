@@ -31,13 +31,17 @@ def _reset(value, now, provider):
 def response_limits(provider, headers, now):
     windows = []
     plan = provider == "chatgpt"
-    for kind in ("primary", "secondary") if plan else ("tokens", "requests"):
+    kinds = ("primary", "secondary") if plan else ("tokens", "requests")
+    if provider == "anthropic":
+        kinds += ("input-tokens", "output-tokens")
+    for kind in kinds:
         try:
+            counts = {}
             if plan:
                 prefix = f"x-codex-{kind}-"
                 used = float(headers[prefix + "used-percent"])
                 reset = headers.get(prefix + "reset-at")
-                label = kind.capitalize()
+                label = kind.replace("-", " ").capitalize()
             else:
                 other = provider == "anthropic"
                 prefix = f"anthropic-ratelimit-{kind}-" if other else "x-ratelimit-"
@@ -48,10 +52,13 @@ def response_limits(provider, headers, now):
                     continue
                 used = 100 * (limit - remaining) / limit
                 reset = headers.get(prefix + "reset" + suffix)
-                label = kind.capitalize()
+                label = kind.replace("-", " ").capitalize()
+                counts = {"limit": limit, "remaining": remaining}
             expires = _reset(reset, now, provider)
             if 0 <= used <= 100 and (expires is None or math.isfinite(expires)):
-                windows.append({"label": label, "used": round(used, 1), "reset": expires})
+                window = {"label": label, "used": round(used, 1), "reset": expires}
+                window.update(counts)
+                windows.append(window)
         except (KeyError, ValueError, OverflowError, OSError):
             continue
     return windows

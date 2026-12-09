@@ -20,7 +20,7 @@ def test_invalid_and_expired_windows_fall_back_to_token_sample(tmp_path, monkeyp
         },
         1,
     )
-    assert windows == [{"label": "Tokens", "used": 75.0, "reset": None}]
+    assert windows == [{"label": "Tokens", "used": 75.0, "reset": None, "limit": 4, "remaining": 1}]
     usage.record("test", 1, [{**windows[0], "reset": 2}], 8)
     sample = usage.snapshot("openai", "test")
     assert sample["limits"] == [] and sample["tokens"] == 8

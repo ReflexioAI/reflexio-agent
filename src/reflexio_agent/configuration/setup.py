@@ -16,7 +16,7 @@ from reflexio_agent.configuration import (
     read_config,
     settings,
 )
-from reflexio_agent.models.codex_quota import host_reading, matching_limits, quota_windows
+from reflexio_agent.models.codex_quota import host_reading, matching_usage, provider_usage
 from reflexio_agent.models.usage import connection_id, record, response_limits, snapshot
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential
 
@@ -234,7 +234,7 @@ def usage_report(current, session_key="", *, refresh=False):
         connection = None
         name = None
         status = "ready"
-        live_limits = []
+        live_usage = {}
         refresh_status = None
         try:
             if session_key and (session_key[1] or session_key[0] != endpoint):
@@ -250,14 +250,14 @@ def usage_report(current, session_key="", *, refresh=False):
                 if provider == "chatgpt":
                     grant = json.loads(saved)
                     identity = (grant["sub"], grant["client_id"])
-                    live_limits = matching_limits(grant, refresh)
+                    live_usage = matching_usage(grant, refresh)
                 else:
                     identity = saved
                 connection = connection_id(provider, endpoint, identity)
-                if live_limits:
+                if live_usage:
                     host_matched = True
                     refresh_status = "updated"
-                if refresh and isinstance(identity, tuple) and not live_limits:
+                if refresh and isinstance(identity, tuple) and not live_usage.get("limits"):
                     refresh_status = "failed"
                     _, token = chatgpt.grant(identity, account=chatgpt.selected_account(current))
                     with httpx.stream(
@@ -281,21 +281,21 @@ def usage_report(current, session_key="", *, refresh=False):
             providers.append(
                 {
                     **snapshot(provider, connection),
-                    **({"limits": live_limits} if live_limits else {}),
+                    **{k: v for k, v in live_usage.items() if k != "limits" or v},
                     "status": status,
                     "account_name": name,
                     "refresh_status": refresh_status,
                 }
             )
     if not session_key and not host_matched:
-        _, host_report = host_reading(refresh)
-        if limits := quota_windows(host_report):
+        host_account, host_report = host_reading(refresh)
+        if host_usage := provider_usage(host_account, host_report):
             providers.append(
                 {
                     "provider": "codex",
                     "account_name": "Host account",
                     "status": "ready",
-                    "limits": limits,
+                    **host_usage,
                 }
             )
     return {

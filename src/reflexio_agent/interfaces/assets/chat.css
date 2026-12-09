@@ -376,8 +376,8 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 .usage-heading, #manageAccounts, .provider-card h3, .provider-card > button {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
-#providerDetail { width: min(290px, calc(100vw - 12px)); }
-@media (min-width: 700px) { #providerDetail { left: 391px; } }
+#providerDetail { width: min(360px, calc(100vw - 12px)); max-height: 80dvh; overflow-y: auto; }
+@media (min-width: 700px) { #providerDetail { left: 391px; max-width: calc(100vw - 405px); } }
 .usage-heading button { background: transparent; border: 0; color: var(--subtle); }
 #usageRows { margin: 6px 0; }
 #usageRows button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; border: 0; background: transparent; }
@@ -521,3 +521,12 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   font-weight: 400; font-size: .78rem; line-height: 1.4;
   box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
 }
+
+#detailBody { overflow-wrap: anywhere; }
+#detailBody > div { gap: 12px; }
+#detailBody > div > :last-child { text-align: end; }
+#detailBody h4 { margin: 14px 0 3px; padding-top: 10px; border-top: 1px solid var(--line); }
+#detailBody .detail-window { display: grid; grid-template-columns: 1fr auto auto; margin: 12px 0; gap: 5px; }
+.detail-window strong { white-space: normal; }
+.detail-window meter { grid-column: 1 / -1; grid-row: 2; width: 100%; }
+#detailName { margin-right: auto; }
