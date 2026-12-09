@@ -1,7 +1,10 @@
 import json
+import logging
 import os
+import shutil
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from uuid import UUID, uuid4
 
 from filelock import FileLock
@@ -13,12 +16,18 @@ class Session:
     def __init__(self, identity: str):
         self.id = str(UUID(identity))
         self.path = home() / "sessions" / self.id
+        self.ensure_available()
         self.path.mkdir(parents=True, exist_ok=True)
         self.log = self.path / "events.jsonl"
         self.writer = FileLock(str(self.path / "writer.lock"))
 
+    def ensure_available(self):
+        if self.path.is_symlink() or (self.path / "deleted").exists():
+            raise FileNotFoundError(self.id)
+
     def events(self):
         with self.writer:
+            self.ensure_available()
             if not self.log.exists():
                 return []
             data = self.log.read_bytes()
@@ -59,11 +68,16 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
     rows = []
     for folder in (root / "sessions").glob("*"):
         try:
-            if str(UUID(folder.name)) != folder.name or not folder.is_dir():
+            if str(UUID(folder.name)) != folder.name or folder.is_symlink() or not folder.is_dir():
                 continue
         except ValueError:
             continue
-        title = None
+        if (folder / "deleted").exists() or (not needle and (folder / "archived").exists()):
+            continue
+        try:
+            title = (folder / "title.txt").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            title = None
         snippet = None
         try:
             with (folder / "events.jsonl").open("rb") as journal:
@@ -116,3 +130,48 @@ def pin_session(identity, pinned):
         marker.touch()
     else:
         marker.unlink(missing_ok=True)
+
+
+def change_session(identity, action, title=None):
+    if not isinstance(identity, str):
+        raise ValueError("Expected a session ID.")
+    if identity != str(UUID(identity)):
+        raise ValueError("Expected a canonical session ID.")
+    folder = home() / "sessions" / identity
+    if folder.is_symlink() or not folder.is_dir():
+        raise FileNotFoundError(identity)
+    with FileLock(str(folder / "run.lock"), timeout=0), FileLock(str(folder / "writer.lock")):
+        if action != "delete" and (folder / "deleted").exists():
+            raise FileNotFoundError(identity)
+        if action == "rename":
+            if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
+                raise ValueError("Use a title between 1 and 100 characters.")
+            with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
+                tmp.write(title.strip())
+            Path(tmp.name).replace(folder / "title.txt")
+        elif action == "archive":
+            (folder / "archived").touch()
+            pin_session(identity, False)
+        elif action == "delete":
+            pin_session(identity, False)
+            pending = folder / "delete-pending"
+            pending.touch()
+            (folder / "deleted").touch()
+            for item in folder.iterdir():
+                if item.name in {"run.lock", "writer.lock", "deleted", "delete-pending"}:
+                    continue
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink()
+            pending.unlink()
+        else:
+            raise ValueError("Unknown conversation action.")
+
+
+def resume_deletions():
+    for marker in (home() / "sessions").glob("*/delete-pending"):
+        try:
+            change_session(marker.parent.name, "delete")
+        except (ValueError, OSError):
+            logging.getLogger(__name__).warning("Could not finish deleting %s", marker.parent.name)

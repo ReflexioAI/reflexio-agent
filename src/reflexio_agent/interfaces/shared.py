@@ -13,7 +13,10 @@ def sessions():
         for p in sorted(
             (home() / "sessions").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True
         )
-        if p.is_dir()
+        if not p.is_symlink()
+        and p.is_dir()
+        and not (p / "deleted").exists()
+        and not (p / "archived").exists()
     ]
 
 

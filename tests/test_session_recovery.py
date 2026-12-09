@@ -115,3 +115,36 @@ def test_learning_command_reports_progress_before_reviewing_history(
     assert spy.call_args.kwargs == {"offline": offline}
     assert session.events()[-2]["data"] == ["example-id"]
     assert session.events()[-1]["data"] == "complete"
+
+
+def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
+    from filelock import FileLock, Timeout
+
+    from reflexio_agent.core.sessions import change_session, resume_deletions
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add("1", "user", "My conversation")
+    artifact = session.artifact(b"image", ".png")
+    with FileLock(session.path / "run.lock"), pytest.raises(Timeout):
+        change_session(session.id, "delete")
+    with monkeypatch.context() as patch:
+        patch.setattr("shutil.rmtree", Mock(side_effect=PermissionError))
+        with pytest.raises(PermissionError):
+            change_session(session.id, "delete")
+    resume_deletions()
+    assert not artifact.exists() and not session.log.exists()
+    assert not sidebar_sessions("conversation") and not shared.sessions()
+    with pytest.raises(FileNotFoundError):
+        Session(session.id)
+
+    external = tmp_path / "external"
+    external.mkdir()
+    protected = external / "notes.txt"
+    protected.write_text("keep")
+    alias = session.path.parent / str(uuid4())
+    alias.symlink_to(external, target_is_directory=True)
+    with pytest.raises(FileNotFoundError):
+        change_session(alias.name, "delete")
+    assert protected.read_text() == "keep"
+    assert not sidebar_sessions() and not shared.sessions()

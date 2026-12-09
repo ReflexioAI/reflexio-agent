@@ -180,6 +180,16 @@
       <span id="profileStatus" role="status"></span>
     </form>
   </main>
+  <div id="sessionOptions" popover aria-label="Conversation options">
+    <button data-action="pin"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 3 6 6-3 1-3 5 1 2-2 2-4-4-6 6 6-6-4-4 2-2 2 1 5-3z"/></svg><span>Pin</span></button>
+    <button data-action="rename"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 1-5L16 4a2 2 0 0 1 4 4L9 19zM14 6l4 4"/></svg><span>Rename</span></button>
+    <button data-action="archive"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Archive</span></button>
+    <button data-action="delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Delete</span></button>
+  </div>
+  <dialog id="renameChat" class="popup" aria-label="Rename chat">
+    <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
+    <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
+  </dialog>
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
@@ -693,7 +703,14 @@
     async function update() {
       const active = id;
       if (!active) return;
-      const rows = await (await api("/" + active)).json();
+      const response = await api("/" + active);
+      if (response.status === 404 && id === active) {
+        el("#newChat").click();
+        await list();
+        return;
+      }
+      if (!response.ok) return;
+      const rows = await response.json();
       if (id !== active) return;
       void maybeShowStar(rows.at(-1));
       const key =
@@ -705,7 +722,7 @@
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
-      if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = firstMessage.data;
+      if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (key === previous) return;
       if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
@@ -788,10 +805,56 @@
     const recentsPage = el("#recentsPage"), recentQuery = el("#recentQuery");
     const recentDate = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", year: "numeric"});
     let recentSessions = [];
+    const sessionTitles = new Map();
+    const options = el("#sessionOptions"), rename = el("#renameChat");
+    function moreAction(session) {
+      const more = node("button", "⋯");
+      more.className = "pin-action";
+      more.title = "More options for " + session.title;
+      more.setAttribute("aria-label", more.title);
+      more.setAttribute("aria-controls", options.id);
+      more.onclick = () => {
+        const rect = more.getBoundingClientRect();
+        options.querySelector("[data-action=pin] span").textContent = session.pinned ? "Unpin" : "Pin";
+        options.showPopover({ source: more });
+        options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
+        options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
+        options.firstElementChild.focus();
+        options.onclick = async event => {
+          const action = event.target.closest("button")?.dataset.action;
+          if (!action) return;
+          options.hidePopover();
+          more.focus();
+          try {
+            let title;
+            if (action === "rename") {
+              const input = rename.querySelector("input");
+              input.value = session.title;
+              rename.returnValue = "";
+              rename.showModal();
+              input.select();
+              await new Promise(resolve => rename.addEventListener("close", resolve, {once: true}));
+              if (rename.returnValue !== "save") return;
+              title = input.value.trim();
+            }
+            if (action === "delete" && !await showMessagePopup("Permanently delete “" + session.title + "” and its attachments?", "Delete")) return;
+            if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
+            else await post("/session-action", {id: session.id, action, title});
+            if (id === session.id && (action === "archive" || action === "delete")) el("#newChat").click();
+            await list(session.id);
+          } catch (err) {
+            void showMessagePopup(err.message);
+          }
+        };
+      };
+      return more;
+    }
     function pinAction(session) {
-      const action = node("button", session.pinned ? "Unpin" : "Pin");
+      const action = node("button", "");
+      action.append(el("#history summary svg").cloneNode(true));
+      action.setAttribute("aria-pressed", String(session.pinned));
       action.className = "pin-action";
-      action.title = action.textContent + " " + session.title;
+      action.title = (session.pinned ? "Unpin " : "Pin ") + session.title;
       action.setAttribute("aria-label", action.title);
       action.onclick = async () => {
         action.disabled = true;
@@ -817,7 +880,7 @@
         row.onclick = () => { select(s.id); el("#chat textarea").focus(); };
         const entry = node("div", "");
         entry.className = "recent-entry";
-        entry.append(row, pinAction(s));
+        entry.append(row, pinAction(s), moreAction(s));
         return entry;
       });
       el("#recentList").replaceChildren(...rows);
@@ -856,6 +919,8 @@
       if (!response.ok || request !== listRequest) return;
       const sessions = await response.json();
       if (request !== listRequest) return;
+      for (const s of sessions) sessionTitles.set(s.id, s.title);
+      if (sessionTitles.has(id)) el("#chatTitle").textContent = sessionTitles.get(id);
       recentSessions = sessions.filter(s => !s.pinned);
       el("#viewRecents").hidden = !recentSessions.length;
       if (!recentsPage.hidden) renderRecents();
@@ -873,7 +938,7 @@
           link.setAttribute("aria-current", String(s.id === id));
           link.onclick = () => select(s.id);
           const action = pinAction(s);
-          row.append(link, action);
+          row.append(link, action, moreAction(s));
           return row;
         });
         const container = el("#" + group);
@@ -918,6 +983,7 @@
             if (match.snippet && match.snippet !== match.title) button.append(node("small", match.snippet));
             button.onclick = () => {
               searchDialog.close();
+              sessionTitles.set(match.id, match.title);
               select(match.id);
               el("#chat textarea").focus();
             };
