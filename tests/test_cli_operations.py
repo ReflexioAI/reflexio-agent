@@ -1,0 +1,135 @@
+import json
+import os
+import sys
+from unittest.mock import Mock
+
+import httpx
+import pytest
+
+from reflexio_agent import cli
+from reflexio_agent.components import digest, target
+from reflexio_agent.interfaces import connection, setup, terminal
+from reflexio_agent.secrets import chatgpt
+
+
+@pytest.fixture
+def command(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.delenv("REFLEXIO_PROVIDER", raising=False)
+    monkeypatch.delenv("REFLEXIO_BASE_URL", raising=False)
+
+    def invoke(*args):
+        monkeypatch.setattr(sys, "argv", ["reflexio-agent", *args])
+        original_mask = os.umask(0o077)
+        try:
+            cli.agent_main()
+        finally:
+            os.umask(original_mask)
+
+    return invoke
+
+
+def test_component_bundle_round_trip(command, capsys, tmp_path):
+    bundle = tmp_path / "bundle.json"
+    body = "Use short answers"
+    record = dict(kind="memory", name="answers", body=body, sha256=digest(body), contract=1)
+    bundle.write_text(json.dumps(record))
+    command("component", "import", str(bundle))
+    identity = capsys.readouterr().out.strip()
+    path = target("memory", "answers")
+    assert not path.exists()
+    command("component", "apply", identity)
+    assert path.read_text() == body
+    capsys.readouterr()
+    command("component", "export", "memory", "answers")
+    assert json.loads(capsys.readouterr().out) == record
+    command("component", "undo", identity)
+    assert not path.exists()
+    bundle.write_text(json.dumps({**record, "body": "different"}))
+    with pytest.raises(SystemExit):
+        command("component", "import", str(bundle))
+    assert "digest mismatch" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("exception", "message"),
+    [
+        (EOFError(), "cancelled"),
+        (RuntimeError("unlock"), "unlock"),
+        (OSError("internal"), "Setup failed"),
+    ],
+)
+def test_setup_reports_actionable_failure(command, monkeypatch, capsys, exception, message):
+    monkeypatch.setattr(setup, "wizard", Mock(side_effect=exception))
+    with pytest.raises(SystemExit) as error:
+        command("setup")
+    assert error.value.code == 1
+    assert message in capsys.readouterr().err
+
+
+def test_graphical_and_terminal_entry_points(command, monkeypatch):
+    window, chat = Mock(), Mock()
+    monkeypatch.setattr(connection, "open_client", window)
+    monkeypatch.setattr(terminal, "chat", chat)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _: "one-run")
+    command("desktop")
+    command("chat", "--session-key")
+    window.assert_called_once_with()
+    chat.assert_called_once_with(None, False, ("https://api.openai.com/v1", "one-run"))
+
+
+def test_plan_subcommands(command, monkeypatch, capsys):
+    sign_in = Mock(return_value=None)
+    sign_out = Mock(return_value="Revoke in account settings")
+    monkeypatch.setattr(chatgpt, "login", sign_in)
+    monkeypatch.setattr(chatgpt, "logout", sign_out)
+    monkeypatch.setattr(chatgpt, "access_token", lambda: "fixture")
+
+    def models(url, headers):
+        assert headers == {"Authorization": "Bearer fixture"}
+        return httpx.Response(
+            200,
+            request=httpx.Request("GET", url),
+            json={
+                "models": [
+                    {"visibility": "list", "slug": "model-a", "display_name": "Model A"},
+                    {"visibility": "hidden", "slug": "model-b"},
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx, "get", models)
+    command("chatgpt", "login")
+    command("chatgpt", "models")
+    assert capsys.readouterr().out.strip() == "model-a Model A"
+    command("chatgpt", "logout")
+    assert "Revoke" in capsys.readouterr().out
+    sign_in.assert_called_once_with()
+    sign_out.assert_called_once_with()
+
+
+def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
+    saved = Mock(side_effect=["sample", ""])
+    monkeypatch.setattr(cli, "credential", saved)
+    command("key", "status")
+    assert capsys.readouterr().out.strip() == "Configured"
+    command("key", "status")
+    assert capsys.readouterr().out.strip() == "Missing"
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
+    with pytest.raises(SystemExit):
+        command("key", "set")
+    assert "chatgpt login" in capsys.readouterr().err
+
+
+def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
+    def failed(session, *args):
+        session.add("run", "finished", "provider disconnected")
+
+    monkeypatch.setattr(cli, "send", failed)
+    with pytest.raises(SystemExit) as error:
+        command("ask", "hello")
+    assert error.value.code == 1
+    assert capsys.readouterr().err.strip() == "provider disconnected"
+    with pytest.raises(SystemExit):
+        command("ask", " ")
+    assert "non-empty" in capsys.readouterr().err

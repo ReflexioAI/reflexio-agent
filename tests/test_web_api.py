@@ -1,0 +1,102 @@
+import os
+import subprocess
+import sys
+from uuid import uuid4
+
+import httpx
+import pytest
+
+
+@pytest.fixture
+def host(tmp_path):
+    # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
+    program = """
+from reflexio_agent.interfaces import web, dictation
+from reflexio_agent.configuration import home
+from reflexio_agent.secrets import NoKeychain
+def speech(pcm):
+    if pcm == b"xx": raise BlockingIOError("busy")
+    if pcm == b"yy": raise RuntimeError()
+    return "hello"
+dictation.transcribe = speech
+keys = {}
+def credential(action, key, value):
+    if action == "set":
+        if not value: raise NoKeychain("locked")
+        keys[key] = value
+    elif action == "delete": keys.pop(key, None)
+    return keys.get(key, "")
+web.credential = credential
+web.REPOSITORY_PUBLIC = True
+web.star_prompt_after = lambda _: 1
+web.serve(0, True, "")
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", program],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+    ) as proc:
+        try:
+            assert proc.stdout
+            origin, key = proc.stdout.readline().split()[-1].split("/#")
+            with httpx.Client(
+                base_url=origin,
+                headers={"Authorization": "Bearer " + key, "Origin": origin},
+                trust_env=False,
+            ) as client:
+                yield client
+        finally:
+            proc.terminate()
+
+
+def test_service_preferences_credentials_and_usage(host, tmp_path):
+    assert host.get("/local-start").status_code == 200
+    assert host.get("/", headers={"User-Agent": "Electron/45"}).status_code == 200
+    assert host.post("/star-prompt", json={}).json() is True
+    assert host.post("/star-prompt", json={}).json() is False
+    assert host.post("/visit-repository", json={}).json()
+    assert host.post("/appearance", json={"theme": "invalid"}).status_code == 400
+    assert host.post("/appearance", json={"theme": "dark"}).json() == "dark"
+    assert 'data-theme="dark"' in host.get("/").text
+    for action, value, status in [
+        ("set", "test", "Updated"),
+        ("status", "", "Configured"),
+        ("delete", "", "Updated"),
+        ("status", "", "Missing"),
+    ]:
+        assert (
+            host.post("/credential", json={"action": action, "value": value}).json()["status"]
+            == status
+        )
+    assert host.post("/credential", json={"action": "set"}).status_code == 409
+    assert host.post("/credential", json={"action": "bad"}).status_code == 400
+    assert host.post("/settings", json={"action": "bad", "provider": "bad"}).status_code == 400
+    revision = host.get("/usage").json()["revision"]
+    assert "providers" not in host.get("/usage", params={"since": revision}).json()
+    assert host.get("/search", params={"q": "a" * 257}).status_code == 400
+    assert host.get("/not-found").status_code == 404
+    assert host.get("/sessions").json() == []
+    session = host.post("/new", json={}).json()
+    assert session in host.get("/sessions").json()
+    assert host.post("/pin", json={"id": str(uuid4()), "pinned": True}).status_code == 404
+    assert host.post("/send", json={"id": session, "text": ""}).status_code == 400
+    assert (
+        host.post("/send", json={"id": session, "text": "hi", "selection": {}}).status_code == 400
+    )
+    assert (
+        host.post("/send", json={"id": session, "text": "hi", "image": "YQ=="}).status_code == 400
+    )
+    assert host.post("/unknown", json={"id": session}).status_code == 404
+    (tmp_path / "sessions" / session / "partial.txt").write_text("typing")
+    assert host.get("/" + session).json()[-1] == {"kind": "draft", "data": "typing"}
+    assert host.post("/stop", json={"id": session}).status_code == 200
+
+
+def test_dictation_http_outcomes(host):
+    for pcm, status in [(b"x", 413), (b"xx", 409), (b"yy", 503), (b"ok", 200)]:
+        response = host.post(
+            "/dictation", content=pcm, headers={"Content-Type": "application/octet-stream"}
+        )
+        assert response.status_code == status
+        assert response.json().get("text") == ("hello" if status == 200 else None)

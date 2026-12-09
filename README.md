@@ -140,5 +140,11 @@ See [the design and implementation plan](docs/design.md). Verification requires 
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright --threads 4
-nice -n 10 uv run pytest -q -rs
+nice -n 10 uv run pytest --cov -q -rs
+npm ci --prefix tests/js
+npm --prefix tests/js run coverage
 ```
+
+The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The minimum combined score is 91%. Use `uv run coverage html` to inspect the latest Python run.
+
+The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. It measures standalone and inline scripts under `src/` and `desktop/`, including files with zero hits. JavaScript and executable TypeScript each require at least 91% statements and 91% lines. The report is written to `coverage-js/coverage-final.json`.

@@ -1,0 +1,181 @@
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const { EventEmitter } = require("node:events");
+const fs = require("node:fs");
+const path = require("node:path");
+const { Readable } = require("node:stream");
+const { after, mock, test } = require("node:test");
+const { setImmediate: nextTick } = require("node:timers/promises");
+const { compileFunction } = require("node:vm");
+
+const root = process.env.REFLEXIO_JS_ROOT || path.resolve(__dirname, "../..");
+const picker = "http://127.0.0.1:6789";
+const agent = "http://127.0.0.1:8765";
+const chatKey = "c".repeat(43);
+const pickerKey = "p".repeat(43);
+const launch = agent + "/?client=desktop&picker=6789#" + chatKey + "." + pickerKey;
+const target = agent + "/?client=desktop#" + chatKey;
+
+after(() => {
+  if (process.env.REFLEXIO_JS_DATA) {
+    assert.ok(global.__coverage__, "The coverage run must load the instrumented desktop entry");
+    fs.writeFileSync(
+      path.join(process.env.REFLEXIO_JS_DATA, "desktop-" + randomUUID() + ".json"),
+      JSON.stringify(global.__coverage__),
+    );
+  }
+});
+
+// Load the actual CommonJS entry with a private stdin and an in-memory Electron app.
+// Keeping these boundaries local allows each test to start with a fresh main process.
+async function start(url, { platform = "linux", failWindow = false, failPicker = false } = {}) {
+  const windows = [], views = [];
+  let startup;
+  const app = Object.assign(new EventEmitter(), {
+    setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
+    whenReady: () => ({ then: callback => { startup = callback(); } }),
+  });
+  const dialog = { showErrorBox: mock.fn() };
+  const shell = { openExternal: mock.fn() };
+
+  class Contents extends EventEmitter {
+    constructor(fail) {
+      super();
+      this.focus = mock.fn();
+      this.insertCSS = mock.fn(async () => "blur-key");
+      this.removeInsertedCSS = mock.fn();
+      this.isDestroyed = () => Boolean(this.destroyed);
+      this.close = () => { this.destroyed = true; this.emit("destroyed"); };
+      this.loadURL = async url => {
+        if (fail) throw new Error("Could not load fixture URL");
+        this.url = url;
+      };
+    }
+    getURL() { return this.url; }
+    setWindowOpenHandler(handler) { this.openWindow = handler; }
+  }
+  class BrowserWindow extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.show = mock.fn();
+      this.webContents = new Contents(failWindow);
+      this.contentView = { addChildView: mock.fn(), removeChildView: mock.fn() };
+      this.size = [1120, 780];
+      windows.push(this);
+    }
+    getContentSize() { return this.size; }
+    loadURL(url) { return this.webContents.loadURL(url); }
+  }
+  class WebContentsView {
+    constructor(options) {
+      this.options = options;
+      this.webContents = new Contents(failPicker);
+      this.setBounds = mock.fn();
+      this.setBackgroundColor = mock.fn();
+      views.push(this);
+    }
+  }
+  const electron = { app, BrowserWindow, WebContentsView, dialog, shell };
+  const mainProcess = { stdin: Readable.from([url]), platform };
+  function load(filename) {
+    function importModule(id) {
+      if (id === "electron") return electron;
+      if (id.startsWith(".")) return load(path.resolve(path.dirname(filename), id));
+      return require(id);
+    }
+    const run = compileFunction(fs.readFileSync(filename, "utf8"), ["require", "process", "__dirname"], { filename });
+    run(importModule, mainProcess, path.dirname(filename));
+  }
+  load(path.join(root, "desktop/main.cjs"));
+  await startup;
+  return { app, dialog, shell, windows, views };
+}
+
+function navigate(contents, url, kind = "will-navigate") {
+  const event = { url, preventDefault: mock.fn() };
+  contents.emit(kind, event);
+  return event.preventDefault.mock.callCount() > 0;
+}
+
+test("a private launch link opens a sandboxed macOS window and closes with the app", async () => {
+  const { windows: [win], app } = await start(launch, { platform: "darwin" });
+  assert.equal(app.setName.mock.calls[0].arguments[0], "reflexio agent");
+  assert.equal(app.dock.setIcon.mock.calls[0].arguments[0], win.options.icon);
+  assert.equal(win.options.titleBarStyle, "hiddenInset");
+  assert.deepEqual(win.options.webPreferences, { sandbox: true, contextIsolation: true, nodeIntegration: false });
+  assert.equal(win.webContents.getURL(), launch);
+  win.emit("ready-to-show");
+  assert.equal(win.show.mock.callCount(), 1);
+  win.emit("resize");
+  win.emit("close");
+  app.emit("window-all-closed");
+  assert.equal(app.quit.mock.callCount(), 1);
+});
+
+test("invalid startup input and a failed initial load report an error and exit", async () => {
+  const invalid = await start(agent + "/");
+  assert.equal(invalid.windows.length, 0);
+  assert.match(invalid.dialog.showErrorBox.mock.calls[0].arguments[1], /Start the desktop app/);
+  assert.deepEqual(invalid.app.exit.mock.calls[0].arguments, [1]);
+  const failed = await start(launch, { failWindow: true });
+  assert.match(failed.dialog.showErrorBox.mock.calls[0].arguments[1], /conversation window/);
+  assert.deepEqual(failed.app.exit.mock.calls[0].arguments, [1]);
+});
+
+test("the chat window opens its project and plan links in the system browser", async () => {
+  const { windows: [win], shell } = await start(picker + "/#" + pickerKey);
+  const urls = ["https://github.com/ReflexioAI/reflexio-agent", "https://chatgpt.com/settings/usage"];
+  for (const url of [...urls, "https://example.org/"]) {
+    assert.equal(win.webContents.openWindow({ url }).action, "deny");
+  }
+  assert.deepEqual(shell.openExternal.mock.calls.map(call => call.arguments[0]), urls);
+  assert.equal(navigate(win.webContents, target), false);
+  assert.equal(navigate(win.webContents, agent + "/docs"), true);
+  assert.equal(navigate(win.webContents, target, "will-redirect"), true);
+});
+
+test("the picker tracks window geometry and restores the chat after dismissal or selection", async () => {
+  const { windows: [win], views } = await start(launch);
+  const chat = win.webContents;
+  assert.ok(navigate(chat, picker + "/?theme=dark"));
+  await nextTick();
+  const view = views[0];
+  assert.equal(view.webContents.getURL(), picker + "/?overlay&theme=dark#" + pickerKey);
+  assert.equal(view.webContents.focus.mock.callCount(), 1);
+  assert.equal(view.options.webPreferences.transparent, true);
+  assert.equal(view.setBackgroundColor.mock.calls[0].arguments[0], "#00000000");
+  assert.deepEqual(win.contentView.addChildView.mock.calls[0].arguments, [view]);
+  assert.match(chat.insertCSS.mock.calls[0].arguments[0], /blur/);
+  assert.ok(navigate(chat, picker + "/"));
+  assert.equal(views.length, 1);
+  win.size = [900, 600];
+  win.emit("resize");
+  assert.deepEqual(view.setBounds.mock.calls.at(-1).arguments[0], { x: 0, y: 0, width: 900, height: 600 });
+  assert.equal(view.webContents.openWindow({ url: target }).action, "deny");
+  assert.ok(navigate(view.webContents, target, "will-redirect"));
+  assert.ok(navigate(view.webContents, picker + "/unsupported"));
+  assert.ok(navigate(view.webContents, picker + "/dismiss"));
+  await nextTick();
+  assert.deepEqual(win.contentView.removeChildView.mock.calls[0].arguments, [view]);
+  assert.deepEqual(chat.removeInsertedCSS.mock.calls[0].arguments, ["blur-key"]);
+  assert.equal(chat.focus.mock.callCount(), 1);
+  assert.equal(chat.getURL(), launch);
+
+  navigate(chat, picker + "/");
+  await nextTick();
+  assert.equal(views[1].webContents.getURL(), picker + "/?overlay&theme=system#" + pickerKey);
+  assert.ok(navigate(views[1].webContents, target));
+  assert.equal(chat.getURL(), target);
+  assert.ok(views[1].webContents.isDestroyed());
+});
+
+test("a failed picker load releases the overlay and leaves the chat open", async () => {
+  const { dialog, windows: [win], views } = await start(launch, { failPicker: true });
+  navigate(win.webContents, picker + "/");
+  await nextTick();
+  assert.ok(views[0].webContents.isDestroyed());
+  assert.deepEqual(win.webContents.removeInsertedCSS.mock.calls[0].arguments, ["blur-key"]);
+  assert.match(dialog.showErrorBox.mock.calls[0].arguments[1], /agent switcher/);
+  assert.equal(win.webContents.getURL(), launch);
+});

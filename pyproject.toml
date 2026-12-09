@@ -43,6 +43,7 @@ mini-swe-agent = { git = "https://github.com/SWE-agent/mini-swe-agent", rev = "0
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.16.10",
 ]
 
@@ -60,3 +61,15 @@ typeCheckingMode = "standard"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["docker: requires a working Docker daemon and the configured image"]
+
+[tool.coverage.run]
+branch = true
+source = ["reflexio_agent"]
+patch = ["subprocess"]
+sigterm = true
+
+[tool.coverage.report]
+include_namespace_packages = true
+precision = 2
+fail_under = 91
+show_missing = true

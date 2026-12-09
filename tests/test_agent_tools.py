@@ -1,0 +1,118 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.components import apply, propose, target
+from reflexio_agent.context import Catalog
+from reflexio_agent.core import engine
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces import shared
+from reflexio_agent.models import anthropic
+from reflexio_agent.skills import metadata
+from reflexio_agent.workflows import steps
+
+
+def test_component_library_and_agent_tools(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    skill = "---\nname: glossary\ndescription: Project terminology\n---\nRead terms.txt"
+    entries = {
+        "skills": ("glossary", skill),
+        "workflows": ("weekly", '["Collect", "Summarize"]'),
+        "memory": ("format", "Prefer short replies"),
+        "tools": ("count", "wc -l"),
+        "subagents": ("editor", "Edit for clarity"),
+    }
+    for kind, (name, body) in entries.items():
+        identity = propose(kind, name, body, [])
+        shared.send(session, "/show " + identity)
+        assert json.loads(session.events()[-1]["data"])["body"] == body
+        shared.send(session, "/apply " + identity)
+        assert target(kind, name).read_text() == body
+    shared.send(session, "/library")
+    assert "skills/glossary" in session.events()[-1]["data"]
+    shared.send(session, "/candidates")
+    assert "tools/count" in session.events()[-1]["data"]
+    target("skills", "glossary").with_name("terms.txt").write_text("Term definitions")
+    catalog = Catalog.load()
+    assert "Project terminology" in catalog.retrieve("glossary")
+    requests = SimpleNamespace(config={"otlp_endpoint": ""}, check=lambda: None, image=None)
+    browser = Mock()
+    browser.act.return_value = ("Example page", b"screen")
+    env = engine.Environment(
+        session, lambda kind, data: session.add("test", kind, data), requests, browser, catalog
+    )
+
+    def execute(tool, **args):
+        return env.execute({"tool": tool, "args": args})["result"]
+
+    assert (
+        execute("read", kind="skills", name="glossary", resource="terms.txt") == "Term definitions"
+    )
+    assert "error" in execute("read", kind="skills", name="glossary", resource="missing")
+    assert execute("read", kind="memory", name="format") == "Prefer short replies"
+    result = execute("browser")
+    assert isinstance(result, dict) and result["page"] == "Example page"
+    assert requests.image == b"screen"
+    shell = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr(engine, "shell", shell)
+    assert execute("run_tool", name="count") == {"returncode": 0}
+    shell.assert_called_once_with(tmp_path / "workspaces" / session.id, "wc -l")
+    monkeypatch.setattr(engine, "invoke", lambda child, task, context: task.splitlines()[0])
+    assert execute("workflow", name="weekly") == ["Collect", "Summarize"]
+    assert execute("delegate", name="editor", task="Proofread") == ["Proofread"]
+    assert "error" in execute("unknown")
+
+
+@pytest.mark.parametrize("body", ["", "---\nname: other\n---", "---\nname: glossary\n---"])
+def test_skill_requires_matching_name_and_description(body):
+    with pytest.raises(ValueError):
+        metadata("glossary", body)
+
+
+@pytest.mark.parametrize("value", [[], [" "], "weekly", ["repeat"] * 21])
+def test_invalid_workflow(value):
+    with pytest.raises(ValueError, match="step instructions"):
+        steps(json.dumps(value))
+
+
+def test_catalog_skips_incomplete_and_oversized_entries(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for name, body in [("pending", "No metadata yet"), ("large", "x" * 200001)]:
+        path = target("skills", name)
+        path.parent.mkdir(parents=True)
+        path.write_text(body)
+    assert Catalog.load().entries == {}
+    with pytest.raises(ValueError, match="body"):
+        propose("memory", "empty", "", [])
+    with pytest.raises(ValueError, match="name"):
+        target("unknown", "example")
+    identity = propose("memory", "note", "Hello", [])
+    apply(identity)
+    apply(propose("memory", "note", None, []))
+    assert not target("memory", "note").exists()
+
+
+def test_anthropic_multimodal_messages_and_stream_events():
+    text = {"type": "text", "text": "Describe"}
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,YQ=="}}
+    messages = [{"role": "user", "content": [text, image]}]
+    blocks = anthropic.payload("test", messages)["messages"][0]["content"]
+    assert blocks == [
+        text,
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "YQ=="}},
+    ]
+    image["image_url"] = {"url": "https://example.org/image.png"}
+    with pytest.raises(ValueError, match="inline image"):
+        anthropic.payload("test", messages)
+    assert anthropic.chunk(
+        {"type": "message_start", "message": {"usage": {"input_tokens": 2}}}
+    ) == ("", {"input_tokens": 2})
+    assert anthropic.chunk({"type": "ping"}) == ("", {})
+    with pytest.raises(RuntimeError, match="stream error"):
+        anthropic.chunk({"type": "error"})
+    with pytest.raises(ValueError, match="output limit"):
+        anthropic.chunk({"type": "message_delta", "delta": {"stop_reason": "max_tokens"}})
