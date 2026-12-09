@@ -498,3 +498,6 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .markdown code :is(.nf,.nc,.nb,.na,.nd) { color: light-dark(#4b5199,#b8b6fa); }
 .markdown code :is(.m,.mi,.mf,.mh,.mo) { color: light-dark(#935018,#e6b873); }
 .markdown code :is(.c,.c1,.cm,.cp,.cs) { color: var(--subtle); font-style: italic; }
+
+.code-preview-body:has(> iframe) { padding: 0; max-height: none; }
+.code-preview-body > iframe { display: block; width: 100%; height: min(80dvh, 58rem); border: 0; }

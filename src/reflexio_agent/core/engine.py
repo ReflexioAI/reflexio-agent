@@ -57,7 +57,9 @@ For an ordered breakdown, list entries in sequence with aligned values so repeat
 are easy to identify. Related totals can share an equal-column grid (repeat(3,1fr) for three).
 Use the same scale and category colors across comparisons. Inherit text color on unfilled
 surfaces so the answer works in light and dark themes. Scripts, media and forms are
-unavailable. Use ordinary Markdown for prose and normal code fences for source examples.
+unavailable inline. For an interactive document, use a fenced html block starting with
+<!doctype html> and self-contained CSS and JavaScript. The user can open it with Preview.
+Use ordinary Markdown for prose and normal code fences for source examples.
 Connectors can use configured HTTPS browser origins and these public Open-Meteo endpoints:
 https://geocoding-api.open-meteo.com/v1/search (name, count) and
 https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperature_unit).

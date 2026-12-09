@@ -825,3 +825,36 @@ def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monke
     assert len(set(cells.evaluate_all("els => els.map(el => el.offsetTop)"))) == 1
     visual.get_by_text("Trade-offs").click()
     expect(visual.get_by_text("More focus")).to_be_visible()
+
+
+def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!DOCTYPE html><html><head><style>"
+        ":root {--ink:#527fca} #total {color:var(--ink)}"
+        "</style></head><body><button>Calculate</button><output id='total'></output>"
+        "<script>document.querySelector('button').onclick = () => {"
+        "document.querySelector('output').textContent = (90 + 90 + 30) + ' min';"
+        "};</script></body></html>\n```",
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    button = chat_page.get_by_role("button", name="Preview", exact=True)
+    expect(button).to_be_visible()
+    expect(chat_page.locator("iframe")).to_have_count(0)
+    button.click()
+    frame = chat_page.frame_locator("#codePreview iframe")
+    frame.get_by_text("Calculate").click()
+    expect(frame.locator("output")).to_have_text("210 min")
+    expect(frame.locator("output")).to_have_css("color", "rgb(82, 127, 202)")
+    expect(chat_page.locator("#codePreview iframe")).to_have_attribute("sandbox", "allow-scripts")
+    assert frame.locator("body").evaluate("() => self.origin") == "null"
+    chat_page.get_by_role("button", name="Close preview").click()
+    expect(chat_page.locator("#codePreview iframe")).to_have_count(0)
