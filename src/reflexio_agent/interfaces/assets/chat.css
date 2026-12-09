@@ -55,7 +55,15 @@ body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(-
    the labels so they never cover the sidebar toggle in either layout. */
 .mac-window :is(.sidebar-toolbar span, #chatTitle, .settings-path) { -webkit-app-region: drag; }
 aside { position: relative; }
-aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
+aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
+.sidebar-divider {
+  position: absolute; z-index: 2; inset: 0 -5px 0 auto; width: 9px;
+  cursor: col-resize; touch-action: none; user-select: none; -webkit-app-region: no-drag;
+}
+.sidebar-divider:is(:hover, :active, :focus-visible)::after {
+  content: ""; position: absolute; inset: 0 auto 0 4px; width: 2px; background: var(--ring);
+}
+@media (max-width: 700px) { .sidebar-divider { display: none; } }
 .wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
 .chat-actions { display: grid; gap: 2px; }
 .chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
@@ -81,7 +89,7 @@ aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1
 .history summary::after { content: ""; display: inline-block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(-45deg); margin: 0 8px 2px; }
 .history details[open] > summary::after { transform: rotate(45deg); }
 .history small { display: block; margin: 5px 8px; font-size: .8125rem; color: var(--subtle); }
-.session-row, .preferences label, #settings { display: flex; align-items: center; border-radius: 8px; }
+.session-row, #settings { display: flex; align-items: center; border-radius: 8px; }
 .session-row:is(:hover, :focus-within, :has([aria-current=true])), #settings[aria-current=page] { background: var(--accent); }
 .session-row button, #settings { background: transparent; border: 0; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
@@ -89,9 +97,7 @@ aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1
 @media (hover: hover) {
   .session-row:not(:hover, :focus-within, :has([aria-current=true])) .pin-action { width: 0; opacity: 0; padding: 0; overflow: hidden; }
 }
-.preferences { border-top: 1px solid var(--line); padding-top: 12px; }
-.preferences label, #settings { width: 100%; gap: 10px; padding: 8px; font-size: .875rem; }
-.preferences select { margin-left: auto; background: transparent; }
+#settings { width: 100%; gap: 10px; padding: 8px; font-size: .875rem; }
 main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 header { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -210,12 +216,12 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 
 .account-toggle, .account-card, .theme-row, .avatar-editor { display: flex; align-items: center; gap: 8px; }
 .account-toggle, .account-card, .theme-row button { border: 0; background: transparent; }
-.account-toggle { max-width: 100%; padding: 4px; }
+#chatTitle { margin-right: auto; }
+#shortcuts { flex: none; }
+.account-toggle { border-radius: 50%; padding: 4px; -webkit-app-region: no-drag; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-#firstName:empty { display: none; }
-#firstName { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#accountMenu { position: fixed; inset: auto auto 64px 12px; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
+#accountMenu { position: fixed; inset: 48px 18px auto auto; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -272,7 +278,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #refreshUsage:disabled { opacity: .5; }
 @supports (bottom: anchor(top)) {
   .account-toggle { anchor-name: --account-toggle; }
-  #accountMenu { position-anchor: --account-toggle; bottom: calc(anchor(top) + 6px); }
+  #accountMenu { position-anchor: --account-toggle; top: calc(anchor(bottom) + 4px); right: anchor(right); }
 }
 
 
@@ -287,7 +293,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 
 #agentHost {
   display: inline-flex; align-items: center; gap: 6px;
-  margin-left: auto; max-width: 45%; min-width: 0; flex-shrink: 0;
+  max-width: 45%; min-width: 0; flex-shrink: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: .8125rem; color: var(--subtle); background: transparent;
   -webkit-app-region: no-drag;

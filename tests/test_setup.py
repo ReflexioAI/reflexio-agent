@@ -83,8 +83,21 @@ serve(0, True, "")
                     }""")
 
                 assert_toggle_outside_drag_regions()
+                separator = page.get_by_role("separator", name="Resize sidebar")
+                edge = separator.bounding_box()
+                assert edge
+                page.mouse.move(edge["x"] + 4, 120)
+                page.mouse.down()
+                page.mouse.move(edge["x"] + 104, 120)
+                page.mouse.up()
+                assert sidebar.evaluate("el => el.offsetWidth") == 346
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
+                account = page.locator("#chat header").get_by_role("button", name="Account menu")
+                account.click()
+                assert page.locator("#editProfile").is_visible()
+                assert account.evaluate("el => innerWidth - el.getBoundingClientRect().right < 24")
+                page.keyboard.press("Escape")
                 bar = page.get_by_role("region", name="Provider usage")
                 with page.expect_response("**/usage"):
                     bar.get_by_role("button", name="Refresh usage").click()
@@ -93,10 +106,10 @@ serve(0, True, "")
                 page.reload()
                 assert_toggle_outside_drag_regions()
                 page.get_by_role("button", name="Show sidebar").click()
-                assert sidebar.is_visible()
+                assert sidebar.evaluate("el => el.offsetWidth") == 346
                 page.set_viewport_size({"width": 390, "height": 800})
                 page.get_by_role("button", name="Show sidebar").click()
-                assert sidebar.is_visible()
+                assert sidebar.is_visible() and separator.count() == 0
                 assert sidebar.evaluate(
                     "el => el.getBoundingClientRect().bottom <= "
                     "document.querySelector('#providerUsage').getBoundingClientRect().top"
@@ -104,11 +117,13 @@ serve(0, True, "")
                 page.keyboard.press("Escape")
                 assert sidebar.is_hidden()
                 page.set_viewport_size({"width": 1120, "height": 780})
-                account = page.get_by_role("button", name="Account menu")
                 assert page.locator("#greeting").inner_text() == "What’s on your mind?"
                 assert account.inner_text().strip() == "Me"
                 account.click()
                 page.locator("#editProfile").click()
+                assert separator.get_attribute("aria-valuenow") == "346"
+                separator.press("ArrowLeft")
+                assert page.locator("#settingsSidebar").evaluate("el => el.offsetWidth") == 330
                 page.get_by_label("Name", exact=True).fill("Sam Rivera")
                 page.get_by_label("Email", exact=True).fill("sam@example.org")
                 page.get_by_label("About you").fill("I prefer short replies.")
@@ -121,7 +136,7 @@ serve(0, True, "")
                 page.get_by_text("Profile saved.", exact=True).wait_for()
                 page.reload()
                 page.locator(".account-toggle img").wait_for()
-                assert page.locator("#firstName").inner_text() == "Sam"
+                assert account.get_attribute("title") == "Sam Rivera"
                 assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
