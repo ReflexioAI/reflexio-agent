@@ -235,7 +235,13 @@ footer { position: relative; }
 #activeConnection { overflow-wrap: anywhere; }
 #applyConnection { background: var(--primary); color: var(--on-primary); }
 
+#dismissSidebar { display: none; }
 @media (max-width: 700px) {
+  #dismissSidebar {
+    display: block; position: absolute; inset: 0 auto 0 100%; width: calc(100vw - 100%);
+    border: 0; border-radius: 0; padding: 0; background: transparent; -webkit-app-region: no-drag;
+  }
+  main { isolation: isolate; }
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
   header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
   article section, #chat form { width: calc(100% - 24px); }
