@@ -285,3 +285,53 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
     keys[config["base_url"]] = "replacement"
     usage.record(connection, 4, [], 99)
     assert setup.usage_report(config)["tokens"] is None
+
+
+@pytest.mark.integration
+@pytest.mark.evaluation
+def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch):
+    from reflexio_agent.components import apply, target
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
+    monkeypatch.setattr(chatgpt, "grant", lambda *a, **kw: (("user", "client"), "test-token"))
+    session = Session(str(uuid4()))
+    preference = "I like sushi and Korean tofu soup."
+    reply = "Do you prefer spicy tofu soup?"
+
+    @contextmanager
+    def stream(method, url, **kwargs):
+        payload = kwargs["json"]
+        if "Extract durable" in payload["instructions"]:
+            user = next(e for e in session.events() if e["kind"] == "user")
+            assert user["id"] in payload["input"][-1]["content"]
+            valid = {
+                "kind": "memory",
+                "name": "Food Preferences",
+                "body": preference,
+                "sources": [user["id"]],
+            }
+            changes = [None, {**valid, "name": "../invalid"}, {**valid, "sources": ["bad"]}, valid]
+            content = "```json\n" + json.dumps({"changes": changes}) + "\n```"
+        else:
+            content = json.dumps({"reply": reply})
+        events = [
+            {"type": "response.output_text.delta", "delta": content},
+            {"type": "response.completed", "response": {}},
+        ]
+        yield httpx.Response(
+            200,
+            request=httpx.Request(method, url),
+            text="".join("data: " + json.dumps(event) + "\n\n" for event in events),
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    run(session, preference)
+    events = session.events()
+    assert [e["kind"] for e in events][-3:] == ["request", "candidates", "finished"]
+    assert next(e["data"] for e in events if e["kind"] == "assistant") == reply
+    (candidate,) = events[-2]["data"]
+    path = target("memory", "food-preferences")
+    assert not path.exists()
+    assert apply(candidate)["evidence"] == [next(e["id"] for e in events if e["kind"] == "user")]
+    assert path.read_text() == preference

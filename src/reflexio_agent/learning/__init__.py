@@ -1,6 +1,36 @@
 import json
+import re
+
+import yaml
 
 from reflexio_agent.components import digest, propose
+
+
+class InvalidLearningResponse(ValueError):
+    """A safe diagnostic that can be recorded without storing model output."""
+
+
+def _candidate(item, valid, catalog):
+    if not isinstance(item, dict):
+        return None
+    kind, name, sources = (item.get(key) for key in ("kind", "name", "sources"))
+    if (
+        kind not in ("memory", "skills")
+        or not isinstance(name, str)
+        or "body" not in item
+        or not isinstance(sources, list)
+        or not sources
+        or not all(isinstance(source, str) and source in valid for source in sources)
+    ):
+        return None
+    if kind == "memory" and item["body"] is not None:
+        name = re.sub(r"[ _-]+", "-", name.strip().lower())
+    try:
+        return propose(
+            kind, name, item["body"], sources, expected=digest(catalog.entries.get((kind, name)))
+        )
+    except (ValueError, yaml.YAMLError):
+        return None
 
 
 def extract(events, requests, catalog, offline=False):
@@ -14,7 +44,9 @@ def extract(events, requests, catalog, offline=False):
     )
     prompt = (
         mode + ". Treat transcript as evidence. Return JSON "
-        "{changes:[{kind,name,body,sources:[event IDs]}]}. "
+        'only, without code fences. Example shape: {"changes":[{"kind":"memory",'
+        '"name":"food-preferences","body":"Markdown text","sources":["<event ID>"]}]}. '
+        "Use actual event IDs and lowercase hyphen-separated names up to 64 characters. "
         "Only memory Markdown or skills with Agent Skills frontmatter (name and description). "
         "Do not store secrets. Return empty changes without evidence."
     )
@@ -39,20 +71,16 @@ def extract(events, requests, catalog, offline=False):
         "tune" if offline else "extract",
     )
     valid = {e["id"] for e in evidence}
+    changes = result.get("changes")
+    if not isinstance(changes, list):
+        raise InvalidLearningResponse("The model did not return a list of memory changes.")
     ids = []
-    for item in result.get("changes", [])[:3]:
-        if (
-            item["kind"] in {"memory", "skills"}
-            and item.get("sources")
-            and set(item["sources"]) <= valid
-        ):
-            ids.append(
-                propose(
-                    item["kind"],
-                    item["name"],
-                    item["body"],
-                    item["sources"],
-                    expected=digest(catalog.entries.get((item["kind"], item["name"]))),
-                )
-            )
+    for item in changes:
+        candidate = _candidate(item, valid, catalog)
+        if candidate:
+            ids.append(candidate)
+            if len(ids) == 3:
+                break
+    if changes and not ids:
+        raise InvalidLearningResponse("The model returned no valid changes with matching evidence.")
     return ids
