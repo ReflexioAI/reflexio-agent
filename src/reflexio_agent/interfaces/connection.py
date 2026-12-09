@@ -127,7 +127,9 @@ def open_client():
                 return self.reply(403, b"{}")
             try:
                 if self.path == "/state":
-                    previous = (active_link or read_link("last-agent.url")).partition("/#")[0]
+                    previous = (
+                        (active_link or read_link("last-agent.url")).partition("#")[0].rstrip("/")
+                    )
                     return self.reply(
                         200,
                         json.dumps({"previous": previous, "connected": bool(active_link)}).encode(),
