@@ -53,10 +53,15 @@ class Catalog:
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
-            db.execute(
-                "CREATE VIRTUAL TABLE docs USING fts5("
-                "kind UNINDEXED, name, body, tokenize='porter unicode61')"
-            )
+            try:
+                db.execute(
+                    "CREATE VIRTUAL TABLE docs USING fts5("
+                    "kind UNINDEXED, name, body, tokenize='porter unicode61')"
+                )
+            except sqlite3.OperationalError as exc:
+                if "no such module: fts5" not in str(exc):
+                    raise
+                return self._keyword_matches(terms)
             db.executemany(
                 "INSERT INTO docs VALUES (?, ?, ?)",
                 (
@@ -71,6 +76,19 @@ class Catalog:
                 (" OR ".join(f'"{term}"' for term in terms),),
             )
             return "\n".join(f"{k}/{n}: {snippet[:600]}" for k, n, snippet in matches)[:6000]
+
+    def _keyword_matches(self, terms):
+        # Some system Python builds omit the optional SQLite FTS5 extension.
+        matches = []
+        for (kind, name), body in self.entries.items():
+            if kind not in {"memory", "skills"}:
+                continue
+            text = (name + " " + body).lower()
+            positions = [text.find(term) for term in terms if term in text]
+            if positions:
+                start = max(0, min(positions) - len(name) - 81)
+                matches.append((-len(positions), kind, name, body[start : start + 600]))
+        return "\n".join(f"{k}/{n}: {text}" for _, k, n, text in sorted(matches)[:20])[:6000]
 
     def versions(self):
         return {f"{k}/{n}": digest(body) for (k, n), body in self.entries.items()}

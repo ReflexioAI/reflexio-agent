@@ -152,3 +152,15 @@ def test_memory_extraction_preserves_newer_edits(tmp_path, monkeypatch):
     assert target("memory", "food").read_text() == "Likes sushi and tofu."
     assert base is not None
     assert (tmp_path / "history" / "memory" / "food" / (base + ".md")).read_text() == "Likes sushi."
+
+
+@pytest.mark.unit
+def test_search_without_sqlite_fts(monkeypatch):
+    import sqlite3
+
+    db = Mock()
+    db.execute.side_effect = sqlite3.OperationalError("no such module: fts5")
+    monkeypatch.setattr(sqlite3, "connect", lambda _: db)
+    catalog = Catalog({("memory", "food"): "Likes sushi."}, {})
+    assert "Likes sushi" in catalog.retrieve("sushi")
+    assert catalog.retrieve("unmatched") == ""
