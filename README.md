@@ -71,7 +71,7 @@ Start the service on the machine where you want the agent to work:
 reflexio-agent service start
 ```
 
-Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the **Agent on** button in the chat header to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the computer icon beside the chat title to see the host and connection status, then choose **Switch agent** to connect elsewhere. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
 
@@ -148,7 +148,7 @@ delegated agents and workflow steps. Edits take effect on the next turn across d
 web and terminal. Personal instructions are sent to your configured chat model. Memory
 extraction and tuning use their own prompts.
 
-Chats get a short topic title alongside the agent’s reply once there is enough context. Renaming a chat keeps your chosen title in the sidebar and chat header. The computer icon beside the title shows the agent host and connection status. Choose **Switch agent** there to open another host.
+Chats get a short topic title alongside the agent’s reply once there is enough context. Renaming a chat keeps your chosen title in the sidebar and chat header.
 
 ## Development
 
