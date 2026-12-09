@@ -718,6 +718,24 @@
     const recentsPage = el("#recentsPage"), recentQuery = el("#recentQuery");
     const recentDate = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", year: "numeric"});
     let recentSessions = [];
+    function pinAction(session) {
+      const action = node("button", session.pinned ? "Unpin" : "Pin");
+      action.className = "pin-action";
+      action.title = action.textContent + " " + session.title;
+      action.setAttribute("aria-label", action.title);
+      action.onclick = async () => {
+        action.disabled = true;
+        try {
+          await post("/pin", {id: session.id, pinned: !session.pinned});
+          await list(recentsPage.hidden ? session.id : undefined);
+          if (!recentsPage.hidden) el("#toggleRecentSearch").focus();
+        } catch (err) {
+          action.disabled = false;
+          void showMessagePopup(err.message);
+        }
+      };
+      return action;
+    }
     function renderRecents() {
       const query = recentQuery.value.trim().toLocaleLowerCase();
       const rows = recentSessions.filter(s => s.title.toLocaleLowerCase().includes(query)).map(s => {
@@ -727,7 +745,10 @@
         time.dateTime = date.toISOString();
         row.append(node("span", s.title), time);
         row.onclick = () => { select(s.id); el("#chat textarea").focus(); };
-        return row;
+        const entry = node("div", "");
+        entry.className = "recent-entry";
+        entry.append(row, pinAction(s));
+        return entry;
       });
       el("#recentList").replaceChildren(...rows);
       el("#recentStatus").textContent = rows.length ? "" : query ? "No matching sessions" : "No recent sessions";
@@ -781,20 +802,7 @@
           link.dataset.id = s.id;
           link.setAttribute("aria-current", String(s.id === id));
           link.onclick = () => select(s.id);
-          const action = node("button", pinned ? "Unpin" : "Pin");
-          action.className = "pin-action";
-          action.title = (pinned ? "Unpin " : "Pin ") + s.title;
-          action.setAttribute("aria-label", action.title);
-          action.onclick = async () => {
-            action.disabled = true;
-            try {
-              await post("/pin", { id: s.id, pinned: !pinned });
-              await list(s.id);
-            } catch (err) {
-              action.disabled = false;
-              void showMessagePopup(err.message);
-            }
-          };
+          const action = pinAction(s);
           row.append(link, action);
           return row;
         });

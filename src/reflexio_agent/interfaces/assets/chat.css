@@ -360,7 +360,9 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #recentsHeading { margin-right: auto; font: 400 1.75rem/1.25 Georgia, serif; }
 #recentQuery { min-width: 0; width: min(40%, 320px); padding: 7px 10px; }
 #toggleRecentSearch { display: grid; place-items: center; }
-#recentList button { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 13px 8px; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.recent-entry { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.recent-entry .pin-action { background: transparent; border: 0; }
+.recent-entry button:first-child { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 13px 8px; text-align: left; background: transparent; border: 0; border-radius: 0; }
 #recentList button:hover { background: var(--accent); }
 #recentList span { flex: 1; overflow-wrap: anywhere; }
 #recentList time, #recentStatus { color: var(--subtle); font-size: .85rem; }

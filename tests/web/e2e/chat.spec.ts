@@ -43,6 +43,7 @@ test("browse and search sessions beyond the sidebar preview", async ({ page }) =
   await recents.getByRole("button", {name: "Search recent sessions"}).click();
   await query.fill("TOPIC 12");
   await expect(recents.locator("time")).toHaveCount(1);
-  await recents.getByRole("button", {name: /Recent topic 12/}).click();
+  await expect(recents.getByRole("button", {name: "Pin Recent topic 12"})).toBeVisible();
+  await recents.getByRole("button", {name: /^Recent topic 12/}).click();
   await expect(page.locator("#chat article")).toContainText(oldest.title);
 });
