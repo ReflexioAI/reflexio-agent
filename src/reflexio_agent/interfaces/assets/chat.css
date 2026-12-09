@@ -98,13 +98,13 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
 #chat:has(article:empty) .empty {
-  display: flex; align-items: center; justify-content: center; gap: .625em;
+  display: flex; align-items: center; justify-content: center; gap: .18em;
   margin: auto 16px 22px; padding-top: 32px; font-size: clamp(1.5rem, 3vw, 2rem);
 }
-.empty .logo { width: 1em; height: 1em; flex: none; }
+.empty .logo { width: 1.4em; height: 1.4em; flex: none; }
 .empty h2 {
   margin: 0; font: 400 1em/1.2 Georgia, "Times New Roman", serif;
-  letter-spacing: -.02em; text-wrap: balance;
+  letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere;
 }
 article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
