@@ -148,3 +148,64 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
         change_session(alias.name, "delete")
     assert protected.read_text() == "keep"
     assert not sidebar_sessions() and not shared.sessions()
+
+
+def test_deferred_learning_releases_conversation_and_isolates_turns(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    entered, release = Event(), Event()
+    evidence = []
+
+    def extract(events, requests, catalog, *, commit):
+        evidence.append([e["data"] for e in events if e["kind"] == "user"])
+        entered.set()
+        assert release.wait(5)
+        with commit():
+            return []
+
+    monkeypatch.setattr(engine, "extract", extract)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        shared.send(session, "First", demo=True, learning_worker=worker)
+        try:
+            assert entered.wait(5)
+            shared.send(session, "Second", demo=True, learning_worker=worker)
+            assert [e["data"] for e in session.events() if e["kind"] == "finished"] == [
+                "complete",
+                "complete",
+            ]
+        finally:
+            release.set()
+    assert evidence == [["First"], ["Second"]]
+
+
+def test_deleted_conversation_cannot_commit_deferred_learning(tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import change_session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    worker = Mock()
+    shared.send(session, "Remember this", demo=True, learning_worker=worker)
+    change_session(session.id, "delete")
+    worker.submit.call_args.args[0]()
+    with pytest.raises(FileNotFoundError), session.learning_commit():
+        pytest.fail("commit after deletion")
+    assert not session.log.exists()
+
+
+def test_worker_shutdown_keeps_successful_reply_and_logs_reason(tmp_path, monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    worker = Mock()
+    worker.submit.side_effect = RuntimeError("sensitive payload")
+    with caplog.at_level(logging.INFO, logger="reflexio_agent.learning"):
+        shared.send(session, "private message", demo=True, learning_worker=worker)
+    events = session.events()
+    assert [e["data"] for e in events if e["kind"] == "finished"] == ["complete"]
+    assert events[-1]["kind"] == "learning_error"
+    assert "shutting down" in caplog.text and session.id in caplog.text
+    assert "private message" not in caplog.text and "sensitive payload" not in caplog.text

@@ -1,5 +1,6 @@
 import shlex
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
@@ -90,6 +91,11 @@ def read_attachment(path: Path) -> tuple[str, bytes | None]:
 
 
 def chat(identity, demo, secret):
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker:
+        _chat(identity, demo, secret, learning_worker)
+
+
+def _chat(identity, demo, secret, learning_worker):
     console = Console()
     s = Session(identity or str(uuid4()))
 
@@ -101,7 +107,7 @@ def chat(identity, demo, secret):
                 result = e["data"].get("result") if isinstance(e["data"], dict) else None
                 if isinstance(result, dict) and isinstance(result.get("artifact"), str):
                     console.print("Artifact:", display_text(result["artifact"]), markup=False)
-            elif e["kind"] not in {"request", "usage", "tool_started"}:
+            elif e["kind"] not in {"request", "usage", "tool_started", "learning_error"}:
                 data = e["data"]
                 console.print(
                     e["kind"], display_text(data) if isinstance(data, str) else data, markup=False
@@ -206,7 +212,7 @@ def chat(identity, demo, secret):
 
         def work(s: Session, text: str, image: bytes | None):
             try:
-                send(s, text, demo, secret, image=image)
+                send(s, text, demo, secret, image=image, learning_worker=learning_worker)
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 

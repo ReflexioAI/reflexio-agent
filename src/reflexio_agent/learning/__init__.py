@@ -1,5 +1,6 @@
 import json
 import re
+from contextlib import nullcontext
 
 import yaml
 
@@ -40,7 +41,7 @@ def _candidate(item, valid, catalog, existing):
         return None
 
 
-def extract(events, requests, catalog, offline=False):
+def extract(events, requests, catalog, offline=False, *, commit=nullcontext):
     evidence = [e for e in events if e["kind"] in {"user", "assistant", "tool_result"}][-60:]
     if not evidence:
         return []
@@ -57,7 +58,8 @@ def extract(events, requests, catalog, offline=False):
         "Only memory Markdown or skills with Agent Skills frontmatter (name and description). "
         "Save memories only from explicit user statements and cite their user event IDs. "
         "When updating a note, preserve its other preferences. "
-        "Do not store secrets. Return empty changes without evidence."
+        "Do not store secrets or transient facts such as current weather. "
+        'When nothing qualifies, return {"changes":[]}.'
     )
     existing = {}
     remaining = 18000
@@ -67,12 +69,30 @@ def extract(events, requests, catalog, offline=False):
             if size <= remaining:
                 existing[f"{kind}/{name}"] = body
                 remaining -= size
+    # Keep complete event envelopes so even large connector results retain their evidence IDs.
+    transcript = json.dumps(evidence)
+    if len(transcript) > 24000:
+        parts = []
+        remaining = 23998
+        for event in reversed(evidence):
+            data = event["data"]
+            text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+            excerpt = text[:1500] + " … [truncated]" if len(text) > 1500 else data
+            part = json.dumps(
+                {"id": event["id"], "kind": event["kind"], "data": excerpt}, ensure_ascii=False
+            )
+            if len(part) + 2 > remaining:
+                break
+            parts.append(part)
+            remaining -= len(part) + 2
+        evidence = evidence[len(evidence) - len(parts) :]
+        transcript = "[" + ", ".join(reversed(parts)) + "]"
     result = requests.ask(
         [
             {"role": "system", "content": prompt},
             {
                 "role": "user",
-                "content": json.dumps(evidence)[-24000:]
+                "content": transcript
                 + "\nCurrent catalog:\n"
                 + catalog.retrieve(str(evidence)[-2000:])
                 + "\nExisting content:\n"
@@ -86,12 +106,13 @@ def extract(events, requests, catalog, offline=False):
     if not isinstance(changes, list):
         raise InvalidLearningResponse("The model did not return a list of memory changes.")
     ids = []
-    for item in changes:
-        candidate = _candidate(item, valid, catalog, existing)
-        if candidate:
-            ids.append(candidate)
-            if len(ids) == 3:
-                break
+    with commit():
+        for item in changes:
+            candidate = _candidate(item, valid, catalog, existing)
+            if candidate:
+                ids.append(candidate)
+                if len(ids) == 3:
+                    break
     if changes and not ids:
         raise InvalidLearningResponse("The model returned no valid changes with matching evidence.")
     return ids

@@ -242,7 +242,11 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 dialog.get_by_role("button", name="Hello from the browser", exact=False).click()
                 assert dialog.is_hidden()
                 identity = browser.page.evaluate("localStorage.session")
-                assert UUID(identity) and Session(identity).events()[-1]["data"] == "complete"
+                assert UUID(identity)
+                events = Session(identity).events()
+                assert {e["run"] for e in events if e["kind"] == "started"} == {
+                    e["run"] for e in events if e["kind"] == "finished" and e["data"] == "complete"
+                }
                 import httpx
                 from filelock import FileLock
 

@@ -1,6 +1,7 @@
 import argparse
 import getpass
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -170,6 +171,8 @@ def dispatch(p, a):
         if a.mode == "service":
             from reflexio_agent.interfaces.web import serve
 
+            logging.basicConfig(stream=sys.stdout)
+            logging.getLogger("reflexio_agent.learning").setLevel(logging.INFO)
             serve(a.port, a.demo, secret, lan=a.lan)
         elif a.mode == "chat":
             from reflexio_agent.interfaces.terminal import chat

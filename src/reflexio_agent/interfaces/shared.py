@@ -36,6 +36,7 @@ def send(
     image=None,
     reservation=None,
     config=None,
+    learning_worker=None,
 ):
     cmd, _, arg = text.partition(" ")
     if cmd in {"/extract", "/tune"}:
@@ -76,7 +77,16 @@ def send(
                 value = str(exc)
         session.add(str(uuid4()), "notice", value or "No entries.")
     else:
-        run(session, text, demo, secret=secret, image=image, reservation=reservation, config=config)
+        run(
+            session,
+            text,
+            demo,
+            secret=secret,
+            image=image,
+            reservation=reservation,
+            config=config,
+            learning_worker=learning_worker,
+        )
 
 
 def stop(session: Session):
