@@ -83,7 +83,8 @@ def undo(identity):
     if identity.startswith("memory/"):
         name = identity.removeprefix("memory/")
         with FileLock(str(home() / "changes.lock")):
-            target("memory", name)
+            path = target("memory", name)
+            _recover_history(name, digest(path.read_text() if path.exists() else None))
             marker = _history_file(name, "latest.json")
             if not marker.is_file():
                 raise ValueError("No recorded memory change to undo.")
@@ -120,16 +121,28 @@ def _write(kind, name, body, expected, *, backup=False):
     if old == body:
         return
     if backup:
+        _recover_history(name, expected)
         if old is not None:
             _replace_text(_history_file(name, expected + ".md"), old)
         _replace_text(
-            _history_file(name, "latest.json"),
+            _history_file(name, "pending.json"),
             json.dumps({"before": expected, "after": digest(body)}),
         )
     if body is None:
         path.unlink(missing_ok=True)
     else:
         _replace_text(path, body)
+    if backup:
+        os.replace(_history_file(name, "pending.json"), _history_file(name, "latest.json"))
+
+
+def _recover_history(name, current):
+    pending = _history_file(name, "pending.json")
+    if pending.is_file():
+        if json.loads(pending.read_text())["after"] == current:
+            os.replace(pending, _history_file(name, "latest.json"))
+        else:
+            pending.unlink()
 
 
 def _history_file(name, filename):

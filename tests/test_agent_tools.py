@@ -295,3 +295,30 @@ def test_named_memory_show_and_undo(tmp_path, monkeypatch):
     undo(name)
     assert path.read_text() == "Soup"
     assert not (tmp_path / "learning").exists()
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_interrupted_memory_write_keeps_last_successful_undo(tmp_path, monkeypatch, installed):
+    from reflexio_agent import components
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    save = components.save_memory
+    save("topic", "A", None)
+    save("topic", "B", components.digest("A"))
+    note = target("memory", "topic")
+    interrupted = tmp_path / "history/memory/topic/latest.json" if installed else note
+    replace = components.os.replace
+
+    def interrupt(source, destination):
+        if destination == interrupted:
+            raise OSError("interrupted")
+        return replace(source, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(components.os, "replace", interrupt)
+        with pytest.raises(OSError, match="interrupted"):
+            save("topic", "C", components.digest("B"))
+
+    assert note.read_text() == ("C" if installed else "B")
+    components.undo("memory/topic")
+    assert note.read_text() == ("B" if installed else "A")
