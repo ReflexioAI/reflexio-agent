@@ -53,7 +53,7 @@ class Session:
         return path
 
 
-def sidebar_sessions(query: str = ""):
+def sidebar_sessions(query: str = "", *, include_updated: bool = False):
     needle = query.strip().casefold()
     root = home()
     rows = []
@@ -94,6 +94,7 @@ def sidebar_sessions(query: str = ""):
                 {
                     "id": folder.name,
                     "title": title,
+                    **({"updated_ms": updated // 1_000_000} if include_updated else {}),
                     **({"snippet": snippet} if snippet else {}),
                     "pinned": (root / "pins" / folder.name).is_file(),
                 },

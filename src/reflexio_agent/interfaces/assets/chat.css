@@ -350,3 +350,17 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 .provider-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 12px 0; }
 .provider-card h3 { margin: 0; font-size: 1rem; }
 .provider-card > button { width: 100%; }
+
+#viewRecents, #returnToChat, #toggleRecentSearch { background: transparent; border: 0; color: var(--subtle); }
+#viewRecents { width: 100%; text-align: left; }
+#viewRecents:hover, #returnToChat:hover, #toggleRecentSearch:hover { background: var(--accent); color: var(--ink); }
+#recentsPage { overflow-y: auto; }
+.recents-content { width: min(calc(100% - 40px), 900px); margin: 12px auto 40px; }
+.recents-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; }
+#recentsHeading { margin-right: auto; font: 400 1.75rem/1.25 Georgia, serif; }
+#recentQuery { min-width: 0; width: min(40%, 320px); padding: 7px 10px; }
+#toggleRecentSearch { display: grid; place-items: center; }
+#recentList button { display: flex; align-items: baseline; gap: 16px; width: 100%; padding: 13px 8px; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+#recentList button:hover { background: var(--accent); }
+#recentList span { flex: 1; overflow-wrap: anywhere; }
+#recentList time, #recentStatus { color: var(--subtle); font-size: .85rem; }
