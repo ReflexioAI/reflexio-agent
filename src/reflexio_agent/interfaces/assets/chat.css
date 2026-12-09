@@ -123,7 +123,7 @@ article section[data-kind=user], article section[data-kind=attachment] {
 article section p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 article section[data-kind=user] p {
   max-width: 85%; padding: 9px 16px; border-radius: 20px;
-  color: light-dark(#143b23, #fff); background: light-dark(#d9eedf, #285e37);
+  color: var(--ink); background: var(--accent);
 }
 .sent-image { padding: 0; border: 0; border-radius: 8px; cursor: zoom-in; }
 .sent-image img { display: block; width: 80px; height: 80px; object-fit: cover; border-radius: inherit; }
