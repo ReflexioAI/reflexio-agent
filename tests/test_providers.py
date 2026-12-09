@@ -66,7 +66,7 @@ def test_chatgpt_rejects_custom_endpoint_and_api_key(tmp_path, monkeypatch):
     session = Session(str(uuid4()))
     run(session, "Hi", secret="api-key")
     assert all(e["kind"] != "request" for e in session.events())
-    assert "login chatgpt" in session.log.read_text()
+    assert "reflexio-agent chatgpt login" in session.log.read_text()
 
 
 def test_chatgpt_refresh_rotates_and_retains_scope(tmp_path, monkeypatch):
