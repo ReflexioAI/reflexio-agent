@@ -132,6 +132,12 @@ def pin_session(identity, pinned):
         marker.unlink(missing_ok=True)
 
 
+def write_title(folder, title):
+    with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
+        tmp.write(title)
+    Path(tmp.name).replace(folder / "title.txt")
+
+
 def change_session(identity, action, title=None):
     if not isinstance(identity, str):
         raise ValueError("Expected a session ID.")
@@ -146,9 +152,7 @@ def change_session(identity, action, title=None):
         if action == "rename":
             if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
                 raise ValueError("Use a title between 1 and 100 characters.")
-            with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
-                tmp.write(title.strip())
-            Path(tmp.name).replace(folder / "title.txt")
+            write_title(folder, title.strip())
         elif action == "archive":
             (folder / "archived").touch()
             pin_session(identity, False)

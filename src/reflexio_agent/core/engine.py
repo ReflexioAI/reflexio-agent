@@ -1,7 +1,7 @@
 import base64
 import json
 import os
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from uuid import uuid4
 
 from filelock import FileLock
@@ -16,6 +16,7 @@ from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
+from reflexio_agent.core.sessions import write_title
 from reflexio_agent.learning import InvalidLearningResponse, extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
@@ -79,7 +80,11 @@ class Adapter:
                 {
                     "role": "exit",
                     "content": "",
-                    "extra": {"exit_status": "Submitted", "submission": action["reply"]},
+                    "extra": {
+                        "exit_status": "Submitted",
+                        "submission": action["reply"],
+                        "title": action.get("title"),
+                    },
                 }
             )
         return {"role": "assistant", "content": json.dumps(action), "extra": {"actions": [action]}}
@@ -92,6 +97,7 @@ class Environment:
     config = None
 
     def __init__(self, session, event, requests, browser, catalog, depth=0, *, instructions=""):
+        self.title = None
         self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -193,9 +199,20 @@ def invoke(env, task, context):
         step_limit=env.requests.config["calls"],
         cost_limit=0,
     )
-    result = agent.run(task, instructions=PROMPT)
+    instructions = PROMPT
+    needs_title = not env.depth and not (env.session.path / "title.txt").exists()
+    if needs_title:
+        instructions += (
+            ' In your final JSON, after "reply", include a "title" when the topic is clear. '
+            "Summarize the conversation in 3–8 words in the user's language. "
+            "Use a specific topic or outcome and omit personal details and credentials."
+        )
+    result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":
         raise RuntimeError(result["exit_status"])
+    title = result.get("title")
+    if needs_title and isinstance(title, str):
+        env.title = title
     return result["submission"]
 
 
@@ -334,15 +351,16 @@ def run(
                                 f"\nUser-selected skill: skills/{name}\n"
                                 + catalog.entries["skills", name]
                             )
+                    env = Environment(
+                        session,
+                        event,
+                        requests,
+                        browser,
+                        catalog,
+                        instructions=personal_instructions(),
+                    )
                     output = invoke(
-                        Environment(
-                            session,
-                            event,
-                            requests,
-                            browser,
-                            catalog,
-                            instructions=personal_instructions(),
-                        ),
+                        env,
                         message,
                         "Conversation history: "
                         + json.dumps(prior[-16:])[-12000:]
@@ -359,6 +377,10 @@ def run(
                     )
                     check()
                     event("assistant", output)
+                    title = " ".join(clean(env.title or "").split())[:100]
+                    if title:
+                        with suppress(OSError):
+                            write_title(session.path, title)
                     if requests.left:
                         try:
                             ids = extract(

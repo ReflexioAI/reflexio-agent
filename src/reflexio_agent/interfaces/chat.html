@@ -93,8 +93,13 @@
     </div>
   </main>
   <main id="chat">
-    <header><h1 id="chatTitle"></h1><button id="agentHost" hidden
-      title="Switch agent" aria-haspopup="dialog" aria-label="Switch agent, connected to {{host_name}}"><span>Agent on {{host_name}}</span><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.4"/></svg></button>
+    <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
+      </button>
+      <div id="hostDetails" class="popup" popover aria-label="Agent details">
+        <strong id="machineName"></strong><small id="machineAddress"></small>
+        <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
+      </div>
       <div id="shortcuts">
         <button class="account-toggle" popovertarget="accountMenu" aria-label="Account menu"><span class="avatar"></span></button>
         <div id="accountMenu" class="popup" popover>
@@ -187,6 +192,10 @@
     <button data-action="archive"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Archive</span></button>
     <button data-action="delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Delete</span></button>
   </div>
+  <dialog id="webSwitch" class="popup" aria-label="Switch agent" closedby="any">
+    <form method="dialog"><label>Agent URL<input type="url" required autofocus pattern="https?://.+" placeholder="http://mac.lan:8765"></label>
+      <div><button value="connect">Open agent</button><button value="cancel" formnovalidate>Cancel</button></div></form>
+  </dialog>
   <dialog id="renameChat" class="popup" aria-label="Rename chat">
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
     <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
@@ -232,15 +241,40 @@
     }
     const launch = new URLSearchParams(location.search);
     const pickerPort = launch.get("picker");
-    if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
-      document.getElementById("agentHost").hidden = false;
-      document.getElementById("settings").hidden = false;
-      document.getElementById("agentHost").onclick = () => {
+    const hostDetails = document.getElementById("hostDetails");
+    hostDetails.addEventListener("toggle", async event => {
+      if (event.newState !== "open") return;
+      const trigger = document.getElementById("agentHost").getBoundingClientRect();
+      hostDetails.style.left = Math.max(8, Math.min(trigger.left, innerWidth - hostDetails.offsetWidth - 8)) + "px";
+      hostDetails.style.top = (trigger.bottom + 4) + "px";
+      document.getElementById("machineAddress").textContent = location.origin;
+      document.getElementById("machineName").textContent = location.hostname;
+      const status = document.getElementById("machineStatus");
+      status.textContent = "Checking connection…";
+      try {
+        const response = await api("/host");
+        if (!response.ok) throw Error();
+        document.getElementById("machineName").textContent = (await response.json()).name;
+        status.textContent = "Connected";
+      } catch { status.textContent = "Unavailable"; }
+    });
+    document.getElementById("switchAgent").onclick = () => {
+      hostDetails.hidePopover();
+      if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
         const key = sessionStorage.getItem("picker-" + pickerPort);
         const theme = document.documentElement.dataset.theme || "system";
         location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
-      };
-    }
+      } else {
+        document.querySelector("#webSwitch input").value = location.origin;
+        document.querySelector("#webSwitch").showModal();
+      }
+    };
+    document.querySelector("#webSwitch form").onsubmit = event => {
+      if (event.submitter?.value === "connect") {
+        const target = new URL(document.querySelector("#webSwitch input").value);
+        if (/^https?:$/.test(target.protocol)) location.assign(target.origin + "/");
+      }
+    };
     const loginPath = local ? "/local-start" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
     async function api(path, options = {}) {
@@ -800,7 +834,7 @@
       a.replaceChildren(transcript);
       a.scrollTop = a.scrollHeight;
       const currentLink = document.querySelector('.session-link[aria-current="true"]');
-      if (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user")) {
+      if (lastRun?.kind === "finished" || (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user"))) {
         await list();
       }
     }

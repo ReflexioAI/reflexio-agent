@@ -188,6 +188,8 @@ def serve(port, demo, secret, lan=False):
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/host":
+                return self.reply(200, {"name": socket.gethostname()})
             if path == "/skills":
                 return self.reply(
                     200,

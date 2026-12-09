@@ -148,6 +148,8 @@ delegated agents and workflow steps. Edits take effect on the next turn across d
 web and terminal. Personal instructions are sent to your configured chat model. Memory
 extraction and tuning use their own prompts.
 
+Chats get a short topic title alongside the agent’s reply once there is enough context. Renaming a chat keeps your chosen title in the sidebar and chat header. The computer icon beside the title shows the agent host and connection status. Choose **Switch agent** there to open another host.
+
 ## Development
 
 See [the design and implementation plan](docs/design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and browsers from the repository root. The Python and Node Playwright packages can require different Chromium builds.
