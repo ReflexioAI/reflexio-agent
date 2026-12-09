@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import time
@@ -135,11 +136,11 @@ def change_session(identity, action, title=None):
     if not isinstance(identity, str):
         raise ValueError("Expected a session ID.")
     folder = home() / "sessions" / str(UUID(identity))
-    if not folder.is_dir():
+    if folder.is_symlink() or not folder.is_dir():
         raise FileNotFoundError(identity)
-    session = Session(identity)
-    with FileLock(str(folder / "run.lock"), timeout=0), session.writer:
-        session.ensure_available()
+    with FileLock(str(folder / "run.lock"), timeout=0), FileLock(str(folder / "writer.lock")):
+        if action != "delete" and (folder / "deleted").exists():
+            raise FileNotFoundError(identity)
         if action == "rename":
             if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
                 raise ValueError("Use a title between 1 and 100 characters.")
@@ -151,13 +152,24 @@ def change_session(identity, action, title=None):
             pin_session(identity, False)
         elif action == "delete":
             pin_session(identity, False)
+            pending = folder / "delete-pending"
+            pending.touch()
             (folder / "deleted").touch()
             for item in folder.iterdir():
-                if item.name in {"run.lock", "writer.lock", "deleted"}:
+                if item.name in {"run.lock", "writer.lock", "deleted", "delete-pending"}:
                     continue
                 if item.is_dir() and not item.is_symlink():
                     shutil.rmtree(item)
                 else:
                     item.unlink()
+            pending.unlink()
         else:
             raise ValueError("Unknown conversation action.")
+
+
+def resume_deletions():
+    for marker in (home() / "sessions").glob("*/delete-pending"):
+        try:
+            change_session(marker.parent.name, "delete")
+        except (ValueError, OSError):
+            logging.getLogger(__name__).warning("Could not finish deleting %s", marker.parent.name)

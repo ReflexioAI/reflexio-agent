@@ -21,7 +21,13 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.core.sessions import Session, change_session, pin_session, sidebar_sessions
+from reflexio_agent.core.sessions import (
+    Session,
+    change_session,
+    pin_session,
+    resume_deletions,
+    sidebar_sessions,
+)
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
@@ -498,6 +504,7 @@ def serve(port, demo, secret, lan=False):
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
         except Timeout as exc:
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
+        resume_deletions()
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []

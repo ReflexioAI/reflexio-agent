@@ -120,7 +120,7 @@ def test_learning_command_reports_progress_before_reviewing_history(
 def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     from filelock import FileLock, Timeout
 
-    from reflexio_agent.core.sessions import change_session
+    from reflexio_agent.core.sessions import change_session, resume_deletions
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
@@ -128,7 +128,11 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     artifact = session.artifact(b"image", ".png")
     with FileLock(session.path / "run.lock"), pytest.raises(Timeout):
         change_session(session.id, "delete")
-    change_session(session.id, "delete")
+    with monkeypatch.context() as patch:
+        patch.setattr("shutil.rmtree", Mock(side_effect=PermissionError))
+        with pytest.raises(PermissionError):
+            change_session(session.id, "delete")
+    resume_deletions()
     assert not artifact.exists() and not session.log.exists()
     assert not sidebar_sessions("conversation") and not shared.sessions()
     with pytest.raises(FileNotFoundError):
