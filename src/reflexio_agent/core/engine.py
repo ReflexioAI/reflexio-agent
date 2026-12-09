@@ -27,6 +27,7 @@ from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools import reusable, weather
 from reflexio_agent.tools.browser import Browser
+from reflexio_agent.tools.cards import present_card
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
 
@@ -46,6 +47,16 @@ and saves a new tool on success. definition has parameters (ordered list of inpu
 and either script (sandboxed bash, inputs as "$1", "$2", etc.) or endpoint (HTTPS JSON GET
 without a query string; inputs become query parameters). Keep user data in inputs.
 use_tool(name,inputs) runs a saved definition; list_tools() lists saved names.
+For visual summaries, comparisons, plans and dashboards, compose a one-off answer with
+present_card(title,blocks). Choose blocks and their order for this question:
+heading/text {type,text}, metric/row {type,label,value} (text values), and horizontal bar
+chart {type:"chart",label,points:[{label,value}]} (nonnegative numbers on a common scale).
+Include units in labels. Each block may have a short icon such as an emoji. Use at most
+16 blocks and 12 points per chart. Example args: {"title":"Time budget","blocks":[
+{"type":"metric","label":"Available","value":"4 hours","icon":"⏱"},
+{"type":"chart","label":"Hours by task","points":[{"label":"Build","value":3},
+{"label":"Review","value":1}]}]}. Base values on known data. After success, reply with
+the takeaway. Use ordinary replies for simple questions and avoid duplicating tool cards.
 Connectors can use configured HTTPS browser origins and these public Open-Meteo endpoints:
 https://geocoding-api.open-meteo.com/v1/search (name, count) and
 https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperature_unit).
@@ -154,6 +165,8 @@ class Environment:
                 folder / self.session.id,
                 args["script"] if tool == "shell" else self.catalog.entries["tools", args["name"]],
             )
+        if tool == "present_card":
+            return present_card(args)
         if tool == "forecast":
             return weather.forecast(args, self.browser)
         if tool == "list_tools":

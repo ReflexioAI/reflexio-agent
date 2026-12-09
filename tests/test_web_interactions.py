@@ -693,3 +693,42 @@ def test_chat_activity_follows_host_across_polls(chat_page):
     expect(indicator).to_be_visible()
     chat_page.locator("#newChat").click()
     expect(indicator).to_be_hidden()
+
+
+def test_composed_answer_card_replays_across_clients(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.engine import Environment
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.interfaces.terminal import tool_display
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    env = Environment(session, None, None, None, None)
+    args = {
+        "title": "Sprint <plan>",
+        "blocks": [
+            {"type": "heading", "text": "Tasks"},
+            {"type": "metric", "icon": "⏱", "label": "Budget", "value": "4 hours"},
+            {"type": "row", "label": "Owner", "value": "Jo"},
+            {"type": "text", "text": "Review <b>both</b>"},
+            {
+                "type": "chart",
+                "label": "Hours",
+                "points": [
+                    {"label": "Build", "value": 3},
+                    {"label": "Review", "value": 1},
+                ],
+            },
+        ],
+    }
+    event = {"tool": "present_card", "result": env.dispatch("present_card", args, "")}
+    assert "Build: 3" in str(tool_display(event))
+    session.add(str(uuid4()), "tool_result", event)
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    card = chat_page.get_by_label("Answer card")
+    expect(card.get_by_role("heading", name="Sprint <plan>")).to_be_visible()
+    expect(card.locator("p")).to_have_text("Review <b>both</b>")
+    expect(card.locator("progress").last).to_have_attribute("max", "3")
+    expect(card.locator("progress").last).to_have_attribute("value", "1")

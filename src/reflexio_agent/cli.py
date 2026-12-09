@@ -190,9 +190,9 @@ def dispatch(p, a):
                     elif item["kind"] == "tool_result":
                         from rich.console import Console
 
-                        from reflexio_agent.interfaces.terminal import tool_forecast_table
+                        from reflexio_agent.interfaces.terminal import tool_display
 
-                        if (table := tool_forecast_table(item["data"])) is not None:
+                        if (table := tool_display(item["data"])) is not None:
                             Console().print(table)
                     elif item["kind"] == "finished" and item["data"] != "complete":
                         print(item["data"], file=sys.stderr)

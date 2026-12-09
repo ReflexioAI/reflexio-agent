@@ -32,12 +32,14 @@ from reflexio_agent.core.sessions import (
     resume_deletions,
     sidebar_sessions,
 )
+from reflexio_agent.interfaces.cards import render_card
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools.cards import event_card
 from reflexio_agent.tools.weather import connector_card
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -303,6 +305,8 @@ def serve(port, demo, secret, lan=False):
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
+                            elif row["kind"] == "tool_result" and (card := event_card(row["data"])):
+                                row["answer_card_html"] = render_card(card, html=True)
                         with activity_lock:
                             working = s.id in active_chats
                         return self.reply(200, rows, working=working)

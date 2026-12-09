@@ -459,3 +459,23 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 #showUsageBar::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
 #showUsageBar:checked { background: var(--ink); }
 #showUsageBar:checked::before { transform: translateX(14px); background: var(--page); }
+
+section.answer-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: clamp(1rem, 3vw, 1.5rem); display: grid; gap: .65rem;
+  overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+  --chart-color: light-dark(#326f77, #72bfc4);
+}
+.answer-card :is(h3, h4, p) { margin: 0; }
+.answer-card h3 { font-size: 1.15rem; }
+.answer-card h4 { margin-top: .35rem; font-size: .95rem; }
+.answer-metric { display: grid; color: var(--subtle); }
+.answer-metric strong { font-size: 1.7rem; line-height: 1.25; color: var(--chart-color); }
+.answer-row, .answer-bar { display: grid; align-items: center; gap: .75rem; font-size: .9rem; }
+.answer-row { grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding-top: .4rem; }
+.answer-row strong, .answer-bar b { text-align: end; }
+.answer-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.answer-bar progress { appearance: none; width: 100%; height: .45rem; border: 0; border-radius: 1em; overflow: hidden; background: var(--line); }
+.answer-bar progress::-webkit-progress-bar { background: var(--line); }
+.answer-bar progress::-webkit-progress-value { background: var(--chart-color); }
+.answer-bar progress::-moz-progress-bar { background: var(--chart-color); }

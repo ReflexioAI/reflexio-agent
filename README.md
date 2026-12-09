@@ -138,6 +138,8 @@ reflexio-agent component import evaluated-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
+For a visual answer, try “Show my four-hour study plan as a card with a time breakdown.” The model can combine headings, icons, metrics, labeled rows and horizontal bar charts in one reply. Web and desktop render the card inline, including when you reopen the chat. Terminal chat and one-shot ask show the same labels and values as text.
+
 ## Personal instructions
 
 Reflexio works with its built-in prompt on a fresh install. To add standing instructions,
