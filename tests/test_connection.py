@@ -72,6 +72,12 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     page.get_by_role("button", name="Settings", exact=True).click()
                     page.get_by_role("button", name="Switch agent", exact=True).click()
                     expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
+                    close = page.get_by_role("button", name="Close switch agent")
+                    close.hover()
+                    bounds = close.bounding_box()
+                    assert bounds and bounds["width"] == bounds["height"]
+                    close.click()
+                    expect(page.get_by_role("heading", name="Switch agent")).to_be_hidden()
                     browser.close()
 
             monkeypatch.setattr(desktop, "open_window", window)
