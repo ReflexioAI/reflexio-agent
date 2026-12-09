@@ -1,0 +1,44 @@
+# Tools, skills and memory
+
+## Coding sandbox
+
+For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Files persist in `workspaces/<session-id>/` inside the data directory. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
+
+## Reusable tools and connectors
+
+During chat the agent can build a parameterized shell tool or read-only JSON API connector, run it for the current question, and reuse it in later conversations. Successful definitions are stored in `~/.reflexio/tools/<name>.json` (or `$REFLEXIO_HOME/tools` for an isolated agent). Input values are supplied per call. Shell tools run inside the task sandbox. Connectors support Open-Meteo place search and weather without setup, plus JSON GET endpoints on configured HTTPS browser origins. Each invocation checks current access. Remove a generated definition to forget the tool.
+
+## Browser access
+
+For browser tasks, configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action.
+
+## Chat commands
+
+Both interfaces accept the following commands:
+
+| Command | Purpose |
+| --- | --- |
+| `/show memory/NAME`, `/undo memory/NAME` | Read the active note or reverse its latest recorded change |
+| `/library` | List installed personal components |
+| `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
+| `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
+| `/extract` | Look for preferences and reusable procedures in the current conversation on demand |
+| `/tune` | Propose consolidation using the current conversation and installed learning content |
+
+Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
+
+## Automatic memory extraction
+
+Desktop, web and interactive terminal chat queue automatic extraction after a successful reply when request budget remains. You can send another message while the worker processes the previous turn. Jobs run in order within each process and drain on graceful shutdown. An abrupt process exit can interrupt pending work. Use `/extract` to process the conversation explicitly. One-shot `ask` waits for extraction before exiting. Automatic extraction failures are recorded in the session journal and service log. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+
+## Exchange components
+
+To exchange a named component with RSI Labs, export its entry, evaluate a candidate in Labs, then import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
+
+```sh
+reflexio-agent component export skills weekly-review > weekly-review.json
+reflexio-agent component import evaluated-weekly-review.json
+reflexio-agent component apply CANDIDATE-UUID
+```
+
+[Back to the quickstart](../README.md)

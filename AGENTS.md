@@ -30,4 +30,4 @@ During this development stage, feature requests from guangyu-reflexio include
 authorization to open a PR, run Codex review, address findings, and merge once
 review and repository checks pass, unless the request specifies otherwise.
 
-Run the verification commands in the Development section of README.md for code changes.
+Run the verification commands in docs/development.md for code changes.
