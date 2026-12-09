@@ -755,3 +755,36 @@ def test_rich_reply_preserves_segment_geometry_and_fill(chat_page, theme, width)
     assert left.evaluate("el => el.offsetWidth") == pytest.approx(
         3 * right.evaluate("el => el.offsetWidth"), abs=2
     )
+
+
+def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```rich-html\n<section style='border:1px solid #89919b66;padding:18px'>"
+        "<h3 style='margin:0 0 4px'>Deep focus</h3>"
+        "<div role='img' aria-label='Timeline'>90m</div>"
+        "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:12px;"
+        "border-top:1px solid #89919b66;padding:14px 0'>"
+        "<div>210 min</div><div>30 min</div><div>87.5%</div></div>"
+        "<details><summary>Trade-offs</summary><ul><li>More focus</li></ul></details>"
+        "</section>\n```",
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    visual = chat_page.locator(".rich-reply")
+    expect(visual).to_have_css("border-top-width", "0px")
+    expect(visual.locator("h3")).to_have_css("margin-bottom", "4px")
+    expect(visual.get_by_role("img", name="Timeline")).to_be_visible()
+    grid = visual.locator("section > div").filter(has=chat_page.get_by_text("87.5%", exact=True))
+    expect(grid).to_have_css("border-top-width", "1px")
+    cells = grid.locator(":scope > div")
+    assert len(set(cells.evaluate_all("els => els.map(el => el.offsetTop)"))) == 1
+    visual.get_by_text("Trade-offs").click()
+    expect(visual.get_by_text("More focus")).to_be_visible()

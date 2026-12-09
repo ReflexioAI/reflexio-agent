@@ -462,9 +462,21 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .markdown .rich-reply {
   contain: layout paint; isolation: isolate; overflow: auto; max-height: 80vh;
-  margin-block: .85rem; padding: 1rem; border: 1px solid var(--line);
-  border-radius: 14px; background: var(--card); overflow-wrap: anywhere;
+  margin-block: .85rem; overflow-wrap: anywhere;
 }
 .rich-reply :is(meter, progress) { max-width: 100%; accent-color: var(--primary); }
 .rich-reply figure { margin: .5em 0; }
-.rich-reply summary { cursor: pointer; font-weight: 600; }
+.rich-reply summary {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .75rem; cursor: pointer; font-weight: 500; list-style: none;
+}
+.rich-reply summary::-webkit-details-marker { display: none; }
+.rich-reply summary::after {
+  content: ""; width: .45em; height: .45em; flex: none; margin-inline-end: .2em;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.rich-reply details[open] > summary::after { transform: rotate(225deg); }
+.rich-reply details[open] > :is(div, ul, ol):only-of-type {
+  background: var(--accent); border-radius: .6rem; padding: .75rem 1rem;
+}
+.rich-reply details[open] > :is(ul, ol):only-of-type { padding-inline-start: 2rem; }
