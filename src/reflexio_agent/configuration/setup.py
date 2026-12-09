@@ -8,7 +8,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import credential_slot, home, read_config, settings
 from reflexio_agent.models.usage import connection_id, snapshot
-from reflexio_agent.secrets import chatgpt, credential
+from reflexio_agent.secrets import NoKeychain, chatgpt, credential
 
 LABELS = {
     "chatgpt": "ChatGPT subscription",
@@ -117,8 +117,8 @@ def configure(provider, action, value="", account_id=None, name=""):
                     chatgpt.login(key)
                 else:
                     credential("set", key, value.strip())
-            except Exception:
-                if action == "add" and not credential("get", key):
+            except Exception as exc:
+                if action == "add" and (isinstance(exc, NoKeychain) or not credential("get", key)):
                     release_slot(provider, slot)
                 raise
         elif action == "remove":
@@ -145,13 +145,18 @@ def configure(provider, action, value="", account_id=None, name=""):
                     warning = chatgpt.logout(key, forget=True)
                 else:
                     credential("delete", key)
+                try:
+                    release_slot(provider, slot)
+                except OSError as cleanup_error:
+                    detail = (
+                        warning
+                        or "Remove the empty account in Settings after restoring disk access."
+                    )
+                    raise ValueError(
+                        "Could not remove the empty account. " + detail
+                    ) from cleanup_error
                 if warning:
-                    try:
-                        release_slot(provider, slot)
-                    except OSError:
-                        raise ValueError("Could not remove the empty account. " + warning) from exc
                     raise ValueError("Could not save this account. " + warning) from exc
-                release_slot(provider, slot)
             raise
         return warning
 

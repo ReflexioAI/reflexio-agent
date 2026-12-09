@@ -10,6 +10,10 @@ _NATIVE = {
 }
 
 
+class NoKeychain(RuntimeError):
+    """No supported OS keychain was available to perform the operation."""
+
+
 def credential(action: str, account: str, value: str = "") -> str:
     selected = keyring.get_keyring()
     for backend in getattr(selected, "backends", [selected]):
@@ -26,4 +30,4 @@ def credential(action: str, account: str, value: str = "") -> str:
         with suppress(OSError):
             (home() / "credentials.changed").touch()
         return ""
-    raise RuntimeError("Unlock or configure the operating system credential store.")
+    raise NoKeychain("Unlock or configure the operating system credential store.")
