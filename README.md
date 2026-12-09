@@ -1,6 +1,13 @@
 # Reflexio Agent
 
-Reflexio is a personal AI agent you run on your Mac or Linux computer. Chat in the desktop app, browser, or terminal. It can remember your preferences and learn skills you can reuse in later conversations.
+Reflexio is a personal AI agent you run on your Mac or Linux computer. Start a conversation at your desk and pick it up on your phone.
+
+## Highlights
+
+- **An agent that learns your routines.** Tell Reflexio you cook vegetarian meals on weeknights. It can remember that the next time you ask for dinner ideas. Show it a routine, and it can propose a reusable skill for you to review.
+- **Memories you can open and edit.** Your computer stores your conversations, skills, and memory notes. You can read and change those notes as Markdown files. When you use a cloud model, your chosen provider receives the messages and relevant context it needs to respond.
+- **Tools that work where you do.** Reflexio can fill forms and click through web apps on sites you allow, run code in a local Docker workspace, and build a connector it can use again.
+- **One conversation across devices.** Make a shopping list on your laptop, then open the same chat on your phone over your home Wi-Fi.
 
 ## Install
 
@@ -22,6 +29,8 @@ Start the agent service on the computer where you installed Reflexio:
 reflexio-agent service start
 ```
 
+![One agent service on your computer supports both desktop and browser chat.](docs/images/open-chat.webp)
+
 Leave that terminal running. Choose where to chat:
 
 - **Desktop app:** Open a second terminal on the same computer and run `reflexio-agent desktop`. The app connects to the service automatically.
@@ -30,6 +39,8 @@ Leave that terminal running. Choose where to chat:
 In the app or browser, open **Settings → AI provider accounts** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
 ## Connect from a phone or another computer
+
+![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)
 
 1. Connect both devices to the same trusted private network. Keep the computer running the agent service awake.
 2. On the other device, open a browser and enter the **Same network** URL printed in the service terminal.
