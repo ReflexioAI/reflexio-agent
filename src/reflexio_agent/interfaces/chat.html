@@ -315,6 +315,62 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");
     const compact = matchMedia("(max-width: 700px)");
+    const sidebarMin = 200, sidebarDefault = 246;
+    let preferredWidth = Number(localStorage.sidebarWidth) || sidebarDefault;
+    const sidebarMax = () => Math.max(sidebarMin, Math.min(480, document.documentElement.clientWidth - 420));
+    const clampWidth = width => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, width)));
+    const dividers = Array.from(document.querySelectorAll("#sidebar, #settingsSidebar"), sidebar => {
+      const divider = document.createElement("div");
+      divider.className = "sidebar-divider";
+      divider.tabIndex = 0;
+      divider.setAttribute("role", "separator");
+      divider.setAttribute("aria-label", "Resize sidebar");
+      divider.setAttribute("aria-orientation", "vertical");
+      divider.setAttribute("aria-controls", sidebar.id);
+      divider.setAttribute("aria-valuemin", sidebarMin);
+      sidebar.append(divider);
+
+      let startX, startWidth;
+      divider.onpointerdown = event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        startX = event.clientX;
+        startWidth = sidebar.getBoundingClientRect().width;
+        divider.setPointerCapture(event.pointerId);
+      };
+      divider.onpointermove = event => {
+        if (divider.hasPointerCapture(event.pointerId)) applyWidth(startWidth + event.clientX - startX);
+      };
+      divider.onpointerup = event => {
+        if (divider.hasPointerCapture(event.pointerId) && !compact.matches) {
+          saveWidth(startWidth + event.clientX - startX);
+        }
+      };
+      divider.onlostpointercapture = () => applyWidth(preferredWidth);
+      divider.onkeydown = event => {
+        const width = sidebar.getBoundingClientRect().width;
+        const target = {ArrowLeft: width - 16, ArrowRight: width + 16, Home: sidebarMin, End: sidebarMax()};
+        if (!Object.hasOwn(target, event.key)) return;
+        event.preventDefault();
+        saveWidth(target[event.key]);
+      };
+      return divider;
+    });
+    function applyWidth(width) {
+      const value = clampWidth(width);
+      document.documentElement.style.setProperty("--sidebar-width", value + "px");
+      for (const divider of dividers) {
+        divider.setAttribute("aria-valuemax", sidebarMax());
+        divider.setAttribute("aria-valuenow", value);
+        divider.setAttribute("aria-valuetext", value + " pixels");
+      }
+    }
+    function saveWidth(width) {
+      preferredWidth = clampWidth(width);
+      localStorage.sidebarWidth = preferredWidth;
+      applyWidth(preferredWidth);
+    }
+    applyWidth(preferredWidth);
+    window.addEventListener("resize", () => applyWidth(preferredWidth));
     if (navigator.userAgent.includes("Electron/") && navigator.userAgent.includes("Macintosh")) {
       document.documentElement.classList.add("mac-window");
     }
