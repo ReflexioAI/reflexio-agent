@@ -145,9 +145,13 @@ def configure(provider, action, value="", account_id=None, name=""):
                     warning = chatgpt.logout(key, forget=True)
                 else:
                     credential("delete", key)
-                release_slot(provider, slot)
                 if warning:
+                    try:
+                        release_slot(provider, slot)
+                    except OSError:
+                        raise ValueError("Could not remove the empty account. " + warning) from exc
                     raise ValueError("Could not save this account. " + warning) from exc
+                release_slot(provider, slot)
             raise
         return warning
 
