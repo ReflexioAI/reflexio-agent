@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en" data-theme="{{theme}}">
-  <meta charset="utf-8" /><meta
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="frame-src about:" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>reflexio agent · Conversations</title>
@@ -783,7 +784,18 @@
       } else {
         const rendered = card.querySelector(".rendered-code");
         const body = codePreview.querySelector(".code-preview-body");
-        body.replaceChildren(rendered ? rendered.content.cloneNode(true) : pre.cloneNode(true));
+        if (rendered?.classList.contains("document-preview")) {
+          const frame = document.createElement("iframe");
+          frame.title = "HTML document preview";
+          frame.setAttribute("sandbox", "allow-scripts");
+          frame.referrerPolicy = "no-referrer";
+          frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
+          const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
+          frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' + pre.textContent;
+          body.replaceChildren(frame);
+        } else {
+          body.replaceChildren(rendered ? rendered.content.cloneNode(true) : pre.cloneNode(true));
+        }
         for (const link of body.querySelectorAll("a")) {
           link.target = "_blank";
           link.rel = "noopener noreferrer";

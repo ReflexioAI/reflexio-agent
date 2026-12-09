@@ -85,9 +85,14 @@ def _fragment(token):
 class ReplyRenderer(RendererHTML):
     def fence(self, tokens, idx, options, env):
         token = tokens[idx]
-        if token.info.strip() == "rich-html":
-            return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
         language = next(iter(token.info.split()), "").lower()
+        document = language in {"html", "htm", "rich-html"} and re.match(
+            r"\s*(?:<!doctype\s+html\b|<html(?:\s|>))", token.content, re.I
+        )
+        if token.info.strip() == "rich-html" and not document:
+            return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
+        if document:
+            language = "html"
         label = language or "Code"
         source = token.content
         code = escape(source)
@@ -103,7 +108,9 @@ class ReplyRenderer(RendererHTML):
             except RecursionError:
                 pass
         preview = ""
-        if language in {"html", "htm"}:
+        if document:
+            preview = '<template class="rendered-code document-preview"></template>'
+        elif language in {"html", "htm"}:
             preview = '<template class="rendered-code">' + _fragment(token) + "</template>"
         elif language in {"md", "markdown"}:
             preview = (
