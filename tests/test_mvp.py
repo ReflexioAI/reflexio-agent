@@ -468,12 +468,17 @@ def test_browser_fetch_wall_clock_deadline():
 
 @pytest.mark.integration
 def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
+    import os
+
     from reflexio_agent.core.sessions import pin_session, sidebar_sessions
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     first, second = Session(str(uuid4())), Session(str(uuid4()))
     first.add("a", "user", "Plan\nthe release")
     second.add("b", "user", "Review settings")
+    # Make the initial order explicit even on filesystems with coarse mtimes.
+    os.utime(first.log, (100, 100))
+    os.utime(second.log, (200, 200))
     pin_session(first.id, True)
     assert sidebar_sessions() == [
         {"id": second.id, "title": "Review settings", "pinned": False},
