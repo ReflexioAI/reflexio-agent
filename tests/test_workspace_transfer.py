@@ -72,3 +72,25 @@ def test_shell_recovers_backup_before_a_transfer_error(tmp_path, monkeypatch, so
     assert not backup.exists()
     assert (current / "note").read_text() == ("current" if source_exists else "previous")
     assert docker.call_args.args[0][:3] == ["docker", "rm", "-f"]
+
+
+def test_unreachable_docker_reports_setup_error_before_creating_a_sandbox(tmp_path, monkeypatch):
+    docker = Mock(side_effect=subprocess.CalledProcessError(1, ["docker", "version"]))
+    monkeypatch.setattr(shell.subprocess, "run", docker)
+    with pytest.raises(ValueError, match="Cannot reach Docker"):
+        shell.shell(tmp_path / "work", "true")
+    assert [call.args[0][:2] for call in docker.call_args_list] == [["docker", "version"]]
+
+
+def test_unconfirmed_cleanup_still_stops_the_run(tmp_path, monkeypatch):
+    docker = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 0),
+            subprocess.CalledProcessError(125, ["docker", "run"]),
+            subprocess.CompletedProcess([], 1, stderr=b"daemon unavailable"),
+        ]
+    )
+    monkeypatch.setattr(shell.subprocess, "run", docker)
+    with pytest.raises(RuntimeError, match="could not confirm sandbox cleanup"):
+        shell.shell(tmp_path / "work", "true")
+    assert docker.call_args.args[0][:3] == ["docker", "rm", "-f"]
