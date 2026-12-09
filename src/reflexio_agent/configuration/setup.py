@@ -1,11 +1,12 @@
 import json
 import os
 from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 import yaml
 from filelock import FileLock
 
-from reflexio_agent.configuration import home, read_config, settings
+from reflexio_agent.configuration import credential_slot, home, read_config, settings
 from reflexio_agent.models.usage import connection_id, snapshot
 from reflexio_agent.secrets import chatgpt, credential
 
@@ -37,16 +38,24 @@ def custom_endpoint(provider, current):
 def overview():
     current = settings()
     connections = {}
+    defaults = {}
     for provider in LABELS:
         if custom_endpoint(provider, current):
             connections[provider] = CUSTOM
             continue
         try:
-            saved = bool(credential("get", account(provider)))
+            key = account(provider)
+            default = bool(credential("get", key))
+            defaults[provider] = "Saved" if default else "Not set up"
+            selected = credential_slot(current, provider, key)
+            saved = default if selected == key else bool(credential("get", selected))
             connections[provider] = "Saved" if saved else "Not set up"
         except Exception:
             connections[provider] = "Keychain unavailable"
     return {
+        "defaults": defaults,
+        "accounts": current.get("accounts", {}),
+        "selected_accounts": current.get("selected_accounts", {}),
         "provider": current["provider"],
         "model": current["model"],
         "endpoint": current["base_url"],
@@ -71,37 +80,65 @@ def selection(provider):
     return config
 
 
-def configure(provider, action, value=""):
-    if provider not in LABELS or action not in {"activate", "connect", "remove"}:
+def configure(provider, action, value="", account_id=None, name=""):
+    if provider not in LABELS or action not in {"activate", "connect", "remove", "add"}:
         raise ValueError("Unknown connection or action")
-    if custom_endpoint(provider, settings()):
-        raise ValueError(CUSTOM)
-    if action == "remove":
-        if provider == "chatgpt":
-            return chatgpt.logout()
-        elif credential("get", account(provider)):
-            credential("delete", account(provider))
-        return
-    selection(provider)
-    if action == "connect":
-        if provider == "chatgpt":
-            chatgpt.login()
-        else:
-            credential("set", account(provider), value.strip())
-    elif not credential("get", account(provider)):
-        raise ValueError("Set up this connection before selecting it.")
-    with FileLock(str(home() / "config.lock")):
-        config = selection(provider)
-        path = home() / "config.yaml"
-        with NamedTemporaryFile("w", dir=home(), delete=False) as tmp:
-            try:
-                yaml.safe_dump(config, tmp, sort_keys=False)
-                tmp.flush()
-                tmp.close()
-                os.replace(tmp.name, path)
-            finally:
-                if os.path.exists(tmp.name):
-                    os.unlink(tmp.name)
+    with FileLock(str(home() / "accounts.lock")):
+        current = settings()
+        if custom_endpoint(provider, current):
+            raise ValueError(CUSTOM)
+        profiles = current.get("accounts", {}).get(provider, {})
+        selected = current.get("selected_accounts", {}).get(provider, "")
+        slot = selected if account_id is None else account_id
+        if slot and slot not in profiles:
+            raise ValueError("Unknown account")
+        if action == "add":
+            name = name.strip()
+            if not name or len(name) > 80:
+                raise ValueError("Enter an account name of up to 80 characters.")
+            slot = uuid4().hex
+        key = account(provider) + (":" + slot if slot else "")
+        warning = None
+        if action != "remove":
+            selection(provider)
+        if action in {"connect", "add"}:
+            if provider == "chatgpt":
+                chatgpt.login(key)
+            else:
+                credential("set", key, value.strip())
+        elif action == "remove":
+            if provider == "chatgpt":
+                warning = chatgpt.logout(key)
+            elif credential("get", key):
+                credential("delete", key)
+        elif not credential("get", key):
+            raise ValueError("Set up this connection before selecting it.")
+        with FileLock(str(home() / "config.lock")):
+            config = read_config() if action == "remove" else selection(provider)
+            accounts = config.setdefault("accounts", {}).setdefault(provider, {})
+            if action == "add":
+                accounts[slot] = name
+            if action == "remove":
+                accounts.pop(slot, None)
+                if slot == selected:
+                    config.setdefault("selected_accounts", {}).pop(provider, None)
+            else:
+                config.setdefault("selected_accounts", {})[provider] = slot
+            write_config(config)
+        return warning
+
+
+def write_config(config):
+    path = home() / "config.yaml"
+    with NamedTemporaryFile("w", dir=home(), delete=False) as tmp:
+        try:
+            yaml.safe_dump(config, tmp, sort_keys=False)
+            tmp.flush()
+            tmp.close()
+            os.replace(tmp.name, path)
+        finally:
+            if os.path.exists(tmp.name):
+                os.unlink(tmp.name)
 
 
 def usage_report(current, session_key=""):
@@ -121,7 +158,8 @@ def usage_report(current, session_key=""):
             if session_key and (session_key[1] or session_key[0] != endpoint):
                 saved = session_key[1] if session_key[0] == endpoint else ""
             else:
-                saved = credential("get", account(provider) if provider == "chatgpt" else endpoint)
+                key = account(provider) if provider == "chatgpt" else endpoint
+                saved = credential("get", credential_slot(current, provider, key))
             if saved:
                 if provider == "chatgpt":
                     grant = json.loads(saved)
@@ -134,5 +172,11 @@ def usage_report(current, session_key=""):
         except Exception:
             status = "unavailable"
         if connection or provider == active:
-            providers.append({**snapshot(provider, connection), "status": status})
+            slot = current.get("selected_accounts", {}).get(provider)
+            name = (
+                current.get("accounts", {}).get(provider, {}).get(slot) if not session_key else None
+            )
+            providers.append(
+                {**snapshot(provider, connection), "status": status, "account_name": name}
+            )
     return {**providers[0], "providers": providers}

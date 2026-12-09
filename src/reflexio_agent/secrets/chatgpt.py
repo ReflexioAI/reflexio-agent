@@ -1,4 +1,4 @@
-"""Local, single-account Sign in with ChatGPT using OpenID Connect and PKCE."""
+"""Local Sign in with ChatGPT using OpenID Connect and PKCE."""
 
 import base64
 import hashlib
@@ -14,7 +14,7 @@ import httpx
 import jwt
 from filelock import FileLock
 
-from reflexio_agent.configuration import home
+from reflexio_agent.configuration import credential_slot, home, read_config
 from reflexio_agent.secrets import credential
 
 ISSUER = "https://auth.openai.com"
@@ -46,8 +46,12 @@ def save(account, tokens, previous):
     credential("set", account, json.dumps(record))
 
 
-def login():
-    account = "chatgpt:" + host()
+def selected_account():
+    return credential_slot(read_config(), "chatgpt", "chatgpt:" + host())
+
+
+def login(account=None):
+    account = account or selected_account()
     state, nonce, verifier = (secrets.token_urlsafe(48) for _ in range(3))
     callback: dict[str, list[str]] = {}
 
@@ -131,7 +135,7 @@ def access_token() -> str:
 
 
 def grant(expected: tuple[str, str] | None = None) -> tuple[tuple[str, str], str]:
-    account = "chatgpt:" + host()
+    account = selected_account()
     with FileLock(str(home() / "chatgpt-auth.lock")):
         stored = credential("get", account)
         if not stored:
@@ -151,9 +155,9 @@ def grant(expected: tuple[str, str] | None = None) -> tuple[tuple[str, str], str
         return identity, tokens["access_token"]
 
 
-def logout():
+def logout(account=None):
     with FileLock(str(home() / "chatgpt-auth.lock")):
-        account = "chatgpt:" + host()
+        account = account or selected_account()
         stored = credential("get", account)
         if stored:
             record = json.loads(stored)

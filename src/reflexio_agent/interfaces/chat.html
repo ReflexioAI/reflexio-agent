@@ -26,7 +26,7 @@
     </nav>
   </aside>
   <div id="providerUsage" role="region" aria-label="Provider usage">
-    <span>Used</span>
+    <button id="openUsage" popovertarget="usagePanel" aria-label="Show provider usage">Used ⌃</button>
     <div id="usageValues"></div>
     <a id="planUsage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>View plan usage ↗</a>
     <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage">
@@ -34,26 +34,31 @@
     </button>
     <span id="usageFeedback" role="status"></span>
   </div>
+  <div id="usagePanel" class="popup" popover aria-label="Usage details">
+    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage">↻</button></div>
+    <div class="usage-modes" aria-label="Usage display"><button id="detailedUsage">Detailed</button><button id="compactUsage">Compact</button></div>
+    <div id="usageRows"></div>
+    <button id="manageAccounts">Manage accounts… <span aria-hidden="true">›</span></button>
+  </div>
   <aside id="settingsSidebar" hidden aria-label="Settings">
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
       <h2>Settings</h2>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
-      <button id="connectionNav" aria-controls="preferences" {{settings_hidden}}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>Model connection</button>
+      <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI provider accounts</button>
     </nav>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
   <main id="preferences" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Model connection</span></header>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI provider accounts</span></header>
     <section>
-      <h2>Model connection</h2>
+      <h2>AI provider accounts</h2>
       <p id="activeConnection"></p>
-      <label for="provider">Subscription or API key</label>
-      <select id="provider">
-        <option value="chatgpt">ChatGPT subscription</option>
-        <option value="openai">OpenAI API key</option>
-        <option value="anthropic">Claude API key</option>
-      </select>
+      <p>Accounts on <strong>{{host_name}}</strong></p>
+      <div id="accountCards"></div>
+      <div id="accountEditor" hidden>
+      <h3 id="editingAccount" tabindex="-1"></h3>
+      <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
       <p id="connectionState"></p>
       <div id="keyField">
         <label for="key">New API key</label>
@@ -62,6 +67,7 @@
       <button id="applyConnection"></button>
       <button id="selectConnection" hidden>Use saved connection</button>
       <button id="disconnect" hidden>Disconnect</button>
+      </div>
       <p id="feedback" role="status" aria-live="polite"></p>
       <h2>Project</h2>
       <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
@@ -74,7 +80,7 @@
         <button class="account-toggle" popovertarget="accountMenu" aria-label="Account menu"><span class="avatar"></span></button>
         <div id="accountMenu" class="popup" popover>
           <button class="account-card" id="editProfile"><span class="avatar"></span><span><strong>Your profile</strong><small>Edit profile</small></span></button>
-          <button id="settings" {{settings_hidden}}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>Settings</button>
+          <button id="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>Settings</button>
           <div class="theme-row">Theme <div aria-label="Appearance" role="group">
             <button data-theme="dark" title="Dark" aria-label="Dark">☾</button>
             <button data-theme="light" title="Light" aria-label="Light">☼</button>
@@ -263,6 +269,7 @@
     function renderUsage(now) {
       const values = el("#usageValues");
       values.replaceChildren();
+      el("#usageRows").replaceChildren();
       el("#planUsage").hidden = !usageProviders.some(entry => entry.provider === "chatgpt" && entry.status === "ready");
       for (const entry of usageProviders) {
         const group = node("section", "");
@@ -298,6 +305,12 @@
           group.append(reading);
         }
         values.append(group);
+        const detail = group.cloneNode(true);
+        const accountName = entry.account_name;
+        if (accountName) detail.querySelector("strong").append(" · " + accountName);
+        const timestamp = Math.max(observed || 0, entry.requests_observed || 0);
+        if (timestamp) detail.append(node("small", "Last observed " + new Date(timestamp * 1000).toLocaleString()));
+        el("#usageRows").append(detail);
       }
     }
     setInterval(() => {
@@ -306,7 +319,7 @@
     async function refreshUsage(poll = false, manual = false) {
       const request = ++usageRequest;
       const values = el("#usageValues");
-      el("#refreshUsage").disabled = true;
+      el("#panelRefresh").disabled = el("#refreshUsage").disabled = true;
       try {
         const response = await api(poll === true && usageRevision ? "/usage?since=" + encodeURIComponent(usageRevision) : "/usage");
         if (!response.ok) throw Error();
@@ -323,12 +336,22 @@
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
         }
       } catch {
-        if (request === usageRequest) { usageProviders = []; usageRevision = ""; el("#planUsage").hidden = true; el("#usageFeedback").textContent = ""; values.textContent = "Usage unavailable"; }
+        if (request === usageRequest) { usageProviders = []; usageRevision = ""; el("#planUsage").hidden = true; el("#usageFeedback").textContent = ""; values.textContent = "Usage unavailable"; el("#usageRows").textContent = "Usage unavailable"; }
       } finally {
-        if (request === usageRequest) el("#refreshUsage").disabled = false;
+        if (request === usageRequest) el("#panelRefresh").disabled = el("#refreshUsage").disabled = false;
       }
     }
-    el("#refreshUsage").onclick = () => refreshUsage(false, true);
+    function usageMode(compact) {
+      el("#usagePanel").classList.toggle("compact", compact);
+      el("#compactUsage").setAttribute("aria-pressed", compact);
+      el("#detailedUsage").setAttribute("aria-pressed", !compact);
+    }
+    for (const [id, compact] of [["#compactUsage", true], ["#detailedUsage", false]]) {
+      el(id).onclick = () => { localStorage.usageMode = compact ? "compact" : "detailed"; usageMode(compact); };
+    }
+    usageMode(localStorage.usageMode === "compact");
+    el("#manageAccounts").onclick = () => { el("#usagePanel").hidePopover(); el("#connectionNav").click(); };
+    el("#panelRefresh").onclick = el("#refreshUsage").onclick = () => refreshUsage(false, true);
     refreshUsage();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");
@@ -427,29 +450,78 @@
       el("#chat").hidden = false;
       el("#key").value = "";
     }
+    let provider = "", slot = "", adding = false;
+    function chooseAccount(next, id, add) {
+      provider = next; slot = id; adding = add;
+      el("#key").value = el("#accountName").value = el("#feedback").textContent = "";
+      renderConnection();
+      el(adding ? "#accountName" : "#editingAccount").focus();
+    }
     function renderConnection() {
-      const provider = el("#provider").value;
+      const cards = el("#accountCards");
+      cards.replaceChildren();
+      for (const [id, title] of Object.entries(labels)) {
+        const card = node("div", ""), heading = node("h3", title);
+        card.className = "provider-card";
+        card.append(heading);
+        const selected = state?.selected_accounts?.[id] || "";
+        if (local && state && !state.session_key && !state.connections[id]?.startsWith("CLI-managed")) {
+          const add = node("button", "+ Add account");
+          add.disabled = busy;
+          add.setAttribute("aria-label", "Add " + title + " account");
+          add.onclick = () => chooseAccount(id, "", true);
+          heading.append(add);
+        }
+        for (const [key, name] of Object.entries({"": "System default", ...state?.accounts?.[id]})) {
+          const active = state?.provider === id && selected === key;
+          const row = node(local ? "button" : "p", name);
+          const status = (key ? "Saved" : state?.defaults?.[id]) || state?.connections[id] || "";
+          row.append(node("small", active && status === "Saved" ? "Active" : status));
+          if (local) {
+            row.disabled = busy || !state || state.session_key;
+            row.onclick = () => chooseAccount(id, key, false);
+          }
+          card.append(row);
+        }
+        cards.append(card);
+      }
+      el("#accountEditor").hidden = !local || !provider || !state || state.session_key;
+      el("#nameField").hidden = !adding;
+      el("#editingAccount").textContent = (labels[provider] || "") + " · " + (adding ? "Add account" : state?.accounts?.[provider]?.[slot] || "System default");
       const plan = provider === "chatgpt";
-      const status = state?.connections[provider];
+      const status = slot ? "Saved" : state?.defaults?.[provider] || state?.connections[provider];
       const saved = status === "Saved";
       el("#activeConnection").textContent = state
-        ? "Active: " + labels[state.provider] + " · " + state.model + " · " + state.endpoint : "";
+        ? ["Active: " + labels[state.provider], state.model, state.endpoint].filter(Boolean).join(" · ") : "";
       const managed = status?.startsWith("CLI-managed");
       el("#keyField").hidden = plan || managed;
       el("#applyConnection").hidden = managed;
-      el("#connectionState").textContent = status || "";
+      el("#connectionState").textContent = adding ? "" : status || "";
       el("#applyConnection").textContent = plan ? "Continue with ChatGPT" : "Save key and use";
-      el("#selectConnection").hidden = !saved || provider === state?.provider;
-      el("#disconnect").hidden = !saved;
-      for (const selector of ["#provider", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
+      el("#selectConnection").hidden = adding || !saved || (provider === state?.provider && slot === (state?.selected_accounts?.[provider] || ""));
+      el("#disconnect").hidden = adding || !saved;
+      for (const selector of ["#accountName", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
         el(selector).disabled = busy || !state || state.session_key;
     }
     async function loadSettings(initial) {
+      if (!local) {
+        const response = await api("/usage");
+        if (!response.ok) throw Error("Could not load connections.");
+        const report = await response.json();
+        state = {provider: report.provider, connections: Object.fromEntries(report.providers.map(item =>
+          [item.provider, item.status === "ready" ? "Saved" : "Unavailable"]))};
+        el("#feedback").textContent = "Open Settings on the agent host to manage saved accounts.";
+        renderConnection();
+        return;
+      }
       const response = await api("/settings");
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
-      if (initial) el("#provider").value = state.provider;
+      if (initial) { provider = ""; slot = ""; adding = false; }
+      else if (adding || (slot && !state.accounts?.[provider]?.[slot])) {
+        adding = false; slot = state.selected_accounts?.[provider] || "";
+      }
       if (state.session_key) el("#feedback").textContent = "Restart without --session-key to manage saved connections.";
       renderConnection();
     }
@@ -489,13 +561,9 @@
       showChat();
       el(".account-toggle").focus();
     };
-    el("#provider").onchange = () => {
-      el("#key").value = "";
-      el("#feedback").textContent = "";
-      renderConnection();
-    };
     async function changeConnection(action) {
-      const provider = el("#provider").value;
+      const name = el("#accountName").value.trim();
+      if (adding && !name) { el("#accountName").focus(); return; }
       const value = el("#key").value;
       if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
         el("#feedback").textContent = "Enter your API key.";
@@ -511,7 +579,7 @@
       try {
         const response = await api("/settings", { method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({provider, action, value: action === "connect" ? value : ""}) });
+          body: JSON.stringify({provider, account_id: slot, name, action: adding ? "add" : action, value: action === "connect" ? value : ""}) });
         const data = await response.json();
         if (!response.ok) throw Error(data.error || "Could not update connection.");
         await loadSettings(false);

@@ -52,3 +52,11 @@ def settings(config: dict | None = None) -> dict:
         raise ValueError("ChatGPT sign-in requires the official OpenAI API endpoint")
     values["calls"] = max(1, int(values["calls"]))
     return values
+
+
+def credential_slot(config, provider, key):
+    slot = config.get("selected_accounts", {}).get(provider)
+    official = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1"}
+    if slot and (provider == "chatgpt" or key == official.get(provider)):
+        return f"{key}:{slot}"
+    return key

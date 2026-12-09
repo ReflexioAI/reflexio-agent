@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.configuration import home, settings
+from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
@@ -312,7 +312,13 @@ def serve(port, demo, secret, lan=False):
                             {"error": "Restart without --session-key to manage saved connections."},
                         )
                     try:
-                        warning = configure(args["provider"], args["action"], args.get("value", ""))
+                        warning = configure(
+                            args["provider"],
+                            args["action"],
+                            args.get("value", ""),
+                            args.get("account_id"),
+                            args.get("name", ""),
+                        )
                     except (ValueError, RuntimeError) as exc:
                         return self.reply(400, {"error": str(exc)})
                     except Exception:
@@ -345,7 +351,11 @@ def serve(port, demo, secret, lan=False):
                     if action not in {"set", "status", "delete"}:
                         raise ValueError()
                     try:
-                        value = credential(action, config["base_url"], args.get("value", ""))
+                        value = credential(
+                            action,
+                            credential_slot(config, config["provider"], config["base_url"]),
+                            args.get("value", ""),
+                        )
                     except Exception:
                         return self.reply(
                             409, {"status": "Keychain unavailable. Use --session-key."}

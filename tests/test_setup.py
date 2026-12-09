@@ -51,7 +51,7 @@ def credential(action, account, value=""):
     return keys.get(account, "")
 setup.credential = credential
 grant = '{"sub":"fixture","client_id":"test"}'
-setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), grant)
+setup.chatgpt.login = lambda account: credential("set", account, grant)
 serve(0, True, "")
 """
     with subprocess.Popen(
@@ -151,13 +151,17 @@ serve(0, True, "")
                 page.get_by_role("button", name="Back to chat").click()
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
-                page.get_by_label("Subscription or API key").select_option("anthropic")
+                page.locator(".provider-card").filter(has_text="Claude API key").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_label("New API key").fill("sample-claude-key")
                 page.get_by_role("button", name="Save key and use").click()
                 page.get_by_text("Ready for your next message.").wait_for()
                 assert page.locator("#activeConnection").inner_text().startswith("Active: Claude")
                 assert page.locator("#key").input_value() == ""
-                page.locator("#provider").select_option("chatgpt")
+                page.locator(".provider-card").filter(has_text="ChatGPT subscription").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_role("button", name="Continue with ChatGPT").click()
                 page.get_by_text("Active: ChatGPT", exact=False).wait_for()
                 plan = bar.get_by_role("link", name="View plan usage")
@@ -176,7 +180,9 @@ serve(0, True, "")
                 usage.record(connection_id, 101, [], accepted=True)
                 bar.get_by_role("button", name="Refresh usage").click()
                 bar.get_by_text("2 requests recorded here").wait_for()
-                page.locator("#provider").select_option("anthropic")
+                page.locator(".provider-card").filter(has_text="Claude API key").get_by_role(
+                    "button", name="System default"
+                ).click()
                 page.get_by_role("button", name="Use saved connection").click()
                 page.get_by_text("Active: Claude", exact=False).wait_for()
                 page.get_by_role("button", name="Disconnect").click()

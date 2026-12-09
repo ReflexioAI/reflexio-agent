@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from reflexio_agent.components import apply, digest, propose, target, undo
-from reflexio_agent.configuration import settings
+from reflexio_agent.configuration import credential_slot, settings
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
@@ -114,7 +114,7 @@ def dispatch(p, a):
             p.error("Use reflexio-agent chatgpt login or reflexio-agent chatgpt logout")
         endpoint = config["base_url"]
         value = getpass.getpass(f"API key for {endpoint}: ") if a.action == "set" else ""
-        result = credential(a.action, endpoint, value)
+        result = credential(a.action, credential_slot(config, config["provider"], endpoint), value)
         print(("Configured" if result else "Missing") if a.action == "status" else "Updated")
     elif a.mode == "component" and a.action in {"apply", "undo"}:
         print((apply if a.action == "apply" else undo)(a.id)["name"])
