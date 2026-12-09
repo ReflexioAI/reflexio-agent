@@ -240,6 +240,12 @@ function createComposer(api) {
     }
   }
 
+  mic.hidden = !(window.isSecureContext &&
+    typeof navigator.mediaDevices?.getUserMedia === "function" &&
+    typeof window.MediaRecorder === "function" &&
+    typeof window.AudioContext === "function" &&
+    typeof window.OfflineAudioContext === "function");
+
   mic.onclick = async () => {
     discard();
     const job = { abort: new AbortController() };
@@ -253,9 +259,6 @@ function createComposer(api) {
     labelMicrophone("Waiting for microphone permission");
     status.textContent = "Waiting for microphone permission…";
     try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-        throw Error("This browser cannot record audio. Open reflexio agent on localhost or in the desktop app.");
-      }
       const stream = await navigator.mediaDevices.getUserMedia({audio: true});
       if (active !== job) {
         stream.getTracks().forEach(track => track.stop());
