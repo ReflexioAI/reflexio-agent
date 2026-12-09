@@ -34,7 +34,6 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 "service",
                 "start",
                 "--demo",
-                "--lan",
                 "--port",
                 "0",
             ],
@@ -51,6 +50,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 local_line = proc.stdout.readline()
             assert local_line.startswith("Open on this computer: http://127.0.0.1:")
             local_link = local_line.split()[-1]
+            browser_key = local_link.split("#")[1]
+            assert len(browser_key) == 22
             assert proc.stdout.readline() == "\n"
             assert proc.stdout.readline().strip() == "On another device on the same network, open:"
             links = []
@@ -69,6 +70,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
             assert pair_desktop(lan, code) == key
             host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
+            browser_headers = {"Authorization": "Bearer " + browser_key}
+            assert client.get(local + "/sessions", headers=browser_headers).status_code == 200
+            assert client.get(lan + "/sessions", headers=browser_headers).status_code == 403
             assert client.get(lan + "/sessions").status_code == 403
             assert client.get(local + "/settings", headers=headers).status_code == 403
             assert client.get(lan + "/settings", headers=headers).status_code == 403

@@ -40,7 +40,17 @@ def agent_main():
     start = actions.add_parser(
         "start", parents=[common], help="Start the service", allow_abbrev=False
     )
-    start.add_argument("--lan", action="store_true", help="Allow connections on trusted Wi-Fi")
+    sharing = start.add_mutually_exclusive_group()
+    sharing.add_argument(
+        "--local-only",
+        dest="lan",
+        action="store_false",
+        help="Only allow connections on this computer",
+    )
+    sharing.add_argument(
+        "--lan", dest="lan", action="store_true", help="Require a private network listener"
+    )
+    start.set_defaults(lan=None)
     start.add_argument("--port", type=int, default=8765, help="Listen on this port (default: 8765)")
     modes.add_parser("chatgpt", help="Manage your ChatGPT subscription").add_argument(
         "action", choices=["login", "logout", "models"]

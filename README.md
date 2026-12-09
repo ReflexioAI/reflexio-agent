@@ -28,7 +28,7 @@ Run `reflexio-agent --help` for the command list. Add `--help` after a command t
 | `ask MESSAGE [--session ID] [--json]` | Print one reply. Use `--json` for the session ID and events. |
 | `setup` | Choose a subscription or API key |
 | `desktop` | Open the desktop app |
-| `service start [--lan] [--port PORT]` | Start the service and print its browser link. Add `--lan` for other devices. |
+| `service start [--local-only] [--port PORT]` | Print local and private-network links plus a pairing code when sharing is available. |
 | `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
 | `key set`, `key status`, `key delete` | Manage the configured provider's key |
 | `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |
@@ -80,12 +80,12 @@ On macOS and Linux, the desktop client downloads and verifies Electron on first 
 Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
 
 ```sh
-reflexio-agent service start --lan
+reflexio-agent service start
 ```
 
-Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the address under **On another device on the same network** and enter the six-digit pairing code shown beneath it. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent service start --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
+Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the address under **On another device on the same network** and enter the six-digit pairing code shown beneath it. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
 
-Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. The bar shows limits and token counts reported by requests on this agent. Select **Used** to open the detailed or compact usage panel. Refresh reloads the host’s readings. When ChatGPT omits usage details, the bar can show the number of requests recorded here since tracking began. Select **View plan usage** to open ChatGPT’s account usage settings. Local desktop and terminal sessions require no pairing code. For local web chat, open the private local link printed by the host. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch without `--lan` for laptop-only access.
+Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. The bar shows limits and token counts reported by requests on this agent. Select **Used** to open the detailed or compact usage panel. Refresh reloads the host’s readings. When ChatGPT omits usage details, the bar can show the number of requests recorded here since tracking began. Select **View plan usage** to open ChatGPT’s account usage settings. Local desktop and terminal sessions require no pairing code. For local web chat, open the private local link printed by the host. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
 
 ### Model, effort and dictation
 

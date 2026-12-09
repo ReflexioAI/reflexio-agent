@@ -27,7 +27,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 <button type="button" id="search" hidden aria-label="Show nearby agents" aria-expanded="false" aria-controls="nearby"><svg aria-hidden="true" width="14" height="10" viewBox="0 0 14 10"><path d="m2 2 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
 <div id="nearby" hidden><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div></div>
 <div id="codeField"><label for="code">Pairing code</label> <button type="button" id="help" aria-label="How to find the pairing code" aria-controls="hint" aria-expanded="false">?</button>
-<p id="hint" hidden>On the computer running the agent, look in the terminal where you started it with <code>--lan</code>. The six-digit code appears below the network address.</p>
+<p id="hint" hidden>On the computer running the agent, look in the terminal where you ran <code>reflexio-agent service start</code>. The six-digit code appears below the network address.</p>
 <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></div></div>
 <button class="primary">Connect</button></form><p id="feedback" role="status"></p></section>
 <script>
