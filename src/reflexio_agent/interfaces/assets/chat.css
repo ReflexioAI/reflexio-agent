@@ -45,14 +45,15 @@ button:not(:disabled):active { opacity: .78; }
 .mac-window { --toolbar-left: 84px; }
 .sidebar-toolbar {
   position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
-  display: flex; align-items: center; color: var(--subtle); -webkit-app-region: drag;
+  display: flex; align-items: center; color: var(--subtle);
 }
 .sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
 #sidebarToggle { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
 #sidebarToggle:hover { background: var(--accent); }
 body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
-.mac-window header, .mac-window aside::before { -webkit-app-region: drag; }
-.mac-window aside::before { content: ""; position: absolute; inset: 0 0 auto; height: 46px; }
+/* Electron handles title-bar drags before DOM clicks. Keep drag regions on
+   the labels so they never cover the sidebar toggle in either layout. */
+.mac-window :is(.sidebar-toolbar span, #chatTitle, .settings-path) { -webkit-app-region: drag; }
 aside { position: relative; }
 aside { flex: 0 0 246px; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
 .wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
