@@ -133,6 +133,16 @@ article section[data-kind=user] p {
   max-width: 85%; padding: 9px 16px; border-radius: 20px;
   color: var(--ink); background: var(--accent);
 }
+.markdown { overflow-x: auto; overflow-wrap: anywhere; }
+.markdown p { margin: .7em 0; white-space: normal; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown table { border-collapse: collapse; margin: 1em 0; }
+.markdown th, .markdown td { padding: .4em .75em; border: 1px solid var(--line); text-align: start; }
+.markdown th { background: var(--card); }
+.markdown pre { overflow-x: auto; white-space: pre; padding: .75em; background: var(--card); }
+.markdown blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid var(--line); }
+.markdown a { color: var(--primary); text-decoration: underline; }
 .sent-image { padding: 0; border: 0; border-radius: 8px; cursor: zoom-in; }
 .sent-image img { display: block; width: 80px; height: 80px; object-fit: cover; border-radius: inherit; }
 #imageViewer {

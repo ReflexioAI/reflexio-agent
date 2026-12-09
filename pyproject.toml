@@ -27,6 +27,7 @@ dependencies = [
     "zeroconf>=0.148,<1",
     "spake2>=0.9,<1",
     "cryptography>=46",
+    "markdown-it-py>=4.2,<5",
 ]
 
 [project.scripts]
