@@ -49,7 +49,8 @@ def credential(action, account, value=""):
         keys.pop(account)
     return keys.get(account, "")
 setup.credential = credential
-setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), '{"sub":"fixture","client_id":"test"}')
+grant = '{"sub":"fixture","client_id":"test"}'
+setup.chatgpt.login = lambda: credential("set", setup.account("chatgpt"), grant)
 serve(0, True, "")
 """
     with subprocess.Popen(

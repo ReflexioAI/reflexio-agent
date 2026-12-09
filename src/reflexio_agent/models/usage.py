@@ -79,7 +79,8 @@ def record(connection, observed, limits, tokens=None, *, accepted=False):
                 db.execute(
                     """INSERT INTO samples VALUES (?, 'requests', ?, '1')
                     ON CONFLICT(connection, metric) DO UPDATE SET
-                        observed=max(samples.observed, excluded.observed), value=samples.value + 1""",
+                        observed=max(samples.observed, excluded.observed),
+                        value=samples.value + 1""",
                     (connection, observed),
                 )
             db.executemany(
