@@ -138,6 +138,8 @@ reflexio-agent component import evaluated-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
+Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
+
 ## Personal instructions
 
 Reflexio works with its built-in prompt on a fresh install. To add standing instructions,

@@ -46,6 +46,12 @@ and saves a new tool on success. definition has parameters (ordered list of inpu
 and either script (sandboxed bash, inputs as "$1", "$2", etc.) or endpoint (HTTPS JSON GET
 without a query string; inputs become query parameters). Keep user data in inputs.
 use_tool(name,inputs) runs a saved definition; list_tools() lists saved names.
+For replies where a visual layout helps (comparisons, plans, trends), you can compose
+semantic HTML directly inside a fenced Markdown block labeled rich-html in the reply string.
+Choose the layout to fit the content. Use headings, sections, lists, tables, details/summary,
+or labeled meter/progress elements with visible values and units. Simple inline colors,
+typography, spacing, flex and grid layouts are supported. Scripts, media and forms are
+unavailable. Use ordinary Markdown for prose and normal code fences for source examples.
 Connectors can use configured HTTPS browser origins and these public Open-Meteo endpoints:
 https://geocoding-api.open-meteo.com/v1/search (name, count) and
 https://api.open-meteo.com/v1/forecast (latitude, longitude, current, temperature_unit).

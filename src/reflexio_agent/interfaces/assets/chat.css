@@ -123,8 +123,8 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
 }
 article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
-article section, #chat form { width: min(calc(100% - 48px), 740px); margin: 24px auto; }
-article section { padding: 4px 8px; }
+article > section, #chat form { width: min(calc(100% - 48px), 740px); margin: 24px auto; }
+article > section { padding: 4px 8px; }
 article section[data-kind=user], article section[data-kind=attachment] {
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
 }
@@ -263,7 +263,7 @@ footer { position: relative; }
   main { isolation: isolate; }
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
   header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
-  article section, #chat form { width: calc(100% - 24px); }
+  article > section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }
 }
@@ -459,3 +459,12 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 #showUsageBar::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
 #showUsageBar:checked { background: var(--ink); }
 #showUsageBar:checked::before { transform: translateX(14px); background: var(--page); }
+
+.markdown .rich-reply {
+  contain: layout paint; isolation: isolate; overflow: auto; max-height: 80vh;
+  margin-block: .85rem; padding: 1rem; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--card); overflow-wrap: anywhere;
+}
+.rich-reply :is(meter, progress) { max-width: 100%; accent-color: var(--primary); }
+.rich-reply figure { margin: .5em 0; }
+.rich-reply summary { cursor: pointer; font-weight: 600; }

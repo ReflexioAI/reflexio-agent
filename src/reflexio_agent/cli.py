@@ -185,7 +185,11 @@ def dispatch(p, a):
             events = s.events()[offset:]
             if not a.json:
                 for item in events:
-                    if item["kind"] in {"assistant", "notice"}:
+                    if item["kind"] == "assistant":
+                        from reflexio_agent.interfaces.rich_reply import terminal_reply
+
+                        print(terminal_reply(item["data"]))
+                    elif item["kind"] == "notice":
                         print(item["data"])
                     elif item["kind"] == "tool_result":
                         from rich.console import Console
