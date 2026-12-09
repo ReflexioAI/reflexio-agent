@@ -132,6 +132,11 @@ class Requests:
                     if value == "[DONE]":
                         break
                     data = json.loads(value)
+                    if plan and data.get("type") == "codex.rate_limits":
+                        provider_usage.record(
+                            self.usage_connection, time.time(), provider_usage.stream_limits(data)
+                        )
+                        continue
                     if claude:
                         delta, usage = anthropic.chunk(data)
                         content += delta

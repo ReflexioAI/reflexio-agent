@@ -211,10 +211,17 @@ def serve(port, demo, secret, lan=False):
                     except FileNotFoundError:
                         revisions.append("0")
                 revision = "-".join(revisions)
-                if parse_qs(urlsplit(self.path).query).get("since") == [revision]:
+                query = parse_qs(urlsplit(self.path).query)
+                refresh = query.get("refresh") == ["1"]
+                if not refresh and query.get("since") == [revision]:
                     return self.reply(200, {"now": now})
                 return self.reply(
-                    200, {**usage_report(settings(), secret), "revision": revision, "now": now}
+                    200,
+                    {
+                        **usage_report(settings(), secret, refresh=refresh),
+                        "revision": revision,
+                        "now": now,
+                    },
                 )
             if path == "/models":
                 return self.reply(200, choices(settings()))

@@ -346,7 +346,7 @@
     composer.loadModels();
     let state, busy = false;
     const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
-    let usageRequest = 0, feedbackTimer;
+    let usageRequest = 0, refreshingManually = false, feedbackTimer;
     let usageProviders = [], usageRevision = "";
     const providerNames = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
     let detailProvider = "", usageNow = 0;
@@ -374,6 +374,13 @@
     }
     function currentLimits(entry) {
       return entry.limits.filter(limit => !limit.reset || limit.reset > usageNow);
+    }
+    function usageFallback(entry) {
+      if (entry.status === "unconfigured") return "Not connected";
+      if (entry.status === "unavailable") return "Connection unavailable";
+      if (entry.requests) return entry.requests.toLocaleString() + (entry.requests === 1 ? " request here" : " requests here");
+      if (entry.tokens != null) return entry.tokens.toLocaleString() + " tokens last request";
+      return "No usage reported";
     }
     function renderDetail(entry) {
       const body = el("#detailBody");
@@ -411,8 +418,7 @@
           || limits.reduce((highest, limit) => !highest || limit.used > highest.used ? limit : highest, null);
         if (summaryWindow) group.append(quotaWindow(summaryWindow, now));
         else {
-          group.append(node("span", "—"));
-          group.setAttribute("aria-label", name + ": quota not reported");
+          group.append(node("span", usageFallback(entry)));
         }
         values.append(group);
         let button = Array.from(rows.children).find(item => item.dataset.provider === entry.provider);
@@ -427,7 +433,7 @@
           };
           rows.append(button);
         }
-        const summary = limits.length ? limits.map(limit => limit.label + " " + limit.used + "%").join(" · ") : "Quota not reported";
+        const summary = limits.length ? limits.map(limit => limit.label + " " + limit.used + "%").join(" · ") : usageFallback(entry);
         button.replaceChildren(providerIcon(entry.provider), node("strong", group.title), node("small", summary));
         if (detailProvider === entry.provider) renderDetail(entry);
       }
@@ -440,11 +446,13 @@
       if (!document.hidden && !el("#refreshUsage").disabled) refreshUsage(true);
     }, 15000);
     async function refreshUsage(poll = false, manual = false) {
+      if (refreshingManually) return;
+      refreshingManually = manual;
       const request = ++usageRequest;
       const values = el("#usageValues");
       el("#panelRefresh").disabled = el("#refreshUsage").disabled = true;
       try {
-        const response = await api(poll === true && usageRevision ? "/usage?since=" + encodeURIComponent(usageRevision) : "/usage");
+        const response = await api(manual ? "/usage?refresh=1" : poll === true && usageRevision ? "/usage?since=" + encodeURIComponent(usageRevision) : "/usage");
         if (!response.ok) throw Error();
         const data = await response.json();
         if (request !== usageRequest) return;
@@ -454,14 +462,20 @@
         }
         renderUsage(data.now ?? Date.now() / 1000);
         if (manual) {
-          el("#usageFeedback").textContent = "Checked";
+          const plan = usageProviders.find(entry => entry.provider === "chatgpt");
+          el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? "ChatGPT refresh failed"
+            : plan?.refresh_status === "no_quota" ? "Plan quota available in ChatGPT settings"
+            : "Checked";
           clearTimeout(feedbackTimer);
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
         }
       } catch {
         if (request === usageRequest) { usageProviders = []; usageRevision = ""; el("#providerDetail").hidePopover(); el("#usageFeedback").textContent = ""; values.textContent = "Usage unavailable"; el("#usageRows").textContent = "Usage unavailable"; }
       } finally {
-        if (request === usageRequest) el("#panelRefresh").disabled = el("#refreshUsage").disabled = false;
+        if (request === usageRequest) {
+          refreshingManually = false;
+          el("#panelRefresh").disabled = el("#refreshUsage").disabled = false;
+        }
       }
     }
     el("#manageAccounts").onclick = () => { el("#usagePanel").hidePopover(); el("#connectionNav").click(); };
