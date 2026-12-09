@@ -443,12 +443,10 @@ def serve(port, demo, secret, lan=False):
             stack.enter_context(listener)
             threading.Thread(target=listener.serve_forever, daemon=True).start()
             stack.callback(listener.shutdown)
-            print(f"Wi-Fi link · http://{address}:{local.server_port}", flush=True)
             shared.append(address)
         if lan and not shared:
             raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
         if shared:
-            print(f"Pairing code · {pairing_code}", flush=True)
             try:
                 advertise(stack, shared, local.server_port)
             except Exception:
@@ -459,5 +457,10 @@ def serve(port, demo, secret, lan=False):
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
-        print(f"reflexio agent · {local_url}", flush=True)
+        print(f"Open on this computer: {local_url}", flush=True)
+        if shared:
+            print("\nOn another device on the same network, open:")
+            for address in shared:
+                print(f"  http://{address}:{local.server_port}")
+            print(f"Then enter pairing code: {pairing_code}", flush=True)
         local.serve_forever()
