@@ -156,6 +156,10 @@
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
+  <dialog id="imageViewer" aria-label="Attached image viewer" closedby="any">
+    <button type="button" aria-label="Close image viewer" autofocus>×</button>
+    <img alt="Full-size attachment" />
+  </dialog>
   <dialog id="chatSearch" class="popup" closedby="any" aria-label="Search chats">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="search" aria-label="Search chats" placeholder="Search chats" maxlength="256" autocomplete="off" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchResults"></div>
@@ -525,6 +529,13 @@
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
     setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")));
+    const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
+    imageViewer.querySelector("button").onclick = () => imageViewer.close();
+    imageViewer.onclick = event => { if (event.target === imageViewer) imageViewer.close(); };
+    imageViewer.onclose = () => {
+      URL.revokeObjectURL(viewerImage.src);
+      viewerImage.removeAttribute("src");
+    };
     let chatView = 0;
     async function select(s) {
       attachments.clear();
@@ -562,7 +573,8 @@
       if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");
-      a.replaceChildren();
+      const transcript = document.createDocumentFragment();
+      const userTurns = new Map();
       for (const e of rows) {
         if (
           ["usage", "request", "started"].includes(e.kind) ||
@@ -571,31 +583,48 @@
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        s.append(
-          node(
-            "small",
-            e.kind === "assistant"
-              ? "reflexio agent"
-              : e.kind === "user"
-                ? "You"
-                : e.kind,
-          ),
-          node(
-            "pre",
-            typeof e.data === "string"
-              ? e.data
-              : JSON.stringify(e.data, null, 2),
-          ),
-        );
-        if (e.data?.result?.artifact || e.data?.artifact) {
-          const i = node("img", "");
-          const r=await api("/"+active+"/"+(e.data.result?.artifact||e.data.artifact));
-          if(r.ok){i.src=URL.createObjectURL(await r.blob());i.onload=()=>URL.revokeObjectURL(i.src);}
-          s.append(i);
+        if (e.kind === "user" || e.kind === "assistant") {
+          s.setAttribute("aria-label", e.kind === "user" ? "Your message" : "Assistant reply");
+          s.append(node("p", e.data));
+          if (e.kind === "user") userTurns.set(e.run, s);
+        } else if (e.kind !== "attachment") {
+          s.append(node("small", e.kind), node("pre",
+            typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));
         }
-        if (id !== active) return;
-        a.append(s);
+        const artifact = e.data?.result?.artifact || e.data?.artifact;
+        if (artifact) {
+          const image = node("img", "");
+          image.alt = e.kind === "attachment" ? "Attached image" : "Tool result image";
+          const response = await api("/" + active + "/" + artifact);
+          const blob = response.ok ? await response.blob() : null;
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            image.onload = image.onerror = () => URL.revokeObjectURL(url);
+            image.src = url;
+          }
+          if (e.kind === "attachment") {
+            const button = node("button", "");
+            button.type = "button";
+            button.className = "sent-image";
+            button.setAttribute("aria-label", "View attached image");
+            button.setAttribute("aria-haspopup", "dialog");
+            button.disabled = !blob;
+            button.append(image);
+            button.onclick = () => {
+              viewerImage.src = URL.createObjectURL(blob);
+              imageViewer.showModal();
+            };
+            const turn = userTurns.get(e.run);
+            (turn || s).prepend(button);
+            if (turn) continue;
+          } else {
+            s.append(image);
+          }
+        }
+        transcript.append(s);
       }
+      if (id !== active || previous !== key) return;
+      a.replaceChildren(transcript);
       a.scrollTop = a.scrollHeight;
       const currentLink = document.querySelector('.session-link[aria-current="true"]');
       if (currentLink?.textContent === "New chat" && rows.some(e => e.kind === "user")) {
