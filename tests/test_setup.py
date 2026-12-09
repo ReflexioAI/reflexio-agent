@@ -63,12 +63,30 @@ serve(0, True, "")
             url = proc.stdout.readline().split()[-1]
             with sync_playwright() as driver:
                 browser = driver.chromium.launch()
-                page = browser.new_page()
+                page = browser.new_page(user_agent="Macintosh Electron/45")
                 page.goto(url)
                 sidebar = page.locator("#sidebar")
+                toggle = page.locator("#sidebarToggle")
+
+                # A browser click alone misses Electron's native title-bar hit testing.
+                def assert_toggle_outside_drag_regions():
+                    assert page.locator("html.mac-window").count() == 1
+                    assert toggle.evaluate("""button => {
+                        const r = button.getBoundingClientRect();
+                        return [r.left + 1, r.right - 1, r.left + r.width / 2].every(x =>
+                            document.elementsFromPoint(x, r.top + r.height / 2).every(el =>
+                                [null, "::before", "::after"].every(pseudo => {
+                                    const style = getComputedStyle(el, pseudo);
+                                    return style.webkitAppRegion !== "drag" ||
+                                        (pseudo && style.content === "none");
+                                })));
+                    }""")
+
+                assert_toggle_outside_drag_regions()
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
                 page.reload()
+                assert_toggle_outside_drag_regions()
                 page.get_by_role("button", name="Show sidebar").click()
                 assert sidebar.is_visible()
                 page.set_viewport_size({"width": 390, "height": 800})
