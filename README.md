@@ -24,7 +24,7 @@ On your first terminal launch, choose a ChatGPT subscription, OpenAI API key, or
 | --- | --- |
 | `reflexio-agent` | Start terminal chat |
 | `reflexio-agent --demo` | Try terminal chat offline |
-| `reflexio-agent serve` | Run the agent service on this machine |
+| `reflexio-agent service start` | Run the agent service on this machine |
 | `reflexio-agent --web` | Start web chat and print the private launch URL |
 | `reflexio-agent --desktop` | Open the desktop window (see Desktop app below) |
 | `reflexio-agent --ask "Summarize my plan"` | Print a single reply |
@@ -59,10 +59,10 @@ Claude subscription login inside reflexio agent is unavailable. Anthropic reserv
 Start the service on the machine where you want the agent to work:
 
 ```sh
-reflexio-agent serve
+reflexio-agent service start
 ```
 
-Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the hostname at the top of chat, or open **Settings → Switch agent**, to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `serve --demo` to try offline chat.
+Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the hostname at the top of chat, or open **Settings → Switch agent**, to choose a different host. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser. `reflexio-agent web` is an alias for running the service and printing its browser link.
 
@@ -71,7 +71,7 @@ On macOS and Linux, the desktop client downloads and verifies Electron on first 
 Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
 
 ```sh
-reflexio-agent serve --lan
+reflexio-agent service start --lan
 ```
 
 Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the address under **On another device on the same network** and enter the six-digit pairing code shown beneath it. In the desktop app, **Find nearby agents** lists services advertised on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. For a browser-only host, run `reflexio-agent web --lan`. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
