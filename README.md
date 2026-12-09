@@ -120,7 +120,10 @@ Both interfaces accept the following commands:
 | `/library` | List installed personal components |
 | `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
 | `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
+| `/extract` | Look for preferences and reusable procedures in the current conversation on demand |
 | `/tune` | Propose consolidation using the current conversation and installed learning content |
+
+Type `/` in desktop or web chat to browse commands. Type more to filter, then use the arrow keys and Enter to select.
 
 The online extractor runs after a successful live reply if request budget remains. It can propose profile Markdown or a standard Agent Skills directory entry. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
 

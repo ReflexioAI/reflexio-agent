@@ -114,10 +114,12 @@
         <button id="removeAttachment" type="button" aria-label="Remove attachment" title="Remove attachment">×</button>
       </div>
       <textarea
-        aria-label="Message"
+        aria-label="Message" aria-autocomplete="list" aria-controls="commandMenu" aria-haspopup="listbox"
         placeholder="Message reflexio agent"
         rows="2"
       ></textarea>
+      <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
+      <p id="commandPending" role="status" hidden></p>
       <p id="composerStatus" role="status"></p>
       <footer>
         <div id="voiceBar" hidden role="group" aria-label="Voice recording">
@@ -638,6 +640,8 @@
       attachments.clear();
       chatView++;
       starPrompt.hidden = true;
+      closeCommands();
+      el("#commandPending").hidden = true;
       composer.discard();
       showChat();
       id = s;
@@ -672,9 +676,10 @@
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
+      const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
         if (
-          ["usage", "request", "started"].includes(e.kind) ||
+          ["usage", "request"].includes(e.kind) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
@@ -684,9 +689,21 @@
           s.setAttribute("aria-label", e.kind === "user" ? "Your message" : "Assistant reply");
           s.append(node("p", e.data));
           if (e.kind === "user") userTurns.set(e.run, s);
+        } else if (e.kind === "started") {
+          s.append(node("strong", e.data.command));
+          if (!finishedRuns.has(e.run)) {
+            const status = node("p", e.data.command === "/extract"
+              ? "Extracting memories from this conversation…" : "Reviewing existing memories and skills…");
+            status.setAttribute("role", "status");
+            s.append(status);
+          }
+        } else if (e.kind === "candidates" && Array.isArray(e.data)) {
+          s.append(node("small", "Proposed changes"));
+          s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
+          for (const candidate of e.data) s.append(node("pre", "/show " + candidate));
         } else if (e.kind === "learning_error") {
           s.append(node("small", "Memory"), node("p",
-            "Memory extraction didn’t finish. Run /tune to retry using this conversation."));
+            "Memory extraction didn’t finish. Run /extract to retry using this conversation."));
         } else if (e.kind !== "attachment") {
           s.append(node("small", e.kind), node("pre",
             typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));
@@ -908,6 +925,12 @@
       if (sendingView === view) return;
       sendingView = view;
       const input = el("#chat textarea");
+      const pending = el("#commandPending");
+      if (["/extract", "/tune"].includes(input.value.trim())) {
+        closeCommands();
+        pending.textContent = "Starting " + input.value.trim() + "…";
+        pending.hidden = false;
+      }
       try {
         const message = await attachments.message(input.value);
         if (!message.text.trim() || view !== chatView) return;
@@ -920,11 +943,76 @@
         if (view === chatView) { await composer.loadModels(); void showMessagePopup(String(err)); }
         return;
       } finally {
+        if (chatView === view) pending.hidden = true;
         if (sendingView === view) sendingView = null;
       }
       await list();
     };
-    el("#chat textarea").onkeydown = (e) => {
+    const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
+    const commands = [
+      ["/extract", "Extract memories from this conversation"],
+      ["/tune", "Consolidate existing memories and skills"],
+      ["/candidates", "List proposed changes"],
+      ["/library", "List installed components"],
+      ["/show ID", "Inspect a proposal and its evidence"],
+      ["/apply ID", "Apply a proposal"],
+      ["/undo ID", "Undo an applied change"],
+    ];
+    function closeCommands() {
+      commandMenu.hidden = true;
+      draft.removeAttribute("aria-activedescendant");
+    }
+    function highlightCommand(option) {
+      for (const row of commandMenu.children) row.setAttribute("aria-selected", String(row === option));
+      draft.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({block: "nearest"});
+    }
+    function chooseCommand(option) {
+      draft.value = option.dataset.command.replace(" ID", " ");
+      closeCommands();
+      draft.focus();
+    }
+    function filterCommands() {
+      const query = draft.value.toLowerCase();
+      const matches = /^\/[^\s/]*$/.test(query) ? commands.filter(([name]) => name.startsWith(query)) : [];
+      closeCommands();
+      if (!matches.length) return;
+      const bounds = draft.form.getBoundingClientRect();
+      const above = bounds.top >= innerHeight - bounds.bottom;
+      commandMenu.classList.toggle("below", !above);
+      commandMenu.style.maxHeight = Math.max(60, (above ? bounds.top : innerHeight - bounds.bottom) - 16) + "px";
+      commandMenu.replaceChildren(...matches.map(([name, description], index) => {
+        const option = node("div", "");
+        option.id = "commandOption" + index;
+        option.dataset.command = name;
+        option.setAttribute("role", "option");
+        option.append(node("strong", name), node("small", description));
+        option.onmousedown = event => event.preventDefault();
+        option.onclick = () => chooseCommand(option);
+        return option;
+      }));
+      commandMenu.hidden = false;
+      highlightCommand(commandMenu.firstElementChild);
+    }
+    draft.addEventListener("input", filterCommands);
+    draft.addEventListener("blur", closeCommands);
+    draft.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if (!commandMenu.hidden && !e.shiftKey) {
+        const options = [...commandMenu.children];
+        const active = options.findIndex(row => row.getAttribute("aria-selected") === "true");
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          highlightCommand(options[(active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]);
+          return;
+        }
+        if (e.key === "Escape") { e.preventDefault(); closeCommands(); return; }
+        if (e.key === "Tab" || (e.key === "Enter" && draft.value !== options[active].dataset.command)) {
+          e.preventDefault();
+          chooseCommand(options[active]);
+          return;
+        }
+      }
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         el("#chat form").requestSubmit();

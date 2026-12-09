@@ -35,8 +35,17 @@ def send(
     config=None,
 ):
     cmd, _, arg = text.partition(" ")
-    if cmd == "/tune":
-        run(session, "", demo, True, secret, reservation=reservation, config=config)
+    if cmd in {"/extract", "/tune"}:
+        run(
+            session,
+            "",
+            demo,
+            tune=cmd == "/tune",
+            secret=secret,
+            reservation=reservation,
+            config=config,
+            extract_only=cmd == "/extract",
+        )
     elif cmd in {"/candidates", "/show", "/apply", "/undo", "/library"}:
         if cmd == "/candidates":
             value = "\n".join(

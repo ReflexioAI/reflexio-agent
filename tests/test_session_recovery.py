@@ -93,3 +93,25 @@ def test_sidebar_handles_partial_journal_and_search(tmp_path, monkeypatch):
     assert sidebar_sessions()[0]["pinned"]
     pin_session(session.id, False)
     assert not sidebar_sessions()[0]["pinned"]
+
+
+@pytest.mark.parametrize(("command", "offline"), [("/extract", False), ("/tune", True)])
+def test_learning_command_reports_progress_before_reviewing_history(
+    tmp_path, monkeypatch, command, offline
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    user = session.add("prior", "user", "I prefer spicy tofu soup.")
+
+    def review(history, requests, catalog, *, offline):
+        assert session.events()[-1]["data"]["command"] == command
+        assert user in history
+        assert offline is (command == "/tune")
+        return ["example-id"]
+
+    spy = Mock(side_effect=review)
+    monkeypatch.setattr(engine, "extract", spy)
+    shared.send(session, command, demo=True)
+    assert spy.call_args.kwargs == {"offline": offline}
+    assert session.events()[-2]["data"] == ["example-id"]
+    assert session.events()[-1]["data"] == "complete"
