@@ -292,6 +292,8 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
 def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch):
     from reflexio_agent.components import target
 
+    # Learning has priority over naming when only two calls are available.
+    monkeypatch.setenv("REFLEXIO_CALLS", "2")
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
     monkeypatch.setattr(chatgpt, "grant", lambda *a, **kw: (("user", "client"), "test-token"))
@@ -334,3 +336,35 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
     path = target("memory", "food-preferences")
     assert not (tmp_path / "learning" / "candidates").exists()
     assert path.read_text() == preference
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("provider", ["anthropic", "chatgpt"])
+def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({"provider": provider, "model": "premium-chat-model", "effort": "high"})
+    client = Requests(config, lambda *args: None, lambda: None)
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        answer = '{"title":"CSV setup"}'
+        if provider == "anthropic":
+            assert json["model"] == "claude-haiku-5-5" and json["max_tokens"] == 64
+            assert json["thinking"] == {"type": "disabled"}
+            events = [
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": answer}},
+                {"type": "message_stop"},
+            ]
+        else:
+            assert json["model"] == "gpt-6-luna" and json["reasoning"] == {"effort": "low"}
+            events = [
+                {"type": "response.output_text.delta", "delta": answer},
+                {"type": "response.completed", "response": {}},
+            ]
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    assert client.conversation_title("Help with CSV", "Here's a workflow") == "CSV setup"
+    assert config["model"] == "premium-chat-model"

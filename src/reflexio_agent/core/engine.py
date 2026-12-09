@@ -1,7 +1,7 @@
 import base64
 import json
 import os
-from contextlib import nullcontext, suppress
+from contextlib import nullcontext
 from uuid import uuid4
 
 from filelock import FileLock
@@ -83,7 +83,6 @@ class Adapter:
                     "extra": {
                         "exit_status": "Submitted",
                         "submission": action["reply"],
-                        "title": action.get("title"),
                     },
                 }
             )
@@ -97,7 +96,6 @@ class Environment:
     config = None
 
     def __init__(self, session, event, requests, browser, catalog, depth=0, *, instructions=""):
-        self.title = None
         self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -199,20 +197,9 @@ def invoke(env, task, context):
         step_limit=env.requests.config["calls"],
         cost_limit=0,
     )
-    instructions = PROMPT
-    needs_title = not env.depth and not (env.session.path / "title.txt").exists()
-    if needs_title:
-        instructions += (
-            ' In your final JSON, after "reply", include a "title" when the topic is clear. '
-            "Summarize the conversation in 3–8 words in the user's language. "
-            "Use a specific topic or outcome and omit personal details and credentials."
-        )
-    result = agent.run(task, instructions=instructions)
+    result = agent.run(task, instructions=PROMPT)
     if result["exit_status"] != "Submitted":
         raise RuntimeError(result["exit_status"])
-    title = result.get("title")
-    if needs_title and isinstance(title, str):
-        env.title = title
     return result["submission"]
 
 
@@ -377,10 +364,6 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    title = clean(env.title)
-                    if isinstance(title, str) and title.strip():
-                        with suppress(OSError):
-                            write_title(session.path, " ".join(title.split())[:100])
                     if requests.left:
                         try:
                             ids = extract(
@@ -398,6 +381,22 @@ def run(
                             event("learning_error", "The model returned invalid JSON.")
                         except Exception as exc:
                             event("learning_error", type(exc).__name__)
+                    if (
+                        not demo
+                        and not (session.path / "title.txt").exists()
+                        and not any(
+                            e["kind"] == "request" and e["data"].get("purpose") == "title"
+                            for e in history
+                        )
+                    ):
+                        try:
+                            proposed = clean(requests.conversation_title(message, clean(output)))
+                            if isinstance(proposed, str) and proposed.strip():
+                                write_title(session.path, " ".join(proposed.split())[:100])
+                        except InterruptedError:
+                            raise
+                        except Exception as exc:
+                            event("title_error", type(exc).__name__)
             event("finished", "complete")
         except Exception as exc:
             event(

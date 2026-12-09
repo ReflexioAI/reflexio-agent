@@ -4,6 +4,7 @@ import time
 import httpx
 from pydantic_core import from_json
 
+from reflexio_agent.configuration import official_endpoint
 from reflexio_agent.models import anthropic, chatgpt
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
@@ -35,7 +36,34 @@ class Requests:
         self.preview = preview
         self.image: bytes | None = None
 
-    def ask(self, messages, purpose):
+    def conversation_title(self, message, reply):
+        model = {"anthropic": "claude-haiku-5-5", "chatgpt": "gpt-6-luna"}.get(
+            self.config["provider"]
+        )
+        if self.config["provider"] == "openai":
+            model = (
+                "gpt-4o-mini"
+                if official_endpoint("openai", self.config["base_url"])
+                else self.config.get("title_model")
+            )
+        if self.demo or not self.left or not model:
+            return None
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    'Return JSON {"title": "..."} with a specific 3–8 word topic '
+                    "in the user's language. Omit personal details and credentials."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps([message[:500], reply[:500]], ensure_ascii=False),
+            },
+        ]
+        return self.ask(messages, "title", model=model).get("title")
+
+    def ask(self, messages, purpose, *, model=None):
         self.check()
         if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
@@ -47,11 +75,12 @@ class Requests:
             if purpose in {"extract", "tune"}:
                 return {"changes": []}
             return {"reply": "Offline demo: " + str(messages[-1]["content"])[:300]}
+        model = model or self.config["model"]
         payload = {
-            "model": self.config["model"],
+            "model": model,
             "messages": messages,
             "response_format": {"type": "json_object"},
-            "max_tokens": 2500,
+            "max_tokens": 64 if purpose == "title" else 2500,
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -60,20 +89,22 @@ class Requests:
         endpoint = self.config["base_url"].rstrip("/")
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
-        effort = self.config.get("effort", "default")
+        effort = "low" if purpose == "title" else self.config.get("effort", "default")
         if claude:
-            payload = anthropic.payload(self.config["model"], messages, effort)
+            payload = anthropic.payload(model, messages, effort)
+            if purpose == "title":
+                payload.update(thinking={"type": "disabled"}, max_tokens=64)
             path = "/messages"
             headers = {"x-api-key": self.secret, "anthropic-version": "2023-06-01"}
         elif plan:
-            payload = chatgpt.payload(self.config["model"], messages, effort)
+            payload = chatgpt.payload(model, messages, effort)
             path = "/responses"
-        elif endpoint == "https://api.openai.com/v1" and MODELS["openai"].get(self.config["model"]):
+        elif endpoint == "https://api.openai.com/v1" and MODELS["openai"].get(model):
             payload["max_completion_tokens"] = payload.pop("max_tokens")
             if effort != "default":
                 payload["reasoning_effort"] = effort
         with span(self.config["otlp_endpoint"], "model.request") as operation:
-            operation.set_attribute("gen_ai.request.model", self.config["model"])
+            operation.set_attribute("gen_ai.request.model", model)
             with httpx.stream(
                 "POST",
                 endpoint + path,
