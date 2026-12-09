@@ -120,7 +120,7 @@ function setupProfile(el, api, post, showProfile) {
         document.documentElement.dataset.theme = await post("/appearance", {theme: button.dataset.theme});
         markTheme();
       } catch {
-        alert("Could not save appearance.");
+        void showMessagePopup("Could not save appearance.");
       } finally {
         for (const item of themes) item.disabled = false;
       }
