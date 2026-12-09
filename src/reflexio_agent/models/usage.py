@@ -57,6 +57,25 @@ def response_limits(provider, headers, now):
     return windows
 
 
+def stream_limits(event):
+    # A named bucket can have a different allowance from the account-wide quota.
+    bucket = event.get("metered_limit_name") or event.get("limit_name")
+    if bucket not in (None, "codex") or not isinstance(event.get("rate_limits"), dict):
+        return []
+    windows = []
+    for key in ("primary", "secondary"):
+        window = event["rate_limits"].get(key)
+        if not isinstance(window, dict):
+            continue
+        used, reset = window.get("used_percent"), window.get("reset_at")
+        if isinstance(used, bool) or not isinstance(used, (int, float)) or not 0 <= used <= 100:
+            continue
+        if reset is not None and (type(reset) is not int or not 0 < reset < 253402300800):
+            continue
+        windows.append({"label": key.capitalize(), "used": round(used, 1), "reset": reset})
+    return windows
+
+
 def connection_id(provider, endpoint, identity):
     parts = json.dumps([provider, endpoint.rstrip("/"), identity]).encode()
     return hashlib.sha256(parts).hexdigest()

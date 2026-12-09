@@ -1,8 +1,10 @@
 import json
 import os
+import time
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+import httpx
 import yaml
 from filelock import FileLock
 
@@ -14,7 +16,7 @@ from reflexio_agent.configuration import (
     read_config,
     settings,
 )
-from reflexio_agent.models.usage import connection_id, snapshot
+from reflexio_agent.models.usage import connection_id, record, response_limits, snapshot
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential
 
 LABELS = {
@@ -206,7 +208,7 @@ def write_config(config):
                 os.unlink(tmp.name)
 
 
-def usage_report(current, session_key=""):
+def usage_report(current, session_key="", *, refresh=False):
     active = current["provider"]
     providers = []
     candidates = [active] if session_key else dict.fromkeys([active, *LABELS])
@@ -226,6 +228,7 @@ def usage_report(current, session_key=""):
         connection = None
         name = None
         status = "ready"
+        refresh_status = None
         try:
             if session_key and (session_key[1] or session_key[0] != endpoint):
                 saved = session_key[1] if session_key[0] == endpoint else ""
@@ -243,13 +246,34 @@ def usage_report(current, session_key=""):
                 else:
                     identity = saved
                 connection = connection_id(provider, endpoint, identity)
+                if refresh and isinstance(identity, tuple):
+                    refresh_status = "failed"
+                    _, token = chatgpt.grant(identity, account=chatgpt.selected_account(current))
+                    with httpx.stream(
+                        "GET",
+                        chatgpt.API + "/models",
+                        headers={"Authorization": "Bearer " + token},
+                        timeout=5,
+                    ) as response:
+                        now = time.time()
+                        limits = response_limits(provider, response.headers, now)
+                        if response.is_success or (response.status_code == 429 and limits):
+                            record(connection, now, limits)
+                            refresh_status = "updated" if limits else "no_quota"
+
             else:
                 status = "unconfigured"
         except Exception:
-            status = "unavailable"
+            if not connection:
+                status = "unavailable"
         if connection or provider == active:
             providers.append(
-                {**snapshot(provider, connection), "status": status, "account_name": name}
+                {
+                    **snapshot(provider, connection),
+                    "status": status,
+                    "account_name": name,
+                    "refresh_status": refresh_status,
+                }
             )
     return {
         **providers[0],

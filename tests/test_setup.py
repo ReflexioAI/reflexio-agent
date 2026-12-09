@@ -55,6 +55,13 @@ def credential(action, account, value=""):
 setup.credential = credential
 grant = '{"sub":"fixture","client_id":"test"}'
 setup.chatgpt.login = lambda account: credential("set", account, grant)
+setup.chatgpt.grant = lambda expected, account: (expected, "fixture")
+from contextlib import contextmanager
+@contextmanager
+def catalog(method, url, **kwargs):
+    assert method == "GET" and url == setup.chatgpt.API + "/models"
+    yield setup.httpx.Response(200, headers={"x-codex-secondary-used-percent": "12"})
+setup.httpx.stream = catalog
 serve(0, True, "")
 """
     with subprocess.Popen(
@@ -104,7 +111,7 @@ serve(0, True, "")
                 assert account.evaluate("el => innerWidth - el.getBoundingClientRect().right < 24")
                 page.keyboard.press("Escape")
                 bar = page.get_by_role("region", name="Provider usage")
-                with page.expect_response("**/usage"):
+                with page.expect_response("**/usage?refresh=1"):
                     bar.get_by_role("button", name="Refresh usage").click()
                 assert bar.get_by_title("OpenAI", exact=True).is_visible()
                 assert bar.evaluate("e => e.getBoundingClientRect().bottom === innerHeight")
@@ -194,6 +201,7 @@ serve(0, True, "")
                 assert plan.get_attribute("href") == "https://chatgpt.com/settings/usage"
                 bar.get_by_role("button", name="Refresh usage").click()
                 bar.get_by_text("Checked", exact=True).wait_for()
+                bar.get_by_label("Secondary used").wait_for()
                 from reflexio_agent.models import usage
 
                 connection_id = usage.connection_id(

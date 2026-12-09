@@ -35,6 +35,10 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
             assert json["store"] is False and json["stream"] is True
             assert json["input"][-1]["role"] == "user"
             events = [
+                {
+                    "type": "codex.rate_limits",
+                    "rate_limits": {"secondary": {"used_percent": 13, "reset_at": 2100000000}},
+                },
                 {"type": "response.output_text.delta", "delta": answer},
                 {
                     "type": "response.completed",
@@ -67,6 +71,7 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
             setup, "credential", lambda *args: '{"sub":"user","client_id":"client"}'
         )
         report = setup.usage_report(settings())
+        assert report["limits"] == [{"label": "Secondary", "used": 13, "reset": 2100000000}]
         assert report["requests"] == 1
         assert report["tokens"] == (4 if reports_tokens else None)
 
@@ -282,6 +287,19 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
     assert report["providers"][0]["tokens"] == 42
     assert report["limits"] == limits and report["observed"] == 1
     assert report["tokens_observed"] == 2
+    monkeypatch.setattr(chatgpt, "grant", lambda expected, account: (expected, "fixture-token"))
+
+    @contextmanager
+    def refresh(method, url, headers, timeout):
+        assert method == "GET" and url == chatgpt.API + "/models"
+        assert headers["Authorization"] == "Bearer fixture-token"
+        yield httpx.Response(200, headers={"x-codex-secondary-used-percent": "17"})
+
+    monkeypatch.setattr(httpx, "stream", refresh)
+    plan = setup.usage_report(config, refresh=True)["providers"][1]
+    assert plan["refresh_status"] == "updated"
+    assert plan["limits"] == [{"label": "Secondary", "used": 17, "reset": None}]
+    assert "requests" not in plan
     keys[config["base_url"]] = "replacement"
     usage.record(connection, 4, [], 99)
     assert setup.usage_report(config)["tokens"] is None

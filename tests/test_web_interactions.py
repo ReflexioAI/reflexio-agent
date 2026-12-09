@@ -105,6 +105,7 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     }
     page.clock.install()
     page.route("**/usage", lambda route: route.fulfill(json=report))
+    page.route("**/usage?refresh=1", lambda route: route.fulfill(json=report))
     page.reload()
     page.locator("#refreshUsage").click()
     bar = page.locator("#usageValues")
@@ -120,7 +121,7 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
     expect(page.locator("#detailBody small")).to_contain_text("Last observed")
     page.keyboard.press("Escape")
     expect(page.locator("#usagePanel")).to_be_visible()
-    page.route("**/usage", lambda route: route.fulfill(status=503), times=1)
+    page.route("**/usage?refresh=1", lambda route: route.fulfill(status=503), times=1)
     page.locator("#panelRefresh").click()
     expect(page.locator("#usageRows")).to_have_text("Usage unavailable")
     page.locator("#panelRefresh").click()
@@ -130,6 +131,20 @@ def test_usage_reports_show_current_windows_and_recover_from_refresh_failure(cha
         page.clock.fast_forward(15000)
     expect(bar.get_by_label("Hourly used")).to_have_count(0)
     expect(bar.get_by_label("Weekly used")).to_have_attribute("value", "60")
+    report["providers"] = [
+        {
+            "provider": "chatgpt",
+            "status": "ready",
+            "limits": [],
+            "requests": 7,
+            "refresh_status": "no_quota",
+        }
+    ]
+    page.locator("#panelRefresh").click()
+    expect(bar).to_have_text("7 requests here")
+    expect(page.locator("#usageRows")).to_contain_text("7 requests here")
+    page.locator("#usageRows button").click()
+    expect(page.get_by_role("link", name="View plan usage")).to_be_visible()
 
 
 def test_one_time_star_invitation_after_successful_desktop_conversation(chat_page: Page):
