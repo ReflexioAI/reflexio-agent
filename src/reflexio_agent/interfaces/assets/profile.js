@@ -20,7 +20,7 @@ function setupProfile(el, api, post, showProfile) {
   function draw() {
     const name = saved.name || "Your profile";
     const firstName = saved.name.trim().split(/\s+/u)[0];
-    el("#firstName").textContent = firstName;
+    el(".account-toggle").title = name;
     el("#greeting").textContent = firstName ? `Hey ${firstName}, what’s on your mind?` : "What’s on your mind?";
     el("#editProfile strong").textContent = name;
     el("#editProfile small").textContent = saved.email || "Edit profile";

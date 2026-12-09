@@ -93,6 +93,11 @@ serve(0, True, "")
                 assert sidebar.evaluate("el => el.offsetWidth") == 346
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
+                account = page.locator("#chat header").get_by_role("button", name="Account menu")
+                account.click()
+                assert page.locator("#editProfile").is_visible()
+                assert account.evaluate("el => innerWidth - el.getBoundingClientRect().right < 24")
+                page.keyboard.press("Escape")
                 bar = page.get_by_role("region", name="Provider usage")
                 with page.expect_response("**/usage"):
                     bar.get_by_role("button", name="Refresh usage").click()
@@ -112,7 +117,6 @@ serve(0, True, "")
                 page.keyboard.press("Escape")
                 assert sidebar.is_hidden()
                 page.set_viewport_size({"width": 1120, "height": 780})
-                account = page.get_by_role("button", name="Account menu")
                 assert page.locator("#greeting").inner_text() == "What’s on your mind?"
                 assert account.inner_text().strip() == "Me"
                 account.click()
@@ -132,7 +136,7 @@ serve(0, True, "")
                 page.get_by_text("Profile saved.", exact=True).wait_for()
                 page.reload()
                 page.locator(".account-toggle img").wait_for()
-                assert page.locator("#firstName").inner_text() == "Sam"
+                assert account.get_attribute("title") == "Sam Rivera"
                 assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()
