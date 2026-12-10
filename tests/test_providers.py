@@ -385,7 +385,8 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
         yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
 
     monkeypatch.setattr(httpx, "stream", stream)
-    assert client.conversation_title("Help with CSV", "Here's a workflow") == "CSV setup"
+    turns = [("user", "Help with CSV"), ("assistant", "Here's a workflow")]
+    assert client.conversation_title(turns) == "CSV setup"
     assert config["model"] == "premium-chat-model"
 
 

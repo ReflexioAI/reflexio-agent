@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import os
+import time
 from contextlib import nullcontext
 from uuid import uuid4
 
@@ -468,21 +469,37 @@ def run(
                         learn()
                     if (
                         not demo
-                        and (learning_worker is None or requests.left > 1)
+                        and requests.left > (1 if learning_worker is not None else 0)
                         and not (session.path / "title.txt").exists()
-                        and not any(
-                            e["kind"] == "request" and e["data"].get("purpose") == "title"
-                            for e in history
-                        )
                     ):
-                        try:
-                            proposed = clean(requests.conversation_title(message, clean(output)))
-                            if isinstance(proposed, str) and proposed.strip():
-                                write_title(session.path, " ".join(proposed.split())[:100])
-                        except InterruptedError:
-                            raise
-                        except Exception as exc:
-                            event("title_error", type(exc).__name__)
+                        route = digest(
+                            json.dumps(
+                                [config["provider"], config["base_url"], config.get("title_model")]
+                            )
+                        )
+                        recent_failure_cutoff = time.time() - 60
+                        if not any(
+                            e["kind"] == "title_error"
+                            and e["time"] > recent_failure_cutoff
+                            and isinstance(e["data"], dict)
+                            and e["data"].get("route") == route
+                            for e in history
+                        ):
+                            try:
+                                # Keep the opening topic when a later turn finally has budget.
+                                context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+                                conversation = [
+                                    *context,
+                                    ("user", message),
+                                    ("assistant", clean(output)),
+                                ]
+                                proposed = clean(requests.conversation_title(conversation))
+                                if isinstance(proposed, str) and proposed.strip():
+                                    write_title(session.path, " ".join(proposed.split())[:100])
+                            except InterruptedError:
+                                raise
+                            except Exception as exc:
+                                event("title_error", {"reason": type(exc).__name__, "route": route})
             event("finished", "complete")
             if learning_worker is not None and not (tune or extract_only) and requests.left:
                 try:

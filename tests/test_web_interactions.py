@@ -4,6 +4,25 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
+def test_generated_title_refreshes_active_chat_and_sidebar(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session, write_title
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("Help me set up a CSV workflow")
+    message.press("Enter")
+    expect(page.locator(".session-link")).to_have_text("Help me set up a CSV workflow")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+
+    session = Session(page.evaluate("localStorage.session"))
+    write_title(session.path, "CSV workflow setup")
+    session.add("title-fixture", "finished", "complete")
+
+    expect(page.locator("#chatTitle")).to_have_text("CSV workflow setup")
+    expect(page.locator(".session-link")).to_have_text("CSV workflow setup")
+
+
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
 def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     page = chat_page

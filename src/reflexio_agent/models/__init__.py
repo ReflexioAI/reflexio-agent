@@ -40,7 +40,7 @@ class Requests:
         self.preview = preview
         self.image: bytes | None = None
 
-    def conversation_title(self, message, reply):
+    def conversation_title(self, conversation):
         provider = self.config["provider"]
         if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
             model = self.config.get("title_model")
@@ -53,12 +53,16 @@ class Requests:
                 "role": "system",
                 "content": (
                     'Return JSON {"title": "..."} with a specific 3–8 word topic '
-                    "in the user's language. Omit personal details and credentials."
+                    "in the user's language for the supplied conversation. "
+                    "Summarize the topic across turns. Omit personal details and credentials."
                 ),
             },
             {
                 "role": "user",
-                "content": json.dumps([message[:500], reply[:500]], ensure_ascii=False),
+                "content": json.dumps(
+                    [{"role": role, "text": text[:500]} for role, text in conversation],
+                    ensure_ascii=False,
+                ),
             },
         ]
         return self.ask(messages, "title", model=model).get("title")
@@ -151,7 +155,7 @@ class Requests:
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=60,
+                timeout=8 if purpose == "title" else 60,
                 json=payload,
             ) as response:
                 observed = time.time()
@@ -224,7 +228,7 @@ class Requests:
                             last_update = time.monotonic()
                 if (claude or responses_api) and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"chat", "extract", "tune"}:
+                if purpose in {"chat", "extract", "tune", "title"}:
                     lines = content.strip().splitlines()
                     if (
                         len(lines) >= 3

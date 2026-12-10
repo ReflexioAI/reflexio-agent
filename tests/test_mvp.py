@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from reflexio_agent.components import apply, propose, target, undo
+from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.shell import shell
@@ -54,7 +54,8 @@ def test_real_docker_workspace(tmp_path):
 
 @pytest.mark.integration
 @pytest.mark.evaluation
-def test_model_tool_and_extraction(tmp_path, monkeypatch):
+@pytest.mark.parametrize("previous_title_failure", [None, "legacy", "recent"])
+def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure):
     import httpx
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -67,7 +68,10 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
     def stream(method, url, headers, timeout, json):
         calls.append(json)
         s_events = s.events()
-        assert sum(e["kind"] == "request" for e in s_events) == len(calls)
+        current_run = s_events[-1]["run"]
+        assert sum(e["kind"] == "request" and e["run"] == current_run for e in s_events) == len(
+            calls
+        )
         if len(calls) == 1:
             answer = {
                 "tool": "propose",
@@ -80,8 +84,22 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
             assert json["model"] == "gpt-6-luna"
             assert json["reasoning"] == {"effort": "low"}
             assert json["max_output_tokens"] == 256
+            turns = codec.loads(json["input"][0]["content"])
+            assert [turn["text"] for turn in turns] == (
+                [
+                    "Set up a CSV workflow.",
+                    "I hit a blocker.",
+                    "Remember I use CSV.",
+                    "Draft ready.",
+                ]
+                if previous_title_failure
+                else ["Remember I use CSV.", "Draft ready."]
+            )
             events = [
-                {"type": "response.output_text.delta", "delta": '{"title":"CSV workflow setup"}'},
+                {
+                    "type": "response.output_text.delta",
+                    "delta": '```json\n{"title":"CSV workflow setup"}\n```',
+                },
                 {"type": "response.completed", "response": {}},
             ]
             yield httpx.Response(
@@ -97,7 +115,13 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
                         "kind": "memory",
                         "name": "format",
                         "body": "Use CSV.",
-                        "sources": [next(e["id"] for e in s_events if e["kind"] == "user")],
+                        "sources": [
+                            next(
+                                e["id"]
+                                for e in s_events
+                                if e["kind"] == "user" and e["run"] == current_run
+                            )
+                        ],
                     }
                 ]
             }
@@ -111,10 +135,29 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
 
     monkeypatch.setattr(httpx, "stream", stream)
     s = Session(str(uuid4()))
+    if previous_title_failure:
+        previous = str(uuid4())
+        s.add(previous, "user", "Set up a CSV workflow.")
+        s.add(previous, "assistant", "I hit a blocker.")
+        s.add(previous, "request", {"purpose": "title", "remaining": 0})
+        failure = (
+            {
+                "reason": "ReadTimeout",
+                "route": digest(codec.dumps(["openai", "https://api.openai.com/v1", None])),
+            }
+            if previous_title_failure == "recent"
+            else "InvalidProviderReply"
+        )
+        s.add(previous, "title_error", failure)
+        s.add(previous, "finished", "complete")
     monkeypatch.setenv("REFLEXIO_MODEL", "gpt-5")
     run(s, "Remember I use CSV.", secret="fixture")
-    assert (s.path / "title.txt").read_text() == "CSV workflow setup"
-    assert len(calls) == 4
+    if previous_title_failure == "recent":
+        assert not (s.path / "title.txt").exists()
+        assert len(calls) == 3
+    else:
+        assert (s.path / "title.txt").read_text() == "CSV workflow setup"
+        assert len(calls) == 4
     assert calls[1]["model"] == "gpt-5"
     assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 1
     assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."
