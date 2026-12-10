@@ -62,7 +62,7 @@ In desktop and web chat, paste one file into the composer, drop it onto the conv
 
 Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.
 
-Choose **Settings → AI provider accounts → Read aloud** to change playback on this device. **Device voice** uses the operating system. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
+Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 
 ## Visual answers
 

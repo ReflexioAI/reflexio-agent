@@ -52,67 +52,86 @@
     <nav aria-label="Settings pages">
       <h2>Settings</h2>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
-      <button id="browserNav" aria-controls="browserPage">Browser</button>
-      <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI provider accounts</button>
+      <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
+      <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
+      <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
     </nav>
+    <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
-  <main id="browserPage" hidden>
-    <header class="settings-path">Settings / Browser</header>
-    <section>
-      <h2>Connect Chrome</h2>
-      <p>Allow chats on this host and its paired devices to use your signed-in Chrome profile in a background tab.</p>
-      <ol>
-        <li>Open the <a href="https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener noreferrer">Playwright Extension in the Chrome Web Store</a> and choose <strong>Add to Chrome</strong>. If the link opens in another browser, copy its address into Chrome.</li>
-        <li>In Chrome’s toolbar, click <strong>Extensions</strong> (the puzzle piece), then click <strong>Playwright Extension</strong> to open its connection page.</li>
-        <li>Find <strong>Token</strong> and click the copy icon beside <code>PLAYWRIGHT_MCP_EXTENSION_TOKEN=…</code>. Paste the whole line below and choose <strong>Connect Chrome</strong>.</li>
-      </ol>
-      <label for="chromeToken">Extension token</label>
-      <input id="chromeToken" type="password" autocomplete="off" spellcheck="false">
-      <details><summary>Chrome profile</summary>
-        <label for="chromeProfile">Profile folder (optional)</label>
-        <input id="chromeProfile" placeholder="Automatic" autocomplete="off" spellcheck="false">
-        <p>In the Chrome profile with the extension, open <code>chrome://version</code>.
-          Enter the last part of <strong>Profile Path</strong>, such as <code>Default</code> or <code>Profile 1</code>.</p>
-      </details>
-      <button id="chromeTest" hidden>Test connection</button>
-      <button id="chromeConnect">Connect Chrome</button>
-      <button id="chromeDisconnect" hidden>Disconnect Chrome</button>
-      <p id="chromeStatus" role="status"></p>
-    </section>
+  <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Browser</span></header>
+    <div class="settings-content">
+      <h1 id="browserHeading">Browser</h1>
+      <p class="settings-lead">Chats use an isolated browser by default. Connect Chrome to let chats on this host and its paired devices use your signed-in Chrome profile in a background tab.</p>
+      <section class="settings-card" aria-labelledby="chromeHeading">
+        <h2 id="chromeHeading">Connect Chrome</h2>
+        <ol class="settings-steps">
+          <li>Open the <a href="https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener noreferrer">Playwright Extension in the Chrome Web Store</a> and choose <strong>Add to Chrome</strong>. If the link opens in another browser, copy its address into Chrome.</li>
+          <li>In Chrome’s toolbar, click <strong>Extensions</strong> (the puzzle piece), then click <strong>Playwright Extension</strong> to open its connection page.</li>
+          <li>Find <strong>Token</strong> and click the copy icon beside <code>PLAYWRIGHT_MCP_EXTENSION_TOKEN=…</code>. Paste the whole line below and choose <strong>Connect Chrome</strong>.</li>
+        </ol>
+        <label for="chromeToken">Extension token</label>
+        <input id="chromeToken" type="password" autocomplete="off" spellcheck="false">
+        <details class="settings-disclosure"><summary>Chrome profile</summary>
+          <label for="chromeProfile">Profile folder (optional)</label>
+          <input id="chromeProfile" placeholder="Automatic" autocomplete="off" spellcheck="false">
+          <p class="settings-hint">In the Chrome profile with the extension, open <code>chrome://version</code>.
+            Enter the last part of <strong>Profile Path</strong>, such as <code>Default</code> or <code>Profile 1</code>.</p>
+        </details>
+        <div class="settings-actions">
+          <button id="chromeConnect" class="primary">Connect Chrome</button>
+          <button id="chromeTest" hidden>Test connection</button>
+          <button id="chromeDisconnect" hidden>Disconnect Chrome</button>
+        </div>
+        <p id="chromeStatus" class="settings-status" role="status"></p>
+      </section>
+    </div>
   </main>
-  <main id="preferences" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI provider accounts</span></header>
-    <section>
-      <h2>AI provider accounts</h2>
-      <p id="activeConnection"></p>
-      <p>Accounts on <strong>{{host_name}}</strong></p>
+  <main id="preferences" class="settings-page" aria-labelledby="providersHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI providers</span></header>
+    <div class="settings-content">
+      <h1 id="providersHeading">AI providers</h1>
+      <p class="settings-lead">Accounts on <strong>{{host_name}}</strong>. Choose an account to make it active for new messages.</p>
+      <p id="activeConnection" class="settings-summary"></p>
       <div id="accountCards"></div>
-      <label class="usage-preference">Show provider usage bar<input id="showUsageBar" type="checkbox" role="switch" checked></label>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
-      <p id="connectionState"></p>
+      <p id="connectionState" class="settings-hint"></p>
       <div id="keyField">
         <label for="key">New API key</label>
         <input id="key" type="password" autocomplete="off" spellcheck="false" />
       </div>
-      <button id="applyConnection"></button>
-      <button id="selectConnection" hidden>Use saved connection</button>
-      <button id="disconnect" hidden>Disconnect</button>
+      <div class="settings-actions">
+        <button id="applyConnection" class="primary"></button>
+        <button id="selectConnection" hidden>Use saved connection</button>
+        <button id="disconnect" hidden>Disconnect</button>
       </div>
-      <p id="feedback" role="status" aria-live="polite"></p>
-      <h2>Read aloud</h2>
-      <label for="speechEngine">Playback voice</label>
-      <select id="speechEngine">
-        <option value="local">Local neural voice · Kokoro</option>
-        <option value="system">Device voice</option>
-        <option value="elevenlabs">ElevenLabs · cloud voice</option>
-      </select>
-      <p id="speechHint"></p>
-      <h2>Project</h2>
-      <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
-    </section>
+      </div>
+      <p id="feedback" class="settings-status" role="status" aria-live="polite"></p>
+      <section class="settings-card settings-row">
+        <div><label for="showUsageBar">Show provider usage bar</label><p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p></div>
+        <input id="showUsageBar" type="checkbox" role="switch" aria-describedby="usageBarHint" checked>
+      </section>
+    </div>
+  </main>
+  <main id="voicePage" class="settings-page" aria-labelledby="voiceHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Voice</span></header>
+    <div class="settings-content">
+      <h1 id="voiceHeading">Voice</h1>
+      <p class="settings-lead">Choose how replies are read aloud on this device.</p>
+      <section class="settings-card" aria-labelledby="readAloudHeading">
+        <h2 id="readAloudHeading">Read aloud</h2>
+        <label for="speechEngine">Playback voice</label>
+        <select id="speechEngine">
+          <option value="local">Local neural voice · Kokoro</option>
+          <option value="system">Device voice</option>
+          <option value="elevenlabs">ElevenLabs · cloud voice</option>
+        </select>
+        <p id="speechHint" class="settings-hint"></p>
+      </section>
+    </div>
   </main>
   <main id="recentsPage" aria-labelledby="recentsHeading" hidden>
     <header><button id="returnToChat">← Back to chat</button></header>
@@ -208,20 +227,21 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
-  <main id="profilePage" hidden>
+  <main id="profilePage" class="settings-page" aria-labelledby="profileHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Profile</span></header>
-    <form id="profileForm">
-      <h2>Your profile</h2>
-      <fieldset id="profileFields" disabled>
-        <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
-        <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
-        <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
-        <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
-        <p>Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
-        <button type="submit">Save profile</button>
-      </fieldset>
-      <span id="profileStatus" role="status"></span>
-    </form>
+    <div class="settings-content">
+      <h1 id="profileHeading">Profile</h1>
+      <p class="settings-lead">Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
+      <form id="profileForm" class="settings-card">
+        <fieldset id="profileFields" disabled>
+          <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
+          <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
+          <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
+          <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
+          <div class="settings-actions"><button type="submit" class="primary">Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
+        </fieldset>
+      </form>
+    </div>
   </main>
   <div id="sessionOptions" popover aria-label="Conversation options">
     <button data-action="pin"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 3 6 6-3 1-3 5 1 2-2 2-4-4-6 6 6-6-4-4 2-2 2 1 5-3z"/></svg><span>Pin</span></button>
@@ -697,10 +717,8 @@
       el("#recentsPage").hidden = true;
       if (compact.matches) toggleNavigation(false);
       el("#settingsSidebar").hidden = true;
-      el("#profilePage").hidden = true;
-      el("#browserPage").hidden = true;
+      for (const page of document.querySelectorAll(".settings-page")) page.hidden = true;
       el("#chromeToken").value = "";
-      el("#preferences").hidden = true;
       el("#chat").hidden = false;
       el("#key").value = "";
     }
@@ -818,6 +836,7 @@
     }
     el("#browserNav").hidden = !local;
     el("#browserNav").onclick = () => { showSettingsPage(el("#browserPage")); chromeSetting("status"); };
+    el("#voiceNav").onclick = () => showSettingsPage(el("#voicePage"));
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");

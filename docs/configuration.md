@@ -2,7 +2,7 @@
 
 ## Choose how to pay for the model
 
-In desktop or web chat on the host, open **Settings → AI provider accounts** to add named logins, switch the active account, or disconnect an account. Existing credentials appear under **System default**. Paired devices can view the host’s current connections.
+In desktop or web chat on the host, open **Settings → AI providers** to add named logins, switch the active account, or disconnect an account. Existing credentials appear under **System default**. Paired devices can view the host’s current connections.
 
 Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider: chatgpt`, `provider: openai` or `provider: anthropic` in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
 
@@ -18,7 +18,7 @@ Claude subscription login inside reflexio agent is unavailable. Anthropic reserv
 
 ## Provider usage
 
-Each provider icon shows its reported quota usage and time until reset. The bar prioritizes the weekly or secondary window, then the highest reported utilization. For ChatGPT, the host also checks the signed-in Codex CLI for a matching account’s plan quota. Sign in to Codex on the host with the same ChatGPT account and workspace to use this source. A signed-in host Codex CLI shares its quota meter automatically with the desktop and paired browsers. Use **Settings → AI provider accounts → Show provider usage bar** to show or hide the footer on this device. The bar shows “Quota unavailable” when there is no verified reading. Click the strip to see all providers, then select one for its quota windows, locally recorded requests, and latest token count. ChatGPT’s account usage link is in its detail panel. Manual refresh also checks the selected ChatGPT account via its model catalog and uses any quota headers it returns. This sends no inference request. ChatGPT may expose plan-wide usage only in its account settings.
+Each provider icon shows its reported quota usage and time until reset. The bar prioritizes the weekly or secondary window, then the highest reported utilization. For ChatGPT, the host also checks the signed-in Codex CLI for a matching account’s plan quota. Sign in to Codex on the host with the same ChatGPT account and workspace to use this source. A signed-in host Codex CLI shares its quota meter automatically with the desktop and paired browsers. Use **Settings → AI providers → Show provider usage bar** to show or hide the footer on this device. The bar shows “Quota unavailable” when there is no verified reading. Click the strip to see all providers, then select one for its quota windows, locally recorded requests, and latest token count. ChatGPT’s account usage link is in its detail panel. Manual refresh also checks the selected ChatGPT account via its model catalog and uses any quota headers it returns. This sends no inference request. ChatGPT may expose plan-wide usage only in its account settings.
 
 ## Personal settings
 

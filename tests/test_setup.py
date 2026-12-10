@@ -128,7 +128,7 @@ serve(0, True, "")
                 assert detail.is_visible()
                 detail.get_by_role("button", name="Close provider details").click()
                 panel.get_by_role("button", name="Manage accounts").click()
-                assert page.get_by_role("heading", name="AI provider accounts").is_visible()
+                assert page.get_by_role("heading", name="AI providers").is_visible()
                 usage_switch = page.get_by_role("switch", name="Show provider usage bar")
                 assert usage_switch.evaluate("el => el.offsetWidth") == 34
                 usage_switch.uncheck()
@@ -225,6 +225,8 @@ serve(0, True, "")
                 bar.locator("#openUsage").click()
                 panel.get_by_role("button", name="ChatGPT").click()
                 detail.get_by_text("2 requests recorded here").wait_for()
+                page.keyboard.press("Escape")
+                page.keyboard.press("Escape")
                 page.locator(".provider-card").filter(has_text="Claude API key").get_by_role(
                     "button", name="System default"
                 ).click()

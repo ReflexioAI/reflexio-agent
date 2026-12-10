@@ -245,14 +245,36 @@ footer { position: relative; }
 
 .settings-path { gap: 8px; color: var(--subtle); font-size: .875rem; }
 .settings-path [aria-current="page"] { color: var(--ink); }
-:is(#preferences, #browserPage) { overflow: auto; }
-:is(#preferences, #browserPage) section { width: min(calc(100% - 40px), 640px); margin: 32px auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--page); }
-:is(#preferences, #browserPage) h2 { margin: 0 0 12px; letter-spacing: -.035em; }
-:is(#preferences, #browserPage) label { display: block; font-weight: 500; margin: 18px 0 6px; }
-:is(#preferences, #browserPage) input, #preferences select { width: min(100%, 440px); padding: 10px; }
-:is(#preferences, #browserPage) button { margin: 8px 4px 0 0; }
-#activeConnection { overflow-wrap: anywhere; }
-#applyConnection { background: var(--primary); color: var(--on-primary); }
+/* Every settings page shares one column: title, lead, then cards. */
+.settings-page { overflow: auto; }
+.settings-content { width: min(calc(100% - 40px), 680px); margin: 20px auto 48px; display: grid; gap: 16px; }
+.settings-content h1 { margin: 12px 0 0; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
+.settings-lead { margin: -8px 0 4px; color: var(--subtle); font-size: .9375rem; }
+.settings-card { min-width: 0; margin: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.settings-card h2 { margin: 0 0 12px; font-size: 1.0625rem; letter-spacing: -.01em; }
+.settings-page label { display: block; margin: 16px 0 6px; font-size: .875rem; font-weight: 500; }
+.settings-page :is(input:not([type=checkbox], [type=file]), select, textarea) {
+  width: 100%; padding: 9px 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--page); font-size: .9375rem;
+}
+.settings-page textarea { resize: vertical; }
+.settings-hint { margin: 6px 0 0; color: var(--subtle); font-size: .8125rem; }
+.settings-status { margin: 0; color: var(--subtle); font-size: .875rem; }
+.settings-actions + .settings-status { margin-top: 12px; }
+.settings-summary { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--accent); font-size: .875rem; overflow-wrap: anywhere; }
+:is(.settings-hint, .settings-status, .settings-summary):empty { display: none; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.settings-page button.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.settings-page button.primary:not(:disabled):hover { opacity: .88; }
+.settings-page button:disabled { opacity: .55; }
+.settings-steps { display: grid; gap: 8px; margin: 0; padding-left: 1.3em; font-size: .9375rem; }
+.settings-page :is(.settings-steps, .settings-hint) a { color: inherit; text-underline-offset: 3px; }
+.settings-card code { padding: 1px 5px; border-radius: 5px; background: var(--accent); font-size: .85em; overflow-wrap: anywhere; }
+.settings-disclosure { margin-top: 14px; }
+.settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-row label { margin: 0; font-size: .9375rem; }
+.settings-page .upload { margin: 0; font-weight: 400; }
+.avatar-editor { margin-bottom: 4px; }
 
 #dismissSidebar { display: none; }
 @media (max-width: 700px) {
@@ -289,37 +311,38 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-card small, #profileForm p { color: var(--subtle); }
+.account-card small { color: var(--subtle); }
 .theme-row { justify-content: space-between; padding: 10px; border-top: 1px solid var(--line); font-size: .875rem; }
 .theme-row div { display: flex; border-radius: 8px; background: var(--sidebar); padding: 3px; }
 .theme-row button { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; font-size: 1.25rem; }
 .theme-row button[aria-pressed=true] { background: var(--card); box-shadow: 0 1px 4px #0002; }
-#profilePage { overflow: auto; }
-#profileForm { width: min(calc(100% - 32px), 560px); margin: 30px auto; padding: clamp(16px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--page); }
-#profileForm h2 { margin: 0 0 16px; }
-#profileFields { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
+#profileFields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .avatar-editor .avatar { width: 54px; height: 54px; font-size: 1.15rem; }
 .upload { position: relative; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
 .upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .upload:focus-within { outline: 2px solid var(--ring); }
-#profileFields > label { display: block; margin: 16px 0 4px; font-weight: 500; }
-#profileFields > :is(input,textarea) { width: 100%; padding: 8px; border: 1px solid var(--input); border-radius: 8px; font-size: 1rem; }
-#profileFields button[type=submit] { background: var(--primary); color: var(--on-primary); }
-#profileForm p, #profileStatus { font-size: .875rem; }
 
 body:has(#settingsSidebar:not([hidden])) :is(#sidebar, .sidebar-toolbar) { display: none; }
 #settingsSidebar { padding-top: 12px; gap: 24px; }
 .mac-window #settingsSidebar { padding-top: 50px; }
-#settingsSidebar button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 10px; text-align: left; border: 0; background: transparent; }
+#settingsSidebar nav { display: grid; gap: 2px; }
+#settingsSidebar button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
 #settingsSidebar button:is(:hover,[aria-current=page]) { background: var(--accent); }
+#settingsSidebar button[aria-current=page] { font-weight: 500; }
 #settingsSidebar h2 { margin: 0 10px 7px; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 600; color: var(--subtle); }
+#settingsSidebar .repository { margin-top: auto; padding: 8px 10px; color: var(--subtle); font-size: .8125rem; }
+#settingsSidebar .repository:hover { color: var(--ink); }
 @media (max-width: 700px) {
   body:has(#settingsSidebar:not([hidden])) { flex-direction: column; }
-  #settingsSidebar { position: relative; inset: auto; flex: none; width: 100%; gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none; }
+  #settingsSidebar {
+    position: relative; inset: auto; flex: none; width: 100%; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center;
+    gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none;
+  }
   .mac-window #settingsSidebar { padding-top: 46px; }
-  #settingsSidebar nav { display: flex; gap: 4px; }
+  #settingsSidebar nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   #settingsSidebar h2 { display: none; }
-  #settingsSidebar button { width: auto; }
+  #settingsSidebar button { flex: none; width: auto; white-space: nowrap; }
+  #settingsSidebar .repository { grid-area: 1 / 2; margin: 0; }
   body:has(#settingsSidebar:not([hidden])) main header { padding-left: 20px; }
 }
 
@@ -393,9 +416,18 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #detailBody p { margin: 6px 0; }
 #detailBody small, #usageRows small, .provider-card small { color: var(--subtle); }
 #manageAccounts { width: 100%; margin-top: 6px; background: transparent; border: 0; }
-.provider-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 12px 0; }
-.provider-card h3 { margin: 0; font-size: 1rem; }
-.provider-card > button { width: 100%; }
+#accountCards { display: grid; gap: 12px; }
+.provider-card { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.provider-card h3 { margin: 0 0 4px; font-size: .9375rem; }
+.provider-card h3 button { padding: 5px 10px; font-size: .8125rem; font-weight: 400; }
+.provider-card > :is(button, p) {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); text-align: left; font-size: .875rem;
+}
+.provider-card > :is(button, p) small { text-align: right; }
+#accountEditor { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+#editingAccount { margin: 0; font-size: .875rem; font-weight: 600; }
+#accountEditor .settings-actions { margin-top: 14px; }
 
 #viewRecents, #returnToChat, #toggleRecentSearch { background: transparent; border: 0; color: var(--subtle); }
 #viewRecents { width: 100%; text-align: left; }
@@ -454,10 +486,9 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 }
 
 body:has(#providerUsage[hidden]) { --usage-height: 0px; }
-#preferences .usage-preference { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 12px 4px; cursor: pointer; }
-#preferences #showUsageBar { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
+#showUsageBar { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
 #showUsageBar::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
-#showUsageBar:checked { background: var(--ink); }
+#showUsageBar:checked { border-color: var(--ink); background: var(--ink); }
 #showUsageBar:checked::before { transform: translateX(14px); background: var(--page); }
 
 .markdown .rich-reply {
