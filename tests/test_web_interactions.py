@@ -1521,6 +1521,13 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(language).to_have_value("en")
     language.select_option("es")
     expect(page.locator("html")).to_have_attribute("lang", "es")
+    page.get_by_role("button", name="Volver al chat", exact=True).click()
+    page.get_by_role("textbox", name="Mensaje", exact=True).fill("/extract")
+    expect(page.locator("#commandDescription")).to_have_text(
+        "Extraer recuerdos de esta conversación"
+    )
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
     page.evaluate("""() => {
         Object.defineProperty(navigator, 'language', {value: 'fr-CA', configurable: true});
         window.dispatchEvent(new Event('languagechange'));
@@ -1582,3 +1589,12 @@ def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
+
+
+def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
+    page = chat_page
+    page.goto(page.url.split("?", 1)[0] + "?client=desktop&language=es")
+    expect(page.get_by_role("textbox", name="Mensaje", exact=True)).to_be_visible()
+    assert "language=" not in page.url
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "es")

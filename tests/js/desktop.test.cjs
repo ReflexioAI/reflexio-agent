@@ -216,11 +216,13 @@ test("the picker tracks window geometry and restores the chat after dismissal or
   assert.equal(chat.focus.mock.callCount(), 1);
   assert.equal(chat.getURL(), launch);
 
-  navigate(chat, picker + "/");
+  navigate(chat, picker + "/?language=es");
   await nextTick();
-  assert.equal(views[1].webContents.getURL(), picker + "/?overlay&theme=system#" + pickerKey);
+  assert.equal(views[1].webContents.getURL(), picker + "/?overlay&theme=system&language=es#" + pickerKey);
   assert.ok(navigate(views[1].webContents, target));
-  assert.equal(chat.getURL(), target);
+  const localizedTarget = new URL(target);
+  localizedTarget.searchParams.set("language", "es");
+  assert.equal(chat.getURL(), localizedTarget.href);
   assert.ok(views[1].webContents.isDestroyed());
 });
 

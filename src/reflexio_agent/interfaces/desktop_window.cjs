@@ -114,6 +114,7 @@ app.whenReady().then(async () => {
       const next = new URL(event.url);
       if (next.origin === picker && next.pathname === "/dismiss") closeOverlay();
       else if (isChatTarget(next) && new URL(view.webContents.getURL()).origin === picker) {
+        if (["system", "en", "es"].includes(language)) next.searchParams.set("language", language);
         closeOverlay();
         void win.loadURL(next.href);
       }

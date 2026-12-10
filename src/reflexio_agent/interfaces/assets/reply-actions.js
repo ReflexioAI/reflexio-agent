@@ -65,6 +65,11 @@ function createReplyActions(retry, engineSelect, fetchClip) {
         part => splitLong(part.segment)).flat()
       : splitLong(text);
     const engine = engineSelect.value;
+    const status = message => {
+      const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
+      if (reading?.id === id) reading.message = message;
+      (button?.parentElement.querySelector('[role="status"]') || feedback).textContent = localize(message);
+    };
     if (engine !== "system") {
       const audio = new Audio();
       const passages = [];
@@ -74,21 +79,17 @@ function createReplyActions(retry, engineSelect, fetchClip) {
           passages[passages.length - 1] += part;
         } else passages.push(part.trimStart());
       }
-      const status = message => {
-        const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
-        (button?.parentElement.querySelector('[role="status"]') || feedback).textContent = message;
-      };
       const current = {id, paused: false, audio, abort: new AbortController(), status,
         url: "", index: 0, fail(error) {
           if (reading !== current || error?.name === "AbortError") return;
           if (error?.name === "NotAllowedError" && current.url) {
             current.paused = true;
-            status(localize("Press Resume reading to play."));
+            status("Press Resume reading to play.");
             updateButtons();
             return;
           }
           stop();
-          status(error?.message || localize("Audio playback failed"));
+          status(error?.message || "Audio playback failed");
         }};
       reading = current;
       async function nextClip() {
@@ -96,7 +97,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
         if (current.url) URL.revokeObjectURL(current.url);
         current.url = "";
         if (current.index === passages.length) { stop(); return; }
-        status(engine === "local" ? localize("Preparing local voice…") : localize("Preparing voice…"));
+        status(engine === "local" ? "Preparing local voice…" : "Preparing voice…");
         try {
           const clip = await fetchClip(engine, passages[current.index++], current.abort.signal);
           if (reading !== current) return;
@@ -135,7 +136,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       utterance.onerror = () => {
         if (reading !== current) return;
         stop();
-        feedback.textContent = localize("Read aloud unavailable");
+        status("Read aloud unavailable");
       };
       synth.speak(utterance);
     }
@@ -185,6 +186,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       tip.hidden = true;
     }
     section.append(row);
+    if (reading?.id === reply.id && reading.message) feedback.textContent = localize(reading.message);
     updateButtons(row);
   }
   return {add, stop};

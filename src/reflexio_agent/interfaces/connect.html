@@ -58,7 +58,7 @@ async function request(path, body) {
   const headers = {"Content-Type":"application/json"};
   if (desktop) headers.Authorization = "Bearer " + sessionStorage.pickerKey;
   const response = await fetch(path, {method:"POST", headers, body:JSON.stringify(body || {})});
-  if (!response.ok) throw Error(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code.");
+  if (!response.ok) throw Error(localize(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code."));
   return response.json();
 }
 function updateCode() {

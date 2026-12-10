@@ -395,7 +395,6 @@
   <script src="/assets/composer.js"></script>
   <script src="/assets/palette.js"></script>
   <script>
-    setupLanguage();
     const local = "{{loopback}}" === "true";
     let launchExchange;
     async function exchangeLocalCode(code) {
@@ -419,6 +418,13 @@
       }
     }
     const launch = new URLSearchParams(location.search);
+    const passedLanguage = launch.get("client") === "desktop" ? launch.get("language") : null;
+    if (["system", "en", "es"].includes(passedLanguage)) {
+      localStorage.setItem("interfaceLanguage", passedLanguage);
+      launch.delete("language");
+      history.replaceState(null, "", location.pathname + "?" + launch);
+    }
+    setupLanguage();
     const pickerPort = launch.get("picker");
     const hostDetails = document.getElementById("hostDetails");
     hostDetails.addEventListener("toggle", async event => {
@@ -1797,7 +1803,6 @@
     document.addEventListener("interface-language-change", () => {
       toggleNavigation(!el("#sidebar").hidden);
       void list();
-      replyActions.stop();
       previous = "";
       void update();
     });
@@ -1849,8 +1854,8 @@
         })),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
-        ...[...commands, ...skillCommands].map(([command, description]) => ({
-          section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",
+        ...[...commands, ...skillCommands].map(([command, description, type]) => ({
+          section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
             const name = command.split(" ")[0] + " ";
@@ -1917,13 +1922,13 @@
     };
     const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
     const commands = [
-      ["/extract", localize("Extract memories from this conversation")],
-      ["/tune", localize("Consolidate existing memories and skills")],
-      ["/candidates", localize("List proposed changes")],
-      ["/library", localize("List installed components")],
-      ["/show TARGET", localize("Read memory/NAME or inspect a proposal ID")],
-      ["/apply ID", localize("Apply a proposal")],
-      ["/undo TARGET", localize("Restore memory/NAME or undo an applied proposal ID")],
+      ["/extract", "Extract memories from this conversation"],
+      ["/tune", "Consolidate existing memories and skills"],
+      ["/candidates", "List proposed changes"],
+      ["/library", "List installed components"],
+      ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
+      ["/apply ID", "Apply a proposal"],
+      ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
@@ -1992,7 +1997,7 @@
         const option = node("div", "");
         option.id = "commandOption" + index;
         option.dataset.command = name;
-        option.dataset.description = description;
+        option.dataset.description = type === "skill" ? description : localize(description);
         option.setAttribute("role", "option");
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", "0 0 24 24");
