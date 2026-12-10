@@ -954,6 +954,7 @@
       };
     }
     el("#sidebarDashboard").onclick = () => {
+      composer.discard();
       showChat();
       el("#chat").hidden = true;
       el("#dashboardSidebar").hidden = el("#dashboardPage").hidden = false;

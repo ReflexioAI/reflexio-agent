@@ -161,6 +161,14 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     expect(draft).to_have_value("Before recording a recorded phrase")
     assert len(pcm_lengths) == 2
 
+    mic.click()
+    expect(finish).to_be_enabled()
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("button", name="Back to chat").click()
+    expect(mic).to_be_enabled()
+    expect(draft).to_have_value("Before recording a recorded phrase")
+    assert len(pcm_lengths) == 2
+
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
     page = chat_page
