@@ -53,6 +53,15 @@ def agent_main():
     sharing.add_argument(
         "--lan", dest="lan", action="store_true", help="Require a private network listener"
     )
+    start.add_argument(
+        "--https",
+        nargs=2,
+        metavar=("CERT", "KEY"),
+        help="Also serve HTTPS on Wi-Fi with this PEM certificate and private key",
+    )
+    start.add_argument(
+        "--https-port", type=int, default=8766, help="Wi-Fi HTTPS port (default: 8766)"
+    )
     start.set_defaults(lan=None)
     start.add_argument("--port", type=int, default=8765, help="Listen on this port (default: 8765)")
     modes.add_parser("chatgpt", help="Manage your ChatGPT subscription").add_argument(
@@ -173,7 +182,18 @@ def dispatch(p, a):
 
             logging.basicConfig(stream=sys.stdout)
             logging.getLogger("reflexio_agent.learning").setLevel(logging.INFO)
-            serve(a.port, a.demo, secret, lan=a.lan)
+            if a.https and a.lan is False:
+                p.error("--https requires Wi-Fi sharing; remove --local-only")
+            if a.https and not 0 <= a.https_port <= 65535:
+                p.error("--https-port must be between 0 and 65535")
+            serve(
+                a.port,
+                a.demo,
+                secret,
+                lan=True if a.https else a.lan,
+                https=a.https,
+                https_port=a.https_port,
+            )
         elif a.mode == "chat":
             from reflexio_agent.interfaces.terminal import chat
 
