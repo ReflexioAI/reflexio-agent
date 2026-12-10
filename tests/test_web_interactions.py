@@ -1060,6 +1060,7 @@ def test_open_turn_activity_follows_live_results(chat_page):
     session = "11111111-1111-4111-8111-111111111111"
     capture = "00000000000000000000000000000001.png"
     capture_url = f"**/{session}/{capture}"
+    working = "1"
     rows = [
         {"kind": "started", "run": "turn", "data": {}},
         {"kind": "trace", "run": "turn", "id": "trace-event", "data": "trace-id"},
@@ -1067,7 +1068,7 @@ def test_open_turn_activity_follows_live_results(chat_page):
         {"kind": "tool_started", "run": "turn", "id": "browser-call", "data": "browser"},
     ]
     chat_page.route(
-        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": "1"})
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
     )
     captures = []
 
@@ -1089,6 +1090,11 @@ def test_open_turn_activity_follows_live_results(chat_page):
     chat_page.get_by_text("Activity", exact=True).click()
     step = chat_page.get_by_text("Browser action · In progress", exact=True)
     step.click()
+    expect(step).to_be_focused()
+    working = "0"
+    expect(chat_page.get_by_text("Browser action · Interrupted", exact=True)).to_be_focused()
+    expect(indicator).to_be_hidden()
+    working = "1"
     expect(step).to_be_focused()
     rows.append(
         {

@@ -1538,7 +1538,7 @@
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
-      const key = JSON.stringify([document.documentElement.lang, active, rows.length, rows.findLast(e => e.id)?.id,
+      const key = JSON.stringify([document.documentElement.lang, active, working, rows.length, rows.findLast(e => e.id)?.id,
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
@@ -1574,7 +1574,8 @@
         if (steps && !shownActivity.has(e.run) &&
             (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
           shownActivity.add(e.run);
-          transcript.append(activitySection(steps, lastRun?.kind === "started" && lastRun.run === e.run, active));
+          transcript.append(activitySection(steps,
+            working && lastRun?.kind === "started" && lastRun.run === e.run, active));
         }
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
