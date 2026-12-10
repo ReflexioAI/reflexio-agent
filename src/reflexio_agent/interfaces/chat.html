@@ -1408,7 +1408,7 @@
       return response.blob();
     });
     let chatView = 0;
-    async function select(s) {
+    async function select(s, {reveal = false} = {}) {
       const article = el("article");
       if (article.dataset.sessionId === s) {
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
@@ -1431,6 +1431,7 @@
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
       previous = "";
+      if (reveal) article.scrollTop = article.scrollHeight;
       await update();
     }
     const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
@@ -1802,7 +1803,7 @@
       const savedSelection = selectionInActivity &&
         [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
       const outputScroll = Array.from(
-        a.querySelectorAll('[data-kind="activity"] > details[open] > details[open][data-completed-in] pre'),
+        a.querySelectorAll('[data-kind="activity"] details[data-completed-in] pre'),
         output => [output, output.scrollTop, output.scrollLeft]
       ).filter(([, top, left]) => top || left);
       let restoreFocus;
@@ -2114,12 +2115,7 @@
         if (view === chatView) {
           input.value = "";
           input.dispatchEvent(new Event("input"));
-          const selected = select(session), selectedView = chatView;
-          await selected;
-          if (chatView === selectedView) {
-            const transcript = el("article");
-            transcript.scrollTop = transcript.scrollHeight;
-          }
+          await select(session, {reveal: true});
         }
       } catch (err) {
         if (view === chatView) { el("#runActivity").hidden = true; await composer.loadModels(); void showMessagePopup(String(err)); }
