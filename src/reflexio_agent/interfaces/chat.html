@@ -1514,9 +1514,13 @@
           section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",
           run: () => {
             showChat();
-            draft.value = command.split(" ")[0] + " ";
+            const name = command.split(" ")[0] + " ";
+            // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
+            const text = /^\s*(\/\S*\s*)?$/u.test(draft.value) ? "" : draft.value;
+            draft.value = name + text;
             draft.dispatchEvent(new Event("input"));
             draft.focus();
+            draft.setSelectionRange(name.length, name.length);
           },
         })),
       ],

@@ -126,8 +126,11 @@ class Session:
 
 def _snippet(message: str, folded: str, words: list[str]) -> str:
     """Return up to 180 characters of a message, starting shortly before the first match."""
-    position = min((index for word in words if (index := folded.find(word)) >= 0), default=0)
-    start = max(0, min(position, len(message)) - 60)
+    found = min((index for word in words if (index := folded.find(word)) >= 0), default=0)
+    # casefold() can lengthen characters (ß becomes ss), so map the folded offset back.
+    origin = [index for index, char in enumerate(message) for _ in char.casefold()]
+    position = origin[found] if found < len(origin) else 0
+    start = max(0, position - 60)
     text = message[start : start + 180]
     return ("…" if start else "") + text + ("…" if start + 180 < len(message) else "")
 

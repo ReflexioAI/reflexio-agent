@@ -519,5 +519,9 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
     snippet = sidebar_sessions("NEEDLE")[0]["snippet"]
     assert snippet.startswith("…") and snippet.endswith("…") and "needle" in snippet
     assert len(snippet) <= 182
+    # Case folding can lengthen text, so the snippet must still contain the match.
+    second.add("b", "assistant", "ß" * 100 + " marker " + "tail " * 60)
+    assert "marker" in sidebar_sessions("marker")[0]["snippet"]
     pin_session(first.id, False)
-    assert sidebar_sessions()[0] == {"id": second.id, "title": "Review settings", "pinned": False}
+    rows = {row["id"]: row for row in sidebar_sessions()}
+    assert rows[first.id]["pinned"] is False

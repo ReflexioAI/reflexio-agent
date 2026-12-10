@@ -368,6 +368,15 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     query.press("ArrowUp")
     query.press("Enter")
     expect(page.get_by_role("textbox", name="Message")).to_have_value("/tune ")
+    # A typed draft survives choosing a command.
+    page.get_by_role("textbox", name="Message").fill("summarize this week")
+    page.keyboard.press("Control+k")
+    query.fill("library")
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_have_value(
+        "/library summarize this week"
+    )
+    page.get_by_role("textbox", name="Message").fill("")
 
     # Installed skills are listed, and choosing a command from Settings returns to chat.
     page.route(
