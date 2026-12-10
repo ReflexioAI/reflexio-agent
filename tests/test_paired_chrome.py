@@ -66,6 +66,11 @@ for line in sys.stdin:
         chrome.configure("connect", "b" * 36, "Profile 2")
     assert chrome.enabled.read_text() == "Profile 1"
     assert keys["playwright-extension"] == token
+    assert chrome.token_hint() == "aaaa"
+    assert chrome.configure("connect", "", "Default")
+    assert chrome.enabled.read_text() == "Default"
+    assert keys["playwright-extension"] == token
+    assert chrome.configure("connect", "", "Profile 1")
     assert chrome.configure("test")
     assert chrome.configure("status")
     try:
@@ -89,6 +94,7 @@ for line in sys.stdin:
             chrome.act("one", {"op": "click", "ref": "lost"})
         assert "one" not in chrome.tabs
         assert not chrome.configure("disconnect")
+        assert chrome.token_hint() == ""
         assert not chrome.tabs and not keys
     finally:
         chrome.close()

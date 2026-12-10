@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
+from keyring.errors import KeyringError
 from playwright._impl._driver import compute_driver_executable
 
 from reflexio_agent.secrets import credential
@@ -200,6 +201,10 @@ class Chrome:
                     if not self.enabled.exists():
                         raise ValueError("Connect Chrome first.")
                     token = credential("get", "playwright-extension")
+                elif token == "" and self.enabled.exists():
+                    # A blank token while paired keeps the saved token, so the
+                    # profile can change without pasting the token again.
+                    token = credential("get", "playwright-extension")
                 if not isinstance(token, str):
                     raise ValueError("Enter a Chrome extension token.")
                 token = token.strip().removeprefix("PLAYWRIGHT_MCP_EXTENSION_TOKEN=")
@@ -225,6 +230,16 @@ class Chrome:
             elif action not in {"status", "disconnect"}:
                 raise ValueError("Unknown Chrome setting.")
             return self.enabled.exists()
+
+    def token_hint(self):
+        """Return the saved token's last four characters, enough to recognize it."""
+        if not self.enabled.exists():
+            return ""
+        try:
+            token = credential("get", "playwright-extension")
+        except (RuntimeError, KeyringError, OSError):
+            return ""
+        return token[-4:] if len(token) >= 20 else ""
 
     def close(self):
         with self.lock:
