@@ -122,6 +122,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
         "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
+        "/assets/palette.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
         "/assets/weather.js": "text/javascript",
@@ -304,7 +305,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 query = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
                 if len(query) > 256:
                     return self.reply(400, {"error": "Search up to 256 characters."})
-                return self.reply(200, sidebar_sessions(query)[:50])
+                return self.reply(200, sidebar_sessions(query, include_updated=True)[:50])
             if path == "/sidebar":
                 return self.reply(200, sidebar_sessions(include_updated=True))
             if path == "/sessions":

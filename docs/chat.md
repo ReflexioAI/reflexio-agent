@@ -54,6 +54,10 @@ In desktop or web chat, choose a model for the active connection beside the mess
 
 Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
 
+## Search
+
+Press Cmd+K (Ctrl+K on Windows and Linux) or select **Search** in the sidebar to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
+
 ## Attach files
 
 In desktop and web chat, paste one file into the composer, drop it onto the conversation, or use **Attach**. Review the attachment, optionally add a message, then send. In terminal chat, drop a local file and look for **Attached**. If your terminal inserts a path as plain text, press Enter on the path alone to stage it. You can also use `/attach PATH`. Add an optional message and press Enter to send. Use `/detach` to remove it. Desktop and web chat accept PNG, JPEG and WebP images up to 20 MB and automatically resize larger files of up to 32 megapixels to fit the 1 MB sending limit. Terminal chat accepts images up to 1 MB. All three accept UTF-8 text files up to 16 KB. Stop or Ctrl-C requests cancellation at the next execution boundary.

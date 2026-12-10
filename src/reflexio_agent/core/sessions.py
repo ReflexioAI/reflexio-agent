@@ -124,8 +124,18 @@ class Session:
             return Session(branch_id), prompt, image
 
 
+def _snippet(message: str, folded: str, words: list[str]) -> str:
+    """Return up to 180 characters of a message, starting shortly before the first match."""
+    position = min((index for word in words if (index := folded.find(word)) >= 0), default=0)
+    start = max(0, min(position, len(message)) - 60)
+    text = message[start : start + 180]
+    return ("…" if start else "") + text + ("…" if start + 180 < len(message) else "")
+
+
 def sidebar_sessions(query: str = "", *, include_updated: bool = False):
     needle = query.strip().casefold()
+    # A chat matches when every word appears somewhere in its title or messages.
+    words = list(dict.fromkeys(needle.split()))
     root = home()
     rows = []
     for folder in (root / "sessions").glob("*"):
@@ -142,6 +152,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
             title = None
         snippet = None
         first_message = None
+        found: set[str] = set()
         try:
             with (folder / "events.jsonl").open("rb") as journal:
                 updated = os.fstat(journal.fileno()).st_mtime_ns
@@ -160,16 +171,20 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                         continue
                     if first_message is None:
                         first_message = message[:100]
-                    if needle and snippet is None and needle in message.casefold():
-                        snippet = message[:180]
-                    if not needle or snippet is not None:
+                    if needle:
+                        folded = message.casefold()
+                        hits = {word for word in words if word in folded}
+                        if hits and snippet is None:
+                            snippet = _snippet(message, folded, words)
+                        found |= hits
+                    if not needle or (snippet is not None and len(found) == len(words)):
                         break
         except FileNotFoundError:
             continue
         if first_message is None:
             continue
         title = title or first_message
-        if needle and snippet is None and needle not in title.casefold():
+        if needle and not all(word in found or word in title.casefold() for word in words):
             continue
         rows.append(
             (
