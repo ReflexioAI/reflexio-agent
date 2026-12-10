@@ -5,4 +5,7 @@ contextBridge.exposeInMainWorld("reflexioNotifications", {
   onOpen: callback => {
     ipcRenderer.on("reflexio:open-chat", (_event, session) => callback(session));
   },
+  onMinimized: callback => {
+    ipcRenderer.on("reflexio:minimized", (_event, minimized) => callback(minimized));
+  },
 });

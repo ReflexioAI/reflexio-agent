@@ -49,6 +49,10 @@ app.whenReady().then(async () => {
       next.searchParams.get("client") === "desktop" && /^#[-_A-Za-z0-9]{43}$/.test(next.hash);
   }
   if (notificationsSupported) {
+    const reportMinimized = () => win.webContents.send("reflexio:minimized", win.isMinimized());
+    win.on("minimize", reportMinimized);
+    win.on("restore", reportMinimized);
+    win.webContents.on("did-finish-load", reportMinimized);
     const notifications = new Set();
     const messages = new Map([
       ["finished", ["Task finished", "Open Reflexio Agent to see the result."]],
@@ -70,6 +74,7 @@ app.whenReady().then(async () => {
       notification.once("click", () => {
         notifications.delete(notification);
         if (win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
         win.show();
         win.focus();
         if (new URL(win.webContents.getURL()).origin !== page.origin) return;

@@ -76,6 +76,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       this.show = mock.fn();
       this.focus = mock.fn();
       this.isDestroyed = () => false;
+      this.isMinimized = () => false;
       this.webContents = new Contents(failWindow);
       this.contentView = { addChildView: mock.fn(), removeChildView: mock.fn() };
       this.size = [1120, 780];
