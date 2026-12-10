@@ -1386,6 +1386,7 @@
       return response.blob();
     });
     let chatView = 0;
+    let lastTitleUpdate;
     async function select(s) {
       const article = el("article");
       if (article.dataset.sessionId === s) {
@@ -1455,7 +1456,7 @@
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
-          ["usage", "request", "tool_started", "learning_error", "title_error", "host_grant"].includes(e.kind) ||
+          ["usage", "request", "tool_started", "learning_error", "title_error", "title_updated", "host_grant"].includes(e.kind) ||
           (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
@@ -1650,7 +1651,10 @@
       }
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
-      if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
+      const titleUpdate = rows.findLast(e => e.kind === "title_updated")?.id;
+      const titleChanged = titleUpdate !== lastTitleUpdate;
+      lastTitleUpdate = titleUpdate;
+      if (titleChanged || lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
       }
     }

@@ -16,8 +16,9 @@ def test_generated_title_refreshes_active_chat_and_sidebar(chat_page, tmp_path, 
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
 
     session = Session(page.evaluate("localStorage.session"))
+    session.add("follow-up", "started", {})
     write_title(session.path, "CSV workflow setup")
-    session.add("title-fixture", "finished", "complete")
+    session.add("title-fixture", "title_updated", None)
 
     expect(page.locator("#chatTitle")).to_have_text("CSV workflow setup")
     expect(page.locator(".session-link")).to_have_text("CSV workflow setup")

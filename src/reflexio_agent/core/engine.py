@@ -3,11 +3,11 @@ import json
 import logging
 import os
 import time
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from uuid import uuid4
 
 import httpx
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 os.environ.setdefault("MSWEA_SILENT_STARTUP", "1")
 from minisweagent.agents.default import DefaultAgent
@@ -416,6 +416,37 @@ def run(
                         reason = type(exc).__name__
                     report_learning_error(reason)
 
+            def name_chat(conversation):
+                route = digest(
+                    json.dumps([config["provider"], config["base_url"], config.get("title_model")])
+                )
+                try:
+                    with FileLock(str(session.path / "title.lock"), timeout=0):
+                        if (session.path / "title.txt").exists():
+                            return
+                        cutoff = time.time() - 60
+                        if any(
+                            e["kind"] == "title_error"
+                            and e["time"] > cutoff
+                            and isinstance(e["data"], dict)
+                            and e["data"].get("route") == route
+                            for e in session.events()
+                        ):
+                            return
+                        proposed = clean(requests.conversation_title(conversation))
+                        if proposed:
+                            with session.learning_commit():
+                                # A manual rename can happen while the provider is responding.
+                                if not (session.path / "title.txt").exists():
+                                    write_title(session.path, " ".join(proposed.split())[:100])
+                                    event("title_updated", None)
+                except (Timeout, FileNotFoundError, InterruptedError):
+                    pass
+                except Exception as exc:
+                    with suppress(FileNotFoundError):
+                        event("title_error", {"reason": type(exc).__name__, "route": route})
+
+            conversation = None
             with span(config["otlp_endpoint"], "agent.run") as operation:
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
@@ -478,38 +509,26 @@ def run(
                     if requests.left and learning_worker is None:
                         learn()
                     if not demo and not (session.path / "title.txt").exists():
-                        route = digest(
-                            json.dumps(
-                                [config["provider"], config["base_url"], config.get("title_model")]
-                            )
-                        )
-                        recent_failure_cutoff = time.time() - 60
-                        if not any(
-                            e["kind"] == "title_error"
-                            and e["time"] > recent_failure_cutoff
-                            and isinstance(e["data"], dict)
-                            and e["data"].get("route") == route
-                            for e in history
-                        ):
-                            try:
-                                # Keep the opening topic when a later turn supplies the title.
-                                context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
-                                conversation = [
-                                    *context,
-                                    ("user", message),
-                                    ("assistant", clean(output)),
-                                ]
-                                proposed = clean(requests.conversation_title(conversation))
-                                if isinstance(proposed, str) and proposed.strip():
-                                    write_title(session.path, " ".join(proposed.split())[:100])
-                            except InterruptedError:
-                                raise
-                            except Exception as exc:
-                                event("title_error", {"reason": type(exc).__name__, "route": route})
+                        # Keep the opening topic when a later turn supplies the title.
+                        context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+                        conversation = [*context, ("user", message), ("assistant", clean(output))]
+                        if learning_worker is None:
+                            name_chat(conversation)
             event("finished", "complete")
-            if learning_worker is not None and not (tune or extract_only) and requests.left:
+            if (
+                learning_worker is not None
+                and not (tune or extract_only)
+                and (requests.left or conversation is not None)
+            ):
+
+                def after_reply():
+                    if conversation is not None:
+                        name_chat(conversation)
+                    if requests.left:
+                        learn()
+
                 try:
-                    learning_worker.submit(learn)
+                    learning_worker.submit(after_reply)
                 except RuntimeError:
                     report_learning_error("Memory worker is shutting down.")
         except Exception as exc:

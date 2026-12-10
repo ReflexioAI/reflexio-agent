@@ -213,12 +213,17 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
             learning_worker=learning_worker,
         )
 
-    assert [e["data"] for e in session.events() if e["kind"] == "request"] == [
+    events = session.events()
+    assert [e["data"] for e in events if e["kind"] == "request"] == [
         {"purpose": "chat", "remaining": 1},
         {"purpose": "chat", "remaining": 0},
         {"purpose": "title", "remaining": 0},
     ]
-    assert session.events()[-1]["data"] == "complete"
+    finished = next(e for e in events if e["kind"] == "finished")
+    title_request = next(
+        e for e in events if e["kind"] == "request" and e["data"]["purpose"] == "title"
+    )
+    assert finished["data"] == "complete" and finished["seq"] < title_request["seq"]
     title_path = session.path / "title.txt"
     if title.strip():
         assert title_path.read_text() == title
@@ -236,6 +241,59 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
         purposes = [e["data"]["purpose"] for e in session.events() if e["kind"] == "request"]
         assert purposes.count("title") == 1
         assert session.events()[-1]["data"] == "complete"
+
+
+@pytest.mark.integration
+def test_pending_title_allows_followup_and_keeps_manual_rename(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from reflexio_agent.configuration import settings
+    from reflexio_agent.core.sessions import change_session
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    config = settings({"calls": 1})
+    naming, release = Event(), Event()
+
+    def ask(self, messages, purpose, **kwargs):
+        self.left -= 1
+        return {"reply": "Ready."}
+
+    def title(self, conversation):
+        naming.set()
+        assert release.wait(5)
+        return "Generated conversation title"
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    monkeypatch.setattr(Requests, "conversation_title", title)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        try:
+            run(
+                session,
+                "Prepare the workshop.",
+                secret="test-key",
+                config=config,
+                learning_worker=worker,
+            )
+            assert naming.wait(5)
+            run(
+                session,
+                "Include bike tire repairs.",
+                secret="test-key",
+                config=config,
+                learning_worker=worker,
+            )
+            change_session(session.id, "rename", "My workshop plan")
+        finally:
+            release.set()
+
+    assert [e["data"] for e in session.events() if e["kind"] == "finished"] == [
+        "complete",
+        "complete",
+    ]
+    assert (session.path / "title.txt").read_text() == "My workshop plan"
 
 
 @pytest.mark.browser
