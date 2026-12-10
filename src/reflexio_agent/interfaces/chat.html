@@ -1479,7 +1479,8 @@
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
       async searchChats(query, signal) {
-        const response = await api("/search?q=" + encodeURIComponent(query), {signal});
+        // Refresh installed skills alongside chats so the Commands section lists them.
+        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
         if (!response.ok) throw Error("Could not search chats.");
         return response.json();
       },
@@ -1509,6 +1510,7 @@
         ...[...commands, ...skillCommands].map(([command, description]) => ({
           section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",
           run: () => {
+            showChat();
             draft.value = command.split(" ")[0] + " ";
             draft.dispatchEvent(new Event("input"));
             draft.focus();
@@ -1665,17 +1667,21 @@
       if (searching) return;
       searching = true;
       const session = ++menuSession;
+      if (await loadSkillCommands() && session === menuSession) renderCommands();
+    }
+    async function loadSkillCommands() {
       try {
         const response = await api("/skills");
-        if (!response.ok) return;
+        if (!response.ok) return false;
         const skills = await response.json();
-        if (session !== menuSession) return;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
           return [(collision ? "/skill:" : "/") + name, description, "skill"];
         });
-        renderCommands();
-      } catch { /* Built-in commands remain available while the host is offline. */ }
+        return true;
+      } catch {
+        return false; // Built-in commands remain available while the host is offline.
+      }
     }
     commandMenu.addEventListener("scroll", positionDescription);
     window.addEventListener("resize", () => { if (searching) renderCommands(); });

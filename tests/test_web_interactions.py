@@ -369,6 +369,22 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     query.press("Enter")
     expect(page.get_by_role("textbox", name="Message")).to_have_value("/tune ")
 
+    # Installed skills are listed, and choosing a command from Settings returns to chat.
+    page.route(
+        "**/skills",
+        lambda route: route.fulfill(
+            json=[{"name": "weekly-review", "description": "Plan the week"}]
+        ),
+    )
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("weekly")
+    expect(dialog.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Message")).to_have_value("/weekly-review ")
+    expect(page.get_by_role("textbox", name="Message")).to_be_focused()
+
     page.get_by_role("button", name="Search", exact=True).click()
     query.fill("dark theme")
     expect(dialog.locator("#searchResults > [role=group]").first).to_have_accessible_name("Actions")
