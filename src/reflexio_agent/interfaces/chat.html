@@ -62,7 +62,11 @@
     <section>
       <h2>Connect Chrome</h2>
       <p>Allow chats on this host and its paired devices to use your signed-in Chrome profile in a background tab.</p>
-      <p>Install the <a href="https://chromewebstore.google.com/detail/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener noreferrer">Playwright extension</a> in Chrome on this computer. Open its settings and copy the connection token.</p>
+      <ol>
+        <li>Open the <a href="https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener noreferrer">Playwright Extension in the Chrome Web Store</a> and choose <strong>Add to Chrome</strong>. If the link opens in another browser, copy its address into Chrome.</li>
+        <li>In Chrome’s toolbar, click <strong>Extensions</strong> (the puzzle piece), then click <strong>Playwright Extension</strong> to open its connection page.</li>
+        <li>Find <strong>Token</strong> and click the copy icon beside <code>PLAYWRIGHT_MCP_EXTENSION_TOKEN=…</code>. Paste the whole line below and choose <strong>Connect Chrome</strong>.</li>
+      </ol>
       <label for="chromeToken">Extension token</label>
       <input id="chromeToken" type="password" autocomplete="off" spellcheck="false">
       <button id="chromeConnect">Connect Chrome</button>

@@ -80,7 +80,11 @@ app.whenReady().then(async () => {
   win.on("resize", sizeOverlay);
   win.on("close", closeOverlay);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === "https://github.com/ReflexioAI/reflexio-agent" || url === "https://chatgpt.com/settings/usage") {
+    if ([
+      "https://github.com/ReflexioAI/reflexio-agent",
+      "https://chatgpt.com/settings/usage",
+      "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm",
+    ].includes(url)) {
       void shell.openExternal(url);
     }
     return { action: "deny" };
