@@ -21,6 +21,7 @@ from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
 from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.configuration.permissions import RULE_GROUPS, SUPPORTED_APPS, PermissionRules
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
@@ -114,6 +115,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
     preference = home() / "appearance"
     root = preference.parent
     chrome = Chrome(root)
+    permissions = PermissionRules(root)
+    mac_apps = host_commands and operating_system() == "macOS"
     star_seen = root / "github-star-seen"
     prompt_after = 0
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
@@ -172,13 +175,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
         def local(self):
             return self.connection.getsockname()[0] == "127.0.0.1"
 
-        def host_client(self):
-            if self.local() or self.scheme() == "https":
-                value = self.headers.get("X-Reflexio-Host-Client", "")
-                if re.fullmatch(r"[0-9a-f-]{36}", value):
-                    return value
-            return None
-
         def scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
 
@@ -233,6 +229,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
+                    .replace(b"{{host_commands}}", str(host_commands).lower().encode())
+                    .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
                     .replace(b"{{repository}}", REPOSITORY_URL.encode())
                     .replace(b"{{repository_label}}", repository_label.encode()),
@@ -327,10 +325,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
-                        client = self.host_client()
-                        if host_requests.granted(s.id, client):
-                            rows.insert(0, {"kind": "host_grant"})
-                        if pending := host_requests.current(s.id, client=client):
+                        if pending := host_requests.current(s.id):
                             rows.append(
                                 {
                                     "kind": "host_request",
@@ -421,6 +416,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     "/star-prompt",
                     "/browser-decision",
                     "/chrome",
+                    "/access-rules",
                 }:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
@@ -444,6 +440,19 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/access-rules":
+                    group = args.get("group")
+                    if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
+                        raise ValueError()
+                    rules = (
+                        permissions.set(group, args["target"], args["decision"])
+                        if "decision" in args
+                        else permissions.read()[group]
+                    )
+                    return self.reply(
+                        200,
+                        {"rules": rules, "apps": list(SUPPORTED_APPS) if group == "apps" else []},
+                    )
                 if self.path == "/chrome":
                     try:
                         return self.reply(
@@ -521,8 +530,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 if self.path == "/session-action":
                     try:
                         change_session(args["id"], args["action"], args.get("title"))
-                        if args["action"] in {"archive", "delete"}:
-                            host_requests.revoke(str(UUID(args["id"])))
                     except Timeout:
                         return self.reply(409, {"error": "Wait for the current reply to finish."})
                     except ValueError as exc:
@@ -569,11 +576,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
-                if self.path == "/host-revoke":
-                    client = self.host_client()
-                    if not client or not host_requests.revoke(s.id, client=client):
-                        return self.reply(403, {"error": "No host permission on this client."})
-                    return self.reply(200, {})
                 if self.path == "/host-decision":
                     if not (self.local() or self.scheme() == "https") or not approval_key:
                         return self.reply(
@@ -589,26 +591,44 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         )
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
-                    remember = args.get("scope", "once")
-                    if remember not in {"chat", "once"}:
+                    if args.get("scope", "once") != "once":
                         raise ValueError()
-                    client = self.host_client() if remember == "chat" else None
-                    if remember == "chat" and not client:
-                        return self.reply(403, {"error": "Open the chat on the requesting device."})
-                    if not host_requests.answer(
-                        s.id, args.get("token"), args["allow"], remember_for=client
-                    ):
+                    if not host_requests.answer(s.id, args.get("token"), args["allow"]):
                         return self.reply(409, {"error": "This command request has ended."})
                     return self.reply(200, {})
                 if self.path == "/browser-decision":
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
-                    if not browser_requests.answer(s.id, args.get("token"), args["allow"]):
+                    remember = args.get("remember", False)
+                    if type(remember) is not bool or (remember and not args["allow"]):
+                        raise ValueError()
+
+                    def save_access(request):
+                        group = {"chrome": "sites", "app": "apps"}.get(request.get("action"))
+                        if not group:
+                            raise ValueError()
+                        permissions.set(group, request["site"], "allow", from_prompt=True)
+
+                    try:
+                        answered = browser_requests.answer(
+                            s.id,
+                            args.get("token"),
+                            args["allow"],
+                            persist=save_access if remember else None,
+                        )
+                    except ValueError as exc:
+                        return self.reply(
+                            409, {"error": str(exc) or "This permission cannot be saved."}
+                        )
+                    if not answered:
                         return self.reply(409, {"error": "This browser request has ended."})
                     return self.reply(200, {})
                 if self.path == "/stop":
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
+                    terminal_mode = args.get("terminal_mode", "ask")
+                    if terminal_mode not in {"ask", "workspace"}:
+                        raise ValueError()
                     try:
                         config = for_turn(settings(), args.get("selection"))
                     except ValueError as exc:
@@ -638,7 +658,18 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     except Timeout:
                         return self.reply(409, {"error": "Conversation is busy"})
 
-                    client = self.host_client()
+                    app_access = self.local() and mac_apps
+
+                    def request_access(action, target, check, pump):
+                        if action == "app":
+                            decision = permissions.read()["apps"].get(target)
+                            if decision == "block":
+                                raise ValueError(f"{target} is blocked in Computer Use settings.")
+                            if decision == "allow":
+                                return
+                        browser_requests.ask(s.id, action, target, check, pump)
+                        if action == "app" and permissions.read()["apps"].get(target) == "block":
+                            raise ValueError(f"{target} is blocked in Computer Use settings.")
 
                     def work():
                         try:
@@ -655,12 +686,13 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 paired_chrome=chrome,
                                 host_prompt=(
                                     lambda details, check: host_requests.request(
-                                        s.id, details, check, client=client
+                                        s.id, details, check
                                     )
                                 )
-                                if host_commands
+                                if host_commands and terminal_mode == "ask"
                                 else None,
-                                browser_prompt=lambda *args: browser_requests.ask(s.id, *args),
+                                browser_prompt=request_access,
+                                app_access=app_access,
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)

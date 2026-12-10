@@ -47,7 +47,7 @@ reflexio-agent component apply CANDIDATE-UUID
 
 Start the service with `reflexio-agent service start`. In chat, open **Agent details** (the computer icon) to verify the host OS and whether host commands are enabled. Open chat
 and ask “Is Docker ready on this computer?” Review the host, directory and each
-argument in the approval card. On the host, choose **Run once** for this batch or **Allow for this chat** for subsequent batches and turns from this browser tab. Choose **Revoke host access** in the chat header to restore prompts for future batches. Opening a new conversation, a different device, or restarting the service requires fresh approval.
+argument in the approval card. Choose **Run once** or **Decline** for each batch. The **Terminal** control under the composer defaults to **Ask for approval**. Select **Workspace only** to keep commands in the isolated Docker workspace. Each new turn or regenerated reply uses the selection at submission.
 The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
 recorded in the conversation and sent to the configured model. Stop cancels the
 active foreground command. Each command has a 30-second limit.
@@ -55,7 +55,13 @@ active foreground command. Each command has a 30-second limit.
 Desktop and local web chat can approve requests. On a phone use the paired
 HTTPS address described in the connection guide and enter the remote approval key printed by the host service. Plain HTTP chat can request a
 command and leave approval to the host. Restart the service with `--no-host-commands` to
-disable host commands. Commands run with your operating system account. Review
+disable host commands and Mac app launching for the service. Commands run with your operating system account. Review
 scripts, paths and arguments before approving them.
 
 Interactive `chat` and `ask` request approval in the terminal. Type `once` or `chat` to allow. In terminal chat, `/revoke` restores approval prompts. Piped input cannot approve host commands.
+
+## Computer Use and websites
+
+In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Use the regular host command approval flow for other approved local commands.
+
+Paired Chrome asks on the host before opening a new origin directly or using a page on a new origin. Allow the origin for the current turn or save a rule in **Settings → Browser → Website permissions**. A click or redirect can load another page in Chrome before Reflexio asks to inspect or interact with it. Websites and their subresources use Chrome's normal networking.

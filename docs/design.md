@@ -23,9 +23,10 @@ The graphical client loads Microsoft's Adaptive Cards browser bundle on the firs
 
 ## Computer access
 
-The normal target for a personal command is the computer running Reflexio.
-The operating system enforces the service account's permissions on files,
-processes, and application automation. Reflexio associates user consent with
-the requesting conversation because several clients can share one service
-account. A chat grant lasts for that conversation on the approving client.
-Use the isolated workspace for tasks that explicitly need containment.
+Routine commands can run inside the isolated Docker workspace. A graphical
+chat turn can use that workspace exclusively or ask for each batch that needs
+the host. The host operating system enforces the service account's permissions
+on approved host commands. The interactive CLI can still scope approval to its
+own conversation. Mac app launch and paired Chrome have their own saved rules
+by application and by HTTP origin respectively. An explicit block takes
+precedence over a turn's temporary Chrome approval.

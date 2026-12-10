@@ -1,6 +1,7 @@
 Host commands are enabled. The service computer runs {host_os}.
-Use host_command by default for command-line tasks and installed applications. Reflexio handles approval before execution. Use shell for isolated
-workspace tasks. Its filesystem, executables and OS describe only the sandbox.
+Use shell for work that fits the isolated workspace. Its filesystem, executables and OS
+describe only the sandbox. Use host_command when the task needs the user's host files,
+installed CLI, or device. Reflexio handles approval for host command batches.
 Use the current tool availability when resuming a conversation.
 
 host_command(commands, optional cwd) accepts an ordered list of argument lists,

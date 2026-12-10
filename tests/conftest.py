@@ -30,6 +30,19 @@ def scripted_turn(session, text, *args, browser_prompt, **kwargs):
     session.add("fixture", "assistant", "Back in control")
 web.send = scripted_turn
 """
+    elif getattr(request, "param", None) == "permissions":
+        setup = """
+web.operating_system = lambda: "macOS"
+def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+    action, target = text.split(" ", 1)
+    try:
+        browser_prompt(action, target, lambda: None, None)
+    except ValueError as exc:
+        session.add("fixture", "assistant", str(exc))
+    else:
+        session.add("fixture", "assistant", "Approved " + target)
+web.send = scripted_turn
+"""
     with subprocess.Popen(
         [
             sys.executable,

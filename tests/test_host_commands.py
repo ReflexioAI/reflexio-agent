@@ -57,6 +57,8 @@ def ask(self, messages, purpose, **kwargs):
     if purpose != 'chat':
         return {'changes': []}
     if 'Tool observation:' in str(messages[-1]):
+        if 'Unknown tool' in str(messages[-1]):
+            return {'reply': 'Host commands unavailable in workspace mode.'}
         return {'reply': 'Host check finished.'}
     return {'tool': 'host_command', 'args': {'commands': [['uname', '-s']]}}
 Requests.ask = ask
@@ -96,36 +98,22 @@ serve(0, True, '')
                     message.press("Enter")
 
                 ask_again()
-                page.get_by_role("button", name="Allow for this chat").click()
-                expect(page.get_by_text("Host check finished.")).to_have_count(2)
-                ask_again()
-                expect(page.get_by_text("Host check finished.")).to_have_count(3)
-                page.get_by_role("button", name="Revoke host access").click()
-                ask_again()
                 expect(page.get_by_role("button", name="Run once")).to_be_visible()
+                page.get_by_role("button", name="Run once").click()
+                expect(page.get_by_text("Host check finished.")).to_have_count(2)
+                mode = page.get_by_role("combobox", name="Terminal permissions")
+                mode.select_option("workspace")
+                ask_again()
+                expect(
+                    page.get_by_text("Host commands unavailable in workspace mode.")
+                ).to_be_visible()
+                expect(page.get_by_text("Host command started")).to_have_count(2)
+                expect(page.get_by_role("button", name="Run once")).to_have_count(0)
+                page.reload()
+                expect(mode).to_have_value("workspace")
                 browser.close()
         finally:
             server.terminate()
-
-
-def test_session_grant_is_bound_to_requesting_client():
-    prompts = BrowserRequests()
-    waiting = threading.Event()
-    with ThreadPoolExecutor() as worker:
-        task = worker.submit(prompts.request, "chat", {}, lambda: None, waiting.set, client="first")
-        assert waiting.wait(2)
-        request = prompts.current("chat", client="second")
-        assert request and "canGrant" not in request
-        token = request["token"]
-        assert not prompts.answer("chat", token, True, remember_for="second")
-        assert prompts.answer("chat", token, True, remember_for="first")
-        task.result(timeout=2)
-    assert prompts.granted("chat", "first")
-    assert not prompts.granted("chat", "second")
-    assert not prompts.granted("chat", None)
-    assert not prompts.granted("other", "first")
-    prompts.revoke("chat")
-    assert not prompts.granted("chat", "first")
 
 
 def test_host_prompt_describes_current_target(monkeypatch):
@@ -167,3 +155,30 @@ def test_terminal_approval_uses_tty_and_scopes_grant(monkeypatch):
         keyboard.write(b"\n")
         with pytest.raises(ValueError, match="declined"):
             fresh(details, lambda: None)
+
+
+def test_desktop_app_approval_is_for_a_fixed_launch_only(monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
+    monkeypatch.setattr(desktop_apps.sys, "platform", "darwin")
+    calls = []
+
+    def start(argv, **_):
+        calls.append(argv)
+        return {"returncode": 0}
+
+    def denied(*_):
+        raise ValueError("declined")
+
+    monkeypatch.setattr(desktop_apps, "command", start)
+    with pytest.raises(ValueError, match="declined"):
+        desktop_apps.open_app("Calculator", denied, lambda: None)
+    with pytest.raises(ValueError, match="supported Mac app"):
+        desktop_apps.open_app("Terminal", pytest.fail, lambda: None)
+    assert not calls
+    requested = []
+    assert desktop_apps.open_app(
+        "Calculator", lambda *args: requested.append(args), lambda: None
+    ) == {"opened": "Calculator"}
+    assert requested == [("app", "Calculator", None)]
+    assert calls == [["/usr/bin/open", "-a", "/System/Applications/Calculator.app"]]

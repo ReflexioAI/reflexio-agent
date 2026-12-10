@@ -10,11 +10,11 @@ import threading
 from contextlib import closing, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
 
 from keyring.errors import KeyringError
 from playwright._impl._driver import compute_driver_executable
 
+from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.secrets import credential
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -33,6 +33,31 @@ def profile_options(profile):
 
 class ExtensionNotFound(ValueError):
     pass
+
+
+class WebsiteApproval(ValueError):
+    def __init__(self, site, *, inspect):
+        super().__init__(f"Chrome needs approval to use {site}.")
+        self.site = site
+        self.inspect = inspect
+
+
+def snapshot_origin(snapshot):
+    page = re.search(r"(?m)^### Page\n- Page URL: ([^\r\n]+)", snapshot)
+    if not page:
+        raise ValueError("Chrome did not report the current website.")
+    url = page[1]
+    return "" if url == "about:blank" else website_origin(url)
+
+
+def current_origin(tab):
+    # Keep the previous snapshot's element refs intact while checking the active page.
+    report = tab.tool("browser_evaluate", function="() => window.location.href")
+    result = re.search(r'(?m)^### Result\n("[^\r\n]+")$', report)
+    if not result:
+        raise ValueError("Chrome did not report the current website.")
+    url = json.loads(result[1])
+    return "" if url == "about:blank" else website_origin(url)
 
 
 class Bridge:
@@ -189,6 +214,7 @@ def open_bridge(token, profile, *, background=True):
 class Chrome:
     def __init__(self, root):
         self.enabled = root / "chrome-paired"
+        self.rules = PermissionRules(root)
         self.tabs = {}
         self.lock = threading.RLock()
 
@@ -252,19 +278,38 @@ class Chrome:
                 tab.close()
             self.tabs.clear()
 
-    def act(self, session, args):
+    def act(self, session, args, *, granted=None, prompt=None, check=None):
+        if granted is None:
+            granted = set()
+        while True:
+            try:
+                return self._act(session, args, granted, check)
+            except WebsiteApproval as request:
+                if prompt is None:
+                    raise
+                prompt("chrome", request.site, None)
+                granted.add(request.site)
+                if request.inspect:
+                    # A link or redirect may already have navigated. Never repeat a click or
+                    # type into a different page with references from the previous snapshot.
+                    args = {"op": "inspect"}
+
+    def authorize(self, site, granted, *, inspect=False):
+        if not site:
+            return
+        decision = self.rules.read()["sites"].get(site)
+        if decision == "block":
+            raise ValueError(f"Chrome website blocked in Settings: {site}")
+        if decision != "allow" and site not in granted:
+            raise WebsiteApproval(site, inspect=inspect)
+
+    def _act(self, session, args, granted, check):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
             op = args["op"]
             if op == "open":
-                url = urlsplit(args["url"])
-                if (
-                    url.scheme not in {"http", "https"}
-                    or not url.hostname
-                    or url.username is not None
-                ):
-                    raise ValueError("Open an HTTP or HTTPS URL without credentials.")
+                self.authorize(website_origin(args["url"]), granted)
             if session not in self.tabs:
                 if op not in {"inspect", "open"}:
                     raise ValueError("This chat has a fresh Chrome tab. Open or inspect it first.")
@@ -280,6 +325,13 @@ class Chrome:
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:
+                if op in {"click", "fill", "scroll"}:
+                    site = current_origin(tab)
+                    self.authorize(site, granted, inspect=True)
+                    if not site:
+                        raise ValueError("Open an approved website in the Chrome task tab first.")
+                if check:
+                    check()
                 if op == "open":
                     tab.tool("browser_navigate", url=args["url"])
                 elif op == "click":
@@ -294,7 +346,9 @@ class Chrome:
                     tab.tool("browser_mouse_wheel", deltaY=int(args["pixels"]))
                 elif op != "inspect":
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
-                return tab.tool("browser_snapshot"), None
+                snapshot = tab.tool("browser_snapshot")
+                self.authorize(snapshot_origin(snapshot), granted, inspect=True)
+                return snapshot, None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
                 raise ValueError(

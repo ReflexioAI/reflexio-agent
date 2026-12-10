@@ -40,13 +40,13 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 ## Run commands on your computer
 
-Ask “Is Docker ready on this computer?” Reflexio can run the installed CLI directly as the account that started the agent. Choose **Allow for this chat** to authorize follow-up commands. Your operating system enforces file access and app-control permissions. Use `service start --no-host-commands` for a service with host execution disabled.
+Ask “Is Docker ready on this computer?” With **Ask for approval** under the composer, you can review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.
 
 ## Use your signed-in Chrome browser
 
 On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.
 
-In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Reflexio selects a dedicated task tab when it starts browsing. Continue in the same conversation to use that tab. Keep it selected and its window open while Reflexio clicks or types, including when you direct it from a paired phone. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
+In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Approve new websites on the host, and review saved rules in **Settings → Browser → Website permissions**. Reflexio selects a dedicated task tab when it starts browsing. Continue in the same conversation to use that tab. Keep it selected and its window open while Reflexio clicks or types, including when you direct it from a paired phone. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
 
 ## Connect from a phone, iPad, or another computer
 

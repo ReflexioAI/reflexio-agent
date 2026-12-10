@@ -57,6 +57,7 @@
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
       <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
       <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
+      <button id="computerUseNav" aria-controls="computerUsePage" hidden><span class="icon" aria-hidden="true">▣</span>Computer Use</button>
       <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
     </nav>
     <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
@@ -98,6 +99,32 @@
         </div>
         </div>
         <p id="chromeStatus" class="settings-status" role="status"></p>
+      </section>
+      <section id="sitePermissionsCard" class="settings-card" aria-labelledby="sitePermissionsHeading" hidden>
+        <h2 id="sitePermissionsHeading">Website permissions</h2>
+        <p class="settings-hint">New websites in paired Chrome require approval. A rule applies to one origin, including its protocol and port.</p>
+        <form id="addSiteRule" class="site-rule-form">
+          <label for="siteOrigin">Website</label>
+          <input id="siteOrigin" type="url" placeholder="https://example.com" required>
+          <div class="settings-actions">
+            <button type="submit" value="allow">Allow website</button>
+            <button type="submit" value="block">Block website</button>
+          </div>
+        </form>
+        <div id="sitePermissions"></div>
+        <p id="sitePermissionsStatus" class="settings-status" role="status"></p>
+      </section>
+    </div>
+  </main>
+  <main id="computerUsePage" class="settings-page" aria-labelledby="computerUseHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Computer Use</span></header>
+    <div class="settings-content">
+      <h1 id="computerUseHeading">Computer Use</h1>
+      <p class="settings-lead">Choose which Mac apps Reflexio can open. Approvals cover launching the app.</p>
+      <section class="settings-card" aria-labelledby="appPermissionsHeading">
+        <h2 id="appPermissionsHeading">Desktop apps</h2>
+        <div id="appPermissions"></div>
+        <p id="appPermissionsStatus" class="settings-status" role="status"></p>
       </section>
     </div>
   </main>
@@ -161,7 +188,7 @@
     </div>
   </main>
   <main id="chat">
-    <header><h1 id="chatTitle"></h1><button id="revokeHost" hidden title="Require approval for future host commands in this chat">Revoke host access</button><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
+    <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
@@ -233,6 +260,13 @@
           <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
         </div>
       </footer>
+      <label class="terminal-control" for="terminalMode">
+        <span aria-hidden="true">Terminal</span>
+        <select id="terminalMode" aria-label="Terminal permissions" title="Use the isolated workspace or review command batches that need the host">
+          <option value="ask">Ask for approval</option>
+          <option value="workspace">Workspace only</option>
+        </select>
+      </label>
     </form>
     <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
       <strong>Like Reflexio Agent?</strong>
@@ -371,11 +405,9 @@
     };
     const loginPath = local ? "/local-start" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
-    const hostClient = window.isSecureContext ?
-      (sessionStorage.hostClient ||= crypto.randomUUID()) : "";
     async function api(path, options = {}) {
       if (launchExchange) await launchExchange;
-      const response = await fetch(path, {...options, headers: {...options.headers, ...(hostClient ? {"X-Reflexio-Host-Client": hostClient} : {}), Authorization: "Bearer " + sessionStorage.access}});
+      const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
     }
@@ -440,6 +472,11 @@
       }
     }
     const attachments = createAttachments();
+    const terminalMode = el("#terminalMode");
+    const hostCommandsEnabled = "{{host_commands}}" === "true";
+    terminalMode.value = !hostCommandsEnabled || localStorage.terminalMode === "workspace" ? "workspace" : "ask";
+    terminalMode.disabled = !hostCommandsEnabled;
+    terminalMode.onchange = () => { localStorage.terminalMode = terminalMode.value; };
     const composer = createComposer(api);
     composer.loadModels();
     let state, busy = false;
@@ -876,7 +913,59 @@
       el("#chromeChange").focus();
     };
     el("#browserNav").hidden = !local;
-    el("#browserNav").onclick = () => { showSettingsPage(el("#browserPage")); chromeSetting("status"); };
+    async function showAccessRules(group, change = {}) {
+      const site = group === "sites";
+      const list = el(site ? "#sitePermissions" : "#appPermissions");
+      const status = el(site ? "#sitePermissionsStatus" : "#appPermissionsStatus");
+      try {
+        const {rules, apps} = await post("/access-rules", {group, ...change});
+        list.replaceChildren();
+        for (const target of site ? Object.keys(rules).sort() : apps) {
+          const row = node("label", "");
+          row.className = "access-rule";
+          const choice = node("select", "");
+          for (const [value, label] of [["ask", "Ask"], ["allow", "Always allow"], ["block", "Block"]]) {
+            const option = node("option", label);
+            option.value = value;
+            choice.append(option);
+          }
+          choice.value = rules[target] || "ask";
+          choice.setAttribute("aria-label", target + " permission");
+          choice.onchange = async () => {
+            const decision = choice.value;
+            choice.value = rules[target] || "ask";
+            choice.disabled = true;
+            await showAccessRules(group, {target, decision});
+            choice.disabled = false;
+          };
+          row.append(node("span", target), choice);
+          list.append(row);
+        }
+        status.textContent = change.decision ? "Permission saved." : "";
+        return true;
+      } catch (error) {
+        status.textContent = error.message;
+        return false;
+      }
+    }
+    el("#sitePermissionsCard").hidden = !local;
+    el("#addSiteRule").onsubmit = async event => {
+      event.preventDefault();
+      const field = el("#siteOrigin");
+      if (await showAccessRules("sites", {target: field.value, decision: event.submitter.value})) {
+        field.value = "";
+      }
+    };
+    el("#computerUseNav").hidden = "{{computer_use}}" !== "true";
+    el("#computerUseNav").onclick = () => {
+      showSettingsPage(el("#computerUsePage"));
+      void showAccessRules("apps");
+    };
+    el("#browserNav").onclick = () => {
+      showSettingsPage(el("#browserPage"));
+      void chromeSetting("status");
+      if (local) void showAccessRules("sites");
+    };
     el("#voiceNav").onclick = () => showSettingsPage(el("#voicePage"));
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
@@ -1020,7 +1109,7 @@
       activity.textContent = "Regenerating…";
       activity.hidden = false;
       try {
-        const branch = await post("/retry", {id, reply, selection: composer.selection()});
+        const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalMode.value});
         if (view === chatView) await select(branch);
         await list();
       } catch (error) {
@@ -1057,7 +1146,6 @@
       id = s;
       localStorage.session = s;
       el("#stop").hidden = true;
-      el("#revokeHost").hidden = true;
       el("#chatTitle").textContent = s ? "Conversation" : "";
       for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
@@ -1065,12 +1153,6 @@
       previous = "";
       await update();
     }
-    el("#revokeHost").onclick = async () => {
-      try {
-        await post("/host-revoke", {id});
-        await update();
-      } catch (error) { alert(error.message); }
-    };
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
@@ -1088,7 +1170,6 @@
       if (!response.ok) return;
       const rows = await response.json();
       if (id !== active || view !== chatView || retryingView === view) return;
-      el("#revokeHost").hidden = rows[0]?.kind !== "host_grant";
       const key =
         active +
         ":" +
@@ -1151,17 +1232,16 @@
             const actions = node("div", "");
             actions.className = "host-actions";
             s.append(actions);
-            const choices = e.data.canGrant ? ["Run once", "Allow for this chat", "Decline"] : ["Run once", "Decline"];
+            const choices = ["Run once", "Decline"];
             for (const choice of choices) {
               const button = node("button", choice);
-              if (choice === "Allow for this chat") button.title = "Allow future host commands from this chat on this device";
               button.onclick = async () => {
                 try {
                   const key = e.needsKey ? hostApprovalKey || input.value : undefined;
-                  await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline", scope: choice === "Allow for this chat" ? "chat" : "once"});
+                  await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline"});
                   if (e.needsKey) hostApprovalKey = key;
                   await update();
-                } catch (error) { hostApprovalKey = ""; input.hidden = false; alert(error.message); }
+                } catch (error) { hostApprovalKey = ""; input?.removeAttribute("hidden"); alert(error.message); }
               };
               actions.append(button);
             }
@@ -1180,19 +1260,30 @@
           s.append(node("small", "Host command started"), node("pre", JSON.stringify(e.data.argv)));
         } else if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
+          const app = e.data.action === "app", chrome = e.data.action === "chrome";
           s.append(node("p", handoff ? "Complete the step in the browser on the agent host." :
-            "Allow the agent to use " + e.data.site + " for this turn?"));
+            app ? "Allow Reflexio to open " + e.data.site + " on this Mac?" :
+            "Allow " + (chrome ? "Reflexio" : "the agent") + " to use " + e.data.site +
+              (chrome ? " in Chrome?" : " for this turn?")));
           if (e.local) {
-            for (const allow of [true, false]) {
-              const button = node("button", allow ? (handoff ? "Resume" : "Allow") : "Decline");
+            const choices = [
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app ? "Allow once" : "Allow", allow: true},
+              ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
+              {label: "Decline", allow: false}
+            ];
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            for (const {label, allow, remember} of choices) {
+              const button = node("button", label);
               button.onclick = async () => {
                 try {
-                  await post("/browser-decision", {id: active, token: e.data.token, allow});
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember});
                   await update();
                 } catch (error) { alert(error.message); }
               };
-              s.append(button);
+              actions.append(button);
             }
+            s.append(actions);
           } else s.append(node("small", "Respond in chat on the agent host."));
         } else if (forecast) {
           s.setAttribute("aria-label", "Weather forecast");
@@ -1530,6 +1621,7 @@
       if (sendingView === view) return;
       sendingView = view;
       const input = el("#chat textarea");
+      const terminal_mode = terminalMode.value;
       const pending = el("#commandPending");
       if (["/extract", "/tune"].includes(input.value.trim())) {
         closeCommands();
@@ -1541,7 +1633,7 @@
         if (!message.text.trim() || view !== chatView) return;
         el("#runActivity").textContent = "Sending…";
         el("#runActivity").hidden = false;
-        const session = await post("/send", { id: target, ...message, selection });
+        const session = await post("/send", { id: target, ...message, selection, terminal_mode });
         if (view === chatView) {
           input.value = "";
           input.dispatchEvent(new Event("input"));

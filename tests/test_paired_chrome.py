@@ -9,10 +9,11 @@ from reflexio_agent.tools import paired_chrome as pc
 def test_paired_chrome_protocol(tmp_path, monkeypatch):
     # A local stdio peer verifies the real subprocess and restricted tool protocol.
     driver = tmp_path / "driver.py"
-    driver.write_text("""
+    driver.write_text(r"""
 import json, os, sys
 assert "OPENAI_API_KEY" not in os.environ
 state = "fresh"
+url = "about:blank"
 profile = ""
 if "--profile-dir-name" in sys.argv:
     profile = sys.argv[sys.argv.index("--profile-dir-name")+1]
@@ -27,10 +28,14 @@ for line in sys.stdin:
         if name in ("browser_click", "browser_type"):
             assert "--background" not in sys.argv
         if name == "browser_snapshot":
-            text = state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+            text = "### Page\n- Page URL: " + url + "\n" + state
+            text += os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
             if "--background" in sys.argv:
                 text += " (background)"
+        elif name == "browser_evaluate":
+            text = "### Result\n" + json.dumps(url)
         else:
+            if name == "browser_navigate": url = args["url"]
             state = name + ":" + str(args)
             text = ""
         result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="bad"}
@@ -53,6 +58,7 @@ for line in sys.stdin:
 
     monkeypatch.setattr(pc, "credential", keychain)
     chrome = pc.Chrome(tmp_path)
+    chrome.rules.set("sites", "https://example.com", "allow")
     with pytest.raises(ValueError, match="disconnected"):
         chrome.act("one", {"op": "inspect"})
     for value in ["bad", None]:
@@ -90,7 +96,7 @@ for line in sys.stdin:
         ]:
             page, image = chrome.act("one", args)
             assert expected in page and token not in page and image is None
-        assert chrome.act("two", {"op": "inspect"})[0] == "fresh[redacted]"
+        assert chrome.act("two", {"op": "inspect"})[0].endswith("fresh[redacted]")
         assert "browser_click" in chrome.act("one", {"op": "inspect"})[0]
         with pytest.raises(ValueError, match="failed"):
             chrome.act("one", {"op": "click", "ref": "bad"})
@@ -187,3 +193,62 @@ def test_automatic_mac_probe_only_retries_missing_extension(tmp_path, monkeypatc
         assert pc.open_bridge("fixture", "") is discovered
         discovered.close.assert_not_called()
     discovered.tool.assert_called_once_with("browser_snapshot")
+
+
+@pytest.mark.integration
+def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, monkeypatch):
+    class TaskTab:
+        url = "about:blank"
+        actions = []
+
+        def tool(self, tool, **args):
+            if tool == "browser_snapshot":
+                return f"### Page\n- Page URL: {self.url}\nPrivate page contents"
+            if tool == "browser_evaluate":
+                return f'### Result\n"{self.url}"'
+            self.actions.append(tool)
+            if tool == "browser_navigate":
+                self.url = args["url"]
+            elif tool == "browser_click":
+                self.url = "https://account.example"
+
+    tab = TaskTab()
+    monkeypatch.setattr(pc, "credential", lambda *_: "secret")
+    monkeypatch.setattr(pc, "open_bridge", lambda *_, **__: tab)
+    chrome = pc.Chrome(tmp_path)
+    chrome.enabled.touch()
+    decisions = []
+    granted = set()
+
+    def allow(action, target, _):
+        decisions.append((action, target))
+
+    a = "https://public.example"
+    b = "https://account.example"
+    with pytest.raises(pc.WebsiteApproval, match="public.example"):
+        chrome.act("chat", {"op": "open", "url": a})
+    assert not tab.actions
+    chrome.act("chat", {"op": "open", "url": a}, granted=granted, prompt=allow)
+    assert decisions == [("chrome", a)]
+    with pytest.raises(pc.WebsiteApproval, match="public.example"):
+        chrome.act("chat", {"op": "inspect"})
+    chrome.act("chat", {"op": "click", "ref": "e1"}, granted=granted, prompt=allow)
+    assert decisions == [("chrome", a), ("chrome", b)]
+    assert tab.actions == ["browser_navigate", "browser_click"]
+    chrome.rules.set("sites", b, "block")
+    with pytest.raises(ValueError, match="blocked"):
+        chrome.act("chat", {"op": "fill", "ref": "e1", "value": "private"}, granted=granted)
+    assert tab.actions == ["browser_navigate", "browser_click"]
+
+
+@pytest.mark.unit
+def test_website_settings_normalize_origins_and_block_pending_approval(tmp_path):
+    chrome = pc.Chrome(tmp_path)
+    assert chrome.rules.set("sites", "HTTPS://EXAMPLE.com:443/path", "block") == {
+        "https://example.com": "block"
+    }
+    with pytest.raises(ValueError, match="blocked permission"):
+        chrome.rules.set("sites", "https://example.com", "allow", from_prompt=True)
+    assert chrome.rules.set("sites", "https://example.com", "ask") == {}
+    with pytest.raises(ValueError, match="without credentials"):
+        chrome.rules.set("sites", "https://user:pass@example.com", "allow")
