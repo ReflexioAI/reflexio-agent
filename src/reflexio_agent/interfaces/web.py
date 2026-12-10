@@ -336,6 +336,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                     "kind": "host_request",
                                     "data": pending,
                                     "canApprove": self.local() or self.scheme() == "https",
+                                    "needsKey": not self.local(),
                                 }
                             )
                         if pending := browser_requests.current(s.id):
@@ -578,8 +579,9 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                             403, {"error": "Use local chat or the paired HTTPS link."}
                         )
                     key = args.get("key")
-                    if not isinstance(key, str) or not secrets.compare_digest(
-                        key.encode(), approval_key.encode()
+                    if not self.local() and (
+                        not isinstance(key, str)
+                        or not secrets.compare_digest(key.encode(), approval_key.encode())
                     ):
                         return self.reply(
                             403, {"error": "Enter the host command key from the service terminal."}
@@ -789,6 +791,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 )
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
-        if approval_key:
-            print(f"Host command approval key: {approval_key}", flush=True)
+        if approval_key and tls:
+            print(f"Remote host command approval key: {approval_key}", flush=True)
         local.serve_forever()

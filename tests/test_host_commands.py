@@ -1,3 +1,4 @@
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -70,7 +71,6 @@ serve(0, True, '')
         try:
             assert server.stdout
             url = server.stdout.readline().split()[-1]
-            key = server.stdout.readline().split()[-1]
             with sync_playwright() as driver:
                 browser = driver.chromium.launch()
                 page = browser.new_page()
@@ -82,7 +82,9 @@ serve(0, True, '')
                 page.get_by_role("textbox", name="Message").press("Enter")
                 expect(page.get_by_role("button", name="Run once")).to_be_visible()
                 expect(page.get_by_text("Host command started")).to_have_count(0)
-                page.get_by_label("Host command approval key").fill(key)
+                card = page.locator('section[data-kind="host_request"]')
+                expect(card.locator("input")).to_have_count(0)
+                expect(card.locator("li code")).to_have_text(re.compile(r"/uname -s$"))
                 page.get_by_role("button", name="Run once").click()
                 expect(page.get_by_text("Host check finished.")).to_be_visible()
                 page.get_by_text("Exit status 0").click()

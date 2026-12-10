@@ -1076,29 +1076,45 @@
         const s = node("section", "");
         s.dataset.kind = e.kind;
         if (e.kind === "host_request") {
-          const literal = value => JSON.stringify(value).replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
-          s.append(node("strong", "Run on " + e.data.host + "?"), node("p", "Working directory · " + literal(e.data.cwd)));
-          for (const argv of e.data.commands) s.append(node("pre", literal(argv)));
+          const visible = value => value.replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+          const argument = value => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
+            ? value : visible(JSON.stringify(value));
+          s.append(node("strong", "Run on " + visible(e.data.host) + "?"));
+          const directory = node("p", "Working directory");
+          directory.append(node("code", visible(e.data.cwd)));
+          s.append(directory);
+          const commands = node("ol", "");
+          for (const argv of e.data.commands) {
+            const line = node("li", "");
+            line.append(node("code", argv.map(argument).join(" ")));
+            commands.append(line);
+          }
+          s.append(commands);
           if (e.canApprove) {
             const input = document.createElement("input");
-            input.type = "password";
-            input.placeholder = "Host command approval key";
-            input.setAttribute("aria-label", input.placeholder);
-            input.hidden = Boolean(hostApprovalKey);
-            s.append(input);
+            if (e.needsKey) {
+              input.type = "password";
+              input.placeholder = "Remote host command approval key";
+              input.setAttribute("aria-label", input.placeholder);
+              input.hidden = Boolean(hostApprovalKey);
+              s.append(input);
+            }
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            s.append(actions);
             const choices = e.data.canGrant ? ["Run once", "Allow for this chat", "Decline"] : ["Run once", "Decline"];
             for (const choice of choices) {
               const button = node("button", choice);
               if (choice === "Allow for this chat") button.title = "Allow future host commands from this chat on this device";
               button.onclick = async () => {
                 try {
-                  const key = hostApprovalKey || input.value;
+                  const key = e.needsKey ? hostApprovalKey || input.value : undefined;
                   await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline", scope: choice === "Allow for this chat" ? "chat" : "once"});
-                  hostApprovalKey = key;
+                  if (e.needsKey) hostApprovalKey = key;
                   await update();
                 } catch (error) { hostApprovalKey = ""; input.hidden = false; alert(error.message); }
               };
-              s.append(button);
+              actions.append(button);
             }
           } else s.append(node("small", "Approve on the host or in the paired HTTPS chat."));
         } else if (e.kind === "tool_result" && e.data.tool === "host_command") {
