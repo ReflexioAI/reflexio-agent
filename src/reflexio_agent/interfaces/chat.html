@@ -1485,6 +1485,7 @@
         return response.json();
       },
       openChat(match) {
+        showChat();
         sessionTitles.set(match.id, match.title);
         select(match.id);
         el("#chat textarea").focus();
@@ -1497,7 +1498,7 @@
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect your signed-in Chrome profile", ["chrome", "extension", "token", "playwright", "tab"], "#browserNav"),
         ]),
-        {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => el("#newChat").click()},
+        {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => el("#viewRecents").click()},
         {section: "actions", id: "action:settings", title: "Open settings", keywords: ["preferences", "options"], run: () => el("#settings").click()},
         {section: "actions", id: "action:sidebar", title: "Toggle sidebar", keywords: ["hide", "show", "panel"], run: () => el("#sidebarToggle").click()},
@@ -1505,7 +1506,7 @@
           section: "actions", id: "action:theme-" + theme, title: "Use " + theme + " theme", detail: "Appearance",
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
-        {section: "actions", id: "action:attach", title: "Attach a file", keywords: ["upload", "image", "document"], run: () => el("#attach").click()},
+        {section: "actions", id: "action:attach", title: "Attach a file", keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: "Switch agent…", detail: "Open another reflexio agent", keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
         ...[...commands, ...skillCommands].map(([command, description]) => ({
           section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",

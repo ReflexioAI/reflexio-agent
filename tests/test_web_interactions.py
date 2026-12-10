@@ -385,6 +385,19 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     expect(page.get_by_role("textbox", name="Message")).to_have_value("/weekly-review ")
     expect(page.get_by_role("textbox", name="Message")).to_be_focused()
 
+    # Actions that need the chat leave Settings first.
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("attach")
+    with page.expect_file_chooser():
+        query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("new chat")
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+
     page.get_by_role("button", name="Search", exact=True).click()
     query.fill("dark theme")
     expect(dialog.locator("#searchResults > [role=group]").first).to_have_accessible_name("Actions")
