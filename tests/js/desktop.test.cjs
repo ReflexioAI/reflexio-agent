@@ -123,9 +123,10 @@ test("invalid startup input and a failed initial load report an error and exit",
   assert.deepEqual(failed.app.exit.mock.calls[0].arguments, [1]);
 });
 
-test("the chat window opens its project and plan links in the system browser", async () => {
+test("the chat window opens its project, plan and extension links in the system browser", async () => {
   const { windows: [win], shell } = await start(picker + "/#" + pickerKey);
-  const urls = ["https://github.com/ReflexioAI/reflexio-agent", "https://chatgpt.com/settings/usage"];
+  const urls = ["https://github.com/ReflexioAI/reflexio-agent", "https://chatgpt.com/settings/usage",
+    "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm"];
   for (const url of [...urls, "https://example.org/"]) {
     assert.equal(win.webContents.openWindow({ url }).action, "deny");
   }
