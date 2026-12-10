@@ -1615,7 +1615,7 @@
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         settingsItem("voice", "Voice", "Read aloud playback voice", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio"], "#voiceNav", "#speechEngine"),
         ...(el("#browserNav").hidden ? [] : [
-          settingsItem("browser", "Browser", "Connect your signed-in Chrome profile", ["chrome", "extension", "token", "playwright", "tab"], "#browserNav"),
+          settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
         {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},

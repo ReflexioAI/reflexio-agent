@@ -311,15 +311,25 @@ def run(
 
         browser = Browser(
             config["browser_origins"],
-            prompt=(lambda action, site, pump: browser_prompt(action, site, check, pump))
+            prompt=(
+                lambda action, site, pump, **context: browser_prompt(
+                    action, site, check, pump, **context
+                )
+            )
             if browser_prompt
             else None,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
         if paired_chrome and paired_chrome.enabled.exists():
             chrome_sites: set[str] = set()
+            chrome_pairing = paired_chrome.pairing
             browser.paired = lambda args: paired_chrome.act(
-                session.id, args, granted=chrome_sites, prompt=browser.prompt, check=check
+                session.id,
+                args,
+                granted=chrome_sites,
+                prompt=browser.prompt,
+                check=check,
+                pairing=chrome_pairing,
             )
         history = session.events()
         started = {e["run"] for e in history if e["kind"] == "started"}

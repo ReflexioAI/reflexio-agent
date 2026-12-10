@@ -508,7 +508,7 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page.get_by_role("button", name="Search", exact=True).click()
     query.fill("dark theme")
     expect(dialog.locator("#searchResults > [role=group]").first).to_have_accessible_name("Actions")
-    page.keyboard.press("Control+1")
+    page.keyboard.press("ControlOrMeta+1")
     expect(dialog).to_be_hidden()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
 

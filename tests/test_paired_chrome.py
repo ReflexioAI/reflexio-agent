@@ -235,7 +235,8 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
     decisions = []
     granted = set()
 
-    def allow(action, target, _):
+    def allow(action, target, _, *, pairing):
+        assert pairing == chrome.pairing
         decisions.append((action, target))
 
     a = "https://public.example"
@@ -295,7 +296,8 @@ def test_chrome_defaults_preserve_legacy_rules_and_scope_conversation_grants(tmp
     site = "https://new.example"
     with pytest.raises(pc.WebsiteApproval):
         chrome.authorize("first", site, set())
-    chrome.approve_conversation("first", site)
+    pairing = chrome.pairing
+    chrome.approve_website("first", site, pairing, "conversation")
     chrome.authorize("first", site, set())
     with pytest.raises(pc.WebsiteApproval):
         chrome.authorize("second", site, set())
@@ -303,7 +305,7 @@ def test_chrome_defaults_preserve_legacy_rules_and_scope_conversation_grants(tmp
     with pytest.raises(ValueError, match="blocked"):
         chrome.authorize("first", site, {site})
     with pytest.raises(ValueError, match="blocked permission"):
-        chrome.approve_conversation("first", site)
+        chrome.approve_website("first", site, pairing, "conversation")
     chrome.authorize("second", "https://saved.example", set())
     assert chrome.rules.read()["apps"] == {"Notes": "block"}
     chrome.rules.set_browser_default("allow")
@@ -314,6 +316,12 @@ def test_chrome_defaults_preserve_legacy_rules_and_scope_conversation_grants(tmp
     chrome.close()
     with pytest.raises(pc.WebsiteApproval):
         chrome.authorize("first", site, set())
+    for scope in ("turn", "conversation", "always"):
+        with pytest.raises(ValueError, match="pairing changed"):
+            chrome.approve_website("first", site, pairing, scope)
+    chrome.enabled.touch()
+    with pytest.raises(ValueError, match="pairing changed"):
+        chrome.act("first", {"op": "open", "url": site}, granted={site}, pairing=pairing)
 
 
 @pytest.mark.unit

@@ -48,7 +48,9 @@ def scripted_turn(session, text, *args, browser_prompt, paired_chrome, **kwargs)
             paired_chrome.enabled.touch()
             paired_chrome.act(
                 session.id, {"op": "open", "url": target},
-                prompt=lambda *args: browser_prompt(*args[:2], lambda: None, args[2]),
+                prompt=lambda action, site, pump, **context: browser_prompt(
+                    action, site, lambda: None, pump, **context
+                ),
             )
         else:
             browser_prompt(action, target, lambda: None, None)

@@ -281,6 +281,8 @@ class Chrome:
         self.tabs = {}
         self.conversation_sites: dict[str, set[str]] = {}
         self.lock = threading.RLock()
+        self.approvals_lock = threading.Lock()
+        self.pairing = 0
 
     def configure(self, action, token="", profile=None):
         with self.lock:
@@ -338,27 +340,39 @@ class Chrome:
 
     def close(self):
         with self.lock:
+            with self.approvals_lock:
+                self.pairing += 1
+                self.conversation_sites.clear()
             for tab in self.tabs.values():
                 tab.close()
             self.tabs.clear()
-            self.conversation_sites.clear()
 
-    def approve_conversation(self, session, site):
-        with self.lock:
+    def approve_website(self, session, site, pairing, scope):
+        with self.approvals_lock:
+            self.check_pairing(pairing)
             if self.rules.website_decision(site) == "block":
                 raise ValueError("Change the blocked permission in Settings first.")
-            self.conversation_sites.setdefault(session, set()).add(site)
+            if scope == "conversation":
+                self.conversation_sites.setdefault(session, set()).add(site)
+            elif scope == "always":
+                self.rules.set("sites", site, "allow", from_prompt=True)
 
-    def act(self, session, args, *, granted=None, prompt=None, check=None):
+    def check_pairing(self, pairing):
+        if pairing != self.pairing:
+            raise ValueError("Chrome pairing changed. Ask Reflexio to open the site again.")
+
+    def act(self, session, args, *, granted=None, prompt=None, check=None, pairing=None):
+        if pairing is None:
+            pairing = self.pairing
         if granted is None:
             granted = set()
         while True:
             try:
-                return self._act(session, args, granted, check)
+                return self._act(session, args, granted, check, pairing)
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
-                prompt("chrome", request.site, None)
+                prompt("chrome", request.site, None, pairing=pairing)
                 granted.add(request.site)
                 if request.inspect:
                     # A link or redirect may already have navigated. Never repeat a click or
@@ -369,17 +383,16 @@ class Chrome:
         decision = self.rules.website_decision(site)
         if decision == "block":
             raise ValueError(f"Chrome website blocked in Settings: {site}")
-        if (
-            decision != "allow"
-            and site not in granted
-            and site not in self.conversation_sites.get(session, ())
-        ):
-            raise WebsiteApproval(site, inspect=inspect)
+        if decision != "allow" and site not in granted:
+            with self.approvals_lock:
+                if site not in self.conversation_sites.get(session, ()):
+                    raise WebsiteApproval(site, inspect=inspect)
 
-    def _act(self, session, args, granted, check):
+    def _act(self, session, args, granted, check, pairing):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
+            self.check_pairing(pairing)
             op = args["op"]
             if op == "open":
                 self.authorize(session, website_origin(args["url"]), granted)
