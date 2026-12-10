@@ -1464,6 +1464,8 @@
     }
     window.addEventListener("focus", () => list());
     const searchDialog = el("#chatSearch");
+    // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
+    const leaveSettings = () => { if (!el("#settingsSidebar").hidden) showChat(); };
     // Settings rows open a page and focus the control they name.
     const settingsItem = (id, title, detail, keywords, nav, focus) => ({
       section: "settings", id: "settings:" + id, title, detail, keywords: [...keywords, "settings"],
@@ -1499,9 +1501,9 @@
           settingsItem("browser", "Browser", "Connect your signed-in Chrome profile", ["chrome", "extension", "token", "playwright", "tab"], "#browserNav"),
         ]),
         {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
-        {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => el("#viewRecents").click()},
+        {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},
         {section: "actions", id: "action:settings", title: "Open settings", keywords: ["preferences", "options"], run: () => el("#settings").click()},
-        {section: "actions", id: "action:sidebar", title: "Toggle sidebar", keywords: ["hide", "show", "panel"], run: () => el("#sidebarToggle").click()},
+        {section: "actions", id: "action:sidebar", title: "Toggle sidebar", keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
         ...["dark", "light", "system"].map(theme => ({
           section: "actions", id: "action:theme-" + theme, title: "Use " + theme + " theme", detail: "Appearance",
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
