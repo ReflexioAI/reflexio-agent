@@ -279,6 +279,7 @@ class Chrome:
         self.enabled = root / "chrome-paired"
         self.rules = PermissionRules(root)
         self.tabs = {}
+        self.conversation_sites: dict[str, set[str]] = {}
         self.lock = threading.RLock()
 
     def configure(self, action, token="", profile=None):
@@ -340,6 +341,13 @@ class Chrome:
             for tab in self.tabs.values():
                 tab.close()
             self.tabs.clear()
+            self.conversation_sites.clear()
+
+    def approve_conversation(self, session, site):
+        with self.lock:
+            if self.rules.website_decision(site) == "block":
+                raise ValueError("Change the blocked permission in Settings first.")
+            self.conversation_sites.setdefault(session, set()).add(site)
 
     def act(self, session, args, *, granted=None, prompt=None, check=None):
         if granted is None:
@@ -357,11 +365,15 @@ class Chrome:
                     # type into a different page with references from the previous snapshot.
                     args = {"op": "inspect"}
 
-    def authorize(self, site, granted, *, inspect=False):
-        decision = self.rules.read()["sites"].get(site)
+    def authorize(self, session, site, granted, *, inspect=False):
+        decision = self.rules.website_decision(site)
         if decision == "block":
             raise ValueError(f"Chrome website blocked in Settings: {site}")
-        if decision != "allow" and site not in granted:
+        if (
+            decision != "allow"
+            and site not in granted
+            and site not in self.conversation_sites.get(session, ())
+        ):
             raise WebsiteApproval(site, inspect=inspect)
 
     def _act(self, session, args, granted, check):
@@ -370,7 +382,7 @@ class Chrome:
                 raise ValueError("Chrome has been disconnected.")
             op = args["op"]
             if op == "open":
-                self.authorize(website_origin(args["url"]), granted)
+                self.authorize(session, website_origin(args["url"]), granted)
             if session not in self.tabs:
                 if op not in {"inspect", "open"}:
                     raise ValueError("This chat has a fresh Chrome tab. Open or inspect it first.")
@@ -389,10 +401,11 @@ class Chrome:
                 if check:
                     check()
                 if op == "open":
+                    self.authorize(session, website_origin(args["url"]), granted)
                     state = tab.document("open", target=args["url"])
                 else:
                     state = tab.document("location")
-                tree = self._observe(tab, state, granted)
+                tree = self._observe(session, tab, state, granted)
                 if op in {"click", "fill", "scroll"}:
                     if state["url"] == "about:blank":
                         raise ValueError("Open an approved website in the Chrome task tab first.")
@@ -404,8 +417,9 @@ class Chrome:
                     value = int(args["pixels"]) if op == "scroll" else args.get("value")
                     if check:
                         check()
+                    self.authorize(session, website_origin(state["url"]), granted, inspect=True)
                     state = tab.document(op, **state, target=target, value=value)
-                    tree = self._observe(tab, state, granted)
+                    tree = self._observe(session, tab, state, granted)
                 elif op not in {"inspect", "open"}:
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
                 return f"### Page\n- Page URL: {state['url']}\n{tree}", None
@@ -415,10 +429,10 @@ class Chrome:
                     "Chrome disconnected. Inspect the page before repeating an action."
                 ) from None
 
-    def _observe(self, tab, state, granted):
+    def _observe(self, session, tab, state, granted):
         url = state["url"]
         if url == "about:blank":
             return ""
-        self.authorize(website_origin(url), granted, inspect=True)
+        self.authorize(session, website_origin(url), granted, inspect=True)
         result = tab.document("inspect", **state)
         return main_page_snapshot(result["tree"])

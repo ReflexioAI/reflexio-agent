@@ -445,14 +445,20 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     group = args.get("group")
                     if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
                         raise ValueError()
-                    rules = (
+                    if "browser_default" in args:
+                        if group != "sites" or "decision" in args:
+                            raise ValueError()
+                        permissions.set_browser_default(args["browser_default"])
+                    if "decision" in args:
                         permissions.set(group, args["target"], args["decision"])
-                        if "decision" in args
-                        else permissions.read()[group]
-                    )
+                    rules = permissions.read()
                     return self.reply(
                         200,
-                        {"rules": rules, "apps": list(SUPPORTED_APPS) if group == "apps" else []},
+                        {
+                            "rules": rules[group],
+                            "apps": list(SUPPORTED_APPS) if group == "apps" else [],
+                            "browser_default": rules["browser_default"],
+                        },
                     )
                 if self.path == "/chrome":
                     try:
@@ -601,10 +607,20 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
                     remember = args.get("remember", False)
-                    if type(remember) is not bool or (remember and not args["allow"]):
+                    scope = args.get("scope", "always" if remember else "turn")
+                    if (
+                        type(remember) is not bool
+                        or scope not in {"turn", "conversation", "always"}
+                        or ((remember or scope != "turn") and not args["allow"])
+                    ):
                         raise ValueError()
 
                     def save_access(request):
+                        if scope == "conversation":
+                            if request.get("action") != "chrome":
+                                raise ValueError()
+                            chrome.approve_conversation(s.id, request["site"])
+                            return
                         group = {"chrome": "sites", "app": "apps"}.get(request.get("action"))
                         if not group:
                             raise ValueError()
@@ -615,7 +631,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                             s.id,
                             args.get("token"),
                             args["allow"],
-                            persist=save_access if remember else None,
+                            persist=save_access if scope != "turn" else None,
                         )
                     except ValueError as exc:
                         return self.reply(

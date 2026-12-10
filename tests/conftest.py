@@ -33,10 +33,25 @@ web.send = scripted_turn
     elif getattr(request, "param", None) == "permissions":
         setup = """
 web.operating_system = lambda: "macOS"
-def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+from reflexio_agent.tools import paired_chrome as pc
+class TaskTab:
+    def document(self, op, **args):
+        if op == "open":
+            self.url = args["target"]
+        return {"url": self.url, "document": "fixture", "tree": "Test page"}
+pc.open_bridge = lambda *args, **kwargs: TaskTab()
+pc.credential = lambda *args: "test-token"
+def scripted_turn(session, text, *args, browser_prompt, paired_chrome, **kwargs):
     action, target = text.split(" ", 1)
     try:
-        browser_prompt(action, target, lambda: None, None)
+        if action == "chrome":
+            paired_chrome.enabled.touch()
+            paired_chrome.act(
+                session.id, {"op": "open", "url": target},
+                prompt=lambda *args: browser_prompt(*args[:2], lambda: None, args[2]),
+            )
+        else:
+            browser_prompt(action, target, lambda: None, None)
     except ValueError as exc:
         session.add("fixture", "assistant", str(exc))
     else:

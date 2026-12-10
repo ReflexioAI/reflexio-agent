@@ -9,6 +9,7 @@ from filelock import FileLock
 
 SUPPORTED_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
 RULE_GROUPS = {"sites", "apps"}
+BROWSER_DEFAULTS = {"ask", "allow", "block"}
 
 
 def website_origin(url):
@@ -51,12 +52,31 @@ class PermissionRules:
 
     def read(self):
         try:
-            return json.loads(self.path.read_text())
+            return {"browser_default": "ask", **json.loads(self.path.read_text())}
         except FileNotFoundError:
-            return {"sites": {}, "apps": {}}
+            return {"sites": {}, "apps": {}, "browser_default": "ask"}
+
+    def website_decision(self, site):
+        rules = self.read()
+        return rules["sites"].get(site, rules["browser_default"])
+
+    def set_browser_default(self, decision):
+        if decision not in BROWSER_DEFAULTS:
+            raise ValueError("Choose Ask, Always allow or Block.")
+        with self.lock:
+            rules = self.read()
+            rules["browser_default"] = decision
+            self._write(rules)
+
+    def _write(self, rules):
+        with NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as temp:
+            json.dump(rules, temp)
+        Path(temp.name).replace(self.path)
 
     def set(self, group, target, decision, *, from_prompt=False):
-        if group not in RULE_GROUPS or decision not in {"allow", "block", "ask"}:
+        if group not in RULE_GROUPS or (
+            decision not in BROWSER_DEFAULTS and (group != "sites" or decision != "default")
+        ):
             raise ValueError("Choose Allow, Block or Ask.")
         if group == "sites":
             target = website_origin(target)
@@ -64,13 +84,12 @@ class PermissionRules:
             raise ValueError("Choose a supported desktop app.")
         with self.lock:
             rules = self.read()
-            if from_prompt and rules[group].get(target) == "block":
+            fallback = rules["browser_default"] if group == "sites" else "ask"
+            if from_prompt and rules[group].get(target, fallback) == "block":
                 raise ValueError("Change the blocked permission in Settings first.")
-            if decision == "ask":
+            if decision == ("default" if group == "sites" else "ask"):
                 rules[group].pop(target, None)
             else:
                 rules[group][target] = decision
-            with NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as temp:
-                json.dump(rules, temp)
-            Path(temp.name).replace(self.path)
+            self._write(rules)
             return rules[group]
