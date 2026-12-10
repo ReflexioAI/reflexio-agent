@@ -34,7 +34,6 @@ class Requests:
         self.event = event
         self.check = check
         self.left = config["calls"]
-        self._title_left = 1
         self.demo = demo
         self.secret = secret
         self.refresh = refresh
@@ -47,7 +46,7 @@ class Requests:
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
-        if self.demo or not self._title_left or not model:
+        if self.demo or not self.left or not model:
             return None
         messages = [
             {
@@ -99,12 +98,11 @@ class Requests:
 
     def _ask_once(self, messages, purpose, *, model=None):
         self.check()
-        available = self._title_left if purpose == "title" else self.left
-        if available <= 0:
+        if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
-        if purpose == "chat" and available == 1 and not self.demo:
+        if purpose == "chat" and self.left == 1 and not self.demo:
             messages = [
                 *messages,
                 {
@@ -116,11 +114,8 @@ class Requests:
                     ),
                 },
             ]
-        if purpose == "title":
-            self._title_left -= 1
-        else:
-            self.left -= 1
-        self.event("request", {"purpose": purpose, "remaining": available - 1})
+        self.left -= 1
+        self.event("request", {"purpose": purpose, "remaining": self.left})
         if self.demo:
             if purpose in {"extract", "tune"}:
                 return {"changes": []}

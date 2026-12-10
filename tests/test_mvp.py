@@ -204,13 +204,13 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
         )
 
     monkeypatch.setattr(httpx, "stream", stream)
-    with ThreadPoolExecutor() as learning_worker:
+    with ThreadPoolExecutor() as title_worker:
         run(
             session,
             "Help me set up a CSV workflow.",
             secret="test-key",
             config=config,
-            learning_worker=learning_worker,
+            title_worker=title_worker,
         )
 
     events = session.events()
@@ -230,13 +230,13 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
     else:
         assert not title_path.exists()
         assert any(e["kind"] == "title_error" for e in session.events())
-        with ThreadPoolExecutor() as learning_worker:
+        with ThreadPoolExecutor() as title_worker:
             run(
                 session,
                 "Please continue.",
                 secret="test-key",
                 config=config,
-                learning_worker=learning_worker,
+                title_worker=title_worker,
             )
         purposes = [e["data"]["purpose"] for e in session.events() if e["kind"] == "request"]
         assert purposes.count("title") == 1
@@ -254,8 +254,8 @@ def test_pending_title_allows_followup_and_keeps_manual_rename(tmp_path, monkeyp
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
-    config = settings({"calls": 1})
-    naming, release = Event(), Event()
+    config = settings({"calls": 2})
+    naming, learning, release = Event(), Event(), Event()
 
     def ask(self, messages, purpose, **kwargs):
         self.left -= 1
@@ -266,24 +266,36 @@ def test_pending_title_allows_followup_and_keeps_manual_rename(tmp_path, monkeyp
         assert release.wait(5)
         return "Generated conversation title"
 
+    def extract(*args, **kwargs):
+        assert naming.wait(5)
+        learning.set()
+        return []
+
     monkeypatch.setattr(Requests, "ask", ask)
     monkeypatch.setattr(Requests, "conversation_title", title)
-    with ThreadPoolExecutor(max_workers=1) as worker:
+    monkeypatch.setattr("reflexio_agent.core.engine.extract", extract)
+    with (
+        ThreadPoolExecutor(max_workers=1) as title_worker,
+        ThreadPoolExecutor(max_workers=1) as learning_worker,
+    ):
         try:
             run(
                 session,
                 "Prepare the workshop.",
                 secret="test-key",
                 config=config,
-                learning_worker=worker,
+                title_worker=title_worker,
+                learning_worker=learning_worker,
             )
             assert naming.wait(5)
+            assert learning.wait(5)
             run(
                 session,
                 "Include bike tire repairs.",
                 secret="test-key",
                 config=config,
-                learning_worker=worker,
+                title_worker=title_worker,
+                learning_worker=learning_worker,
             )
             change_session(session.id, "rename", "My workshop plan")
         finally:

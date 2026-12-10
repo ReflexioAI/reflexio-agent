@@ -28,6 +28,7 @@ from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import (
+    TITLE_REVISION_FILE,
     Session,
     change_session,
     pin_session,
@@ -155,6 +156,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
             encoding=None,
             working=None,
             task_after=None,
+            title_revision=None,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
@@ -162,6 +164,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 self.send_header("X-Reflexio-Working", "1" if working else "0")
             if task_after is not None:
                 self.send_header("X-Reflexio-Task-After", str(task_after))
+            if title_revision is not None:
+                self.send_header("X-Reflexio-Title-Revision", title_revision)
             if encoding:
                 self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Type", content)
@@ -332,7 +336,15 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     return self.reply(400, {"error": "Search up to 256 characters."})
                 return self.reply(200, sidebar_sessions(query, include_updated=True)[:50])
             if path == "/sidebar":
-                return self.reply(200, sidebar_sessions(include_updated=True))
+                revision = "0"
+                with suppress(FileNotFoundError):
+                    revision = str((root / TITLE_REVISION_FILE).stat().st_mtime_ns)
+                query = parse_qs(urlsplit(self.path).query)
+                if query.get("title_revision") == [revision]:
+                    return self.reply(200, None)
+                return self.reply(
+                    200, sidebar_sessions(include_updated=True), title_revision=revision
+                )
             if path == "/sessions":
                 return self.reply(200, sessions())
             try:
@@ -764,6 +776,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 else None,
                                 browser_prompt=request_access,
                                 app_access=app_access,
+                                title_worker=title_worker,
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
@@ -840,6 +853,9 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         learning_worker = stack.enter_context(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory")
+        )
+        title_worker = stack.enter_context(
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
         )
         resume_deletions()
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))

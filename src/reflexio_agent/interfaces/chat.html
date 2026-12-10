@@ -1408,7 +1408,6 @@
       return response.blob();
     });
     let chatView = 0;
-    let lastTitleUpdate;
     async function select(s) {
       const article = el("article");
       if (article.dataset.sessionId === s) {
@@ -1686,10 +1685,7 @@
       }
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
-      const titleUpdate = rows.findLast(e => e.kind === "title_updated")?.id;
-      const titleChanged = titleUpdate !== lastTitleUpdate;
-      lastTitleUpdate = titleUpdate;
-      if (titleChanged || lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
+      if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
       }
     }
@@ -1804,13 +1800,16 @@
       recentsPage.scrollTop = 0;
     };
     el("#returnToChat").onclick = () => { showChat(); el("#chat textarea").focus(); };
-    let listRequest = 0;
-    async function list(focusId) {
-      const request = ++listRequest;
-      const response = await api("/sidebar");
+    let listRequest = 0, titleRevision = "";
+    async function list(focusId, pollTitles = false) {
+      const request = pollTitles ? listRequest : ++listRequest;
+      const knownRevision = titleRevision;
+      const path = pollTitles ? "/sidebar?title_revision=" + encodeURIComponent(knownRevision) : "/sidebar";
+      const response = await api(path);
       if (!response.ok || request !== listRequest) return;
       const sessions = await response.json();
-      if (request !== listRequest) return;
+      if (!sessions || request !== listRequest || (pollTitles && knownRevision !== titleRevision)) return;
+      titleRevision = response.headers.get("X-Reflexio-Title-Revision") || "";
       for (const s of sessions) sessionTitles.set(s.id, s.title);
       if (sessionTitles.has(id)) el("#chatTitle").textContent = sessionTitles.get(id);
       recentSessions = sessions.filter(s => !s.pinned);
@@ -2115,5 +2114,8 @@
     list();
     update();
     setInterval(() => { if (!desktopMinimized) void update(); }, 600);
+    setInterval(() => {
+      if (titleRevision && !desktopMinimized && !document.hidden) void list(undefined, true).catch(() => {});
+    }, 1500);
   </script>
 </html>

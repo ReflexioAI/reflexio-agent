@@ -4,7 +4,8 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
-def test_generated_title_refreshes_active_chat_and_sidebar(chat_page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("leave_chat", [False, True])
+def test_generated_title_refreshes_chat_and_sidebar(chat_page, tmp_path, monkeypatch, leave_chat):
     from reflexio_agent.core.sessions import Session, write_title
 
     page = chat_page
@@ -16,12 +17,17 @@ def test_generated_title_refreshes_active_chat_and_sidebar(chat_page, tmp_path, 
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
 
     session = Session(page.evaluate("localStorage.session"))
-    session.add("follow-up", "started", {})
+    if leave_chat:
+        page.locator("#newChat").click()
+        expect(page.locator("#chatTitle")).to_be_empty()
+    else:
+        session.add("follow-up", "started", {})
     write_title(session.path, "CSV workflow setup")
-    session.add("title-fixture", "title_updated", None)
 
-    expect(page.locator("#chatTitle")).to_have_text("CSV workflow setup")
     expect(page.locator(".session-link")).to_have_text("CSV workflow setup")
+    if leave_chat:
+        page.locator(".session-link").click()
+    expect(page.locator("#chatTitle")).to_have_text("CSV workflow setup")
 
 
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)

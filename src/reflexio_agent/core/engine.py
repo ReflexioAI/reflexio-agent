@@ -261,6 +261,7 @@ def run(
     host_prompt=None,
     paired_chrome=None,
     app_access=False,
+    title_worker=None,
 ):
     with (
         nullcontext()
@@ -433,13 +434,24 @@ def run(
                             for e in session.events()
                         ):
                             return
-                        proposed = clean(requests.conversation_title(conversation))
-                        if isinstance(proposed, str):
+                        title_requests = Requests(
+                            {**config, "calls": 1},
+                            event,
+                            check,
+                            secret=requests.secret,
+                            refresh=(lambda: chatgpt.grant(plan_identity, account=plan_account)[1])
+                            if plan_identity
+                            else None,
+                            plan_identity=plan_identity,
+                        )
+                        proposed = title_requests.conversation_title(conversation)
+                        if proposed is not None:
+                            if title_requests.secret:
+                                proposed = proposed.replace(title_requests.secret, "[redacted]")
                             with session.learning_commit():
                                 # A manual rename can happen while the provider is responding.
                                 if not (session.path / "title.txt").exists():
                                     write_title(session.path, " ".join(proposed.split())[:100])
-                                    event("title_updated", None)
                 except (Timeout, FileNotFoundError, InterruptedError):
                     pass
                 except Exception as exc:
@@ -512,23 +524,15 @@ def run(
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
                         conversation = [*context, ("user", message), ("assistant", clean(output))]
-                        if learning_worker is None:
+                        if title_worker is None:
                             name_chat(conversation)
             event("finished", "complete")
-            if (
-                learning_worker is not None
-                and not (tune or extract_only)
-                and (requests.left or conversation is not None)
-            ):
-
-                def after_reply():
-                    if conversation is not None:
-                        name_chat(conversation)
-                    if requests.left:
-                        learn()
-
+            if title_worker is not None and conversation is not None:
+                with suppress(RuntimeError):
+                    title_worker.submit(name_chat, conversation)
+            if learning_worker is not None and not (tune or extract_only) and requests.left:
                 try:
-                    learning_worker.submit(after_reply)
+                    learning_worker.submit(learn)
                 except RuntimeError:
                     report_learning_error("Memory worker is shutting down.")
         except Exception as exc:
