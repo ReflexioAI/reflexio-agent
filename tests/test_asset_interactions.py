@@ -160,7 +160,7 @@ def test_avatar_upload_crops_to_square_and_remove_restores_initials(chat_page: P
     expect(avatar).to_have_text("AL")
     page.get_by_role("button", name="Save profile").click()
     expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
-    expect(page.locator(".account-toggle .avatar")).to_have_text("AL")
+    expect(page.locator(".sidebar-account .avatar")).to_have_text("AL")
 
 
 def test_clipboard_file_item_can_be_sent_while_resize_is_pending(chat_page: Page):

@@ -28,6 +28,7 @@
       </details>
     </nav>
     <div class="sidebar-footer">
+      <button class="account-toggle sidebar-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="sidebar"><span class="avatar"></span><span class="account-name">Your profile</span></button>
       <button id="sidebarSettings" aria-label="Open settings" title="Settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </aside>
@@ -197,7 +198,7 @@
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
-        <button class="account-toggle" popovertarget="accountMenu" aria-label="Account menu"><span class="avatar"></span></button>
+        <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
         <div id="accountMenu" class="popup" popover>
           <button class="account-card" id="editProfile"><span class="avatar"></span><span><strong>Your profile</strong><small>Edit profile</small></span></button>
           <button id="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
@@ -992,6 +993,12 @@
     };
     // Return focus to whichever control opened Settings.
     let settingsOpener = null;
+    // The account button lives in the sidebar footer, and in the header only while the sidebar is hidden.
+    const visibleAccountToggle = () => [...document.querySelectorAll(".account-toggle")].find(button => button.checkVisibility());
+    for (const toggle of document.querySelectorAll(".account-toggle")) {
+      // Runs before the popover opens, so the menu can anchor to the button that opened it.
+      toggle.addEventListener("click", () => { el("#accountMenu").dataset.from = toggle.dataset.menuFrom; });
+    }
     el("#sidebarSettings").onclick = () => {
       el("#settings").click();
       settingsOpener = el("#sidebarSettings");
@@ -1000,7 +1007,7 @@
       const opener = settingsOpener;
       settingsOpener = null;
       showChat();
-      (opener && !opener.closest("[hidden]") ? opener : el(".account-toggle")).focus();
+      (opener && !opener.closest("[hidden]") ? opener : visibleAccountToggle()).focus();
     };
     async function changeConnection(action) {
       const name = el("#accountName").value.trim();
