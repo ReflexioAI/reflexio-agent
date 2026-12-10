@@ -1,4 +1,7 @@
+import json
+import select
 import shlex
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -116,6 +119,34 @@ def read_attachment(path: Path) -> tuple[str, bytes | None]:
     return "", data
 
 
+def terminal_host_prompt():
+    """Interactive command consent belongs to the person at this terminal."""
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        return None
+    granted = False
+
+    def approve(details, check):
+        nonlocal granted
+        if granted:
+            return
+        print("Requested host commands:", json.dumps(details), file=sys.stderr)
+        print(
+            "Type once or chat to allow, or press Enter to decline: ",
+            end="",
+            file=sys.stderr,
+            flush=True,
+        )
+        while not select.select([sys.stdin], [], [], 0.2)[0]:
+            check()
+        choice = sys.stdin.readline().strip()
+        check()
+        if choice not in {"once", "chat"}:
+            raise ValueError("Host command declined.")
+        granted = choice == "chat"
+
+    return approve
+
+
 def chat(identity, demo, secret):
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker:
         _chat(identity, demo, secret, learning_worker)
@@ -123,6 +154,7 @@ def chat(identity, demo, secret):
 
 def _chat(identity, demo, secret, learning_worker):
     console = Console()
+    host_prompt = terminal_host_prompt()
     s = Session(identity or str(uuid4()))
 
     def render(events):
@@ -193,11 +225,16 @@ def _chat(identity, demo, secret, learning_worker):
             continue
         if text == "/quit":
             return
+        if text == "/revoke":
+            host_prompt = terminal_host_prompt()
+            console.print("Host command approval reset.")
+            continue
         if text == "/sessions":
             console.print(sessions())
             continue
         if text == "/new" or text.startswith("/resume "):
             attachment = None
+            host_prompt = terminal_host_prompt()
             s = Session(str(uuid4()) if text == "/new" else text.split()[1])
             console.print(s.id)
             render(s.events())
@@ -239,13 +276,21 @@ def _chat(identity, demo, secret, learning_worker):
             attachment = None
         offset = len(s.events())
 
-        def work(s: Session, text: str, image: bytes | None):
+        def work(s: Session, text: str, image: bytes | None, host_prompt):
             try:
-                send(s, text, demo, secret, image=image, learning_worker=learning_worker)
+                send(
+                    s,
+                    text,
+                    demo,
+                    secret,
+                    image=image,
+                    learning_worker=learning_worker,
+                    host_prompt=host_prompt,
+                )
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 
-        thread = threading.Thread(target=work, args=(s, text, image))
+        thread = threading.Thread(target=work, args=(s, text, image, host_prompt))
         thread.start()
         displayed = ""
         while thread.is_alive():

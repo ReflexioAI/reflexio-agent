@@ -20,3 +20,12 @@ The host service owns chat runs and publishes a private loopback launch record. 
 The built-in daily forecast tool emits one `weather.forecast.v1` result in the existing tool journal. Its location label and coordinates describe the resolved place. Open-Meteo supplies daily dates in local time, WMO condition codes, low/high temperatures and maximum precipitation probability. The result carries its unit and source. A missing probability is displayed as a dash. Web and desktop replay those values in a locally defined Adaptive Card with a shared temperature scale. Terminal chat and plain-text ask use a Rich table. The model receives the same observation for its summary.
 
 The graphical client loads Microsoft's Adaptive Cards browser bundle on the first forecast. The packaged gzip is the npm adaptivecards 3.0.6 distribution compressed with gzip -n. The nine Meteocons SVGs are from @iconify-json/meteocons 1.2.5. Both MIT licenses are included under interfaces/assets/weather.
+
+## Computer access
+
+The normal target for a personal command is the computer running Reflexio.
+The operating system enforces the service account's permissions on files,
+processes, and application automation. Reflexio associates user consent with
+the requesting conversation because several clients can share one service
+account. A chat grant lasts for that conversation on the approving client.
+Use the isolated workspace for tasks that explicitly need containment.

@@ -315,7 +315,7 @@
         const host = await response.json();
         document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
-          ? "Host commands enabled" : "Host commands off · Start the service with --host-commands to enable.";
+          ? "Host commands enabled" : "Host commands off · Restart the service without --no-host-commands to enable.";
         status.textContent = "Connected";
       } catch { status.textContent = "Unavailable"; }
     });

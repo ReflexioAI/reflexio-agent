@@ -38,6 +38,10 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI provider accounts** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
+## Run commands on your computer
+
+Ask “Is Docker ready on this computer?” Reflexio can run the installed CLI directly as the account that started the agent. Choose **Allow for this chat** to authorize follow-up commands. Your operating system enforces file access and app-control permissions. Use `service start --no-host-commands` for a service with host execution disabled.
+
 ## Use your signed-in Chrome browser
 
 On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.

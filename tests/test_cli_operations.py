@@ -128,7 +128,8 @@ def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
 
 @pytest.mark.integration
 def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
-    def failed(session, *args):
+    def failed(session, *args, host_prompt):
+        assert host_prompt is None
         session.add("run", "finished", "provider disconnected")
 
     monkeypatch.setattr(cli, "send", failed)
@@ -153,3 +154,14 @@ def test_personal_instructions_starter(command, tmp_path):
     path.write_text("My own rules.")
     command("setup", "--instructions")
     assert personal_instructions() == "My own rules."
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("flags", "enabled"), [((), True), (("--no-host-commands",), False)])
+def test_service_command_selects_host_policy(command, monkeypatch, flags, enabled):
+    from reflexio_agent.interfaces import web
+
+    serve = Mock()
+    monkeypatch.setattr(web, "serve", serve)
+    command("service", "start", *flags)
+    assert serve.call_args.kwargs["host_commands"] is enabled

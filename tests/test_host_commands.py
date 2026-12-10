@@ -59,7 +59,7 @@ def ask(self, messages, purpose, **kwargs):
         return {'reply': 'Host check finished.'}
     return {'tool': 'host_command', 'args': {'commands': [['uname', '-s']]}}
 Requests.ask = ask
-serve(0, True, '', host_commands=True)
+serve(0, True, '')
 """
     with subprocess.Popen(
         [sys.executable, "-c", script],
@@ -69,8 +69,8 @@ serve(0, True, '', host_commands=True)
     ) as server:
         try:
             assert server.stdout
-            key = server.stdout.readline().split()[-1]
             url = server.stdout.readline().split()[-1]
+            key = server.stdout.readline().split()[-1]
             with sync_playwright() as driver:
                 browser = driver.chromium.launch()
                 page = browser.new_page()
@@ -135,5 +135,33 @@ def test_host_prompt_describes_current_target(monkeypatch):
     assert '"tool":"host_command"' in enabled
     disabled = build_system_prompt(set(), html_preview=True, host_commands=False)
     assert "unavailable in this execution context" in disabled
-    assert "service start --host-commands" in disabled
+    assert "interactive terminal chat" in disabled
     assert '"tool":"host_command"' not in disabled
+
+
+def test_terminal_approval_uses_tty_and_scopes_grant(monkeypatch):
+    import os
+    import pty
+
+    from reflexio_agent.interfaces import terminal
+
+    master, slave = pty.openpty()
+    with os.fdopen(master, "wb", buffering=0) as keyboard, os.fdopen(slave) as tty:
+        monkeypatch.setattr(terminal.sys, "stdin", tty)
+        monkeypatch.setattr(terminal.sys.stderr, "isatty", lambda: True)
+        approve = terminal.terminal_host_prompt()
+        assert approve
+        details = {"host": "test host", "commands": [["uname"]]}
+        for answer in (b"once\n", b"no\n", b"chat\n"):
+            keyboard.write(answer)
+            if answer == b"no\n":
+                with pytest.raises(ValueError, match="declined"):
+                    approve(details, lambda: None)
+            else:
+                approve(details, lambda: None)
+        approve(details, pytest.fail)
+        fresh = terminal.terminal_host_prompt()
+        assert fresh
+        keyboard.write(b"\n")
+        with pytest.raises(ValueError, match="declined"):
+            fresh(details, lambda: None)
