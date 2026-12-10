@@ -1488,11 +1488,13 @@
         }
       } else banner.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
     }
+    let transcriptRequest = 0, latestTranscript = 0;
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
+      const request = ++transcriptRequest;
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
-      if (view !== chatView || retryingView === view) return;
+      if (view !== chatView || retryingView === view || request < latestTranscript) return;
       if (!response?.ok && !el("#runActivity").hidden) {
         el("#runActivity").textContent = localize("Reconnecting…");
       }
@@ -1504,7 +1506,8 @@
       }
       if (!response.ok) return;
       const rows = await response.json();
-      if (id !== active || view !== chatView || retryingView === view) return;
+      if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      latestTranscript = request;
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
       const key =

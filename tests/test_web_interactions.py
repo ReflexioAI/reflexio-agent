@@ -1295,11 +1295,7 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     branch = None
     pending = scenario == "pending"
 
-    def delay_branch_prompt(route):
-        nonlocal branch
-        response = route.fetch()
-        branch = response.json()
-        # A real retry can return its branch ID before the worker journals the first prompt.
+    def branch_poll(poll):
         rows = (
             []
             if pending
@@ -1309,12 +1305,14 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
             rows.append(
                 {"id": "later-prompt", "kind": "user", "run": "later", "data": "First prompt"}
             )
-        page.route(
-            f"**/{branch}",
-            lambda poll: poll.fulfill(
-                json=rows, headers={"X-Reflexio-Working": "1" if pending else "0"}
-            ),
-        )
+        poll.fulfill(json=rows, headers={"X-Reflexio-Working": "1" if pending else "0"})
+
+    def delay_branch_prompt(route):
+        nonlocal branch
+        response = route.fetch()
+        branch = response.json()
+        # A real retry can return its branch ID before the worker journals the first prompt.
+        page.route(f"**/{branch}", branch_poll)
         if pending:
             page.route(f"**/{branch}", lambda poll: poll.fulfill(status=503), times=1)
         route.fulfill(response=response)
@@ -1333,10 +1331,18 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     expect(prompt).to_have_text("First prompt")
     expect(page.locator("#chat .empty")).to_be_hidden()
     expect(retry).to_be_hidden()
-    page.unroute(f"**/{branch}")
+    # Hold an empty response until a newer poll has already shown the regenerated reply.
+    late_polls = []
+    page.route(f"**/{branch}", lambda poll: late_polls.append(poll), times=1)
+    page.unroute(f"**/{branch}", branch_poll)
 
     expect(retry).to_be_visible()
     assert page.evaluate("localStorage.session") != source
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+    with page.expect_response(lambda response: response.url.endswith(f"/{branch}") and response.ok):
+        branch_poll(late_polls[0])
+    with page.expect_response(lambda response: response.url.endswith(f"/{branch}") and response.ok):
+        pass
     assert prompt.evaluate("(node) => node === window.originalPrompt")
     first_branch = page.evaluate("localStorage.session")
     retry.click()
