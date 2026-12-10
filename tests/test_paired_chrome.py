@@ -1,3 +1,5 @@
+import json
+import subprocess
 import sys
 
 import pytest
@@ -24,21 +26,25 @@ for line in sys.stdin:
     if req["method"] == "tools/call":
         name = req["params"]["name"]
         args = req["params"]["arguments"]
-        if name == "browser_click" and args["target"] == "e5": break
-        if name in ("browser_click", "browser_type"):
-            assert "--background" not in sys.argv
         if name == "browser_snapshot":
-            text = "### Page\n- Page URL: " + url + "\n### Snapshot\n```yaml\n"
-            text += "- button [ref=e1]\n- textbox [ref=e2]\n"
-            text += "- button [ref=e4]\n- button [ref=e5]\n"
-            text += state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] + "\n```"
-            if "--background" in sys.argv:
-                text += " (background)"
+            text = state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+            error = False
         else:
-            if name == "browser_navigate": url = args["url"]
-            state = name + ":" + str(args)
-            text = ""
-        result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="e4"}
+            assert name == "browser_run_code_unsafe" and "--background" not in sys.argv
+            data = json.loads(args["code"].rsplit(")(page, ", 1)[1][:-1])
+            op = data["op"]
+            target = data.get("target")
+            if target == "aria-ref=e5": break
+            error = target == "aria-ref=e4"
+            if op == "open": url = target
+            if op not in ("location", "inspect"): state = op + ":" + str(data)
+            report = {"url": url, "document": "fixture"}
+            if op == "inspect":
+                report["tree"] = "- button [ref=e1]\n- textbox [ref=e2]\n"
+                report["tree"] += "- button [ref=e4]\n- button [ref=e5]\n"
+                report["tree"] += state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+            text = json.dumps({"result": json.dumps(report)})
+        result = {"content":[{"type":"text","text":text}], "isError":error}
         if profile == "Profile 2":
             result["content"][0]["text"] = "Playwright Extension not found /private"
             result["isError"] = True
@@ -89,19 +95,19 @@ for line in sys.stdin:
         with pytest.raises(ValueError, match="HTTP"):
             chrome.act("one", {"op": "open", "url": "file:///tmp/test"})
         for args, expected in [
-            ({"op": "open", "url": "https://example.com"}, "browser_navigate"),
+            ({"op": "open", "url": "https://example.com"}, "open"),
             ({"op": "fill", "ref": "e2", "value": "water"}, "water"),
             ({"op": "scroll", "pixels": -240}, "-240"),
-            ({"op": "click", "ref": "e1"}, "browser_click"),
+            ({"op": "click", "ref": "e1"}, "click"),
         ]:
             page, image = chrome.act("one", args)
             assert expected in page and token not in page and image is None
-        assert chrome.act("two", {"op": "inspect"})[0].endswith("fresh[redacted]")
+        assert chrome.act("two", {"op": "inspect"})[0].endswith("about:blank\n")
         with pytest.raises(ValueError, match="approved website"):
             chrome.act("two", {"op": "scroll", "pixels": 100})
         with pytest.raises(ValueError, match="Use open"):
             chrome.act("two", {"op": "eval"})
-        assert "browser_click" in chrome.act("one", {"op": "inspect"})[0]
+        assert "click" in chrome.act("one", {"op": "inspect"})[0]
         with pytest.raises(ValueError, match="failed"):
             chrome.act("one", {"op": "click", "ref": "e4"})
         with pytest.raises(ValueError, match="disconnected"):
@@ -205,20 +211,21 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
         url = "about:blank"
         actions = []
 
-        def tool(self, tool, **args):
-            if tool == "browser_snapshot":
-                return (
-                    f"### Open tabs\n- 1: [Private popup](https://blocked.example/private)\n"
-                    f"### Page\n- Page URL: {self.url}\n"
-                    "### Snapshot\n```yaml\n- generic:\n"
-                    '  - iframe [ref=e2]:\n    - button "Private iframe" [ref=f1e1]\n'
-                    '  - link "Next" [ref=e3]\n```'
-                )
-            self.actions.append(tool)
-            if tool == "browser_navigate":
-                self.url = args["url"]
-            elif tool == "browser_click":
+        def document(self, op, **args):
+            if op == "open":
+                self.url = args["target"]
+            elif op == "click":
                 self.url = "https://account.example"
+            if op not in {"inspect", "location"}:
+                self.actions.append(op)
+            result = {"url": self.url, "document": self.url}
+            if op == "inspect":
+                result["tree"] = (
+                    "- generic:\n  - iframe [ref=e2]:\n"
+                    '    - button "Private iframe" [ref=f1e1]\n'
+                    '  - link "Next" [ref=e3]\n'
+                )
+            return result
 
     tab = TaskTab()
     monkeypatch.setattr(pc, "credential", lambda *_: "secret")
@@ -252,11 +259,11 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
         )
     chrome.act("chat", {"op": "click", "ref": "e3"}, granted=granted, prompt=allow)
     assert decisions == [("chrome", a), ("chrome", b)]
-    assert tab.actions == ["browser_navigate", "browser_click"]
+    assert tab.actions == ["open", "click"]
     chrome.rules.set("sites", b, "block")
     with pytest.raises(ValueError, match="blocked"):
         chrome.act("chat", {"op": "fill", "ref": "e1", "value": "private"}, granted=granted)
-    assert tab.actions == ["browser_navigate", "browser_click"]
+    assert tab.actions == ["open", "click"]
 
 
 @pytest.mark.unit
@@ -280,10 +287,49 @@ def test_website_settings_normalize_origins_and_block_pending_approval(tmp_path)
 
 
 @pytest.mark.unit
-def test_chrome_metadata_and_targets_fail_closed():
-    report = "### Page\n- Page URL: https://one.example\n### Page\n- Page URL: https://two.example"
-    with pytest.raises(ValueError, match="did not report"):
-        pc.snapshot_origin(report)
+def test_chrome_metadata_and_targets_fail_closed(monkeypatch):
+    bridge = pc.Bridge.__new__(pc.Bridge)
+    report = json.dumps({"result": json.dumps({"moved": True})})
+    monkeypatch.setattr(bridge, "tool", lambda *_args, **_kwargs: report)
+    with pytest.raises(ValueError, match="page changed"):
+        bridge.document("fill", url="https://one.example", document="old")
     with pytest.raises(ValueError, match="main Chrome page"):
         pc.main_page_target("f1e1", '- link "Title [ref=f1e1]" [ref=e3]')
     assert pc.main_page_target("css=a.next", "") == "css=a.next"
+
+
+@pytest.mark.unit
+def test_document_adapter_rejects_navigation_during_snapshot_or_target_lookup():
+    script = f"""
+    const run = {pc.DOCUMENT_OPERATION};
+    async function exercise(op) {{
+      const mainFrame = {{}};
+      let listener, filled = false, url = "https://one.example/";
+      const navigate = () => {{ url = "https://two.example/"; listener(mainFrame); }};
+      const page = {{
+        url: () => url,
+        mainFrame: () => mainFrame,
+        on: (_, callback) => {{ listener = callback; }},
+        ariaSnapshot: async () => {{ navigate(); return "private page content"; }},
+        locator: () => ({{
+          elementHandle: async () => {{
+            navigate();
+            return {{ fill: async () => {{ filled = true; }}, dispose: async () => {{}} }};
+          }},
+        }}),
+      }};
+      const state = await run(page, {{op: "location"}});
+      const report = await run(page, {{...state, op, target: "input", value: "private value"}});
+      return {{ report, filled }};
+    }}
+    Promise.all([exercise("inspect"), exercise("fill")]).then(result =>
+      console.log(JSON.stringify(result))
+    );
+    """
+    node, _ = pc.compute_driver_executable()
+    results = json.loads(subprocess.check_output([node, "-e", script], timeout=5))
+    for case in results:
+        assert case["report"]["moved"] is True
+        assert case["report"]["url"] == "https://two.example/"
+        assert "tree" not in case["report"]
+        assert not case["filled"]

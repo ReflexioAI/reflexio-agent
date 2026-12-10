@@ -871,7 +871,7 @@
     async function chromeSetting(action) {
       const token = el("#chromeToken").value;
       el("#chromeToken").value = "";
-      const buttons = el("#browserPage").querySelectorAll("button");
+      const buttons = el("#chromeHeading").closest("section").querySelectorAll("button");
       try {
         buttons.forEach(button => { button.disabled = true; });
         if (action === "connect" || action === "test") el("#chromeStatus").textContent = "Checking Chrome…";
@@ -917,6 +917,9 @@
       const site = group === "sites";
       const list = el(site ? "#sitePermissions" : "#appPermissions");
       const status = el(site ? "#sitePermissionsStatus" : "#appPermissionsStatus");
+      const card = list.closest("section");
+      if (card.inert) return false;
+      card.inert = true;
       try {
         const {rules, apps} = await post("/access-rules", {group, ...change});
         list.replaceChildren();
@@ -934,9 +937,8 @@
           choice.onchange = async () => {
             const decision = choice.value;
             choice.value = rules[target] || "ask";
-            choice.disabled = true;
             await showAccessRules(group, {target, decision});
-            choice.disabled = false;
+            list.querySelector(`[aria-label="${CSS.escape(target + " permission")}"]`)?.focus();
           };
           row.append(node("span", target), choice);
           list.append(row);
@@ -946,6 +948,8 @@
       } catch (error) {
         status.textContent = error.message;
         return false;
+      } finally {
+        card.inert = false;
       }
     }
     el("#sitePermissionsCard").hidden = !local;
