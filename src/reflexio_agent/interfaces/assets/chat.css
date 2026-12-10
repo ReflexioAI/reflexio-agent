@@ -84,6 +84,9 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 #searchStatus:empty { display: none; }
 
 .history { flex: 1; min-height: 0; overflow: auto; }
+.sidebar-footer { display: flex; align-items: center; gap: 4px; margin: -10px -4px -6px; }
+.sidebar-footer button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--subtle); }
+.sidebar-footer button:not(:disabled):hover { color: var(--ink); }
 .history details + details { margin-top: 24px; }
 .history summary { list-style: none; padding: 5px 8px; font-size: .8rem; font-weight: 600; color: var(--subtle); }
 .history summary::-webkit-details-marker { display: none; }
