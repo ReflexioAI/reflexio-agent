@@ -1479,3 +1479,46 @@ def test_sidebar_settings_button_opens_settings_and_restores_focus(chat_page: Pa
     page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Account menu")).to_be_focused()
+
+
+def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
+    page = chat_page
+    components = [
+        ("Tools", "tools/weather.json", '{"endpoint":"https://example.org","parameters":[]}'),
+        ("Skills", "skills/weekly/SKILL.md", "Review the week."),
+        ("Memories", "memory/preferences.md", "<b>Vegetarian</b>"),
+        ("Subagents", "subagents/editor/instructions.md", "Edit for clarity."),
+        ("Workflows", "workflows/report/workflow.json", "[]"),
+    ]
+    open_dashboard = page.get_by_role("button", name="Open dashboard")
+    open_dashboard.click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    panel = page.get_by_role("main", name="Tools")
+    expect(panel.get_by_role("status")).to_have_text("No saved tools yet.")
+    expect(page.locator("#sidebar")).to_be_hidden()
+    for title, filename, body in components:
+        path = tmp_path / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+        nav.get_by_role("button", name=title, exact=True).click()
+        panel = page.get_by_role("main", name=title)
+        expect(panel.get_by_role("status")).to_have_text("1 saved item")
+        panel.locator("summary").click()
+        expect(panel.locator("pre")).to_have_text(body)
+
+    search = panel.get_by_role("searchbox")
+    search.fill("no such workflow")
+    expect(panel.get_by_role("status")).to_have_text("No matching items.")
+    search.fill("")
+    path.write_text('{"updated":true}')
+    panel.get_by_role("button", name="Refresh").click()
+    panel.locator("summary").click()
+    expect(panel.locator("pre")).to_have_text('{"updated":true}')
+    path.unlink()
+    search.fill("report")
+    panel.locator("summary").click()
+    expect(panel.locator("pre")).to_have_text("This item is no longer available.")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(open_dashboard).to_be_focused()
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    assert page.request.get(page.url + "dashboard?kind=memory").status == 403
