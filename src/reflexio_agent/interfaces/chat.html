@@ -1795,16 +1795,31 @@
       const scrollTop = a.scrollTop;
       const focusedElement = document.activeElement;
       const focusedActivity = focusedElement?.closest("details[data-activity-key]");
+      const selection = window.getSelection();
+      const selectionInActivity = !selection?.isCollapsed &&
+        selection?.anchorNode?.parentElement?.closest('[data-kind="activity"]') &&
+        selection.focusNode?.parentElement?.closest('[data-kind="activity"]');
+      const savedSelection = selectionInActivity &&
+        [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
+      const outputScroll = [];
       let restoreFocus;
       const aboveBottom = a.scrollHeight - scrollTop - a.clientHeight > 24;
-      const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
+      const latestUser = rows.findLast(e => e.kind === "user")?.run ?? "";
+      const keepScroll = aboveBottom && latestUser === a.dataset.userTurn &&
+        Array.from(existingActivity.values()).some(details => details.open);
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
         if (!old) continue;
         // Finished steps are immutable. Reuse any loaded output, including the browser capture.
         const reuse = details.dataset.completedIn && old.dataset.completedIn === details.dataset.completedIn;
-        if (reuse) details.replaceWith(old);
-        else details.open = old.open;
+        if (reuse) {
+          for (const output of old.querySelectorAll("pre")) {
+            if (output.scrollTop || output.scrollLeft) {
+              outputScroll.push([output, output.scrollTop, output.scrollLeft]);
+            }
+          }
+          details.replaceWith(old);
+        } else details.open = old.open;
         if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
       }
       // Completed messages are immutable. Keep live previews connected during transcript polls.
@@ -1825,8 +1840,13 @@
         a.scrollTop = keepScroll ? scrollTop : a.scrollHeight;
       }
       restoreFocus?.focus({preventScroll: true});
+      for (const [output, top, left] of outputScroll) output.scrollTo(left, top);
+      if (savedSelection && savedSelection[0].isConnected && savedSelection[2].isConnected) {
+        selection.setBaseAndExtent(...savedSelection);
+      }
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
+      a.dataset.userTurn = latestUser;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
       }

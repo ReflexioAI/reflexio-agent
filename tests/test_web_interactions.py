@@ -1123,10 +1123,18 @@ def test_open_turn_activity_follows_live_results(chat_page):
     output = chat_page.locator('[data-kind="activity"] pre')
     output.focus()
     expect(output).to_be_focused()
+    output.evaluate(
+        """element => {
+            element.scrollTop = 200;
+            window.getSelection().setBaseAndExtent(element.firstChild, 0, element.firstChild, 8);
+        }"""
+    )
     rows.append({"kind": "draft", "data": "Draft reply"})
     expect(chat_page.get_by_text("Draft reply", exact=True)).to_be_visible()
     expect(capture_image).to_be_visible()
     expect(output).to_be_focused()
+    assert output.evaluate("element => element.scrollTop") == 200
+    assert chat_page.evaluate("window.getSelection().toString()") == '{\n  "pag'
     assert len(captures) == 2
 
 
