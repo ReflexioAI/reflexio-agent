@@ -16,17 +16,21 @@ function setupProfile(el, api, post, showProfile) {
     } else if (name.trim()) {
       badge.textContent = name.trim().split(/\s+/u).slice(0, 2).map(w => Array.from(w)[0]).join("").toLocaleUpperCase();
     } else {
-      badge.textContent = "Me";
+      badge.textContent = localize("Me");
     }
   }
-  function draw() {
-    const name = saved.name || "Your profile";
+  function drawLabels() {
+    const name = saved.name || localize("Your profile");
     const firstName = saved.name.trim().split(/\s+/u)[0];
     for (const toggle of document.querySelectorAll(".account-toggle")) toggle.title = name;
     el(".sidebar-account .account-name").textContent = name;
-    el("#greeting").textContent = firstName ? `Hey ${firstName}, what’s on your mind?` : "What’s on your mind?";
+    el("#greeting").textContent = firstName ? localize("Hey {name}, what’s on your mind?").replace("{name}", () => firstName) : localize("What’s on your mind?");
     el("#editProfile strong").textContent = name;
-    el("#editProfile small").textContent = saved.email || "Edit profile";
+    el("#editProfile small").textContent = saved.email || localize("Edit profile");
+  }
+  document.addEventListener("interface-language-change", () => { if (saved) drawLabels(); });
+  function draw() {
+    drawLabels();
     for (const badge of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
       paintAvatar(badge, saved.name, saved.avatar);
     }
@@ -52,7 +56,7 @@ function setupProfile(el, api, post, showProfile) {
       draw();
       fields.disabled = false;
     } catch {
-      if (request === loading) status.textContent = "Could not load profile. Reopen it to retry.";
+      if (request === loading) status.textContent = localize("Could not load profile. Reopen it to retry.");
     }
   }
   function open() {
@@ -88,7 +92,7 @@ function setupProfile(el, api, post, showProfile) {
       preview();
       status.textContent = "";
     } catch (err) {
-      status.textContent = err.message || "Could not read photo.";
+      status.textContent = err.message || localize("Could not read photo.");
     } finally {
       busy = fields.disabled = false;
     }
@@ -102,9 +106,9 @@ function setupProfile(el, api, post, showProfile) {
     try {
       saved = await post("/profile", changes);
       draw();
-      status.textContent = "Profile saved.";
+      status.textContent = localize("Profile saved.");
     } catch {
-      status.textContent = "Could not save profile. Please try again.";
+      status.textContent = localize("Could not save profile. Please try again.");
     } finally {
       busy = fields.disabled = false;
     }

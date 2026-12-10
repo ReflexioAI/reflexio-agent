@@ -39,13 +39,16 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 <span></span><span></span><span></span><span></span><span></span><span></span></div>
 <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="7" required autocomplete="one-time-code" aria-describedby="hint"></div></div></div>
 <button class="primary">Connect</button></form><p id="feedback" role="status"></p></section>
+<script src="/assets/language.js"></script>
 <script>
 const el = id => document.getElementById(id);
 const desktop = "{{pairing}}" === "desktop";
-const overlay = desktop && new URLSearchParams(location.search).has("overlay");
+const query = new URLSearchParams(location.search);
+setupLanguage(desktop ? query.get("language") : null);
+const overlay = desktop && query.has("overlay");
 document.documentElement.classList.toggle("overlay", overlay);
 let connecting = false;
-const theme = new URLSearchParams(location.search).get("theme");
+const theme = query.get("theme");
 if (["dark","light","system"].includes(theme)) document.documentElement.dataset.theme = theme;
 if (desktop && location.hash) {
   sessionStorage.pickerKey = location.hash.slice(1);
@@ -55,7 +58,7 @@ async function request(path, body) {
   const headers = {"Content-Type":"application/json"};
   if (desktop) headers.Authorization = "Bearer " + sessionStorage.pickerKey;
   const response = await fetch(path, {method:"POST", headers, body:JSON.stringify(body || {})});
-  if (!response.ok) throw Error(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code.");
+  if (!response.ok) throw Error(localize(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code."));
   return response.json();
 }
 function updateCode() {
@@ -145,12 +148,12 @@ if (desktop) {
     updateCode();
     el("closePicker").hidden = !data.connected;
     if (data.connected) {
-      document.title = "Switch agent · Reflexio";
+      document.title = localize("Switch agent · Reflexio");
       document.querySelector(".panel").setAttribute("role", "dialog");
       document.querySelector(".panel").setAttribute("aria-labelledby", "pickerTitle");
       el("search").focus();
       document.querySelector(".wordmark").hidden = true;
-      document.querySelector("h1").textContent = "Switch agent";
+      document.querySelector("h1").textContent = localize("Switch agent");
     }
   }).catch(err => { el("feedback").textContent = err.message; });
 } else { el("url").value = location.origin; el("url").readOnly = true; }
@@ -168,7 +171,7 @@ el("search").onclick = async () => {
   el("nearby").hidden = false;
   el("search").setAttribute("aria-expanded", "true");
   el("results").replaceChildren();
-  el("searchStatus").textContent = "Searching the local network…";
+  el("searchStatus").textContent = localize("Searching the local network…");
   try {
     const agents = await request("/search");
     if (current !== discovery) return;
@@ -179,7 +182,7 @@ el("search").onclick = async () => {
       button.onclick = () => { el("url").value = agent.url; updateCode(); closeNearby(); el(el("code").disabled ? "url" : "code").focus(); };
       el("results").append(button);
     }
-    el("searchStatus").textContent = agents.length ? "" : "No agents found. You can enter the host address manually.";
-  } catch { if (current === discovery) el("searchStatus").textContent = "Discovery unavailable. Enter the host address manually."; }
+    el("searchStatus").textContent = agents.length ? "" : localize("No agents found. You can enter the host address manually.");
+  } catch { if (current === discovery) el("searchStatus").textContent = localize("Discovery unavailable. Enter the host address manually."); }
 };
 </script></html>

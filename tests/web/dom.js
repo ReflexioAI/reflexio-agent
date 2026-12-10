@@ -8,6 +8,7 @@ export function chatDocument(script) {
     runScripts: "outside-only",
     url: "http://localhost/",
   });
+  dom.window.eval(readFileSync(new URL("assets/language.js", interfaces), "utf8"));
   dom.window.eval(readFileSync(new URL("assets/" + script, interfaces), "utf8"));
   return dom;
 }

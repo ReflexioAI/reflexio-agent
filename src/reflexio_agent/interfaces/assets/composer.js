@@ -36,8 +36,8 @@ function createComposer(api) {
   const summary = picker.querySelector("summary"), panels = picker.querySelector(".picker-panels");
   const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
   let menu, active, model, effort, currentRow;
-  const levelLabel = value => value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1);
-  const modelLabel = id => (!menu.custom && names[id]) || id || "Model ID";
+  const levelLabel = value => localize(value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1));
+  const modelLabel = id => (!menu.custom && names[id]) || id || localize("Model ID");
   const levels = () => menu.models[model] || [];
 
   function updateSummary() {
@@ -66,7 +66,7 @@ function createComposer(api) {
     currentRow = row;
     row.setAttribute("aria-expanded", "true");
     const models = row === modelRow, editing = models && menu.custom;
-    byId("choiceTitle").textContent = models ? "Model" : "Reasoning effort";
+    byId("choiceTitle").textContent = models ? localize("Model") : localize("Reasoning effort");
     byId("customField").hidden = !editing;
     const list = byId("choiceList");
     list.replaceChildren();
@@ -115,7 +115,10 @@ function createComposer(api) {
     }
   };
 
+  let microphoneLabel = "Start recording";
   function labelMicrophone(label) {
+    microphoneLabel = label;
+    label = localize(label);
     mic.title = label;
     mic.setAttribute("aria-label", label);
   }
@@ -123,7 +126,7 @@ function createComposer(api) {
   async function loadModels() {
     try {
       const response = await api("/models");
-      if (!response.ok) throw Error("Could not load model choices.");
+      if (!response.ok) throw Error(localize("Could not load model choices."));
       const next = await response.json();
       const same = menu?.provider === next.provider && menu.endpoint === next.endpoint && menu.account === next.account;
       menu = next;
@@ -139,7 +142,7 @@ function createComposer(api) {
     } catch (err) {
       menu = null;
       closePanel();
-      byId("modelName").textContent = "Model unavailable";
+      byId("modelName").textContent = localize("Model unavailable");
       modelRow.querySelector("span").textContent = byId("levelName").textContent = "";
       modelRow.disabled = effortRow.hidden = true;
       status.textContent = err.message;
@@ -218,7 +221,7 @@ function createComposer(api) {
     finishButton.disabled = true;
     mic.disabled = true;
     labelMicrophone("Transcribing…");
-    status.textContent = "Transcribing locally. First use downloads the speech model.";
+    status.textContent = localize("Transcribing locally. First use downloads the speech model.");
 
     try {
       // decodeAudioData resamples to the context rate. Mix all channels into mono.
@@ -234,12 +237,12 @@ function createComposer(api) {
         headers: { "Content-Type": "application/octet-stream" }, body: pcm });
       const data = await response.json();
       if (active !== job) return;
-      if (!response.ok) throw Error(data.error || "Could not transcribe recording.");
+      if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       if (data.text) {
         draft.value += (draft.value && !/\s$/.test(draft.value) ? " " : "") + data.text;
         draft.dispatchEvent(new Event("input", {bubbles:true}));
       }
-      status.textContent = data.text ? "" : "No speech detected.";
+      status.textContent = data.text ? "" : localize("No speech detected.");
     } catch (err) {
       if (active === job) status.textContent = err.message;
     } finally {
@@ -271,7 +274,7 @@ function createComposer(api) {
     finishButton.disabled = true;
     discardButton.focus();
     labelMicrophone("Waiting for microphone permission");
-    status.textContent = "Waiting for microphone permission…";
+    status.textContent = localize("Waiting for microphone permission…");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({audio: true});
       if (active !== job) {
@@ -284,7 +287,7 @@ function createComposer(api) {
       recorder.ondataavailable = e => chunks.push(e.data);
       recorder.onstop = () => finish(job, new Blob(chunks, {type: recorder.mimeType}));
       recorder.onerror = () => {
-        if (active === job) { discard(); status.textContent = "Microphone recording failed."; }
+        if (active === job) { discard(); status.textContent = localize("Microphone recording failed."); }
       };
       recorder.start();
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
@@ -292,11 +295,11 @@ function createComposer(api) {
       finishButton.disabled = false;
       finishButton.focus();
       showWave(job);
-      status.textContent = "Recording from your default microphone…";
+      status.textContent = localize("Recording from your default microphone…");
     } catch (err) {
       if (active === job) {
         discard();
-        status.textContent = err.name === "NotAllowedError" ? "Allow microphone access to record." : err.message;
+        status.textContent = err.name === "NotAllowedError" ? localize("Allow microphone access to record.") : err.message;
       }
     }
   };
@@ -308,5 +311,9 @@ function createComposer(api) {
   };
   discardButton.onclick = () => { discard(); draft.focus(); };
   window.addEventListener("pagehide", discard);
+  document.addEventListener("interface-language-change", () => {
+    labelMicrophone(microphoneLabel);
+    if (menu) updateSummary();
+  });
   return { loadModels, selection, discard };
 }
