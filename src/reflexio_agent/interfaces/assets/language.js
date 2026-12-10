@@ -230,6 +230,7 @@ const spanish = {
   "No reading": "Sin datos",
   "No recent chats": "No hay chats recientes",
   "No recent sessions": "No hay sesiones recientes",
+  "No result recorded": "Sin resultado registrado",
   "No results": "Sin resultados",
   "No saved {collection} yet.": "Todavía no hay elementos en {collection}.",
   "No speech detected.": "No se detectó voz.",

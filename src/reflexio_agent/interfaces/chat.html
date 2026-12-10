@@ -1462,7 +1462,7 @@
       }
       return turns;
     }
-    function activitySection(steps, running, active) {
+    function activitySection(steps, unresolvedStatus, active) {
       const section = node("section", "");
       section.dataset.kind = "activity";
       const activity = node("details", "");
@@ -1474,13 +1474,13 @@
           tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action";
         const failed = result?.error || (Array.isArray(result) ? result : [result]).some(
           value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
-        const status = done ? (failed ? "Failed" : "") : running ? "In progress" : "Interrupted";
+        const status = done ? (failed ? "Failed" : "") : unresolvedStatus;
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
         details.append(node("summary", localize(label) + (status ? " · " + localize(status) : "")));
         let loaded = false;
-        details.addEventListener("toggle", async () => {
+        details.addEventListener("toggle", () => {
           if (!details.open || loaded) return;
           loaded = true;
           if (commands.length) {
@@ -1496,7 +1496,12 @@
           if (done && !(commands.length && Array.isArray(result))) {
             details.append(node("pre", typeof result === "string" ? result : JSON.stringify(result, null, 2)));
           }
-          if (artifact) {
+        });
+        if (artifact) {
+          let captureStatus;
+          details.addEventListener("toggle", async () => {
+            if (!details.open || details.querySelector("img")) return;
+            captureStatus?.remove();
             const image = node("img", "");
             image.alt = localize("Tool result image");
             details.append(image);
@@ -1504,14 +1509,15 @@
             const blob = response?.ok ? await response.blob().catch(() => null) : null;
             if (!image.isConnected) return;
             if (!blob) {
-              image.replaceWith(node("p", localize("Image unavailable.")));
+              captureStatus = node("p", localize("Image unavailable."));
+              image.replaceWith(captureStatus);
               return;
             }
             const url = URL.createObjectURL(blob);
             image.onload = image.onerror = () => URL.revokeObjectURL(url);
             image.src = url;
-          }
-        });
+          });
+        }
         activity.append(details);
       }
       section.append(activity);
@@ -1574,8 +1580,10 @@
         if (steps && !shownActivity.has(e.run) &&
             (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
           shownActivity.add(e.run);
-          transcript.append(activitySection(steps,
-            working && lastRun?.kind === "started" && lastRun.run === e.run, active));
+          const unresolvedStatus = finishedRuns.has(e.run) ? "Interrupted" :
+            working && lastRun?.kind === "started" && lastRun.run === e.run ? "In progress" :
+              "No result recorded";
+          transcript.append(activitySection(steps, unresolvedStatus, active));
         }
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
@@ -1752,7 +1760,8 @@
         }
       }
       const scrollTop = a.scrollTop;
-      const focusedActivity = document.activeElement?.closest("details[data-activity-key]");
+      const focusedElement = document.activeElement;
+      const focusedActivity = focusedElement?.closest("details[data-activity-key]");
       let restoreFocus;
       const aboveBottom = a.scrollHeight - scrollTop - a.clientHeight > 24;
       const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
@@ -1763,7 +1772,7 @@
         const reuse = details.dataset.completedIn && old.dataset.completedIn === details.dataset.completedIn;
         if (reuse) details.replaceWith(old);
         else details.open = old.open;
-        if (old === focusedActivity) restoreFocus = (reuse ? old : details).firstElementChild;
+        if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
       }
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>

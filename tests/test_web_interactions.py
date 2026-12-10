@@ -941,6 +941,8 @@ def test_failed_turn_explains_recovery_without_showing_tool_journal(
         {"kind": "learning_error", "data": "The model returned invalid JSON."},
         {"kind": "finished", "data": f"RuntimeError: {reason}"},
     ]
+    for row in rows:
+        row["run"] = "turn"
     page.route("**/" + session, lambda route: route.fulfill(json=rows))
     page.evaluate("(id) => localStorage.session = id", session)
     page.reload()
@@ -1074,6 +1076,9 @@ def test_open_turn_activity_follows_live_results(chat_page):
 
     def serve_capture(route):
         captures.append(route.request.url)
+        if len(captures) == 1:
+            route.fulfill(status=503)
+            return
         route.fulfill(
             content_type="image/png",
             body=b64decode(
@@ -1092,7 +1097,7 @@ def test_open_turn_activity_follows_live_results(chat_page):
     step.click()
     expect(step).to_be_focused()
     working = "0"
-    expect(chat_page.get_by_text("Browser action · Interrupted", exact=True)).to_be_focused()
+    expect(chat_page.get_by_text("Browser action · No result recorded", exact=True)).to_be_focused()
     expect(indicator).to_be_hidden()
     working = "1"
     expect(step).to_be_focused()
@@ -1103,19 +1108,26 @@ def test_open_turn_activity_follows_live_results(chat_page):
             "data": {
                 "tool": "browser",
                 "call": "browser-call",
-                "result": {"page": "Page contents", "artifact": capture},
+                "result": {"page": "Page contents " * 1200, "artifact": capture},
             },
         }
     )
-    expect(chat_page.get_by_text("Browser action", exact=True)).to_be_focused()
-    expect(chat_page.get_by_text("Page contents", exact=False)).to_be_visible()
+    completed = chat_page.get_by_text("Browser action", exact=True)
+    expect(completed).to_be_focused()
+    expect(chat_page.get_by_text("Image unavailable.")).to_be_visible()
     expect(indicator).to_have_text("Working…")
+    completed.click()
+    completed.click()
     capture_image = chat_page.get_by_role("img", name="Tool result image")
     expect(capture_image).to_be_visible()
+    output = chat_page.locator('[data-kind="activity"] pre')
+    output.focus()
+    expect(output).to_be_focused()
     rows.append({"kind": "draft", "data": "Draft reply"})
     expect(chat_page.get_by_text("Draft reply", exact=True)).to_be_visible()
     expect(capture_image).to_be_visible()
-    assert len(captures) == 1
+    expect(output).to_be_focused()
+    assert len(captures) == 2
 
 
 def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
