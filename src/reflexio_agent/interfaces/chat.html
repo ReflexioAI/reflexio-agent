@@ -237,6 +237,7 @@
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
     <article aria-live="polite"></article>
     <div id="runActivity" role="status" hidden>Working…</div>
+    <section id="hostApproval" aria-label="Terminal approval" hidden></section>
     <form>
       <div id="attachment" hidden>
         <img id="attachmentPreview" alt="Attached image preview" hidden />
@@ -285,13 +286,6 @@
           <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
         </div>
       </footer>
-      <label class="terminal-control" for="terminalMode">
-        <span aria-hidden="true">Terminal</span>
-        <select id="terminalMode" aria-label="Terminal permissions" title="Use the isolated workspace or review command batches that need the host">
-          <option value="ask">Ask for approval</option>
-          <option value="workspace">Workspace only</option>
-        </select>
-      </label>
     </form>
     <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
       <strong>Like Reflexio Agent?</strong>
@@ -311,6 +305,15 @@
           <option value="es" lang="es">Español</option>
         </select>
         <p id="languageStatus" class="settings-status" role="status"></p>
+      </section>
+      <section class="settings-card" aria-labelledby="terminalHeading">
+        <h2 id="terminalHeading">Terminal</h2>
+        <label for="terminalMode">Terminal permissions</label>
+        <select id="terminalMode" aria-describedby="terminalHint">
+          <option value="ask">Ask for approval</option>
+          <option value="workspace">Workspace only</option>
+        </select>
+        <p id="terminalHint" class="settings-hint"></p>
       </section>
     </div>
   </main>
@@ -613,9 +616,25 @@
     const attachments = createAttachments();
     const terminalMode = el("#terminalMode");
     const hostCommandsEnabled = "{{host_commands}}" === "true";
-    terminalMode.value = !hostCommandsEnabled || localStorage.terminalMode === "workspace" ? "workspace" : "ask";
+    const terminalPreference = () => !hostCommandsEnabled || localStorage.terminalMode === "workspace" ? "workspace" : "ask";
+    function refreshTerminalSetting() {
+      terminalMode.value = terminalPreference();
+      el("#terminalHint").textContent = !hostCommandsEnabled
+        ? localize("Host commands are disabled on this agent.")
+        : localize(terminalMode.value === "ask"
+          ? "Review each batch before it runs on the agent host."
+          : "Keep terminal commands in the isolated Docker workspace.") +
+          " " + localize("This preference is saved in this browser and applies to new messages and regenerated replies.");
+    }
     terminalMode.disabled = !hostCommandsEnabled;
-    terminalMode.onchange = () => { localStorage.terminalMode = terminalMode.value; };
+    terminalMode.onchange = () => {
+      localStorage.terminalMode = terminalMode.value;
+      refreshTerminalSetting();
+    };
+    window.addEventListener("storage", event => {
+      if (event.key === "terminalMode") refreshTerminalSetting();
+    });
+    document.addEventListener("interface-language-change", refreshTerminalSetting);
     const composer = createComposer(api);
     composer.loadModels();
     let state, busy = false;
@@ -1215,7 +1234,10 @@
       void chromeSetting("status");
       if (local) void showAccessRules("sites");
     };
-    el("#generalNav").onclick = () => showSettingsPage(el("#generalPage"));
+    el("#generalNav").onclick = () => {
+      refreshTerminalSetting();
+      showSettingsPage(el("#generalPage"));
+    };
     el("#voiceNav").onclick = () => showSettingsPage(el("#voicePage"));
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
@@ -1366,7 +1388,7 @@
       activity.textContent = localize("Regenerating…");
       activity.hidden = false;
       try {
-        const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalMode.value});
+        const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalPreference()});
         if (view === chatView) await select(branch);
         await list();
       } catch (error) {
@@ -1399,6 +1421,7 @@
       closeCommands();
       el("#commandPending").hidden = true;
       el("#runActivity").hidden = true;
+      renderHostApproval();
       composer.discard();
       showChat();
       id = s;
@@ -1410,6 +1433,55 @@
       }
       previous = "";
       await update();
+    }
+    const banner = el("#hostApproval");
+    function renderHostApproval(e, active) {
+      const key = e ? document.documentElement.lang + ":" + e.data.token : "";
+      if ((banner.dataset.key || "") === key) return;
+      banner.dataset.key = key;
+      banner.replaceChildren();
+      banner.hidden = !e;
+      if (!e) return;
+      const visible = value => value.replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+      const argument = value => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
+        ? value : visible(JSON.stringify(value));
+      banner.append(node("strong", localize("Run terminal commands on {host}?").replace("{host}", () => visible(e.data.host))));
+      const directory = node("p", localize("Working directory"));
+      directory.append(node("code", visible(e.data.cwd)));
+      banner.append(directory);
+      const commands = node("ol", "");
+      for (const argv of e.data.commands) {
+        const line = node("li", "");
+        line.append(node("code", argv.map(argument).join(" ")));
+        commands.append(line);
+      }
+      banner.append(commands);
+      if (e.canApprove) {
+        const input = document.createElement("input");
+        if (e.needsKey) {
+          input.type = "password";
+          input.placeholder = localize("Remote host command approval key");
+          input.setAttribute("aria-label", input.placeholder);
+          input.hidden = Boolean(hostApprovalKey);
+          banner.append(input);
+        }
+        const actions = node("div", "");
+        actions.className = "host-actions";
+        banner.append(actions);
+        const choices = ["Run once", "Decline"];
+        for (const choice of choices) {
+          const button = node("button", localize(choice));
+          button.onclick = async () => {
+            try {
+              const key = e.needsKey ? hostApprovalKey || input.value : undefined;
+              await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline"});
+              if (e.needsKey) hostApprovalKey = key;
+              await update();
+            } catch (error) { hostApprovalKey = ""; input?.removeAttribute("hidden"); alert(error.message); }
+          };
+          actions.append(button);
+        }
+      } else banner.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
     }
     async function update() {
       const active = id, view = chatView;
@@ -1428,6 +1500,8 @@
       if (!response.ok) return;
       const rows = await response.json();
       if (id !== active || view !== chatView || retryingView === view) return;
+      const approval = rows.find(e => e.kind === "host_request");
+      renderHostApproval(approval, active);
       const key =
         document.documentElement.lang + ":" + active +
         ":" +
@@ -1439,7 +1513,8 @@
       const working = response.headers.get("X-Reflexio-Working") === "1";
       if (sendingView !== view) {
         activity.hidden = !working;
-        if (working && activity.textContent !== localize("Working…")) activity.textContent = localize("Working…");
+        const status = localize(approval ? "Waiting for terminal approval…" : "Working…");
+        if (working && activity.textContent !== status) activity.textContent = status;
       }
       void maybeShowStar(lastRun);
       el("#stop").hidden = lastRun?.kind !== "started";
@@ -1456,55 +1531,15 @@
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
-          ["usage", "request", "tool_started", "learning_error", "title_error", "title_updated", "host_grant"].includes(e.kind) ||
+          ["usage", "request", "tool_started", "learning_error", "title_error", "host_grant", "host_request"].includes(e.kind) ||
+          e.kind === "title_updated" ||
           (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (e.kind === "host_request") {
-          const visible = value => value.replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
-          const argument = value => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
-            ? value : visible(JSON.stringify(value));
-          s.append(node("strong", localize("Run on {host}?").replace("{host}", () => visible(e.data.host))));
-          const directory = node("p", localize("Working directory"));
-          directory.append(node("code", visible(e.data.cwd)));
-          s.append(directory);
-          const commands = node("ol", "");
-          for (const argv of e.data.commands) {
-            const line = node("li", "");
-            line.append(node("code", argv.map(argument).join(" ")));
-            commands.append(line);
-          }
-          s.append(commands);
-          if (e.canApprove) {
-            const input = document.createElement("input");
-            if (e.needsKey) {
-              input.type = "password";
-              input.placeholder = localize("Remote host command approval key");
-              input.setAttribute("aria-label", input.placeholder);
-              input.hidden = Boolean(hostApprovalKey);
-              s.append(input);
-            }
-            const actions = node("div", "");
-            actions.className = "host-actions";
-            s.append(actions);
-            const choices = ["Run once", "Decline"];
-            for (const choice of choices) {
-              const button = node("button", localize(choice));
-              button.onclick = async () => {
-                try {
-                  const key = e.needsKey ? hostApprovalKey || input.value : undefined;
-                  await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline"});
-                  if (e.needsKey) hostApprovalKey = key;
-                  await update();
-                } catch (error) { hostApprovalKey = ""; input?.removeAttribute("hidden"); alert(error.message); }
-              };
-              actions.append(button);
-            }
-          } else s.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
-        } else if (e.kind === "tool_result" && e.data.tool === "host_command") {
+        if (e.kind === "tool_result" && e.data.tool === "host_command") {
           const results = e.data.result;
           if (Array.isArray(results)) {
             for (const result of results) {
@@ -1851,6 +1886,7 @@
       },
       localItems: () => [
         settingsItem("language", "Language", "Interface language", ["general", "english", "spanish", "idioma", "español"], "#generalNav", "#interfaceLanguage"),
+        settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
@@ -1908,7 +1944,7 @@
       if (sendingView === view) return;
       sendingView = view;
       const input = el("#chat textarea");
-      const terminal_mode = terminalMode.value;
+      const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
       if (["/extract", "/tune"].includes(input.value.trim())) {
         closeCommands();

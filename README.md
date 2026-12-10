@@ -40,7 +40,7 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 ## Run commands on your computer
 
-Ask “Is Docker ready on this computer?” With **Ask for approval** under the composer, you can review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.
+Ask “Is Docker ready on this computer?” With **Ask for approval** in **Settings → General**, a banner above the composer lets you review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.
 
 ## Use your signed-in Chrome browser
 
