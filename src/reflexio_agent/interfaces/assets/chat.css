@@ -12,8 +12,8 @@
 :root {
   color-scheme: light dark;
   --page: light-dark(hsl(40 32% 93.5%), hsl(0 0% 5.9%));
-  --sidebar: light-dark(hsl(38 26% 90%), hsl(0 0% 8%));
-  --card: light-dark(hsl(42 50% 97.5%), hsl(0 0% 10.6%));
+  --sidebar: light-dark(hsl(38 26% 90%), #000000);
+  --card: light-dark(hsl(42 50% 97.5%), #1c1c1c);
   --ink: light-dark(hsl(30 12% 11%), hsl(0 0% 95%));
   --subtle: light-dark(hsl(32 10% 32%), hsl(40 20% 62%));
   --line: light-dark(hsl(36 20% 82%), hsl(0 0% 19.6%));
