@@ -10,7 +10,7 @@ During chat the agent can build a parameterized shell tool or read-only JSON API
 
 ## Browser access
 
-For browser tasks, configure the permitted HTTP(S) origins, including required resource origins. Ask the agent to open a page, fill a field, scroll or click. The ephemeral browser returns an accessibility snapshot and screenshot after each action.
+Desktop and web chat can request browser access to a site during a turn. The terminal uses the HTTP(S) origins in configuration. Include any required resource origins there. The browser returns an accessibility snapshot and screenshot after each action. [Browser access and sign-in](chat.md#use-a-website)
 
 ## Chat commands
 

@@ -1,5 +1,9 @@
 import asyncio
+import json
+import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 import httpx
@@ -39,38 +43,71 @@ async def fetch_resource(method, url, headers, content, *, timeout: float = FETC
             return response.status_code, forwarded, bytes(body)
 
 
-def launch_browser(chromium):
+def launch_browser(chromium, *, visible=False):
+    options = {"env": {}}
+    if visible:
+        options = {
+            "headless": False,
+            "env": {
+                k: os.environ[k]
+                for k in ("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR")
+                if k in os.environ
+            },
+        }
     try:
-        return chromium.launch(env={})
+        return chromium.launch(**options)
     except PlaywrightError as exc:
         if "Executable doesn't exist" not in str(exc):
             raise
     executable = ensure_chromium(chromium.executable_path)
-    return chromium.launch(executable_path=executable, env={})
+    return chromium.launch(executable_path=executable, **options)
 
 
 class Browser:
-    def __init__(self, origins):
+    def __init__(self, origins, *, prompt=None, state_file=None):
         self.transport = ThreadPoolExecutor(max_workers=1)
         self.origins = set(origins)
+        self.allowed = set(origins)
+        self.prompt = prompt
+        self.state_file = state_file
+        self.visible = bool(
+            prompt and (sys.platform in {"darwin", "win32"} or os.getenv("DISPLAY"))
+        )
         self.driver = None
         self.page = None
 
     def act(self, args):
-        if not self.origins:
+        op = args["op"]
+        if op == "open":
+            site = origin(args["url"])
+            if not site or not urlsplit(site).hostname or urlsplit(site).username is not None:
+                raise ValueError("Open an HTTP or HTTPS URL without credentials.")
+            if site not in self.allowed:
+                if not self.prompt:
+                    raise ValueError("Origin is outside configured browser scope")
+                self.prompt("allow", site, None)
+                self.allowed.add(site)
+        if not self.allowed:
             raise ValueError("Set browser_origins in config.yaml first")
         if self.page is None:
             self.driver = sync_playwright().start()
             try:
-                browser = launch_browser(self.driver.chromium)
+                browser = launch_browser(self.driver.chromium, visible=self.visible)
             except Exception:
                 self.driver.stop()
                 self.driver = None
                 raise
-            ctx = browser.new_context(service_workers="block", accept_downloads=False)
+            state = (
+                json.loads(self.state_file.read_text())
+                if self.state_file and self.state_file.exists()
+                else None
+            )
+            ctx = browser.new_context(
+                service_workers="block", accept_downloads=False, storage_state=state
+            )
 
             def route(request):
-                if origin(request.request.url) not in self.origins:
+                if origin(request.request.url) not in self.allowed:
                     return request.abort()
                 req = request.request
                 headers = req.all_headers()
@@ -90,20 +127,31 @@ class Browser:
             self.page = ctx.new_page()
             self.page.set_default_timeout(8000)
         page = self.page
-        op = args["op"]
         if op == "open":
-            if origin(args["url"]) not in self.origins:
-                raise ValueError("Origin is outside configured browser scope")
             page.goto(args["url"], wait_until="domcontentloaded")
         elif op == "click":
-            page.locator(args["selector"]).click()
+            page.locator("aria-ref=" + args["ref"] if "ref" in args else args["selector"]).click()
         elif op == "fill":
-            page.locator(args["selector"]).fill(args["value"])
+            page.locator("aria-ref=" + args["ref"] if "ref" in args else args["selector"]).fill(
+                args["value"]
+            )
         elif op == "scroll":
             page.mouse.wheel(0, int(args["pixels"]))
+        elif op == "handoff":
+            if not self.visible or not self.prompt:
+                raise ValueError(
+                    "Manual interaction requires a graphical display on the agent host."
+                )
+            page.bring_to_front()
+            self.prompt("handoff", origin(page.url), lambda: page.wait_for_timeout(200))
         elif op != "inspect":
             raise ValueError("Unknown browser operation")
-        return page.locator("body").aria_snapshot()[:6000], page.screenshot(timeout=8000)
+        if self.state_file:
+            state = page.context.storage_state()
+            with NamedTemporaryFile(mode="w", dir=self.state_file.parent, delete=False) as temp:
+                json.dump(state, temp)
+            os.replace(temp.name, self.state_file)
+        return page.locator("body").aria_snapshot(mode="ai")[:6000], page.screenshot(timeout=8000)
 
     def close(self):
         if self.driver:

@@ -1085,3 +1085,15 @@ def test_read_aloud_recovers_from_autoplay_block_and_cleans_up_on_exit(chat_page
     page.evaluate("window.dispatchEvent(new Event('pagehide'))")
     expect(read).to_be_visible()
     assert page.evaluate("!window.clip.playing && !window.clip.src && !window.clip.onended")
+
+
+@pytest.mark.parametrize("launch_link", ["browser"], indirect=True)
+def test_browser_permission_then_handoff_in_chat(chat_page):
+    chat_page.get_by_role("textbox", name="Message").fill("Open store")
+    chat_page.locator("#chat button[type=submit]").click()
+    expect(
+        chat_page.get_by_text("Allow the agent to use https://store.example for this turn?")
+    ).to_be_visible()
+    chat_page.get_by_role("button", name="Allow", exact=True).click()
+    chat_page.get_by_role("button", name="Resume", exact=True).click()
+    expect(chat_page.get_by_text("Back in control")).to_be_visible()

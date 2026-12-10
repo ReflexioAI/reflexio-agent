@@ -38,6 +38,7 @@ def send(
     config=None,
     learning_worker=None,
     html_preview=False,
+    browser_prompt=None,
 ):
     cmd, _, arg = text.partition(" ")
     if cmd in {"/extract", "/tune"}:
@@ -88,6 +89,7 @@ def send(
             config=config,
             learning_worker=learning_worker,
             html_preview=html_preview,
+            browser_prompt=browser_prompt,
         )
 
 
