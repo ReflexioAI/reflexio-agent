@@ -13,6 +13,9 @@ def test_paired_chrome_protocol(tmp_path, monkeypatch):
 import json, os, sys
 assert "OPENAI_API_KEY" not in os.environ
 state = "fresh"
+profile = ""
+if "--profile-dir-name" in sys.argv:
+    profile = sys.argv[sys.argv.index("--profile-dir-name")+1]
 for line in sys.stdin:
     req = json.loads(line)
     if "id" not in req: continue
@@ -27,6 +30,9 @@ for line in sys.stdin:
             state = name + ":" + str(args)
             text = ""
         result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="bad"}
+        if profile == "Profile 2":
+            result["content"][0]["text"] = "Playwright Extension not found /private"
+            result["isError"] = True
     print(json.dumps({"id":req["id"],"result":result}),flush=True)
 """)
     monkeypatch.setattr(pc, "compute_driver_executable", lambda: (sys.executable, str(driver)))
@@ -50,7 +56,17 @@ for line in sys.stdin:
             chrome.configure("connect", value)
     with pytest.raises(ValueError):
         chrome.configure("other")
+    with pytest.raises(ValueError, match="Connect Chrome first"):
+        chrome.configure("test")
+    with pytest.raises(ValueError, match="folder name"):
+        chrome.configure("connect", token, "../")
     assert chrome.configure("connect", "PLAYWRIGHT_MCP_EXTENSION_TOKEN=" + token)
+    assert chrome.configure("test", profile="Profile 1")
+    with pytest.raises(ValueError, match="could not find"):
+        chrome.configure("connect", "b" * 36, "Profile 2")
+    assert chrome.enabled.read_text() == "Profile 1"
+    assert keys["playwright-extension"] == token
+    assert chrome.configure("test")
     assert chrome.configure("status")
     try:
         with pytest.raises(ValueError, match="fresh"):
@@ -76,3 +92,34 @@ for line in sys.stdin:
         assert not chrome.tabs and not keys
     finally:
         chrome.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("driver_error", "message"),
+    [
+        ("extension did not connect within 30s", "token and Chrome profile match"),
+        ("chrome executable not found", "locate Google Chrome"),
+        ("net::ERR_NAME_NOT_RESOLVED", "ERR_NAME_NOT_RESOLVED"),
+        ("arbitrary error", "Chrome action failed"),
+    ],
+)
+def test_driver_diagnostics_exclude_private_content(monkeypatch, driver_error, message):
+    bridge = pc.Bridge.__new__(pc.Bridge)
+    result = {"isError": True, "content": [{"text": driver_error + " private-token"}]}
+    monkeypatch.setattr(bridge, "request", lambda *_: result)
+    with pytest.raises(ValueError, match=message) as error:
+        bridge.tool("browser_snapshot")
+    assert "private-token" not in str(error.value)
+
+
+@pytest.mark.integration
+def test_failed_bridge_start_keeps_existing_pairing(tmp_path, monkeypatch):
+    driver = tmp_path / "unavailable.py"
+    driver.write_text("import sys\nsys.stdin.readline()\n")
+    monkeypatch.setattr(pc, "compute_driver_executable", lambda: (sys.executable, str(driver)))
+    chrome = pc.Chrome(tmp_path)
+    chrome.enabled.write_text("Default")
+    with pytest.raises(ValueError, match="bridge did not respond"):
+        chrome.configure("connect", "a" * 43, "Profile 1")
+    assert chrome.enabled.read_text() == "Default"

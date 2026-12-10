@@ -418,7 +418,15 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                 if self.path == "/chrome":
                     try:
                         return self.reply(
-                            200, {"paired": chrome.configure(args["action"], args.get("token", ""))}
+                            200,
+                            {
+                                "paired": chrome.configure(
+                                    args["action"], args.get("token", ""), args.get("profile")
+                                ),
+                                "profile": chrome.enabled.read_text()
+                                if chrome.enabled.exists()
+                                else "",
+                            },
                         )
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
