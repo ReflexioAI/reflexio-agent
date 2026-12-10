@@ -48,7 +48,7 @@ reflexio-agent component apply CANDIDATE-UUID
 Start the service with `reflexio-agent service start --host-commands`. Open chat
 and ask “Is Docker ready on this computer?” Review the host, directory and each
 argument in the approval card. Enter the separate host command key printed at
-startup in the password field and choose **Run once**. Keep the key out of chat.
+startup in the password field and choose **Run once** for this batch or **Allow for this chat** for subsequent batches and turns from this browser tab. Choose **Revoke host access** in the chat header to restore prompts for future batches. Opening a new conversation, a different device, or restarting the service requires fresh approval. Keep the key out of chat.
 The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
 recorded in the conversation and sent to the configured model. Stop cancels the
 active foreground command. Each command has a 30-second limit.

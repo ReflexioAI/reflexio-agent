@@ -46,7 +46,7 @@ def agent_main():
     start.add_argument(
         "--host-commands",
         action="store_true",
-        help="Enable individually approved commands on this computer",
+        help="Enable approved commands on this computer",
     )
     sharing = start.add_mutually_exclusive_group()
     sharing.add_argument(

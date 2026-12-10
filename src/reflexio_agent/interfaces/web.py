@@ -171,6 +171,13 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
         def local(self):
             return self.connection.getsockname()[0] == "127.0.0.1"
 
+        def host_client(self):
+            if self.local() or self.scheme() == "https":
+                value = self.headers.get("X-Reflexio-Host-Client", "")
+                if re.fullmatch(r"[0-9a-f-]{36}", value):
+                    return value
+            return None
+
         def scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
 
@@ -312,7 +319,10 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
-                        if pending := host_requests.current(s.id):
+                        client = self.host_client()
+                        if host_requests.granted(s.id, client):
+                            rows.insert(0, {"kind": "host_grant"})
+                        if pending := host_requests.current(s.id, client=client):
                             rows.append(
                                 {
                                     "kind": "host_request",
@@ -501,6 +511,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 if self.path == "/session-action":
                     try:
                         change_session(args["id"], args["action"], args.get("title"))
+                        if args["action"] in {"archive", "delete"}:
+                            host_requests.revoke(str(UUID(args["id"])))
                     except Timeout:
                         return self.reply(409, {"error": "Wait for the current reply to finish."})
                     except ValueError as exc:
@@ -547,6 +559,11 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/host-revoke":
+                    client = self.host_client()
+                    if not client or not host_requests.revoke(s.id, client=client):
+                        return self.reply(403, {"error": "No host permission on this client."})
+                    return self.reply(200, {})
                 if self.path == "/host-decision":
                     if not (self.local() or self.scheme() == "https") or not approval_key:
                         return self.reply(
@@ -561,7 +578,15 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         )
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
-                    if not host_requests.answer(s.id, args.get("token"), args["allow"]):
+                    remember = args.get("scope", "once")
+                    if remember not in {"chat", "once"}:
+                        raise ValueError()
+                    client = self.host_client() if remember == "chat" else None
+                    if remember == "chat" and not client:
+                        return self.reply(403, {"error": "Open the chat on the requesting device."})
+                    if not host_requests.answer(
+                        s.id, args.get("token"), args["allow"], remember_for=client
+                    ):
                         return self.reply(409, {"error": "This command request has ended."})
                     return self.reply(200, {})
                 if self.path == "/browser-decision":
@@ -602,6 +627,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     except Timeout:
                         return self.reply(409, {"error": "Conversation is busy"})
 
+                    client = self.host_client()
+
                     def work():
                         try:
                             send(
@@ -617,7 +644,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 paired_chrome=chrome,
                                 host_prompt=(
                                     lambda details, check: host_requests.request(
-                                        s.id, details, check
+                                        s.id, details, check, client=client
                                     )
                                 )
                                 if host_commands

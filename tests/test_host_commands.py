@@ -84,6 +84,40 @@ serve(0, True, '', host_commands=True)
                 expect(page.get_by_text("Host check finished.")).to_be_visible()
                 page.get_by_text("Exit status 0").click()
                 expect(page.get_by_text(os.uname().sysname, exact=True)).to_be_visible()
+
+                def ask_again():
+                    message = page.get_by_role("textbox", name="Message")
+                    message.fill("Check this host again")
+                    message.press("Enter")
+
+                ask_again()
+                page.get_by_role("button", name="Allow for this chat").click()
+                expect(page.get_by_text("Host check finished.")).to_have_count(2)
+                ask_again()
+                expect(page.get_by_text("Host check finished.")).to_have_count(3)
+                page.get_by_role("button", name="Revoke host access").click()
+                ask_again()
+                expect(page.get_by_role("button", name="Run once")).to_be_visible()
                 browser.close()
         finally:
             server.terminate()
+
+
+def test_session_grant_is_bound_to_requesting_client():
+    prompts = BrowserRequests()
+    waiting = threading.Event()
+    with ThreadPoolExecutor() as worker:
+        task = worker.submit(prompts.request, "chat", {}, lambda: None, waiting.set, client="first")
+        assert waiting.wait(2)
+        request = prompts.current("chat", client="second")
+        assert request and "canGrant" not in request
+        token = request["token"]
+        assert not prompts.answer("chat", token, True, remember_for="second")
+        assert prompts.answer("chat", token, True, remember_for="first")
+        task.result(timeout=2)
+    assert prompts.granted("chat", "first")
+    assert not prompts.granted("chat", "second")
+    assert not prompts.granted("chat", None)
+    assert not prompts.granted("other", "first")
+    prompts.revoke("chat")
+    assert not prompts.granted("chat", "first")
