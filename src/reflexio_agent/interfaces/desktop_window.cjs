@@ -91,7 +91,7 @@ app.whenReady().then(async () => {
     ipcMain.on("reflexio:notify", notify);
     win.once("closed", () => ipcMain.removeListener("reflexio:notify", notify));
   }
-  async function showPicker(theme) {
+  async function showPicker(theme, language) {
     if (overlay) return;
     const view = new WebContentsView({
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
@@ -119,7 +119,9 @@ app.whenReady().then(async () => {
       }
     });
     try {
-      await view.webContents.loadURL(picker + "/?overlay&theme=" + encodeURIComponent(theme) + "#" + pickerKey);
+      const preferences = new URLSearchParams({theme});
+      if (language === "en" || language === "es") preferences.set("language", language);
+      await view.webContents.loadURL(picker + "/?overlay&" + preferences + "#" + pickerKey);
       if (view === overlay) view.webContents.focus();
     } catch {
       if (view === overlay) {
@@ -145,7 +147,7 @@ app.whenReady().then(async () => {
     const next = new URL(event.url);
     if (next.origin === picker && next.pathname === "/") {
       event.preventDefault();
-      void showPicker(next.searchParams.get("theme") || "system");
+      void showPicker(next.searchParams.get("theme") || "system", next.searchParams.get("language"));
       return;
     }
     if (new URL(win.webContents.getURL()).origin === picker &&

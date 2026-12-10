@@ -585,7 +585,10 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
         picker_port = parse_qs(initial.query)["picker"][0]
         picker_key = initial.fragment.split(".")[-1]
         page = chat_page
-        page.goto(f"http://127.0.0.1:{picker_port}/?overlay&theme=dark#{picker_key}")
+        picker_url = f"http://127.0.0.1:{picker_port}/?overlay&theme=dark"
+        page.goto(f"{picker_url}&language=es#{picker_key}")
+        expect(page.get_by_role("heading", name="Cambiar de agente")).to_be_visible()
+        page.goto(f"{picker_url}#{picker_key}")
         expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.route("**/search", lambda route: route.fulfill(json=[]))

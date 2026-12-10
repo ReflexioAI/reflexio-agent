@@ -414,7 +414,7 @@
         const host = await response.json();
         document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
-          ? localize("Host commands enabled") : "Host commands off · Restart the service without --no-host-commands to enable.";
+          ? localize("Host commands enabled") : localize("Host commands off · Restart the service without --no-host-commands to enable.");
         status.textContent = localize("Connected");
       } catch { status.textContent = localize("Unavailable"); }
     });
@@ -423,7 +423,8 @@
       if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
         const key = sessionStorage.getItem("picker-" + pickerPort);
         const theme = document.documentElement.dataset.theme || "system";
-        location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
+        const preferences = new URLSearchParams({theme, language: document.getElementById("interfaceLanguage").value});
+        location.assign("http://127.0.0.1:" + pickerPort + "/?" + preferences + (key ? "#" + key : ""));
       } else {
         document.querySelector("#webSwitch input").value = location.origin;
         document.querySelector("#webSwitch").showModal();
@@ -612,9 +613,9 @@
       return entry.limits.filter(limit => !limit.reset || limit.reset > usageNow);
     }
     function usageFallback(entry) {
-      if (entry.status === "unconfigured") return "Not connected";
-      if (entry.status === "unavailable") return "Connection unavailable";
-      return "Quota unavailable";
+      if (entry.status === "unconfigured") return localize("Not connected");
+      if (entry.status === "unavailable") return localize("Connection unavailable");
+      return localize("Quota unavailable");
     }
     function renderDetail(entry) {
       const body = el("#detailBody");
@@ -626,16 +627,16 @@
       function field(label, value) {
         if (value == null || value === "") return;
         const row = node("div", "");
-        row.append(node("span", label), node("span", String(value)));
+        row.append(node("span", localize(label)), node("span", String(value)));
         body.append(row);
       }
       function showWindow(limit) {
         const window = quotaWindow(limit, usageNow);
         window.classList.add("detail-window");
         window.prepend(node("strong", limit.label));
-        if (limit.reset) window.lastChild.textContent = "Resets in " + window.lastChild.textContent;
+        if (limit.reset) window.lastChild.textContent = localize("Resets in ") + window.lastChild.textContent;
         body.append(window);
-        if (limit.remaining != null) field("Remaining", limit.remaining.toLocaleString() + " of " + limit.limit.toLocaleString());
+        if (limit.remaining != null) field("Remaining", limit.remaining.toLocaleString() + localize(" of ") + limit.limit.toLocaleString());
       }
       field("Plan", details.planType);
       field("Account", details.email);
@@ -645,38 +646,38 @@
       for (const group of details.groups || []) {
         if (!group.primary) body.append(node("h4", group.name));
         if (!group.primary || !details.planType) field("Plan", group.planType);
-        field(localize("Model"), group.normalModelSlug);
+        field("Model", group.normalModelSlug);
         if (!group.primary) currentLimits(group).forEach(showWindow);
         const credits = group.credits || {};
-        if (credits.unlimited) field("Credits", "Unlimited");
+        if (credits.unlimited) field("Credits", localize("Unlimited"));
         else if (credits.balance != null) field("Credits", credits.balance);
-        else if (credits.hasCredits != null) field("Credits", credits.hasCredits ? "Available" : "None available");
+        else if (credits.hasCredits != null) field("Credits", credits.hasCredits ? "Available" : localize("None available"));
         field("Limit status", group.rateLimitReachedType?.replaceAll("_", " "));
-        if (group.spendControlReached != null) field("Spend control", group.spendControlReached ? "Limit reached" : "Within limit");
+        if (group.spendControlReached != null) field("Spend control", group.spendControlReached ? localize("Limit reached") : localize("Within limit"));
         const spending = group.spending || {};
         field("Spending limit", spending.limit);
         field("Spent", spending.used);
         if (spending.remainingPercent != null) field("Spending allowance remaining", spending.remainingPercent + "%");
         if (spending.resetsAt) field("Spending allowance resets", date(spending.resetsAt));
       }
-      if (details.availableCount != null || details.resetCredits?.length) body.append(node("h4", "Account resets"));
+      if (details.availableCount != null || details.resetCredits?.length) body.append(node("h4", localize("Account resets")));
       field("Resets available", details.availableCount);
       for (const credit of details.resetCredits || []) {
-        body.append(node("h4", credit.title || "Reset credit"));
+        body.append(node("h4", credit.title || localize("Reset credit")));
         if (credit.description) body.append(node("p", credit.description));
         field("Status", credit.status);
-        field("Type", credit.resetType === "codexRateLimits" ? "Codex rate limits" : credit.resetType);
+        field("Type", credit.resetType === "codexRateLimits" ? localize("Codex rate limits") : credit.resetType);
         if (credit.grantedAt) field("Granted", date(credit.grantedAt));
         if (credit.expiresAt) field("Expires", date(credit.expiresAt));
       }
       if (!currentLimits(entry).length && !details.groups?.length) {
-        const status = {unconfigured: "No connection configured", unavailable: "Connection unavailable"};
-        body.append(node("p", status[entry.status] || "Quota not reported"));
+        const status = {unconfigured: localize("No connection configured"), unavailable: localize("Connection unavailable")};
+        body.append(node("p", status[entry.status] || localize("Quota not reported")));
       }
       if (entry.tokens != null) body.append(node("p", entry.tokens.toLocaleString() + " tokens · last reported request"));
       if (entry.requests) body.append(node("p", entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here"));
       const observed = Math.max(entry.provider_observed || 0, entry.limits_observed || 0, entry.tokens_observed || 0, entry.requests_observed || 0);
-      if (observed) body.append(node("small", "Last observed " + new Date(observed * 1000).toLocaleString()));
+      if (observed) body.append(node("small", localize("Last observed ") + new Date(observed * 1000).toLocaleString()));
       el("#planUsage").hidden = !["chatgpt", "codex"].includes(entry.provider) || entry.status !== "ready";
     }
     function renderUsage(now) {
@@ -753,8 +754,8 @@
         renderUsage(data.now ?? Date.now() / 1000);
         if (manual) {
           const plan = usageProviders.find(entry => entry.provider === "chatgpt");
-          el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? "ChatGPT refresh failed"
-            : plan?.refresh_status === "no_quota" ? "Plan quota available in ChatGPT settings"
+          el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? localize("ChatGPT refresh failed")
+            : plan?.refresh_status === "no_quota" ? localize("Plan quota available in ChatGPT settings")
             : "Checked";
           clearTimeout(feedbackTimer);
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
@@ -1212,12 +1213,13 @@
     if (!speechEngine.value) speechEngine.value = "local";
     function speechHint() {
       el("#speechHint").textContent = {
-        local: "First playback downloads a 132 MB English and Mandarin voice model to the agent host.",
-        system: "Use voices available on this device.",
-        elevenlabs: "Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply."
+        local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
+        system: localize("Use voices available on this device."),
+        elevenlabs: localize("Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply.")
       }[speechEngine.value];
     }
     speechHint();
+    document.addEventListener("interface-language-change", speechHint);
     speechEngine.onchange = () => {
       replyActions.stop();
       localStorage.speechEngine = speechEngine.value;
@@ -1296,7 +1298,7 @@
       const rows = await response.json();
       if (id !== active || view !== chatView || retryingView === view) return;
       const key =
-        active +
+        document.documentElement.lang + ":" + active +
         ":" +
         rows.length +
         ":" +
@@ -1680,6 +1682,7 @@
     document.addEventListener("interface-language-change", () => {
       toggleNavigation(!el("#sidebar").hidden);
       void list();
+      replyActions.stop();
       previous = "";
       void update();
     });
@@ -1799,13 +1802,13 @@
     };
     const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
     const commands = [
-      ["/extract", "Extract memories from this conversation"],
-      ["/tune", "Consolidate existing memories and skills"],
-      ["/candidates", "List proposed changes"],
-      ["/library", "List installed components"],
-      ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
-      ["/apply ID", "Apply a proposal"],
-      ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
+      ["/extract", localize("Extract memories from this conversation")],
+      ["/tune", localize("Consolidate existing memories and skills")],
+      ["/candidates", localize("List proposed changes")],
+      ["/library", localize("List installed components")],
+      ["/show TARGET", localize("Read memory/NAME or inspect a proposal ID")],
+      ["/apply ID", localize("Apply a proposal")],
+      ["/undo TARGET", localize("Restore memory/NAME or undo an applied proposal ID")],
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {

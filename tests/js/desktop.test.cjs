@@ -192,10 +192,10 @@ test("the chat window opens its project, plan and extension links in the system 
 test("the picker tracks window geometry and restores the chat after dismissal or selection", async () => {
   const { windows: [win], views } = await start(launch);
   const chat = win.webContents;
-  assert.ok(navigate(chat, picker + "/?theme=dark"));
+  assert.ok(navigate(chat, picker + "/?theme=dark&language=es"));
   await nextTick();
   const view = views[0];
-  assert.equal(view.webContents.getURL(), picker + "/?overlay&theme=dark#" + pickerKey);
+  assert.equal(view.webContents.getURL(), picker + "/?overlay&theme=dark&language=es#" + pickerKey);
   assert.equal(view.webContents.focus.mock.callCount(), 1);
   assert.equal(view.options.webPreferences.transparent, true);
   assert.equal(view.setBackgroundColor.mock.calls[0].arguments[0], "#00000000");

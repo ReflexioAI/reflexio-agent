@@ -23,7 +23,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       button.hidden = engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
-      const label = {read: "Read aloud", pause: localize("Pause reading"), resume: localize("Resume reading")}[state];
+      const label = localize({read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state]);
       button.setAttribute("aria-label", label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
     }

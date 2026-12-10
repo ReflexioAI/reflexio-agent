@@ -41,13 +41,14 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 <button class="primary">Connect</button></form><p id="feedback" role="status"></p></section>
 <script src="/assets/language.js"></script>
 <script>
-setupLanguage();
 const el = id => document.getElementById(id);
 const desktop = "{{pairing}}" === "desktop";
-const overlay = desktop && new URLSearchParams(location.search).has("overlay");
+const query = new URLSearchParams(location.search);
+setupLanguage(desktop ? query.get("language") : null);
+const overlay = desktop && query.has("overlay");
 document.documentElement.classList.toggle("overlay", overlay);
 let connecting = false;
-const theme = new URLSearchParams(location.search).get("theme");
+const theme = query.get("theme");
 if (["dark","light","system"].includes(theme)) document.documentElement.dataset.theme = theme;
 if (desktop && location.hash) {
   sessionStorage.pickerKey = location.hash.slice(1);
