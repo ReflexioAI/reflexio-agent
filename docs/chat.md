@@ -78,7 +78,7 @@ Desktop and web chat can display visual answers composed directly by the model. 
 
 ## Chat titles
 
-Automatic chat titles summarize a short excerpt of the conversation using a lightweight model. The OpenAI API and ChatGPT sign-in use GPT-6 Luna at low effort, and Anthropic uses Claude Haiku 5.5. When an untitled chat has at least two model requests in its turn budget, the agent reserves one to generate the title after replying. Automatic memory extraction can still run when a request remains. If naming fails, a later reply can supply the title. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Until a title is available, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.
+Automatic chat titles summarize a short excerpt of the conversation using a lightweight model. The OpenAI API and ChatGPT sign-in use GPT-6 Luna at low effort, and Anthropic uses Claude Haiku 5.5. After a reply in an untitled chat, the agent can make one title request outside the configured budget for replies and memory extraction. If naming fails, a later reply can supply the title. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Until a title is available, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.
 
 [Back to the quickstart](../README.md)
 

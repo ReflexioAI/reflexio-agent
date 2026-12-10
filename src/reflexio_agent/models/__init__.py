@@ -34,27 +34,20 @@ class Requests:
         self.event = event
         self.check = check
         self.left = config["calls"]
-        self.reserve_title = False
+        self._title_left = 1
         self.demo = demo
         self.secret = secret
         self.refresh = refresh
         self.preview = preview
         self.image: bytes | None = None
 
-    @property
-    def chat_left(self):
-        return self.left - int(self.reserve_title)
-
-    @property
-    def title_model(self):
+    def conversation_title(self, conversation):
         provider = self.config["provider"]
         if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
-            return self.config.get("title_model")
-        return "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
-
-    def conversation_title(self, conversation):
-        model = self.title_model
-        if self.demo or not self.left or not model:
+            model = self.config.get("title_model")
+        else:
+            model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
+        if self.demo or not self._title_left or not model:
             return None
         messages = [
             {
@@ -79,7 +72,7 @@ class Requests:
         try:
             return self._ask_once(messages, purpose, model=model)
         except InvalidProviderReply:
-            if purpose != "chat" or not self.chat_left:
+            if purpose != "chat" or not self.left:
                 raise
         self.check()
         if self.preview:
@@ -103,7 +96,7 @@ class Requests:
 
     def _ask_once(self, messages, purpose, *, model=None):
         self.check()
-        available = self.chat_left if purpose == "chat" else self.left
+        available = self._title_left if purpose == "title" else self.left
         if available <= 0:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
@@ -120,8 +113,11 @@ class Requests:
                     ),
                 },
             ]
-        self.left -= 1
-        self.event("request", {"purpose": purpose, "remaining": self.left})
+        if purpose == "title":
+            self._title_left -= 1
+        else:
+            self.left -= 1
+        self.event("request", {"purpose": purpose, "remaining": available - 1})
         if self.demo:
             if purpose in {"extract", "tune"}:
                 return {"changes": []}

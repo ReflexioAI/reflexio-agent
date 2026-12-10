@@ -58,6 +58,7 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
 
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
+    (session.path / "title.txt").write_text("Greeting")
     run(session, "Hi", secret="claude-key" if provider == "anthropic" else "")
     assert len(calls) == 1
     assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == ["Hello!"]
@@ -311,7 +312,7 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
 def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch):
     from reflexio_agent.components import target
 
-    # Learning has priority over naming when only two calls are available.
+    # Naming uses its own budget so both reply and learning still fit in two calls.
     monkeypatch.setenv("REFLEXIO_CALLS", "2")
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
@@ -334,6 +335,8 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
             }
             changes = [None, {**valid, "name": "../invalid"}, {**valid, "sources": ["bad"]}, valid]
             content = "```json\n" + json.dumps({"changes": changes}) + "\n```"
+        elif payload["model"] == "gpt-6-luna":
+            content = json.dumps({"title": "Favorite Japanese and Korean Foods"})
         else:
             content = json.dumps({"reply": reply})
         events = [
@@ -349,9 +352,17 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
     monkeypatch.setattr(httpx, "stream", stream)
     run(session, preference)
     events = session.events()
-    assert [e["kind"] for e in events][-3:] == ["request", "memory_updated", "finished"]
+    assert [e["data"] for e in events if e["kind"] == "request"] == [
+        {"purpose": "chat", "remaining": 1},
+        {"purpose": "extract", "remaining": 0},
+        {"purpose": "title", "remaining": 0},
+    ]
     assert next(e["data"] for e in events if e["kind"] == "assistant") == reply
-    assert events[-2]["data"]["memory"] == "food-preferences"
+    assert next(e["data"] for e in events if e["kind"] == "memory_updated")["memory"] == (
+        "food-preferences"
+    )
+    assert events[-1]["data"] == "complete"
+    assert (session.path / "title.txt").read_text() == "Favorite Japanese and Korean Foods"
     path = target("memory", "food-preferences")
     assert not (tmp_path / "learning" / "candidates").exists()
     assert path.read_text() == preference

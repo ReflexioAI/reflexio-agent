@@ -176,7 +176,7 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
-    config = settings({"calls": 3})
+    config = settings({"calls": 2})
 
     @contextmanager
     def stream(method, url, headers, timeout, json):
@@ -187,7 +187,7 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
                 {"type": "response.completed", "response": {}},
             ]
         else:
-            if request["remaining"] == 2:
+            if request["remaining"] == 1:
                 action = {
                     "tool": "propose",
                     "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
@@ -213,8 +213,8 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
         )
 
     assert [e["data"] for e in session.events() if e["kind"] == "request"] == [
-        {"purpose": "chat", "remaining": 2},
         {"purpose": "chat", "remaining": 1},
+        {"purpose": "chat", "remaining": 0},
         {"purpose": "title", "remaining": 0},
     ]
     assert session.events()[-1]["data"] == "complete"
