@@ -182,3 +182,6 @@ def test_desktop_app_approval_is_for_a_fixed_launch_only(monkeypatch):
     ) == {"opened": "Calculator"}
     assert requested == [("app", "Calculator", None)]
     assert calls == [["/usr/bin/open", "-a", "/System/Applications/Calculator.app"]]
+    monkeypatch.setattr(desktop_apps, "command", lambda *_, **__: {"returncode": 1})
+    with pytest.raises(ValueError, match="Could not open Calculator"):
+        desktop_apps.open_app("Calculator", lambda *_: None, lambda: None)

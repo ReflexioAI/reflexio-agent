@@ -1,4 +1,6 @@
 import json
+import re
+from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
@@ -27,9 +29,16 @@ def website_origin(url):
         or any(c.isspace() for c in parsed.netloc)
     ):
         raise ValueError("Enter an HTTP or HTTPS website address without credentials.")
-    host = parsed.hostname.encode("idna").decode("ascii")
-    if ":" in host:
-        host = f"[{host}]"
+    host = parsed.hostname
+    try:
+        address = ip_address(host)
+    except ValueError:
+        if not re.fullmatch(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?", host) or re.fullmatch(
+            r"(?:\d+|0x[0-9a-f]*)", host.rstrip(".").rsplit(".", 1)[-1]
+        ):
+            raise ValueError("Use the website's ASCII domain or standard IP address.") from None
+    else:
+        host = f"[{address.compressed}]" if address.version == 6 else str(address)
     port = parsed.port
     default = 443 if parsed.scheme == "https" else 80
     return f"{parsed.scheme}://{host}" + ("" if port in {None, default} else f":{port}")

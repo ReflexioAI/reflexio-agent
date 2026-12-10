@@ -64,4 +64,4 @@ Interactive `chat` and `ask` request approval in the terminal. Type `once` or `c
 
 In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Use the regular host command approval flow for other approved local commands.
 
-Paired Chrome asks on the host before opening a new origin directly or using a page on a new origin. Allow the origin for the current turn or save a rule in **Settings → Browser → Website permissions**. A click or redirect can load another page in Chrome before Reflexio asks to inspect or interact with it. Websites and their subresources use Chrome's normal networking.
+Paired Chrome asks on the host before opening a new origin directly or using a page on a new origin. Allow the origin for the current turn or save a rule in **Settings → Browser → Website permissions**. Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in Chrome before Reflexio asks to inspect or interact with it. Websites and their subresources use Chrome's normal networking.

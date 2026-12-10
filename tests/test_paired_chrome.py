@@ -24,21 +24,21 @@ for line in sys.stdin:
     if req["method"] == "tools/call":
         name = req["params"]["name"]
         args = req["params"]["arguments"]
-        if name == "browser_click" and args["target"] == "lost": break
+        if name == "browser_click" and args["target"] == "e5": break
         if name in ("browser_click", "browser_type"):
             assert "--background" not in sys.argv
         if name == "browser_snapshot":
-            text = "### Page\n- Page URL: " + url + "\n" + state
-            text += os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+            text = "### Page\n- Page URL: " + url + "\n### Snapshot\n```yaml\n"
+            text += "- button [ref=e1]\n- textbox [ref=e2]\n"
+            text += "- button [ref=e4]\n- button [ref=e5]\n"
+            text += state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] + "\n```"
             if "--background" in sys.argv:
                 text += " (background)"
-        elif name == "browser_evaluate":
-            text = "### Result\n" + json.dumps(url)
         else:
             if name == "browser_navigate": url = args["url"]
             state = name + ":" + str(args)
             text = ""
-        result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="bad"}
+        result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="e4"}
         if profile == "Profile 2":
             result["content"][0]["text"] = "Playwright Extension not found /private"
             result["isError"] = True
@@ -97,11 +97,15 @@ for line in sys.stdin:
             page, image = chrome.act("one", args)
             assert expected in page and token not in page and image is None
         assert chrome.act("two", {"op": "inspect"})[0].endswith("fresh[redacted]")
+        with pytest.raises(ValueError, match="approved website"):
+            chrome.act("two", {"op": "scroll", "pixels": 100})
+        with pytest.raises(ValueError, match="Use open"):
+            chrome.act("two", {"op": "eval"})
         assert "browser_click" in chrome.act("one", {"op": "inspect"})[0]
         with pytest.raises(ValueError, match="failed"):
-            chrome.act("one", {"op": "click", "ref": "bad"})
+            chrome.act("one", {"op": "click", "ref": "e4"})
         with pytest.raises(ValueError, match="disconnected"):
-            chrome.act("one", {"op": "click", "ref": "lost"})
+            chrome.act("one", {"op": "click", "ref": "e5"})
         assert "one" not in chrome.tabs
         assert not chrome.configure("disconnect")
         assert chrome.token_hint() == ""
@@ -203,9 +207,13 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
 
         def tool(self, tool, **args):
             if tool == "browser_snapshot":
-                return f"### Page\n- Page URL: {self.url}\nPrivate page contents"
-            if tool == "browser_evaluate":
-                return f'### Result\n"{self.url}"'
+                return (
+                    f"### Open tabs\n- 1: [Private popup](https://blocked.example/private)\n"
+                    f"### Page\n- Page URL: {self.url}\n"
+                    "### Snapshot\n```yaml\n- generic:\n"
+                    '  - iframe [ref=e2]:\n    - button "Private iframe" [ref=f1e1]\n'
+                    '  - link "Next" [ref=e3]\n```'
+                )
             self.actions.append(tool)
             if tool == "browser_navigate":
                 self.url = args["url"]
@@ -228,11 +236,21 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
     with pytest.raises(pc.WebsiteApproval, match="public.example"):
         chrome.act("chat", {"op": "open", "url": a})
     assert not tab.actions
-    chrome.act("chat", {"op": "open", "url": a}, granted=granted, prompt=allow)
+    page, _ = chrome.act("chat", {"op": "open", "url": a}, granted=granted, prompt=allow)
+    assert "Private iframe" not in page and "Private popup" not in page and 'link "Next"' in page
     assert decisions == [("chrome", a)]
     with pytest.raises(pc.WebsiteApproval, match="public.example"):
         chrome.act("chat", {"op": "inspect"})
-    chrome.act("chat", {"op": "click", "ref": "e1"}, granted=granted, prompt=allow)
+    with pytest.raises(ValueError, match="main Chrome page"):
+        chrome.act("chat", {"op": "click", "ref": "f1e1"}, granted=granted, prompt=allow)
+    with pytest.raises(ValueError, match="main-page selector"):
+        chrome.act(
+            "chat",
+            {"op": "click", "selector": "iframe >> internal:control=enter-frame"},
+            granted=granted,
+            prompt=allow,
+        )
+    chrome.act("chat", {"op": "click", "ref": "e3"}, granted=granted, prompt=allow)
     assert decisions == [("chrome", a), ("chrome", b)]
     assert tab.actions == ["browser_navigate", "browser_click"]
     chrome.rules.set("sites", b, "block")
@@ -250,5 +268,22 @@ def test_website_settings_normalize_origins_and_block_pending_approval(tmp_path)
     with pytest.raises(ValueError, match="blocked permission"):
         chrome.rules.set("sites", "https://example.com", "allow", from_prompt=True)
     assert chrome.rules.set("sites", "https://example.com", "ask") == {}
+    assert chrome.rules.set("sites", "http://[0:0:0:0:0:0:0:1]", "block") == {
+        "http://[::1]": "block"
+    }
+    with pytest.raises(ValueError, match="ASCII domain"):
+        chrome.rules.set("sites", "http://127.1", "allow")
     with pytest.raises(ValueError, match="without credentials"):
         chrome.rules.set("sites", "https://user:pass@example.com", "allow")
+    with pytest.raises(ValueError, match="HTTP or HTTPS"):
+        chrome.rules.set("sites", "https://exa\\mple.com", "allow")
+
+
+@pytest.mark.unit
+def test_chrome_metadata_and_targets_fail_closed():
+    report = "### Page\n- Page URL: https://one.example\n### Page\n- Page URL: https://two.example"
+    with pytest.raises(ValueError, match="did not report"):
+        pc.snapshot_origin(report)
+    with pytest.raises(ValueError, match="main Chrome page"):
+        pc.main_page_target("f1e1", '- link "Title [ref=f1e1]" [ref=e3]')
+    assert pc.main_page_target("css=a.next", "") == "css=a.next"

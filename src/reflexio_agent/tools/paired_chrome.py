@@ -43,21 +43,42 @@ class WebsiteApproval(ValueError):
 
 
 def snapshot_origin(snapshot):
-    page = re.search(r"(?m)^### Page\n- Page URL: ([^\r\n]+)", snapshot)
-    if not page:
+    urls = re.findall(r"(?m)^### Page\n- Page URL: ([^\r\n]+)", snapshot)
+    if len(urls) != 1:
         raise ValueError("Chrome did not report the current website.")
-    url = page[1]
-    return "" if url == "about:blank" else website_origin(url)
+    return "" if urls[0] == "about:blank" else website_origin(urls[0])
 
 
-def current_origin(tab):
-    # Keep the previous snapshot's element refs intact while checking the active page.
-    report = tab.tool("browser_evaluate", function="() => window.location.href")
-    result = re.search(r'(?m)^### Result\n("[^\r\n]+")$', report)
-    if not result:
-        raise ValueError("Chrome did not report the current website.")
-    url = json.loads(result[1])
-    return "" if url == "about:blank" else website_origin(url)
+def main_page_snapshot(snapshot):
+    # Playwright includes iframe accessibility trees inside the parent snapshot.
+    # Only return the approved tab's tree, without iframe contents or popup metadata.
+    _, _, tree = snapshot.partition("\n### Snapshot\n```yaml\n")
+    tree = tree.partition("\n```")[0]
+    lines = []
+    frame_indent = None
+    for line in tree.splitlines():
+        content = line.lstrip(" ")
+        indent = len(line) - len(content)
+        if frame_indent is not None and (not content.strip() or indent > frame_indent):
+            continue
+        frame_indent = None
+        if re.match(r"- iframe(?:\s|:|$)", content):
+            frame_indent = indent
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def main_page_target(target, snapshot):
+    if re.fullmatch(r"(?:f\d+)?e\d+", target):
+        # Ignore accessible names and values when looking for actual Playwright refs.
+        markup = re.sub(r'"(?:[^"\\]|\\.)*"', '""', snapshot)
+        if f"[ref={target}]" not in markup:
+            raise ValueError("Use a current element reference from the main Chrome page.")
+        return target
+    if ">>" in target:
+        raise ValueError("Use a main-page selector or an element reference.")
+    return "css=" + target.removeprefix("css=")
 
 
 class Bridge:
@@ -325,9 +346,13 @@ class Chrome:
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:
+                target = args.get("ref") or args["selector"] if op in {"click", "fill"} else None
                 if op in {"click", "fill", "scroll"}:
-                    site = current_origin(tab)
+                    snapshot = tab.tool("browser_snapshot")
+                    site = snapshot_origin(snapshot)
                     self.authorize(site, granted, inspect=True)
+                    if target is not None:
+                        target = main_page_target(target, main_page_snapshot(snapshot))
                     if not site:
                         raise ValueError("Open an approved website in the Chrome task tab first.")
                 if check:
@@ -335,20 +360,19 @@ class Chrome:
                 if op == "open":
                     tab.tool("browser_navigate", url=args["url"])
                 elif op == "click":
-                    tab.tool("browser_click", target=args.get("ref") or args["selector"])
+                    tab.tool("browser_click", target=target)
                 elif op == "fill":
-                    tab.tool(
-                        "browser_type",
-                        target=args.get("ref") or args["selector"],
-                        text=args["value"],
-                    )
+                    tab.tool("browser_type", target=target, text=args["value"])
                 elif op == "scroll":
                     tab.tool("browser_mouse_wheel", deltaY=int(args["pixels"]))
                 elif op != "inspect":
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
                 snapshot = tab.tool("browser_snapshot")
-                self.authorize(snapshot_origin(snapshot), granted, inspect=True)
-                return snapshot, None
+                site = snapshot_origin(snapshot)
+                self.authorize(site, granted, inspect=True)
+                return f"### Page\n- Page URL: {site or 'about:blank'}\n" + main_page_snapshot(
+                    snapshot
+                ), None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
                 raise ValueError(
