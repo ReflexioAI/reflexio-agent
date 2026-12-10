@@ -56,7 +56,9 @@ def test_browser_decision_binds_to_session_and_request(allow):
     with ThreadPoolExecutor(1) as pool:
         task = pool.submit(requests.ask, "chat", "allow", "https://example.com", ready.set, None)
         assert ready.wait(2)
-        token = requests.current("chat")["token"]
+        pending = requests.current("chat")
+        assert pending
+        token = pending["token"]
         assert not requests.answer("other", token, True)
         assert not requests.answer("chat", "stale", True)
         assert requests.answer("chat", token, allow)
