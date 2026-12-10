@@ -613,3 +613,12 @@ article section[data-kind="host_request"] {
 [data-kind="host_request"] code { font-size: .85rem; white-space: pre-wrap; }
 .host-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .host-actions button:first-child { background: var(--primary); color: var(--on-primary); }
+
+.terminal-control { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 8px; color: var(--subtle); font-size: .8rem; }
+#terminalMode { border: 0; padding: 4px; border-radius: 6px; background: transparent; color: var(--ink); font-size: inherit; }
+#terminalMode:not(:disabled):hover, #terminalMode:focus-visible { background: var(--accent); }
+#chat form:has(#voiceBar:not([hidden])) .terminal-control { display: none; }
+.settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.access-rule span { min-width: 0; overflow-wrap: anywhere; }
+.settings-page .access-rule select { width: auto; max-width: 55%; }
+#addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }

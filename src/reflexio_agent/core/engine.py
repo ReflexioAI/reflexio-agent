@@ -26,7 +26,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import host, reusable, weather
+from reflexio_agent.tools import desktop_apps, host, reusable, weather
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
@@ -101,8 +101,10 @@ class Environment:
         host_prompt=None,
         instructions="",
         html_preview=False,
+        app_access=False,
     ):
         self.host_prompt = host_prompt
+        self.app_access = app_access
         self.html_preview = html_preview
         self.instructions = instructions
         self.catalog = catalog
@@ -140,6 +142,8 @@ class Environment:
     def dispatch(self, tool, args, source):
         if tool == "host_command" and self.host_prompt:
             return host.execute(args, self.host_prompt, self.requests.check, self.event)
+        if tool == "open_app" and self.app_access and self.browser.prompt:
+            return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
             folder = home() / "workspaces"
             folder.mkdir(exist_ok=True)
@@ -232,6 +236,7 @@ def invoke(env, task, context):
         paired_chrome=bool(getattr(env.browser, "paired", None)),
         host_commands=bool(env.host_prompt),
         interactive_browser=bool(getattr(env.browser, "prompt", None)),
+        app_access=env.app_access,
     )
     result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":
@@ -254,6 +259,7 @@ def run(
     browser_prompt=None,
     host_prompt=None,
     paired_chrome=None,
+    app_access=False,
 ):
     with (
         nullcontext()
@@ -310,7 +316,10 @@ def run(
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
         if paired_chrome and paired_chrome.enabled.exists():
-            browser.paired = lambda args: paired_chrome.act(session.id, args)
+            chrome_sites: set[str] = set()
+            browser.paired = lambda args: paired_chrome.act(
+                session.id, args, granted=chrome_sites, prompt=browser.prompt, check=check
+            )
         history = session.events()
         started = {e["run"] for e in history if e["kind"] == "started"}
         ended = {e["run"] for e in history if e["kind"] == "finished"}
@@ -433,6 +442,7 @@ def run(
                         instructions=personal_instructions(),
                         host_prompt=host_prompt,
                         html_preview=html_preview,
+                        app_access=app_access,
                     )
                     output = invoke(
                         env,

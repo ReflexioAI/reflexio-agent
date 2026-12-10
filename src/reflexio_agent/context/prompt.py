@@ -1,5 +1,6 @@
 from importlib.resources import files
 
+from reflexio_agent.configuration.permissions import SUPPORTED_APPS
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
@@ -11,6 +12,7 @@ def build_system_prompt(
     interactive_browser=False,
     paired_chrome=False,
     host_commands=False,
+    app_access=False,
 ):
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
@@ -19,6 +21,12 @@ def build_system_prompt(
     execution = resources.joinpath("tools", contract).read_text(encoding="utf-8").strip()
     if host_commands:
         execution = execution.replace("{host_os}", operating_system())
+    if app_access:
+        execution += (
+            '\n\nUse {"tool":"open_app","args":{"name":"Calculator"}} to open a supported '
+            "Mac app when asked. Supported apps: " + ", ".join(SUPPORTED_APPS) + ". "
+            "This tool only launches the app. Say so if asked to click, type or read its contents."
+        )
     browser = (
         "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) returns a screenshot and "
         "page snapshot. Use refs from the latest snapshot for click/fill. Verify the outcome. "
@@ -30,7 +38,7 @@ def build_system_prompt(
         browser = (
             "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) controls this chat's "
             "task tab in the host's signed-in Chrome profile. Use refs from the latest "
-            "page snapshot. Inspect the result before reporting success."
+            "page snapshot. New sites may need approval. Inspect results before reporting success."
         )
     elif interactive_browser:
         browser += (

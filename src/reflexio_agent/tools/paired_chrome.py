@@ -10,11 +10,11 @@ import threading
 from contextlib import closing, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlsplit
 
 from keyring.errors import KeyringError
 from playwright._impl._driver import compute_driver_executable
 
+from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.secrets import credential
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -33,6 +33,80 @@ def profile_options(profile):
 
 class ExtensionNotFound(ValueError):
     pass
+
+
+class WebsiteApproval(ValueError):
+    def __init__(self, site, *, inspect):
+        super().__init__(f"Chrome needs approval to use {site}.")
+        self.site = site
+        self.inspect = inspect
+
+
+# Keep this adapter fixed. The model supplies JSON data, never Playwright code.
+DOCUMENT_OPERATION = """async (page, input) => {
+  const key = Symbol.for("reflexio.chrome.document");
+  if (!page[key]) {
+    page[key] = crypto.randomUUID();
+    page.on("framenavigated", frame => {
+      if (frame === page.mainFrame()) page[key] = crypto.randomUUID();
+    });
+  }
+  const state = () => ({url: page.url(), document: page[key]});
+  const matches = () => input.url === page.url() && input.document === page[key];
+  const moved = () => ({...state(), moved: true});
+  if (input.op === "location") return state();
+  if (input.op === "open") {
+    await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
+    return state();
+  }
+  if (!matches()) return moved();
+  if (input.op === "inspect") {
+    const tree = await page.ariaSnapshot({mode: "ai"});
+    return matches() ? {...state(), tree: tree.slice(0, 6000)} : moved();
+  }
+  const element = await page.locator(input.target).elementHandle({timeout: 5000});
+  try {
+    if (!matches()) return moved();
+    if (input.op === "click") await element.click({timeout: 5000});
+    if (input.op === "fill") await element.fill(input.value, {timeout: 5000});
+    if (input.op === "scroll") {
+      await element.evaluate((root, pixels) => root.scrollBy(0, pixels), input.value);
+    }
+    return state();
+  } finally {
+    await element.dispose().catch(() => {});
+  }
+}"""
+
+
+def main_page_snapshot(tree):
+    # Playwright includes iframe accessibility trees inside the parent snapshot.
+    # The parent page's approval does not authorize embedded websites.
+    lines = []
+    frame_indent = None
+    for line in tree.splitlines():
+        content = line.lstrip(" ")
+        indent = len(line) - len(content)
+        if frame_indent is not None and (not content.strip() or indent > frame_indent):
+            continue
+        frame_indent = None
+        if re.match(r"- iframe(?:\s|:|$)", content):
+            frame_indent = indent
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def main_page_target(target, snapshot):
+    if re.fullmatch(r"(?:f\d+)?e\d+", target):
+        # Ignore accessible names and values when looking for actual Playwright refs.
+        markup = re.sub(r'"(?:[^"\\]|\\.)*"', '""', snapshot)
+        if f"[ref={target}]" not in markup:
+            raise ValueError("Use a current element reference from the main Chrome page.")
+        return "aria-ref=" + target
+    if ">>" in target:
+        raise ValueError("Use a main-page selector or an element reference.")
+    return "css=" + target.removeprefix("css=")
 
 
 class Bridge:
@@ -122,7 +196,7 @@ class Bridge:
             if reply.get("id") == self.sequence:
                 return reply["result"]
 
-    def tool(self, name, **args):
+    def tool(self, name, *, truncate=True, **args):
         result = self.request("tools/call", {"name": name, "arguments": args})
         if result.get("isError"):
             detail = " ".join(item.get("text", "") for item in result["content"])
@@ -143,7 +217,7 @@ class Bridge:
                 code = re.search(r"net::ERR_[A-Z_]+", detail)
                 if code:
                     raise ValueError("Chrome could not load the page (" + code[0] + ").")
-            if "TimeoutError:" in detail and name in {"browser_click", "browser_type"}:
+            if "TimeoutError:" in detail and name in {"browser_click", "browser_run_code_unsafe"}:
                 raise ValueError(
                     "Chrome timed out interacting with the element. Keep the Reflexio task tab "
                     "selected and inspect the page before retrying."
@@ -151,9 +225,23 @@ class Bridge:
             raise ValueError(
                 "Chrome action failed. Check the extension and inspect the page before retrying."
             )
-        return "\n".join(
+        output = "\n".join(
             item["text"] for item in result["content"] if item["type"] == "text"
-        ).replace(self.token, "[redacted]")[:6000]
+        ).replace(self.token, "[redacted]")
+        return output[:6000] if truncate else output
+
+    def document(self, op, **args):
+        data = json.dumps({**args, "op": op})
+        report = self.tool(
+            "browser_run_code_unsafe",
+            truncate=False,
+            code=f"async page => ({DOCUMENT_OPERATION})(page, {data})",
+            _meta={"json": True},
+        )
+        value = json.loads(json.loads(report)["result"])
+        if value.get("moved"):
+            raise ValueError("The Chrome page changed. Inspect the new page before retrying.")
+        return value
 
     def close(self):
         if self.proc.stdin:
@@ -189,6 +277,7 @@ def open_bridge(token, profile, *, background=True):
 class Chrome:
     def __init__(self, root):
         self.enabled = root / "chrome-paired"
+        self.rules = PermissionRules(root)
         self.tabs = {}
         self.lock = threading.RLock()
 
@@ -252,19 +341,36 @@ class Chrome:
                 tab.close()
             self.tabs.clear()
 
-    def act(self, session, args):
+    def act(self, session, args, *, granted=None, prompt=None, check=None):
+        if granted is None:
+            granted = set()
+        while True:
+            try:
+                return self._act(session, args, granted, check)
+            except WebsiteApproval as request:
+                if prompt is None:
+                    raise
+                prompt("chrome", request.site, None)
+                granted.add(request.site)
+                if request.inspect:
+                    # A link or redirect may already have navigated. Never repeat a click or
+                    # type into a different page with references from the previous snapshot.
+                    args = {"op": "inspect"}
+
+    def authorize(self, site, granted, *, inspect=False):
+        decision = self.rules.read()["sites"].get(site)
+        if decision == "block":
+            raise ValueError(f"Chrome website blocked in Settings: {site}")
+        if decision != "allow" and site not in granted:
+            raise WebsiteApproval(site, inspect=inspect)
+
+    def _act(self, session, args, granted, check):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
             op = args["op"]
             if op == "open":
-                url = urlsplit(args["url"])
-                if (
-                    url.scheme not in {"http", "https"}
-                    or not url.hostname
-                    or url.username is not None
-                ):
-                    raise ValueError("Open an HTTP or HTTPS URL without credentials.")
+                self.authorize(website_origin(args["url"]), granted)
             if session not in self.tabs:
                 if op not in {"inspect", "open"}:
                     raise ValueError("This chat has a fresh Chrome tab. Open or inspect it first.")
@@ -280,23 +386,39 @@ class Chrome:
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:
+                if check:
+                    check()
                 if op == "open":
-                    tab.tool("browser_navigate", url=args["url"])
-                elif op == "click":
-                    tab.tool("browser_click", target=args.get("ref") or args["selector"])
-                elif op == "fill":
-                    tab.tool(
-                        "browser_type",
-                        target=args.get("ref") or args["selector"],
-                        text=args["value"],
+                    state = tab.document("open", target=args["url"])
+                else:
+                    state = tab.document("location")
+                tree = self._observe(tab, state, granted)
+                if op in {"click", "fill", "scroll"}:
+                    if state["url"] == "about:blank":
+                        raise ValueError("Open an approved website in the Chrome task tab first.")
+                    target = (
+                        "html"
+                        if op == "scroll"
+                        else main_page_target(args.get("ref") or args["selector"], tree)
                     )
-                elif op == "scroll":
-                    tab.tool("browser_mouse_wheel", deltaY=int(args["pixels"]))
-                elif op != "inspect":
+                    value = int(args["pixels"]) if op == "scroll" else args.get("value")
+                    if check:
+                        check()
+                    state = tab.document(op, **state, target=target, value=value)
+                    tree = self._observe(tab, state, granted)
+                elif op not in {"inspect", "open"}:
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
-                return tab.tool("browser_snapshot"), None
+                return f"### Page\n- Page URL: {state['url']}\n{tree}", None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
                 raise ValueError(
                     "Chrome disconnected. Inspect the page before repeating an action."
                 ) from None
+
+    def _observe(self, tab, state, granted):
+        url = state["url"]
+        if url == "about:blank":
+            return ""
+        self.authorize(website_origin(url), granted, inspect=True)
+        result = tab.document("inspect", **state)
+        return main_page_snapshot(result["tree"])

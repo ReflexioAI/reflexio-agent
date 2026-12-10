@@ -337,11 +337,13 @@ def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, htm
         browser=SimpleNamespace(origins=origins),
         host_prompt=None,
         html_preview=html_preview,
+        app_access=html_preview,
     )
     engine.invoke(env, "Look up a page", "")
     instructions = agent.run.call_args.kwargs["instructions"]
     assert "without network access" in instructions
     assert ("fenced rich-html" in instructions) == html_preview
+    assert ('"tool":"open_app"' in instructions) == html_preview
     assert ("HTML preview is unavailable" in instructions) != html_preview
     assert ("browser(op=" in instructions) == bool(origins)
     assert ("https://example.org" if origins else "Browsing is disabled") in instructions

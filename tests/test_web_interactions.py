@@ -4,6 +4,44 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
+    page = chat_page
+
+    def ask(text):
+        message = page.get_by_role("textbox", name="Message")
+        message.fill(text)
+        message.press("Enter")
+
+    ask("app Calculator")
+    page.get_by_role("button", name="Always allow this app").click()
+    replies = page.get_by_label("Assistant reply").filter(has_text="Approved Calculator")
+    expect(replies).to_have_count(1)
+    ask("app Calculator")
+    expect(replies).to_have_count(2)
+    ask("chrome https://example.com")
+    page.get_by_role("button", name="Always allow this site").click()
+    expect(page.get_by_text("Approved https://example.com", exact=True)).to_be_visible()
+
+    page.get_by_role("button", name="Open settings").click()
+    page.get_by_role("button", name="Computer Use").click()
+    app = page.get_by_role("combobox", name="Calculator permission")
+    expect(app).to_have_value("allow")
+    app.select_option("block")
+    expect(app).to_have_value("block")
+    page.get_by_role("button", name="Browser", exact=True).click()
+    site = page.get_by_role("combobox", name="https://example.com permission")
+    expect(site).to_have_value("allow")
+    site.select_option("ask")
+    expect(site).to_have_count(0)
+    page.get_by_label("Website", exact=True).fill("https://example.com")
+    page.get_by_role("button", name="Block website").click()
+    expect(site).to_have_value("block")
+    page.get_by_role("button", name="Back to chat").click()
+    ask("app Calculator")
+    expect(page.get_by_text("Calculator is blocked in Computer Use settings.")).to_be_visible()
+
+
 def test_browser_agent_details_and_switch(chat_page: Page):
     page = chat_page
     page.route("**/host", lambda route: route.fulfill(json={"name": "Office Mac"}))
