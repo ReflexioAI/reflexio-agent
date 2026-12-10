@@ -1,5 +1,6 @@
 from importlib.resources import files
 
+from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
 
@@ -14,8 +15,10 @@ def build_system_prompt(
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    contract = "host.md" if host_commands else "host-disabled.md"
+    execution = resources.joinpath("tools", contract).read_text(encoding="utf-8").strip()
     if host_commands:
-        tools += "\n" + resources.joinpath("tools", "host.md").read_text(encoding="utf-8").strip()
+        execution = execution.replace("{host_os}", operating_system())
     browser = (
         "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) returns a screenshot and "
         "page snapshot. Use refs from the latest snapshot for click/fill. Verify the outcome. "
@@ -42,4 +45,4 @@ def build_system_prompt(
         if html_preview
         else "Interface: text. HTML preview is unavailable."
     )
-    return "\n\n".join((system, tools, browser, connectors, interface))
+    return "\n\n".join((system, execution, tools, browser, connectors, interface))

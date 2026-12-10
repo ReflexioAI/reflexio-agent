@@ -8,7 +8,7 @@ Run `reflexio-agent --help` for the command list. Add `--help` after a command t
 | `ask MESSAGE [--session ID] [--json]` | Print one reply. Use `--json` for the session ID and events. |
 | `setup` | Choose a subscription or API key |
 | `desktop` | Open the desktop app |
-| `service start [--local-only] [--port PORT]` | Print local and private-network links plus a pairing code when sharing is available. |
+| `service start [--local-only] [--port PORT] [--host-commands]` | Print local and private-network links plus a pairing code when sharing is available. |
 | `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
 | `key set`, `key status`, `key delete` | Manage the configured provider's key |
 | `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |

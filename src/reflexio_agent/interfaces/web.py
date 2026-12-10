@@ -40,6 +40,7 @@ from reflexio_agent.interfaces.rich_reply import render_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 from reflexio_agent.tools.weather import connector_card
 
@@ -240,7 +241,14 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
             if not self.authenticated():
                 return self.reply(403, {})
             if path == "/host":
-                return self.reply(200, {"name": socket.gethostname()})
+                return self.reply(
+                    200,
+                    {
+                        "name": socket.gethostname(),
+                        "os": operating_system(),
+                        "hostCommands": host_commands,
+                    },
+                )
             if path == "/skills":
                 return self.reply(
                     200,

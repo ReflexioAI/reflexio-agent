@@ -2,11 +2,17 @@
 
 import json
 import os
+import platform
 import shutil
 import socket
 from pathlib import Path
 
 from reflexio_agent.tools.shell import command
+
+
+def operating_system():
+    name = platform.system()
+    return "macOS" if name == "Darwin" else name
 
 
 def execute(args, approve, check, event):
