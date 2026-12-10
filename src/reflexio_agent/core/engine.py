@@ -434,7 +434,7 @@ def run(
                         ):
                             return
                         proposed = clean(requests.conversation_title(conversation))
-                        if proposed:
+                        if isinstance(proposed, str):
                             with session.learning_commit():
                                 # A manual rename can happen while the provider is responding.
                                 if not (session.path / "title.txt").exists():
