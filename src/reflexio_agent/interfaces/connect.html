@@ -38,7 +38,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 <p id="hint" hidden>On the computer running the agent, look in the terminal where you ran <code>reflexio-agent service start</code>. The six-digit code appears below the network address.</p>
 <div class="code-entry"><label for="code" class="code-cells" aria-hidden="true">
 <span></span><span></span><span></span><span></span><span></span><span></span></label>
-<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" aria-describedby="hint"></div></div></div>
+<input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="7" required autocomplete="one-time-code" aria-describedby="hint"></div></div></div>
 <button class="primary">Connect</button></form><p id="feedback" role="status"></p></section>
 <script>
 const el = id => document.getElementById(id);
@@ -76,6 +76,15 @@ el("codeField").onpointerleave = () => { if (!pinned) showHelp(false); };
 el("help").onclick = () => { pinned = !pinned; showHelp(pinned); };
 el("help").onblur = () => { pinned = false; showHelp(false); };
 el("url").oninput = updateCode;
+el("code").oninput = event => {
+  const input = event.target;
+  const digits = input.value.replaceAll("-", "").slice(0, 6);
+  if (input.value !== digits) {
+    const caret = input.value.slice(0, input.selectionStart).replaceAll("-", "").length;
+    input.value = digits;
+    input.setSelectionRange(caret, caret);
+  }
+};
 async function go(back) {
   if (connecting) return;
   connecting = true;
