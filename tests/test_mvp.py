@@ -165,7 +165,8 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
 
 
 @pytest.mark.integration
-def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypatch):
+@pytest.mark.parametrize("title", ["CSV workflow setup", " "])
+def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypatch, title):
     from concurrent.futures import ThreadPoolExecutor
     from contextlib import contextmanager
     from json import dumps
@@ -183,7 +184,7 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
         request = [e["data"] for e in session.events() if e["kind"] == "request"][-1]
         if request["purpose"] == "title":
             events = [
-                {"type": "response.output_text.delta", "delta": '{"title":"CSV workflow setup"}'},
+                {"type": "response.output_text.delta", "delta": dumps({"title": title})},
                 {"type": "response.completed", "response": {}},
             ]
         else:
@@ -218,7 +219,23 @@ def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypat
         {"purpose": "title", "remaining": 0},
     ]
     assert session.events()[-1]["data"] == "complete"
-    assert (session.path / "title.txt").read_text() == "CSV workflow setup"
+    title_path = session.path / "title.txt"
+    if title.strip():
+        assert title_path.read_text() == title
+    else:
+        assert not title_path.exists()
+        assert any(e["kind"] == "title_error" for e in session.events())
+        with ThreadPoolExecutor() as learning_worker:
+            run(
+                session,
+                "Please continue.",
+                secret="test-key",
+                config=config,
+                learning_worker=learning_worker,
+            )
+        purposes = [e["data"]["purpose"] for e in session.events() if e["kind"] == "request"]
+        assert purposes.count("title") == 1
+        assert session.events()[-1]["data"] == "complete"
 
 
 @pytest.mark.browser

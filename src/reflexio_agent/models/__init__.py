@@ -66,7 +66,10 @@ class Requests:
                 ),
             },
         ]
-        return self.ask(messages, "title", model=model).get("title")
+        title = self.ask(messages, "title", model=model).get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise InvalidProviderReply("The model returned no usable title.")
+        return title
 
     def ask(self, messages, purpose, *, model=None):
         try:
