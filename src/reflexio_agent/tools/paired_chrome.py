@@ -16,7 +16,6 @@ from playwright._impl._driver import compute_driver_executable
 
 from reflexio_agent.secrets import credential
 
-
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 
