@@ -38,6 +38,12 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI provider accounts** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
+## Use your signed-in Chrome browser
+
+On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. Open the extension, copy its connection token, paste it in Settings, and choose **Connect Chrome**. Reflexio saves the token in your operating system keychain.
+
+In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Continue in the same conversation to use the same task tab. A paired phone can direct that tab while you work in another tab on the host. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
+
 ## Connect from a phone, iPad, or another computer
 
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)

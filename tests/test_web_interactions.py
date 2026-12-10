@@ -1097,3 +1097,24 @@ def test_browser_permission_then_handoff_in_chat(chat_page):
     chat_page.get_by_role("button", name="Allow", exact=True).click()
     chat_page.get_by_role("button", name="Resume", exact=True).click()
     expect(chat_page.get_by_text("Back in control")).to_be_visible()
+
+
+def test_pair_host_chrome(chat_page: Page):
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Browser", exact=True).click()
+    expect(page.locator("#chromeStatus")).to_have_text("Using the isolated browser.")
+    token = page.get_by_label("Extension token")
+    token.fill("invalid")
+    page.get_by_role("button", name="Connect Chrome", exact=True).click()
+    expect(token).to_have_value("")
+    expect(page.locator("#chromeStatus")).to_contain_text("token")
+    page.route("**/chrome", lambda r: r.fulfill(json={"paired": True}), times=1)
+    token.fill("fixture-token")
+    page.get_by_role("button", name="Connect Chrome", exact=True).click()
+    expect(page.locator("#chromeStatus")).to_contain_text("saved")
+    page.get_by_role("button", name="Disconnect Chrome").click()
+    expect(page.locator("#chromeStatus")).to_contain_text("isolated")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.locator("#browserPage")).to_be_hidden()

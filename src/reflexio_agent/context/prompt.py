@@ -3,7 +3,9 @@ from importlib.resources import files
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
 
-def build_system_prompt(browser_origins, *, html_preview, interactive_browser=False):
+def build_system_prompt(
+    browser_origins, *, html_preview, interactive_browser=False, paired_chrome=False
+):
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
@@ -14,7 +16,13 @@ def build_system_prompt(browser_origins, *, html_preview, interactive_browser=Fa
         if browser_origins or interactive_browser
         else "Browsing is disabled."
     )
-    if interactive_browser:
+    if paired_chrome:
+        browser = (
+            "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) controls this chat's "
+            "background tab in the host's signed-in Chrome profile. Use refs from the latest "
+            "page snapshot. Inspect the result before reporting success."
+        )
+    elif interactive_browser:
         browser += (
             " Open a URL to request host permission for a new origin. "
             "Use op=handoff when the user needs to interact privately on the agent host."

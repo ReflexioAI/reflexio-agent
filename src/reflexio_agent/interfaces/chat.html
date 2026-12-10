@@ -52,10 +52,24 @@
     <nav aria-label="Settings pages">
       <h2>Settings</h2>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
+      <button id="browserNav" aria-controls="browserPage">Browser</button>
       <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI provider accounts</button>
     </nav>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
+  <main id="browserPage" hidden>
+    <header class="settings-path">Settings / Browser</header>
+    <section>
+      <h2>Connect Chrome</h2>
+      <p>Allow chats on this host and its paired devices to use your signed-in Chrome profile in a background tab.</p>
+      <p>Install the <a href="https://chromewebstore.google.com/detail/mmlmfjhmonkocbjadbfplnigmagldckm" target="_blank" rel="noopener noreferrer">Playwright extension</a> in Chrome on this computer. Open its settings and copy the connection token.</p>
+      <label for="chromeToken">Extension token</label>
+      <input id="chromeToken" type="password" autocomplete="off" spellcheck="false">
+      <button id="chromeConnect">Connect Chrome</button>
+      <button id="chromeDisconnect" hidden>Disconnect Chrome</button>
+      <p id="chromeStatus" role="status"></p>
+    </section>
+  </main>
   <main id="preferences" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI provider accounts</span></header>
     <section>
@@ -664,6 +678,8 @@
       if (compact.matches) toggleNavigation(false);
       el("#settingsSidebar").hidden = true;
       el("#profilePage").hidden = true;
+      el("#browserPage").hidden = true;
+      el("#chromeToken").value = "";
       el("#preferences").hidden = true;
       el("#chat").hidden = false;
       el("#key").value = "";
@@ -764,6 +780,19 @@
         }
       }
     }
+    async function chromeSetting(action) {
+      const token = el("#chromeToken").value;
+      el("#chromeToken").value = "";
+      try {
+        const result = await post("/chrome", {action, token});
+        el("#chromeDisconnect").hidden = !result.paired;
+        el("#chromeStatus").textContent = result.paired ? "Pairing saved in the host keychain." : "Using the isolated browser.";
+      } catch (err) { el("#chromeStatus").textContent = err.message; }
+    }
+    el("#browserNav").hidden = !local;
+    el("#browserNav").onclick = () => { showSettingsPage(el("#browserPage")); chromeSetting("status"); };
+    el("#chromeConnect").onclick = () => chromeSetting("connect");
+    el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
     el("#settings").onclick = el("#connectionNav").onclick = async () => {
       if (!el("#preferences").hidden) return;
       showSettingsPage(el("#preferences"));
