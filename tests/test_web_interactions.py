@@ -1326,6 +1326,15 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
         expect(page.get_by_text("Provider unavailable.", exact=True)).to_be_visible()
         assert prompt.evaluate("(node) => node === window.originalPrompt") == (scenario == "failed")
         expect(page.locator("#chat .empty")).to_be_hidden()
+        if scenario == "failed":
+            expect(page.locator("article > section").first).to_have_text("First prompt")
+            page.locator("#sidebarSettings").click()
+            page.get_by_role("button", name="General", exact=True).click()
+            page.locator("#interfaceLanguage").select_option("es")
+            page.get_by_role("button", name="Volver al chat", exact=True).click()
+            assert page.get_by_label("Tu mensaje").evaluate(
+                "(node) => node === window.originalPrompt"
+            )
         return
     expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
     expect(prompt).to_have_text("First prompt")

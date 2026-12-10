@@ -1394,7 +1394,7 @@
       activity.hidden = false;
       try {
         const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalPreference()});
-        if (view === chatView) await select(branch, {prompt, runStart, position});
+        if (view === chatView) await select(branch, {prompt, runStart, failed: false});
         await list();
       } catch (error) {
         if (view === chatView) {
@@ -1530,7 +1530,7 @@
       }
       el("#stop").hidden = lastRun?.kind !== "started";
       // The fork can be read before its worker journals the retried prompt.
-      if (retryPrompt && !newPrompt && working) {
+      if (retryPrompt && !retryPrompt.failed && !newPrompt && working) {
         activity.textContent = localize("Regenerating…");
         return;
       }
@@ -1550,7 +1550,11 @@
       const userTurns = new Map();
       const runStarts = new Map();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
+      let fallbackPosition = Infinity;
       for (const [index, e] of rows.entries()) {
+        if (retryPrompt && !newPrompt && index === retryPrompt.runStart) {
+          fallbackPosition = transcript.childElementCount;
+        }
         if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
@@ -1720,7 +1724,13 @@
           return old;
         });
         // A provider can fail before it records the prompt. Keep it above the failure.
-        if (retryPrompt && !newPrompt) desired.splice(retryPrompt.position, 0, retryPrompt.prompt);
+        if (retryPrompt && !newPrompt) {
+          const {prompt} = retryPrompt;
+          prompt.setAttribute("aria-label", localize("Your message"));
+          prompt.querySelector(".sent-image")?.setAttribute("aria-label", localize("View attached image"));
+          desired.splice(fallbackPosition, 0, prompt);
+          retryPrompt.failed = true;
+        }
         const retained = new Set(desired);
         for (const old of Array.from(a.children)) if (!retained.has(old)) old.remove();
         let next = a.firstChild;
@@ -1732,7 +1742,7 @@
         a.replaceChildren(transcript);
       }
       if (!hasPreview) a.scrollTop = a.scrollHeight;
-      retryPrompt = null;
+      if (newPrompt) retryPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
