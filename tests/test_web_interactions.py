@@ -1281,8 +1281,8 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert len(source.events()) == 9
 
 
-@pytest.mark.parametrize("fail_before_prompt", [False, True])
-def test_retry_keeps_first_prompt_visible(chat_page, fail_before_prompt):
+@pytest.mark.parametrize("scenario", ["pending", "failed", "later-turn"])
+def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     page = chat_page
     message = page.get_by_role("textbox", name="Message")
     message.fill("First prompt")
@@ -1293,23 +1293,29 @@ def test_retry_keeps_first_prompt_visible(chat_page, fail_before_prompt):
     prompt = page.get_by_label("Your message")
     prompt.evaluate("(node) => { window.originalPrompt = node; }")
     branch = None
+    pending = scenario == "pending"
 
     def delay_branch_prompt(route):
         nonlocal branch
         response = route.fetch()
         branch = response.json()
         # A real retry can return its branch ID before the worker journals the first prompt.
-        if fail_before_prompt:
-            rows = [{"kind": "finished", "run": "retry", "data": "Provider unavailable."}]
-        else:
-            rows = []
+        rows = (
+            []
+            if pending
+            else [{"kind": "finished", "run": "retry", "data": "Provider unavailable."}]
+        )
+        if scenario == "later-turn":
+            rows.append(
+                {"id": "later-prompt", "kind": "user", "run": "later", "data": "First prompt"}
+            )
         page.route(
             f"**/{branch}",
             lambda poll: poll.fulfill(
-                json=rows, headers={"X-Reflexio-Working": "0" if fail_before_prompt else "1"}
+                json=rows, headers={"X-Reflexio-Working": "1" if pending else "0"}
             ),
         )
-        if not fail_before_prompt:
+        if pending:
             page.route(f"**/{branch}", lambda poll: poll.fulfill(status=503), times=1)
         route.fulfill(response=response)
 
@@ -1318,9 +1324,9 @@ def test_retry_keeps_first_prompt_visible(chat_page, fail_before_prompt):
         lambda response: response.ok and branch and response.url.endswith(f"/{branch}")
     ):
         retry.click()
-    if fail_before_prompt:
+    if not pending:
         expect(page.get_by_text("Provider unavailable.", exact=True)).to_be_visible()
-        assert prompt.evaluate("(node) => node === window.originalPrompt")
+        assert prompt.evaluate("(node) => node === window.originalPrompt") == (scenario == "failed")
         expect(page.locator("#chat .empty")).to_be_hidden()
         return
     expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()

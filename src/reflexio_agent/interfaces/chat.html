@@ -1377,13 +1377,12 @@
       localStorage.speechEngine = speechEngine.value;
       speechHint();
     };
-    const replyActions = createReplyActions(async (reply, promptId) => {
+    const replyActions = createReplyActions(async (reply, promptId, runStart) => {
       const view = chatView;
       if (sendingView === view) return;
       const sections = Array.from(el("article").children);
-      const prompts = sections.filter(s => s.dataset.kind === "user");
-      const index = prompts.findIndex(s => s.dataset.eventId === promptId);
-      const prompt = prompts[index];
+      const position = sections.findIndex(s => s.dataset.eventId === promptId);
+      const prompt = sections[position];
       if (!prompt?.nextElementSibling) return;
       const section = prompt.nextElementSibling;
       sendingView = view;
@@ -1395,7 +1394,7 @@
       activity.hidden = false;
       try {
         const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalPreference()});
-        if (view === chatView) await select(branch, {prompt, index, position: sections.indexOf(prompt)});
+        if (view === chatView) await select(branch, {prompt, runStart, position});
         await list();
       } catch (error) {
         if (view === chatView) {
@@ -1517,10 +1516,18 @@
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
-      const retriedMessage = retryPrompt && rows.filter(e => e.kind === "user")[retryPrompt.index];
+      let retriedMessage, newPrompt;
+      if (retryPrompt) {
+        // The fork copies the journal up to the selected run. Match the first new run.
+        const priorRuns = new Set(rows.slice(0, retryPrompt.runStart).map(e => e.run));
+        const branchEvents = rows.slice(retryPrompt.runStart);
+        const retryRun = branchEvents.find(e => e.run && !priorRuns.has(e.run))?.run;
+        newPrompt = branchEvents.find(e => e.kind === "user");
+        if (newPrompt?.run === retryRun) retriedMessage = newPrompt;
+      }
       el("#stop").hidden = lastRun?.kind !== "started";
       // The fork can be read before its worker journals the retried prompt.
-      if (retryPrompt && !retriedMessage && working) {
+      if (retryPrompt && !newPrompt && working) {
         activity.textContent = localize("Regenerating…");
         return;
       }
@@ -1538,8 +1545,10 @@
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
+      const runStarts = new Map();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
-      for (const e of rows) {
+      for (const [index, e] of rows.entries()) {
+        if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
@@ -1673,7 +1682,7 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
-          replyActions.add(s, e, userTurns.get(e.run));
+          replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
         }
         transcript.append(s);
       }
@@ -1708,7 +1717,7 @@
           return old;
         });
         // A provider can fail before it records the prompt. Keep it above the failure.
-        if (retryPrompt && !retriedMessage) desired.splice(retryPrompt.position, 0, retryPrompt.prompt);
+        if (retryPrompt && !newPrompt) desired.splice(retryPrompt.position, 0, retryPrompt.prompt);
         const retained = new Set(desired);
         for (const old of Array.from(a.children)) if (!retained.has(old)) old.remove();
         let next = a.firstChild;
