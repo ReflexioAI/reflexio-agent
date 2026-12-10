@@ -422,6 +422,7 @@ def test_chat_recovers_after_host_command(
 
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
+    (session.path / "title.txt").write_text("Command output")
     run(session, "Print a message", secret="test-key", config=config, host_prompt=lambda *_: None)
 
     events = session.events()

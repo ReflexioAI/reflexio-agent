@@ -34,18 +34,26 @@ class Requests:
         self.event = event
         self.check = check
         self.left = config["calls"]
+        self.reserve_title = False
         self.demo = demo
         self.secret = secret
         self.refresh = refresh
         self.preview = preview
         self.image: bytes | None = None
 
-    def conversation_title(self, conversation):
+    @property
+    def chat_left(self):
+        return self.left - int(self.reserve_title)
+
+    @property
+    def title_model(self):
         provider = self.config["provider"]
         if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
-            model = self.config.get("title_model")
-        else:
-            model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
+            return self.config.get("title_model")
+        return "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
+
+    def conversation_title(self, conversation):
+        model = self.title_model
         if self.demo or not self.left or not model:
             return None
         messages = [
@@ -71,7 +79,7 @@ class Requests:
         try:
             return self._ask_once(messages, purpose, model=model)
         except InvalidProviderReply:
-            if purpose != "chat" or not self.left:
+            if purpose != "chat" or not self.chat_left:
                 raise
         self.check()
         if self.preview:
@@ -95,11 +103,12 @@ class Requests:
 
     def _ask_once(self, messages, purpose, *, model=None):
         self.check()
-        if self.left <= 0:
+        available = self.chat_left if purpose == "chat" else self.left
+        if available <= 0:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
-        if purpose == "chat" and self.left == 1 and not self.demo:
+        if purpose == "chat" and available == 1 and not self.demo:
             messages = [
                 *messages,
                 {

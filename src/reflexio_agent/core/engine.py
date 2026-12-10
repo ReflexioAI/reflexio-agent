@@ -79,7 +79,7 @@ class Adapter:
                     },
                 }
             )
-        if not self.requests.left:
+        if not self.requests.chat_left:
             raise RuntimeError("Request budget exhausted")
         return {"role": "assistant", "content": json.dumps(action), "extra": {"actions": [action]}}
 
@@ -435,6 +435,25 @@ def run(
                         for e in history
                         if e["kind"] in {"user", "assistant"}
                     ]
+                    route = digest(
+                        json.dumps(
+                            [config["provider"], config["base_url"], config.get("title_model")]
+                        )
+                    )
+                    recent_failure_cutoff = time.time() - 60
+                    requests.reserve_title = (
+                        not demo
+                        and requests.left > 1
+                        and bool(requests.title_model)
+                        and not (session.path / "title.txt").exists()
+                        and not any(
+                            e["kind"] == "title_error"
+                            and e["time"] > recent_failure_cutoff
+                            and isinstance(e["data"], dict)
+                            and e["data"].get("route") == route
+                            for e in history
+                        )
+                    )
                     skill_context = ""
                     if isinstance(message, str) and message.startswith("/"):
                         command = message.split(maxsplit=1)[0][1:]
@@ -475,41 +494,25 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if requests.left and learning_worker is None:
+                    if requests.chat_left and learning_worker is None:
                         learn()
-                    if (
-                        not demo
-                        and requests.left > (1 if learning_worker is not None else 0)
-                        and not (session.path / "title.txt").exists()
-                    ):
-                        route = digest(
-                            json.dumps(
-                                [config["provider"], config["base_url"], config.get("title_model")]
-                            )
-                        )
-                        recent_failure_cutoff = time.time() - 60
-                        if not any(
-                            e["kind"] == "title_error"
-                            and e["time"] > recent_failure_cutoff
-                            and isinstance(e["data"], dict)
-                            and e["data"].get("route") == route
-                            for e in history
-                        ):
-                            try:
-                                # Keep the opening topic when a later turn finally has budget.
-                                context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
-                                conversation = [
-                                    *context,
-                                    ("user", message),
-                                    ("assistant", clean(output)),
-                                ]
-                                proposed = clean(requests.conversation_title(conversation))
-                                if isinstance(proposed, str) and proposed.strip():
-                                    write_title(session.path, " ".join(proposed.split())[:100])
-                            except InterruptedError:
-                                raise
-                            except Exception as exc:
-                                event("title_error", {"reason": type(exc).__name__, "route": route})
+                    if requests.reserve_title:
+                        requests.reserve_title = False
+                        try:
+                            # Keep the opening topic when a later turn supplies the title.
+                            context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+                            conversation = [
+                                *context,
+                                ("user", message),
+                                ("assistant", clean(output)),
+                            ]
+                            proposed = clean(requests.conversation_title(conversation))
+                            if isinstance(proposed, str) and proposed.strip():
+                                write_title(session.path, " ".join(proposed.split())[:100])
+                        except InterruptedError:
+                            raise
+                        except Exception as exc:
+                            event("title_error", {"reason": type(exc).__name__, "route": route})
             event("finished", "complete")
             if learning_worker is not None and not (tune or extract_only) and requests.left:
                 try:

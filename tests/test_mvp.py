@@ -164,6 +164,63 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
     assert "fixture" not in s.log.read_text()
 
 
+@pytest.mark.integration
+def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from json import dumps
+
+    import httpx
+
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    config = settings({"calls": 3})
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        request = [e["data"] for e in session.events() if e["kind"] == "request"][-1]
+        if request["purpose"] == "title":
+            events = [
+                {"type": "response.output_text.delta", "delta": '{"title":"CSV workflow setup"}'},
+                {"type": "response.completed", "response": {}},
+            ]
+        else:
+            if request["remaining"] == 2:
+                action = {
+                    "tool": "propose",
+                    "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
+                }
+            else:
+                assert "last model request" in json["messages"][-1]["content"]
+                action = {"reply": "Draft ready."}
+            events = [{"choices": [{"delta": {"content": dumps(action)}}]}]
+        yield httpx.Response(
+            200,
+            request=httpx.Request(method, url),
+            text="".join("data: " + dumps(event) + "\n\n" for event in events),
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    with ThreadPoolExecutor() as learning_worker:
+        run(
+            session,
+            "Help me set up a CSV workflow.",
+            secret="test-key",
+            config=config,
+            learning_worker=learning_worker,
+        )
+
+    assert [e["data"] for e in session.events() if e["kind"] == "request"] == [
+        {"purpose": "chat", "remaining": 2},
+        {"purpose": "chat", "remaining": 1},
+        {"purpose": "title", "remaining": 0},
+    ]
+    assert session.events()[-1]["data"] == "complete"
+    assert (session.path / "title.txt").read_text() == "CSV workflow setup"
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
