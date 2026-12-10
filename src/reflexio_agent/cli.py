@@ -43,6 +43,11 @@ def agent_main():
     start = actions.add_parser(
         "start", parents=[common], help="Start the service", allow_abbrev=False
     )
+    start.add_argument(
+        "--host-commands",
+        action="store_true",
+        help="Enable individually approved commands on this computer",
+    )
     sharing = start.add_mutually_exclusive_group()
     sharing.add_argument(
         "--local-only",
@@ -193,6 +198,7 @@ def dispatch(p, a):
                 lan=True if a.https else a.lan,
                 https=a.https,
                 https_port=a.https_port,
+                **({"host_commands": True} if a.host_commands else {}),
             )
         elif a.mode == "chat":
             from reflexio_agent.interfaces.terminal import chat

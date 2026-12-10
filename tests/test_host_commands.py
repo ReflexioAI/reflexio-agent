@@ -1,0 +1,89 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from reflexio_agent.interfaces.browser_requests import BrowserRequests
+from reflexio_agent.tools import host
+
+pytestmark = pytest.mark.integration
+
+
+def test_approved_batch(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_TEST_SECRET", "private")
+    prompts = BrowserRequests()
+    pending = threading.Event()
+    ran = []
+
+    def approve(details, check):
+        prompts.request("session", details, check, pending.set)
+
+    args = {"cwd": str(tmp_path), "commands": [["pwd"], ["env"], ["false"], ["touch", "extra"]]}
+    with ThreadPoolExecutor() as worker:
+        task = worker.submit(host.execute, args, approve, lambda: None, lambda *e: ran.append(e))
+        assert pending.wait(2)
+        request = prompts.current("session")
+        assert request and request["commands"][0][0].startswith("/")
+        assert request["cwd"] == str(tmp_path) and not ran
+        assert not prompts.answer("other", request["token"], True)
+        assert prompts.answer("session", request["token"], True)
+        assert not prompts.answer("session", request["token"], True)
+        result = task.result(timeout=5)
+    assert result[0]["output"].strip() == str(tmp_path)
+    assert "REFLEXIO_TEST_SECRET" not in result[1]["output"]
+    assert len(ran) == 3 and result[-1]["returncode"] != 0
+    assert not (tmp_path / "extra").exists()
+
+
+@pytest.mark.parametrize("commands", [[], ["pwd"], [[""]], [["a\0"]], [["missing-reflexio-cli"]]])
+def test_invalid_batch(commands):
+    with pytest.raises(ValueError):
+        host.execute({"commands": commands}, pytest.fail, pytest.fail, pytest.fail)
+
+
+@pytest.mark.browser
+def test_chat_runs_command_only_after_approval(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    from playwright.sync_api import expect, sync_playwright
+
+    script = """
+from reflexio_agent.interfaces.web import serve
+from reflexio_agent.models import Requests
+def ask(self, messages, purpose, **kwargs):
+    if purpose != 'chat':
+        return {'changes': []}
+    if 'Tool observation:' in str(messages[-1]):
+        return {'reply': 'Host check finished.'}
+    return {'tool': 'host_command', 'args': {'commands': [['uname', '-s']]}}
+Requests.ask = ask
+serve(0, True, '', host_commands=True)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", script],
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as server:
+        try:
+            assert server.stdout
+            key = server.stdout.readline().split()[-1]
+            url = server.stdout.readline().split()[-1]
+            with sync_playwright() as driver:
+                browser = driver.chromium.launch()
+                page = browser.new_page()
+                page.goto(url)
+                page.get_by_role("textbox", name="Message").fill("Check the OS on this host")
+                page.get_by_role("textbox", name="Message").press("Enter")
+                expect(page.get_by_role("button", name="Run once")).to_be_visible()
+                expect(page.get_by_text("Host command started")).to_have_count(0)
+                page.get_by_label("Host command approval key").fill(key)
+                page.get_by_role("button", name="Run once").click()
+                expect(page.get_by_text("Host check finished.")).to_be_visible()
+                page.get_by_text("Exit status 0").click()
+                expect(page.get_by_text(os.uname().sysname, exact=True)).to_be_visible()
+                browser.close()
+        finally:
+            server.terminate()

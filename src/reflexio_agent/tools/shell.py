@@ -15,7 +15,14 @@ from reflexio_agent.tools.workspace import restore, snapshot
 
 
 def command(
-    args: list[str], *, timeout: int, stdin: str | None = None, limit=65536
+    args: list[str],
+    *,
+    timeout: int,
+    stdin: str | None = None,
+    limit=65536,
+    cwd=None,
+    env=None,
+    check=None,
 ) -> dict[str, Any]:
     """Bound output and host wait time, including tools that spawn subprocesses."""
     output = bytearray()
@@ -36,27 +43,38 @@ def command(
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
+                cwd=cwd,
+                env=env,
             )
         )
         assert process.stdout is not None
         deadline = time.monotonic() + timeout
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
-            while selector.get_map():
+            while selector.get_map() or (check and process.poll() is None):
+                if check:
+                    try:
+                        check()
+                    except InterruptedError:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        raise
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     error = "Command timed out"
                     break
+                if not selector.get_map():
+                    time.sleep(min(remaining, 0.1))
+                    continue
                 if not selector.select(min(remaining, 0.1)):
                     continue
                 chunk = os.read(process.stdout.fileno(), 65536)
                 if not chunk:
                     selector.unregister(process.stdout)
-                    break
+                    continue
                 output.extend(chunk)
                 if len(output) > limit:
                     del output[limit:]
-                    error = "Output exceeded 64 KiB"
+                    error = f"Output exceeded {limit // 1024} KiB"
                     break
         if error:
             os.killpg(process.pid, signal.SIGKILL)

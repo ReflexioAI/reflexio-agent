@@ -338,6 +338,7 @@
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
     }
+    let hostApprovalKey = "";
     let id = localStorage.session || "",
       previous = "";
     const el = (s) => document.querySelector(s),
@@ -1033,13 +1034,49 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
-          (e.kind === "tool_result" && !forecast && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
+          (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (e.kind === "browser_request") {
+        if (e.kind === "host_request") {
+          const literal = value => JSON.stringify(value).replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+          s.append(node("strong", "Run on " + e.data.host + "?"), node("p", "Working directory · " + literal(e.data.cwd)));
+          for (const argv of e.data.commands) s.append(node("pre", literal(argv)));
+          if (e.canApprove) {
+            const input = document.createElement("input");
+            input.type = "password";
+            input.placeholder = "Host command approval key";
+            input.setAttribute("aria-label", input.placeholder);
+            input.hidden = Boolean(hostApprovalKey);
+            s.append(input);
+            for (const allow of [true, false]) {
+              const button = node("button", allow ? "Run once" : "Decline");
+              button.onclick = async () => {
+                try {
+                  const key = hostApprovalKey || input.value;
+                  await post("/host-decision", {id: active, token: e.data.token, key, allow});
+                  hostApprovalKey = key;
+                  await update();
+                } catch (error) { hostApprovalKey = ""; input.hidden = false; alert(error.message); }
+              };
+              s.append(button);
+            }
+          } else s.append(node("small", "Approve on the host or in the paired HTTPS chat."));
+        } else if (e.kind === "tool_result" && e.data.tool === "host_command") {
+          const results = e.data.result;
+          if (Array.isArray(results)) {
+            for (const result of results) {
+              const details = node("details", "");
+              details.append(node("summary", result.exception_info || "Exit status " + result.returncode),
+                node("pre", result.output));
+              s.append(details);
+            }
+          } else s.append(node("p", results.error));
+        } else if (e.kind === "host_command") {
+          s.append(node("small", "Host command started"), node("pre", JSON.stringify(e.data.argv)));
+        } else if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           s.append(node("p", handoff ? "Complete the step in the browser on the agent host." :
             "Allow the agent to use " + e.data.site + " for this turn?"));

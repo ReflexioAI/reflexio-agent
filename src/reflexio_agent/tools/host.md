@@ -1,0 +1,1 @@
+host_command(commands, optional cwd) requests one-time approval to execute an ordered list of argument lists on the service computer as its user. The working directory defaults to the user’s home. Commands stop after the first failure. Read the output and exit status before reporting the result.
