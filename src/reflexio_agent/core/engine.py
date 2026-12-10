@@ -213,7 +213,11 @@ def invoke(env, task, context):
         step_limit=env.requests.config["calls"],
         cost_limit=0,
     )
-    instructions = build_system_prompt(env.browser.origins, html_preview=env.html_preview)
+    instructions = build_system_prompt(
+        env.browser.origins,
+        html_preview=env.html_preview,
+        interactive_browser=bool(getattr(env.browser, "prompt", None)),
+    )
     result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":
         raise RuntimeError(result["exit_status"])
@@ -232,6 +236,7 @@ def run(
     extract_only=False,
     learning_worker=None,
     html_preview=False,
+    browser_prompt=None,
 ):
     with (
         nullcontext()
@@ -244,7 +249,6 @@ def run(
             endpoint, secret = secret
             if endpoint != config["base_url"]:
                 raise ValueError("Provider changed. Restart to enter its key.")
-        browser = Browser(config["browser_origins"])
 
         plan_identity = None
         plan_account = None
@@ -281,6 +285,13 @@ def run(
             if (session.path / ("cancel-" + identity)).exists():
                 raise InterruptedError("Run cancelled")
 
+        browser = Browser(
+            config["browser_origins"],
+            prompt=(lambda action, site, pump: browser_prompt(action, site, check, pump))
+            if browser_prompt
+            else None,
+            state_file=session.path / "browser-state.json" if browser_prompt else None,
+        )
         history = session.events()
         started = {e["run"] for e in history if e["kind"] == "started"}
         ended = {e["run"] for e in history if e["kind"] == "finished"}

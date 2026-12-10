@@ -961,7 +961,7 @@
         ":" +
         rows.length +
         ":" +
-        (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : "");
+        (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : rows.at(-1)?.data?.token || "");
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
@@ -991,7 +991,23 @@
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (forecast) {
+        if (e.kind === "browser_request") {
+          const handoff = e.data.action === "handoff";
+          s.append(node("p", handoff ? "Complete the step in the browser on the agent host." :
+            "Allow the agent to use " + e.data.site + " for this turn?"));
+          if (e.local) {
+            for (const allow of [true, false]) {
+              const button = node("button", allow ? (handoff ? "Resume" : "Allow") : "Decline");
+              button.onclick = async () => {
+                try {
+                  await post("/browser-decision", {id: active, token: e.data.token, allow});
+                  await update();
+                } catch (error) { alert(error.message); }
+              };
+              s.append(button);
+            }
+          } else s.append(node("small", "Respond in chat on the agent host."));
+        } else if (forecast) {
           s.setAttribute("aria-label", "Weather forecast");
           s.append(await renderForecast(forecast));
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {

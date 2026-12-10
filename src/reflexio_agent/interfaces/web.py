@@ -31,6 +31,7 @@ from reflexio_agent.core.sessions import (
     resume_deletions,
     sidebar_sessions,
 )
+from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
@@ -99,6 +100,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
     failed_pairs = []
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
+    browser_requests = BrowserRequests()
     activity_lock = threading.Lock()
     lan_token = secrets.token_urlsafe(32)
 
@@ -305,6 +307,10 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
+                        if pending := browser_requests.current(s.id):
+                            rows.append(
+                                {"kind": "browser_request", "data": pending, "local": self.local()}
+                            )
                         with activity_lock:
                             working = s.id in active_chats
                         return self.reply(200, rows, working=working)
@@ -377,7 +383,12 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                     return self.reply(200, {"access": self.access_token()})
                 if not self.authenticated():
                     return self.reply(403, {})
-                if not self.local() and self.path in {"/settings", "/credential", "/star-prompt"}:
+                if not self.local() and self.path in {
+                    "/settings",
+                    "/credential",
+                    "/star-prompt",
+                    "/browser-decision",
+                }:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
                     from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
@@ -505,6 +516,12 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/browser-decision":
+                    if type(args.get("allow")) is not bool:
+                        raise ValueError()
+                    if not browser_requests.answer(s.id, args.get("token"), args["allow"]):
+                        return self.reply(409, {"error": "This browser request has ended."})
+                    return self.reply(200, {})
                 if self.path == "/stop":
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
@@ -549,6 +566,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                                 config,
                                 learning_worker=learning_worker,
                                 html_preview=True,
+                                browser_prompt=lambda *args: browser_requests.ask(s.id, *args),
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
