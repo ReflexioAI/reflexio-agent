@@ -451,7 +451,7 @@ def test_settings_reports_load_errors_and_records_star_visit(chat_page: Page):
     page.get_by_role("button", name="Account menu").click()
     page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.locator("#feedback")).to_have_text("Could not load settings.")
-    link = page.locator("#preferences .repository")
+    link = page.locator("#settingsSidebar .repository")
     url = "https://github.com/ReflexioAI/reflexio-agent"
     page.context.route(url, lambda r: r.fulfill(body="Project page"))
     page.route("**/visit-repository", lambda r: r.fulfill(status=503, json={}), times=1)
@@ -1118,3 +1118,21 @@ def test_pair_host_chrome(chat_page: Page):
     expect(page.locator("#chromeStatus")).to_contain_text("isolated")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.locator("#browserPage")).to_be_hidden()
+
+
+def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    tabs = page.get_by_role("navigation", name="Settings pages")
+    providers = tabs.get_by_role("button", name="AI providers")
+    expect(page.get_by_role("heading", name="AI providers", exact=True)).to_be_visible()
+    expect(providers).to_have_attribute("aria-current", "page")
+    tabs.get_by_role("button", name="Voice").click()
+    expect(page.get_by_role("heading", name="Voice", exact=True)).to_be_visible()
+    expect(page.get_by_label("Playback voice")).to_be_visible()
+    expect(page.locator("#preferences")).to_be_hidden()
+    expect(providers).not_to_have_attribute("aria-current", "page")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.locator(".settings-page:visible")).to_have_count(0)
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
