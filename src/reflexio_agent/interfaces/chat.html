@@ -1477,6 +1477,7 @@
         const status = done ? (failed ? "Failed" : "") : running ? "In progress" : "Interrupted";
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
+        if (done) details.dataset.completedIn = document.documentElement.lang;
         details.append(node("summary", localize(label) + (status ? " · " + localize(status) : "")));
         let loaded = false;
         details.addEventListener("toggle", async () => {
@@ -1567,17 +1568,18 @@
       const shownActivity = new Set();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
+        // Tracing can start before the user message. Anchor its details with the turn's other activity.
+        if (e.kind === "trace") continue;
+        const steps = turns.get(e.run);
+        if (steps && !shownActivity.has(e.run) &&
+            (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
+          shownActivity.add(e.run);
+          transcript.append(activitySection(steps, lastRun?.kind === "started" && lastRun.run === e.run, active));
+        }
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
-        if (activityKinds.has(e.kind)) {
-          if (!shownActivity.has(e.run)) {
-            shownActivity.add(e.run);
-            transcript.append(activitySection(turns.get(e.run),
-              lastRun?.kind === "started" && lastRun.run === e.run, active));
-          }
-          if (!forecast) continue;
-        }
         if (
+          (activityKinds.has(e.kind) && !forecast) ||
           ["usage", "request", "learning_error", "title_error", "host_grant"].includes(e.kind) ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
@@ -1755,8 +1757,12 @@
       const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
-        if (old?.open) details.open = true;
-        if (old && old === focusedActivity) restoreFocus = details.firstElementChild;
+        if (!old) continue;
+        // Finished steps are immutable. Reuse any loaded output, including the browser capture.
+        const reuse = details.dataset.completedIn && old.dataset.completedIn === details.dataset.completedIn;
+        if (reuse) details.replaceWith(old);
+        else details.open = old.open;
+        if (old === focusedActivity) restoreFocus = (reuse ? old : details).firstElementChild;
       }
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>

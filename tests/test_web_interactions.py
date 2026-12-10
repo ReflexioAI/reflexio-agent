@@ -1055,22 +1055,37 @@ def test_chat_activity_follows_host_across_polls(chat_page):
 
 
 def test_open_turn_activity_follows_live_results(chat_page):
+    from base64 import b64decode
+
     session = "11111111-1111-4111-8111-111111111111"
     capture = "00000000000000000000000000000001.png"
     capture_url = f"**/{session}/{capture}"
     rows = [
         {"kind": "started", "run": "turn", "data": {}},
+        {"kind": "trace", "run": "turn", "id": "trace-event", "data": "trace-id"},
         {"kind": "user", "run": "turn", "data": "Read this page."},
         {"kind": "tool_started", "run": "turn", "id": "browser-call", "data": "browser"},
     ]
     chat_page.route(
         "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": "1"})
     )
-    chat_page.route(capture_url, lambda req: req.fulfill(status=404))
+    captures = []
+
+    def serve_capture(route):
+        captures.append(route.request.url)
+        route.fulfill(
+            content_type="image/png",
+            body=b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII="
+            ),
+        )
+
+    chat_page.route(capture_url, serve_capture)
     chat_page.evaluate("(id) => localStorage.session = id", session)
     chat_page.reload()
     indicator = chat_page.locator("#runActivity")
     expect(indicator).to_have_text("Using the browser…")
+    expect(chat_page.locator("article > section").first).to_have_attribute("data-kind", "user")
     chat_page.get_by_text("Activity", exact=True).click()
     step = chat_page.get_by_text("Browser action · In progress", exact=True)
     step.click()
@@ -1089,7 +1104,12 @@ def test_open_turn_activity_follows_live_results(chat_page):
     expect(chat_page.get_by_text("Browser action", exact=True)).to_be_focused()
     expect(chat_page.get_by_text("Page contents", exact=False)).to_be_visible()
     expect(indicator).to_have_text("Working…")
-    expect(chat_page.get_by_text("Image unavailable.")).to_be_visible()
+    capture_image = chat_page.get_by_role("img", name="Tool result image")
+    expect(capture_image).to_be_visible()
+    rows.append({"kind": "draft", "data": "Draft reply"})
+    expect(chat_page.get_by_text("Draft reply", exact=True)).to_be_visible()
+    expect(capture_image).to_be_visible()
+    assert len(captures) == 1
 
 
 def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
