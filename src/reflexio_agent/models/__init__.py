@@ -1,5 +1,6 @@
 import json
 import time
+import unicodedata
 
 import httpx
 from pydantic_core import from_json
@@ -48,26 +49,40 @@ class Requests:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
         if self.demo or not self.left or not model:
             return None
+        turns = [{"role": role, "text": text[:500]} for role, text in conversation]
         messages = [
             {
                 "role": "system",
                 "content": (
-                    'Return JSON {"title": "..."} with a specific 3–8 word topic '
-                    "in the user's language for the supplied conversation. "
-                    "Summarize the topic across turns. Omit personal details and credentials."
+                    'Return JSON {"title": "..."} with a specific 3–8 word topic. '
+                    "Identify the language from the user messages and write the title "
+                    "in that same language. For English user messages, write the title "
+                    "in English. Summarize the topic across turns without translating it. "
+                    "Omit personal details and credentials."
                 ),
             },
             {
                 "role": "user",
-                "content": json.dumps(
-                    [{"role": role, "text": text[:500]} for role, text in conversation],
-                    ensure_ascii=False,
-                ),
+                "content": json.dumps(turns, ensure_ascii=False),
             },
         ]
         title = self.ask(messages, "title", model=model).get("title")
         if not isinstance(title, str) or not title.strip():
             raise InvalidProviderReply("The model returned no usable title.")
+        user_letters = [
+            char
+            for turn in turns
+            if turn["role"] == "user"
+            for char in turn["text"]
+            if char.isalpha()
+        ]
+        title_letters = [char for char in title if char.isalpha()]
+        if (
+            user_letters
+            and all(char.isascii() for char in user_letters)
+            and any(not unicodedata.name(char, "").startswith("LATIN ") for char in title_letters)
+        ):
+            raise InvalidProviderReply("The title uses a different writing system.")
         return title
 
     def ask(self, messages, purpose, *, model=None):

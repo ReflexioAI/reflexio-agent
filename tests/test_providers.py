@@ -401,6 +401,30 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
     assert config["model"] == "premium-chat-model"
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("message", "title", "valid"),
+    [
+        ("Plan a bike repair class 🚲", "План ремонта велосипедов", False),
+        ("Add spring water to my Amazon cart", "Amazon购物车验证拦截", False),
+        ("Plan a trip to Montreal", "Weekend in Montréal", True),
+        ("组织一个自行车维修班", "社区自行车维修班", True),
+    ],
+)
+def test_title_matches_user_writing_system(tmp_path, monkeypatch, message, title, valid):
+    from reflexio_agent.models import InvalidProviderReply, Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    client = Requests(settings(), lambda *args: None, lambda: None)
+    monkeypatch.setattr(client, "ask", lambda *args, **kwargs: {"title": title})
+    conversation = [("user", message), ("assistant", "Here is a plan.")]
+    if valid:
+        assert client.conversation_title(conversation) == title
+    else:
+        with pytest.raises(InvalidProviderReply, match="different writing system"):
+            client.conversation_title(conversation)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("budget", "followup", "recovers", "remaining"),
