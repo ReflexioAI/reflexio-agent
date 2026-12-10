@@ -454,6 +454,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                                 "profile": chrome.enabled.read_text()
                                 if chrome.enabled.exists()
                                 else "",
+                                "token_hint": chrome.token_hint(),
                             },
                         )
                     except ValueError as exc:
