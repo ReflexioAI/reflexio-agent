@@ -622,6 +622,18 @@ def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page)
     page.get_by_role("button", name="Show sidebar").click()
     expect(header_account).to_be_hidden()
 
+    # The menu is shared, so it still opens while the chat view is hidden.
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Something to list")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    page.locator("#recents").get_by_role("button").first.wait_for()
+    page.get_by_role("button", name="View all").click()
+    expect(page.locator("#recentsPage")).to_be_visible()
+    sidebar_account.click()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+
 
 def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
     page = chat_page
