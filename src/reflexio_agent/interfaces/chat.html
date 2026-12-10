@@ -419,13 +419,19 @@
       }
     }
     const launch = new URLSearchParams(location.search);
-    const passedLanguage = launch.get("client") === "desktop" ? launch.get("language") : null;
-    if (["system", "en", "es"].includes(passedLanguage)) {
-      localStorage.setItem("interfaceLanguage", passedLanguage);
+    const desktopClient = launch.get("client") === "desktop" && navigator.userAgent.includes("Electron/");
+    const passedLanguage = desktopClient ? launch.get("language") : null;
+    const languageOverride = ["system", "en", "es"].includes(passedLanguage) ? passedLanguage : null;
+    if (languageOverride) {
+      try {
+        localStorage.setItem("interfaceLanguage", languageOverride);
+      } catch {
+        // A full storage area still allows this window to use the transferred choice.
+      }
       launch.delete("language");
       history.replaceState(null, "", location.pathname + "?" + launch);
     }
-    setupLanguage();
+    setupLanguage(languageOverride);
     const pickerPort = launch.get("picker");
     const hostDetails = document.getElementById("hostDetails");
     hostDetails.addEventListener("toggle", async event => {
@@ -1642,6 +1648,7 @@
         a.replaceChildren(transcript);
         a.scrollTop = a.scrollHeight;
       }
+      replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();

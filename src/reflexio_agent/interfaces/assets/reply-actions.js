@@ -26,6 +26,9 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       const label = localize({read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state]);
       button.setAttribute("aria-label", label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
+      if (state !== "read" && reading.message !== undefined) {
+        button.parentElement.querySelector('[role="status"]').textContent = localize(reading.message);
+      }
     }
   }
   function stop() {
@@ -186,8 +189,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       tip.hidden = true;
     }
     section.append(row);
-    if (reading?.id === reply.id && reading.message) feedback.textContent = localize(reading.message);
     updateButtons(row);
   }
-  return {add, stop};
+  return {add, stop, updateButtons};
 }
