@@ -109,6 +109,12 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .sidebar-footer { display: flex; align-items: center; gap: 4px; margin: -10px -4px -6px; }
 .sidebar-footer button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--subtle); }
 .sidebar-footer button:not(:disabled):hover { color: var(--ink); }
+.sidebar-footer .sidebar-account { flex: 1; min-width: 0; width: auto; height: 40px; display: flex; justify-content: flex-start; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 10px; color: var(--ink); }
+.sidebar-footer .sidebar-account:hover { background: var(--accent); }
+.sidebar-account .avatar { width: 30px; height: 30px; font-size: .78rem; }
+.account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+/* The header copy is a fallback for when the sidebar is out of view. */
+body:has(#sidebar:not([hidden])) .header-account { display: none; }
 .history details + details { margin-top: 24px; }
 .history summary { list-style: none; padding: 5px 8px; font-size: .8rem; font-weight: 600; color: var(--subtle); }
 .history summary::-webkit-details-marker { display: none; }
@@ -342,6 +348,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 #accountMenu { position: fixed; inset: 48px 18px auto auto; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
+#accountMenu[data-from="sidebar"] { inset: auto auto 64px 12px; }
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -402,8 +409,10 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #refreshUsage svg { width: 15px; height: 15px; }
 #refreshUsage:disabled { opacity: .5; }
 @supports (bottom: anchor(top)) {
-  .account-toggle { anchor-name: --account-toggle; }
-  #accountMenu { position-anchor: --account-toggle; top: calc(anchor(bottom) + 4px); right: anchor(right); }
+  .header-account { anchor-name: --account-header; }
+  .sidebar-account { anchor-name: --account-sidebar; }
+  #accountMenu { position-anchor: --account-header; top: calc(anchor(bottom) + 4px); right: anchor(right); }
+  #accountMenu[data-from="sidebar"] { position-anchor: --account-sidebar; inset: auto auto calc(anchor(top) + 6px) anchor(left); }
 }
 
 

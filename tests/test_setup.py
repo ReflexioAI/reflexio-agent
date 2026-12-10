@@ -106,7 +106,7 @@ serve(0, True, "")
                 assert sidebar.evaluate("el => el.offsetWidth") == 346
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
-                account = page.locator("#chat header").get_by_role("button", name="Account menu")
+                account = page.get_by_role("button", name="Account menu")
                 account.click()
                 assert page.locator("#editProfile").is_visible()
                 assert account.evaluate("el => innerWidth - el.getBoundingClientRect().right < 24")
@@ -157,8 +157,10 @@ serve(0, True, "")
                 page.keyboard.press("Escape")
                 assert sidebar.is_hidden()
                 page.set_viewport_size({"width": 1120, "height": 780})
+                # The saved open sidebar returns on the media change, with its account button.
+                sidebar.wait_for(state="visible")
                 assert page.locator("#greeting").inner_text() == "What’s on your mind?"
-                assert account.inner_text().strip() == "Me"
+                assert account.locator(".avatar").inner_text().strip() == "Me"
                 account.click()
                 page.locator("#editProfile").click()
                 assert separator.get_attribute("aria-valuenow") == "346"
@@ -175,7 +177,7 @@ serve(0, True, "")
                 page.get_by_role("button", name="Save profile").click()
                 page.get_by_text("Profile saved.", exact=True).wait_for()
                 page.reload()
-                page.locator(".account-toggle img").wait_for()
+                page.locator(".sidebar-account img").wait_for()
                 assert account.get_attribute("title") == "Sam Rivera"
                 assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
                 account.click()
@@ -185,7 +187,7 @@ serve(0, True, "")
                 page.get_by_role("button", name="Remove", exact=True).click()
                 page.get_by_role("button", name="Save profile").click()
                 page.get_by_text("Profile saved.", exact=True).wait_for()
-                assert page.locator(".account-toggle .avatar").inner_text() == "SR"
+                assert page.locator(".sidebar-account .avatar").inner_text() == "SR"
                 page.get_by_role("button", name="Back to chat").click()
                 account.click()
                 page.get_by_role("button", name="Settings", exact=True).click()

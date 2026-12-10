@@ -594,13 +594,14 @@ def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Pa
     toggle.click()
     page.locator("#sidebar summary").first.click()
     expect(page.locator("#sidebar")).to_be_visible()
-    account = page.get_by_role("button", name="Account menu")
-    bounds = account.bounding_box()
-    assert bounds
-    page.mouse.click(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2)
+    # Tapping outside the drawer closes it without triggering what lies underneath.
+    page.mouse.click(380, 30)
     expect(page.locator("#sidebar")).to_be_hidden()
     expect(page.locator("#accountMenu")).to_be_hidden()
     expect(toggle).to_be_focused()
+    # With the drawer closed, the account button falls back to the header.
+    account = page.get_by_role("button", name="Account menu")
+    expect(page.locator(".header-account")).to_be_visible()
     account.click()
     expect(page.locator("#accountMenu")).to_be_visible()
     page.keyboard.press("Escape")
@@ -608,6 +609,49 @@ def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Pa
     page.keyboard.press("Escape")
     expect(toggle).to_be_focused()
     expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
+def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page):
+    page = chat_page
+    sidebar_account = page.locator(".sidebar-account")
+    header_account = page.locator(".header-account")
+    menu = page.locator("#accountMenu")
+    expect(sidebar_account).to_be_visible()
+    expect(sidebar_account).to_contain_text("Your profile")
+    expect(header_account).to_be_hidden()
+    sidebar_account.click()
+    expect(menu).to_be_visible()
+    # The menu opens upward, beside the footer button that opened it.
+    footer, popup = sidebar_account.bounding_box(), menu.bounding_box()
+    assert footer and popup
+    assert popup["y"] + popup["height"] <= footer["y"]
+    assert abs(popup["x"] - footer["x"]) < 24
+    page.keyboard.press("Escape")
+    expect(sidebar_account).to_be_focused()
+
+    page.get_by_role("button", name="Hide sidebar").click()
+    expect(sidebar_account).to_be_hidden()
+    expect(header_account).to_be_visible()
+    header_account.click()
+    expect(menu).to_be_visible()
+    header, popup = header_account.bounding_box(), menu.bounding_box()
+    assert header and popup
+    assert popup["y"] >= header["y"] + header["height"]
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Show sidebar").click()
+    expect(header_account).to_be_hidden()
+
+    # The menu is shared, so it still opens while the chat view is hidden.
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Something to list")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    page.locator("#recents").get_by_role("button").first.wait_for()
+    page.get_by_role("button", name="View all").click()
+    expect(page.locator("#recentsPage")).to_be_visible()
+    sidebar_account.click()
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
 
 
 def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
