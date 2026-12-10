@@ -1132,6 +1132,11 @@ def test_pair_host_chrome(chat_page: Page):
     page.route("**/chrome", lambda r: r.fulfill(json={**paired, "profile": "Profile 1"}), times=1)
     page.get_by_role("button", name="Save changes").click()
     expect(page.locator("#chromeSummary")).to_contain_text("Profile: Profile 1")
+    page.route("**/chrome", lambda r: r.fulfill(json={"paired": True}), times=1)
+    page.get_by_role("button", name="Test connection").click()
+    expect(page.locator("#chromeSummary")).to_have_text(
+        "Token hint unavailable · Profile: Automatic"
+    )
     page.get_by_role("button", name="Disconnect Chrome").click()
     expect(page.locator("#chromeStatus")).to_contain_text("isolated")
     page.get_by_role("button", name="Back to chat").click()

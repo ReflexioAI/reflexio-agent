@@ -839,7 +839,8 @@
         chromePaired = Boolean(result.paired);
         chromeProfile = el("#chromeProfile").value = result.profile || "";
         el("#chromeSummary").textContent = [
-          result.token_hint ? "Token ending in ••••" + result.token_hint : "Token saved in the host keychain",
+          // An empty hint can mean a missing or locked keychain entry; Test connection checks it.
+          result.token_hint ? "Token ending in ••••" + result.token_hint : "Token hint unavailable",
           "Profile: " + (result.profile || "Automatic")
         ].join(" · ");
         showChromeSetup(!chromePaired);
