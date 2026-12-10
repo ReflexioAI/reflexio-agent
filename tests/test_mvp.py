@@ -234,12 +234,12 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 page.locator("#recents").get_by_role("button", name=title, exact=True).wait_for()
                 assert page.locator("#pinned").is_hidden()
                 page.get_by_role("button", name="Search", exact=True).click()
-                dialog = page.get_by_role("dialog", name="Search chats")
-                query = dialog.get_by_role("searchbox")
+                dialog = page.get_by_role("dialog", name="Search")
+                query = dialog.get_by_role("combobox", name="Search")
                 query.fill("no matching words here")
-                dialog.get_by_text("No matching chats").wait_for()
+                dialog.get_by_text("No results").wait_for()
                 query.fill("offline demo")
-                dialog.get_by_role("button", name="Hello from the browser", exact=False).click()
+                dialog.get_by_role("option", name="Hello from the browser", exact=False).click()
                 assert dialog.is_hidden()
                 identity = browser.page.evaluate("localStorage.session")
                 assert UUID(identity)
@@ -511,5 +511,17 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
     assert sidebar_sessions("READY") == [
         {"id": first.id, "title": "Plan the release", "pinned": True, "snippet": "Ready"}
     ]
+    # Every word must match, in any order and across the title and messages.
+    assert [row["id"] for row in sidebar_sessions("release ready")] == [first.id]
+    assert sidebar_sessions("release missing") == []
+    long = "word " * 30 + "needle " + "tail " * 60
+    second.add("b", "assistant", long)
+    snippet = sidebar_sessions("NEEDLE")[0]["snippet"]
+    assert snippet.startswith("…") and snippet.endswith("…") and "needle" in snippet
+    assert len(snippet) <= 182
+    # Case folding can lengthen text, so the snippet must still contain the match.
+    second.add("b", "assistant", "ß" * 100 + " marker " + "tail " * 60)
+    assert "marker" in sidebar_sessions("marker")[0]["snippet"]
     pin_session(first.id, False)
-    assert sidebar_sessions()[0] == {"id": first.id, "title": "Plan the release", "pinned": False}
+    rows = {row["id"]: row for row in sidebar_sessions()}
+    assert rows[first.id]["pinned"] is False

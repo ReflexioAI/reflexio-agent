@@ -313,18 +313,144 @@ def test_search_keyboard_selection_after_server_error(chat_page: Page):
     page.route("**/search?*", lambda route: route.fulfill(status=503), times=1)
     page.get_by_role("button", name="Search", exact=True).click()
     expect(page.locator("#searchStatus")).to_have_text("Could not search chats.")
-    query = page.get_by_role("searchbox", name="Search chats")
-    query.fill("keyboard")
-    result = page.locator("#searchResults button")
+    dialog = page.get_by_role("dialog", name="Search")
+    # Local sections still work while chat search is unavailable.
+    expect(dialog.get_by_role("option", name="New chat")).to_be_visible()
+    query = page.get_by_role("combobox", name="Search")
+    query.fill("keyboard accessible")
+    chats = dialog.get_by_role("group", name="Chats")
+    result = chats.get_by_role("option").first
     expect(result).to_contain_text("keyboard")
-    query.press("ArrowDown")
-    expect(result).to_be_focused()
+    expect(result.locator("mark").first).to_have_text("keyboard")
+    expect(result).to_have_attribute("aria-selected", "true")
+    expect(query).to_be_focused()
     query.press("Enter")
-    expect(page.get_by_role("dialog", name="Search chats")).to_be_hidden()
+    expect(dialog).to_be_hidden()
     expect(draft).to_be_focused()
     expect(page.get_by_role("region", name="Your message")).to_have_text(
         "A keyboard-accessible conversation"
     )
+
+
+def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
+    page = chat_page
+    dialog = page.get_by_role("dialog", name="Search")
+    query = page.get_by_role("combobox", name="Search")
+    page.keyboard.press("Control+k")
+    expect(dialog).to_be_visible()
+    expect(query).to_be_focused()
+    # Without a query, settings and commands stay out of the way.
+    expect(dialog.get_by_role("group", name="Actions")).to_be_visible()
+    expect(dialog.get_by_role("group", name="Settings")).to_be_hidden()
+
+    query.fill("voice")
+    settings = dialog.get_by_role("group", name="Settings")
+    expect(settings.get_by_role("option").first).to_contain_text("Voice")
+    query.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_role("heading", name="Voice", exact=True)).to_be_visible()
+    expect(page.locator("#speechEngine")).to_be_focused()
+    page.get_by_role("button", name="Back to chat").click()
+
+    page.get_by_role("button", name="Search", exact=True).click()
+    query.press("Tab")
+    expect(dialog.get_by_role("button", name="Chats", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    query.press("Shift+Tab")
+    query.press("Shift+Tab")
+    expect(dialog.get_by_role("button", name="Commands", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(dialog.get_by_role("option", name="/extract", exact=False)).to_be_visible()
+    query.fill("tune")
+    query.press("ArrowDown")
+    query.press("ArrowUp")
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_have_value("/tune ")
+    # A typed draft survives choosing a command.
+    page.get_by_role("textbox", name="Message").fill("summarize this week")
+    page.keyboard.press("Control+k")
+    query.fill("library")
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_have_value(
+        "/library summarize this week"
+    )
+    page.get_by_role("textbox", name="Message").fill("")
+
+    # Installed skills are listed, and choosing a command from Settings returns to chat.
+    page.route(
+        "**/skills",
+        lambda route: route.fulfill(
+            json=[{"name": "weekly-review", "description": "Plan the week"}]
+        ),
+    )
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("weekly")
+    expect(dialog.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Message")).to_have_value("/weekly-review ")
+    expect(page.get_by_role("textbox", name="Message")).to_be_focused()
+
+    # Actions that need the chat leave Settings first.
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("attach")
+    with page.expect_file_chooser():
+        query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("new chat")
+    query.press("Enter")
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("view all chats")
+    query.press("Enter")
+    expect(page.locator("#recentsPage")).to_be_visible()
+    expect(page.locator("#settingsSidebar")).to_be_hidden()
+    expect(page.locator(".settings-page:not([hidden])")).to_have_count(0)
+    page.get_by_role("button", name="Open settings").click()
+    page.keyboard.press("Control+k")
+    query.fill("toggle sidebar")
+    query.press("Enter")
+    expect(page.locator("#settingsSidebar")).to_be_hidden()
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    page.keyboard.press("Control+k")
+    query.fill("toggle sidebar")
+    query.press("Enter")
+    expect(page.locator("#sidebar")).to_be_visible()
+
+    page.get_by_role("button", name="Search", exact=True).click()
+    query.fill("dark theme")
+    expect(dialog.locator("#searchResults > [role=group]").first).to_have_accessible_name("Actions")
+    page.keyboard.press("Control+1")
+    expect(dialog).to_be_hidden()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+
+def test_search_palette_see_more_reveals_hidden_chats(chat_page: Page):
+    page = chat_page
+    chats = [
+        {"id": f"chat-{i}", "title": f"Topic {i}", "pinned": i == 0, "updated_ms": 0}
+        for i in range(9)
+    ]
+    page.route("**/search?*", lambda route: route.fulfill(json=chats))
+    page.get_by_role("button", name="Search", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Search")
+    group = dialog.get_by_role("group", name="Recent chats")
+    expect(group.locator(".palette-row")).to_have_count(6)
+    expect(group.locator(".palette-row").first).to_contain_text("Pinned")
+    more = group.locator(".palette-more")
+    expect(more).to_contain_text("3 more")
+    more.click()
+    expect(group.locator(".palette-row")).to_have_count(9)
+    expect(group.locator(".palette-row").nth(6)).to_have_attribute("aria-selected", "true")
+    expect(dialog).to_be_visible()
 
 
 def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: Page):
@@ -583,8 +709,8 @@ def test_conversation_options(chat_page: Page):
     menu.get_by_text("Archive").click()
     expect(page.locator("#pinned")).not_to_contain_text("Sushi night")
     page.get_by_role("button", name="Search", exact=True).click()
-    page.get_by_role("searchbox").fill("Sushi night")
-    page.locator("#searchResults button").click()
+    page.get_by_role("combobox", name="Search").fill("Sushi night")
+    page.locator("#searchResults").get_by_role("option", name="Sushi night").click()
     expect(page.locator("article")).to_contain_text("Dinner plans")
 
 

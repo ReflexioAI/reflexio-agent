@@ -294,10 +294,14 @@
     <button type="button" aria-label="Close image viewer" autofocus>×</button>
     <img alt="Full-size attachment" />
   </dialog>
-  <dialog id="chatSearch" class="popup" closedby="any" aria-label="Search chats">
-    <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="search" aria-label="Search chats" placeholder="Search chats" maxlength="256" autocomplete="off" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
-    <div id="searchResults"></div>
+  <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
+    <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
+    <div id="searchScopes" role="group" aria-label="Show results from">
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+    </div>
+    <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
+    <div class="palette-footer" aria-hidden="true"><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span><kbd>↑↓</kbd> Move</span><span><kbd>Tab</kbd> Filter</span></div>
   </dialog>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/popup.js"></script>
@@ -305,6 +309,7 @@
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
+  <script src="/assets/palette.js"></script>
   <script>
     const local = "{{loopback}}" === "true";
     let launchExchange;
@@ -1459,61 +1464,76 @@
       }
     }
     window.addEventListener("focus", () => list());
-    const searchDialog = el("#chatSearch"), searchQuery = el("#searchQuery");
-    const results = el("#searchResults"), searchStatus = el("#searchStatus");
-    let searchTimer, searchRequest;
-    function cancelSearch() {
-      clearTimeout(searchTimer);
-      searchRequest?.abort();
-    }
-    function searchChats(delay) {
-      cancelSearch();
-      results.replaceChildren();
-      searchStatus.textContent = "Searching…";
-      const request = new AbortController();
-      searchRequest = request;
-      searchTimer = setTimeout(async () => {
-        try {
-          const response = await api("/search?q=" + encodeURIComponent(searchQuery.value.trim()), {signal: request.signal});
-          if (!response.ok) throw Error();
-          const matches = await response.json();
-          if (request.signal.aborted) return;
-          searchStatus.textContent = matches.length ? "" : searchQuery.value.trim() ? "No matching chats" : "No chats yet";
-          for (const match of matches) {
-            const button = node("button", "");
-            button.append(node("strong", match.title));
-            if (match.snippet && match.snippet !== match.title) button.append(node("small", match.snippet));
-            button.onclick = () => {
-              searchDialog.close();
-              sessionTitles.set(match.id, match.title);
-              select(match.id);
-              el("#chat textarea").focus();
-            };
-            results.append(button);
-          }
-        } catch {
-          if (!request.signal.aborted) searchStatus.textContent = "Could not search chats.";
-        }
-      }, delay);
-    }
-    el("#openSearch").onclick = () => {
-      searchQuery.value = "";
-      searchDialog.showModal();
-      searchQuery.focus();
-      searchChats(0);
-    };
+    const searchDialog = el("#chatSearch");
+    // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
+    const leaveSettings = () => { if (!el("#settingsSidebar").hidden) showChat(); };
+    // Settings rows open a page and focus the control they name.
+    const settingsItem = (id, title, detail, keywords, nav, focus) => ({
+      section: "settings", id: "settings:" + id, title, detail, keywords: [...keywords, "settings"],
+      run: () => {
+        el(nav).click();
+        if (focus) requestAnimationFrame(() => el(focus)?.focus());
+      },
+    });
+    const palette = createSearchPalette({
+      dialog: searchDialog,
+      input: el("#searchQuery"),
+      list: el("#searchResults"),
+      status: el("#searchStatus"),
+      scopes: el("#searchScopes"),
+      async searchChats(query, signal) {
+        // Refresh installed skills alongside chats so the Commands section lists them.
+        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
+        if (!response.ok) throw Error("Could not search chats.");
+        return response.json();
+      },
+      openChat(match) {
+        showChat();
+        sessionTitles.set(match.id, match.title);
+        select(match.id);
+        el("#chat textarea").focus();
+      },
+      localItems: () => [
+        settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
+        settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
+        settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
+        settingsItem("voice", "Voice", "Read aloud playback voice", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio"], "#voiceNav", "#speechEngine"),
+        ...(el("#browserNav").hidden ? [] : [
+          settingsItem("browser", "Browser", "Connect your signed-in Chrome profile", ["chrome", "extension", "token", "playwright", "tab"], "#browserNav"),
+        ]),
+        {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
+        {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},
+        {section: "actions", id: "action:settings", title: "Open settings", keywords: ["preferences", "options"], run: () => el("#settings").click()},
+        {section: "actions", id: "action:sidebar", title: "Toggle sidebar", keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
+        ...["dark", "light", "system"].map(theme => ({
+          section: "actions", id: "action:theme-" + theme, title: "Use " + theme + " theme", detail: "Appearance",
+          keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
+        })),
+        {section: "actions", id: "action:attach", title: "Attach a file", keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
+        {section: "actions", id: "action:switch", title: "Switch agent…", detail: "Open another reflexio agent", keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
+        ...[...commands, ...skillCommands].map(([command, description]) => ({
+          section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",
+          run: () => {
+            showChat();
+            const name = command.split(" ")[0] + " ";
+            // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
+            const text = /^\s*(\/\S*\s*)?$/u.test(draft.value) ? "" : draft.value;
+            draft.value = name + text;
+            draft.dispatchEvent(new Event("input"));
+            draft.focus();
+            draft.setSelectionRange(name.length, name.length);
+          },
+        })),
+      ],
+    });
+    el("#openSearch").onclick = () => palette.open();
     el("#closeSearch").onclick = () => searchDialog.close();
-    searchDialog.onclose = cancelSearch;
-    searchDialog.onkeydown = event => {
-      if (event.key === "Escape") event.stopPropagation();
-      if (event.key === "Enter" && event.target === searchQuery) results.firstElementChild?.click();
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    document.addEventListener("keydown", event => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        const next = event.key === "ArrowDown" ? event.target.nextElementSibling : event.target.previousElementSibling;
-        (results.contains(next) ? next : event.key === "ArrowDown" ? results.firstElementChild : results.lastElementChild)?.focus();
+        palette.open();
       }
-    };
-    searchQuery.oninput = () => searchChats(140);
+    });
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();
@@ -1655,17 +1675,21 @@
       if (searching) return;
       searching = true;
       const session = ++menuSession;
+      if (await loadSkillCommands() && session === menuSession) renderCommands();
+    }
+    async function loadSkillCommands() {
       try {
         const response = await api("/skills");
-        if (!response.ok) return;
+        if (!response.ok) return false;
         const skills = await response.json();
-        if (session !== menuSession) return;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
           return [(collision ? "/skill:" : "/") + name, description, "skill"];
         });
-        renderCommands();
-      } catch { /* Built-in commands remain available while the host is offline. */ }
+        return true;
+      } catch {
+        return false; // Built-in commands remain available while the host is offline.
+      }
     }
     commandMenu.addEventListener("scroll", positionDescription);
     window.addEventListener("resize", () => { if (searching) renderCommands(); });
