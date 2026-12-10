@@ -17,11 +17,11 @@ function loadForecastLibrary() {
 
 async function renderForecast(data) {
   const {days, location, unit} = data;
-  const labels = days.map(day => new Intl.DateTimeFormat(undefined, {
+  const labels = days.map(day => new Intl.DateTimeFormat(document.documentElement.lang, {
     weekday: "short", month: "short", day: "numeric", timeZone: "UTC"
   }).format(new Date(day.date + "T00:00:00Z")));
   const precipitation = day => day.precipitation == null ? "—" : day.precipitation + "%";
-  const source = "Source: " + data.source_name + " · Daily precipitation probability";
+  const source = localize("Source: {source} · Daily precipitation probability").replace("{source}", () => data.source_name);
   const fallback = document.createElement("div");
   try {
     const sdk = await loadForecastLibrary();
@@ -44,7 +44,7 @@ async function renderForecast(data) {
       icon.alt = "";
       return icon;
     };
-    const dateFormat = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric", timeZone: "UTC"});
+    const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang, {month: "short", day: "numeric", timeZone: "UTC"});
     const dateRange = dateFormat.formatRange(new Date(days[0].date), new Date(days.at(-1).date));
     const card = new sdk.AdaptiveCard();
     card.hostConfig = new sdk.HostConfig({fontFamily: "inherit"});
@@ -56,9 +56,9 @@ async function renderForecast(data) {
     const first = days[0];
     const hero = node("div", "", "forecast-hero");
     const details = node("div", "", "forecast-details");
-    details.append(node("strong", first.condition + " · Forecast high", ""), node("span", "Low " + first.low + unit, ""));
+    details.append(node("strong", first.condition + " · " + localize("Forecast high"), ""), node("span", localize("Low {temperature}").replace("{temperature}", first.low + unit), ""));
     hero.append(image(first), node("strong", first.high + unit, "forecast-high"), details);
-    hero.setAttribute("aria-label", labels[0] + " forecast high " + first.high + unit);
+    hero.setAttribute("aria-label", labels[0] + " " + localize("Forecast high").toLowerCase() + " " + first.high + unit);
     panel.append(hero);
     const minimum = Math.min(...days.map(day => day.low));
     const maximum = Math.max(...days.map(day => day.high));
@@ -80,7 +80,7 @@ async function renderForecast(data) {
     });
     panel.append(node("small", source, "forecast-source"));
     const group = document.createElement("div");
-    group.append(node("h3", days.length + "-day weather forecast", "forecast-title"), panel);
+    group.append(node("h3", localize("{count}-day weather forecast").replace("{count}", days.length), "forecast-title"), panel);
     return group;
   } catch {
     fallback.textContent = [location, ...days.map((day, i) =>

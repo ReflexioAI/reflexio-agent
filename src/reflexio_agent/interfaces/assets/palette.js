@@ -76,7 +76,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     const items = [
       ...chats.map(chat => ({
         section: "chats", id: "chat:" + chat.id, title: chat.title, detail: chat.snippet,
-        badge: chat.pinned ? "Pinned" : "", updated: chat.updated_ms, matched: Boolean(query), icon: "chat",
+        badge: chat.pinned ? localize("Pinned") : "", updated: chat.updated_ms, matched: Boolean(query), icon: "chat",
         run: () => openChat(chat),
       })),
       ...localItems(),
@@ -111,7 +111,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       const header = document.createElement("div");
       header.className = "palette-section";
       header.id = "palette-section-" + group.key;
-      header.textContent = query || scope !== "all" ? group.label : group.key === "chats" ? "Recent chats" : group.label;
+      header.textContent = localize(!query && scope === "all" && group.key === "chats" ? "Recent chats" : group.label);
       container.setAttribute("aria-labelledby", header.id);
       container.append(header);
       const limit = (scope === group.key ? PALETTE_STEP : PALETTE_PREVIEW) + (expanded[group.key] || 0);
@@ -134,7 +134,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
           const when = document.createElement("small");
           when.className = "palette-age";
           when.textContent = age;
-          when.title = "Last active " + age + " ago";
+          when.title = localize("Last active {age} ago").replace("{age}", age);
           title.after(when);
         }
         if (item.detail && item.detail !== item.title) {
@@ -168,7 +168,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
         more.id = "palette-option-" + options.length;
         more.dataset.id = "more:" + group.key;
         more.className = "palette-more";
-        more.append(hidden + " more", Object.assign(document.createElement("span"), { textContent: "See more" }));
+        more.append(localize("{count} more").replace("{count}", hidden), Object.assign(document.createElement("span"), { textContent: localize("See more") }));
         const expand = () => {
           expanded[group.key] = (expanded[group.key] || 0) + PALETTE_STEP;
           moved = true;
@@ -184,8 +184,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       }
       list.append(container);
     }
-    status.textContent = chatState === "error" ? "Could not search chats."
-      : options.length ? "" : chatState === "loading" ? "Searching…" : query ? "No results" : "No chats yet";
+    status.textContent = chatState === "error" ? localize("Could not search chats.")
+      : options.length ? "" : chatState === "loading" ? localize("Searching…") : query ? localize("No results") : localize("No chats yet");
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
     select(keep ? selectedId : options[0]?.row.dataset.id);
   }

@@ -87,3 +87,7 @@ Automatic chat titles summarize a short excerpt of the conversation using a ligh
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
 On a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
+
+## Change the interface language
+
+Open **Settings → General → Language** in desktop or web chat. **Follow system language** is the default. It uses Spanish when the app or browser reports Spanish and English for other languages. Choose **English** or **Español** to override that choice for this client.

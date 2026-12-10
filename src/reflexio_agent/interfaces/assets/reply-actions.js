@@ -6,7 +6,7 @@ async function copyChatText(value, trigger) {
   document.body.append(text);
   try {
     text.select();
-    if (!document.execCommand("copy")) throw Error("Copy failed");
+    if (!document.execCommand("copy")) throw Error(localize("Copy failed"));
   } finally {
     text.remove();
     trigger.focus();
@@ -23,9 +23,12 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       button.hidden = engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
-      const label = {read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state];
+      const label = localize({read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state]);
       button.setAttribute("aria-label", label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
+      if (state !== "read" && reading.message !== undefined) {
+        button.parentElement.querySelector('[role="status"]').textContent = localize(reading.message);
+      }
     }
   }
   function stop() {
@@ -65,6 +68,11 @@ function createReplyActions(retry, engineSelect, fetchClip) {
         part => splitLong(part.segment)).flat()
       : splitLong(text);
     const engine = engineSelect.value;
+    const status = message => {
+      const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
+      if (reading?.id === id) reading.message = message;
+      (button?.parentElement.querySelector('[role="status"]') || feedback).textContent = localize(message);
+    };
     if (engine !== "system") {
       const audio = new Audio();
       const passages = [];
@@ -74,10 +82,6 @@ function createReplyActions(retry, engineSelect, fetchClip) {
           passages[passages.length - 1] += part;
         } else passages.push(part.trimStart());
       }
-      const status = message => {
-        const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
-        (button?.parentElement.querySelector('[role="status"]') || feedback).textContent = message;
-      };
       const current = {id, paused: false, audio, abort: new AbortController(), status,
         url: "", index: 0, fail(error) {
           if (reading !== current || error?.name === "AbortError") return;
@@ -135,7 +139,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       utterance.onerror = () => {
         if (reading !== current) return;
         stop();
-        feedback.textContent = "Read aloud unavailable";
+        status("Read aloud unavailable");
       };
       synth.speak(utterance);
     }
@@ -150,8 +154,8 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     row.querySelector("[data-copy]").onclick = async event => {
       try {
         await copyChatText(reply.data, event.currentTarget);
-        feedback.textContent = "Copied";
-      } catch { feedback.textContent = "Copy failed"; }
+        feedback.textContent = localize("Copied");
+      } catch { feedback.textContent = localize("Copy failed"); }
       setTimeout(() => { feedback.textContent = ""; }, 1800);
     };
     const voice = row.querySelector("[data-speech]");
@@ -187,5 +191,5 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     section.append(row);
     updateButtons(row);
   }
-  return {add, stop};
+  return {add, stop, updateButtons};
 }

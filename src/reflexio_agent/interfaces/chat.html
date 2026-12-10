@@ -57,6 +57,7 @@
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
       <h2>Settings</h2>
+      <button id="generalNav" aria-controls="generalPage"><span class="icon" aria-hidden="true">☷</span>General</button>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
       <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
       <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
@@ -165,7 +166,7 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI providers</span></header>
     <div class="settings-content">
       <h1 id="providersHeading">AI providers</h1>
-      <p class="settings-lead">Accounts on <strong>{{host_name}}</strong>. Choose an account to make it active for new messages.</p>
+      <p class="settings-lead">Accounts on <strong translate="no">{{host_name}}</strong>. Choose an account to make it active for new messages.</p>
       <p id="activeConnection" class="settings-summary"></p>
       <div id="accountCards"></div>
       <div id="accountEditor" hidden>
@@ -298,6 +299,21 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
+  <main id="generalPage" class="settings-page" aria-labelledby="generalHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">General</span></header>
+    <div class="settings-content">
+      <h1 id="generalHeading">General</h1>
+      <section class="settings-card" aria-labelledby="languageHeading">
+        <h2 id="languageHeading"><label for="interfaceLanguage">Language</label></h2>
+        <select id="interfaceLanguage">
+          <option value="system">Follow system language</option>
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es">Español</option>
+        </select>
+        <p id="languageStatus" class="settings-status" role="status"></p>
+      </section>
+    </div>
+  </main>
   <main id="profilePage" class="settings-page" aria-labelledby="profileHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Profile</span></header>
     <div class="settings-content">
@@ -371,6 +387,7 @@
     <p id="searchStatus" role="status"></p>
     <div class="palette-footer" aria-hidden="true"><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span><kbd>↑↓</kbd> Move</span><span><kbd>Tab</kbd> Filter</span></div>
   </dialog>
+  <script src="/assets/language.js"></script>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/weather.js"></script>
@@ -402,6 +419,19 @@
       }
     }
     const launch = new URLSearchParams(location.search);
+    const desktopClient = launch.get("client") === "desktop" && navigator.userAgent.includes("Electron/");
+    const passedLanguage = desktopClient ? launch.get("language") : null;
+    const languageOverride = ["system", "en", "es"].includes(passedLanguage) ? passedLanguage : null;
+    if (languageOverride) {
+      try {
+        localStorage.setItem("interfaceLanguage", languageOverride);
+      } catch {
+        // A full storage area still allows this window to use the transferred choice.
+      }
+      launch.delete("language");
+      history.replaceState(null, "", location.pathname + "?" + launch);
+    }
+    setupLanguage(languageOverride);
     const pickerPort = launch.get("picker");
     const hostDetails = document.getElementById("hostDetails");
     hostDetails.addEventListener("toggle", async event => {
@@ -414,23 +444,24 @@
       const status = document.getElementById("machineStatus");
       const commands = document.getElementById("machineCommands");
       commands.textContent = "";
-      status.textContent = "Checking connection…";
+      status.textContent = localize("Checking connection…");
       try {
         const response = await api("/host");
         if (!response.ok) throw Error();
         const host = await response.json();
         document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
         if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
-          ? "Host commands enabled" : "Host commands off · Restart the service without --no-host-commands to enable.";
-        status.textContent = "Connected";
-      } catch { status.textContent = "Unavailable"; }
+          ? localize("Host commands enabled") : localize("Host commands off · Restart the service without --no-host-commands to enable.");
+        status.textContent = localize("Connected");
+      } catch { status.textContent = localize("Unavailable"); }
     });
     document.getElementById("switchAgent").onclick = () => {
       hostDetails.hidePopover();
       if (launch.get("client") === "desktop" && /^[1-9][0-9]{0,4}$/.test(pickerPort)) {
         const key = sessionStorage.getItem("picker-" + pickerPort);
         const theme = document.documentElement.dataset.theme || "system";
-        location.assign("http://127.0.0.1:" + pickerPort + "/?theme=" + encodeURIComponent(theme) + (key ? "#" + key : ""));
+        const preferences = new URLSearchParams({theme, language: document.getElementById("interfaceLanguage").value});
+        location.assign("http://127.0.0.1:" + pickerPort + "/?" + preferences + (key ? "#" + key : ""));
       } else {
         document.querySelector("#webSwitch input").value = location.origin;
         document.querySelector("#webSwitch").showModal();
@@ -619,35 +650,35 @@
       return entry.limits.filter(limit => !limit.reset || limit.reset > usageNow);
     }
     function usageFallback(entry) {
-      if (entry.status === "unconfigured") return "Not connected";
-      if (entry.status === "unavailable") return "Connection unavailable";
-      return "Quota unavailable";
+      if (entry.status === "unconfigured") return localize("Not connected");
+      if (entry.status === "unavailable") return localize("Connection unavailable");
+      return localize("Quota unavailable");
     }
     function renderDetail(entry) {
       const body = el("#detailBody");
       body.replaceChildren();
       el("#detailName").textContent = providerNames[entry.provider];
-      body.append(node("strong", entry.account_name || "System default"));
+      body.append(node("strong", entry.account_name || localize("System default")));
       const details = entry.details || {};
       const date = value => new Date(value * 1000).toLocaleString();
       function field(label, value) {
         if (value == null || value === "") return;
         const row = node("div", "");
-        row.append(node("span", label), node("span", String(value)));
+        row.append(node("span", localize(label)), node("span", String(value)));
         body.append(row);
       }
       function showWindow(limit) {
         const window = quotaWindow(limit, usageNow);
         window.classList.add("detail-window");
         window.prepend(node("strong", limit.label));
-        if (limit.reset) window.lastChild.textContent = "Resets in " + window.lastChild.textContent;
+        if (limit.reset) window.lastChild.textContent = localize("Resets in ") + window.lastChild.textContent;
         body.append(window);
-        if (limit.remaining != null) field("Remaining", limit.remaining.toLocaleString() + " of " + limit.limit.toLocaleString());
+        if (limit.remaining != null) field("Remaining", limit.remaining.toLocaleString() + localize(" of ") + limit.limit.toLocaleString());
       }
       field("Plan", details.planType);
       field("Account", details.email);
       field("Workspace", details.workspaceName);
-      if (details.ordinaryUsageAllowed != null) field("Included usage", details.ordinaryUsageAllowed ? "Available" : "Unavailable");
+      if (details.ordinaryUsageAllowed != null) field("Included usage", details.ordinaryUsageAllowed ? "Available" : localize("Unavailable"));
       currentLimits(entry).forEach(showWindow);
       for (const group of details.groups || []) {
         if (!group.primary) body.append(node("h4", group.name));
@@ -655,35 +686,35 @@
         field("Model", group.normalModelSlug);
         if (!group.primary) currentLimits(group).forEach(showWindow);
         const credits = group.credits || {};
-        if (credits.unlimited) field("Credits", "Unlimited");
+        if (credits.unlimited) field("Credits", localize("Unlimited"));
         else if (credits.balance != null) field("Credits", credits.balance);
-        else if (credits.hasCredits != null) field("Credits", credits.hasCredits ? "Available" : "None available");
+        else if (credits.hasCredits != null) field("Credits", credits.hasCredits ? "Available" : localize("None available"));
         field("Limit status", group.rateLimitReachedType?.replaceAll("_", " "));
-        if (group.spendControlReached != null) field("Spend control", group.spendControlReached ? "Limit reached" : "Within limit");
+        if (group.spendControlReached != null) field("Spend control", group.spendControlReached ? localize("Limit reached") : localize("Within limit"));
         const spending = group.spending || {};
         field("Spending limit", spending.limit);
         field("Spent", spending.used);
         if (spending.remainingPercent != null) field("Spending allowance remaining", spending.remainingPercent + "%");
         if (spending.resetsAt) field("Spending allowance resets", date(spending.resetsAt));
       }
-      if (details.availableCount != null || details.resetCredits?.length) body.append(node("h4", "Account resets"));
+      if (details.availableCount != null || details.resetCredits?.length) body.append(node("h4", localize("Account resets")));
       field("Resets available", details.availableCount);
       for (const credit of details.resetCredits || []) {
-        body.append(node("h4", credit.title || "Reset credit"));
+        body.append(node("h4", credit.title || localize("Reset credit")));
         if (credit.description) body.append(node("p", credit.description));
         field("Status", credit.status);
-        field("Type", credit.resetType === "codexRateLimits" ? "Codex rate limits" : credit.resetType);
+        field("Type", credit.resetType === "codexRateLimits" ? localize("Codex rate limits") : credit.resetType);
         if (credit.grantedAt) field("Granted", date(credit.grantedAt));
         if (credit.expiresAt) field("Expires", date(credit.expiresAt));
       }
       if (!currentLimits(entry).length && !details.groups?.length) {
-        const status = {unconfigured: "No connection configured", unavailable: "Connection unavailable"};
-        body.append(node("p", status[entry.status] || "Quota not reported"));
+        const status = {unconfigured: localize("No connection configured"), unavailable: localize("Connection unavailable")};
+        body.append(node("p", status[entry.status] || localize("Quota not reported")));
       }
       if (entry.tokens != null) body.append(node("p", entry.tokens.toLocaleString() + " tokens · last reported request"));
       if (entry.requests) body.append(node("p", entry.requests.toLocaleString() + (entry.requests === 1 ? " request" : " requests") + " recorded here"));
       const observed = Math.max(entry.provider_observed || 0, entry.limits_observed || 0, entry.tokens_observed || 0, entry.requests_observed || 0);
-      if (observed) body.append(node("small", "Last observed " + new Date(observed * 1000).toLocaleString()));
+      if (observed) body.append(node("small", localize("Last observed ") + new Date(observed * 1000).toLocaleString()));
       el("#planUsage").hidden = !["chatgpt", "codex"].includes(entry.provider) || entry.status !== "ready";
     }
     function renderUsage(now) {
@@ -760,8 +791,8 @@
         renderUsage(data.now ?? Date.now() / 1000);
         if (manual) {
           const plan = usageProviders.find(entry => entry.provider === "chatgpt");
-          el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? "ChatGPT refresh failed"
-            : plan?.refresh_status === "no_quota" ? "Plan quota available in ChatGPT settings"
+          el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? localize("ChatGPT refresh failed")
+            : plan?.refresh_status === "no_quota" ? localize("Plan quota available in ChatGPT settings")
             : "Checked";
           clearTimeout(feedbackTimer);
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
@@ -791,7 +822,7 @@
       divider.className = "sidebar-divider";
       divider.tabIndex = 0;
       divider.setAttribute("role", "separator");
-      divider.setAttribute("aria-label", "Resize sidebar");
+      divider.setAttribute("aria-label", localize("Resize sidebar"));
       divider.setAttribute("aria-orientation", "vertical");
       divider.setAttribute("aria-controls", sidebar.id);
       divider.setAttribute("aria-valuemin", sidebarMin);
@@ -849,7 +880,7 @@
     function toggleNavigation(open) {
       el("#sidebar").hidden = !open;
       toolbarNewChat.hidden = open;
-      navToggle.title = open ? "Hide sidebar" : "Show sidebar";
+      navToggle.title = open ? localize("Hide sidebar") : localize("Show sidebar");
       navToggle.setAttribute("aria-label", navToggle.title);
       navToggle.setAttribute("aria-expanded", String(open));
     }
@@ -892,8 +923,9 @@
       const list = el("#dashboardItems");
       list.replaceChildren();
       el("#dashboardStatus").textContent = results.length
-        ? results.length + (results.length === 1 ? " saved item" : " saved items")
-        : filter ? "No matching items." : "No saved " + dashboardTab.textContent.toLowerCase() + " yet.";
+        ? localize(results.length === 1 ? "1 saved item" : "{count} saved items").replace("{count}", results.length)
+        : filter ? localize("No matching items.")
+        : localize("No saved {collection} yet.").replace("{collection}", dashboardTab.textContent.toLowerCase());
       const query = new URLSearchParams({kind: dashboardTab.dataset.collection});
 
       for (const item of results) {
@@ -904,14 +936,14 @@
         date.dateTime = updated.toISOString();
         summary.append(node("strong", item.name), date);
         if (dashboardTab.dataset.collection === "tools") {
-          summary.append(node("small", item.source === "generated" ? "Generated tool" : "Installed tool"));
+          summary.append(node("small", localize(item.source === "generated" ? "Generated tool" : "Installed tool")));
         }
         const body = node("pre", "");
         row.append(summary, body);
         list.append(row);
         row.ontoggle = async () => {
           if (!row.open || body.textContent) return;
-          body.textContent = "Loading…";
+          body.textContent = localize("Loading…");
           const detail = new URLSearchParams(query);
           detail.set("name", item.name);
           detail.set("source", item.source);
@@ -920,7 +952,7 @@
             const data = await response.json();
             body.textContent = response.ok ? data.body : data.error;
           } catch {
-            body.textContent = "Could not load this item.";
+            body.textContent = localize("Could not load this item.");
           }
         };
       }
@@ -930,7 +962,7 @@
       const request = ++dashboardRequest;
       dashboardItems = [];
       el("#dashboardItems").replaceChildren();
-      el("#dashboardStatus").textContent = "Loading…";
+      el("#dashboardStatus").textContent = localize("Loading…");
       el("#dashboardSearch").disabled = true;
       try {
         const response = await api("/dashboard?kind=" + dashboardTab.dataset.collection);
@@ -940,7 +972,7 @@
         dashboardItems = items;
         renderDashboard();
       } catch {
-        if (request === dashboardRequest) el("#dashboardStatus").textContent = "Could not load saved items.";
+        if (request === dashboardRequest) el("#dashboardStatus").textContent = localize("Could not load saved items.");
       } finally {
         if (request === dashboardRequest) el("#dashboardSearch").disabled = false;
       }
@@ -988,17 +1020,17 @@
         card.append(heading);
         const selected = state?.selected_accounts?.[id] || "";
         if (local && state && !state.session_key && !state.connections[id]?.startsWith("CLI-managed")) {
-          const add = node("button", "+ Add account");
+          const add = node("button", localize("+ Add account"));
           add.disabled = busy;
           add.setAttribute("aria-label", "Add " + title + " account");
           add.onclick = () => chooseAccount(id, "", true);
           heading.append(add);
         }
-        for (const [key, name] of Object.entries({"": state?.remoteNames?.[id] || (local ? "System default" : "Host connection"), ...state?.accounts?.[id]})) {
+        for (const [key, name] of Object.entries({"": state?.remoteNames?.[id] || (local ? localize("System default") : localize("Host connection")), ...state?.accounts?.[id]})) {
           const active = !state?.temporary_key && state?.provider === id && selected === key;
           const row = node(local ? "button" : "p", name);
           const status = state?.statuses?.[id]?.[key] || state?.connections[id] || (state ? "No reading" : "");
-          row.append(node("small", active && status === "Saved" ? "Active" : status));
+          row.append(node("small", localize(active && status === "Saved" ? "Active" : status)));
           if (local) {
             row.disabled = busy || !state || state.session_key;
             row.onclick = () => chooseAccount(id, key, false);
@@ -1010,17 +1042,17 @@
       }
       el("#accountEditor").hidden = !local || !provider || !state || state.session_key;
       el("#nameField").hidden = !adding;
-      el("#editingAccount").textContent = (labels[provider] || "") + " · " + (adding ? "Add account" : state?.accounts?.[provider]?.[slot] || "System default");
+      el("#editingAccount").textContent = (labels[provider] || "") + " · " + (adding ? localize("Add account") : state?.accounts?.[provider]?.[slot] || localize("System default"));
       const plan = provider === "chatgpt";
       const status = state?.statuses?.[provider]?.[slot] || state?.connections[provider];
       const saved = status === "Saved";
       el("#activeConnection").textContent = state
-        ? ["Active: " + labels[state.provider], state.temporary_key ? "Temporary session key" : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
+        ? [localize("Active: ") + labels[state.provider], state.temporary_key ? localize("Temporary session key") : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
       const managed = status?.startsWith("CLI-managed");
       el("#keyField").hidden = plan || managed;
       el("#applyConnection").hidden = managed;
-      el("#connectionState").textContent = adding ? "" : status || "";
-      el("#applyConnection").textContent = plan ? "Continue with ChatGPT" : "Save key and use";
+      el("#connectionState").textContent = adding ? "" : localize(status || "");
+      el("#applyConnection").textContent = plan ? localize("Continue with ChatGPT") : localize("Save key and use");
       el("#selectConnection").hidden = adding || !saved || (provider === state?.provider && slot === (state?.selected_accounts?.[provider] || ""));
       el("#disconnect").hidden = adding || managed || (!saved && !slot);
       for (const selector of ["#accountName", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
@@ -1033,7 +1065,7 @@
         const report = await response.json();
         state = {provider: report.provider, temporary_key: report.temporary_key && report.status === "ready", remoteNames: Object.fromEntries(report.providers.map(item => [item.provider, item.account_name])), connections: Object.fromEntries(report.providers.map(item =>
           [item.provider, item.status !== "ready" ? "Unavailable" : report.temporary_key ? "Temporary session key" : "Saved"]))};
-        el("#feedback").textContent = "Open Settings on the agent host to manage saved accounts.";
+        el("#feedback").textContent = localize("Open Settings on the agent host to manage saved accounts.");
         renderConnection();
         return;
       }
@@ -1045,7 +1077,7 @@
       else if (adding || (slot && !state.accounts?.[provider]?.[slot])) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
       }
-      if (state.session_key) el("#feedback").textContent = "Restart without --session-key to manage saved connections.";
+      if (state.session_key) el("#feedback").textContent = localize("Restart without --session-key to manage saved connections.");
       renderConnection();
     }
     function showSettingsPage(page) {
@@ -1074,18 +1106,18 @@
       const buttons = el("#chromeHeading").closest("section").querySelectorAll("button");
       try {
         buttons.forEach(button => { button.disabled = true; });
-        if (action === "connect" || action === "test") el("#chromeStatus").textContent = "Checking Chrome…";
+        if (action === "connect" || action === "test") el("#chromeStatus").textContent = localize("Checking Chrome…");
         const result = await post("/chrome", {action, token, profile: el("#chromeProfile").value.trim()});
         chromePaired = Boolean(result.paired);
         chromeProfile = el("#chromeProfile").value = result.profile || "";
         el("#chromeSummary").textContent = [
           // An empty hint can mean a missing or locked keychain entry; Test connection checks it.
-          result.token_hint ? "Token ending in ••••" + result.token_hint : "Token hint unavailable",
-          "Profile: " + (result.profile || "Automatic")
+          result.token_hint ? localize("Token ending in ••••") + result.token_hint : localize("Token hint unavailable"),
+          localize("Profile: ") + (result.profile || localize("Automatic"))
         ].join(" · ");
         showChromeSetup(!chromePaired);
         el("#chromeStatus").textContent = action === "connect" || action === "test"
-          ? "Chrome connection verified." : result.paired ? "" : "Using the isolated browser.";
+          ? localize("Chrome connection verified.") : result.paired ? "" : localize("Using the isolated browser.");
       } catch (err) { el("#chromeStatus").textContent = err.message; }
       finally { buttons.forEach(button => { button.disabled = false; }); }
     }
@@ -1098,8 +1130,8 @@
       el("#chromeChange").hidden = open;
       el("#chromeChange").setAttribute("aria-expanded", String(open));
       el("#chromeCancel").hidden = !(open && chromePaired);
-      el("#chromeConnect").textContent = chromePaired ? "Save changes" : "Connect Chrome";
-      el("#chromeToken").placeholder = chromePaired ? "Leave blank to keep the saved token" : "";
+      el("#chromeConnect").textContent = chromePaired ? localize("Save changes") : localize("Connect Chrome");
+      el("#chromeToken").placeholder = chromePaired ? localize("Leave blank to keep the saved token") : "";
     }
     el("#chromeChange").onclick = () => {
       showChromeSetup(true);
@@ -1132,7 +1164,7 @@
           const row = node("label", "");
           row.className = "access-rule";
           const choice = node("select", "");
-          const options = [["ask", "Ask"], ["allow", "Always allow"], ["block", "Block"]];
+          const options = [["ask", localize("Ask")], ["allow", localize("Always allow")], ["block", localize("Block")]];
           if (site) options.push(["default", "Use default"]);
           for (const [value, label] of options) {
             const option = node("option", label);
@@ -1150,7 +1182,7 @@
           row.append(node("span", target), choice);
           list.append(row);
         }
-        status.textContent = change.decision || change.browser_default ? "Permission saved." : "";
+        status.textContent = change.decision || change.browser_default ? localize("Permission saved.") : "";
         return true;
       } catch (error) {
         status.textContent = error.message;
@@ -1183,6 +1215,7 @@
       void chromeSetting("status");
       if (local) void showAccessRules("sites");
     };
+    el("#generalNav").onclick = () => showSettingsPage(el("#generalPage"));
     el("#voiceNav").onclick = () => showSettingsPage(el("#voicePage"));
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
@@ -1221,11 +1254,11 @@
       if (adding && !name) { el("#accountName").focus(); return; }
       const value = el("#key").value;
       if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
-        el("#feedback").textContent = "Enter your API key.";
+        el("#feedback").textContent = localize("Enter your API key.");
         el("#key").focus();
         return;
       }
-      if (action === "remove" && !(await showMessagePopup("Disconnect " + (state.accounts?.[provider]?.[slot] || "System default") + " from " + labels[provider] + "?", "Disconnect"))) return;
+      if (action === "remove" && !(await showMessagePopup(localize("Disconnect {account} from {provider}?").replace(/\{account\}|\{provider\}/g, key => key === "{provider}" ? labels[provider] : state.accounts?.[provider]?.[slot] || localize("System default")), localize("Disconnect")))) return;
       busy = true;
       renderConnection();
       el("#key").value = "";
@@ -1240,7 +1273,7 @@
         await loadSettings(false);
         await composer.loadModels();
         refreshUsage();
-        el("#feedback").textContent = data.warning || (action === "remove" ? "Disconnected." : "Ready for your next message.");
+        el("#feedback").textContent = data.warning || (action === "remove" ? localize("Disconnected.") : localize("Ready for your next message."));
       } catch (err) { el("#feedback").textContent = err.message; }
       finally { busy = false; renderConnection(); }
     }
@@ -1259,8 +1292,8 @@
         const feedback = card.querySelector(".code-feedback");
         try {
           await copyChatText(pre.textContent, button);
-          feedback.textContent = "Copied";
-        } catch { feedback.textContent = "Copy failed"; }
+          feedback.textContent = localize("Copied");
+        } catch { feedback.textContent = localize("Copy failed"); }
         setTimeout(() => { feedback.textContent = ""; }, 1800);
       } else if (button.dataset.code === "download") {
         const link = document.createElement("a");
@@ -1278,7 +1311,7 @@
         body.className = "code-preview-body";
         if (rendered?.classList.contains("document-preview")) {
           const frame = document.createElement("iframe");
-          frame.title = "HTML document preview";
+          frame.title = localize("HTML document preview");
           frame.setAttribute("sandbox", "allow-scripts");
           frame.referrerPolicy = "no-referrer";
           frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
@@ -1310,12 +1343,13 @@
     if (!speechEngine.value) speechEngine.value = "local";
     function speechHint() {
       el("#speechHint").textContent = {
-        local: "First playback downloads a 132 MB English and Mandarin voice model to the agent host.",
-        system: "Use voices available on this device.",
-        elevenlabs: "Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply."
+        local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
+        system: localize("Use voices available on this device."),
+        elevenlabs: localize("Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply.")
       }[speechEngine.value];
     }
     speechHint();
+    document.addEventListener("interface-language-change", speechHint);
     speechEngine.onchange = () => {
       replyActions.stop();
       localStorage.speechEngine = speechEngine.value;
@@ -1329,7 +1363,7 @@
       replyActions.stop();
       section.dataset.retrying = "";
       const activity = el("#runActivity");
-      activity.textContent = "Regenerating…";
+      activity.textContent = localize("Regenerating…");
       activity.hidden = false;
       try {
         const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalMode.value});
@@ -1369,7 +1403,7 @@
       id = s;
       localStorage.session = s;
       el("#stop").hidden = true;
-      el("#chatTitle").textContent = s ? "Conversation" : "";
+      el("#chatTitle").textContent = s ? localize("Conversation") : "";
       for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
@@ -1378,20 +1412,20 @@
     }
     const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
     const toolActivityLabels = {
-      browser: ["Using the browser", "Browser action"],
-      host_command: ["Running a command on this computer", "Host command"],
-      shell: ["Running a command in the workspace", "Workspace command"],
-      open_app: ["Opening an app", "Open app"],
-      forecast: ["Checking the forecast", "Weather lookup"],
-      search: ["Searching saved information", "Search saved information"],
-      read: ["Reading saved information", "Read saved information"],
-      list_tools: ["Checking available tools", "List available tools"],
-      build_tool: ["Building a reusable tool", "Build tool"],
-      use_tool: ["Using a saved tool", "Use saved tool"],
-      run_tool: ["Using a workspace tool", "Run workspace tool"],
-      propose: ["Preparing a proposal", "Prepare proposal"],
-      delegate: ["Working on a delegated task", "Delegated task"],
-      workflow: ["Running a workflow", "Workflow"],
+      browser: ["Using the browser…", "Browser action"],
+      host_command: ["Running a command on this computer…", "Host command"],
+      shell: ["Running a command in the workspace…", "Workspace command"],
+      open_app: ["Opening an app…", "Open app"],
+      forecast: ["Checking the forecast…", "Weather lookup"],
+      search: ["Searching saved information…", "Search saved information"],
+      read: ["Reading saved information…", "Read saved information"],
+      list_tools: ["Checking available tools…", "List available tools"],
+      build_tool: ["Building a reusable tool…", "Build tool"],
+      use_tool: ["Using a saved tool…", "Use saved tool"],
+      run_tool: ["Using a workspace tool…", "Run workspace tool"],
+      propose: ["Preparing a proposal…", "Prepare proposal"],
+      delegate: ["Working on a delegated task…", "Delegated task"],
+      workflow: ["Running a workflow…", "Workflow"],
     };
     function collectActivity(rows) {
       const turns = new Map(), calls = new Map(), hostCalls = new Map();
@@ -1433,7 +1467,7 @@
       section.dataset.kind = "activity";
       const activity = node("details", "");
       activity.dataset.activityKey = "activity-" + steps[0].key;
-      activity.append(node("summary", "Activity"));
+      activity.append(node("summary", localize("Activity")));
       for (const step of steps) {
         const {tool, commands, result, done, artifact} = step;
         const label = Object.hasOwn(toolActivityLabels, tool) ? toolActivityLabels[tool][1] :
@@ -1443,7 +1477,7 @@
         const status = done ? (failed ? "Failed" : "") : running ? "In progress" : "Interrupted";
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
-        details.append(node("summary", status ? label + " · " + status : label));
+        details.append(node("summary", localize(label) + (status ? " · " + localize(status) : "")));
         let loaded = false;
         details.addEventListener("toggle", async () => {
           if (!details.open || loaded) return;
@@ -1453,7 +1487,7 @@
               const outcome = Array.isArray(result) ? result[index] : null;
               details.append(node("small", command.cwd), node("pre", JSON.stringify(command.argv)));
               if (outcome) {
-                details.append(node("small", outcome.exception_info || "Exit status " + outcome.returncode),
+                details.append(node("small", outcome.exception_info || localize("Exit status ") + outcome.returncode),
                   node("pre", outcome.output));
               }
             }
@@ -1463,13 +1497,13 @@
           }
           if (artifact) {
             const image = node("img", "");
-            image.alt = "Tool result image";
+            image.alt = localize("Tool result image");
             details.append(image);
             const response = await api("/" + active + "/" + artifact).catch(() => null);
             const blob = response?.ok ? await response.blob().catch(() => null) : null;
             if (!image.isConnected) return;
             if (!blob) {
-              image.replaceWith(node("p", "Image unavailable."));
+              image.replaceWith(node("p", localize("Image unavailable.")));
               return;
             }
             const url = URL.createObjectURL(blob);
@@ -1488,7 +1522,7 @@
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
       if (view !== chatView) return;
       if (!response?.ok && !el("#runActivity").hidden) {
-        el("#runActivity").textContent = "Reconnecting…";
+        el("#runActivity").textContent = localize("Reconnecting…");
       }
       if (!response) return;
       if (response.status === 404 && id === active) {
@@ -1503,16 +1537,16 @@
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
-      const key = JSON.stringify([active, rows.length, rows.findLast(e => e.id)?.id,
+      const key = JSON.stringify([document.documentElement.lang, active, rows.length, rows.findLast(e => e.id)?.id,
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
       const turns = sameTranscript ? null : collectActivity(rows);
       if (!sameTranscript) {
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
-        activity.dataset.progress = pending ? "Waiting for you…" :
+        activity.dataset.progress = localize(pending ? "Waiting for you…" :
           current && Object.hasOwn(toolActivityLabels, current.tool) ?
-            toolActivityLabels[current.tool][0] + "…" : "Working…";
+            toolActivityLabels[current.tool][0] : "Working…");
       }
       if (sendingView !== view) {
         activity.hidden = !working;
@@ -1555,8 +1589,8 @@
           const visible = value => value.replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
           const argument = value => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
             ? value : visible(JSON.stringify(value));
-          s.append(node("strong", "Run on " + visible(e.data.host) + "?"));
-          const directory = node("p", "Working directory");
+          s.append(node("strong", localize("Run on {host}?").replace("{host}", () => visible(e.data.host))));
+          const directory = node("p", localize("Working directory"));
           directory.append(node("code", visible(e.data.cwd)));
           s.append(directory);
           const commands = node("ol", "");
@@ -1570,7 +1604,7 @@
             const input = document.createElement("input");
             if (e.needsKey) {
               input.type = "password";
-              input.placeholder = "Remote host command approval key";
+              input.placeholder = localize("Remote host command approval key");
               input.setAttribute("aria-label", input.placeholder);
               input.hidden = Boolean(hostApprovalKey);
               s.append(input);
@@ -1580,7 +1614,7 @@
             s.append(actions);
             const choices = ["Run once", "Decline"];
             for (const choice of choices) {
-              const button = node("button", choice);
+              const button = node("button", localize(choice));
               button.onclick = async () => {
                 try {
                   const key = e.needsKey ? hostApprovalKey || input.value : undefined;
@@ -1591,14 +1625,15 @@
               };
               actions.append(button);
             }
-          } else s.append(node("small", "Approve on the host or in the paired HTTPS chat."));
+          } else s.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
         } else if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
-          s.append(node("p", handoff ? "Complete the step in the browser on the agent host." :
-            app ? "Allow Reflexio to open " + e.data.site + " on this Mac?" :
-            "Allow " + (chrome ? "Reflexio" : "the agent") + " to use " + e.data.site +
-              (chrome ? " in Chrome?" : " for this turn?")));
+          const prompt = handoff ? "Complete the step in the browser on the agent host."
+            : app ? "Allow Reflexio to open {site} on this Mac?"
+            : chrome ? "Allow Reflexio to use {site} in Chrome?"
+            : "Allow the agent to use {site} for this turn?";
+          s.append(node("p", localize(prompt).replace("{site}", () => e.data.site)));
           if (e.local) {
             const choices = [
               {label: handoff ? "Resume" : chrome ? "Allow this turn" : app ? "Allow once" : "Allow", allow: true},
@@ -1609,7 +1644,7 @@
             const actions = node("div", "");
             actions.className = "host-actions";
             for (const {label, allow, remember, scope} of choices) {
-              const button = node("button", label);
+              const button = node("button", localize(label));
               button.onclick = async () => {
                 try {
                   await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope});
@@ -1619,21 +1654,21 @@
               actions.append(button);
             }
             s.append(actions);
-          } else s.append(node("small", "Respond in chat on the agent host."));
+          } else s.append(node("small", localize("Respond in chat on the agent host.")));
         } else if (forecast) {
-          s.setAttribute("aria-label", "Weather forecast");
+          s.setAttribute("aria-label", localize("Weather forecast"));
           s.append(await renderForecast(forecast));
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
           if (e.kind === "assistant" && e.id) s.dataset.eventId = e.id;
           s.className = "markdown";
-          s.setAttribute("aria-label", "Assistant reply");
+          s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
           for (const card of s.querySelectorAll(".code-card")) {
             const toolbar = el("#codeToolbar").content.cloneNode(true);
             toolbar.querySelector(".code-language").textContent = card.dataset.language;
             if (!card.querySelector("template")) {
               const preview = toolbar.querySelector('[data-code="preview"]');
-              preview.title = "Preview source";
+              preview.title = localize("Preview source");
               preview.setAttribute("aria-label", preview.title);
             }
             if (e.kind === "draft") toolbar.querySelector('[data-code="preview"]').hidden = true;
@@ -1644,7 +1679,7 @@
             link.rel = "noopener noreferrer";
           }
         } else if (e.kind === "user" || e.kind === "assistant") {
-          s.setAttribute("aria-label", e.kind === "user" ? "Your message" : "Assistant reply");
+          s.setAttribute("aria-label", e.kind === "user" ? localize("Your message") : localize("Assistant reply"));
           s.append(node("p", e.data));
           if (e.kind === "user") userTurns.set(e.run, s);
         } else if (e.kind === "started") {
@@ -1686,7 +1721,7 @@
             const button = node("button", "");
             button.type = "button";
             button.className = "sent-image";
-            button.setAttribute("aria-label", "View attached image");
+            button.setAttribute("aria-label", localize("View attached image"));
             button.setAttribute("aria-haspopup", "dialog");
             button.disabled = !blob;
             button.append(image);
@@ -1741,6 +1776,7 @@
         a.scrollTop = keepScroll ? scrollTop : a.scrollHeight;
       }
       restoreFocus?.focus({preventScroll: true});
+      replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
@@ -1755,12 +1791,12 @@
     function moreAction(session) {
       const more = node("button", "⋯");
       more.className = "pin-action";
-      more.title = "More options for " + session.title;
+      more.title = localize("More options for {title}").replace("{title}", () => session.title);
       more.setAttribute("aria-label", more.title);
       more.setAttribute("aria-controls", options.id);
       more.onclick = () => {
         const rect = more.getBoundingClientRect();
-        options.querySelector("[data-action=pin] span").textContent = session.pinned ? "Unpin" : "Pin";
+        options.querySelector("[data-action=pin] span").textContent = session.pinned ? localize("Unpin") : localize("Pin");
         options.showPopover({ source: more });
         options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
         options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
@@ -1782,7 +1818,7 @@
               if (rename.returnValue !== "save") return;
               title = input.value.trim();
             }
-            if (action === "delete" && !await showMessagePopup("Permanently delete “" + session.title + "” and its attachments?", "Delete")) return;
+            if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}” and its attachments?").replace("{title}", () => session.title), localize("Delete"))) return;
             if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
             else await post("/session-action", {id: session.id, action, title});
             if (id === session.id && (action === "archive" || action === "delete")) el("#newChat").click();
@@ -1799,7 +1835,7 @@
       action.append(el("#history summary svg").cloneNode(true));
       action.setAttribute("aria-pressed", String(session.pinned));
       action.className = "pin-action";
-      action.title = (session.pinned ? "Unpin " : "Pin ") + session.title;
+      action.title = localize(session.pinned ? "Unpin {title}" : "Pin {title}").replace("{title}", () => session.title);
       action.setAttribute("aria-label", action.title);
       action.onclick = async () => {
         action.disabled = true;
@@ -1829,7 +1865,7 @@
         return entry;
       });
       el("#recentList").replaceChildren(...rows);
-      el("#recentStatus").textContent = rows.length ? "" : query ? "No matching sessions" : "No recent sessions";
+      el("#recentStatus").textContent = rows.length ? "" : query ? localize("No matching sessions") : localize("No recent sessions");
     }
     function toggleRecentSearch(open) {
       recentQuery.hidden = !open;
@@ -1890,7 +1926,7 @@
         const hadChats = Boolean(container.querySelector(".session-row"));
         if (hadChats !== Boolean(rows.length)) container.closest("details").open = !hadChats;
         container.replaceChildren(...(rows.length ? rows : [
-          node("small", pinned ? "No pinned chats" : "No recent chats")
+          node("small", pinned ? localize("No pinned chats") : localize("No recent chats"))
         ]));
       }
       if (typeof focusId === "string") {
@@ -1902,12 +1938,18 @@
       }
     }
     window.addEventListener("focus", () => list());
+    document.addEventListener("interface-language-change", () => {
+      toggleNavigation(!el("#sidebar").hidden);
+      void list();
+      previous = "";
+      void update();
+    });
     const searchDialog = el("#chatSearch");
     // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
     const leaveSettings = () => { if (!el("#settingsSidebar").hidden || !el("#dashboardSidebar").hidden) showChat(); };
     // Settings rows open a page and focus the control they name.
     const settingsItem = (id, title, detail, keywords, nav, focus) => ({
-      section: "settings", id: "settings:" + id, title, detail, keywords: [...keywords, "settings"],
+      section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
       run: () => {
         el(nav).click();
         if (focus) requestAnimationFrame(() => el(focus)?.focus());
@@ -1922,7 +1964,7 @@
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
         const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
-        if (!response.ok) throw Error("Could not search chats.");
+        if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
       openChat(match) {
@@ -1932,6 +1974,7 @@
         el("#chat textarea").focus();
       },
       localItems: () => [
+        settingsItem("language", "Language", "Interface language", ["general", "english", "spanish", "idioma", "español"], "#generalNav", "#interfaceLanguage"),
         settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
@@ -1939,18 +1982,18 @@
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
-        {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
-        {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},
-        {section: "actions", id: "action:settings", title: "Open settings", keywords: ["preferences", "options"], run: () => el("#settings").click()},
-        {section: "actions", id: "action:sidebar", title: "Toggle sidebar", keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
+        {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
+        {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},
+        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#settings").click()},
+        {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
         ...["dark", "light", "system"].map(theme => ({
-          section: "actions", id: "action:theme-" + theme, title: "Use " + theme + " theme", detail: "Appearance",
+          section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
-        {section: "actions", id: "action:attach", title: "Attach a file", keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
-        {section: "actions", id: "action:switch", title: "Switch agent…", detail: "Open another reflexio agent", keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
-        ...[...commands, ...skillCommands].map(([command, description]) => ({
-          section: "commands", id: "command:" + command, title: command, detail: description, icon: "command",
+        {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
+        {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
+        ...[...commands, ...skillCommands].map(([command, description, type]) => ({
+          section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
             const name = command.split(" ")[0] + " ";
@@ -1999,7 +2042,7 @@
       try {
         const message = await attachments.message(input.value);
         if (!message.text.trim() || view !== chatView) return;
-        el("#runActivity").textContent = "Sending…";
+        el("#runActivity").textContent = localize("Sending…");
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode });
         if (view === chatView) {
@@ -2093,7 +2136,7 @@
         const option = node("div", "");
         option.id = "commandOption" + index;
         option.dataset.command = name;
-        option.dataset.description = description;
+        option.dataset.description = type === "skill" ? description : localize(description);
         option.setAttribute("role", "option");
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", "0 0 24 24");

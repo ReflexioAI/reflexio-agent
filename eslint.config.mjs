@@ -3,7 +3,7 @@ import html from "eslint-plugin-html";
 import globals from "globals";
 import ts from "typescript-eslint";
 
-const browserFunctions = ["createReplyActions", "copyChatText", "renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer", "createSearchPalette"];
+const browserFunctions = ["createReplyActions", "copyChatText", "renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer", "createSearchPalette", "setupLanguage", "localize"];
 
 export default ts.config(
   { ignores: ["**/node_modules/**", ".venv/**", ".orca/**", "dist/**", "test-results/**", "coverage/**"] },
@@ -18,5 +18,6 @@ export default ts.config(
       globals: globals.browser,
     },
   },
+  { files: ["src/**/assets/*.js"], ignores: ["**/language.js"], languageOptions: { globals: { localize: "readonly" } } },
   { files: ["src/**/*.html"], languageOptions: { globals: Object.fromEntries(browserFunctions.map(name => [name, "readonly"])) } },
 );

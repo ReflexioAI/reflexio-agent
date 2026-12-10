@@ -593,7 +593,10 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
         picker_port = parse_qs(initial.query)["picker"][0]
         picker_key = initial.fragment.split(".")[-1]
         page = chat_page
-        page.goto(f"http://127.0.0.1:{picker_port}/?overlay&theme=dark#{picker_key}")
+        picker_url = f"http://127.0.0.1:{picker_port}/?overlay&theme=dark"
+        page.goto(f"{picker_url}&language=es#{picker_key}")
+        expect(page.get_by_role("heading", name="Cambiar de agente")).to_be_visible()
+        page.goto(f"{picker_url}#{picker_key}")
         expect(page.get_by_role("heading", name="Switch agent")).to_be_visible()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         page.route("**/search", lambda route: route.fulfill(json=[]))
@@ -1566,6 +1569,52 @@ def test_sidebar_settings_button_opens_settings_and_restores_focus(chat_page: Pa
     expect(page.get_by_role("button", name="Account menu")).to_be_focused()
 
 
+def test_interface_language_follows_system_and_preserves_manual_choice(chat_page: Page):
+    page = chat_page
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'language', {value: 'es-MX', configurable: true})"
+    )
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    expect(page.get_by_role("button", name="Nuevo chat", exact=True)).to_be_visible()
+    draft = page.get_by_role("textbox", name="Mensaje", exact=True)
+    draft.fill("My current draft")
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    expect(page.locator("#generalNav")).to_have_attribute("aria-current", "page")
+    language = page.get_by_role("combobox", name="Idioma", exact=True)
+    expect(language).to_have_value("system")
+    language.select_option("en")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.get_by_role("button", name="Back to chat", exact=True).click()
+    draft = page.get_by_role("textbox", name="Message", exact=True)
+    expect(draft).to_have_value("My current draft")
+
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    language = page.get_by_role("combobox", name="Language", exact=True)
+    expect(language).to_have_value("en")
+    language.select_option("es")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    page.get_by_role("button", name="Volver al chat", exact=True).click()
+    page.get_by_role("textbox", name="Mensaje", exact=True).fill("/extract")
+    expect(page.locator("#commandDescription")).to_have_text(
+        "Extraer recuerdos de esta conversación"
+    )
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'language', {value: 'fr-CA', configurable: true});
+        window.dispatchEvent(new Event('languagechange'));
+    }""")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    language = page.get_by_role("combobox", name="Idioma", exact=True)
+    language.select_option("system")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+
+
 def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
     page = chat_page
     components = [
@@ -1617,3 +1666,12 @@ def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
+
+
+def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
+    page = chat_page
+    page.goto(page.url.split("?", 1)[0] + "?client=desktop&language=es")
+    expect(page.get_by_role("textbox", name="Mensaje", exact=True)).to_be_visible()
+    assert "language=" not in page.url
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "es")
