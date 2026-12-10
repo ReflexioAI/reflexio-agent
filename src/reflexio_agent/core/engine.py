@@ -150,6 +150,8 @@ class Environment:
         if tool == "browser":
             text, image = self.browser.act(args)
             self.requests.image = image
+            if image is None:
+                return {"page": text}
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
         if tool == "search":
             return self.catalog.retrieve(args["query"])
@@ -216,6 +218,7 @@ def invoke(env, task, context):
     instructions = build_system_prompt(
         env.browser.origins,
         html_preview=env.html_preview,
+        paired_chrome=bool(getattr(env.browser, "paired", None)),
         interactive_browser=bool(getattr(env.browser, "prompt", None)),
     )
     result = agent.run(task, instructions=instructions)
@@ -237,6 +240,7 @@ def run(
     learning_worker=None,
     html_preview=False,
     browser_prompt=None,
+    paired_chrome=None,
 ):
     with (
         nullcontext()
@@ -292,6 +296,8 @@ def run(
             else None,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
+        if paired_chrome and paired_chrome.enabled.exists():
+            browser.paired = lambda args: paired_chrome.act(session.id, args)
         history = session.events()
         started = {e["run"] for e in history if e["kind"] == "started"}
         ended = {e["run"] for e in history if e["kind"] == "finished"}

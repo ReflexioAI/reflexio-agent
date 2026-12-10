@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
+from keyring.errors import KeyringError
 
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.profile import read_profile, update_profile
@@ -39,6 +40,7 @@ from reflexio_agent.interfaces.rich_reply import render_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools.paired_chrome import Chrome
 from reflexio_agent.tools.weather import connector_card
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -108,6 +110,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
     themes = ("system", "light", "dark")
     preference = home() / "appearance"
     root = preference.parent
+    chrome = Chrome(root)
     star_seen = root / "github-star-seen"
     prompt_after = 0
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
@@ -388,6 +391,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                     "/credential",
                     "/star-prompt",
                     "/browser-decision",
+                    "/chrome",
                 }:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
@@ -411,6 +415,15 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/chrome":
+                    try:
+                        return self.reply(
+                            200, {"paired": chrome.configure(args["action"], args.get("token", ""))}
+                        )
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
+                    except (RuntimeError, KeyringError):
+                        return self.reply(503, {"error": "Unlock the host keychain and try again."})
                 if self.path == "/speech":
                     from reflexio_agent.interfaces.speech import synthesize
 
@@ -566,6 +579,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                                 config,
                                 learning_worker=learning_worker,
                                 html_preview=True,
+                                paired_chrome=chrome,
                                 browser_prompt=lambda *args: browser_requests.ask(s.id, *args),
                             )
                         except Exception as exc:
@@ -634,6 +648,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
             return tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False), peer
 
     with ExitStack() as stack:
+        stack.callback(chrome.close)
         try:
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
         except Timeout as exc:

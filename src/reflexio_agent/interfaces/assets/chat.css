@@ -245,12 +245,12 @@ footer { position: relative; }
 
 .settings-path { gap: 8px; color: var(--subtle); font-size: .875rem; }
 .settings-path [aria-current="page"] { color: var(--ink); }
-#preferences { overflow: auto; }
-#preferences section { width: min(calc(100% - 40px), 640px); margin: 32px auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--page); }
-#preferences h2 { margin: 0 0 12px; letter-spacing: -.035em; }
-#preferences label { display: block; font-weight: 500; margin: 18px 0 6px; }
-#preferences input, #preferences select { width: min(100%, 440px); padding: 10px; }
-#preferences button { margin: 8px 4px 0 0; }
+:is(#preferences, #browserPage) { overflow: auto; }
+:is(#preferences, #browserPage) section { width: min(calc(100% - 40px), 640px); margin: 32px auto; padding: clamp(18px, 3vw, 32px); border: 1px solid var(--line); border-radius: 16px; background: var(--page); }
+:is(#preferences, #browserPage) h2 { margin: 0 0 12px; letter-spacing: -.035em; }
+:is(#preferences, #browserPage) label { display: block; font-weight: 500; margin: 18px 0 6px; }
+:is(#preferences, #browserPage) input, #preferences select { width: min(100%, 440px); padding: 10px; }
+:is(#preferences, #browserPage) button { margin: 8px 4px 0 0; }
 #activeConnection { overflow-wrap: anywhere; }
 #applyConnection { background: var(--primary); color: var(--on-primary); }
 

@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
@@ -68,6 +69,7 @@ class Browser:
         self.transport = ThreadPoolExecutor(max_workers=1)
         self.origins = set(origins)
         self.allowed = set(origins)
+        self.paired: Callable | None = None
         self.prompt = prompt
         self.state_file = state_file
         self.visible = bool(
@@ -77,6 +79,8 @@ class Browser:
         self.page = None
 
     def act(self, args):
+        if self.paired:
+            return self.paired(args)
         op = args["op"]
         if op == "open":
             site = origin(args["url"])
