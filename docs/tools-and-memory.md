@@ -47,7 +47,7 @@ reflexio-agent component apply CANDIDATE-UUID
 
 Start the service with `reflexio-agent service start`. In chat, open **Agent details** (the computer icon) to verify the host OS and whether host commands are enabled. Open chat
 and ask “Is Docker ready on this computer?” Review the host, directory and each
-argument in the approval card. Choose **Run once** or **Decline** for each batch. The **Terminal** control under the composer defaults to **Ask for approval**. Select **Workspace only** to keep commands in the isolated Docker workspace. Each new turn or regenerated reply uses the selection at submission.
+argument in the banner above the composer. Choose **Run once** or **Decline** for each batch. **Terminal permissions** in **Settings → General** defaults to **Ask for approval**. Select **Workspace only** to keep commands in the isolated Docker workspace. The preference is saved in this browser and applies when you send a new message or regenerate a reply.
 The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
 recorded in the conversation and sent to the configured model. Stop cancels the
 active foreground command. Each command has a 30-second limit.
