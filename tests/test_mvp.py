@@ -54,7 +54,8 @@ def test_real_docker_workspace(tmp_path):
 
 @pytest.mark.integration
 @pytest.mark.evaluation
-def test_model_tool_and_extraction(tmp_path, monkeypatch):
+@pytest.mark.parametrize("previous_title_failed", [False, True])
+def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failed):
     import httpx
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -67,7 +68,10 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
     def stream(method, url, headers, timeout, json):
         calls.append(json)
         s_events = s.events()
-        assert sum(e["kind"] == "request" for e in s_events) == len(calls)
+        current_run = s_events[-1]["run"]
+        assert sum(e["kind"] == "request" and e["run"] == current_run for e in s_events) == len(
+            calls
+        )
         if len(calls) == 1:
             answer = {
                 "tool": "propose",
@@ -75,13 +79,27 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
             }
         elif len(calls) == 2:
             answer = {"reply": "Draft ready.", "title": "Ignored premium title"}
-        elif len(calls) == 4:
+        elif len(calls) == 3:
             assert url == "https://api.openai.com/v1/responses"
             assert json["model"] == "gpt-6-luna"
             assert json["reasoning"] == {"effort": "low"}
             assert json["max_output_tokens"] == 256
+            turns = codec.loads(json["input"][0]["content"])
+            assert [turn["text"] for turn in turns] == (
+                [
+                    "Set up a CSV workflow.",
+                    "I hit a blocker.",
+                    "Remember I use CSV.",
+                    "Draft ready.",
+                ]
+                if previous_title_failed
+                else ["Remember I use CSV.", "Draft ready."]
+            )
             events = [
-                {"type": "response.output_text.delta", "delta": '{"title":"CSV workflow setup"}'},
+                {
+                    "type": "response.output_text.delta",
+                    "delta": '```json\n{"title":"CSV workflow setup"}\n```',
+                },
                 {"type": "response.completed", "response": {}},
             ]
             yield httpx.Response(
@@ -97,7 +115,13 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
                         "kind": "memory",
                         "name": "format",
                         "body": "Use CSV.",
-                        "sources": [next(e["id"] for e in s_events if e["kind"] == "user")],
+                        "sources": [
+                            next(
+                                e["id"]
+                                for e in s_events
+                                if e["kind"] == "user" and e["run"] == current_run
+                            )
+                        ],
                     }
                 ]
             }
@@ -111,6 +135,13 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch):
 
     monkeypatch.setattr(httpx, "stream", stream)
     s = Session(str(uuid4()))
+    if previous_title_failed:
+        previous = str(uuid4())
+        s.add(previous, "user", "Set up a CSV workflow.")
+        s.add(previous, "assistant", "I hit a blocker.")
+        s.add(previous, "request", {"purpose": "title", "remaining": 0})
+        s.add(previous, "title_error", "InvalidProviderReply")
+        s.add(previous, "finished", "complete")
     monkeypatch.setenv("REFLEXIO_MODEL", "gpt-5")
     run(s, "Remember I use CSV.", secret="fixture")
     assert (s.path / "title.txt").read_text() == "CSV workflow setup"

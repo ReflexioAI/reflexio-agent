@@ -464,25 +464,24 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if requests.left and learning_worker is None:
-                        learn()
-                    if (
-                        not demo
-                        and (learning_worker is None or requests.left > 1)
-                        and not (session.path / "title.txt").exists()
-                        and not any(
-                            e["kind"] == "request" and e["data"].get("purpose") == "title"
-                            for e in history
-                        )
-                    ):
+                    if not demo and requests.left and not (session.path / "title.txt").exists():
                         try:
-                            proposed = clean(requests.conversation_title(message, clean(output)))
+                            # Keep the opening topic when a later turn finally has budget.
+                            context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
+                            conversation = [
+                                *context,
+                                ("user", message),
+                                ("assistant", clean(output)),
+                            ]
+                            proposed = clean(requests.conversation_title(conversation))
                             if isinstance(proposed, str) and proposed.strip():
                                 write_title(session.path, " ".join(proposed.split())[:100])
                         except InterruptedError:
                             raise
                         except Exception as exc:
                             event("title_error", type(exc).__name__)
+                    if requests.left and learning_worker is None:
+                        learn()
             event("finished", "complete")
             if learning_worker is not None and not (tune or extract_only) and requests.left:
                 try:

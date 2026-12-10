@@ -1197,7 +1197,10 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (key === previous) return;
-      if (previous && lastRun?.kind === "finished") refreshUsage();
+      if (previous && lastRun?.kind === "finished") {
+        refreshUsage();
+        void list();
+      }
       previous = key;
       const a = el("article");
       const transcript = document.createDocumentFragment();
