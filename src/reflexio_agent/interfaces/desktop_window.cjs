@@ -1,5 +1,6 @@
-const { app, BrowserWindow, WebContentsView, dialog, shell } = require("electron");
-const icon = require("node:path").join(__dirname, "assets", "app-icon.png");
+const { app, BrowserWindow, WebContentsView, Notification, dialog, ipcMain, shell } = require("electron");
+const { join } = require("node:path");
+const icon = join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
 
 app.whenReady().then(async () => {
@@ -12,12 +13,19 @@ app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  if (process.platform === "darwin") app.dock.setIcon(icon);
+  const mac = process.platform === "darwin";
+  if (mac) app.dock.setIcon(icon);
+  const notificationsSupported = mac && Notification.isSupported();
   const win = new BrowserWindow({
     icon,
-    ...(process.platform === "darwin" && { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 17 } }),
+    ...(mac && { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 17 } }),
     width: 1120, height: 780, show: false, autoHideMenuBar: true,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+    webPreferences: {
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+      ...(notificationsSupported && {
+        preload: join(__dirname, "desktop_preload.cjs"), backgroundThrottling: false,
+      }),
+    }
   });
   const initial = new URL(url);
   const pickerPort = initial.searchParams.get("picker");
@@ -39,6 +47,49 @@ app.whenReady().then(async () => {
   function isChatTarget(next) {
     return next.protocol === "http:" && next.pathname === "/" &&
       next.searchParams.get("client") === "desktop" && /^#[-_A-Za-z0-9]{43}$/.test(next.hash);
+  }
+  if (notificationsSupported) {
+    const reportMinimized = () => win.webContents.send("reflexio:minimized", win.isMinimized());
+    win.on("minimize", reportMinimized);
+    win.on("restore", reportMinimized);
+    win.webContents.on("did-finish-load", reportMinimized);
+    const notifications = new Set();
+    const messages = new Map([
+      ["finished", ["Task finished", "Open Reflexio Agent to see the result."]],
+      ["stopped", ["Task stopped", "Open Reflexio Agent to see what happened."]],
+      ["notice", ["Reflexio Agent update", "Open Reflexio Agent to see the update."]],
+      ["attention", ["Task needs your attention", "Open Reflexio Agent to respond."]],
+    ]);
+    const notify = (event, session, kind) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
+      const page = new URL(event.senderFrame.url);
+      if (page.protocol !== "http:" || page.pathname !== "/" ||
+          page.searchParams.get("client") !== "desktop" ||
+          typeof session !== "string" ||
+          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(session) ||
+          !messages.has(kind)) return;
+      const [title, body] = messages.get(kind);
+      const notification = new Notification({ title, body, silent: false });
+      notifications.add(notification);
+      notification.once("click", () => {
+        notifications.delete(notification);
+        if (win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+        if (new URL(win.webContents.getURL()).origin !== page.origin) return;
+        closeOverlay();
+        win.webContents.send("reflexio:open-chat", session);
+      });
+      notification.once("close", () => notifications.delete(notification));
+      notification.once("failed", () => {
+        notifications.delete(notification);
+        console.error("macOS could not deliver a Reflexio Agent notification.");
+      });
+      notification.show();
+    };
+    ipcMain.on("reflexio:notify", notify);
+    win.once("closed", () => ipcMain.removeListener("reflexio:notify", notify));
   }
   async function showPicker(theme) {
     if (overlay) return;

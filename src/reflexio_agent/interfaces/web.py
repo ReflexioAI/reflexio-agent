@@ -143,11 +143,22 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
         def log_message(self, format, *args):
             pass
 
-        def reply(self, code, data, content="application/json", *, encoding=None, working=None):
+        def reply(
+            self,
+            code,
+            data,
+            content="application/json",
+            *,
+            encoding=None,
+            working=None,
+            task_after=None,
+        ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
             if working is not None:
                 self.send_header("X-Reflexio-Working", "1" if working else "0")
+            if task_after is not None:
+                self.send_header("X-Reflexio-Task-After", str(task_after))
             if encoding:
                 self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Type", content)
@@ -313,6 +324,22 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 s = Session(parts[0])
                 if len(parts) == 1:
                     rows = s.events()
+                    if cursor := self.headers.get("X-Reflexio-Task-After"):
+                        if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 16:
+                            return self.reply(400, {})
+                        run_id = None
+                        for row in rows[int(cursor) :]:
+                            if row["kind"] == "started":
+                                run_id = row["run"]
+                            if row["kind"] == "finished" and row["run"] == run_id:
+                                kind = "finished" if row["data"] == "complete" else "stopped"
+                                return self.reply(200, {"kind": kind})
+                            if row["kind"] == "notice":
+                                return self.reply(200, {"kind": "notice"})
+                        pending = host_requests.current(s.id) or browser_requests.current(s.id)
+                        return self.reply(
+                            200, {"kind": "attention", "token": pending["token"]} if pending else {}
+                        )
                     partial = s.path / "partial.txt"
                     try:
                         rows.append({"kind": "draft", "data": partial.read_text()})
@@ -638,6 +665,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     if not answered:
                         return self.reply(409, {"error": "This browser request has ended."})
                     return self.reply(200, {})
+                task_after = None
                 if self.path == "/stop":
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
@@ -731,15 +759,17 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     with activity_lock:
                         active_chats.add(s.id)
                     try:
+                        if self.headers.get("X-Reflexio-Watch-Task") == "1":
+                            task_after = len(s.events())
                         threading.Thread(target=work, daemon=True).start()
-                    except RuntimeError:
+                    except (RuntimeError, OSError):
                         with activity_lock:
                             active_chats.discard(s.id)
                         reservation.release()
                         return self.reply(503, {"error": "Could not start the chat worker."})
                 elif self.path != "/new":
                     return self.reply(404, {})
-                self.reply(200, s.id)
+                self.reply(200, s.id, task_after=task_after)
             except FileNotFoundError:
                 self.reply(404, {"error": "Conversation not found."})
             except (ValueError, KeyError, TypeError):

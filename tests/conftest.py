@@ -25,9 +25,12 @@ def launch_link(tmp_path, request):
     if getattr(request, "param", None) == "browser":
         setup = """
 def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+    session.add("fixture", "started", {})
+    session.add("fixture", "user", text)
     browser_prompt("allow", "https://store.example", lambda: None, None)
     browser_prompt("handoff", "https://store.example", lambda: None, lambda: None)
     session.add("fixture", "assistant", "Back in control")
+    session.add("fixture", "finished", "complete")
 web.send = scripted_turn
 """
     elif getattr(request, "param", None) == "permissions":

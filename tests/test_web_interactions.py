@@ -1359,14 +1359,50 @@ def test_read_aloud_recovers_from_autoplay_block_and_cleans_up_on_exit(chat_page
 
 @pytest.mark.parametrize("launch_link", ["browser"], indirect=True)
 def test_browser_permission_then_handoff_in_chat(chat_page):
+    chat_page.add_init_script("""
+      window.delivered = JSON.parse(sessionStorage.delivered || "[]");
+      window.reflexioNotifications = {
+        show: (session, kind) => {
+          window.delivered.push({session, kind});
+          sessionStorage.delivered = JSON.stringify(window.delivered);
+        },
+        onOpen: callback => { window.openNotificationChat = callback; },
+        onMinimized: () => {},
+      };
+    """)
+    chat_page.reload()
     chat_page.get_by_role("textbox", name="Message").fill("Open store")
     chat_page.locator("#chat button[type=submit]").click()
     expect(
         chat_page.get_by_text("Allow the agent to use https://store.example for this turn?")
     ).to_be_visible()
+    session = chat_page.evaluate("localStorage.session")
+    chat_page.wait_for_function("window.delivered.length === 1")
+    chat_page.reload()
+    chat_page.locator("#newChat").click()
+    expect(chat_page.get_by_text("Allow the agent", exact=False)).to_be_hidden()
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("Unsent text")
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
+    chat_page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(message).to_have_value("Unsent text")
+    message.fill("")
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     chat_page.get_by_role("button", name="Allow", exact=True).click()
+    chat_page.wait_for_function("window.delivered.length === 2")
     chat_page.get_by_role("button", name="Resume", exact=True).click()
-    expect(chat_page.get_by_text("Back in control")).to_be_visible()
+    chat_page.locator("#newChat").click()
+    chat_page.wait_for_function("window.delivered.length === 3")
+    assert chat_page.evaluate("window.delivered") == [
+        {"session": session, "kind": "attention"},
+        {"session": session, "kind": "attention"},
+        {"session": session, "kind": "finished"},
+    ]
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
+    expect(chat_page.locator("article").get_by_text("Back in control")).to_be_visible()
+    message.fill("Follow-up draft")
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
+    expect(message).to_have_value("Follow-up draft")
 
 
 def test_pair_host_chrome(chat_page: Page):
