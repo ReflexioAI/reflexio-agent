@@ -1383,11 +1383,11 @@ def test_browser_permission_then_handoff_in_chat(chat_page):
     expect(chat_page.get_by_text("Allow the agent", exact=False)).to_be_hidden()
     message = chat_page.get_by_role("textbox", name="Message")
     message.fill("Unsent text")
-    chat_page.evaluate("session => window.openNotificationChat(session)", session)
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     chat_page.get_by_role("button", name="Cancel", exact=True).click()
     expect(message).to_have_value("Unsent text")
     message.fill("")
-    chat_page.evaluate("session => window.openNotificationChat(session)", session)
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     chat_page.get_by_role("button", name="Allow", exact=True).click()
     chat_page.wait_for_function("window.delivered.length === 2")
     chat_page.get_by_role("button", name="Resume", exact=True).click()
@@ -1398,10 +1398,10 @@ def test_browser_permission_then_handoff_in_chat(chat_page):
         {"session": session, "kind": "attention"},
         {"session": session, "kind": "finished"},
     ]
-    chat_page.evaluate("session => window.openNotificationChat(session)", session)
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     expect(chat_page.locator("article").get_by_text("Back in control")).to_be_visible()
     message.fill("Follow-up draft")
-    chat_page.evaluate("session => window.openNotificationChat(session)", session)
+    chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     expect(message).to_have_value("Follow-up draft")
 
 
