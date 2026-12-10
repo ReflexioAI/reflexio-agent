@@ -79,7 +79,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failed)
             }
         elif len(calls) == 2:
             answer = {"reply": "Draft ready.", "title": "Ignored premium title"}
-        elif len(calls) == 3:
+        elif len(calls) == 4:
             assert url == "https://api.openai.com/v1/responses"
             assert json["model"] == "gpt-6-luna"
             assert json["reasoning"] == {"effort": "low"}

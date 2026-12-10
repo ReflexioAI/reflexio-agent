@@ -464,7 +464,13 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if not demo and requests.left and not (session.path / "title.txt").exists():
+                    if requests.left and learning_worker is None:
+                        learn()
+                    if (
+                        not demo
+                        and requests.left > (1 if learning_worker is not None else 0)
+                        and not (session.path / "title.txt").exists()
+                    ):
                         try:
                             # Keep the opening topic when a later turn finally has budget.
                             context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
@@ -480,8 +486,6 @@ def run(
                             raise
                         except Exception as exc:
                             event("title_error", type(exc).__name__)
-                    if requests.left and learning_worker is None:
-                        learn()
             event("finished", "complete")
             if learning_worker is not None and not (tune or extract_only) and requests.left:
                 try:
