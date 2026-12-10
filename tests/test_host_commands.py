@@ -75,6 +75,9 @@ serve(0, True, '', host_commands=True)
                 browser = driver.chromium.launch()
                 page = browser.new_page()
                 page.goto(url)
+                page.get_by_role("button", name="Agent details").click()
+                expect(page.get_by_text("Host commands enabled", exact=True)).to_be_visible()
+                page.keyboard.press("Escape")
                 page.get_by_role("textbox", name="Message").fill("Check the OS on this host")
                 page.get_by_role("textbox", name="Message").press("Enter")
                 expect(page.get_by_role("button", name="Run once")).to_be_visible()
@@ -121,3 +124,16 @@ def test_session_grant_is_bound_to_requesting_client():
     assert not prompts.granted("other", "first")
     prompts.revoke("chat")
     assert not prompts.granted("chat", "first")
+
+
+def test_host_prompt_describes_current_target(monkeypatch):
+    from reflexio_agent.context.prompt import build_system_prompt
+
+    monkeypatch.setattr(host.platform, "system", lambda: "Darwin")
+    enabled = build_system_prompt(set(), html_preview=True, host_commands=True)
+    assert "service computer runs macOS" in enabled
+    assert '"tool":"host_command"' in enabled
+    disabled = build_system_prompt(set(), html_preview=True, host_commands=False)
+    assert "unavailable in this execution context" in disabled
+    assert "service start --host-commands" in disabled
+    assert '"tool":"host_command"' not in disabled

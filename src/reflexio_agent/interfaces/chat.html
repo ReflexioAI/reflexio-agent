@@ -134,6 +134,7 @@
       </button>
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
         <strong id="machineName"></strong><small id="machineAddress"></small>
+        <small id="machineCommands"></small>
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
@@ -305,11 +306,16 @@
       document.getElementById("machineAddress").textContent = location.origin;
       document.getElementById("machineName").textContent = location.hostname;
       const status = document.getElementById("machineStatus");
+      const commands = document.getElementById("machineCommands");
+      commands.textContent = "";
       status.textContent = "Checking connection…";
       try {
         const response = await api("/host");
         if (!response.ok) throw Error();
-        document.getElementById("machineName").textContent = (await response.json()).name;
+        const host = await response.json();
+        document.getElementById("machineName").textContent = [host.name, host.os].filter(Boolean).join(" · ");
+        if (typeof host.hostCommands === "boolean") commands.textContent = host.hostCommands
+          ? "Host commands enabled" : "Host commands off · Start the service with --host-commands to enable.";
         status.textContent = "Connected";
       } catch { status.textContent = "Unavailable"; }
     });

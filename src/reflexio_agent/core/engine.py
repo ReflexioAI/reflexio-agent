@@ -128,7 +128,12 @@ class Environment:
         except (ValueError, KeyError, OSError, TypeError) as e:
             value = {"error": str(e)[:500]}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": value})
-        return {"result": value}
+        observation = {"result": value}
+        if tool in {"shell", "run_tool", "host_command"}:
+            observation["target"] = (
+                "service computer" if tool == "host_command" else "isolated workspace"
+            )
+        return observation
 
     def dispatch(self, tool, args, source):
         if tool == "host_command" and self.host_prompt:

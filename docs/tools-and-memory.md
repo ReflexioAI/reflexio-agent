@@ -45,7 +45,7 @@ reflexio-agent component apply CANDIDATE-UUID
 
 ## Approved commands on the service computer
 
-Start the service with `reflexio-agent service start --host-commands`. Open chat
+Start the service with `reflexio-agent service start --host-commands`. In chat, open **Agent details** (the computer icon) to verify the host OS and whether host commands are enabled. Open chat
 and ask “Is Docker ready on this computer?” Review the host, directory and each
 argument in the approval card. Enter the separate host command key printed at
 startup in the password field and choose **Run once** for this batch or **Allow for this chat** for subsequent batches and turns from this browser tab. Choose **Revoke host access** in the chat header to restore prompts for future batches. Opening a new conversation, a different device, or restarting the service requires fresh approval. Keep the key out of chat.
