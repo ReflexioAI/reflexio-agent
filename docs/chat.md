@@ -22,7 +22,31 @@ reflexio-agent service start
 
 Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the **Same network** URL and enter the six digits shown beside **Pair code**. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
 
-Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials and use microphone dictation on the host. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
+Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials on the host. For microphone dictation on your phone, use the HTTPS setup below. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
+
+### iPhone dictation over Wi-Fi
+
+Safari needs a trusted HTTPS connection to use the microphone. On your Mac, copy the Wi-Fi IP address from the printed **Same network** link, then stop the service with Ctrl+C. Install mkcert and issue a certificate for that address. Replace the example IP with your Mac’s current Wi-Fi IP. [mkcert installation and mobile trust instructions](https://github.com/FiloSottile/mkcert#mobile-devices)
+
+```sh
+brew install mkcert
+mkdir -p -m 700 ~/.reflexio-agent/tls
+cd ~/.reflexio-agent/tls
+mkcert -cert-file wifi.pem -key-file wifi-key.pem 192.168.86.208
+open "$(mkcert -CAROOT)"
+```
+
+1. From the Finder window, AirDrop **rootCA.pem** to your iPhone. Keep **rootCA-key.pem** and **wifi-key.pem** private on the Mac.
+2. In iPhone Settings, open **Profile Downloaded** and install the certificate. Then open **General → About → Certificate Trust Settings** and enable full trust for your mkcert root. You do this once per root. [Apple’s certificate trust instructions](https://support.apple.com/en-us/102390)
+3. Start the service on your Mac:
+
+   ```sh
+   reflexio-agent service start --https ~/.reflexio-agent/tls/wifi.pem ~/.reflexio-agent/tls/wifi-key.pem
+   ```
+
+4. In Safari, open the printed **Phone dictation** link for the certified IP and enter the **HTTPS pair code**. Tap the microphone, allow access, speak, and tap **Stop and transcribe**. The transcript appears in the draft.
+
+The HTTPS listener uses port 8766 by default. Use `--https-port` to change it. If the Wi-Fi IP changes, issue a new `wifi.pem` and key for the new address with the same mkcert root and restart the service. The ordinary HTTP link still works with its own pairing code.
 
 ### Model, effort and dictation
 

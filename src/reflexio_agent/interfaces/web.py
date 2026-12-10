@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import socket
+import ssl
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -72,7 +73,14 @@ def lan_interfaces():
     return addresses
 
 
-def serve(port, demo, secret, lan=False):
+def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
+    tls = None
+    if https:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        try:
+            tls.load_cert_chain(*https, password=lambda: "")
+        except OSError as exc:
+            raise SystemExit(f"Could not load the Wi-Fi HTTPS certificate and key: {exc}") from exc
     try:
         networks = lan_interfaces() if lan is not False else {}
     except OSError as exc:
@@ -86,6 +94,8 @@ def serve(port, demo, secret, lan=False):
     failed_launches = []
     browser_key = secrets.token_urlsafe(16)
     pairing_code = f"{secrets.randbelow(1000000):06d}"
+    https_pairing_code = f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
+    https_token = secrets.token_urlsafe(32)
     failed_pairs = []
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
@@ -142,7 +152,7 @@ def serve(port, demo, secret, lan=False):
             hosts = {f"{address}:{port}"}
             if address == "127.0.0.1":
                 hosts.add(f"localhost:{port}")
-            if port == 80:
+            if port == (443 if self.scheme() == "https" else 80):
                 hosts.update(h.split(":")[0] for h in tuple(hosts))
             if host not in hosts:
                 return False
@@ -154,8 +164,16 @@ def serve(port, demo, secret, lan=False):
         def local(self):
             return self.connection.getsockname()[0] == "127.0.0.1"
 
+        def scheme(self):
+            return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+
+        def access_token(self):
+            if self.local():
+                return token
+            return https_token if self.scheme() == "https" else lan_token
+
         def authenticated(self):
-            expected = token if self.local() else lan_token
+            expected = self.access_token()
             authorization = self.headers.get("Authorization")
             return authorization == "Bearer " + expected or (
                 self.local() and authorization == "Bearer " + browser_key
@@ -167,7 +185,7 @@ def serve(port, demo, secret, lan=False):
                 return self.reply(403, {})
             path = urlsplit(self.path).path
             if re.fullmatch(r"/connection-proof/[a-f0-9]{32}", path):
-                key = token if self.local() else lan_token
+                key = self.access_token()
                 return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
             if path == "/assets/weather/adaptivecards.min.js":
                 return self.reply(
@@ -301,7 +319,8 @@ def serve(port, demo, secret, lan=False):
         def do_POST(self):
             if (
                 not self.allowed()
-                or self.headers.get("Origin") != "http://" + str(self.headers.get("Host"))
+                or self.headers.get("Origin")
+                != self.scheme() + "://" + str(self.headers.get("Host"))
                 or self.headers.get("Content-Type")
                 != ("application/octet-stream" if self.path == "/dictation" else "application/json")
             ):
@@ -332,6 +351,7 @@ def serve(port, demo, secret, lan=False):
                     args = json.loads(self.rfile.read(size))
                     if self.local():
                         return self.reply(403, {})
+                    code = https_pairing_code if self.scheme() == "https" else pairing_code
                     with pairing_lock:
                         now = time.monotonic()
                         failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
@@ -340,7 +360,7 @@ def serve(port, demo, secret, lan=False):
                         message = args.get("message") if isinstance(args, dict) else None
                         if message is not None:
                             failed_pairs.append(now)
-                        elif not isinstance(args, dict) or args.get("code") != pairing_code:
+                        elif not isinstance(args, dict) or args.get("code") != code:
                             failed_pairs.append(now)
                             return self.reply(403, {})
                     if message is not None:
@@ -348,10 +368,13 @@ def serve(port, demo, secret, lan=False):
                         return self.reply(
                             200,
                             seal_access(
-                                f"http://{address}:{port}", pairing_code, message, lan_token
+                                f"{self.scheme()}://{address}:{port}",
+                                code,
+                                message,
+                                self.access_token(),
                             ),
                         )
-                    return self.reply(200, {"access": lan_token})
+                    return self.reply(200, {"access": self.access_token()})
                 if not self.authenticated():
                     return self.reply(403, {})
                 if not self.local() and self.path in {"/settings", "/credential", "/star-prompt"}:
@@ -585,6 +608,13 @@ def serve(port, demo, secret, lan=False):
                 deadline.cancel()
                 lan_slots.release()
 
+    class SecureLanServer(LanServer):
+        def get_request(self):
+            request, peer = super().get_request()
+            assert tls is not None
+            # Defer negotiation to the bounded LAN worker with its read deadline.
+            return tls.wrap_socket(request, server_side=True, do_handshake_on_connect=False), peer
+
     with ExitStack() as stack:
         try:
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
@@ -597,6 +627,7 @@ def serve(port, demo, secret, lan=False):
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
+        secure_links = []
         for address in networks:
             try:
                 listener = LanServer((address, local.server_port), Handler)
@@ -607,6 +638,16 @@ def serve(port, demo, secret, lan=False):
             threading.Thread(target=listener.serve_forever, daemon=True).start()
             stack.callback(listener.shutdown)
             shared.append(address)
+            if tls is not None:
+                try:
+                    secure = stack.enter_context(SecureLanServer((address, https_port), Handler))
+                except OSError as exc:
+                    raise SystemExit(
+                        f"Could not open Wi-Fi HTTPS on {address}:{https_port}: {exc}"
+                    ) from exc
+                threading.Thread(target=secure.serve_forever, daemon=True).start()
+                stack.callback(secure.shutdown)
+                secure_links.append(f"https://{address}:{secure.server_port}")
         if lan and not shared:
             raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
         if shared:
@@ -629,6 +670,10 @@ def serve(port, demo, secret, lan=False):
             for address in shared:
                 print(f"Same network: http://{address}:{local.server_port}")
             print(f"    Pair code: {pairing_code}", flush=True)
+            for link in secure_links:
+                print(f"Phone dictation: {link}")
+            if secure_links:
+                print(f"    HTTPS pair code: {https_pairing_code}", flush=True)
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
         local.serve_forever()

@@ -1,5 +1,6 @@
 import os
 import socket
+import ssl
 import subprocess
 import sys
 
@@ -13,7 +14,8 @@ from reflexio_agent.interfaces.web import lan_interfaces
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
+@pytest.mark.parametrize("with_https", [False, True])
+def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
     # Prefer an isolated loopback listener where supported. Other hosts use a LAN adapter.
     setup = ""
     with socket.socket() as probe:
@@ -27,6 +29,45 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 "from ipaddress import IPv4Network; from reflexio_agent.interfaces import web; "
                 'web.lan_interfaces = lambda: {"127.0.0.2": IPv4Network("127.0.0.0/8")}; '
             )
+    extra_args = []
+    if with_https:
+        addresses = ["127.0.0.2"] if setup else list(lan_interfaces())
+        setup += (
+            "from reflexio_agent.interfaces import dictation; "
+            'dictation.transcribe = lambda pcm: "Wi-Fi dictation" if pcm else ""; '
+        )
+        cert, key = tmp_path / "test.pem", tmp_path / "key.pem"
+        # A short-lived test trust anchor for the actual interface used by the server.
+        config = tmp_path / "cert.cnf"
+        config.write_text(
+            "[req]\nprompt=no\ndistinguished_name=name\nx509_extensions=extensions\n"
+            "[name]\nCN=LAN test\n[extensions]\nsubjectAltName="
+            + ",".join("IP:" + ip for ip in addresses)
+            + "\nbasicConstraints=critical,CA:TRUE\nsubjectKeyIdentifier=hash\n"
+            + "authorityKeyIdentifier=keyid:always\n"
+            "keyUsage=critical,keyCertSign,digitalSignature,keyEncipherment\n"
+        )
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-config",
+                str(config),
+                "-keyout",
+                str(key),
+                "-out",
+                str(cert),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        extra_args = ["--https", str(cert), str(key), "--https-port", "0"]
     with (
         subprocess.Popen(
             [
@@ -38,6 +79,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 "--demo",
                 "--port",
                 "0",
+                *extra_args,
             ],
             stdout=subprocess.PIPE,
             text=True,
@@ -130,6 +172,59 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path):
                 expect(page.locator("#accountCards")).to_contain_text("Host connection")
                 expect(page.locator("#accountCards button")).to_have_count(0)
                 browser.close()
+            if with_https:
+                line = proc.stdout.readline()
+                secure_links = []
+                while line.startswith("Phone dictation: "):
+                    secure_links.append(line.split()[-1])
+                    line = proc.stdout.readline()
+                assert line.startswith("    HTTPS pair code: ")
+                secure_code = line.split()[-1]
+                secure_url = secure_links[0]
+                trust = ssl.create_default_context(cafile=str(tmp_path / "test.pem"))
+                with httpx.Client(verify=trust, trust_env=False) as secure:
+                    assert secure.get(secure_url).is_success
+                    assert secure.get(secure_url + "/sessions", headers=headers).status_code == 403
+                    assert (
+                        secure.post(
+                            secure_url + "/pair",
+                            json={"code": secure_code},
+                            headers={"Origin": lan},
+                        ).status_code
+                        == 403
+                    )
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(
+                        args=[
+                            "--use-fake-device-for-media-stream",
+                            "--use-fake-ui-for-media-stream",
+                        ]
+                    )
+                    page = browser.new_page(is_mobile=True, ignore_https_errors=True)
+                    page.goto(secure_url)
+                    page.get_by_label("Pairing code", exact=True).fill(secure_code)
+                    page.get_by_role("button", name="Connect", exact=True).click()
+                    mic = page.get_by_role("button", name="Start recording")
+                    expect(mic).to_be_visible()
+                    assert page.evaluate("window.isSecureContext")
+                    page.evaluate("""() => {
+                        const start = MediaRecorder.prototype.start;
+                        MediaRecorder.prototype.start = function() {
+                            this.addEventListener('dataavailable', e => {
+                                if (e.data.size) window.hasAudio = true;
+                            });
+                            start.call(this, 100);
+                        };
+                    }""")
+                    mic.click()
+                    finish = page.get_by_role("button", name="Stop and transcribe")
+                    expect(finish).to_be_enabled()
+                    page.wait_for_function("window.hasAudio")
+                    finish.click()
+                    expect(page.get_by_label("Message", exact=True)).to_have_value(
+                        "Wi-Fi dictation"
+                    )
+                    browser.close()
             wrong = "999999" if code != "999999" else "000000"
             for _ in range(
                 3
