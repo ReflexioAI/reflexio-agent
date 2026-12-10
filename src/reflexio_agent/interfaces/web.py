@@ -121,6 +121,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
     prompt_after = 0
     repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
+        "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",

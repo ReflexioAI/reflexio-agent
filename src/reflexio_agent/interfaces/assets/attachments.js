@@ -46,13 +46,13 @@ function createAttachments() {
         offset += length;
       }
     }
-    throw Error("Choose a PNG, JPEG or WebP image.");
+    throw Error(localize("Choose a PNG, JPEG or WebP image."));
   }
 
   async function fitImage(file) {
     const [encodedWidth, encodedHeight] = imageDimensions(await file.arrayBuffer());
     if (!encodedWidth || !encodedHeight || encodedWidth * encodedHeight > 32000000) {
-      throw Error("Choose an image up to 32 megapixels.");
+      throw Error(localize("Choose an image up to 32 megapixels."));
     }
     const image = await createImageBitmap(file);
     try {
@@ -65,7 +65,7 @@ function createAttachments() {
         const ctx = canvas.getContext("2d");
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.9));
-        if (!blob) throw Error("Could not prepare this image. Try another file.");
+        if (!blob) throw Error(localize("Could not prepare this image. Try another file."));
         if (blob.size <= uploadLimit) return blob;
         scale *= 0.75;
       }
@@ -93,7 +93,7 @@ function createAttachments() {
     chip.hidden = false;
     remove.hidden = false;
     if (chosen.length !== 1) {
-      status.textContent = "Attach one file at a time.";
+      status.textContent = localize("Attach one file at a time.");
       return;
     }
     const original = chosen[0];
@@ -101,15 +101,15 @@ function createAttachments() {
     const isImage = ["image/png", "image/jpeg", "image/webp"].includes(file.type)
       || /\.(png|jpe?g|webp)$/i.test(file.name);
     if (isImage && !file.size) {
-      status.textContent = "Choose a non-empty image.";
+      status.textContent = localize("Choose a non-empty image.");
       return;
     }
     if (file.size > (isImage ? 20000000 : 16000)) {
-      status.textContent = isImage ? "Choose an image up to 20 MB." : "Choose text up to 16 KB.";
+      status.textContent = isImage ? localize("Choose an image up to 20 MB.") : localize("Choose text up to 16 KB.");
       return;
     }
     if (isImage && file.size > uploadLimit) {
-      status.textContent = "Preparing image…";
+      status.textContent = localize("Preparing image…");
       const task = lastPreparation.then(() => preparing === task ? fitImage(file) : null);
       lastPreparation = task.then(() => {}, () => {});
       preparing = task;
@@ -117,7 +117,7 @@ function createAttachments() {
         file = await task;
         if (preparing !== task || !file) return;
       } catch (error) {
-        if (preparing === task) status.textContent = error.message || "Could not prepare this image.";
+        if (preparing === task) status.textContent = error.message || localize("Could not prepare this image.");
         return;
       } finally {
         // A removed or replaced attachment must never reappear.
@@ -125,7 +125,7 @@ function createAttachments() {
       }
     }
     staged = {file, isImage};
-    status.textContent = original.name || (isImage ? "Pasted image" : "Attached file");
+    status.textContent = original.name || (isImage ? localize("Pasted image") : localize("Attached file"));
     info.textContent = (isImage ? "Image" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
     doc.toggleAttribute("hidden", isImage);
@@ -172,7 +172,7 @@ function createAttachments() {
     if (preparing) {
       const task = preparing;
       const file = await task.catch(() => null);
-      if (!file || staged?.file !== file) throw Error(status.textContent || "Attachment changed.");
+      if (!file || staged?.file !== file) throw Error(status.textContent || localize("Attachment changed."));
     }
     if (!staged && !chip.hidden) throw Error(status.textContent);
     if (!staged) return {text};
@@ -191,7 +191,7 @@ function createAttachments() {
       content = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
       if (content.includes("\0")) throw Error();
     } catch {
-      throw Error("Choose a UTF-8 text file.");
+      throw Error(localize("Choose a UTF-8 text file."));
     }
     return {text: text + "\n" + file.name + "\n" + content};
   }

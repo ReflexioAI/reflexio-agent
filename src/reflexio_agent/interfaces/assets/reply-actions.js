@@ -6,7 +6,7 @@ async function copyChatText(value, trigger) {
   document.body.append(text);
   try {
     text.select();
-    if (!document.execCommand("copy")) throw Error("Copy failed");
+    if (!document.execCommand("copy")) throw Error(localize("Copy failed"));
   } finally {
     text.remove();
     trigger.focus();
@@ -23,7 +23,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       button.hidden = engineSelect.value === "system" && (!synth || !window.SpeechSynthesisUtterance);
       const state = reading?.id === button.dataset.speech ? (reading.paused ? "resume" : "pause") : "read";
       button.dataset.state = state;
-      const label = {read: "Read aloud", pause: "Pause reading", resume: "Resume reading"}[state];
+      const label = {read: "Read aloud", pause: localize("Pause reading"), resume: localize("Resume reading")}[state];
       button.setAttribute("aria-label", label);
       if (button.lastElementChild?.className === "reply-tip") button.lastElementChild.textContent = label;
     }
@@ -83,12 +83,12 @@ function createReplyActions(retry, engineSelect, fetchClip) {
           if (reading !== current || error?.name === "AbortError") return;
           if (error?.name === "NotAllowedError" && current.url) {
             current.paused = true;
-            status("Press Resume reading to play.");
+            status(localize("Press Resume reading to play."));
             updateButtons();
             return;
           }
           stop();
-          status(error?.message || "Audio playback failed");
+          status(error?.message || localize("Audio playback failed"));
         }};
       reading = current;
       async function nextClip() {
@@ -96,7 +96,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
         if (current.url) URL.revokeObjectURL(current.url);
         current.url = "";
         if (current.index === passages.length) { stop(); return; }
-        status(engine === "local" ? "Preparing local voice…" : "Preparing voice…");
+        status(engine === "local" ? localize("Preparing local voice…") : localize("Preparing voice…"));
         try {
           const clip = await fetchClip(engine, passages[current.index++], current.abort.signal);
           if (reading !== current) return;
@@ -135,7 +135,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       utterance.onerror = () => {
         if (reading !== current) return;
         stop();
-        feedback.textContent = "Read aloud unavailable";
+        feedback.textContent = localize("Read aloud unavailable");
       };
       synth.speak(utterance);
     }
@@ -150,8 +150,8 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     row.querySelector("[data-copy]").onclick = async event => {
       try {
         await copyChatText(reply.data, event.currentTarget);
-        feedback.textContent = "Copied";
-      } catch { feedback.textContent = "Copy failed"; }
+        feedback.textContent = localize("Copied");
+      } catch { feedback.textContent = localize("Copy failed"); }
       setTimeout(() => { feedback.textContent = ""; }, 1800);
     };
     const voice = row.querySelector("[data-speech]");

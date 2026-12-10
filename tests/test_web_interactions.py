@@ -1479,3 +1479,42 @@ def test_sidebar_settings_button_opens_settings_and_restores_focus(chat_page: Pa
     page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Account menu")).to_be_focused()
+
+
+def test_interface_language_follows_system_and_preserves_manual_choice(chat_page: Page):
+    page = chat_page
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'language', {value: 'es-MX', configurable: true})"
+    )
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    expect(page.get_by_role("button", name="Nuevo chat", exact=True)).to_be_visible()
+    draft = page.get_by_role("textbox", name="Mensaje", exact=True)
+    draft.fill("My current draft")
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    expect(page.locator("#generalNav")).to_have_attribute("aria-current", "page")
+    language = page.get_by_role("combobox", name="Idioma", exact=True)
+    expect(language).to_have_value("system")
+    language.select_option("en")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.get_by_role("button", name="Back to chat", exact=True).click()
+    draft = page.get_by_role("textbox", name="Message", exact=True)
+    expect(draft).to_have_value("My current draft")
+
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    language = page.get_by_role("combobox", name="Language", exact=True)
+    expect(language).to_have_value("en")
+    language.select_option("es")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    page.evaluate("""() => {
+        Object.defineProperty(navigator, 'language', {value: 'fr-CA', configurable: true});
+        window.dispatchEvent(new Event('languagechange'));
+    }""")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    language = page.get_by_role("combobox", name="Idioma", exact=True)
+    language.select_option("system")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
