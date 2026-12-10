@@ -69,3 +69,63 @@ def test_browser_decision_binds_to_session_and_request(allow):
                 task.result(timeout=2)
         assert requests.current("chat") is None
         assert not requests.answer("chat", token, True)
+
+
+@pytest.mark.unit
+def test_browser_access_errors_leave_browser_closed():
+    browser = Browser([])
+    try:
+        for url, error in [
+            ("https://user@example.org", "without credentials"),
+            ("file:///private", "HTTP or HTTPS"),
+            ("https://example.org", "outside configured"),
+        ]:
+            with pytest.raises(ValueError, match=error):
+                browser.act({"op": "open", "url": url})
+        with pytest.raises(ValueError, match="browser_origins"):
+            browser.act({"op": "inspect"})
+        assert browser.page is None
+    finally:
+        browser.close()
+
+
+@pytest.mark.unit
+def test_handoff_wait_cleans_up_after_cancel_and_timeout(monkeypatch):
+    from reflexio_agent.interfaces import browser_requests
+
+    requests = BrowserRequests()
+
+    def cancelled():
+        raise InterruptedError("cancelled")
+
+    with pytest.raises(InterruptedError):
+        requests.ask("chat", "handoff", "https://example.org", cancelled, None)
+    times = iter([0, 301])
+    monkeypatch.setattr(browser_requests.time, "monotonic", lambda: next(times))
+    with pytest.raises(ValueError, match="expired"):
+        requests.ask("chat", "allow", "https://example.org", lambda: None, None)
+    assert requests.current("chat") is None
+
+
+@pytest.mark.unit
+def test_browser_handoff_requires_visible_window_and_waits_for_resume():
+    from unittest.mock import Mock
+
+    def resume(action, site, pump):
+        assert (action, site) == ("handoff", "https://store.example")
+        pump()
+
+    browser = Browser(["https://store.example"], prompt=resume)
+    browser.page = Mock(url="https://store.example/login")
+    browser.page.locator.return_value.aria_snapshot.return_value = "Signed in"
+    browser.visible = False
+    try:
+        with pytest.raises(ValueError, match="graphical display"):
+            browser.act({"op": "handoff"})
+        browser.visible = True
+        page, _ = browser.act({"op": "handoff"})
+        assert page == "Signed in"
+        browser.page.bring_to_front.assert_called_once()
+        browser.page.wait_for_timeout.assert_called_once()
+    finally:
+        browser.close()

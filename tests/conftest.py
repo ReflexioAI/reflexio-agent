@@ -15,18 +15,28 @@ def isolated_provider_environment(monkeypatch):
 
 
 @pytest.fixture
-def launch_link(tmp_path):
+def launch_link(tmp_path, request):
     # Model the public-release desktop invitation with a week-old installation.
     marker = tmp_path / "first-desktop-launch"
     marker.touch()
     installed_at = time() - 8 * 24 * 60 * 60
     os.utime(marker, (installed_at, installed_at))
+    setup = ""
+    if getattr(request, "param", None) == "browser":
+        setup = """
+def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+    browser_prompt("allow", "https://store.example", lambda: None, None)
+    browser_prompt("handoff", "https://store.example", lambda: None, lambda: None)
+    session.add("fixture", "assistant", "Back in control")
+web.send = scripted_turn
+"""
     with subprocess.Popen(
         [
             sys.executable,
             "-c",
             "from reflexio_agent.interfaces import web; web.REPOSITORY_PUBLIC = True; "
-            "web.serve(0, True, '')",
+            + setup
+            + "\nweb.serve(0, True, '')",
         ],
         env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
         stdout=subprocess.PIPE,
