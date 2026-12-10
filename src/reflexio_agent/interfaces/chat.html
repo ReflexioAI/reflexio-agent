@@ -1240,7 +1240,7 @@
           const budgetReached = reason === "LimitsExceeded" || reason === "Request budget exhausted";
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
-            : budgetReached ? "This turn reached its model request limit. Check the results above before continuing in a new message." : reason));
+            : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : reason));
         } else if (e.kind !== "attachment" && e.kind !== "tool_result") {
           s.append(node("small", e.kind), node("pre",
             typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));

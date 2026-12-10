@@ -615,7 +615,17 @@ def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
     expect(draft).to_have_value("/weekly-review")
 
 
-def test_tool_journal_is_hidden_but_failed_turn_explains_recovery(chat_page: Page):
+@pytest.mark.parametrize(
+    ("reason", "guidance"),
+    [
+        ("Docker could not confirm sandbox cleanup", "Check Docker on the agent host"),
+        ("LimitsExceeded", "Verify their outcome before retrying."),
+        ("Request budget exhausted", "Verify their outcome before retrying."),
+    ],
+)
+def test_failed_turn_explains_recovery_without_showing_tool_journal(
+    chat_page: Page, reason, guidance
+):
     page = chat_page
     session = "11111111-1111-4111-8111-111111111111"
     rows = [
@@ -624,13 +634,13 @@ def test_tool_journal_is_hidden_but_failed_turn_explains_recovery(chat_page: Pag
         {"kind": "tool_result", "data": {"call": "internal-id", "result": {"error": "blocked"}}},
         {"kind": "tool_started", "data": "shell"},
         {"kind": "learning_error", "data": "The model returned invalid JSON."},
-        {"kind": "finished", "data": "RuntimeError: Docker could not confirm sandbox cleanup"},
+        {"kind": "finished", "data": f"RuntimeError: {reason}"},
     ]
     page.route("**/" + session, lambda route: route.fulfill(json=rows))
     page.evaluate("(id) => localStorage.session = id", session)
     page.reload()
     transcript = page.locator("article")
-    expect(transcript).to_contain_text("Check Docker on the agent host")
+    expect(transcript).to_contain_text(guidance)
     expect(transcript.locator("section")).to_have_count(2)
     expect(transcript).not_to_contain_text("internal-id")
 
