@@ -103,13 +103,20 @@
       </section>
       <section id="sitePermissionsCard" class="settings-card" aria-labelledby="sitePermissionsHeading" hidden>
         <h2 id="sitePermissionsHeading">Website permissions</h2>
-        <p class="settings-hint">New websites in paired Chrome require approval. A rule applies to one origin, including its protocol and port.</p>
+        <label for="browserDefault">Default browsing policy</label>
+        <select id="browserDefault" aria-describedby="browserDefaultHint" disabled>
+          <option value="ask">Ask for approval</option>
+          <option value="allow">Always allow</option>
+          <option value="block">Block</option>
+        </select>
+        <p id="browserDefaultHint" class="settings-hint">Applies to sites without a rule in your signed-in Chrome profile. Each rule covers one origin, including its protocol and port.</p>
         <form id="addSiteRule" class="site-rule-form">
           <label for="siteOrigin">Website</label>
           <input id="siteOrigin" type="url" placeholder="https://example.com" required>
           <div class="settings-actions">
             <button type="submit" value="allow">Allow website</button>
             <button type="submit" value="block">Block website</button>
+            <button type="submit" value="ask">Ask for this website</button>
           </div>
         </form>
         <div id="sitePermissions"></div>
@@ -928,13 +935,20 @@
       if (card.inert) return false;
       card.inert = true;
       try {
-        const {rules, apps} = await post("/access-rules", {group, ...change});
+        const {rules, apps, browser_default} = await post("/access-rules", {group, ...change});
+        if (site) {
+          const choice = el("#browserDefault");
+          choice.value = choice.dataset.saved = browser_default;
+          choice.disabled = false;
+        }
         list.replaceChildren();
         for (const target of site ? Object.keys(rules).sort() : apps) {
           const row = node("label", "");
           row.className = "access-rule";
           const choice = node("select", "");
-          for (const [value, label] of [["ask", "Ask"], ["allow", "Always allow"], ["block", "Block"]]) {
+          const options = [["ask", "Ask"], ["allow", "Always allow"], ["block", "Block"]];
+          if (site) options.push(["default", "Use default"]);
+          for (const [value, label] of options) {
             const option = node("option", label);
             option.value = value;
             choice.append(option);
@@ -950,7 +964,7 @@
           row.append(node("span", target), choice);
           list.append(row);
         }
-        status.textContent = change.decision ? "Permission saved." : "";
+        status.textContent = change.decision || change.browser_default ? "Permission saved." : "";
         return true;
       } catch (error) {
         status.textContent = error.message;
@@ -960,6 +974,12 @@
       }
     }
     el("#sitePermissionsCard").hidden = !local;
+    el("#browserDefault").onchange = async event => {
+      const choice = event.target, decision = choice.value;
+      choice.value = choice.dataset.saved;
+      await showAccessRules("sites", {browser_default: decision});
+      choice.focus();
+    };
     el("#addSiteRule").onsubmit = async event => {
       event.preventDefault();
       const field = el("#siteOrigin");
@@ -1285,16 +1305,17 @@
           if (e.local) {
             const choices = [
               {label: handoff ? "Resume" : chrome ? "Allow this turn" : app ? "Allow once" : "Allow", allow: true},
+              ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
               ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
               {label: "Decline", allow: false}
             ];
             const actions = node("div", "");
             actions.className = "host-actions";
-            for (const {label, allow, remember} of choices) {
+            for (const {label, allow, remember, scope} of choices) {
               const button = node("button", label);
               button.onclick = async () => {
                 try {
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember});
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope});
                   await update();
                 } catch (error) { alert(error.message); }
               };
@@ -1602,7 +1623,7 @@
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         settingsItem("voice", "Voice", "Read aloud playback voice", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio"], "#voiceNav", "#speechEngine"),
         ...(el("#browserNav").hidden ? [] : [
-          settingsItem("browser", "Browser", "Connect your signed-in Chrome profile", ["chrome", "extension", "token", "playwright", "tab"], "#browserNav"),
+          settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
         {section: "actions", id: "action:new", title: "New chat", keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         {section: "actions", id: "action:recents", title: "View all chats", keywords: ["recents", "history", "archive"], run: () => { leaveSettings(); el("#viewRecents").click(); }},

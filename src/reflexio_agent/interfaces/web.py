@@ -445,14 +445,20 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     group = args.get("group")
                     if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
                         raise ValueError()
-                    rules = (
+                    if "browser_default" in args:
+                        if group != "sites" or "decision" in args:
+                            raise ValueError()
+                        permissions.set_browser_default(args["browser_default"])
+                    if "decision" in args:
                         permissions.set(group, args["target"], args["decision"])
-                        if "decision" in args
-                        else permissions.read()[group]
-                    )
+                    rules = permissions.read()
                     return self.reply(
                         200,
-                        {"rules": rules, "apps": list(SUPPORTED_APPS) if group == "apps" else []},
+                        {
+                            "rules": rules[group],
+                            "apps": list(SUPPORTED_APPS) if group == "apps" else [],
+                            "browser_default": rules["browser_default"],
+                        },
                     )
                 if self.path == "/chrome":
                     try:
@@ -601,21 +607,29 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
                     remember = args.get("remember", False)
-                    if type(remember) is not bool or (remember and not args["allow"]):
+                    scope = args.get("scope", "always" if remember else "turn")
+                    if (
+                        type(remember) is not bool
+                        or scope not in {"turn", "conversation", "always"}
+                        or ((remember or scope != "turn") and not args["allow"])
+                    ):
                         raise ValueError()
 
                     def save_access(request):
-                        group = {"chrome": "sites", "app": "apps"}.get(request.get("action"))
-                        if not group:
+                        action = request.get("action")
+                        if action == "chrome":
+                            chrome.approve_website(s.id, request["site"], request["pairing"], scope)
+                        elif scope == "always" and action == "app":
+                            permissions.set("apps", request["site"], "allow", from_prompt=True)
+                        elif scope != "turn":
                             raise ValueError()
-                        permissions.set(group, request["site"], "allow", from_prompt=True)
 
                     try:
                         answered = browser_requests.answer(
                             s.id,
                             args.get("token"),
                             args["allow"],
-                            persist=save_access if remember else None,
+                            persist=save_access if args["allow"] else None,
                         )
                     except ValueError as exc:
                         return self.reply(
@@ -661,7 +675,19 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
 
                     app_access = self.local() and mac_apps
 
-                    def request_access(action, target, check, pump):
+                    def request_access(action, target, check, pump, *, pairing=None):
+                        if action == "chrome":
+
+                            def check_website():
+                                check()
+                                chrome.check_website_request(target, pairing)
+
+                            return browser_requests.request(
+                                s.id,
+                                {"action": action, "site": target, "pairing": pairing},
+                                check_website,
+                                pump,
+                            )
                         if action == "app":
                             decision = permissions.read()["apps"].get(target)
                             if decision == "block":

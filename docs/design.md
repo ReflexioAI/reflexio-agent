@@ -28,5 +28,6 @@ chat turn can use that workspace exclusively or ask for each batch that needs
 the host. The host operating system enforces the service account's permissions
 on approved host commands. The interactive CLI can still scope approval to its
 own conversation. Mac app launch and paired Chrome have their own saved rules
-by application and by HTTP origin respectively. An explicit block takes
-precedence over a turn's temporary Chrome approval.
+by application and by HTTP origin respectively. Paired Chrome uses the saved
+browsing default when there is no site rule. A block takes precedence over a
+temporary turn or conversation approval.

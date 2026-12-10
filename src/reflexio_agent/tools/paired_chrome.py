@@ -279,7 +279,10 @@ class Chrome:
         self.enabled = root / "chrome-paired"
         self.rules = PermissionRules(root)
         self.tabs = {}
+        self.conversation_sites: dict[str, set[str]] = {}
         self.lock = threading.RLock()
+        self.approvals_lock = threading.Lock()
+        self.pairing = 0
 
     def configure(self, action, token="", profile=None):
         with self.lock:
@@ -337,40 +340,65 @@ class Chrome:
 
     def close(self):
         with self.lock:
+            with self.approvals_lock:
+                self.pairing += 1
+                self.conversation_sites.clear()
             for tab in self.tabs.values():
                 tab.close()
             self.tabs.clear()
 
-    def act(self, session, args, *, granted=None, prompt=None, check=None):
+    def approve_website(self, session, site, pairing, scope):
+        with self.approvals_lock:
+            self.check_website_request(site, pairing)
+            if scope == "conversation":
+                self.conversation_sites.setdefault(session, set()).add(site)
+            elif scope == "always":
+                self.rules.set("sites", site, "allow", from_prompt=True)
+
+    def check_pairing(self, pairing):
+        if pairing != self.pairing:
+            raise ValueError("Chrome pairing changed. Ask Reflexio to open the site again.")
+
+    def check_website_request(self, site, pairing):
+        self.check_pairing(pairing)
+        if self.rules.website_decision(site) == "block":
+            raise ValueError(f"Chrome website blocked in Settings: {site}")
+
+    def act(self, session, args, *, granted=None, prompt=None, check=None, pairing=None):
+        if pairing is None:
+            pairing = self.pairing
         if granted is None:
             granted = set()
         while True:
             try:
-                return self._act(session, args, granted, check)
+                return self._act(session, args, granted, check, pairing)
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
-                prompt("chrome", request.site, None)
+                prompt("chrome", request.site, None, pairing=pairing)
                 granted.add(request.site)
                 if request.inspect:
                     # A link or redirect may already have navigated. Never repeat a click or
                     # type into a different page with references from the previous snapshot.
                     args = {"op": "inspect"}
 
-    def authorize(self, site, granted, *, inspect=False):
-        decision = self.rules.read()["sites"].get(site)
+    def authorize(self, session, site, granted, *, inspect=False):
+        decision = self.rules.website_decision(site)
         if decision == "block":
             raise ValueError(f"Chrome website blocked in Settings: {site}")
         if decision != "allow" and site not in granted:
-            raise WebsiteApproval(site, inspect=inspect)
+            with self.approvals_lock:
+                if site not in self.conversation_sites.get(session, ()):
+                    raise WebsiteApproval(site, inspect=inspect)
 
-    def _act(self, session, args, granted, check):
+    def _act(self, session, args, granted, check, pairing):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
+            self.check_pairing(pairing)
             op = args["op"]
             if op == "open":
-                self.authorize(website_origin(args["url"]), granted)
+                self.authorize(session, website_origin(args["url"]), granted)
             if session not in self.tabs:
                 if op not in {"inspect", "open"}:
                     raise ValueError("This chat has a fresh Chrome tab. Open or inspect it first.")
@@ -389,10 +417,11 @@ class Chrome:
                 if check:
                     check()
                 if op == "open":
+                    self.authorize(session, website_origin(args["url"]), granted)
                     state = tab.document("open", target=args["url"])
                 else:
                     state = tab.document("location")
-                tree = self._observe(tab, state, granted)
+                tree = self._observe(session, tab, state, granted)
                 if op in {"click", "fill", "scroll"}:
                     if state["url"] == "about:blank":
                         raise ValueError("Open an approved website in the Chrome task tab first.")
@@ -404,8 +433,9 @@ class Chrome:
                     value = int(args["pixels"]) if op == "scroll" else args.get("value")
                     if check:
                         check()
+                    self.authorize(session, website_origin(state["url"]), granted, inspect=True)
                     state = tab.document(op, **state, target=target, value=value)
-                    tree = self._observe(tab, state, granted)
+                    tree = self._observe(session, tab, state, granted)
                 elif op not in {"inspect", "open"}:
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
                 return f"### Page\n- Page URL: {state['url']}\n{tree}", None
@@ -415,10 +445,10 @@ class Chrome:
                     "Chrome disconnected. Inspect the page before repeating an action."
                 ) from None
 
-    def _observe(self, tab, state, granted):
+    def _observe(self, session, tab, state, granted):
         url = state["url"]
         if url == "about:blank":
             return ""
-        self.authorize(website_origin(url), granted, inspect=True)
+        self.authorize(session, website_origin(url), granted, inspect=True)
         result = tab.document("inspect", **state)
         return main_page_snapshot(result["tree"])

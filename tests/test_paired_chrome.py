@@ -235,7 +235,8 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
     decisions = []
     granted = set()
 
-    def allow(action, target, _):
+    def allow(action, target, _, *, pairing):
+        assert pairing == chrome.pairing
         decisions.append((action, target))
 
     a = "https://public.example"
@@ -274,7 +275,7 @@ def test_website_settings_normalize_origins_and_block_pending_approval(tmp_path)
     }
     with pytest.raises(ValueError, match="blocked permission"):
         chrome.rules.set("sites", "https://example.com", "allow", from_prompt=True)
-    assert chrome.rules.set("sites", "https://example.com", "ask") == {}
+    assert chrome.rules.set("sites", "https://example.com", "default") == {}
     assert chrome.rules.set("sites", "http://[0:0:0:0:0:0:0:1]", "block") == {
         "http://[::1]": "block"
     }
@@ -284,6 +285,43 @@ def test_website_settings_normalize_origins_and_block_pending_approval(tmp_path)
         chrome.rules.set("sites", "https://user:pass@example.com", "allow")
     with pytest.raises(ValueError, match="HTTP or HTTPS"):
         chrome.rules.set("sites", "https://exa\\mple.com", "allow")
+
+
+@pytest.mark.unit
+def test_chrome_defaults_preserve_legacy_rules_and_scope_conversation_grants(tmp_path):
+    (tmp_path / "permissions.json").write_text(
+        json.dumps({"sites": {"https://saved.example": "allow"}, "apps": {"Notes": "block"}})
+    )
+    chrome = pc.Chrome(tmp_path)
+    site = "https://new.example"
+    with pytest.raises(pc.WebsiteApproval):
+        chrome.authorize("first", site, set())
+    pairing = chrome.pairing
+    chrome.approve_website("first", site, pairing, "conversation")
+    chrome.authorize("first", site, set())
+    with pytest.raises(pc.WebsiteApproval):
+        chrome.authorize("second", site, set())
+    chrome.rules.set_browser_default("block")
+    with pytest.raises(ValueError, match="blocked"):
+        chrome.authorize("first", site, {site})
+    with pytest.raises(ValueError, match="website blocked"):
+        chrome.approve_website("first", site, pairing, "conversation")
+    chrome.authorize("second", "https://saved.example", set())
+    assert chrome.rules.read()["apps"] == {"Notes": "block"}
+    chrome.rules.set_browser_default("allow")
+    chrome.authorize("second", site, set())
+    chrome.rules.set("sites", site, "ask")
+    with pytest.raises(pc.WebsiteApproval):
+        chrome.authorize("second", site, set())
+    chrome.close()
+    with pytest.raises(pc.WebsiteApproval):
+        chrome.authorize("first", site, set())
+    for scope in ("turn", "conversation", "always"):
+        with pytest.raises(ValueError, match="pairing changed"):
+            chrome.approve_website("first", site, pairing, scope)
+    chrome.enabled.touch()
+    with pytest.raises(ValueError, match="pairing changed"):
+        chrome.act("first", {"op": "open", "url": site}, granted={site}, pairing=pairing)
 
 
 @pytest.mark.unit
