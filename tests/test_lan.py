@@ -159,7 +159,18 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 field.fill("000000" if code != "000000" else "111111")
                 page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_text("Could not connect", exact=False).wait_for()
+                cells = page.locator(".code-cells span")
+                boxes = [cell.bounding_box() for cell in cells.all()]
+                field.fill("")
+                field.press_sequentially("012345")
+                expect(cells).to_have_text(list("012345"))
+                assert [cell.bounding_box() for cell in cells.all()] == boxes
+                expect(field).to_be_focused()
+                expect(field).to_have_css("caret-color", "rgba(0, 0, 0, 0)")
+                field.press("Backspace")
+                expect(cells).to_have_text([*"01234", ""])
                 field.fill(printed_code)
+                expect(cells).to_have_text(list(code))
                 expect(field).to_have_value(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_label("Message", exact=True).fill("Hello from Wi-Fi")
