@@ -14,6 +14,18 @@ from uuid import uuid4
 from reflexio_agent.tools.workspace import restore, snapshot
 
 
+def kill_command(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError) as exc:
+        # macOS can report EPERM while the group leader is exiting.
+        # Try the group first, since children can still be running after its leader exits.
+        try:
+            process.wait(timeout=0.1)
+        except subprocess.TimeoutExpired:
+            raise exc from None
+
+
 def command(
     args: list[str],
     *,
@@ -56,7 +68,7 @@ def command(
                     try:
                         check()
                     except InterruptedError:
-                        os.killpg(process.pid, signal.SIGKILL)
+                        kill_command(process)
                         raise
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -77,11 +89,11 @@ def command(
                     error = f"Output exceeded {limit // 1024} KiB"
                     break
         if error:
-            os.killpg(process.pid, signal.SIGKILL)
+            kill_command(process)
         try:
             process.wait(timeout=max(0.01, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            kill_command(process)
             process.wait()
             error = "Command timed out"
         return {
