@@ -335,6 +335,7 @@ def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, htm
         instructions="",
         requests=SimpleNamespace(config={"calls": 1}),
         browser=SimpleNamespace(origins=origins),
+        host_prompt=None,
         html_preview=html_preview,
     )
     engine.invoke(env, "Look up a page", "")
