@@ -680,7 +680,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
 
                             def check_website():
                                 check()
-                                chrome.check_pairing(pairing)
+                                chrome.check_website_request(target, pairing)
 
                             return browser_requests.request(
                                 s.id,

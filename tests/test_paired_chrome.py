@@ -304,7 +304,7 @@ def test_chrome_defaults_preserve_legacy_rules_and_scope_conversation_grants(tmp
     chrome.rules.set_browser_default("block")
     with pytest.raises(ValueError, match="blocked"):
         chrome.authorize("first", site, {site})
-    with pytest.raises(ValueError, match="blocked permission"):
+    with pytest.raises(ValueError, match="website blocked"):
         chrome.approve_website("first", site, pairing, "conversation")
     chrome.authorize("second", "https://saved.example", set())
     assert chrome.rules.read()["apps"] == {"Notes": "block"}

@@ -82,6 +82,16 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     page.get_by_role("button", name="New chat", exact=True).click()
     ask("chrome https://ask.example")
     expect(conversation).to_be_visible()
+    page.get_by_role("button", name="Open settings").click()
+    page.get_by_role("button", name="Browser", exact=True).click()
+    blocked_site = page.get_by_role("combobox", name="https://ask.example permission")
+    blocked_site.select_option("block")
+    expect(blocked_site).to_have_value("block")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(
+        page.get_by_text("Chrome website blocked in Settings: https://ask.example")
+    ).to_be_visible()
+    expect(conversation).to_have_count(0)
 
 
 def test_browser_agent_details_and_switch(chat_page: Page):

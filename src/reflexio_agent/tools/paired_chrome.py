@@ -349,9 +349,7 @@ class Chrome:
 
     def approve_website(self, session, site, pairing, scope):
         with self.approvals_lock:
-            self.check_pairing(pairing)
-            if self.rules.website_decision(site) == "block":
-                raise ValueError("Change the blocked permission in Settings first.")
+            self.check_website_request(site, pairing)
             if scope == "conversation":
                 self.conversation_sites.setdefault(session, set()).add(site)
             elif scope == "always":
@@ -360,6 +358,11 @@ class Chrome:
     def check_pairing(self, pairing):
         if pairing != self.pairing:
             raise ValueError("Chrome pairing changed. Ask Reflexio to open the site again.")
+
+    def check_website_request(self, site, pairing):
+        self.check_pairing(pairing)
+        if self.rules.website_decision(site) == "block":
+            raise ValueError(f"Chrome website blocked in Settings: {site}")
 
     def act(self, session, args, *, granted=None, prompt=None, check=None, pairing=None):
         if pairing is None:
