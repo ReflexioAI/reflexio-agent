@@ -669,11 +669,14 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
             print()
             for address in shared:
                 print(f"Same network: http://{address}:{local.server_port}")
-            print(f"    Pair code: {pairing_code}", flush=True)
+            print(f"    Pair code: {pairing_code[:3]}-{pairing_code[3:]}", flush=True)
             for link in secure_links:
                 print(f"Phone dictation: {link}")
             if secure_links:
-                print(f"    HTTPS pair code: {https_pairing_code}", flush=True)
+                print(
+                    f"    HTTPS pair code: {https_pairing_code[:3]}-{https_pairing_code[3:]}",
+                    flush=True,
+                )
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
         local.serve_forever()

@@ -104,7 +104,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 line = proc.stdout.readline()
             assert links and all("#" not in link for link in links)
             assert line.startswith("    Pair code: ")
-            code = line.split()[-1]
+            printed_code = line.split()[-1]
+            code = printed_code.replace("-", "")
+            assert printed_code == f"{code[:3]}-{code[3:]}"
             assert len(code) == 6 and code.isdigit()
             lan, local = links[0], local_link.partition("/#")[0]
             pair = client.post(lan + "/pair", json={"code": code}, headers={"Origin": lan})
@@ -157,7 +159,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 field.fill("000000" if code != "000000" else "111111")
                 page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_text("Could not connect", exact=False).wait_for()
-                field.fill(code)
+                field.fill(printed_code)
+                expect(field).to_have_value(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
                 page.get_by_label("Message", exact=True).fill("Hello from Wi-Fi")
                 assert page.locator("#dictate").is_hidden()
