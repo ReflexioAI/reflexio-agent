@@ -25,7 +25,10 @@ class BrowserRequests:
             return True
 
     def ask(self, session, action, site, check, pump):
-        request = {"token": str(uuid4()), "action": action, "site": site}
+        return self.request(session, {"action": action, "site": site}, check, pump)
+
+    def request(self, session, details, check, pump=None):
+        request = {**details, "token": str(uuid4())}
         signal = threading.Event()
         item = {"request": request, "signal": signal, "answer": None}
         with self.lock:
@@ -35,12 +38,16 @@ class BrowserRequests:
             while not signal.wait(0.2):
                 check()
                 if time.monotonic() >= deadline:
-                    raise ValueError("Browser request expired.")
+                    raise ValueError(
+                        f"{'Browser' if 'site' in details else 'Command'} request expired."
+                    )
                 if pump:
                     pump()
             check()
             if not item["answer"]:
-                raise ValueError("Browser request declined.")
+                raise ValueError(
+                    f"{'Browser' if 'site' in details else 'Command'} request declined."
+                )
         finally:
             with self.lock:
                 self.pending.pop(session, None)

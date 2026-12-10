@@ -76,7 +76,7 @@ def lan_interfaces():
     return addresses
 
 
-def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
+def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_commands=False):
     tls = None
     if https:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -102,6 +102,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
     failed_pairs = []
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
+    host_requests = BrowserRequests()
+    approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
     activity_lock = threading.Lock()
     lan_token = secrets.token_urlsafe(32)
@@ -310,6 +312,14 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
+                        if pending := host_requests.current(s.id):
+                            rows.append(
+                                {
+                                    "kind": "host_request",
+                                    "data": pending,
+                                    "canApprove": self.local() or self.scheme() == "https",
+                                }
+                            )
                         if pending := browser_requests.current(s.id):
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
@@ -537,6 +547,23 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/host-decision":
+                    if not (self.local() or self.scheme() == "https") or not approval_key:
+                        return self.reply(
+                            403, {"error": "Use local chat or the paired HTTPS link."}
+                        )
+                    key = args.get("key")
+                    if not isinstance(key, str) or not secrets.compare_digest(
+                        key.encode(), approval_key.encode()
+                    ):
+                        return self.reply(
+                            403, {"error": "Enter the host command key from the service terminal."}
+                        )
+                    if type(args.get("allow")) is not bool:
+                        raise ValueError()
+                    if not host_requests.answer(s.id, args.get("token"), args["allow"]):
+                        return self.reply(409, {"error": "This command request has ended."})
+                    return self.reply(200, {})
                 if self.path == "/browser-decision":
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
@@ -588,6 +615,13 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                                 learning_worker=learning_worker,
                                 html_preview=True,
                                 paired_chrome=chrome,
+                                host_prompt=(
+                                    lambda details, check: host_requests.request(
+                                        s.id, details, check
+                                    )
+                                )
+                                if host_commands
+                                else None,
                                 browser_prompt=lambda *args: browser_requests.ask(s.id, *args),
                             )
                         except Exception as exc:
@@ -699,6 +733,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766):
                     "Discovery unavailable. Use the printed address and pairing code.",
                     flush=True,
                 )
+        if approval_key:
+            print(f"Host command approval key: {approval_key}", flush=True)
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)

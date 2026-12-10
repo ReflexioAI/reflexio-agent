@@ -39,6 +39,7 @@ def send(
     learning_worker=None,
     html_preview=False,
     browser_prompt=None,
+    host_prompt=None,
     paired_chrome=None,
 ):
     cmd, _, arg = text.partition(" ")
@@ -92,6 +93,7 @@ def send(
             html_preview=html_preview,
             browser_prompt=browser_prompt,
             paired_chrome=paired_chrome,
+            host_prompt=host_prompt,
         )
 
 

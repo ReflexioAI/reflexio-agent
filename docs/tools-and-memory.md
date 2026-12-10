@@ -42,3 +42,19 @@ reflexio-agent component apply CANDIDATE-UUID
 ```
 
 [Back to the quickstart](../README.md)
+
+## Approved commands on the service computer
+
+Start the service with `reflexio-agent service start --host-commands`. Open chat
+and ask “Is Docker ready on this computer?” Review the host, directory and each
+argument in the approval card. Enter the separate host command key printed at
+startup in the password field and choose **Run once**. Keep the key out of chat.
+The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
+recorded in the conversation and sent to the configured model. Stop cancels the
+active foreground command. Each command has a 30-second limit.
+
+Desktop and local web chat can approve requests. On a phone use the paired
+HTTPS address described in the connection guide. Plain HTTP chat can request a
+command and leave approval to the host. Restart the service without the flag to
+disable host commands. Commands run with your operating system account. Review
+scripts, paths and arguments before approving them.

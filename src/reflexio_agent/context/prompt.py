@@ -4,11 +4,18 @@ from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
 
 def build_system_prompt(
-    browser_origins, *, html_preview, interactive_browser=False, paired_chrome=False
+    browser_origins,
+    *,
+    html_preview,
+    interactive_browser=False,
+    paired_chrome=False,
+    host_commands=False,
 ):
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    if host_commands:
+        tools += "\n" + resources.joinpath("tools", "host.md").read_text(encoding="utf-8").strip()
     browser = (
         "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) returns a screenshot and "
         "page snapshot. Use refs from the latest snapshot for click/fill. Verify the outcome. "

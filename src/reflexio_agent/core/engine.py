@@ -26,7 +26,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import reusable, weather
+from reflexio_agent.tools import host, reusable, weather
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
@@ -96,9 +96,11 @@ class Environment:
         catalog,
         depth=0,
         *,
+        host_prompt=None,
         instructions="",
         html_preview=False,
     ):
+        self.host_prompt = host_prompt
         self.html_preview = html_preview
         self.instructions = instructions
         self.catalog = catalog
@@ -129,6 +131,8 @@ class Environment:
         return {"result": value}
 
     def dispatch(self, tool, args, source):
+        if tool == "host_command" and self.host_prompt:
+            return host.execute(args, self.host_prompt, self.requests.check, self.event)
         if tool in {"shell", "run_tool"}:
             folder = home() / "workspaces"
             folder.mkdir(exist_ok=True)
@@ -219,6 +223,7 @@ def invoke(env, task, context):
         env.browser.origins,
         html_preview=env.html_preview,
         paired_chrome=bool(getattr(env.browser, "paired", None)),
+        host_commands=bool(env.host_prompt),
         interactive_browser=bool(getattr(env.browser, "prompt", None)),
     )
     result = agent.run(task, instructions=instructions)
@@ -240,6 +245,7 @@ def run(
     learning_worker=None,
     html_preview=False,
     browser_prompt=None,
+    host_prompt=None,
     paired_chrome=None,
 ):
     with (
@@ -418,6 +424,7 @@ def run(
                         browser,
                         catalog,
                         instructions=personal_instructions(),
+                        host_prompt=host_prompt,
                         html_preview=html_preview,
                     )
                     output = invoke(

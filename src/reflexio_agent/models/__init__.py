@@ -131,7 +131,12 @@ class Requests:
                     value = line[5:].strip()
                     if value == "[DONE]":
                         break
-                    data = json.loads(value)
+                    try:
+                        data = json.loads(value)
+                    except json.JSONDecodeError as exc:
+                        raise ValueError(
+                            f"Invalid provider event for {purpose}. Action was not dispatched."
+                        ) from exc
                     if plan and data.get("type") == "codex.rate_limits":
                         provider_usage.record(
                             self.usage_connection, time.time(), provider_usage.stream_limits(data)
@@ -181,7 +186,12 @@ class Requests:
                     lines = content.strip().splitlines()
                     if lines and lines[0].lower() in {"```", "```json"} and lines[-1] == "```":
                         content = "\n".join(lines[1:-1])
-                result = json.loads(content)
+                try:
+                    result = json.loads(content)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"Invalid provider reply during {purpose}. Action was not dispatched."
+                    ) from exc
                 if not isinstance(result, dict):
                     raise ValueError("Expected a JSON object")
                 return result
