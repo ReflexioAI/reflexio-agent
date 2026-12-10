@@ -655,6 +655,37 @@ def test_sidebar_keyboard_resizes_and_mobile_escape_restores_focus(chat_page: Pa
     expect(toggle).to_have_attribute("aria-expanded", "false")
 
 
+def test_new_chat_is_available_from_the_collapsed_toolbar(chat_page: Page):
+    page = chat_page
+    page.evaluate("document.documentElement.classList.add('mac-window')")
+    shortcut = page.locator("#toolbarNewChat")
+    sidebar_action = page.locator("#newChat")
+    draft = page.get_by_role("textbox", name="Message")
+    heading = page.locator("#chatTitle")
+    expect(shortcut).to_be_hidden()
+    expect(sidebar_action).to_be_visible()
+    draft.fill("A conversation with a title")
+    draft.press("Enter")
+    expect(heading).to_have_text("A conversation with a title")
+
+    page.get_by_role("button", name="Hide sidebar").click()
+    expect(shortcut).to_be_visible()
+    expect(sidebar_action).to_be_hidden()
+    button_bounds, title_bounds = shortcut.bounding_box(), heading.bounding_box()
+    assert button_bounds and title_bounds
+    assert button_bounds["x"] + button_bounds["width"] < title_bounds["x"]
+    shortcut.press("Enter")
+    expect(draft).to_be_focused()
+    expect(page.locator("article")).to_be_empty()
+    expect(page.locator("#sidebar")).to_be_hidden()
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(shortcut).to_be_visible()
+    page.get_by_role("button", name="Show sidebar").click()
+    expect(shortcut).to_be_hidden()
+    expect(sidebar_action).to_be_visible()
+
+
 def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page):
     page = chat_page
     sidebar_account = page.locator(".sidebar-account")
