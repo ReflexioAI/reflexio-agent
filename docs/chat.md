@@ -12,6 +12,10 @@ Then open `reflexio-agent desktop` in another terminal. The desktop client conne
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
 
+### macOS notifications
+
+Reflexio Agent can show a banner and play the system notification sound when a task finishes, stops, or needs your input. Allow notifications when macOS asks. Use **System Settings → Notifications → Reflexio Agent** to control banners and sounds. Click an alert to return to its conversation on the connected agent. Keep the desktop app open or minimized to receive updates for tasks you started there. Notification previews contain the task status and keep conversation text inside the app.
+
 ### Open the same agent on a phone or another laptop
 
 Connect both devices to the same trusted Wi-Fi. On the host laptop, run:

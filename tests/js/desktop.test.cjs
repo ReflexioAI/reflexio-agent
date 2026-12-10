@@ -29,7 +29,7 @@ after(() => {
 // Load the actual CommonJS entry with a private stdin and an in-memory Electron app.
 // Keeping these boundaries local allows each test to start with a fresh main process.
 async function start(url, { platform = "linux", failWindow = false, failPicker = false } = {}) {
-  const windows = [], views = [];
+  const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
@@ -37,11 +37,25 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   });
   const dialog = { showErrorBox: mock.fn() };
   const shell = { openExternal: mock.fn() };
+  const ipcMain = new EventEmitter();
+  const ipcRenderer = Object.assign(new EventEmitter(), { send: mock.fn() });
+  const contextBridge = { exposeInMainWorld: mock.fn() };
+  class Notification extends EventEmitter {
+    static isSupported() { return true; }
+    constructor(options) {
+      super();
+      this.options = options;
+      this.show = mock.fn();
+      notifications.push(this);
+    }
+  }
 
   class Contents extends EventEmitter {
     constructor(fail) {
       super();
       this.focus = mock.fn();
+      this.send = mock.fn();
+      this.mainFrame = {};
       this.insertCSS = mock.fn(async () => "blur-key");
       this.removeInsertedCSS = mock.fn();
       this.isDestroyed = () => Boolean(this.destroyed);
@@ -49,6 +63,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       this.loadURL = async url => {
         if (fail) throw new Error("Could not load fixture URL");
         this.url = url;
+        this.mainFrame.url = url;
       };
     }
     getURL() { return this.url; }
@@ -59,6 +74,8 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       super();
       this.options = options;
       this.show = mock.fn();
+      this.focus = mock.fn();
+      this.isDestroyed = () => false;
       this.webContents = new Contents(failWindow);
       this.contentView = { addChildView: mock.fn(), removeChildView: mock.fn() };
       this.size = [1120, 780];
@@ -76,7 +93,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       views.push(this);
     }
   }
-  const electron = { app, BrowserWindow, WebContentsView, dialog, shell };
+  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, ipcMain, ipcRenderer, contextBridge, shell };
   const mainProcess = { stdin: Readable.from([url]), platform };
   function load(filename) {
     function importModule(id) {
@@ -89,7 +106,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   }
   load(path.join(root, "desktop/main.cjs"));
   await startup;
-  return { app, dialog, shell, windows, views };
+  return { app, dialog, shell, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -103,7 +120,11 @@ test("a private launch link opens a sandboxed macOS window and closes with the a
   assert.equal(app.setName.mock.calls[0].arguments[0], "reflexio agent");
   assert.equal(app.dock.setIcon.mock.calls[0].arguments[0], win.options.icon);
   assert.equal(win.options.titleBarStyle, "hiddenInset");
-  assert.deepEqual(win.options.webPreferences, { sandbox: true, contextIsolation: true, nodeIntegration: false });
+  assert.deepEqual(win.options.webPreferences, {
+    sandbox: true, contextIsolation: true, nodeIntegration: false,
+    preload: path.join(root, "src/reflexio_agent/interfaces/desktop_preload.cjs"),
+    backgroundThrottling: false,
+  });
   assert.equal(win.webContents.getURL(), launch);
   win.emit("ready-to-show");
   assert.equal(win.show.mock.callCount(), 1);
@@ -111,6 +132,37 @@ test("a private launch link opens a sandboxed macOS window and closes with the a
   win.emit("close");
   app.emit("window-all-closed");
   assert.equal(app.quit.mock.callCount(), 1);
+});
+
+test("macOS posts a sounded native notification and clicking it opens the chat", async () => {
+  const { windows: [win], notifications, ipcMain, ipcRenderer, contextBridge, load } =
+    await start(launch, { platform: "darwin" });
+  load(win.options.webPreferences.preload);
+  const [name, bridge] = contextBridge.exposeInMainWorld.mock.calls[0].arguments;
+  assert.equal(name, "reflexioNotifications");
+  const session = randomUUID();
+  const frame = win.webContents.mainFrame;
+  bridge.show(session, "finished");
+  const [channel, ...payload] = ipcRenderer.send.mock.calls[0].arguments;
+  ipcMain.emit(channel, { sender: win.webContents, senderFrame: {} }, ...payload);
+  ipcMain.emit(channel, { sender: win.webContents, senderFrame: frame }, "invalid", "finished");
+  assert.equal(notifications.length, 0);
+
+  ipcMain.emit(channel, { sender: win.webContents, senderFrame: frame }, ...payload);
+  const [notice] = notifications;
+  assert.equal(notice.options.title, "Task finished");
+  assert.equal(notice.options.silent, false);
+  assert.equal(notice.show.mock.callCount(), 1);
+  notice.emit("click");
+  assert.equal(win.focus.mock.callCount(), 1);
+  const onOpen = mock.fn();
+  bridge.onOpen(onOpen);
+  const [open, selected] = win.webContents.send.mock.calls[0].arguments;
+  assert.equal(selected, session);
+  ipcRenderer.emit(open, {}, selected);
+  assert.deepEqual(onOpen.mock.calls[0].arguments, [session]);
+  win.emit("closed");
+  assert.equal(ipcMain.listenerCount(channel), 0);
 });
 
 test("invalid startup input and a failed initial load report an error and exit", async () => {

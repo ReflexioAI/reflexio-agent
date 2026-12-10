@@ -1,5 +1,9 @@
 import hashlib
+import plistlib
+import subprocess
+import sys
 from contextlib import contextmanager
+from pathlib import Path
 
 import httpx
 import pytest
@@ -7,12 +11,41 @@ import pytest
 from reflexio_agent.interfaces import desktop
 
 
+@pytest.mark.integration
+@pytest.mark.skipif(sys.platform != "darwin", reason="Requires macOS bundle signing")
+def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.delenv("ELECTRON_RUN_AS_NODE", raising=False)
+    executable = desktop.electron_runtime()
+    subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", executable.parents[2]],
+        check=True,
+        timeout=30,
+    )
+    smoke = tmp_path / "smoke.cjs"
+    smoke.write_text("""
+const {app, BrowserWindow, Notification} = require("electron");
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2]},
+  });
+  await win.loadURL("data:text/html,Reflexio");
+  const bridge = await win.webContents.executeJavaScript(
+    "typeof window.reflexioNotifications.show"
+  );
+  app.exit(bridge === "function" && Notification.isSupported() ? 0 : 1);
+}).catch(error => { console.error(error); app.exit(1); });
+""")
+    preload = Path(desktop.__file__).with_name("desktop_preload.cjs")
+    subprocess.run([executable, smoke, preload], check=True, timeout=45)
+
+
 @pytest.mark.unit
 def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
     monkeypatch.setattr(desktop.platform, "machine", lambda: "arm64")
-    monkeypatch.setattr(desktop, "__file__", str(tmp_path / "repo/src/pkg/interfaces/desktop.py"))
     payload = b"fixture"
     downloads = []
     commands = []
@@ -28,6 +61,19 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
             binary = desktop.Path(args[-1]) / "Electron.app/Contents/MacOS/Electron"
             binary.parent.mkdir(parents=True)
             binary.touch(mode=0o700)
+            contents = binary.parents[1]
+            (contents / "Resources").mkdir()
+            (contents / "Info.plist").write_bytes(
+                plistlib.dumps({"CFBundleExecutable": "Electron"})
+            )
+        elif args[0] == "/usr/bin/codesign":
+            assert args[1:4] == ["--force", "--sign", "-"]
+            bundle = Path(args[-1])
+            assert bundle.name == "Reflexio Agent.app"
+            metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+            assert metadata["CFBundleIdentifier"] == "ai.reflexio.agent"
+            assert metadata["CFBundleExecutable"] == "Electron"
+            assert (bundle / "Contents/Resources/reflexio.icns").read_bytes().startswith(b"icns")
         else:
             assert kwargs["input"] == "private-url"
             assert "private-url" not in args
@@ -43,7 +89,7 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     desktop.open_window("private-url")
     desktop.open_window("private-url")
     assert len(downloads) == 2
-    assert len(commands) == 3
+    assert len(commands) == 4
     assert "darwin-arm64.zip" in downloads[-1]
 
 

@@ -2,6 +2,8 @@ import hashlib
 import html
 import os
 import platform
+import plistlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -24,21 +26,59 @@ DIGESTS = {
 }
 
 
+def prepare_mac_bundle(bundle: Path):
+    # Notification Center needs a signed bundle with its own identity.
+    info = bundle / "Contents/Info.plist"
+    metadata = plistlib.loads(info.read_bytes())
+    metadata.update(
+        CFBundleIdentifier="ai.reflexio.agent",
+        CFBundleName="Reflexio Agent",
+        CFBundleDisplayName="Reflexio Agent",
+        CFBundleIconFile="reflexio.icns",
+    )
+    info.write_bytes(plistlib.dumps(metadata))
+    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
+    # ic09 stores a 512px PNG.
+    icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
+    (bundle / "Contents/Resources/reflexio.icns").write_bytes(icon + png)
+    frameworks = bundle / "Contents/Frameworks"
+    nested = [
+        path
+        for path in frameworks.rglob("*")
+        if not path.is_symlink()
+        and (
+            (path.is_dir() and path.suffix in {".app", ".framework"})
+            or (
+                path.is_file()
+                and (
+                    path.suffix == ".dylib"
+                    or path.parent.name == "Helpers"
+                    or path.name == "ShipIt"
+                )
+            )
+        )
+    ]
+    for target in [*sorted(nested, key=lambda path: -len(path.parts)), bundle]:
+        subprocess.run(
+            ["/usr/bin/codesign", "--force", "--sign", "-", str(target)],
+            check=True,
+        )
+
+
 def electron_runtime() -> Path:
     arch = platform.machine().lower()
     arch = {"aarch64": "arm64", "x86_64": "x64"}.get(arch, arch)
     target = f"{sys.platform}-{arch}"
     if target not in DIGESTS:
         raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent service start.")
-    binary = Path(
-        "Electron.app/Contents/MacOS/Electron" if sys.platform == "darwin" else "electron"
-    )
+    mac = sys.platform == "darwin"
+    binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
     local = Path(__file__).resolve().parents[3] / "desktop/node_modules/electron/dist" / binary
     if local.is_file() and os.access(local, os.X_OK):
         return local
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
-    release = root / f"electron-{VERSION}-{target}"
+    release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
             return release / binary
@@ -65,6 +105,10 @@ def electron_runtime() -> Path:
                 else ["unzip", "-q", str(archive), "-d", str(unpacked)]
             )
             subprocess.run(command, check=True)
+            if mac:
+                bundle = unpacked / "Reflexio Agent.app"
+                (unpacked / "Electron.app").rename(bundle)
+                prepare_mac_bundle(bundle)
             if not os.access(unpacked / binary, os.X_OK):
                 raise RuntimeError("Desktop download is missing the application executable.")
             unpacked.rename(release)

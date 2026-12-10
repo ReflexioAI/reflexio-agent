@@ -426,6 +426,33 @@
       return response;
     }
     let hostApprovalKey = "";
+    const desktopNotifications = window.reflexioNotifications;
+    const watchedTasks = new Set();
+    async function checkTask(task) {
+      if (task.checking) return;
+      task.checking = true;
+      try {
+        const response = await api("/" + task.session, {
+          headers: {"X-Reflexio-Task-After": task.after},
+        });
+        if ([403, 404].includes(response.status)) watchedTasks.delete(task);
+        if (!response.ok) return;
+        const {kind, token} = await response.json();
+        if (kind === "attention") {
+          if (task.token === token) return;
+          task.token = token;
+        } else if (kind) watchedTasks.delete(task);
+        if (kind) desktopNotifications.show(task.session, kind);
+      } catch {
+        // Keep watching across a temporary connection loss.
+      } finally {
+        task.checking = false;
+      }
+    }
+    if (desktopNotifications) {
+      desktopNotifications.onOpen(session => void select(session));
+      setInterval(() => watchedTasks.forEach(task => void checkTask(task)), 1500);
+    }
     let id = localStorage.session || "",
       previous = "";
     const el = (s) => document.querySelector(s),
@@ -435,13 +462,24 @@
         return n;
       };
     async function post(path, body) {
+      const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(watch && {"X-Reflexio-Watch-Task": "1"}),
+        },
         body: JSON.stringify(body),
       });
       if (!r.ok) throw Error((await r.json()).error || "Request failed: " + r.status);
-      return r.json();
+      const result = await r.json();
+      const after = r.headers.get("X-Reflexio-Task-After");
+      if (watch && after !== null) {
+        const task = {session: result, after};
+        watchedTasks.add(task);
+        void checkTask(task);
+      }
+      return result;
     }
     const desktop = "{{desktop}}" === "true";
     let promptAfter = Number("{{star_prompt}}");
