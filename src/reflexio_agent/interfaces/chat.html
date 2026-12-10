@@ -1520,7 +1520,10 @@
       const retriedMessage = retryPrompt && rows.filter(e => e.kind === "user")[retryPrompt.index];
       el("#stop").hidden = lastRun?.kind !== "started";
       // The fork can be read before its worker journals the retried prompt.
-      if (retryPrompt && !retriedMessage && working) return;
+      if (retryPrompt && !retriedMessage && working) {
+        activity.textContent = localize("Regenerating…");
+        return;
+      }
       if (sendingView !== view) {
         activity.hidden = !working;
         const status = localize(approval ? "Waiting for terminal approval…" : "Working…");
@@ -1698,9 +1701,10 @@
           if (!old || fresh.dataset.kind !== "user") return old || fresh;
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");
+          const awaitingAttachment = working && fresh.dataset.eventId === retriedMessage?.id && !attachment;
           if (old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
               old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
-              (attachment && prior?.disabled !== attachment.disabled)) return fresh;
+              (!awaitingAttachment && prior?.disabled !== attachment?.disabled)) return fresh;
           return old;
         });
         // A provider can fail before it records the prompt. Keep it above the failure.

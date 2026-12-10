@@ -1309,10 +1309,14 @@ def test_retry_keeps_first_prompt_visible(chat_page, fail_before_prompt):
                 json=rows, headers={"X-Reflexio-Working": "0" if fail_before_prompt else "1"}
             ),
         )
+        if not fail_before_prompt:
+            page.route(f"**/{branch}", lambda poll: poll.fulfill(status=503), times=1)
         route.fulfill(response=response)
 
     page.route("**/retry", delay_branch_prompt, times=1)
-    with page.expect_response(lambda response: branch and response.url.endswith(f"/{branch}")):
+    with page.expect_response(
+        lambda response: response.ok and branch and response.url.endswith(f"/{branch}")
+    ):
         retry.click()
     if fail_before_prompt:
         expect(page.get_by_text("Provider unavailable.", exact=True)).to_be_visible()
