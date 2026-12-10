@@ -139,3 +139,31 @@ def test_explicit_mac_profile_launches_installed_chrome(tmp_path, monkeypatch):
         "--executable-path",
         str(chrome),
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("error", [None, pc.ExtensionNotFound("missing"), ValueError("timeout")])
+def test_automatic_mac_probe_only_retries_missing_extension(tmp_path, monkeypatch, error):
+    from unittest.mock import Mock
+
+    chrome = tmp_path / "Google Chrome"
+    chrome.touch()
+    monkeypatch.setattr(pc.sys, "platform", "darwin")
+    monkeypatch.setattr(pc, "MAC_CHROME", chrome)
+    discovered, direct = Mock(), Mock()
+    discovered.tool.side_effect = error
+    launch = Mock(side_effect=[discovered, direct])
+    monkeypatch.setattr(pc, "Bridge", launch)
+    if type(error) is ValueError:
+        with pytest.raises(ValueError, match="timeout"):
+            pc.open_bridge("fixture", "")
+        launch.assert_called_once_with("fixture", "")
+        discovered.close.assert_called_once()
+    elif error:
+        assert pc.open_bridge("fixture", "") is direct
+        launch.assert_called_with("fixture", "Default")
+        discovered.close.assert_called_once()
+    else:
+        assert pc.open_bridge("fixture", "") is discovered
+        discovered.close.assert_not_called()
+    discovered.tool.assert_called_once_with("browser_snapshot")
