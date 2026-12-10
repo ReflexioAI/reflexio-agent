@@ -387,3 +387,49 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
     monkeypatch.setattr(httpx, "stream", stream)
     assert client.conversation_title("Help with CSV", "Here's a workflow") == "CSV setup"
     assert config["model"] == "premium-chat-model"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("budget", "followup", "recovers", "remaining"),
+    [
+        (3, '{"reply":"Finished"}', True, [2, 1, 0]),
+        (2, '{"reply":"Finished"}', False, [1, 0]),
+        (4, "still invalid", False, [3, 2, 1]),
+        (2, '```json\n{"reply":"Finished"}\n```', True, [1, 0]),
+    ],
+)
+def test_chat_recovers_after_host_command(
+    tmp_path, monkeypatch, budget, followup, recovers, remaining
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({"provider": "openai", "calls": budget})
+    command = {"tool": "host_command", "args": {"commands": [["printf", "command output"]]}}
+    responses = [
+        json.dumps(command),
+        followup if recovers and budget == 2 else '{"reply":"incomplete',
+        followup,
+    ]
+    requests = []
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        requests.append(json["messages"])
+        delta = {"choices": [{"delta": {"content": responses[len(requests) - 1]}}]}
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse([delta]))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    session = Session(str(uuid4()))
+    run(session, "Print a message", secret="test-key", config=config, host_prompt=lambda *_: None)
+
+    events = session.events()
+    assert len([e for e in events if e["kind"] == "host_command"]) == 1
+    assert [e["data"]["remaining"] for e in events if e["kind"] == "request"] == remaining
+    assert "command output" in requests[1][-1]["content"]
+    if len(requests) == 3:
+        assert requests[2][:-1] == requests[1]
+        assert "Do not repeat completed actions." in requests[2][-1]["content"]
+    if recovers:
+        assert [e["data"] for e in events if e["kind"] == "assistant"] == ["Finished"]
+    else:
+        assert "invalid JSON during chat" in events[-1]["data"]
