@@ -5,14 +5,30 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 from contextlib import closing, suppress
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 from playwright._impl._driver import compute_driver_executable
 
 from reflexio_agent.secrets import credential
+
+
+MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+
+
+def profile_options(profile):
+    if not profile:
+        return []
+    options = ["--profile-dir-name", profile]
+    # Explicitly launch the chosen Mac profile and verify the extension handshake.
+    # Playwright otherwise requires a discoverable extension record on disk.
+    if sys.platform == "darwin" and MAC_CHROME.is_file():
+        options.extend(["--executable-path", str(MAC_CHROME)])
+    return options
 
 
 class Bridge:
@@ -44,7 +60,7 @@ class Bridge:
                 "--extension",
                 "--browser",
                 "chrome",
-                *(["--profile-dir-name", profile] if profile else []),
+                *profile_options(profile),
                 "--background",
                 "--no-webmcp",
                 "--caps",
@@ -109,7 +125,8 @@ class Bridge:
             if "Playwright Extension not found" in detail:
                 raise ValueError(
                     "Playwright could not find the extension in the Chrome profile. "
-                    "Check Settings → Browser → Chrome profile."
+                    "Open chrome://version in Chrome. Enter the last folder of Profile Path "
+                    "in Settings → Browser → Chrome profile."
                 )
             if "did not connect within" in detail:
                 raise ValueError(

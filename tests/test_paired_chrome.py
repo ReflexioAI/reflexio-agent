@@ -123,3 +123,19 @@ def test_failed_bridge_start_keeps_existing_pairing(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="bridge did not respond"):
         chrome.configure("connect", "a" * 43, "Profile 1")
     assert chrome.enabled.read_text() == "Default"
+
+
+@pytest.mark.unit
+def test_explicit_mac_profile_launches_installed_chrome(tmp_path, monkeypatch):
+    chrome = tmp_path / "Google Chrome"
+    monkeypatch.setattr(pc.sys, "platform", "darwin")
+    monkeypatch.setattr(pc, "MAC_CHROME", chrome)
+    assert pc.profile_options("Default") == ["--profile-dir-name", "Default"]
+    chrome.touch()
+    assert pc.profile_options("") == []
+    assert pc.profile_options("Default") == [
+        "--profile-dir-name",
+        "Default",
+        "--executable-path",
+        str(chrome),
+    ]
