@@ -23,6 +23,7 @@ def test_terminal_navigation_and_attachment_feedback(tmp_path, monkeypatch, caps
         [
             "",
             "/sessions",
+            "/revoke",
             "/new",
             "/resume " + original.id,
             "/attach",
@@ -40,6 +41,7 @@ def test_terminal_navigation_and_attachment_feedback(tmp_path, monkeypatch, caps
     monkeypatch.setattr(terminal, "prompt", prompt)
     terminal.chat(original.id, True, "")
     output = capsys.readouterr().out
+    assert "Host command approval reset." in output
     assert output.count("Previous answer") == 2
     assert "usage metadata" not in output
     assert "Choose a regular file" in output and "Attachment cleared." in output
