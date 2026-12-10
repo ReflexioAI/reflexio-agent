@@ -43,16 +43,16 @@ button:not(:disabled):active { opacity: .78; }
 .icon { width: 18px; height: 18px; flex-shrink: 0; }
 .logo { width: 30px; height: 30px; display: inline-block; background: var(--logo) center / contain no-repeat; }
 
-:root { --toolbar-left: 14px; --brand-width: 3.5rem; }
+:root { --toolbar-left: 14px; --brand-width: 3.5rem; --toolbar-button-width: 36px; }
 .mac-window { --toolbar-left: 84px; }
 .sidebar-toolbar {
   position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
   display: flex; align-items: center; color: var(--subtle);
 }
 .sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
-#sidebarToggle { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
-#sidebarToggle:hover { background: var(--accent); }
-body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
+.sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+.sidebar-toolbar button:hover { background: var(--accent); }
+body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
 /* Electron handles title-bar drags before DOM clicks. Keep drag regions on
    the labels so they never cover the sidebar toggle in either layout. */
 .mac-window :is(.sidebar-toolbar span, #chatTitle, .settings-path) { -webkit-app-region: drag; }
@@ -324,7 +324,7 @@ footer { position: relative; }
   }
   main { isolation: isolate; }
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
-  header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 44px); }
+  header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + var(--toolbar-button-width) + 8px); }
   article > section, #chat form { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }
