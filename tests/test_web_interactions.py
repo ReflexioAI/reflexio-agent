@@ -1159,3 +1159,17 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     page.get_by_role("button", name="Back to chat").click()
     expect(page.locator(".settings-page:visible")).to_have_count(0)
     expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+
+
+def test_sidebar_settings_button_opens_settings_and_restores_focus(chat_page: Page):
+    page = chat_page
+    gear = page.get_by_role("button", name="Open settings")
+    gear.click()
+    expect(page.get_by_role("navigation", name="Settings pages")).to_be_visible()
+    expect(page.get_by_role("heading", name="AI providers", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back to chat").click()
+    expect(gear).to_be_focused()
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.get_by_role("button", name="Account menu")).to_be_focused()
