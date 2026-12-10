@@ -36,7 +36,7 @@ class ExtensionNotFound(ValueError):
 
 
 class Bridge:
-    def __init__(self, token, profile=""):
+    def __init__(self, token, profile="", *, background=True):
         self.directory = TemporaryDirectory(prefix="reflexio-chrome-")
         env = {
             k: os.environ[k]
@@ -65,7 +65,7 @@ class Bridge:
                 "--browser",
                 "chrome",
                 *profile_options(profile),
-                "--background",
+                *(["--background"] if background else []),
                 "--no-webmcp",
                 "--caps",
                 "vision",
@@ -143,6 +143,11 @@ class Bridge:
                 code = re.search(r"net::ERR_[A-Z_]+", detail)
                 if code:
                     raise ValueError("Chrome could not load the page (" + code[0] + ").")
+            if "TimeoutError:" in detail and name in {"browser_click", "browser_type"}:
+                raise ValueError(
+                    "Chrome timed out interacting with the element. Keep the Reflexio task tab "
+                    "selected and inspect the page before retrying."
+                )
             raise ValueError(
                 "Chrome action failed. Check the extension and inspect the page before retrying."
             )
@@ -164,8 +169,8 @@ class Bridge:
         self.directory.cleanup()
 
 
-def open_bridge(token, profile):
-    bridge = Bridge(token, profile)
+def open_bridge(token, profile, *, background=True):
+    bridge = Bridge(token, profile, background=background)
     if profile or sys.platform != "darwin" or not MAC_CHROME.is_file():
         return bridge
     # Prefer the installed extension's discovered profile, including secondary profiles.
@@ -174,7 +179,7 @@ def open_bridge(token, profile):
         bridge.tool("browser_snapshot")
     except ExtensionNotFound:
         bridge.close()
-        return Bridge(token, "Default")
+        return Bridge(token, "Default", background=background)
     except Exception:
         bridge.close()
         raise
@@ -269,7 +274,9 @@ class Chrome:
                 if len(self.tabs) >= 8:
                     oldest = next(iter(self.tabs))
                     self.tabs.pop(oldest).close()
-                self.tabs[session] = open_bridge(token, self.enabled.read_text())
+                # Chrome can suspend rendering in inactive tabs. Playwright's
+                # click stability checks need animation frames from this tab.
+                self.tabs[session] = open_bridge(token, self.enabled.read_text(), background=False)
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:

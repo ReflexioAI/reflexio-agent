@@ -397,6 +397,7 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
         (2, '{"reply":"Finished"}', False, [1, 0]),
         (4, "still invalid", False, [3, 2, 1]),
         (2, '```json\n{"reply":"Finished"}\n```', True, [1, 0]),
+        (3, "repeat tool", False, [2, 1, 0]),
     ],
 )
 def test_chat_recovers_after_host_command(
@@ -408,7 +409,7 @@ def test_chat_recovers_after_host_command(
     responses = [
         json.dumps(command),
         followup if recovers and budget == 2 else '{"reply":"incomplete',
-        followup,
+        json.dumps(command) if followup == "repeat tool" else followup,
     ]
     requests = []
 
@@ -425,11 +426,16 @@ def test_chat_recovers_after_host_command(
     events = session.events()
     assert len([e for e in events if e["kind"] == "host_command"]) == 1
     assert [e["data"]["remaining"] for e in events if e["kind"] == "request"] == remaining
-    assert "command output" in requests[1][-1]["content"]
+    for messages, left in zip(requests, remaining, strict=True):
+        assert ("last model request" in messages[-1]["content"]) == (left == 0)
+    assert any("command output" in message["content"] for message in requests[1])
     if len(requests) == 3:
-        assert requests[2][:-1] == requests[1]
-        assert "Do not repeat completed actions." in requests[2][-1]["content"]
+        retry = requests[2][:-1] if remaining[-1] == 0 else requests[2]
+        assert retry[:-1] == requests[1]
+        assert "Do not repeat completed actions." in retry[-1]["content"]
     if recovers:
         assert [e["data"] for e in events if e["kind"] == "assistant"] == ["Finished"]
+    elif followup == "repeat tool":
+        assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
     else:
         assert "invalid JSON during chat" in events[-1]["data"]

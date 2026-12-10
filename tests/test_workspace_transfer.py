@@ -55,6 +55,28 @@ def test_command_enforces_input_output_and_time_budgets():
     assert result["returncode"] == -1 and "timed out" in result["exception_info"]
 
 
+def test_output_limit_survives_cleanup_after_command_exits(monkeypatch):
+    processes = []
+    popen = subprocess.Popen
+
+    def start(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    def kill_exited_group(pid, _signal):
+        (process,) = processes
+        assert pid == process.pid
+        assert process.wait(timeout=2) == 0
+        raise PermissionError("Operation not permitted")
+
+    monkeypatch.setattr(shell.subprocess, "Popen", start)
+    monkeypatch.setattr(shell.os, "killpg", kill_exited_group)
+    result = shell.command(["printf", "abcdef"], limit=3, timeout=5)
+    assert result["returncode"] == -1
+    assert result["output"] == "abc" and "exceeded" in result["exception_info"]
+
+
 @pytest.mark.parametrize("source_exists", [False, True])
 def test_shell_recovers_backup_before_a_transfer_error(tmp_path, monkeypatch, source_exists):
     current = tmp_path / "work"

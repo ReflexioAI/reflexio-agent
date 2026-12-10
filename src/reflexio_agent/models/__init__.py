@@ -95,6 +95,18 @@ class Requests:
             raise RuntimeError("Request budget exhausted")
         if self.refresh:
             self.secret = self.refresh()
+        if purpose == "chat" and self.left == 1 and not self.demo:
+            messages = [
+                *messages,
+                {
+                    "role": "user",
+                    "content": (
+                        'This is the last model request available. Return {"reply": "..."} now. '
+                        "Summarize the confirmed results, any unfinished work and what blocked it. "
+                        "There is no budget for another tool action."
+                    ),
+                },
+            ]
         self.left -= 1
         self.event("request", {"purpose": purpose, "remaining": self.left})
         if self.demo:
