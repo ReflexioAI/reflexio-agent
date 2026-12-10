@@ -1,6 +1,6 @@
 # Reflexio Agent
 
-Reflexio is a self-improving personal AI agent that runs on your Mac or Linux computer. It gets to know you as you use it and learns new ways to help with the apps and tasks you care about.
+Reflexio is a self-improving personal AI agent you can use from a web browser on your phone, iPad, or computer. It gets to know you as you use it and learns new ways to help with the apps and tasks you care about.
 
 ## Highlights
 
@@ -11,7 +11,7 @@ Reflexio is a self-improving personal AI agent that runs on your Mac or Linux co
 
 ## Install
 
-In a terminal with Git installed, run:
+Install the agent service once on a Mac or Linux computer. On that computer, open a terminal with Git installed and run:
 
 ```sh
 git clone https://github.com/ReflexioAI/reflexio-agent.git
@@ -38,7 +38,7 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI provider accounts** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
-## Connect from a phone or another computer
+## Connect from a phone, iPad, or another computer
 
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)
 
