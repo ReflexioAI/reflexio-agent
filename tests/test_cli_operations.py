@@ -154,3 +154,14 @@ def test_personal_instructions_starter(command, tmp_path):
     path.write_text("My own rules.")
     command("setup", "--instructions")
     assert personal_instructions() == "My own rules."
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("flags", "enabled"), [((), True), (("--no-host-commands",), False)])
+def test_service_command_selects_host_policy(command, monkeypatch, flags, enabled):
+    from reflexio_agent.interfaces import web
+
+    serve = Mock()
+    monkeypatch.setattr(web, "serve", serve)
+    command("service", "start", *flags)
+    assert serve.call_args.kwargs["host_commands"] is enabled
