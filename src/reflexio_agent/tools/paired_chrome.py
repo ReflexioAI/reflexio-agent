@@ -30,6 +30,10 @@ def profile_options(profile):
     return options
 
 
+class ExtensionNotFound(ValueError):
+    pass
+
+
 class Bridge:
     def __init__(self, token, profile=""):
         self.directory = TemporaryDirectory(prefix="reflexio-chrome-")
@@ -122,7 +126,7 @@ class Bridge:
         if result.get("isError"):
             detail = " ".join(item.get("text", "") for item in result["content"])
             if "Playwright Extension not found" in detail:
-                raise ValueError(
+                raise ExtensionNotFound(
                     "Playwright could not find the extension in the Chrome profile. "
                     "Open chrome://version in Chrome. Enter the last folder of Profile Path "
                     "in Settings → Browser → Chrome profile."
@@ -159,6 +163,23 @@ class Bridge:
         self.directory.cleanup()
 
 
+def open_bridge(token, profile):
+    bridge = Bridge(token, profile)
+    if profile or sys.platform != "darwin" or not MAC_CHROME.is_file():
+        return bridge
+    # Prefer the installed extension's discovered profile, including secondary profiles.
+    # Only retry discovery, before issuing any requested browser action.
+    try:
+        bridge.tool("browser_snapshot")
+    except ExtensionNotFound:
+        bridge.close()
+        return Bridge(token, "Default")
+    except Exception:
+        bridge.close()
+        raise
+    return bridge
+
+
 class Chrome:
     def __init__(self, root):
         self.enabled = root / "chrome-paired"
@@ -185,7 +206,7 @@ class Chrome:
                 if not re.fullmatch(r"[A-Za-z0-9_+/=-]{20,256}", token):
                     raise ValueError("Paste the token from the Playwright extension.")
                 try:
-                    with closing(Bridge(token, profile)) as bridge:
+                    with closing(open_bridge(token, profile)) as bridge:
                         bridge.tool("browser_snapshot")
                 except (OSError, queue.Empty):
                     raise ValueError(
@@ -233,7 +254,7 @@ class Chrome:
                 if len(self.tabs) >= 8:
                     oldest = next(iter(self.tabs))
                     self.tabs.pop(oldest).close()
-                self.tabs[session] = Bridge(token, self.enabled.read_text())
+                self.tabs[session] = open_bridge(token, self.enabled.read_text())
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:
