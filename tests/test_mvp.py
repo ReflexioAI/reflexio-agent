@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from reflexio_agent.components import apply, propose, target, undo
+from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.shell import shell
@@ -54,8 +54,8 @@ def test_real_docker_workspace(tmp_path):
 
 @pytest.mark.integration
 @pytest.mark.evaluation
-@pytest.mark.parametrize("previous_title_failed", [False, True])
-def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failed):
+@pytest.mark.parametrize("previous_title_failure", [None, "legacy", "recent"])
+def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure):
     import httpx
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -92,7 +92,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failed)
                     "Remember I use CSV.",
                     "Draft ready.",
                 ]
-                if previous_title_failed
+                if previous_title_failure
                 else ["Remember I use CSV.", "Draft ready."]
             )
             events = [
@@ -135,17 +135,29 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failed)
 
     monkeypatch.setattr(httpx, "stream", stream)
     s = Session(str(uuid4()))
-    if previous_title_failed:
+    if previous_title_failure:
         previous = str(uuid4())
         s.add(previous, "user", "Set up a CSV workflow.")
         s.add(previous, "assistant", "I hit a blocker.")
         s.add(previous, "request", {"purpose": "title", "remaining": 0})
-        s.add(previous, "title_error", "InvalidProviderReply")
+        failure = (
+            {
+                "reason": "ReadTimeout",
+                "route": digest(codec.dumps(["openai", "https://api.openai.com/v1", None])),
+            }
+            if previous_title_failure == "recent"
+            else "InvalidProviderReply"
+        )
+        s.add(previous, "title_error", failure)
         s.add(previous, "finished", "complete")
     monkeypatch.setenv("REFLEXIO_MODEL", "gpt-5")
     run(s, "Remember I use CSV.", secret="fixture")
-    assert (s.path / "title.txt").read_text() == "CSV workflow setup"
-    assert len(calls) == 4
+    if previous_title_failure == "recent":
+        assert not (s.path / "title.txt").exists()
+        assert len(calls) == 3
+    else:
+        assert (s.path / "title.txt").read_text() == "CSV workflow setup"
+        assert len(calls) == 4
     assert calls[1]["model"] == "gpt-5"
     assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 1
     assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."

@@ -1197,10 +1197,7 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (key === previous) return;
-      if (previous && lastRun?.kind === "finished") {
-        refreshUsage();
-        void list();
-      }
+      if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");
       const transcript = document.createDocumentFragment();
@@ -1210,7 +1207,7 @@
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
-          ["usage", "request", "tool_started", "learning_error", "host_grant"].includes(e.kind) ||
+          ["usage", "request", "tool_started", "learning_error", "title_error", "host_grant"].includes(e.kind) ||
           (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )

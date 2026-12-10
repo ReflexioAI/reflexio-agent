@@ -155,7 +155,7 @@ class Requests:
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=60,
+                timeout=8 if purpose == "title" else 60,
                 json=payload,
             ) as response:
                 observed = time.time()
