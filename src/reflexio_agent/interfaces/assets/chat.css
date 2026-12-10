@@ -363,29 +363,46 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .upload:focus-within { outline: 2px solid var(--ring); }
 
-body:has(#settingsSidebar:not([hidden])) :is(#sidebar, .sidebar-toolbar) { display: none; }
-#settingsSidebar { padding-top: 12px; gap: 24px; }
-.mac-window #settingsSidebar { padding-top: 50px; }
-#settingsSidebar nav { display: grid; gap: 2px; }
-#settingsSidebar button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
-#settingsSidebar button:is(:hover,[aria-current=page]) { background: var(--accent); }
-#settingsSidebar button[aria-current=page] { font-weight: 500; }
-#settingsSidebar h2 { margin: 0 10px 7px; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 600; color: var(--subtle); }
+body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .sidebar-toolbar) { display: none; }
+:is(#settingsSidebar, #dashboardSidebar) { padding-top: 12px; gap: 24px; }
+.mac-window :is(#settingsSidebar, #dashboardSidebar) { padding-top: 50px; }
+:is(#settingsSidebar, #dashboardSidebar) nav { display: grid; gap: 2px; }
+:is(#settingsSidebar, #dashboardSidebar) button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
+:is(#settingsSidebar, #dashboardSidebar) button:is(:hover,[aria-current=page]) { background: var(--accent); }
+:is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
+:is(#settingsSidebar, #dashboardSidebar) h2 { margin: 0 10px 7px; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 600; color: var(--subtle); }
 #settingsSidebar .repository { margin-top: auto; padding: 8px 10px; color: var(--subtle); font-size: .8125rem; }
 #settingsSidebar .repository:hover { color: var(--ink); }
 @media (max-width: 700px) {
-  body:has(#settingsSidebar:not([hidden])) { flex-direction: column; }
-  #settingsSidebar {
+  body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) { flex-direction: column; }
+  :is(#settingsSidebar, #dashboardSidebar) {
     position: relative; inset: auto; flex: none; width: 100%; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center;
     gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none;
   }
-  .mac-window #settingsSidebar { padding-top: 46px; }
-  #settingsSidebar nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-  #settingsSidebar h2 { display: none; }
-  #settingsSidebar button { flex: none; width: auto; white-space: nowrap; }
+  .mac-window :is(#settingsSidebar, #dashboardSidebar) { padding-top: 46px; }
+  :is(#settingsSidebar, #dashboardSidebar) nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  :is(#settingsSidebar, #dashboardSidebar) h2 { display: none; }
+  :is(#settingsSidebar, #dashboardSidebar) button { flex: none; width: auto; white-space: nowrap; }
   #settingsSidebar .repository { grid-area: 1 / 2; margin: 0; }
-  body:has(#settingsSidebar:not([hidden])) main header { padding-left: 20px; }
+  body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) main header { padding-left: 20px; }
 }
+
+#dashboardSidebar nav button { padding-inline: 12px; }
+.dashboard-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard-controls input { flex: 1; min-width: 0; padding: 8px 10px; }
+#dashboardStatus { margin: 0; color: var(--subtle); }
+#dashboardItems details { border-bottom: 1px solid var(--line); }
+#dashboardItems summary {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 12px;
+  position: relative; padding: 12px 8px 12px 24px; cursor: pointer;
+}
+#dashboardItems summary::before { position: absolute; inset-inline-start: 8px; content: "›"; color: var(--subtle); }
+#dashboardItems details[open] summary::before { transform: rotate(90deg); }
+#dashboardItems summary::-webkit-details-marker { display: none; }
+#dashboardItems summary:hover { background: var(--accent); }
+#dashboardItems summary strong { overflow-wrap: anywhere; }
+#dashboardItems :is(time, small) { color: var(--subtle); font-size: .8rem; }
+#dashboardItems pre { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); }
 
 .history summary .icon, .session-link .icon { width: 15px; height: 15px; margin-right: 8px; vertical-align: -2px; }
 body { --usage-height: 32px; padding-bottom: var(--usage-height); }

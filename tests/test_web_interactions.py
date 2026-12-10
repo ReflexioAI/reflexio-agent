@@ -161,6 +161,14 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     expect(draft).to_have_value("Before recording a recorded phrase")
     assert len(pcm_lengths) == 2
 
+    mic.click()
+    expect(finish).to_be_enabled()
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("button", name="Back to chat").click()
+    expect(mic).to_be_enabled()
+    expect(draft).to_have_value("Before recording a recorded phrase")
+    assert len(pcm_lengths) == 2
+
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
     page = chat_page
@@ -1521,3 +1529,56 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     language = page.get_by_role("combobox", name="Idioma", exact=True)
     language.select_option("system")
     expect(page.locator("html")).to_have_attribute("lang", "en")
+
+
+def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
+    page = chat_page
+    components = [
+        ("Tools", "tools/weather.json", '{"endpoint":"https://example.org","parameters":[]}'),
+        ("Skills", "skills/weekly/SKILL.md", "Review the week."),
+        ("Memories", "memory/preferences.md", "<b>Vegetarian</b>"),
+        ("Subagents", "subagents/editor/instructions.md", "Edit for clarity."),
+        ("Workflows", "workflows/report/workflow.json", "[]"),
+    ]
+    open_dashboard = page.get_by_role("button", name="Open dashboard")
+    open_dashboard.click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    panel = page.get_by_role("main", name="Tools")
+    expect(panel.get_by_role("status")).to_have_text("No saved tools yet.")
+    expect(page.locator("#sidebar")).to_be_hidden()
+    for title, filename, body in components:
+        path = tmp_path / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+        nav.get_by_role("button", name=title, exact=True).click()
+        panel = page.get_by_role("main", name=title)
+        expect(panel.get_by_role("status")).to_have_text("1 saved item")
+        panel.locator("summary").click()
+        expect(panel.locator("pre")).to_have_text(body)
+
+    search = panel.get_by_role("searchbox")
+    search.fill("no such workflow")
+    expect(panel.get_by_role("status")).to_have_text("No matching items.")
+    search.fill("")
+    workflow = tmp_path / "workflows/report/workflow.json"
+    workflow.write_text('{"updated":true}')
+    panel.get_by_role("button", name="Refresh").click()
+    panel.locator("summary").click()
+    expect(panel.locator("pre")).to_have_text('{"updated":true}')
+    workflow.unlink()
+    search.fill("report")
+    panel.locator("summary").click()
+    expect(panel.locator("pre")).to_have_text("This item is no longer available.")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(open_dashboard).to_be_focused()
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+    assert page.request.get(page.url + "dashboard?kind=memory").status == 403
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Show sidebar").click()
+    open_dashboard.click()
+    nav.get_by_role("button", name="Memories", exact=True).click()
+    page.locator("#dashboardItems summary").click()
+    expect(page.locator("#dashboardItems pre")).to_have_text("<b>Vegetarian</b>")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()

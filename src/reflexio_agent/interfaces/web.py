@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
+from reflexio_agent.components import FILES
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import RULE_GROUPS, SUPPORTED_APPS, PermissionRules
 from reflexio_agent.configuration.profile import read_profile, update_profile
@@ -35,6 +36,7 @@ from reflexio_agent.core.sessions import (
 )
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
+from reflexio_agent.interfaces.dashboard import entries, entry
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply
@@ -260,6 +262,19 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         "hostCommands": host_commands,
                     },
                 )
+            if path == "/dashboard":
+                query = parse_qs(urlsplit(self.path).query)
+                kind = query.get("kind", [""])[0]
+                if kind not in FILES:
+                    return self.reply(400, {"error": "Unknown dashboard page."})
+                if "name" not in query:
+                    return self.reply(200, entries(kind))
+                name = query["name"][0]
+                source = query.get("source", ["installed"])[0]
+                item = entry(kind, name, source)
+                if item is None:
+                    return self.reply(404, {"error": "This item is no longer available."})
+                return self.reply(200, item)
             if path == "/skills":
                 return self.reply(
                     200,

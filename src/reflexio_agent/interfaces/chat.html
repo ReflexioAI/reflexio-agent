@@ -29,6 +29,7 @@
     </nav>
     <div class="sidebar-footer">
       <button class="account-toggle sidebar-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="sidebar"><span class="avatar"></span><span class="account-name">Your profile</span></button>
+      <button id="sidebarDashboard" aria-label="Open dashboard" title="Dashboard"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 15v-3m4 3V9m4 6v-4"/></svg></button>
       <button id="sidebarSettings" aria-label="Open settings" title="Settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </aside>
@@ -65,6 +66,29 @@
     <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
+  <aside id="dashboardSidebar" hidden aria-label="Dashboard">
+    <button id="dashboardBack"><span aria-hidden="true">←</span> Back to chat</button>
+    <nav aria-label="Dashboard pages">
+      <h2>Dashboard</h2>
+      <button data-collection="tools" aria-controls="dashboardPage">Tools</button>
+      <button data-collection="skills" aria-controls="dashboardPage">Skills</button>
+      <button data-collection="memory" aria-controls="dashboardPage">Memories</button>
+      <button data-collection="subagents" aria-controls="dashboardPage">Subagents</button>
+      <button data-collection="workflows" aria-controls="dashboardPage">Workflows</button>
+    </nav>
+  </aside>
+  <main id="dashboardPage" class="settings-page" aria-labelledby="dashboardHeading" hidden>
+    <header class="settings-path">Dashboard</header>
+    <section class="settings-content">
+      <h1 id="dashboardHeading">Tools</h1>
+      <div class="dashboard-controls">
+        <input type="search" id="dashboardSearch" aria-label="Filter saved items" placeholder="Filter by name">
+        <button id="dashboardRefresh">Refresh</button>
+      </div>
+      <p id="dashboardStatus" role="status"></p>
+      <div id="dashboardItems"></div>
+    </section>
+  </main>
   <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Browser</span></header>
     <div class="settings-content">
@@ -779,7 +803,7 @@
     let preferredWidth = Number(localStorage.sidebarWidth) || sidebarDefault;
     const sidebarMax = () => Math.max(sidebarMin, Math.min(480, document.documentElement.clientWidth - 420));
     const clampWidth = width => Math.round(Math.min(sidebarMax(), Math.max(sidebarMin, width)));
-    const dividers = Array.from(document.querySelectorAll("#sidebar, #settingsSidebar"), sidebar => {
+    const dividers = Array.from(document.querySelectorAll("#sidebar, #settingsSidebar, #dashboardSidebar"), sidebar => {
       const divider = document.createElement("div");
       divider.className = "sidebar-divider";
       divider.tabIndex = 0;
@@ -869,11 +893,100 @@
       el("#recentsPage").hidden = true;
       if (compact.matches) toggleNavigation(false);
       el("#settingsSidebar").hidden = true;
+      el("#dashboardSidebar").hidden = true;
       for (const page of document.querySelectorAll(".settings-page")) page.hidden = true;
       el("#chromeToken").value = "";
       el("#chat").hidden = false;
       el("#key").value = "";
     }
+    const dashboardTabs = [...el("#dashboardSidebar nav").querySelectorAll("button")];
+    let dashboardTab = dashboardTabs[0], dashboardItems = [], dashboardRequest = 0;
+
+    function renderDashboard() {
+      const filter = el("#dashboardSearch").value.trim().toLowerCase();
+      const results = dashboardItems.filter(item => item.name.toLowerCase().includes(filter));
+      const list = el("#dashboardItems");
+      list.replaceChildren();
+      el("#dashboardStatus").textContent = results.length
+        ? localize(results.length === 1 ? "1 saved item" : "{count} saved items").replace("{count}", results.length)
+        : filter ? localize("No matching items.")
+        : localize("No saved {collection} yet.").replace("{collection}", dashboardTab.textContent.toLowerCase());
+      const query = new URLSearchParams({kind: dashboardTab.dataset.collection});
+
+      for (const item of results) {
+        const row = node("details", "");
+        const summary = node("summary", "");
+        const updated = new Date(item.updated * 1000);
+        const date = node("time", updated.toLocaleString());
+        date.dateTime = updated.toISOString();
+        summary.append(node("strong", item.name), date);
+        if (dashboardTab.dataset.collection === "tools") {
+          summary.append(node("small", localize(item.source === "generated" ? "Generated tool" : "Installed tool")));
+        }
+        const body = node("pre", "");
+        row.append(summary, body);
+        list.append(row);
+        row.ontoggle = async () => {
+          if (!row.open || body.textContent) return;
+          body.textContent = localize("Loading…");
+          const detail = new URLSearchParams(query);
+          detail.set("name", item.name);
+          detail.set("source", item.source);
+          try {
+            const response = await api("/dashboard?" + detail);
+            const data = await response.json();
+            body.textContent = response.ok ? data.body : data.error;
+          } catch {
+            body.textContent = localize("Could not load this item.");
+          }
+        };
+      }
+    }
+
+    async function loadDashboard() {
+      const request = ++dashboardRequest;
+      dashboardItems = [];
+      el("#dashboardItems").replaceChildren();
+      el("#dashboardStatus").textContent = localize("Loading…");
+      el("#dashboardSearch").disabled = true;
+      try {
+        const response = await api("/dashboard?kind=" + dashboardTab.dataset.collection);
+        if (!response.ok) throw Error("Could not load saved items.");
+        const items = await response.json();
+        if (request !== dashboardRequest) return;
+        dashboardItems = items;
+        renderDashboard();
+      } catch {
+        if (request === dashboardRequest) el("#dashboardStatus").textContent = localize("Could not load saved items.");
+      } finally {
+        if (request === dashboardRequest) el("#dashboardSearch").disabled = false;
+      }
+    }
+
+    for (const tab of dashboardTabs) {
+      tab.onclick = () => {
+        dashboardTab.removeAttribute("aria-current");
+        dashboardTab = tab;
+        tab.setAttribute("aria-current", "page");
+        el("#dashboardHeading").textContent = tab.textContent;
+        el("#dashboardSearch").value = "";
+        void loadDashboard();
+      };
+    }
+    el("#sidebarDashboard").onclick = () => {
+      composer.discard();
+      showChat();
+      el("#chat").hidden = true;
+      el("#dashboardSidebar").hidden = el("#dashboardPage").hidden = false;
+      dashboardTab.click();
+      dashboardTab.focus();
+    };
+    el("#dashboardBack").onclick = () => {
+      showChat();
+      (compact.matches ? navToggle : el("#sidebarDashboard")).focus();
+    };
+    el("#dashboardSearch").oninput = renderDashboard;
+    el("#dashboardRefresh").onclick = loadDashboard;
     let provider = "", slot = "", adding = false;
     function chooseAccount(next, id, add) {
       provider = next; slot = id; adding = add;
@@ -953,6 +1066,8 @@
       renderConnection();
     }
     function showSettingsPage(page) {
+      el("#dashboardSidebar").hidden = true;
+      el("#dashboardPage").hidden = true;
       el("#recentsPage").hidden = true;
       el("#accountMenu").hidePopover();
       starPrompt.hidden = true;
@@ -1688,7 +1803,7 @@
     });
     const searchDialog = el("#chatSearch");
     // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
-    const leaveSettings = () => { if (!el("#settingsSidebar").hidden) showChat(); };
+    const leaveSettings = () => { if (!el("#settingsSidebar").hidden || !el("#dashboardSidebar").hidden) showChat(); };
     // Settings rows open a page and focus the control they name.
     const settingsItem = (id, title, detail, keywords, nav, focus) => ({
       section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
