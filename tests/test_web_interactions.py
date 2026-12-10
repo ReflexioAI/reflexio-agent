@@ -1113,7 +1113,7 @@ def test_pair_host_chrome(chat_page: Page):
     page.route("**/chrome", lambda r: r.fulfill(json={"paired": True}), times=1)
     token.fill("fixture-token")
     page.get_by_role("button", name="Connect Chrome", exact=True).click()
-    expect(page.locator("#chromeStatus")).to_contain_text("saved")
+    expect(page.locator("#chromeStatus")).to_contain_text("verified")
     page.get_by_role("button", name="Disconnect Chrome").click()
     expect(page.locator("#chromeStatus")).to_contain_text("isolated")
     page.get_by_role("button", name="Back to chat").click()

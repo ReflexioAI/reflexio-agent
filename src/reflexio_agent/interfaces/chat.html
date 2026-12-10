@@ -69,6 +69,13 @@
       </ol>
       <label for="chromeToken">Extension token</label>
       <input id="chromeToken" type="password" autocomplete="off" spellcheck="false">
+      <details><summary>Chrome profile</summary>
+        <label for="chromeProfile">Profile folder (optional)</label>
+        <input id="chromeProfile" placeholder="Automatic" autocomplete="off" spellcheck="false">
+        <p>In the Chrome profile with the extension, open <code>chrome://version</code>.
+          Enter the last part of <strong>Profile Path</strong>, such as <code>Default</code> or <code>Profile 1</code>.</p>
+      </details>
+      <button id="chromeTest" hidden>Test connection</button>
       <button id="chromeConnect">Connect Chrome</button>
       <button id="chromeDisconnect" hidden>Disconnect Chrome</button>
       <p id="chromeStatus" role="status"></p>
@@ -787,14 +794,22 @@
     async function chromeSetting(action) {
       const token = el("#chromeToken").value;
       el("#chromeToken").value = "";
+      const buttons = [el("#chromeTest"), el("#chromeConnect"), el("#chromeDisconnect")];
       try {
-        const result = await post("/chrome", {action, token});
+        buttons.forEach(button => { button.disabled = true; });
+        if (action === "connect" || action === "test") el("#chromeStatus").textContent = "Checking Chrome…";
+        const result = await post("/chrome", {action, token, profile: el("#chromeProfile").value.trim()});
+        el("#chromeProfile").value = result.profile || "";
+        el("#chromeTest").hidden = !result.paired;
         el("#chromeDisconnect").hidden = !result.paired;
-        el("#chromeStatus").textContent = result.paired ? "Pairing saved in the host keychain." : "Using the isolated browser.";
+        el("#chromeStatus").textContent = action === "connect" || action === "test"
+          ? "Chrome connection verified." : result.paired ? "Pairing saved in the host keychain." : "Using the isolated browser.";
       } catch (err) { el("#chromeStatus").textContent = err.message; }
+      finally { buttons.forEach(button => { button.disabled = false; }); }
     }
     el("#browserNav").hidden = !local;
     el("#browserNav").onclick = () => { showSettingsPage(el("#browserPage")); chromeSetting("status"); };
+    el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
     el("#settings").onclick = el("#connectionNav").onclick = async () => {

@@ -6,7 +6,7 @@ import queue
 import re
 import subprocess
 import threading
-from contextlib import suppress
+from contextlib import closing, suppress
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
@@ -16,7 +16,7 @@ from reflexio_agent.secrets import credential
 
 
 class Bridge:
-    def __init__(self, token):
+    def __init__(self, token, profile=""):
         self.directory = TemporaryDirectory(prefix="reflexio-chrome-")
         env = {
             k: os.environ[k]
@@ -42,6 +42,9 @@ class Bridge:
                 *compute_driver_executable(),
                 "mcp",
                 "--extension",
+                "--browser",
+                "chrome",
+                *(["--profile-dir-name", profile] if profile else []),
                 "--background",
                 "--no-webmcp",
                 "--caps",
@@ -102,6 +105,23 @@ class Bridge:
     def tool(self, name, **args):
         result = self.request("tools/call", {"name": name, "arguments": args})
         if result.get("isError"):
+            detail = " ".join(item.get("text", "") for item in result["content"])
+            if "Playwright Extension not found" in detail:
+                raise ValueError(
+                    "Playwright could not find the extension in the Chrome profile. "
+                    "Check Settings → Browser → Chrome profile."
+                )
+            if "did not connect within" in detail:
+                raise ValueError(
+                    "Chrome opened the connection page but the extension did not "
+                    "respond. Check that the token and Chrome profile match."
+                )
+            if "executable" in detail.lower() and "not found" in detail.lower():
+                raise ValueError("Playwright could not locate Google Chrome on the service host.")
+            if "net::ERR_" in detail:
+                code = re.search(r"net::ERR_[A-Z_]+", detail)
+                if code:
+                    raise ValueError("Chrome could not load the page (" + code[0] + ").")
             raise ValueError(
                 "Chrome action failed. Check the extension and inspect the page before retrying."
             )
@@ -129,17 +149,38 @@ class Chrome:
         self.tabs = {}
         self.lock = threading.RLock()
 
-    def configure(self, action, token=""):
+    def configure(self, action, token="", profile=None):
         with self.lock:
-            if action == "connect":
+            if action in {"connect", "test"}:
+                saved_profile = self.enabled.read_text() if self.enabled.exists() else ""
+                if profile is None:
+                    profile = saved_profile
+                if not isinstance(profile, str) or not re.fullmatch(
+                    r"(?:Default|Profile [0-9]+)?", profile
+                ):
+                    raise ValueError("Enter the Chrome profile folder name, such as Profile 1.")
+                if action == "test":
+                    if not self.enabled.exists():
+                        raise ValueError("Connect Chrome first.")
+                    token = credential("get", "playwright-extension")
                 if not isinstance(token, str):
                     raise ValueError("Enter a Chrome extension token.")
                 token = token.strip().removeprefix("PLAYWRIGHT_MCP_EXTENSION_TOKEN=")
                 if not re.fullmatch(r"[A-Za-z0-9_+/=-]{20,256}", token):
                     raise ValueError("Paste the token from the Playwright extension.")
-                credential("set", "playwright-extension", token)
-                self.enabled.touch()
-                self.close()
+                try:
+                    with closing(Bridge(token, profile)) as bridge:
+                        bridge.tool("browser_snapshot")
+                except (OSError, queue.Empty):
+                    raise ValueError(
+                        "The Playwright bridge did not respond. Restart the service "
+                        "and test the Chrome connection again."
+                    ) from None
+                if action == "connect":
+                    credential("set", "playwright-extension", token)
+                if action == "connect" or profile != saved_profile:
+                    self.enabled.write_text(profile)
+                    self.close()
             elif action == "disconnect" and self.enabled.exists():
                 credential("delete", "playwright-extension")
                 self.enabled.unlink()
@@ -176,7 +217,7 @@ class Chrome:
                 if len(self.tabs) >= 8:
                     oldest = next(iter(self.tabs))
                     self.tabs.pop(oldest).close()
-                self.tabs[session] = Bridge(token)
+                self.tabs[session] = Bridge(token, self.enabled.read_text())
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:

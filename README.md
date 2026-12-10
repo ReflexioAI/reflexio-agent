@@ -40,7 +40,7 @@ In the app or browser, open **Settings → AI provider accounts** and connect an
 
 ## Use your signed-in Chrome browser
 
-On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio saves the token in your operating system keychain.
+On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.
 
 In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Continue in the same conversation to use the same task tab. A paired phone can direct that tab while you work in another tab on the host. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
 

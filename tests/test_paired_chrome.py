@@ -13,6 +13,9 @@ def test_paired_chrome_protocol(tmp_path, monkeypatch):
 import json, os, sys
 assert "OPENAI_API_KEY" not in os.environ
 state = "fresh"
+profile = ""
+if "--profile-dir-name" in sys.argv:
+    profile = sys.argv[sys.argv.index("--profile-dir-name")+1]
 for line in sys.stdin:
     req = json.loads(line)
     if "id" not in req: continue
@@ -27,6 +30,9 @@ for line in sys.stdin:
             state = name + ":" + str(args)
             text = ""
         result = {"content":[{"type":"text","text":text}], "isError":args.get("target")=="bad"}
+        if profile == "Profile 2":
+            result["content"][0]["text"] = "Playwright Extension not found /private"
+            result["isError"] = True
     print(json.dumps({"id":req["id"],"result":result}),flush=True)
 """)
     monkeypatch.setattr(pc, "compute_driver_executable", lambda: (sys.executable, str(driver)))
@@ -51,6 +57,11 @@ for line in sys.stdin:
     with pytest.raises(ValueError):
         chrome.configure("other")
     assert chrome.configure("connect", "PLAYWRIGHT_MCP_EXTENSION_TOKEN=" + token)
+    assert chrome.configure("test", profile="Profile 1")
+    with pytest.raises(ValueError, match="could not find"):
+        chrome.configure("connect", "b" * 36, "Profile 2")
+    assert chrome.enabled.read_text() == "Profile 1"
+    assert keys["playwright-extension"] == token
     assert chrome.configure("status")
     try:
         with pytest.raises(ValueError, match="fresh"):
