@@ -11,6 +11,10 @@ from reflexio_agent.models.choices import MODELS
 from reflexio_agent.observability import span
 
 
+class InvalidProviderReply(ValueError):
+    pass
+
+
 class Requests:
     def __init__(
         self,
@@ -60,6 +64,32 @@ class Requests:
         return self.ask(messages, "title", model=model).get("title")
 
     def ask(self, messages, purpose, *, model=None):
+        try:
+            return self._ask_once(messages, purpose, model=model)
+        except InvalidProviderReply:
+            if purpose != "chat" or not self.left:
+                raise
+        self.check()
+        if self.preview:
+            self.preview("")
+        return self._ask_once(
+            [
+                *messages,
+                {
+                    "role": "user",
+                    "content": (
+                        "The previous response could not be read. Continue the current task with "
+                        'one complete JSON object using {"reply": "..."} or the documented tool '
+                        "format. Use the existing tool observations. "
+                        "Do not repeat completed actions."
+                    ),
+                },
+            ],
+            purpose,
+            model=model,
+        )
+
+    def _ask_once(self, messages, purpose, *, model=None):
         self.check()
         if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
@@ -182,16 +212,21 @@ class Requests:
                             last_update = time.monotonic()
                 if (claude or responses_api) and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"extract", "tune"}:
+                if purpose in {"chat", "extract", "tune"}:
                     lines = content.strip().splitlines()
-                    if lines and lines[0].lower() in {"```", "```json"} and lines[-1] == "```":
+                    if (
+                        len(lines) >= 3
+                        and lines[0].lower() in {"```", "```json"}
+                        and lines[-1] == "```"
+                    ):
                         content = "\n".join(lines[1:-1])
                 try:
                     result = json.loads(content)
                 except json.JSONDecodeError as exc:
-                    raise ValueError(
-                        f"Invalid provider reply during {purpose}. Action was not dispatched."
+                    raise InvalidProviderReply(
+                        f"The model returned invalid JSON during {purpose}. "
+                        "Previously completed actions may already have taken effect."
                     ) from exc
                 if not isinstance(result, dict):
-                    raise ValueError("Expected a JSON object")
+                    raise InvalidProviderReply("The model reply must be a JSON object.")
                 return result
