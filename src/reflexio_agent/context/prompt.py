@@ -29,7 +29,7 @@ def build_system_prompt(
     if paired_chrome:
         browser = (
             "browser(op=open/inspect/click/fill/scroll,url/ref/value/pixels) controls this chat's "
-            "background tab in the host's signed-in Chrome profile. Use refs from the latest "
+            "task tab in the host's signed-in Chrome profile. Use refs from the latest "
             "page snapshot. Inspect the result before reporting success."
         )
     elif interactive_browser:

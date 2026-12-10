@@ -66,7 +66,7 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Browser</span></header>
     <div class="settings-content">
       <h1 id="browserHeading">Browser</h1>
-      <p class="settings-lead">Chats use an isolated browser by default. Connect Chrome to let chats on this host and its paired devices use your signed-in Chrome profile in a background tab.</p>
+      <p class="settings-lead">Chats use an isolated browser by default. Connect Chrome to let chats on this host and its paired devices use a task tab in your signed-in profile. Keep the task tab selected while Reflexio clicks or types.</p>
       <section class="settings-card" aria-labelledby="chromeHeading">
         <h2 id="chromeHeading">Connect Chrome</h2>
         <div id="chromePaired" class="settings-connected" hidden>
@@ -1237,9 +1237,10 @@
           for (const candidate of e.data) s.append(node("pre", "/show " + candidate));
         } else if (e.kind === "finished") {
           const reason = String(e.data).replace(/^(?:RuntimeError|ValueError|InterruptedError):\s*/, "");
+          const budgetReached = reason === "LimitsExceeded" || reason === "Request budget exhausted";
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
-            : reason));
+            : budgetReached ? "This turn reached its model request limit. Check the results above before continuing in a new message." : reason));
         } else if (e.kind !== "attachment" && e.kind !== "tool_result") {
           s.append(node("small", e.kind), node("pre",
             typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));

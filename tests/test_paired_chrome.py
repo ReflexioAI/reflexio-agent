@@ -24,8 +24,12 @@ for line in sys.stdin:
         name = req["params"]["name"]
         args = req["params"]["arguments"]
         if name == "browser_click" and args["target"] == "lost": break
+        if name in ("browser_click", "browser_type"):
+            assert "--background" not in sys.argv
         if name == "browser_snapshot":
             text = state + os.environ["PLAYWRIGHT_MCP_EXTENSION_TOKEN"]
+            if "--background" in sys.argv:
+                text += " (background)"
         else:
             state = name + ":" + str(args)
             text = ""
@@ -107,6 +111,7 @@ for line in sys.stdin:
         ("extension did not connect within 30s", "token and Chrome profile match"),
         ("chrome executable not found", "locate Google Chrome"),
         ("net::ERR_NAME_NOT_RESOLVED", "ERR_NAME_NOT_RESOLVED"),
+        ("TimeoutError: waiting for element", "Chrome action failed"),
         ("arbitrary error", "Chrome action failed"),
     ],
 )
@@ -117,6 +122,15 @@ def test_driver_diagnostics_exclude_private_content(monkeypatch, driver_error, m
     with pytest.raises(ValueError, match=message) as error:
         bridge.tool("browser_snapshot")
     assert "private-token" not in str(error.value)
+
+
+@pytest.mark.unit
+def test_timed_out_click_suggests_selecting_task_tab(monkeypatch):
+    bridge = pc.Bridge.__new__(pc.Bridge)
+    result = {"isError": True, "content": [{"text": "TimeoutError: waiting for element"}]}
+    monkeypatch.setattr(bridge, "request", lambda *_: result)
+    with pytest.raises(ValueError, match="Keep the Reflexio task tab selected"):
+        bridge.tool("browser_click", target="e1")
 
 
 @pytest.mark.integration
@@ -163,11 +177,11 @@ def test_automatic_mac_probe_only_retries_missing_extension(tmp_path, monkeypatc
     if type(error) is ValueError:
         with pytest.raises(ValueError, match="timeout"):
             pc.open_bridge("fixture", "")
-        launch.assert_called_once_with("fixture", "")
+        launch.assert_called_once_with("fixture", "", background=True)
         discovered.close.assert_called_once()
     elif error:
         assert pc.open_bridge("fixture", "") is direct
-        launch.assert_called_with("fixture", "Default")
+        launch.assert_called_with("fixture", "Default", background=True)
         discovered.close.assert_called_once()
     else:
         assert pc.open_bridge("fixture", "") is discovered

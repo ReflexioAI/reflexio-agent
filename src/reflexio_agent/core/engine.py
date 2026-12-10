@@ -78,6 +78,8 @@ class Adapter:
                     },
                 }
             )
+        if not self.requests.left:
+            raise RuntimeError("Request budget exhausted")
         return {"role": "assistant", "content": json.dumps(action), "extra": {"actions": [action]}}
 
     def format_observation_messages(self, message, outputs, template_vars=None):
@@ -221,7 +223,7 @@ def invoke(env, task, context):
         env,
         system_template="{{ instructions }}",
         instance_template="{{ task }}",
-        step_limit=env.requests.config["calls"],
+        step_limit=0,  # Requests owns the shared budget, including provider retries.
         cost_limit=0,
     )
     instructions = build_system_prompt(
