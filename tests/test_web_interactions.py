@@ -1281,7 +1281,8 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert len(source.events()) == 9
 
 
-def test_retry_keeps_first_prompt_visible(chat_page):
+@pytest.mark.parametrize("fail_before_prompt", [False, True])
+def test_retry_keeps_first_prompt_visible(chat_page, fail_before_prompt):
     page = chat_page
     message = page.get_by_role("textbox", name="Message")
     message.fill("First prompt")
@@ -1291,27 +1292,38 @@ def test_retry_keeps_first_prompt_visible(chat_page):
     source = page.evaluate("localStorage.session")
     prompt = page.get_by_label("Your message")
     prompt.evaluate("(node) => { window.originalPrompt = node; }")
+    branch = None
 
     def delay_branch_prompt(route):
+        nonlocal branch
         response = route.fetch()
         branch = response.json()
         # A real retry can return its branch ID before the worker journals the first prompt.
+        if fail_before_prompt:
+            rows = [{"kind": "finished", "run": "retry", "data": "Provider unavailable."}]
+        else:
+            rows = []
         page.route(
             f"**/{branch}",
-            lambda poll: poll.fulfill(json=[], headers={"X-Reflexio-Working": "1"}),
+            lambda poll: poll.fulfill(
+                json=rows, headers={"X-Reflexio-Working": "0" if fail_before_prompt else "1"}
+            ),
         )
         route.fulfill(response=response)
 
     page.route("**/retry", delay_branch_prompt, times=1)
-    with page.expect_response(
-        lambda response: response.headers.get("x-reflexio-working") == "1" and not response.json()
-    ) as initial_poll:
+    with page.expect_response(lambda response: branch and response.url.endswith(f"/{branch}")):
         retry.click()
+    if fail_before_prompt:
+        expect(page.get_by_text("Provider unavailable.", exact=True)).to_be_visible()
+        assert prompt.evaluate("(node) => node === window.originalPrompt")
+        expect(page.locator("#chat .empty")).to_be_hidden()
+        return
     expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
     expect(prompt).to_have_text("First prompt")
     expect(page.locator("#chat .empty")).to_be_hidden()
     expect(retry).to_be_hidden()
-    page.unroute("**/" + initial_poll.value.url.rsplit("/", 1)[-1])
+    page.unroute(f"**/{branch}")
 
     expect(retry).to_be_visible()
     assert page.evaluate("localStorage.session") != source

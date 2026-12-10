@@ -1518,6 +1518,7 @@
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
       const retriedMessage = retryPrompt && rows.filter(e => e.kind === "user")[retryPrompt.index];
+      el("#stop").hidden = lastRun?.kind !== "started";
       // The fork can be read before its worker journals the retried prompt.
       if (retryPrompt && !retriedMessage && working) return;
       if (sendingView !== view) {
@@ -1526,7 +1527,6 @@
         if (working && activity.textContent !== status) activity.textContent = status;
       }
       void maybeShowStar(lastRun);
-      el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (key === previous) return;
@@ -1675,7 +1675,7 @@
         transcript.append(s);
       }
       if (view !== chatView || previous !== key || retryingView === view) return;
-      // Completed messages are immutable. Keep live previews connected during transcript polls.
+      // Reuse displayed prompts and live previews during transcript polls and retry handoffs.
       const connected = new Map();
       let hasPreview = false;
       if (a.dataset.sessionId === active || retryPrompt) {
@@ -1698,7 +1698,8 @@
           if (!old || fresh.dataset.kind !== "user") return old || fresh;
           const attachment = fresh.querySelector(".sent-image");
           const prior = old.querySelector(".sent-image");
-          if (old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
+          if (old.getAttribute("aria-label") !== fresh.getAttribute("aria-label") ||
+              old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
               (attachment && prior?.disabled !== attachment.disabled)) return fresh;
           return old;
         });
@@ -1715,7 +1716,7 @@
         a.replaceChildren(transcript);
       }
       if (!hasPreview) a.scrollTop = a.scrollHeight;
-      if (retriedMessage) retryPrompt = null;
+      retryPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
