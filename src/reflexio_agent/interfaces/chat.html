@@ -129,7 +129,7 @@
     </div>
   </main>
   <main id="chat">
-    <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
+    <header><h1 id="chatTitle"></h1><button id="revokeHost" hidden title="Require approval for future host commands in this chat">Revoke host access</button><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
@@ -332,9 +332,11 @@
     };
     const loginPath = local ? "/local-start" : "/pair";
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
+    const hostClient = window.isSecureContext ?
+      (sessionStorage.hostClient ||= crypto.randomUUID()) : "";
     async function api(path, options = {}) {
       if (launchExchange) await launchExchange;
-      const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
+      const response = await fetch(path, {...options, headers: {...options.headers, ...(hostClient ? {"X-Reflexio-Host-Client": hostClient} : {}), Authorization: "Bearer " + sessionStorage.access}});
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
     }
@@ -981,6 +983,7 @@
       id = s;
       localStorage.session = s;
       el("#stop").hidden = true;
+      el("#revokeHost").hidden = true;
       el("#chatTitle").textContent = s ? "Conversation" : "";
       for (const row of document.querySelectorAll(".session-link")) {
         row.setAttribute("aria-current", String(row.dataset.id === s));
@@ -988,6 +991,12 @@
       previous = "";
       await update();
     }
+    el("#revokeHost").onclick = async () => {
+      try {
+        await post("/host-revoke", {id});
+        await update();
+      } catch (error) { alert(error.message); }
+    };
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
@@ -1005,6 +1014,7 @@
       if (!response.ok) return;
       const rows = await response.json();
       if (id !== active || view !== chatView || retryingView === view) return;
+      el("#revokeHost").hidden = rows[0]?.kind !== "host_grant";
       const key =
         active +
         ":" +
@@ -1033,7 +1043,7 @@
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
-          ["usage", "request", "tool_started", "learning_error"].includes(e.kind) ||
+          ["usage", "request", "tool_started", "learning_error", "host_grant"].includes(e.kind) ||
           (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
@@ -1051,12 +1061,14 @@
             input.setAttribute("aria-label", input.placeholder);
             input.hidden = Boolean(hostApprovalKey);
             s.append(input);
-            for (const allow of [true, false]) {
-              const button = node("button", allow ? "Run once" : "Decline");
+            const choices = e.data.canGrant ? ["Run once", "Allow for this chat", "Decline"] : ["Run once", "Decline"];
+            for (const choice of choices) {
+              const button = node("button", choice);
+              if (choice === "Allow for this chat") button.title = "Allow future host commands from this chat on this device";
               button.onclick = async () => {
                 try {
                   const key = hostApprovalKey || input.value;
-                  await post("/host-decision", {id: active, token: e.data.token, key, allow});
+                  await post("/host-decision", {id: active, token: e.data.token, key, allow: choice !== "Decline", scope: choice === "Allow for this chat" ? "chat" : "once"});
                   hostApprovalKey = key;
                   await update();
                 } catch (error) { hostApprovalKey = ""; input.hidden = false; alert(error.message); }

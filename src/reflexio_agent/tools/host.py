@@ -1,4 +1,4 @@
-"""Prepare a bounded host command batch before requesting one-time approval."""
+"""Prepare a bounded host command batch for the active approval policy."""
 
 import json
 import os
