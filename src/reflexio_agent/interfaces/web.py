@@ -77,7 +77,7 @@ def lan_interfaces():
     return addresses
 
 
-def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_commands=False):
+def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_commands=True):
     tls = None
     if https:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -768,8 +768,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     "Discovery unavailable. Use the printed address and pairing code.",
                     flush=True,
                 )
-        if approval_key:
-            print(f"Host command approval key: {approval_key}", flush=True)
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
@@ -791,4 +789,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 )
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
+        if approval_key:
+            print(f"Host command approval key: {approval_key}", flush=True)
         local.serve_forever()

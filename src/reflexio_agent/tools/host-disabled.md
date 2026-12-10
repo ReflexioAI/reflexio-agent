@@ -1,3 +1,3 @@
 Host commands are unavailable in this execution context. Shell results describe
-only the isolated workspace. To run commands on the service computer, use desktop
-or web chat connected to a service started with reflexio-agent service start --host-commands.
+only the isolated workspace. For host commands use interactive terminal chat,
+or desktop or web chat connected to a host-enabled service.

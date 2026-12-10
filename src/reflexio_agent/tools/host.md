@@ -1,6 +1,5 @@
 Host commands are enabled. The service computer runs {host_os}.
-For a request to run commands on that computer, call host_command with the proposed
-commands. Reflexio handles approval before execution. Use shell for isolated
+Use host_command by default for command-line tasks and installed applications. Reflexio handles approval before execution. Use shell for isolated
 workspace tasks. Its filesystem, executables and OS describe only the sandbox.
 Use the current tool availability when resuming a conversation.
 

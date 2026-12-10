@@ -45,8 +45,9 @@ def agent_main():
     )
     start.add_argument(
         "--host-commands",
-        action="store_true",
-        help="Enable approved commands on this computer",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Offer approved commands on this computer (default: enabled)",
     )
     sharing = start.add_mutually_exclusive_group()
     sharing.add_argument(
@@ -198,7 +199,7 @@ def dispatch(p, a):
                 lan=True if a.https else a.lan,
                 https=a.https,
                 https_port=a.https_port,
-                **({"host_commands": True} if a.host_commands else {}),
+                host_commands=a.host_commands,
             )
         elif a.mode == "chat":
             from reflexio_agent.interfaces.terminal import chat
@@ -207,7 +208,16 @@ def dispatch(p, a):
         else:
             s = Session(a.session or str(uuid4()))
             offset = len(s.events())
-            send(s, a.message, a.demo, secret)
+            from reflexio_agent.interfaces.terminal import terminal_host_prompt
+
+            host_prompt = terminal_host_prompt()
+            send(
+                s,
+                a.message,
+                a.demo,
+                secret,
+                host_prompt=host_prompt,
+            )
             events = s.events()[offset:]
             if not a.json:
                 for item in events:
