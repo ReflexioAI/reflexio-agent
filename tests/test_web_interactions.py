@@ -1281,6 +1281,48 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert len(source.events()) == 9
 
 
+def test_retry_keeps_first_prompt_visible(chat_page):
+    page = chat_page
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("First prompt")
+    message.press("Enter")
+    retry = page.get_by_role("button", name="Retry in a new chat")
+    expect(retry).to_be_visible()
+    source = page.evaluate("localStorage.session")
+    prompt = page.get_by_label("Your message")
+    prompt.evaluate("(node) => { window.originalPrompt = node; }")
+
+    def delay_branch_prompt(route):
+        response = route.fetch()
+        branch = response.json()
+        # A real retry can return its branch ID before the worker journals the first prompt.
+        page.route(
+            f"**/{branch}",
+            lambda poll: poll.fulfill(json=[], headers={"X-Reflexio-Working": "1"}),
+        )
+        route.fulfill(response=response)
+
+    page.route("**/retry", delay_branch_prompt, times=1)
+    with page.expect_response(
+        lambda response: response.headers.get("x-reflexio-working") == "1" and not response.json()
+    ) as initial_poll:
+        retry.click()
+    expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
+    expect(prompt).to_have_text("First prompt")
+    expect(page.locator("#chat .empty")).to_be_hidden()
+    expect(retry).to_be_hidden()
+    page.unroute("**/" + initial_poll.value.url.rsplit("/", 1)[-1])
+
+    expect(retry).to_be_visible()
+    assert page.evaluate("localStorage.session") != source
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+    first_branch = page.evaluate("localStorage.session")
+    retry.click()
+    page.wait_for_function("branch => localStorage.session !== branch", arg=first_branch)
+    expect(retry).to_be_visible()
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+
+
 def test_code_palette_follows_appearance_and_preserves_contrast(chat_page):
     from reflexio_agent.interfaces.rich_reply import render_reply
 

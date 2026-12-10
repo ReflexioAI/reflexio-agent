@@ -1377,9 +1377,15 @@
       localStorage.speechEngine = speechEngine.value;
       speechHint();
     };
-    const replyActions = createReplyActions(async (reply, section) => {
+    const replyActions = createReplyActions(async (reply, promptId) => {
       const view = chatView;
       if (sendingView === view) return;
+      const sections = Array.from(el("article").children);
+      const prompts = sections.filter(s => s.dataset.kind === "user");
+      const index = prompts.findIndex(s => s.dataset.eventId === promptId);
+      const prompt = prompts[index];
+      if (!prompt?.nextElementSibling) return;
+      const section = prompt.nextElementSibling;
       sendingView = view;
       retryingView = view;
       replyActions.stop();
@@ -1389,7 +1395,7 @@
       activity.hidden = false;
       try {
         const branch = await post("/retry", {id, reply, selection: composer.selection(), terminal_mode: terminalPreference()});
-        if (view === chatView) await select(branch);
+        if (view === chatView) await select(branch, {prompt, index, position: sections.indexOf(prompt)});
         await list();
       } catch (error) {
         if (view === chatView) {
@@ -1407,8 +1413,8 @@
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
     });
-    let chatView = 0;
-    async function select(s) {
+    let chatView = 0, retryPrompt = null;
+    async function select(s, retry = null) {
       const article = el("article");
       if (article.dataset.sessionId === s) {
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
@@ -1416,10 +1422,11 @@
       replyActions.stop();
       attachments.clear();
       chatView++;
+      retryPrompt = retry;
       starPrompt.hidden = true;
       closeCommands();
       el("#commandPending").hidden = true;
-      el("#runActivity").hidden = true;
+      el("#runActivity").hidden = !retry;
       renderHostApproval();
       composer.discard();
       showChat();
@@ -1486,7 +1493,7 @@
       const active = id, view = chatView;
       if (!active) return;
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
-      if (view !== chatView) return;
+      if (view !== chatView || retryingView === view) return;
       if (!response?.ok && !el("#runActivity").hidden) {
         el("#runActivity").textContent = localize("Reconnecting…");
       }
@@ -1510,6 +1517,9 @@
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
+      const retriedMessage = retryPrompt && rows.filter(e => e.kind === "user")[retryPrompt.index];
+      // The fork can be read before its worker journals the retried prompt.
+      if (retryPrompt && !retriedMessage && working) return;
       if (sendingView !== view) {
         activity.hidden = !working;
         const status = localize(approval ? "Waiting for terminal approval…" : "Working…");
@@ -1537,6 +1547,7 @@
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
+        if (e.id && (e.kind === "user" || e.kind === "assistant")) s.dataset.eventId = e.id;
         if (e.kind === "tool_result" && e.data.tool === "host_command") {
           const results = e.data.result;
           if (Array.isArray(results)) {
@@ -1582,7 +1593,6 @@
           s.setAttribute("aria-label", localize("Weather forecast"));
           s.append(await renderForecast(forecast));
         } else if ((e.kind === "assistant" || e.kind === "draft") && typeof e.markdown_html === "string") {
-          if (e.kind === "assistant" && e.id) s.dataset.eventId = e.id;
           s.className = "markdown";
           s.setAttribute("aria-label", localize("Assistant reply"));
           s.innerHTML = e.markdown_html;
@@ -1660,17 +1670,40 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
-          replyActions.add(s, e, userTurns.has(e.run));
+          replyActions.add(s, e, userTurns.get(e.run));
         }
         transcript.append(s);
       }
-      if (id !== active || previous !== key || retryingView === view) return;
+      if (view !== chatView || previous !== key || retryingView === view) return;
       // Completed messages are immutable. Keep live previews connected during transcript polls.
-      const openSections = Array.from(a.children).filter(section =>
-        section.dataset.eventId && section.querySelector(".previewing"));
-      if (openSections.length && a.dataset.sessionId === active) {
-        const desired = Array.from(transcript.children, fresh =>
-          openSections.find(old => old.dataset.eventId === fresh.dataset.eventId) || fresh);
+      const connected = new Map();
+      let hasPreview = false;
+      if (a.dataset.sessionId === active || retryPrompt) {
+        for (const section of a.children) {
+          const preview = section.querySelector(".previewing");
+          if (section.dataset.eventId && (section.dataset.kind === "user" || preview)) {
+            connected.set(section.dataset.eventId, section);
+            hasPreview ||= Boolean(preview);
+          }
+        }
+      }
+      if (retriedMessage) {
+        const {prompt} = retryPrompt;
+        prompt.dataset.eventId = retriedMessage.id;
+        connected.set(retriedMessage.id, prompt);
+      }
+      if (connected.size) {
+        const desired = Array.from(transcript.children, fresh => {
+          const old = connected.get(fresh.dataset.eventId);
+          if (!old || fresh.dataset.kind !== "user") return old || fresh;
+          const attachment = fresh.querySelector(".sent-image");
+          const prior = old.querySelector(".sent-image");
+          if (old.querySelector("p").textContent !== fresh.querySelector("p").textContent ||
+              (attachment && prior?.disabled !== attachment.disabled)) return fresh;
+          return old;
+        });
+        // A provider can fail before it records the prompt. Keep it above the failure.
+        if (retryPrompt && !retriedMessage) desired.splice(retryPrompt.position, 0, retryPrompt.prompt);
         const retained = new Set(desired);
         for (const old of Array.from(a.children)) if (!retained.has(old)) old.remove();
         let next = a.firstChild;
@@ -1680,8 +1713,9 @@
         }
       } else {
         a.replaceChildren(transcript);
-        a.scrollTop = a.scrollHeight;
       }
+      if (!hasPreview) a.scrollTop = a.scrollHeight;
+      if (retriedMessage) retryPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
