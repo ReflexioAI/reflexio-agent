@@ -1376,6 +1376,112 @@
       previous = "";
       await update();
     }
+    const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
+    const toolActivityLabels = {
+      browser: ["Using the browser", "Browser action"],
+      host_command: ["Running a command on this computer", "Host command"],
+      shell: ["Running a command in the workspace", "Workspace command"],
+      open_app: ["Opening an app", "Open app"],
+      forecast: ["Checking the forecast", "Weather lookup"],
+      search: ["Searching saved information", "Search saved information"],
+      read: ["Reading saved information", "Read saved information"],
+      list_tools: ["Checking available tools", "List available tools"],
+      build_tool: ["Building a reusable tool", "Build tool"],
+      use_tool: ["Using a saved tool", "Use saved tool"],
+      run_tool: ["Using a workspace tool", "Run workspace tool"],
+      propose: ["Preparing a proposal", "Prepare proposal"],
+      delegate: ["Working on a delegated task", "Delegated task"],
+      workflow: ["Running a workflow", "Workflow"],
+    };
+    function collectActivity(rows) {
+      const turns = new Map(), calls = new Map(), hostCalls = new Map();
+      for (const [index, event] of rows.entries()) {
+        const {kind, run, data} = event;
+        if (!activityKinds.has(kind)) continue;
+        const steps = turns.get(run) || [];
+        turns.set(run, steps);
+        const add = tool => {
+          const step = {key: event.id || String(index), tool, commands: []};
+          steps.push(step);
+          return step;
+        };
+        if (kind === "tool_started") {
+          const step = add(data);
+          if (event.id) calls.set(event.id, step);
+          if (data === "host_command") hostCalls.set(run, step);
+        } else if (kind === "host_command") {
+          const step = hostCalls.get(run) || add(kind);
+          hostCalls.set(run, step);
+          step.commands.push(data);
+        } else if (kind === "tool_result") {
+          const host = data.tool === "host_command" && hostCalls.get(run);
+          const step = calls.get(data.call) || host || add(data.tool);
+          step.result = data.result;
+          step.artifact = data.result?.artifact || data.artifact;
+          step.done = true;
+          if (host) hostCalls.delete(run);
+        } else {
+          const step = add(kind);
+          step.result = data;
+          step.done = true;
+        }
+      }
+      return turns;
+    }
+    function activitySection(steps, running, active) {
+      const section = node("section", "");
+      section.dataset.kind = "activity";
+      const activity = node("details", "");
+      activity.dataset.activityKey = "activity-" + steps[0].key;
+      activity.append(node("summary", "Activity"));
+      for (const step of steps) {
+        const {tool, commands, result, done, artifact} = step;
+        const label = Object.hasOwn(toolActivityLabels, tool) ? toolActivityLabels[tool][1] :
+          tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action";
+        const failed = result?.error || (Array.isArray(result) ? result : [result]).some(
+          value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
+        const status = done ? (failed ? "Failed" : "") : running ? "In progress" : "Interrupted";
+        const details = node("details", "");
+        details.dataset.activityKey = "step-" + step.key;
+        details.append(node("summary", status ? label + " · " + status : label));
+        let loaded = false;
+        details.addEventListener("toggle", async () => {
+          if (!details.open || loaded) return;
+          loaded = true;
+          if (commands.length) {
+            for (const [index, command] of commands.entries()) {
+              const outcome = Array.isArray(result) ? result[index] : null;
+              details.append(node("small", command.cwd), node("pre", JSON.stringify(command.argv)));
+              if (outcome) {
+                details.append(node("small", outcome.exception_info || "Exit status " + outcome.returncode),
+                  node("pre", outcome.output));
+              }
+            }
+          }
+          if (done && !(commands.length && Array.isArray(result))) {
+            details.append(node("pre", typeof result === "string" ? result : JSON.stringify(result, null, 2)));
+          }
+          if (artifact) {
+            const image = node("img", "");
+            image.alt = "Tool result image";
+            details.append(image);
+            const response = await api("/" + active + "/" + artifact).catch(() => null);
+            const blob = response?.ok ? await response.blob().catch(() => null) : null;
+            if (!image.isConnected) return;
+            if (!blob) {
+              image.replaceWith(node("p", "Image unavailable."));
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            image.onload = image.onerror = () => URL.revokeObjectURL(url);
+            image.src = url;
+          }
+        });
+        activity.append(details);
+      }
+      section.append(activity);
+      return section;
+    }
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
@@ -1393,36 +1499,53 @@
       if (!response.ok) return;
       const rows = await response.json();
       if (id !== active || view !== chatView || retryingView === view) return;
-      const key =
-        active +
-        ":" +
-        rows.length +
-        ":" +
-        (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : rows.at(-1)?.data?.token || "");
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
+      const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
+      const key = JSON.stringify([active, rows.length, rows.findLast(e => e.id)?.id,
+        rows.find(e => e.kind === "draft")?.data,
+        pending?.data.token]);
+      const sameTranscript = key === previous;
+      const turns = sameTranscript ? null : collectActivity(rows);
+      if (!sameTranscript) {
+        const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
+        activity.dataset.progress = pending ? "Waiting for you…" :
+          current && Object.hasOwn(toolActivityLabels, current.tool) ?
+            toolActivityLabels[current.tool][0] + "…" : "Working…";
+      }
       if (sendingView !== view) {
         activity.hidden = !working;
-        if (working && activity.textContent !== "Working…") activity.textContent = "Working…";
+        if (working && activity.textContent !== activity.dataset.progress) {
+          activity.textContent = activity.dataset.progress;
+        }
       }
       void maybeShowStar(lastRun);
       el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
-      if (key === previous) return;
+      if (sameTranscript) return;
       if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
+      const shownActivity = new Set();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
+        if (activityKinds.has(e.kind)) {
+          if (!shownActivity.has(e.run)) {
+            shownActivity.add(e.run);
+            transcript.append(activitySection(turns.get(e.run),
+              lastRun?.kind === "started" && lastRun.run === e.run, active));
+          }
+          if (!forecast) continue;
+        }
         if (
-          ["usage", "request", "tool_started", "learning_error", "title_error", "host_grant"].includes(e.kind) ||
-          (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
+          ["usage", "request", "learning_error", "title_error", "host_grant"].includes(e.kind) ||
+          (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
@@ -1469,18 +1592,6 @@
               actions.append(button);
             }
           } else s.append(node("small", "Approve on the host or in the paired HTTPS chat."));
-        } else if (e.kind === "tool_result" && e.data.tool === "host_command") {
-          const results = e.data.result;
-          if (Array.isArray(results)) {
-            for (const result of results) {
-              const details = node("details", "");
-              details.append(node("summary", result.exception_info || "Exit status " + result.returncode),
-                node("pre", result.output));
-              s.append(details);
-            }
-          } else s.append(node("p", results.error));
-        } else if (e.kind === "host_command") {
-          s.append(node("small", "Host command started"), node("pre", JSON.stringify(e.data.argv)));
         } else if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
@@ -1596,6 +1707,22 @@
         transcript.append(s);
       }
       if (id !== active || previous !== key || retryingView === view) return;
+      const existingActivity = new Map();
+      if (a.dataset.sessionId === active) {
+        for (const details of a.querySelectorAll("details[data-activity-key]")) {
+          existingActivity.set(details.dataset.activityKey, details);
+        }
+      }
+      const scrollTop = a.scrollTop;
+      const focusedActivity = document.activeElement?.closest("details[data-activity-key]");
+      let restoreFocus;
+      const aboveBottom = a.scrollHeight - scrollTop - a.clientHeight > 24;
+      const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
+      for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
+        const old = existingActivity.get(details.dataset.activityKey);
+        if (old?.open) details.open = true;
+        if (old && old === focusedActivity) restoreFocus = details.firstElementChild;
+      }
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>
         section.dataset.eventId && section.querySelector(".previewing"));
@@ -1611,8 +1738,9 @@
         }
       } else {
         a.replaceChildren(transcript);
-        a.scrollTop = a.scrollHeight;
+        a.scrollTop = keepScroll ? scrollTop : a.scrollHeight;
       }
+      restoreFocus?.focus({preventScroll: true});
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
