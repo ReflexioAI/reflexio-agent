@@ -472,6 +472,31 @@ def test_sent_message_is_visible_before_request_and_journal_finish(chat_page: Pa
     expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2 if follow_up else 1)
 
 
+def test_deleted_conversation_keeps_an_in_flight_draft(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import change_session
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Prior message")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+
+    sends = []
+    page.route("**/send", lambda route: sends.append(route), times=1)
+    draft.fill("Unsaved follow-up")
+    with page.expect_request("**/send"):
+        draft.press("Enter")
+    with page.expect_response(lambda r: r.url.endswith("/" + session) and r.status == 404):
+        change_session(session, "delete")
+    expect(draft).to_have_value("Unsaved follow-up")
+    sends[0].continue_()
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Conversation not found.")
+    page.wait_for_function("localStorage.session === ''")
+    expect(draft).to_have_value("Unsaved follow-up")
+
+
 def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     page = chat_page
     menu = {
