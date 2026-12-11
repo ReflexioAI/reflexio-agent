@@ -330,14 +330,19 @@ footer { position: relative; }
 #deviceList { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
 .device-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; justify-content: space-between; }
 .device-title span { color: var(--subtle); font-size: .8125rem; }
-.vault-path { overflow-wrap: anywhere; user-select: text; }
-#vaultForm { display: grid; gap: 8px; }
-.vault-path-field { display: flex; gap: 8px; }
-#vaultPath { min-width: 0; }
-#vaultBrowse { display: grid; place-items: center; flex: none; }
-#vaultManual { justify-self: start; }
+.vault-path { overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
+#vaultManage { margin-top: 12px; }
+#vaultDialog { width: 26rem; padding: 20px; }
+#vaultDialog h2 { margin: 0 0 16px; font-size: 1.125rem; }
+#vaultManual { margin: 12px 0; }
+#vaultManual summary { cursor: pointer; }
+#vaultForm { display: grid; gap: 8px; margin-top: 8px; }
+#vaultForm button { justify-self: start; }
+#vaultPath { min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); }
 .vault-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#vaultStatus:empty { display: none; }
+#vaultCancel { margin-inline-start: auto; }
+:is(#vaultStatus, #vaultDialogStatus) { margin: 12px 0; }
+:is(#vaultStatus, #vaultDialogStatus):empty { display: none; }
 .settings-content { width: min(calc(100% - 40px), 680px); margin: 20px auto 48px; display: grid; gap: 16px; }
 .settings-content h1 { margin: 12px 0 0; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
 .settings-lead { margin: -8px 0 4px; color: var(--subtle); font-size: .9375rem; }

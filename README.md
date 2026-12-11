@@ -52,11 +52,12 @@ In desktop or web chat, try “Open example.com in Chrome and tell me the page h
 
 ## Work with your notes
 
-On the agent host, open **Settings → Notes**. Choose **Use an existing folder**
-to connect a folder of Markdown notes, including an Obsidian vault. Choose
-**Create a notes folder** to use `~/.reflexio-agent/notes` (`REFLEXIO_HOME/notes`
-if you changed the data directory). To edit the same files in Obsidian, choose
-**Open folder as vault** there.
+On the agent host, open **Settings → Notes → Choose folder**. Browse to a folder
+of Markdown notes in the desktop app or enter its path in the browser. Choose
+**Use default folder** to use `~/.reflexio-agent/notes` (`REFLEXIO_HOME/notes`
+if you changed the data directory). After connecting, use **Manage folder** to
+switch folders or disconnect. To edit the same files in Obsidian, choose **Open
+folder as vault** there.
 
 In chat on the host, ask Reflexio to create, read, update, or remove a Markdown
 note. For example, ask “Create a note at Projects/Launch.md with
