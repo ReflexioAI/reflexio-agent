@@ -267,6 +267,15 @@ serve(0, True, '')
                 banner.get_by_role("button", name="Run once").click()
                 finished = page.get_by_text("Host check finished.")
                 expect(finished).to_have_count(5)
+                page.wait_for_function("""async () => {
+                  const response = await fetch("/" + localStorage.session, {
+                    headers: {
+                      Authorization: "Bearer " + sessionStorage.access,
+                      "X-Reflexio-Render": "markdown",
+                    },
+                  });
+                  return response.headers.get("X-Reflexio-Working") === "0";
+                }""")
                 message.fill("Review recurring action")
                 message.press("Enter")
                 expect(finished).to_have_count(6)

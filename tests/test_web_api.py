@@ -404,7 +404,8 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     assert unsaved.json() == {"error": "This permission cannot be saved."}
     assert host.post("/browser-decision", json=decision).json() == {}
     rows = wait_for(
-        lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant"
+        lambda: host.get("/" + session).json(),
+        lambda rows: rows and rows[-1]["kind"] == "assistant",
     )
     assert rows[-1]["data"] == "Approved https://store.example"
 

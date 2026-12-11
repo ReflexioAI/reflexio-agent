@@ -25,10 +25,18 @@ def test_first_launch_offers_setup_and_respects_cancel(monkeypatch):
 
 @pytest.mark.integration
 def test_one_shot_demo_prints_reply(tmp_path, monkeypatch, capsys):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    abandoned = Session(str(uuid4())).path / "scratch" / "task"
+    abandoned.mkdir(parents=True)
+    (abandoned / "draft.txt").write_text("interrupted")
     monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Hi", "--demo"])
     cli.agent_main()
     assert capsys.readouterr().out.strip() == "Offline demo: Hi"
+    assert not abandoned.exists()
 
 
 @pytest.mark.integration

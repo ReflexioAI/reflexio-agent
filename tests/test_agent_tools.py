@@ -34,8 +34,10 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
         assert json.loads(session.events()[-1]["data"])["body"] == body
         shared.send(session, "/apply " + identity)
         assert target(kind, name).read_text() == body
+    (tmp_path / "tools" / "generated.json").write_text('{"script":"pwd","parameters":[]}')
     shared.send(session, "/library")
     assert "skills/glossary" in session.events()[-1]["data"]
+    assert "tools/generated.json" in session.events()[-1]["data"]
     shared.send(session, "/candidates")
     assert "tools/count" in session.events()[-1]["data"]
     target("skills", "glossary").with_name("terms.txt").write_text("Term definitions")
@@ -67,6 +69,38 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     assert execute("workflow", name="weekly") == ["Collect", "Summarize"]
     assert execute("delegate", name="editor", task="Proofread") == ["Proofread"]
     assert "error" in execute("unknown")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("delegate", {"instructions": "Summarize the file", "task": "Summarize"}),
+        ("workflow", {"steps": ["Collect", "Summarize"]}),
+    ],
+)
+def test_inline_assignments_copy_and_remove_workspace(tmp_path, monkeypatch, tool, args):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    env = engine.Environment(session, Mock(), Mock(), Mock(), Catalog.load())
+    source = env.workspace if tool == "delegate" else env.workspace.with_suffix(".previous")
+    source.mkdir(parents=True)
+    (source / "source.txt").write_text("original")
+    children = []
+
+    def invoke(child, task, context):
+        assert (child.workspace / "source.txt").read_text() == "original"
+        if children:
+            assert (child.workspace / "scratch.txt").read_text() == "temporary"
+        (child.workspace / "scratch.txt").write_text("temporary")
+        children.append(child)
+        return task.splitlines()[0]
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    result = env.dispatch(tool, args, "")
+    assert result == (["Summarize"] if tool == "delegate" else args["steps"])
+    assert not children[0].workspace.exists()
+    assert list(source.iterdir()) == [source / "source.txt"]
 
 
 @pytest.mark.unit
@@ -471,3 +505,11 @@ def test_subagent_rejects_empty_delegated_task():
 
     with pytest.raises(ValueError, match="needs instructions"):
         assignment("Use local information", " ")
+
+
+@pytest.mark.unit
+def test_inline_subagent_rejects_missing_instructions():
+    from reflexio_agent.subagents import assignment
+
+    with pytest.raises(ValueError, match="assignment instructions"):
+        assignment(" ", "Review changes", inline=True)

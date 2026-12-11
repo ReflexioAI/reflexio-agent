@@ -21,7 +21,11 @@ def entries(kind):
 
 def entry(kind, name, source, *, detail=True):
     try:
-        path = tool_path(name) if kind == "tools" and source == "generated" else target(kind, name)
+        path = (
+            tool_path(name, existing=True)
+            if kind == "tools" and source == "generated"
+            else target(kind, name)
+        )
         info = path.stat()
         if not S_ISREG(info.st_mode) or info.st_size > MAX_BODY:
             return None

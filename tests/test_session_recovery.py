@@ -23,6 +23,47 @@ def test_reopen_after_interrupted_turn_and_tune_empty_history(tmp_path, monkeypa
     assert events[-2]["kind"] == "candidates" and events[-2]["data"] == []
 
 
+def test_restart_reaps_scratch_for_idle_sessions_only(tmp_path, monkeypatch):
+    from filelock import FileLock
+
+    from reflexio_agent.core.sessions import reap_scratch
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    active, abandoned = (Session(str(uuid4())) for _ in range(2))
+    for session in (active, abandoned):
+        folder = session.path / "scratch" / "task"
+        folder.mkdir(parents=True)
+        (folder / "draft.txt").write_text("scratch")
+    with FileLock(active.path / "run.lock"):
+        reap_scratch()
+    assert (active.path / "scratch" / "task" / "draft.txt").is_file()
+    assert not (abandoned.path / "scratch").exists()
+
+
+def test_plain_chat_continues_when_scratch_cleanup_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    monkeypatch.setattr(engine, "clear_scratch", Mock(side_effect=PermissionError))
+    shared.send(session, "Hello", demo=True)
+    assert any(event["kind"] == "assistant" for event in session.events())
+
+
+def test_deleting_chat_reports_workspace_on_a_symlink(tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import change_session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    external = tmp_path / "relocated"
+    folder = external / session.id
+    folder.mkdir(parents=True)
+    (folder / "draft.txt").write_text("keep")
+    (tmp_path / "workspaces").symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError, match="workspace to a local directory"):
+        change_session(session.id, "delete")
+    assert not (session.path / "deleted").exists()
+    assert (folder / "draft.txt").is_file()
+
+
 @pytest.mark.parametrize(
     ("error", "finished"),
     [
@@ -126,6 +167,11 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     session = Session(str(uuid4()))
     session.add("1", "user", "My conversation")
     artifact = session.artifact(b"image", ".png")
+    workspace = tmp_path / "workspaces" / session.id
+    workspace.mkdir(parents=True)
+    (workspace / "draft.txt").write_text("draft")
+    backup = workspace.with_suffix(".previous")
+    backup.mkdir()
     with FileLock(session.path / "run.lock"), pytest.raises(Timeout):
         change_session(session.id, "delete")
     with monkeypatch.context() as patch:
@@ -134,6 +180,7 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
             change_session(session.id, "delete")
     resume_deletions()
     assert not artifact.exists() and not session.log.exists()
+    assert not workspace.exists() and not backup.exists()
     assert not sidebar_sessions("conversation") and not shared.sessions()
     with pytest.raises(FileNotFoundError):
         Session(session.id)

@@ -27,9 +27,10 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import desktop_apps, host, reusable, vault, weather
+from reflexio_agent.tools import desktop_apps, host, reusable, vault
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
+from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
 from reflexio_agent.workflows import steps as workflow_steps
 
 
@@ -121,6 +122,8 @@ class Environment:
         app_access=False,
         attachment: tuple[bytes, str] | None = None,
         vault_root=None,
+        workspace=None,
+        temporary_tools=None,
     ):
         self.host_prompt = host_prompt
         self.host_review = host_review
@@ -130,6 +133,9 @@ class Environment:
         self.vault_root = vault_root
         self.instructions = instructions
         self.catalog = catalog
+        self.workspace = workspace if workspace is not None else home() / "workspaces" / session.id
+        self.scratch_root = session.path / "scratch"
+        self.temporary_tools = {} if temporary_tools is None else temporary_tools
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
             event,
@@ -204,22 +210,23 @@ class Environment:
         if tool == "open_app" and self.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
-            folder = home() / "workspaces"
-            folder.mkdir(exist_ok=True)
+            self.workspace.parent.mkdir(exist_ok=True)
             return shell(
-                folder / self.session.id,
+                self.workspace,
                 args["script"] if tool == "shell" else self.catalog.entries["tools", args["name"]],
             )
-        if tool == "forecast":
-            return weather.forecast(args, self.browser)
         if tool == "list_tools":
-            return reusable.inventory()
+            return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
+        if tool == "save_tool":
+            return reusable.save(args["name"], self.temporary_tools)
         if tool in {"build_tool", "use_tool"}:
             return reusable.invoke(
                 args,
                 self.browser,
-                home() / "workspaces" / self.session.id,
+                self.workspace,
                 build=tool == "build_tool",
+                temporary=self.temporary_tools,
+                scratch_root=self.scratch_root,
             )
         if tool == "browser":
             text, image = self.browser.act(args)
@@ -245,35 +252,55 @@ class Environment:
                 expected=digest(self.catalog.entries.get((args["kind"], args["name"]))),
             )
         if tool in {"delegate", "workflow"} and self.depth == 0:
+            inline_key = "instructions" if tool == "delegate" else "steps"
+            inline = inline_key in args
+            if inline == ("name" in args):
+                raise ValueError(f"Supply either a saved name or inline {inline_key}.")
             if tool == "delegate":
                 instructions, steps = assignment(
-                    self.catalog.entries["subagents", args["name"]], args["task"]
+                    args["instructions"]
+                    if inline
+                    else self.catalog.entries["subagents", args["name"]],
+                    args["task"],
+                    inline=inline,
                 )
             else:
                 instructions, steps = (
                     "",
-                    workflow_steps(self.catalog.entries["workflows", args["name"]]),
+                    workflow_steps(
+                        args["steps"] if inline else self.catalog.entries["workflows", args["name"]]
+                    ),
                 )
-            child = Environment(
-                self.session,
-                self.event,
-                self.requests,
-                self.browser,
-                self.catalog,
-                1,
-                instructions=self.instructions,
-                html_preview=self.html_preview,
-                attachment=self.attachment,
-                vault_root=self.vault_root,
+            workspace = (
+                disposable_workspace(self.workspace, self.scratch_root)
+                if inline
+                else nullcontext(self.workspace)
             )
-            results = []
-            for step in steps:
-                self.event("step", step)
-                results.append(
-                    invoke(
-                        child, step + "\nPrior step results: " + str(results)[-4000:], instructions
-                    )
+            with workspace as folder:
+                child = Environment(
+                    self.session,
+                    self.event,
+                    self.requests,
+                    self.browser,
+                    self.catalog,
+                    1,
+                    instructions=self.instructions,
+                    html_preview=self.html_preview,
+                    attachment=self.attachment,
+                    vault_root=self.vault_root,
+                    workspace=folder,
+                    temporary_tools=self.temporary_tools,
                 )
+                results = []
+                for step in steps:
+                    self.event("step", step)
+                    results.append(
+                        invoke(
+                            child,
+                            step + "\nPrior step results: " + str(results)[-4000:],
+                            instructions,
+                        )
+                    )
             return results
         raise ValueError("Unknown tool or delegation depth exceeded")
 
@@ -331,6 +358,10 @@ def run(
         if reservation is not None
         else FileLock(str(session.path / "run.lock"), timeout=0)
     ):
+        try:
+            clear_scratch(session.path)
+        except OSError:
+            logging.getLogger(__name__).warning("Could not clean scratch files for %s", session.id)
         identity = str(uuid4())
         config = settings() if config is None else config
         if isinstance(secret, tuple):

@@ -11,7 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
-from reflexio_agent.core.sessions import Session
+from reflexio_agent.core.sessions import Session, reap_scratch
 from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
 
@@ -118,6 +118,8 @@ def setup(p):
 
 
 def dispatch(p, a):
+    if a.mode in {"chat", "ask"}:
+        reap_scratch()
     if a.mode == "desktop":
         from reflexio_agent.interfaces.connection import open_client
 

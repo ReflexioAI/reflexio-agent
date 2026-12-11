@@ -5,6 +5,7 @@ from reflexio_agent.components import apply, show, undo
 from reflexio_agent.configuration import home
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools.reusable import inventory
 
 
 def sessions():
@@ -71,12 +72,13 @@ def send(
             except (FileNotFoundError, ValueError) as exc:
                 value = "Entry not found." if isinstance(exc, FileNotFoundError) else str(exc)
         elif cmd == "/library":
-            value = "\n".join(
+            names = [
                 f"memory/{p.stem}" if k == "memory" else str(p.relative_to(home()))
                 for k in ("skills", "memory", "workflows", "subagents", "tools")
                 for p in (home() / k).glob("*.md" if k == "memory" else "*/*")
                 if p.is_file()
-            )
+            ]
+            value = "\n".join(sorted([*names, *(f"tools/{name}.json" for name in inventory())]))
         else:
             try:
                 item = (apply if cmd == "/apply" else undo)(arg.strip())

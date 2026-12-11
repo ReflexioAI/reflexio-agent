@@ -1,9 +1,7 @@
-"""Versioned daily forecast returned by the host's Open-Meteo connector."""
+"""Render current connector results and legacy forecast events."""
 
 from datetime import date
 from math import isfinite
-
-from reflexio_agent.tools.reusable import fetch_json
 
 SOURCE = "https://api.open-meteo.com/v1/forecast"
 FIELDS = "weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max"
@@ -22,35 +20,6 @@ CONDITIONS = {
 
 def numeric(value):
     return type(value) in (int, float) and -1e6 < value < 1e6 and isfinite(value)
-
-
-def forecast(args, browser):
-    location = args["location"]
-    unit = args.get("unit", "celsius")
-    days = args.get("days", 7)
-    lat, lon = args["latitude"], args["longitude"]
-    if not (
-        isinstance(location, str)
-        and 0 < len(location.strip()) <= 160
-        and unit in ("celsius", "fahrenheit")
-        and type(days) is int
-        and 1 <= days <= 16
-        and numeric(lat)
-        and -90 <= lat <= 90
-        and numeric(lon)
-        and -180 <= lon <= 180
-    ):
-        raise ValueError("Use a resolved location, coordinates, temperature unit and 1–16 days.")
-    params = dict(
-        latitude=lat,
-        longitude=lon,
-        temperature_unit=unit,
-        forecast_days=days,
-        timezone="auto",
-        daily=FIELDS,
-    )
-    daily = fetch_json(SOURCE, params, browser)["data"]["daily"]
-    return daily_card(daily, location, "°F" if unit == "fahrenheit" else "°C", days)
 
 
 def daily_card(daily, location, unit, days):
@@ -89,11 +58,19 @@ def daily_card(daily, location, unit, days):
     )
 
 
-def connector_card(event):
+def connector_card(event) -> dict | None:
     """Recognize daily Open-Meteo observations from saved tools, including on replay."""
-    if not isinstance(event, dict) or event.get("tool") not in ("use_tool", "build_tool"):
+    if not isinstance(event, dict):
         return None
     result = event.get("result")
+    if event.get("tool") == "forecast":
+        return (
+            result
+            if isinstance(result, dict) and result.get("type") == "weather.forecast.v1"
+            else None
+        )
+    if event.get("tool") not in ("use_tool", "build_tool"):
+        return None
     if not isinstance(result, dict) or result.get("source") != SOURCE:
         return None
     try:
@@ -111,7 +88,13 @@ def connector_card(event):
             daily["weather_code"] = daily["weathercode"]
         lat, lon = data["latitude"], data["longitude"]
         if numeric(lat) and numeric(lon):
-            return daily_card(daily, f"{lat:.2f}°, {lon:.2f}°", unit, 16)
+            label = result.get("label")
+            location = (
+                label
+                if isinstance(label, str) and 0 < len(label.strip()) <= 160
+                else f"{lat:.2f}°, {lon:.2f}°"
+            )
+            return daily_card(daily, location, unit, 16)
     except (TypeError, ValueError, KeyError):
         pass
     return None
