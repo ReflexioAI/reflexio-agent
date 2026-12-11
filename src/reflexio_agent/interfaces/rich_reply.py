@@ -20,6 +20,7 @@ _languages = frozenset(
     "c cpp c++ csharp cs java kotlin swift ruby rb php diff dockerfile".split()
 )
 _code_limit = 32_000
+_json_tokens = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}:,]|[^\[\]{}:," \t\r\n]+')
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -102,12 +103,41 @@ def _highlight_code(source: str, language: str) -> tuple[str, str]:
     return label, escape(source)
 
 
+def _indent_json(source: str) -> str:
+    try:
+        json.loads(source, parse_int=str, parse_float=str)
+    except (ValueError, RecursionError):
+        return source
+
+    # Keep the original tokens, including duplicate keys and exact number literals.
+    parts = []
+    previous = ""
+    depth = length = 0
+    for match in _json_tokens.finditer(source):
+        token = match[0]
+        closing = token in {"]", "}"}
+        after_open = previous in {"[", "{"}
+        if closing:
+            depth -= 1
+        if not (after_open and closing) and (after_open or closing or previous == ","):
+            token_text = "\n" + "  " * depth + token
+        elif previous == ":":
+            token_text = " " + token
+        else:
+            token_text = token
+        length += len(token_text)
+        if length > _code_limit:
+            return source
+        parts.append(token_text)
+        if token in {"[", "{"}:
+            depth += 1
+        previous = token
+    return "".join(parts)
+
+
 def render_tool_source(source: str, *, generated: bool) -> str:
     if generated and len(source) <= _code_limit:
-        try:
-            source = json.dumps(json.loads(source), indent=2, ensure_ascii=False)
-        except (ValueError, RecursionError):
-            pass  # An incomplete definition is still useful as source.
+        source = _indent_json(source)
     code = _highlight_code(source, "json" if generated else "bash")[1]
     # HTML parsing normalizes literal carriage returns, even inside <pre>.
     return code.replace("\r", "&#13;")
