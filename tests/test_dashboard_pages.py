@@ -396,6 +396,10 @@ def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_
     (folder / "incomplete.json").write_text(incomplete)
     script = '#!/bin/bash\nif true; then\n  printf "%s" "<b>text</b>"\nfi\n'
     (installed / "tool.sh").write_text(script)
+    windows = folder / "windows"
+    windows.mkdir()
+    crlf = "#!/bin/bash\r\nprintf '%s' 'A\rB'\r\n"
+    (windows / "tool.sh").write_bytes(crlf.encode())
     page.get_by_role("button", name="Open dashboard").click()
     page.get_by_role("navigation", name="Dashboard pages").get_by_role(
         "button", name="Tools", exact=True
@@ -426,6 +430,19 @@ def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_
     expect(source.locator(".k").first).to_have_text("if")
     assert source.text_content() == script
     expect(source.locator("b")).to_have_count(0)
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="windows").click()
+    expect(source.locator("code")).to_be_visible()
+    selected_text = source.evaluate(
+        """pre => {
+          const range = new Range();
+          range.selectNodeContents(pre);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          return window.getSelection().getRangeAt(0).toString();
+        }"""
+    )
+    assert selected_text == crlf
     page.get_by_role("button", name="Close details").click()
     rows.filter(has_text="incomplete").click()
     expect(source).to_have_text(incomplete)

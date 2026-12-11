@@ -108,7 +108,9 @@ def render_tool_source(source: str, *, generated: bool) -> str:
             source = json.dumps(json.loads(source), indent=2, ensure_ascii=False)
         except (ValueError, RecursionError):
             pass  # An incomplete definition is still useful as source.
-    return _highlight_code(source, "json" if generated else "bash")[1]
+    code = _highlight_code(source, "json" if generated else "bash")[1]
+    # HTML parsing normalizes literal carriage returns, even inside <pre>.
+    return code.replace("\r", "&#13;")
 
 
 class ReplyRenderer(RendererHTML):
