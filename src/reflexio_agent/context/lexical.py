@@ -1,6 +1,4 @@
-import re
 import unicodedata
-from itertools import groupby
 
 EXCERPT_SIZE = 800
 EXCERPT_STEP = 200
@@ -14,10 +12,37 @@ def _latin_or_ascii(char):
     return char.isascii() or unicodedata.name(char, "").startswith("LATIN ")
 
 
+def _latin_word(char):
+    return unicodedata.category(char).startswith("M") or (
+        char.isalnum() and _latin_or_ascii(_normalize(char)[0])
+    )
+
+
+def _complete_window(body, start, end):
+    while start and start < end and _latin_word(body[start - 1]) and _latin_word(body[start]):
+        start += 1
+    while start < end < len(body) and _latin_word(body[end - 1]) and _latin_word(body[end]):
+        end -= 1
+    return body[start:end]
+
+
 def _runs(text):
-    for token in re.findall(r"[^\W_]+", _normalize(text)):
-        for latin, chars in groupby(token, _latin_or_ascii):
-            yield latin, "".join(chars)
+    run = []
+    latin = None
+    for char in _normalize(text):
+        if not char.isascii() and unicodedata.category(char).startswith("M"):
+            if run:
+                run.append(char)
+            continue
+        script = _latin_or_ascii(char) if char.isalnum() else None
+        if script != latin and run:
+            yield latin, "".join(run)
+            run.clear()
+        latin = script
+        if latin is not None:
+            run.append(char)
+    if run:
+        yield latin, "".join(run)
 
 
 def _coverage(text, words, grams):
@@ -53,7 +78,7 @@ def unicode_matches(entries, query):
         # Score overlapping slices of the original text. A group of hits spanning
         # up to 600 source characters fits in at least one 800-character slice.
         for offset in range(0, max(1, len(body) - (EXCERPT_SIZE - EXCERPT_STEP)), EXCERPT_STEP):
-            excerpt = body[offset : offset + EXCERPT_SIZE]
+            excerpt = _complete_window(body, offset, min(len(body), offset + EXCERPT_SIZE))
             coverage = len(title_hits | _coverage(excerpt, words, grams))
             if coverage > score:
                 score, best = coverage, excerpt

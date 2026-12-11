@@ -15,6 +15,12 @@ def _memory_excerpt(body: str) -> str:
     return next((part.strip()[:400] for part in body.split("\n\n") if part.strip()), "")
 
 
+def _fts_excerpt(marked: str) -> str:
+    hit = marked.find("\x01")
+    start = hit - 100 if hit > 500 else 0
+    return marked[start:].replace("\x01", "").replace("\x02", "")[:600]
+
+
 @dataclass(frozen=True)
 class Catalog:
     entries: dict
@@ -86,8 +92,8 @@ class Catalog:
                 )
                 ranked = [
                     db.execute(
-                        "SELECT kind, name, snippet(docs, 2, '', '', ' … ', 48) FROM docs "
-                        "WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
+                        "SELECT kind, name, snippet(docs, 2, char(1), char(2), ' … ', 48) "
+                        "FROM docs WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
                         (" OR ".join(f'"{term}"' for term in terms),),
                     ).fetchall()
                     for terms in queries
@@ -101,7 +107,7 @@ class Catalog:
                         key = (kind, name)
                         # Prefer the original query's excerpt for shared matches.
                         if index == 1 or key not in matches:
-                            matches[key] = snippet[:600]
+                            matches[key] = _fts_excerpt(snippet)
         ranked = [(kind, name, snippet) for (kind, name), snippet in matches.items()]
         unicode_rank = unicode_matches(entries, query + " " + expansion)
         if unicode_rank:

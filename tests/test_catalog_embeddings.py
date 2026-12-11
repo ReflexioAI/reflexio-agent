@@ -25,6 +25,10 @@ def test_unicode_keyword_search_includes_unsegmented_text():
     assert catalog.retrieve("résumé") == ""
     embedded_word = Catalog({("memory", "false-hit"): "prérésumépost"}, {})
     assert embedded_word.retrieve("résumé") == ""
+    clipped = Catalog({("memory", "false-hit"): "one " * 49 + "prédrésumé" + " fin " * 160}, {})
+    assert clipped.retrieve("ガ résumé") == ""
+    dotted = Catalog({("memory", "false-hit"): "İstanbul"}, {})
+    assert dotted.retrieve("請求 i") == ""
     late = Catalog({("memory", "mixed"): "Straße " * 200 + "我住在加州森尼韦尔。"}, {})
     mixed_query = "one two three four five six seven eight nine ten eleven twelve thirteen "
     mixed_query += "fourteen fifteen sixteen 森尼韦尔"
@@ -44,7 +48,7 @@ def test_unicode_keyword_search_includes_unsegmented_text():
 @pytest.mark.unit
 def test_hybrid_results_keep_both_lexical_and_semantic_passages():
     later = "我住在上海。" + "记忆内容" * 95
-    body = "woodworking " * 30 + "hobbies: kayaking. " + "x " * 300 + later
+    body = ("tool " + "b" * 50 + " ") * 35 + "hobbies: kayaking. " + "x " * 300 + later
     catalog = Catalog({("memory", "profile"): body}, {})
     result = catalog.retrieve("hobbies", semantic=[("memory", "profile", later)])
     assert "hobbies: kayaking" in result and later in result
