@@ -617,3 +617,34 @@ def test_busy_https_port_stops_startup(tmp_path, monkeypatch):
         with pytest.raises(SystemExit, match=f"Could not open Wi-Fi HTTPS on 127.0.0.2:{port}"):
             refused_start(0, True, "", lan=True, https=write_certificate(tmp_path), https_port=port)
     assert not (tmp_path / "service.url").exists()
+
+
+def test_device_presence_requires_authentication_and_returns_brief_details(host):
+    device_id = "a" * 32
+    assert host.get("/devices", headers={"Authorization": ""}).status_code == 403
+    assert (
+        host.post(
+            "/device-presence", json={"id": device_id}, headers={"Authorization": ""}
+        ).status_code
+        == 403
+    )
+    assert host.post("/device-presence", json={"id": "invalid"}).status_code == 400
+    assert host.post("/device-presence", json=[]).status_code == 400
+    assert host.post("/device-presence", json={"id": "x" * 128}).status_code == 413
+    assert host.get("/devices").json() == []
+    agent = "Macintosh Electron/45.0.0"
+    assert (
+        host.post(
+            "/device-presence", json={"id": device_id}, headers={"User-Agent": agent}
+        ).status_code
+        == 200
+    )
+    (device,) = host.get("/devices", headers={"X-Reflexio-Device": device_id}).json()
+    assert device.pop("last_seen") > 0
+    assert device == {
+        "client": "Reflexio desktop app",
+        "platform": "macOS",
+        "local": True,
+        "active": True,
+        "current": True,
+    }

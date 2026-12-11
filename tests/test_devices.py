@@ -1,0 +1,50 @@
+import pytest
+
+from reflexio_agent.interfaces import devices
+
+pytestmark = pytest.mark.unit
+
+
+def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
+    clock = 1000
+    monkeypatch.setattr(devices.time, "time", lambda: clock)
+    monkeypatch.setattr(devices, "MAX_CLIENTS", 2)
+    presence = devices.DevicePresence()
+    first = "a" * 32
+    second = "b" * 32
+    third = "c" * 32
+    with pytest.raises(ValueError, match="identifier"):
+        presence.observe("invalid", "", False)
+    presence.observe(first, "Macintosh Electron/45 Chrome/143", True)
+    presence.observe(first, "iPhone CriOS/1 Safari/1", False)
+    assert presence.snapshot(first) == [
+        {
+            "client": "Chrome",
+            "platform": "iOS",
+            "local": False,
+            "current": False,
+            "active": True,
+            "last_seen": clock,
+        },
+        {
+            "client": "Reflexio desktop app",
+            "platform": "macOS",
+            "local": True,
+            "current": True,
+            "active": True,
+            "last_seen": clock,
+        },
+    ]
+    clock += devices.ACTIVE_SECONDS + 1
+    presence.observe(first, "Macintosh Electron/45", True)
+    assert [item["active"] for item in presence.snapshot(first)] == [True, False]
+    presence.observe(second, "Linux unknown", False)
+    assert [item["client"] for item in presence.snapshot(first)] == [
+        "Web browser",
+        "Reflexio desktop app",
+    ]
+    presence.observe(third, "Windows Chrome/1 Edg/1", False)
+    assert [item["client"] for item in presence.snapshot(first)] == [
+        "Microsoft Edge",
+        "Web browser",
+    ]

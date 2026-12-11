@@ -1,0 +1,66 @@
+"""Recent authenticated client activity for the running service."""
+
+import re
+import threading
+import time
+from typing import TypedDict
+
+ACTIVE_SECONDS = 90
+MAX_CLIENTS = 128
+PLATFORMS = (
+    (r"iphone|ipad|ipod", "iOS"),
+    (r"android", "Android"),
+    (r"cros", "ChromeOS"),
+    (r"windows", "Windows"),
+    (r"macintosh|mac os x", "macOS"),
+    (r"linux", "Linux"),
+)
+CLIENTS = (
+    (r"electron/", "Reflexio desktop app"),
+    (r"edg(?:e|ios|a)?/", "Microsoft Edge"),
+    (r"firefox/|fxios/", "Firefox"),
+    (r"chrome/|crios/", "Chrome"),
+    (r"safari/", "Safari"),
+)
+
+
+class Device(TypedDict):
+    client: str
+    platform: str
+    local: bool
+    last_seen: float
+
+
+class DevicePresence:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.devices: dict[tuple[bool, str], Device] = {}
+
+    def observe(self, device_id: object, user_agent: str, local: bool) -> None:
+        if not isinstance(device_id, str) or not re.fullmatch(r"[a-f0-9]{32}", device_id):
+            raise ValueError("Invalid device identifier.")
+        agent = user_agent.lower()[:512]
+        platform = next((name for pattern, name in PLATFORMS if re.search(pattern, agent)), "")
+        client = next(
+            (name for pattern, name in CLIENTS if re.search(pattern, agent)), "Web browser"
+        )
+        key = (local, device_id)
+        with self.lock:
+            self.devices.pop(key, None)
+            self.devices[key] = Device(
+                client=client, platform=platform, local=local, last_seen=time.time()
+            )
+            if len(self.devices) > MAX_CLIENTS:
+                self.devices.pop(next(iter(self.devices)))
+
+    def snapshot(self, current: str | None) -> list[dict]:
+        with self.lock:
+            now = time.time()
+            return [
+                {
+                    **record,
+                    "current": key == (True, current),
+                    "active": now - record["last_seen"] <= ACTIVE_SECONDS,
+                }
+                for key, record in reversed(self.devices.items())
+            ]

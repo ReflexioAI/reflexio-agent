@@ -64,6 +64,7 @@
       <button id="shortcutsNav" aria-controls="shortcutsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.33 0h.01m3.33 0h.01M17 10h.01M7 14h.01m3 0h4m3 0h.01"/></svg>Keyboard shortcuts</button>
       <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
       <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
+      <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
       <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
     </nav>
     <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
@@ -99,6 +100,15 @@
         <p id="dashboardHint" class="settings-hint" hidden></p>
         <div id="dashboardItems"></div>
       </div>
+    </section>
+  </main>
+  <main id="devicesPage" class="settings-page" aria-labelledby="devicesHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Devices</span></header>
+    <section class="settings-content">
+      <h1 id="devicesHeading">Devices</h1>
+      <p class="settings-lead">See which devices have used this Reflexio server since it started.</p>
+      <p id="devicesStatus" class="settings-status" role="status"></p>
+      <ul id="deviceList" aria-label="Devices"></ul>
     </section>
   </main>
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
@@ -1317,6 +1327,51 @@
       void chromeSetting("status");
       if (local) void showAccessRules("sites");
     };
+    const devicesPage = el("#devicesPage"), devicesStatus = el("#devicesStatus"), deviceList = el("#deviceList");
+    let deviceId = localStorage.reflexioDeviceId;
+    if (!/^[a-f0-9]{32}$/.test(deviceId || "")) {
+      deviceId = Array.from(crypto.getRandomValues(new Uint8Array(16)), value =>
+        value.toString(16).padStart(2, "0")).join("");
+      localStorage.reflexioDeviceId = deviceId;
+    }
+    function renderDevices(devices) {
+      const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
+      const rows = devices.map(device => {
+        const row = node("li", "");
+        row.className = "settings-card";
+        const title = node("div", "");
+        title.className = "device-title";
+        title.append(node("strong", [localize(device.client), device.platform].filter(Boolean).join(" · ")),
+          node("span", localize(device.active ? "Active recently" : "Inactive")));
+        const details = node("p", "");
+        details.className = "settings-hint";
+        details.textContent = [
+          localize(device.local ? "On this computer" : "Paired device"),
+          device.current ? localize("This device") : "",
+          localize("Last seen {time}").replace("{time}", dates.format(device.last_seen * 1000)),
+        ].filter(Boolean).join(" · ");
+        row.append(title, details);
+        return row;
+      });
+      deviceList.replaceChildren(...rows);
+      devicesStatus.textContent = rows.length ? "" : localize("No recent device activity.");
+    }
+    async function refreshDevices() {
+      try {
+        await post("/device-presence", {id: deviceId});
+        if (devicesPage.hidden) return;
+        const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
+        if (!response.ok) throw Error();
+        renderDevices(await response.json());
+      } catch {
+        if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
+      }
+    }
+    el("#devicesNav").hidden = !local;
+    el("#devicesNav").onclick = () => {
+      showSettingsPage(devicesPage);
+      void refreshDevices();
+    };
     const vaultForm = el("#vaultForm"), vaultStatus = el("#vaultStatus");
     const vaultButtons = vaultForm.querySelectorAll("button");
     function setVaultBusy(busy) {
@@ -2252,6 +2307,9 @@
         ...(el("#shortcutsNav").hidden ? [] : [
           settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
         ]),
+        ...(local ? [
+          settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
+        ] : []),
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
@@ -2504,6 +2562,11 @@
     };
     list();
     update();
+    void refreshDevices();
+    setInterval(() => { if (!desktopMinimized && !document.hidden) void refreshDevices(); }, 25000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) void refreshDevices();
+    });
     setInterval(() => { if (!desktopMinimized) void update(); }, 600);
     setInterval(() => {
       if (titleRevision && !desktopMinimized && !document.hidden) void list(undefined, true).catch(() => {});

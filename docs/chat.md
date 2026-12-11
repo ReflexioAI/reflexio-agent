@@ -28,6 +28,12 @@ Both addresses open the same agent. Use **Open on this computer** in a browser o
 
 Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials on the host. For microphone dictation on your phone, use the HTTPS setup below. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
 
+On the computer running Reflexio, open **Settings → Devices** to see recently
+active desktop and browser clients. Each row shows the app or browser,
+operating system when available, whether the client is local or paired, and
+when it was last seen. Separate browsers can appear as separate entries on the
+same physical device. The list resets when the service restarts.
+
 ### iPhone dictation over Wi-Fi
 
 Safari needs a trusted HTTPS connection to use the microphone. On your Mac, copy the Wi-Fi IP address from the printed **Same network** link, then stop the service with Ctrl+C. Install mkcert and issue a certificate for that address. Replace the example IP with your Mac’s current Wi-Fi IP. [mkcert installation and mobile trust instructions](https://github.com/FiloSottile/mkcert#mobile-devices)
