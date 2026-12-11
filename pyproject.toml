@@ -3,7 +3,9 @@ name = "reflexio-agent"
 version = "0.1.0"
 description = "Local personal agent"
 readme = "README.md"
-authors = [{ name = "ReflexioAI" }]
+authors = [
+    { name = "guangyu-reflexio", email = "guangyu@reflexio.ai" }
+]
 requires-python = ">=3.12"
 dependencies = [
     "mini-swe-agent",
