@@ -591,6 +591,8 @@ def test_search_keyboard_selection_after_server_error(chat_page: Page):
     page.route("**/search?*", lambda route: route.fulfill(status=503), times=1)
     page.get_by_role("button", name="Search", exact=True).click()
     expect(page.locator("#searchStatus strong")).to_have_text("Could not search chats.")
+    # Beside usable local results, the error stays one compact line.
+    expect(page.locator("#searchStatus")).to_have_class("compact")
     dialog = page.get_by_role("dialog", name="Search")
     # Local sections still work while chat search is unavailable.
     expect(dialog.get_by_role("option", name="New chat")).to_be_visible()
@@ -773,7 +775,9 @@ def test_search_palette_rows_keys_and_empty_states(chat_page: Page):
     expect(dialog.locator("#searchStatus strong")).to_have_text("No results")
     expect(dialog.locator("#searchStatus")).to_contain_text("search for a setting or action")
     query.press("Tab")
-    expect(dialog.locator("#searchStatus")).to_contain_text("Press Tab to search everything.")
+    expect(dialog.locator("#searchStatus")).to_contain_text(
+        "Choose All above to search everything."
+    )
 
 
 def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: Page):

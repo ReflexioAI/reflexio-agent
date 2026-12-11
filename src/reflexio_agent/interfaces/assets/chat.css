@@ -99,8 +99,10 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .palette-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .palette-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .palette-text strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; font-weight: 500; letter-spacing: -.005em; }
-.palette-detail { flex: 0 10000 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); font-size: .8rem; }
+.palette-detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); font-size: .8rem; }
 .palette-detail::before { content: "·"; margin-right: 7px; }
+/* A long title leaves the detail a readable share of the row. */
+.palette-line:has(.palette-detail) strong { max-width: 62%; }
 .palette-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); font-size: .8rem; line-height: 1.4; }
 .palette-text mark { background: transparent; color: var(--ink); font-weight: 650; }
 .palette-meta { flex: none; display: flex; align-items: center; gap: 8px; }
@@ -118,9 +120,23 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 @media (prefers-reduced-motion: reduce) { .palette-skeleton, #chatSearch[open] { animation: none; } }
 #searchStatus { margin: 0; padding: 28px 16px 32px; display: grid; gap: 4px; justify-items: center; text-align: center; color: var(--subtle); font-size: .8rem; }
 #searchStatus strong { color: var(--ink); font-size: .9rem; font-weight: 500; }
+#searchStatus.compact { padding: 8px 16px; border-top: 1px solid var(--line); }
+#searchStatus.compact strong { color: var(--subtle); font-size: .8rem; font-weight: 400; }
 .palette-footer { display: flex; justify-content: flex-end; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); color: color-mix(in srgb, var(--subtle) 85%, transparent); font-size: .7rem; }
 .palette-footer span { display: flex; align-items: center; gap: 5px; }
-@media (max-width: 640px) { .palette-footer, .palette-row kbd { display: none; } }
+/* In short windows the results keep the space the key hints and top margin would take. */
+@media (max-height: 480px) {
+  #chatSearch[open] { margin-top: 16px; max-height: calc(100vh - 32px); }
+  .palette-footer { display: none; }
+}
+@media (max-width: 640px) {
+  .palette-footer, .palette-row kbd { display: none; }
+  /* On narrow screens the detail moves under the title instead of squeezing beside it. */
+  .palette-line { flex-direction: column; align-items: stretch; gap: 0; }
+  .palette-line:has(.palette-detail) strong { max-width: none; }
+  .palette-detail { flex: none; }
+  .palette-detail::before { content: none; }
+}
 #searchStatus:empty { display: none; }
 
 .history { flex: 1; min-height: 0; overflow: auto; }

@@ -203,11 +203,13 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     const [heading, hint] = chatState === "error" ? ["Could not search chats.", "Check that Reflexio is running, then try again."]
       : options.length || (chatState === "loading" && list.firstChild) ? ["", ""]
         : chatState === "loading" ? ["Searching…", ""]
-          : query && scope !== "all" ? ["No results", "Press Tab to search everything."]
+          : query && scope !== "all" ? ["No results", "Choose All above to search everything."]
             : query ? ["No results", "Try other words, or search for a setting or action."]
               : ["No chats yet", "Start a new chat and it will show up here."];
+    // Beside usable results, the error stays one compact line so the results keep their space.
+    status.classList.toggle("compact", options.length > 0);
     status.replaceChildren(...(heading ? [Object.assign(document.createElement("strong"), { textContent: localize(heading) })] : []),
-      ...(hint ? [Object.assign(document.createElement("span"), { textContent: localize(hint) })] : []));
+      ...(hint && !options.length ? [Object.assign(document.createElement("span"), { textContent: localize(hint) })] : []));
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
     select(keep ? selectedId : options[0]?.row.dataset.id);
   }
@@ -224,7 +226,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       input.setAttribute("aria-activedescendant", active.id);
       // The first row scrolls to the top, so its section heading stays visible.
       if (scroll && active === options[0].row) list.scrollTop = 0;
-      else if (scroll) active.scrollIntoView({ block: "nearest" });
+      // Content above the first row, such as loading placeholders, can still push it out of view.
+      if (scroll) active.scrollIntoView({ block: "nearest" });
     } else input.removeAttribute("aria-activedescendant");
   }
 
