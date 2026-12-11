@@ -8,7 +8,8 @@ from typing import TypedDict
 ACTIVE_SECONDS = 90
 MAX_CLIENTS = 128
 PLATFORMS = (
-    (r"iphone|ipad|ipod", "iOS"),
+    (r"ipad", "iPadOS"),
+    (r"iphone|ipod", "iOS"),
     (r"android", "Android"),
     (r"cros", "ChromeOS"),
     (r"windows", "Windows"),
@@ -36,11 +37,13 @@ class DevicePresence:
         self.lock = threading.Lock()
         self.devices: dict[tuple[bool, str], Device] = {}
 
-    def observe(self, device_id: object, user_agent: str, local: bool) -> None:
+    def observe(self, device_id: object, user_agent: str, local: bool, *, ipad=False) -> None:
         if not isinstance(device_id, str) or not re.fullmatch(r"[a-f0-9]{32}", device_id):
             raise ValueError("Invalid device identifier.")
         agent = user_agent.lower()[:512]
         platform = next((name for pattern, name in PLATFORMS if re.search(pattern, agent)), "")
+        if ipad and platform == "macOS":
+            platform = "iPadOS"
         client = next(
             (name for pattern, name in CLIENTS if re.search(pattern, agent)), "Web browser"
         )

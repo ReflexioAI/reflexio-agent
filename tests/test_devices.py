@@ -48,3 +48,5 @@ def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
         "Microsoft Edge",
         "Web browser",
     ]
+    presence.observe(third, "Macintosh Safari/1", False, ipad=True)
+    assert presence.snapshot(first)[0]["platform"] == "iPadOS"

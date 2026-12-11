@@ -1332,8 +1332,13 @@
     if (!/^[a-f0-9]{32}$/.test(deviceId || "")) {
       deviceId = Array.from(crypto.getRandomValues(new Uint8Array(16)), value =>
         value.toString(16).padStart(2, "0")).join("");
-      localStorage.reflexioDeviceId = deviceId;
+      try {
+        localStorage.setItem("reflexioDeviceId", deviceId);
+      } catch {
+        // This page can still report activity with its in-memory identifier.
+      }
     }
+    const ipad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
     function renderDevices(devices) {
       const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
       const rows = devices.map(device => {
@@ -1358,7 +1363,7 @@
     }
     async function refreshDevices() {
       try {
-        await post("/device-presence", {id: deviceId});
+        await post("/device-presence", {id: deviceId, ipad});
         if (devicesPage.hidden) return;
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();

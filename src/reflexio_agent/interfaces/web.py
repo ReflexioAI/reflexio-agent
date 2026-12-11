@@ -546,7 +546,10 @@ def serve(
                     if not isinstance(args, dict):
                         return self.reply(400, {})
                     devices.observe(
-                        args.get("id"), self.headers.get("User-Agent", ""), self.local()
+                        args.get("id"),
+                        self.headers.get("User-Agent", ""),
+                        self.local(),
+                        ipad=args.get("ipad") is True,
                     )
                     return self.reply(200, {})
                 if self.path == "/vault":
