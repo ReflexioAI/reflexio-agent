@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   python:
+    name: Full Python
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -28,6 +29,7 @@ jobs:
       - run: uv run pytest -q -rs --cov=reflexio_agent --cov-report=term --cov-report=json
       - run: uv run --locked python tests/check_python_coverage.py coverage.json
   web:
+    name: Full Web
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 20

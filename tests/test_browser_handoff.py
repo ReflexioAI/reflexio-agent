@@ -132,14 +132,6 @@ def test_browser_handoff_requires_visible_window_and_waits_for_resume():
 
 
 @pytest.mark.unit
-def test_browser_rejects_empty_delegated_task():
-    from reflexio_agent.subagents import assignment
-
-    with pytest.raises(ValueError, match="needs instructions"):
-        assignment("Use local information", " ")
-
-
-@pytest.mark.unit
 def test_browser_launch_retries_only_for_missing_runtime(monkeypatch):
     from unittest.mock import Mock
 

@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   python:
+    name: Fast Python
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,6 +27,7 @@ jobs:
       - run: uv run --locked pytest -q -rs -m '(unit or evaluation) and not (browser or docker)'
       - run: uv run --locked pytest -q tests/test_web_api.py
   web:
+    name: Fast Web
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

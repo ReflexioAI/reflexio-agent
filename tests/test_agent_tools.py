@@ -365,3 +365,11 @@ def test_large_tool_result_preserves_memory_evidence_ids():
     prompt = requests.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:")[0]
     assert len(prompt) <= 24000
     assert [row["id"] for row in json.loads(prompt)] == ["question", "weather", "reply"]
+
+
+@pytest.mark.unit
+def test_subagent_rejects_empty_delegated_task():
+    from reflexio_agent.subagents import assignment
+
+    with pytest.raises(ValueError, match="needs instructions"):
+        assignment("Use local information", " ")
