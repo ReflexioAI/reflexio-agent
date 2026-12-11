@@ -96,16 +96,26 @@ class Session:
                 continue
         return None
 
-    def retry_branch(self, reply_id):
+    def retry_branch(self, event_id):
         """Fork the conversation immediately before the selected user turn."""
         with self.writer:
             events = self.events()
-            reply = next(
-                (e for e in events if e["id"] == reply_id and e["kind"] == "assistant"), None
+            target = next(
+                (
+                    e
+                    for e in events
+                    if e["id"] == event_id
+                    and (
+                        e["kind"] == "assistant"
+                        or (e["kind"] == "finished" and e["data"] != "complete")
+                    )
+                ),
+                None,
             )
-            if reply is None:
-                raise ValueError("Reply not found.")
-            turn = [e for e in events if e["run"] == reply["run"]]
+            if target is None:
+                raise ValueError("Retry target not found.")
+            run = target["run"]
+            turn = [e for e in events if e["run"] == run]
             prompt = next((e["data"] for e in turn if e["kind"] == "user"), None)
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Original prompt not found.")
@@ -125,7 +135,7 @@ class Session:
                 files.mkdir(parents=True)
                 with (branch / "events.jsonl").open("w", encoding="utf-8") as journal:
                     for event in events:
-                        if event["run"] == reply["run"]:
+                        if event["run"] == run:
                             break
                         data = event["data"]
                         if event["kind"] in {"attachment", "tool_result"} and isinstance(

@@ -318,6 +318,7 @@ const spanish = {
   "Restore memory/NAME or undo an applied proposal ID": "Restaurar memory/NAME o deshacer una propuesta aplicada por ID",
   "Resume": "Continuar",
   "Resume reading": "Reanudar lectura",
+  "Retry": "Reintentar",
   "Retry in a new chat": "Reintentar en un chat nuevo",
   "Review each batch before it runs on the agent host.": "Revisa cada lote de comandos antes de que se ejecute en el equipo del agente.",
   "Run once": "Ejecutar una vez",
