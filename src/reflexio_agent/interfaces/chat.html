@@ -1545,6 +1545,7 @@
       URL.revokeObjectURL(viewerImage.src);
       viewerImage.removeAttribute("src");
     };
+    let retryingView = null;
     const speechEngine = el("#speechEngine");
     speechEngine.value = localStorage.speechEngine || "local";
     if (!speechEngine.value) speechEngine.value = "local";
@@ -1571,6 +1572,7 @@
       if (!prompt?.nextElementSibling) return;
       const section = prompt.nextElementSibling;
       sendingView = view;
+      retryingView = view;
       replyActions.stop();
       section.dataset.retrying = "";
       const activity = el("#runActivity");
@@ -1587,6 +1589,7 @@
           void showMessagePopup(String(error));
         }
       } finally {
+        if (retryingView === view) retryingView = null;
         if (sendingView === view) sendingView = null;
       }
     }
@@ -1604,6 +1607,7 @@
       if (article.dataset.sessionId === s) {
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
       }
+      if (sent) article.dataset.sessionId = s;
       replyActions.stop();
       attachments.clear();
       chatView++;
@@ -1792,10 +1796,10 @@
     let transcriptRequest = 0, latestTranscript = 0;
     async function update() {
       const active = id, view = chatView;
-      if (!active || sendingView === view) return;
+      if (!active) return;
       const request = ++transcriptRequest;
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
-      if (view !== chatView || sendingView === view || request < latestTranscript) return;
+      if (view !== chatView || retryingView === view || request < latestTranscript) return;
       if (!response?.ok && !el("#runActivity").hidden) {
         el("#runActivity").textContent = localize("Reconnecting…");
       }
@@ -1807,7 +1811,7 @@
       }
       if (!response.ok) return;
       const rows = await response.json();
-      if (view !== chatView || sendingView === view || request < latestTranscript) return;
+      if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
@@ -1824,6 +1828,8 @@
         if (newPrompt?.run === retryRun) retriedMessage = newPrompt;
       }
       el("#stop").hidden = lastRun?.kind !== "started";
+      // Until the send returns its journal cursor, a poll could already include the local prompt.
+      if (sendingView === view) return;
       if (pendingPrompt) {
         const {section, after} = pendingPrompt;
         const recorded = rows.slice(after ?? rows.length).find(e => e.kind === "user");
