@@ -19,9 +19,9 @@ from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import write_title
-from reflexio_agent.learning import InvalidLearningResponse, extract
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -444,7 +444,7 @@ def run(
                     event("candidates", proposals)
 
             def report_learning_error(reason):
-                logging.getLogger("reflexio_agent.learning").info(
+                logging.getLogger("reflexio_agent.conversation_learning").info(
                     "Automatic memory extraction failed (session=%s run=%s): %s",
                     session.id,
                     identity,

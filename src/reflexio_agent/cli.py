@@ -193,7 +193,7 @@ def dispatch(p, a):
             from reflexio_agent.interfaces.web import serve
 
             logging.basicConfig(stream=sys.stdout)
-            logging.getLogger("reflexio_agent.learning").setLevel(logging.INFO)
+            logging.getLogger("reflexio_agent.conversation_learning").setLevel(logging.INFO)
             if a.https and a.lan is False:
                 p.error("--https requires Wi-Fi sharing; remove --local-only")
             if a.https and not 0 <= a.https_port <= 65535:

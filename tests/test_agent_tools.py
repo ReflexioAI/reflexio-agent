@@ -202,7 +202,7 @@ def test_search_without_sqlite_fts(monkeypatch):
 
 @pytest.mark.integration
 def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monkeypatch):
-    from reflexio_agent.learning import InvalidLearningResponse, extract
+    from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     apply(propose("memory", "large", "A" * 19000, []))
@@ -450,7 +450,7 @@ def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, htm
 
 @pytest.mark.unit
 def test_large_tool_result_preserves_memory_evidence_ids():
-    from reflexio_agent.learning import extract
+    from reflexio_agent.conversation_learning import extract
 
     events = [
         {"id": "question", "kind": "user", "data": "What's the weather?"},
