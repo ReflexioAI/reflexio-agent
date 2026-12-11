@@ -341,7 +341,8 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
           source.className = "tool-source";
           source.tabIndex = 0;
           const code = node("code");
-          code.innerHTML = data.body_html; // The backend returns escaped Pygments tokens.
+          if (data.body.includes("\0")) code.textContent = data.body;
+          else code.innerHTML = data.body_html; // The backend returns escaped Pygments tokens.
           source.replaceChildren(code);
         }
         content.replaceChildren(node("h3", localize("Contents")), source);

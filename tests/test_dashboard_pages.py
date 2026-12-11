@@ -400,6 +400,10 @@ def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_
     windows.mkdir()
     crlf = "#!/bin/bash\r\nprintf '%s' 'A\rB'\r\n"
     (windows / "tool.sh").write_bytes(crlf.encode())
+    binary = folder / "with-null"
+    binary.mkdir()
+    with_null = "printf 'A\0B'"
+    (binary / "tool.sh").write_bytes(with_null.encode())
     page.get_by_role("button", name="Open dashboard").click()
     page.get_by_role("navigation", name="Dashboard pages").get_by_role(
         "button", name="Tools", exact=True
@@ -443,6 +447,10 @@ def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_
         }"""
     )
     assert selected_text == crlf
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="with-null").click()
+    expect(source.locator("code")).to_be_visible()
+    assert source.text_content() == with_null
     page.get_by_role("button", name="Close details").click()
     rows.filter(has_text="incomplete").click()
     expect(source).to_have_text(incomplete)

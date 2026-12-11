@@ -21,6 +21,8 @@ _languages = frozenset(
 )
 _code_limit = 32_000
 _json_tokens = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}:,]|[^\[\]{}:," \t\r\n]+')
+_bash_ansi_quote_start = re.compile(r"\$'")
+_bash_ansi_quote = re.compile(r"\$'(?:\\[\s\S]|[^'\\])*+'")
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -138,7 +140,21 @@ def _indent_json(source: str) -> str:
 def render_tool_source(source: str, *, generated: bool) -> str:
     if generated and len(source) <= _code_limit:
         source = _indent_json(source)
-    code = _highlight_code(source, "json" if generated else "bash")[1]
+    # Pygments can backtrack on an unfinished ANSI-C quote. Check it using a
+    # possessive pattern before passing a script to the Bash lexer.
+    incomplete_quote = (
+        not generated
+        and len(source) <= _code_limit
+        and any(
+            not _bash_ansi_quote.match(source, start.start())
+            for start in _bash_ansi_quote_start.finditer(source)
+        )
+    )
+    code = (
+        escape(source)
+        if incomplete_quote
+        else _highlight_code(source, "json" if generated else "bash")[1]
+    )
     # HTML parsing normalizes literal carriage returns, even inside <pre>.
     return code.replace("\r", "&#13;")
 

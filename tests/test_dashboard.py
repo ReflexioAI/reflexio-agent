@@ -25,6 +25,13 @@ def test_tool_source_preserves_tokens_and_limits_indentation(source, expected):
 
 
 @pytest.mark.unit
+def test_tool_source_skips_highlighting_unfinished_ansi_c_quotes():
+    source = "printf $'" + r"\1" * 8
+    assert unescape(render_tool_source(source, generated=False)) == source
+    assert 'class="s1"' in render_tool_source(source + "'", generated=False)
+
+
+@pytest.mark.unit
 def test_dashboard_skips_oversized_and_non_file_memories(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     memory = tmp_path / "memory"
