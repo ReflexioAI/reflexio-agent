@@ -279,7 +279,7 @@ def test_search_rewrite_falls_back_to_original(rewritten):
     ask = Mock(return_value={"query": rewritten})
     if isinstance(rewritten, Exception):
         ask.side_effect = rewritten
-    requests = Mock(demo=False, left=3, ask=ask)
+    requests = Mock(demo=False, left=4, ask=ask)
     assert "Use metric units." in search_catalog(catalog, requests, "metric")
     ask.assert_called_once()
     ask.side_effect = InterruptedError("cancelled")
@@ -290,12 +290,12 @@ def test_search_rewrite_falls_back_to_original(rewritten):
 @pytest.mark.unit
 def test_search_rewrite_skips_empty_inputs_and_reserves_a_reply():
     catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
-    requests = Mock(demo=False, left=3)
+    requests = Mock(demo=False, left=4)
     assert search_catalog(Catalog({}, {}), requests, "metric") == ""
     assert search_catalog(catalog, requests, " ") == ""
     with pytest.raises(ValueError, match="text query"):
         search_catalog(catalog, requests, None)
-    requests.left = 2
+    requests.left = 3
     assert "Use metric units." in search_catalog(catalog, requests, "metric")
     requests.ask.assert_not_called()
 
@@ -306,8 +306,8 @@ def test_search_rewrite_retains_exact_matches():
         {("skills", "glossary"): "Project terminology", ("skills", "dictionary"): "Word lookup"},
         {},
     )
-    requests = Mock(demo=False, left=3)
-    requests.ask.return_value = {"query": "dictionary"}
+    requests = Mock(demo=False, left=4)
+    requests.ask.return_value = {"query": "dictionary " + " ".join(f"a{i}" for i in range(63))}
     assert search_catalog(catalog, requests, "skills/glossary").startswith("skills/glossary:")
     requests.ask.assert_not_called()
     assert {

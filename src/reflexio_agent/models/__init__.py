@@ -268,7 +268,9 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
-                if (claude or responses_api or purpose == "host_review") and not completed:
+                if (
+                    claude or responses_api or purpose in {"host_review", "search_rewrite"}
+                ) and not completed:
                     raise ValueError("Incomplete provider response")
                 if purpose in {"chat", "extract", "tune", "title", "host_review", "search_rewrite"}:
                     lines = content.strip().splitlines()

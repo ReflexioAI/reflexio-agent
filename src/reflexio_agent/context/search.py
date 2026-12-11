@@ -18,7 +18,7 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
     key = re.sub(r"[^\w]+", "-", query.casefold()).strip("-")
     if (
         requests.demo
-        or requests.left <= 2
+        or requests.left <= 3
         or not key
         or not names
         or any(key in {name, f"{kind}-{name}"} for kind, name in names)
@@ -65,5 +65,5 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
         logger.info("Catalog query reformulation failed (%s)", type(exc).__name__)
     else:
         if isinstance(rewritten, str) and rewritten.strip() and len(rewritten) <= 300:
-            query = f"{rewritten}\n{query}"
+            return catalog.retrieve(query, expansion=rewritten)
     return catalog.retrieve(query)
