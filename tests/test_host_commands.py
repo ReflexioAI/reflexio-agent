@@ -1,3 +1,4 @@
+import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -65,7 +66,7 @@ def test_chat_runs_command_only_after_approval(tmp_path):
 
     from playwright.sync_api import expect, sync_playwright
 
-    alternate = tmp_path / "two  spaces"
+    alternate = tmp_path / "two  spaces café"
     alternate.mkdir()
     script = """
 from reflexio_agent.configuration import home
@@ -83,7 +84,7 @@ def ask(self, messages, purpose, **kwargs):
         return {'tool': 'host_command', 'args': {'commands': [['/bin/sh', '-c', 'uname -s']]}}
     args = {'commands': [['/usr/bin/uname', '-s']]}
     if 'different directory' in user:
-        args['cwd'] = str(home() / 'two  spaces')
+        args['cwd'] = str(home() / 'two  spaces café')
     if 'different arguments' in user:
         args['commands'] = [['/usr/bin/uname', '-m']]
     return {'tool': 'host_command', 'args': args}
@@ -224,7 +225,8 @@ serve(0, True, '')
                     expect(banner.get_by_role("button", name="Run once")).to_be_visible()
                     expect(trust_button).to_have_count(int(eligible))
                     if prompt == "Check in a different directory":
-                        assert banner.locator("p code").inner_text() == f'"{alternate}"'
+                        expected_directory = json.dumps(str(alternate.resolve()))
+                        assert banner.locator("p code").inner_text() == expected_directory
                     if not eligible:
                         forged = page.evaluate("""async () => {
                           const id = localStorage.session;
