@@ -67,6 +67,8 @@ def prepare_mac_bundle(bundle: Path):
             ["/usr/bin/codesign", "--force", "--sign", "-", str(target)],
             check=True,
         )
+    # Record the icon outside the signed bundle only after signing succeeds.
+    (bundle.parent / "icon.sha256").write_text(hashlib.sha256(mac_icon()).hexdigest())
 
 
 def electron_runtime() -> Path:
@@ -82,14 +84,13 @@ def electron_runtime() -> Path:
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
-            bundle = release / "Reflexio Agent.app"
             try:
-                current = (bundle / "Contents/Resources/reflexio.icns").read_bytes()
+                prepared = (release / "icon.sha256").read_text()
             except OSError:
-                current = b""
+                prepared = ""
             # Refresh an icon from an earlier release without downloading Electron again.
-            if mac and current != mac_icon():
-                prepare_mac_bundle(bundle)
+            if mac and prepared != hashlib.sha256(mac_icon()).hexdigest():
+                prepare_mac_bundle(release / "Reflexio Agent.app")
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"

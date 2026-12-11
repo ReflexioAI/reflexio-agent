@@ -116,12 +116,23 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
 
     # A runtime prepared with an older icon is refreshed and re-signed in place.
     release = next(path for path in (tmp_path / "runtimes").iterdir() if path.is_dir())
-    (release / "Reflexio Agent.app/Contents/Resources/reflexio.icns").write_bytes(b"icns-old")
+    icns = release / "Reflexio Agent.app/Contents/Resources/reflexio.icns"
+    icns.write_bytes(b"icns-old")
+    (release / "icon.sha256").unlink()
+    # An interrupted signing run is retried on the next launch.
+    monkeypatch.setattr(
+        desktop.subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(OSError())
+    )
+    with pytest.raises(OSError):
+        desktop.electron_runtime()
+    assert icns.read_bytes() == desktop.mac_icon()
+    monkeypatch.setattr(desktop.subprocess, "run", run)
+    del commands[:]
+    desktop.open_window("private-url")
     desktop.open_window("private-url")
     assert len(downloads) == 2
-    assert [command[0] for command in commands[4:]] == ["/usr/bin/codesign", commands[3][0]]
-    icns = release / "Reflexio Agent.app/Contents/Resources/reflexio.icns"
-    assert icns.read_bytes() == desktop.mac_icon()
+    assert [command[0] for command in commands] == ["/usr/bin/codesign", *[commands[1][0]] * 2]
+    assert commands[1][0].name == "Electron"
 
 
 @pytest.mark.unit
