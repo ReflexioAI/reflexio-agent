@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, Notification, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, shell } = require("electron");
 const { join } = require("node:path");
 const icon = join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
@@ -22,9 +22,9 @@ app.whenReady().then(async () => {
     width: 1120, height: 780, show: false, autoHideMenuBar: true,
     webPreferences: {
       sandbox: true, contextIsolation: true, nodeIntegration: false,
-      ...(notificationsSupported && {
-        preload: join(__dirname, "desktop_preload.cjs"), backgroundThrottling: false,
-      }),
+      preload: join(__dirname, "desktop_preload.cjs"),
+      ...(notificationsSupported && { backgroundThrottling: false }),
+      additionalArguments: notificationsSupported ? ["--reflexio-notifications"] : [],
     }
   });
   const initial = new URL(url);
@@ -48,6 +48,41 @@ app.whenReady().then(async () => {
     return next.protocol === "http:" && next.pathname === "/" &&
       next.searchParams.get("client") === "desktop" && /^#[-_A-Za-z0-9]{43}$/.test(next.hash);
   }
+  function isLocalChat(url) {
+    if (!URL.canParse(url)) return false;
+    const page = new URL(url);
+    return page.protocol === "http:" && page.hostname === "127.0.0.1" &&
+      page.pathname === "/" && page.searchParams.get("client") === "desktop";
+  }
+  const dictationKeys = ["CommandOrControl+Shift+Space", "CommandOrControl+Alt+Shift+D"];
+  let dictationKey = "", lastPress = -Infinity;
+  function toggleDictation() {
+    const now = performance.now(), interval = now - lastPress;
+    lastPress = now;
+    if (interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send("reflexio:toggle-dictation");
+  }
+  ipcMain.handle("reflexio:dictation-shortcut", (event, key) => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url) || (key !== "" && !dictationKeys.includes(key))) return false;
+    if (key === dictationKey) return true;
+    if (key && !globalShortcut.register(key, toggleDictation)) return false;
+    if (dictationKey) globalShortcut.unregister(dictationKey);
+    dictationKey = key;
+    return true;
+  });
+  function clearDictationShortcut() {
+    if (dictationKey) globalShortcut.unregister(dictationKey);
+    dictationKey = "";
+  }
+  win.webContents.on("did-navigate", clearDictationShortcut);
+  win.once("closed", () => {
+    ipcMain.removeHandler("reflexio:dictation-shortcut");
+    clearDictationShortcut();
+  });
   if (notificationsSupported) {
     const reportMinimized = () => win.webContents.send("reflexio:minimized", win.isMinimized());
     win.on("minimize", reportMinimized);

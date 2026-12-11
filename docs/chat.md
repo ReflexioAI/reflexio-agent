@@ -58,6 +58,8 @@ In desktop or web chat, choose a model for the active connection beside the mess
 
 Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
 
+When Reflexio Desktop is connected to the agent on this computer, open **Settings → Keyboard shortcuts** and choose a key combination for **Dictate to Reflexio**. Press it while the app is open to bring the current chat forward and start recording, even from another app. Press it again or choose **Stop and send** to send the transcription. If you have an existing draft, an attachment, or an active reply, the transcript stays in the composer for review. If a recording reaches the two-minute limit, review and send the transcript from the composer.
+
 ## Search
 
 Press Cmd+K (Ctrl+K on Windows and Linux) or select **Search** in the sidebar to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.

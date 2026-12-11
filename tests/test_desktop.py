@@ -28,7 +28,8 @@ const {app, BrowserWindow, Notification} = require("electron");
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     show: false,
-    webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2]},
+    webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2],
+                     additionalArguments: ["--reflexio-notifications"]},
   });
   await win.loadURL("data:text/html,Reflexio");
   const bridge = await win.webContents.executeJavaScript(

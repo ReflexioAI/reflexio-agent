@@ -465,6 +465,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 
 #voiceBar { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 #voiceBar button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+#voiceBar #finishRecording[data-send] { width: auto; padding-inline: 12px; border-radius: 18px; }
 #discardRecording { font-size: 1.3rem; }
 #voiceWave { flex: 1; min-width: 0; height: 32px; color: var(--subtle); }
 #chat form:has(#voiceBar:not([hidden])) :is(textarea, .attach-tool, .composer-options, #dictate) { display: none; }
