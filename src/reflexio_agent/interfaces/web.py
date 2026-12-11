@@ -414,7 +414,9 @@ def serve(
                 query = parse_qs(urlsplit(self.path).query).get("q", [""])[0]
                 if len(query) > 256:
                     return self.reply(400, {"error": "Search up to 256 characters."})
-                return self.reply(200, sidebar_sessions(query, include_updated=True)[:50])
+                return self.reply(
+                    200, sidebar_sessions(query, include_updated=True, include_preview=True)[:50]
+                )
             if path == "/sidebar":
                 revision = "0"
                 with suppress(FileNotFoundError):

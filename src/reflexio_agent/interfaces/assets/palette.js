@@ -75,7 +75,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     const query = input.value.trim();
     const items = [
       ...chats.map(chat => ({
-        section: "chats", id: "chat:" + chat.id, title: chat.title, detail: chat.snippet,
+        // A matched message shows on its own line; otherwise the opening message tells similar titles apart.
+        section: "chats", id: "chat:" + chat.id, title: chat.title, detail: chat.snippet || chat.preview, snippet: Boolean(chat.snippet),
         badge: chat.pinned ? localize("Pinned") : "", updated: chat.updated_ms, matched: Boolean(query), icon: "chat",
         run: () => openChat(chat),
       })),
@@ -105,7 +106,16 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     list.replaceChildren();
     options = [];
     let shortcut = 0;
+    // Until the first chat search returns, hold the space recent chats will take so the list does not jump.
+    if (chatState === "loading" && !chats.length && !query && ["all", "chats"].includes(scope)) {
+      const placeholder = document.createElement("div");
+      placeholder.className = "palette-loading";
+      placeholder.setAttribute("aria-hidden", "true");
+      for (let index = 0; index < 3; index++) placeholder.append(Object.assign(document.createElement("div"), { className: "palette-skeleton" }));
+      groups.unshift({ key: "loading", placeholder });
+    }
     for (const group of groups) {
+      if (group.placeholder) { list.append(group.placeholder); continue; }
       const container = document.createElement("div");
       container.setAttribute("role", "group");
       const header = document.createElement("div");
@@ -126,38 +136,44 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
         icon.setAttribute("aria-hidden", "true");
         const text = document.createElement("span");
         text.className = "palette-text";
+        const line = document.createElement("span");
+        line.className = "palette-line";
         const title = document.createElement("strong");
         title.append(highlight(item.title, query));
-        text.append(title);
+        line.append(title);
+        text.append(line);
+        if (item.detail && item.detail !== item.title) {
+          const detail = document.createElement("small");
+          detail.className = item.snippet ? "palette-snippet" : "palette-detail";
+          detail.append(highlight(item.detail, query));
+          (item.snippet ? text : line).append(detail);
+        }
+        const meta = document.createElement("span");
+        meta.className = "palette-meta";
+        if (item.badge) {
+          const badge = document.createElement("span");
+          badge.className = "palette-badge";
+          badge.textContent = item.badge;
+          meta.append(badge);
+        }
         const age = formatPaletteAge(item.updated, now);
         if (age) {
           const when = document.createElement("small");
           when.className = "palette-age";
           when.textContent = age;
           when.title = localize("Last active {age} ago").replace("{age}", age);
-          title.after(when);
-        }
-        if (item.detail && item.detail !== item.title) {
-          const detail = document.createElement("small");
-          detail.className = "palette-detail";
-          detail.append(highlight(item.detail, query));
-          text.append(detail);
-        }
-        row.append(icon, text);
-        if (item.badge) {
-          const badge = document.createElement("span");
-          badge.className = "palette-badge";
-          badge.textContent = item.badge;
-          row.append(badge);
+          meta.append(when);
         }
         if (shortcut < 9) {
           const keys = document.createElement("kbd");
           keys.textContent = (mac ? "⌘" : "Ctrl ") + ++shortcut;
           keys.setAttribute("aria-hidden", "true");
-          row.append(keys);
+          meta.append(keys);
         }
+        row.append(icon, text, meta);
         row.onclick = () => choose(row);
-        row.onpointermove = () => { moved = true; select(row.dataset.id); };
+        // The pointer selects without scrolling, so hovering never moves the list.
+        row.onpointermove = () => { moved = true; select(row.dataset.id, false); };
         container.append(row);
         options.push({ row, run: item.run });
       }
@@ -178,19 +194,30 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
           select(section?.querySelectorAll('[role="option"]')[limit]?.dataset.id);
         };
         more.onclick = expand;
-        more.onpointermove = () => { moved = true; select(more.dataset.id); };
+        more.onpointermove = () => { moved = true; select(more.dataset.id, false); };
         container.append(more);
         options.push({ row: more, run: expand, keep: true });
       }
       list.append(container);
     }
-    status.textContent = chatState === "error" ? localize("Could not search chats.")
-      : options.length ? "" : chatState === "loading" ? localize("Searching…") : query ? localize("No results") : localize("No chats yet");
+    const loading = Boolean(list.querySelector(".palette-loading"));
+    const [heading, hint] = loading ? ["Searching…", ""] : chatState === "error" ? ["Could not search chats.", "Check that Reflexio is running, then try again."]
+      : options.length ? ["", ""]
+        : chatState === "loading" ? ["Searching…", ""]
+          : query && scope !== "all" ? ["No results", "Choose All above to search everything."]
+            : query ? ["No results", "Try other words, or search for a setting or action."]
+              : ["No chats yet", "Start a new chat and it will show up here."];
+    // Beside usable results, the error stays one compact line so the results keep their space.
+    // While placeholders show, the status is announced but not drawn, even beside local results.
+    status.classList.toggle("loading", loading);
+    status.classList.toggle("compact", !loading && options.length > 0);
+    status.replaceChildren(...(heading ? [Object.assign(document.createElement("strong"), { textContent: localize(heading) })] : []),
+      ...(hint && !options.length && !loading ? [Object.assign(document.createElement("span"), { textContent: localize(hint) })] : []));
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
     select(keep ? selectedId : options[0]?.row.dataset.id);
   }
 
-  function select(id) {
+  function select(id, scroll = true) {
     selectedId = id || "";
     let active = null;
     for (const { row } of options) {
@@ -200,7 +227,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     }
     if (active) {
       input.setAttribute("aria-activedescendant", active.id);
-      active.scrollIntoView({ block: "nearest" });
+      // The first row scrolls to the top, so its section heading stays visible.
+      if (scroll && active === options[0].row) list.scrollTop = 0;
+      // Content above the first row, such as loading placeholders, can still push it out of view.
+      if (scroll) active.scrollIntoView({ block: "nearest" });
     } else input.removeAttribute("aria-activedescendant");
   }
 
@@ -211,11 +241,12 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     option.run();
   }
 
-  function move(step) {
+  function move(step, wrap = true) {
     if (!options.length) return;
     const index = options.findIndex(option => option.row.dataset.id === selectedId);
+    const next = wrap ? (index + step + options.length) % options.length : Math.max(0, Math.min(options.length - 1, index + step));
     moved = true;
-    select(options[(index + step + options.length) % options.length].row.dataset.id);
+    select(options[next].row.dataset.id);
   }
 
   function setScope(next) {
@@ -255,9 +286,13 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
   dialog.onclose = () => { clearTimeout(timer); request?.abort(); };
   dialog.onkeydown = event => {
     if (event.key === "Escape") { event.stopPropagation(); return; }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const down = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n");
+    if (down || event.key === "ArrowUp" || (event.ctrlKey && event.key === "p")) {
       event.preventDefault();
-      move(event.key === "ArrowDown" ? 1 : -1);
+      move(down ? 1 : -1);
+    } else if (event.key === "PageDown" || event.key === "PageUp") {
+      event.preventDefault();
+      move(event.key === "PageDown" ? 5 : -5, false);
     } else if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       choose(options.find(option => option.row.dataset.id === selectedId)?.row);

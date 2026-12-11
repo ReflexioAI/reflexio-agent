@@ -694,6 +694,20 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
         {"id": second.id, "title": "Review settings", "pinned": False},
         {"id": first.id, "title": "Plan the release", "pinned": True},
     ]
+    # Search can ask for the opening message of titled chats, to tell similar titles apart.
+    (second.path / "title.txt").write_text("Settings review", encoding="utf-8")
+    assert sidebar_sessions(include_preview=True)[0]["preview"] == "Review settings"
+    assert "preview" not in sidebar_sessions(include_preview=True)[1]
+    assert "preview" not in sidebar_sessions("review", include_preview=True)[0]
+    # A failed first run is not the preview; the user's opening message is.
+    third = Session(str(uuid4()))
+    third.add("c", "finished", "Provider is not configured")
+    third.add("c", "user", "Draft the weekly plan")
+    (third.path / "title.txt").write_text("Weekly plan", encoding="utf-8")
+    os.utime(third.log, (50, 50))
+    rows = {row["id"]: row for row in sidebar_sessions(include_preview=True)}
+    assert rows[third.id]["preview"] == "Draft the weekly plan"
+    assert sidebar_sessions()[-1] == {"id": third.id, "title": "Weekly plan", "pinned": False}
     first.add("a", "assistant", "Ready")
     assert sidebar_sessions("READY") == [
         {"id": first.id, "title": "Plan the release", "pinned": True, "snippet": "Ready"}
