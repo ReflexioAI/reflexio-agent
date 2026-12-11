@@ -1,0 +1,136 @@
+import ipaddress
+import logging
+import os
+import sqlite3
+from contextlib import closing
+from urllib.parse import urlsplit
+
+import httpx
+import numpy as np
+
+from reflexio_agent.components import digest
+from reflexio_agent.configuration import home
+
+logger = logging.getLogger(__name__)
+MODEL = "local/multilingual-e5-small"
+WIDTH = 384
+CHUNK_SIZE = 400
+CHUNK_STEP = 336
+BATCH_SIZE = 32
+MIN_SIMILARITY = 0.75
+
+
+def _endpoint(base: str) -> str:
+    url = urlsplit(base)
+    host = url.hostname or ""
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if (
+        not host
+        or url.username is not None
+        or url.query
+        or url.fragment
+        or not (url.scheme == "https" or (url.scheme == "http" and loopback))
+    ):
+        raise ValueError("Use a loopback HTTP or HTTPS embedding endpoint")
+    return base.rstrip("/") + "/embeddings"
+
+
+def _embed(client, endpoint, model, texts):
+    response = client.post(endpoint, json={"model": model, "input": texts})
+    response.raise_for_status()
+    data = sorted(response.json()["data"], key=lambda row: row["index"])
+    if [row["index"] for row in data] != list(range(len(texts))):
+        raise ValueError("Missing or repeated embedding indices")
+    vectors = np.asarray([row["embedding"] for row in data], dtype="<f4")
+    if vectors.shape != (len(texts), WIDTH) or not np.isfinite(vectors).all():
+        raise ValueError("Invalid multilingual E5 embedding")
+    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    if not np.isfinite(norms).all() or np.any(norms == 0):
+        raise ValueError("Invalid embedding norm")
+    return vectors / norms
+
+
+def _passages(entries):
+    for (kind, name), body in entries.items():
+        for offset in range(0, max(1, len(body) - (CHUNK_SIZE - CHUNK_STEP)), CHUNK_STEP):
+            if text := body[offset : offset + CHUNK_SIZE].strip():
+                passage = f"{name.replace('-', ' ')}\n{text}"
+                yield offset, kind, name, digest(passage), passage, text
+
+
+def semantic_matches(entries, query, config, check, *, expansion=""):
+    base = config.get("memory_embedding_url")
+    if not isinstance(base, str) or not base or not entries or not query.strip():
+        return []
+    try:
+        endpoint = _endpoint(base)
+        model = config.get("memory_embedding_model", MODEL)
+        # Scope reuse to the embedding endpoint and model, separate from chat credentials.
+        namespace = digest(f"e5:v1:{endpoint}:{model}")
+        key = os.getenv("REFLEXIO_MEMORY_EMBEDDING_KEY")
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        passages = sorted(_passages(entries), key=lambda row: row[0])
+        current = {identifier: passage for _, _, _, identifier, passage, _ in passages}
+        with closing(sqlite3.connect(home() / "memory-search.sqlite3", timeout=1)) as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS embeddings ("
+                "namespace TEXT, digest TEXT, vector BLOB, PRIMARY KEY (namespace, digest))"
+            )
+            stored = dict(
+                db.execute(
+                    "SELECT digest, vector FROM embeddings WHERE namespace = ?", (namespace,)
+                )
+            )
+            stale = stored.keys() - current.keys()
+            with db:
+                db.execute("DELETE FROM embeddings WHERE namespace != ?", (namespace,))
+                db.executemany(
+                    "DELETE FROM embeddings WHERE namespace = ? AND digest = ?",
+                    ((namespace, identifier) for identifier in stale),
+                )
+            check()
+            with httpx.Client(timeout=5, headers=headers, trust_env=False) as client:
+                queries = dict.fromkeys(text for text in (query, expansion) if text)
+                query_vectors = _embed(
+                    client, endpoint, model, [f"query: {text[:1000]}" for text in queries]
+                )
+                missing = [identifier for identifier in current if identifier not in stored][
+                    :BATCH_SIZE
+                ]
+                if missing:
+                    check()
+                    vectors = _embed(
+                        client, endpoint, model, [f"passage: {current[item]}" for item in missing]
+                    )
+                    check()
+                    additions = {
+                        item: vector.tobytes()
+                        for item, vector in zip(missing, vectors, strict=True)
+                    }
+                    with db:
+                        db.executemany(
+                            "INSERT OR REPLACE INTO embeddings VALUES (?, ?, ?)",
+                            ((namespace, item, vector) for item, vector in additions.items()),
+                        )
+                    stored.update(additions)
+        check()
+        best = {}
+        for _, kind, name, identifier, _, text in passages:
+            if identifier in stored:
+                vector = np.frombuffer(stored[identifier], dtype="<f4")
+                score = float((query_vectors @ vector).max())
+                previous = best.get((kind, name))
+                if score >= MIN_SIMILARITY and (previous is None or score > previous[0]):
+                    best[kind, name] = (score, text)
+        return [
+            (kind, name, text)
+            for (kind, name), (_, text) in sorted(best.items(), key=lambda item: -item[1][0])[:20]
+        ]
+    except InterruptedError:
+        raise
+    except (httpx.HTTPError, OSError, sqlite3.Error, KeyError, TypeError, ValueError) as exc:
+        logger.info("Catalog semantic search unavailable (%s)", type(exc).__name__)
+        return []

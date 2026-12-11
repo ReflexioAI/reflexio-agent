@@ -6,6 +6,7 @@ from itertools import zip_longest
 
 from reflexio_agent.components import FILES, digest, target
 from reflexio_agent.configuration import home
+from reflexio_agent.context.lexical import fuse, unicode_matches
 from reflexio_agent.skills import metadata
 
 
@@ -52,7 +53,10 @@ class Catalog:
                 descriptions[kind, name] = description
         return cls(entries, descriptions)
 
-    def retrieve(self, query, *, expansion=""):
+    def searchable(self):
+        return {key: body for key, body in self.entries.items() if key[0] in {"memory", "skills"}}
+
+    def retrieve(self, query, *, expansion="", semantic=()):
         if not isinstance(query, str):
             raise ValueError("Expected a text query")
         queries = [
@@ -62,6 +66,7 @@ class Catalog:
         ]
         if not queries:
             return ""
+        entries = self.searchable()
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
@@ -77,11 +82,7 @@ class Catalog:
             else:
                 db.executemany(
                     "INSERT INTO docs VALUES (?, ?, ?)",
-                    (
-                        (kind, name, body)
-                        for (kind, name), body in self.entries.items()
-                        if kind in {"memory", "skills"}
-                    ),
+                    ((kind, name, body) for (kind, name), body in entries.items()),
                 )
                 ranked = [
                     db.execute(
@@ -101,10 +102,15 @@ class Catalog:
                         # Prefer the original query's excerpt for shared matches.
                         if index == 1 or key not in matches:
                             matches[key] = snippet
-            return "\n".join(
-                f"{kind}/{name}: {snippet[:600]}"
-                for (kind, name), snippet in list(matches.items())[:20]
-            )[:6000]
+        ranked = [(kind, name, snippet) for (kind, name), snippet in matches.items()]
+        unicode_rank = unicode_matches(entries, query + " " + expansion)
+        if unicode_rank:
+            ranked = fuse(ranked, unicode_rank)
+        if semantic:
+            ranked = fuse(ranked, semantic)
+        return "\n".join(f"{kind}/{name}: {snippet[:600]}" for kind, name, snippet in ranked[:20])[
+            :6000
+        ]
 
     def _keyword_matches(self, terms):
         # Some system Python builds omit the optional SQLite FTS5 extension.
