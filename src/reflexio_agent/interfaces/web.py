@@ -603,8 +603,10 @@ def serve(
                 if self.path == "/speech":
                     from reflexio_agent.interfaces.speech import synthesize
 
+                    # synthesize validates both fields, so a missing one is a 400, not a 503.
+                    fields = args if isinstance(args, dict) else {}
                     try:
-                        clip, mime = synthesize(args["engine"], args["text"])
+                        clip, mime = synthesize(fields.get("engine"), fields.get("text"))
                     except BlockingIOError as exc:
                         return self.reply(409, {"error": str(exc)})
                     except ValueError as exc:
