@@ -3,6 +3,7 @@ import json
 import logging
 import time
 from contextlib import nullcontext, suppress
+from dataclasses import replace
 from uuid import uuid4
 
 import httpx
@@ -17,6 +18,7 @@ from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
+from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -49,22 +51,18 @@ class Environment:
         catalog,
         depth=0,
         *,
-        host_prompt=None,
+        capabilities: Capabilities = NO_CAPABILITIES,
         host_review=None,
         instructions="",
-        html_preview=False,
-        app_access=False,
         attachment: tuple[bytes, str] | None = None,
         vault_root=None,
         workspace=None,
         temporary_tools=None,
     ):
-        self.host_prompt = host_prompt
-        self.host_review = host_review
-        self.app_access = app_access
-        self.html_preview = html_preview
+        self.capabilities = capabilities
+        self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
-        self.vault_root = vault_root
+        self.vault_root = vault_root if capabilities.vault_access else None
         self.instructions = instructions
         self.catalog = catalog
         self.workspace = workspace if workspace is not None else home() / "workspaces" / session.id
@@ -101,9 +99,10 @@ class Environment:
         return observation
 
     def approve_host(self, details, check):
-        assert self.host_prompt is not None
+        host_prompt = self.capabilities.host_prompt
+        assert host_prompt is not None
         if self.host_review is None:
-            self.host_prompt(details, check)
+            host_prompt(details, check)
             return
         connection = self.requests.usage_connection
         prior_approvals = [
@@ -124,7 +123,7 @@ class Environment:
             return
         if decision == "block":
             raise ValueError("The terminal reviewer blocked this command batch.")
-        self.host_prompt(details, check)
+        host_prompt(details, check)
         self.event(
             "host_review_approval",
             {"connection": connection, "approval": {"request": self.host_review, **details}},
@@ -133,9 +132,9 @@ class Environment:
     def dispatch(self, tool, args, source):
         if tool == "vault" and self.vault_root is not None:
             return vault.execute(self.vault_root, args)
-        if tool == "host_command" and self.host_prompt:
+        if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
-        if tool == "open_app" and self.app_access and self.browser.prompt:
+        if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
             self.workspace.parent.mkdir(exist_ok=True)
@@ -212,8 +211,8 @@ class Environment:
                     self.browser,
                     self.catalog,
                     1,
+                    capabilities=self.capabilities.delegated(),
                     instructions=self.instructions,
-                    html_preview=self.html_preview,
                     attachment=self.attachment,
                     vault_root=self.vault_root,
                     workspace=folder,
@@ -238,15 +237,7 @@ def invoke(env, task, context):
         context = (
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
         )
-    instructions = build_system_prompt(
-        env.browser.origins,
-        html_preview=env.html_preview,
-        paired_chrome=bool(getattr(env.browser, "paired", None)),
-        host_commands=bool(env.host_prompt),
-        interactive_browser=bool(getattr(env.browser, "prompt", None)),
-        app_access=env.app_access,
-        vault_access=getattr(env, "vault_root", None) is not None,
-    )
+    instructions = build_system_prompt(env.browser.origins, env.capabilities)
     task_content: str | list[dict] = task
     if env.attachment:
         image, label = env.attachment
@@ -301,14 +292,8 @@ def run(
     config=None,
     extract_only=False,
     learning_worker=None,
-    html_preview=False,
-    browser_prompt=None,
-    host_prompt=None,
-    review_host=False,
-    paired_chrome=None,
-    app_access=False,
     title_worker=None,
-    vault_access=True,
+    capabilities: Capabilities = NO_CAPABILITIES,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
         try:
@@ -355,6 +340,7 @@ def run(
             if session.cancelled(identity):
                 raise InterruptedError("Run cancelled")
 
+        browser_prompt = capabilities.browser_prompt
         browser = Browser(
             config["browser_origins"],
             prompt=(
@@ -366,6 +352,7 @@ def run(
             else None,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
+        paired_chrome = capabilities.paired_chrome
         if paired_chrome and paired_chrome.enabled.exists():
             chrome_sites: set[str] = set()
             chrome_pairing = paired_chrome.pairing
@@ -377,6 +364,9 @@ def run(
                 check=check,
                 pairing=chrome_pairing,
             )
+        else:
+            # Offer paired Chrome only while the host keeps the pairing enabled.
+            capabilities = replace(capabilities, paired_chrome=None)
         history = session.events()
         session.close_abandoned_runs(history)
         session.clear_draft()
@@ -539,19 +529,19 @@ def run(
                                 f"\nUser-selected skill: skills/{name}\n"
                                 + catalog.entries["skills", name]
                             )
+                    vault_root = vault.selected() if capabilities.vault_access else None
                     env = Environment(
                         session,
                         event,
                         requests,
                         browser,
                         catalog,
+                        # Offer the notes tool only when a notes folder is selected.
+                        capabilities=replace(capabilities, vault_access=vault_root is not None),
                         instructions=personal_instructions(),
-                        host_prompt=host_prompt,
-                        host_review=message if review_host else None,
-                        html_preview=html_preview,
-                        app_access=app_access,
+                        host_review=message,
                         attachment=attachment,
-                        vault_root=vault.selected() if vault_access else None,
+                        vault_root=vault_root,
                     )
                     output = invoke(
                         env,

@@ -64,10 +64,10 @@ if (home() / "test-workers").exists():
     web.send = delayed
 if (home() / "test-prompts").exists():
     web.operating_system = lambda: "macOS"
-    def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+    def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)
         try:
-            browser_prompt(action, target, lambda: None, None)
+            capabilities.browser_prompt(action, target, lambda: None, None)
         except ValueError as exc:
             session.add("fixture", "assistant", str(exc))
         else:

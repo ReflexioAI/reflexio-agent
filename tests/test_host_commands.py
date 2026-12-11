@@ -287,12 +287,15 @@ serve(0, True, '')
 
 def test_host_prompt_describes_current_target(monkeypatch):
     from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.core.capabilities import Capabilities
 
     monkeypatch.setattr(host.platform, "system", lambda: "Darwin")
-    enabled = build_system_prompt(set(), html_preview=True, host_commands=True)
+    enabled = build_system_prompt(
+        set(), Capabilities(html_preview=True, host_prompt=lambda *_: None)
+    )
     assert "service computer runs macOS" in enabled
     assert '"tool":"host_command"' in enabled
-    disabled = build_system_prompt(set(), html_preview=True, host_commands=False)
+    disabled = build_system_prompt(set(), Capabilities(html_preview=True))
     assert "unavailable in this execution context" in disabled
     assert "interactive terminal chat" in disabled
     assert '"tool":"host_command"' not in disabled

@@ -10,6 +10,7 @@ from reflexio_agent.components import apply, propose, target
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.core import engine
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import shared
 from reflexio_agent.models import anthropic, chatgpt
@@ -527,32 +528,116 @@ def test_interrupted_memory_write_keeps_last_successful_undo(tmp_path, monkeypat
     assert note.read_text() == ("B" if installed else "A")
 
 
+def approve(*_):
+    return None
+
+
+# One capability enabled at a time, with text that its tool contract adds to the prompt.
+CAPABILITY_CONTRACTS = [
+    ("html_preview", True, "fenced rich-html"),
+    ("browser_prompt", approve, "Open a URL to request host permission for a new origin."),
+    ("paired_chrome", object(), "task tab in the host's signed-in Chrome profile"),
+    ("host_prompt", approve, '"tool":"host_command"'),
+    ("app_access", True, '"tool":"open_app"'),
+    ("vault_access", True, "selected in Settings → Notes"),
+]
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize("origins", [set(), {"https://example.org"}])
-@pytest.mark.parametrize("html_preview", [False, True])
-def test_tool_instructions_reflect_client_capabilities(origins, html_preview):
+@pytest.mark.parametrize("field,value,contract", CAPABILITY_CONTRACTS)
+def test_tool_instructions_reflect_client_capabilities(origins, field, value, contract):
     ask = Mock(return_value={"reply": "Done"})
-    env = SimpleNamespace(
-        instructions="",
-        requests=SimpleNamespace(ask=ask, image=None),
-        browser=SimpleNamespace(origins=origins),
-        host_prompt=None,
-        html_preview=html_preview,
-        app_access=html_preview,
-        attachment=None,
+
+    def instructions(capabilities):
+        env = SimpleNamespace(
+            instructions="",
+            requests=SimpleNamespace(ask=ask, image=None),
+            browser=SimpleNamespace(origins=origins),
+            capabilities=capabilities,
+            attachment=None,
+        )
+        assert engine.invoke(env, "Look up a page", "") == "Done"
+        messages, purpose = ask.call_args.args
+        assert purpose == "chat"
+        assert [message["role"] for message in messages] == ["system", "user", "user"]
+        assert messages[-1]["content"] == "Look up a page"
+        return messages[0]["content"]
+
+    enabled = instructions(Capabilities(**{field: value}))
+    disabled = instructions(Capabilities())
+    assert contract in enabled and contract not in disabled
+    for text in (enabled, disabled):
+        assert "without network access" in text
+        assert ("fenced rich-html" in text) != ("HTML preview is unavailable" in text)
+    assert ("HTML preview is unavailable" in enabled) == (field != "html_preview")
+    assert ("unavailable in this execution context" in enabled) == (field != "host_prompt")
+    assert ("browser(op=" in disabled) == bool(origins)
+    assert ("https://example.org" if origins else "Browsing is disabled") in disabled
+
+
+@pytest.mark.unit
+def test_delegated_capabilities_keep_client_formats_browser_and_notes_only():
+    chrome = Mock()
+    turn = Capabilities(
+        html_preview=True,
+        browser_prompt=approve,
+        paired_chrome=chrome,
+        host_prompt=approve,
+        review_host=True,
+        app_access=True,
+        vault_access=True,
     )
-    assert engine.invoke(env, "Look up a page", "") == "Done"
-    messages, purpose = ask.call_args.args
-    assert purpose == "chat"
-    assert [message["role"] for message in messages] == ["system", "user", "user"]
-    assert messages[-1]["content"] == "Look up a page"
-    instructions = messages[0]["content"]
-    assert "without network access" in instructions
-    assert ("fenced rich-html" in instructions) == html_preview
-    assert ('"tool":"open_app"' in instructions) == html_preview
-    assert ("HTML preview is unavailable" in instructions) != html_preview
-    assert ("browser(op=" in instructions) == bool(origins)
-    assert ("https://example.org" if origins else "Browsing is disabled") in instructions
+    assert turn.delegated() == Capabilities(
+        html_preview=True, browser_prompt=approve, paired_chrome=chrome, vault_access=True
+    )
+    assert Capabilities().delegated() == Capabilities()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("allowed", [False, True])
+def test_delegated_environment_derives_child_capabilities(tmp_path, monkeypatch, allowed):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    turn = Capabilities(
+        html_preview=allowed,
+        browser_prompt=approve if allowed else None,
+        host_prompt=approve if allowed else None,
+        review_host=allowed,
+        app_access=allowed,
+        vault_access=allowed,
+    )
+    attachment = (b"image", "Attached image")
+    env = engine.Environment(
+        Session(str(uuid4())),
+        Mock(),
+        Mock(),
+        Mock(),
+        Catalog.load(),
+        capabilities=turn,
+        host_review="Review this turn",
+        attachment=attachment,
+        vault_root=tmp_path / "notes",
+    )
+    assert env.host_review == ("Review this turn" if allowed else None)
+    assert env.vault_root == (tmp_path / "notes" if allowed else None)
+    children = []
+
+    def invoke(child, task, context):
+        children.append(child)
+        return "Done"
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    assert env.dispatch("workflow", {"steps": ["Collect"]}, "") == ["Done"]
+    [child] = children
+    assert child.depth == 1
+    assert child.capabilities == turn.delegated()
+    assert child.host_review is None
+    assert child.attachment == attachment
+    assert child.vault_root == env.vault_root
+    with pytest.raises(ValueError, match="Unknown tool"):
+        child.dispatch("host_command", {"commands": [["uname"]]}, "")
+    with pytest.raises(ValueError, match="Unknown tool"):
+        child.dispatch("open_app", {"name": "Calculator"}, "")
 
 
 @pytest.mark.unit

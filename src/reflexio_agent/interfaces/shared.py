@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from reflexio_agent.components import apply, show, undo
 from reflexio_agent.configuration import home
+from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools.reusable import inventory
@@ -38,14 +39,8 @@ def send(
     reservation=None,
     config=None,
     learning_worker=None,
-    html_preview=False,
-    browser_prompt=None,
-    host_prompt=None,
-    review_host=False,
-    paired_chrome=None,
-    app_access=False,
     title_worker=None,
-    vault_access=True,
+    capabilities: Capabilities = NO_CAPABILITIES,
 ):
     cmd, _, arg = text.partition(" ")
     if cmd in {"/extract", "/tune"}:
@@ -96,14 +91,8 @@ def send(
             reservation=reservation,
             config=config,
             learning_worker=learning_worker,
-            html_preview=html_preview,
-            browser_prompt=browser_prompt,
-            paired_chrome=paired_chrome,
-            host_prompt=host_prompt,
-            review_host=review_host,
-            app_access=app_access,
             title_worker=title_worker,
-            vault_access=vault_access,
+            capabilities=capabilities,
         )
 
 

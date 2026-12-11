@@ -11,6 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session, reap_scratch, run_failed
 from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
@@ -226,7 +227,7 @@ def dispatch(p, a):
                 a.message,
                 a.demo,
                 secret,
-                host_prompt=host_prompt,
+                capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
             )
             events = s.events()[offset:]
             if not a.json:
