@@ -37,8 +37,16 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   });
   const dialog = { showErrorBox: mock.fn() };
   const shell = { openExternal: mock.fn() };
-  const ipcMain = new EventEmitter();
-  const ipcRenderer = Object.assign(new EventEmitter(), { send: mock.fn() });
+  const handlers = new Map(), registeredKeys = new Map();
+  const ipcMain = Object.assign(new EventEmitter(), {
+    handle: (name, callback) => handlers.set(name, callback),
+    removeHandler: name => handlers.delete(name),
+  });
+  const ipcRenderer = Object.assign(new EventEmitter(), { send: mock.fn(), invoke: mock.fn() });
+  const globalShortcut = {
+    register: mock.fn((key, callback) => { registeredKeys.set(key, callback); return true; }),
+    unregister: key => registeredKeys.delete(key),
+  };
   const contextBridge = { exposeInMainWorld: mock.fn() };
   class Notification extends EventEmitter {
     static isSupported() { return true; }
@@ -94,7 +102,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       views.push(this);
     }
   }
-  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, ipcMain, ipcRenderer, contextBridge, shell };
+  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell };
   const mainProcess = { stdin: Readable.from([url]), platform };
   function load(filename) {
     function importModule(id) {
@@ -103,11 +111,12 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       return require(id);
     }
     const run = compileFunction(fs.readFileSync(filename, "utf8"), ["require", "process", "__dirname"], { filename });
+    if (filename.endsWith("/desktop_preload.cjs")) mainProcess.argv = windows[0].options.webPreferences.additionalArguments;
     run(importModule, mainProcess, path.dirname(filename));
   }
   load(path.join(root, "desktop/main.cjs"));
   await startup;
-  return { app, dialog, shell, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load };
+  return { app, dialog, shell, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -125,6 +134,7 @@ test("a private launch link opens a sandboxed macOS window and closes with the a
     sandbox: true, contextIsolation: true, nodeIntegration: false,
     preload: path.join(root, "src/reflexio_agent/interfaces/desktop_preload.cjs"),
     backgroundThrottling: false,
+    additionalArguments: ["--reflexio-notifications"],
   });
   assert.equal(win.webContents.getURL(), launch);
   win.emit("ready-to-show");
@@ -174,6 +184,51 @@ test("invalid startup input and a failed initial load report an error and exit",
   const failed = await start(launch, { failWindow: true });
   assert.match(failed.dialog.showErrorBox.mock.calls[0].arguments[1], /conversation window/);
   assert.deepEqual(failed.app.exit.mock.calls[0].arguments, [1]);
+});
+
+test("desktop dictation registers opted-in keys and brings the chat forward", async () => {
+  const { windows: [win], handlers, globalShortcut, registeredKeys, contextBridge, ipcRenderer, load } = await start(launch);
+  const chat = win.webContents;
+  win.isMinimized = () => true;
+  win.restore = mock.fn();
+  const event = { sender: chat, senderFrame: chat.mainFrame };
+  const primary = "CommandOrControl+Shift+Space", alternate = "Alt+Shift+D";
+  const channel = "reflexio:dictation-shortcut";
+  const change = handlers.get(channel);
+  assert.equal(registeredKeys.size, 0);
+  assert.equal(change({ ...event, senderFrame: {url: launch} }, primary), false);
+  assert.equal(change(event, "CommandOrControl+Q"), false);
+  load(win.options.webPreferences.preload);
+  const [[name, bridge]] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments);
+  assert.equal(name, "reflexioShortcuts");
+  ipcRenderer.invoke.mock.mockImplementation((channel, key) => handlers.get(channel)(event, key));
+  assert.equal(await bridge.setDictation(primary), true);
+  assert.equal(change(event, primary), true);
+  assert.equal(globalShortcut.register.mock.callCount(), 1);
+  const receive = mock.fn();
+  bridge.onDictation(receive);
+  const press = registeredKeys.get(primary);
+  press();
+  press();
+  assert.equal(win.restore.mock.callCount(), 1);
+  assert.equal(win.focus.mock.callCount(), 1);
+  assert.equal(chat.send.mock.callCount(), 1);
+  ipcRenderer.emit(chat.send.mock.calls[0].arguments[0], {});
+  assert.equal(receive.mock.callCount(), 1);
+  globalShortcut.register.mock.mockImplementationOnce(() => false);
+  assert.equal(change(event, alternate), false);
+  assert.ok(registeredKeys.has(primary));
+  assert.equal(change(event, alternate), true);
+  assert.deepEqual([...registeredKeys.keys()], [alternate]);
+  assert.equal(change(event, ""), true);
+  assert.equal(registeredKeys.size, 0);
+  await chat.loadURL("http://192.0.2.1/?client=desktop");
+  assert.equal(change(event, primary), false);
+  await chat.loadURL(launch);
+  assert.equal(change(event, alternate), true);
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
+  assert.equal(registeredKeys.size, 0);
 });
 
 test("the chat window opens its project, plan and extension links in the system browser", async () => {

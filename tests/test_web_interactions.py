@@ -114,8 +114,7 @@ def test_browser_agent_details_and_switch(chat_page: Page):
     expect(page).to_have_url("http://127.0.0.1:8765/#abcd2345")
 
 
-def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
-    page = chat_page
+def capture_audio_chunks(page: Page):
     # Ask Chromium to emit chunks during capture. This lets the test stop as soon as
     # the real encoder has produced audio, independent of CI scheduling.
     page.evaluate("""() => {
@@ -128,6 +127,11 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
             start.call(this, 100);
         };
     }""")
+
+
+def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(chat_page: Page):
+    page = chat_page
+    capture_audio_chunks(page)
     responses = iter(
         [(200, {"text": "a recorded phrase"}), (503, {"error": "Speech model offline."})]
     )
@@ -170,6 +174,50 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     expect(mic).to_be_enabled()
     expect(draft).to_have_value("Before recording a recorded phrase")
     assert len(pcm_lengths) == 2
+
+
+def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_page: Page):
+    page = chat_page
+    expect(page.get_by_role("button", name="Keyboard shortcuts")).to_have_count(0)
+    page.add_init_script("""(() => {
+        window.reflexioShortcuts = {
+          async setDictation(key) {
+            window.requestedShortcut = key;
+            return key !== "Alt+Shift+D";
+          },
+          onDictation(callback) { window.pressDictation = callback; },
+        };
+    })()""")
+    page.reload()
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Find the weather"}))
+    page.get_by_role("button", name="Open settings").click()
+    page.get_by_role("button", name="Keyboard shortcuts").click()
+    shortcut = page.get_by_role("combobox", name="Dictate to Reflexio")
+    expect(shortcut).to_have_value("")
+    shortcut.select_option("CommandOrControl+Shift+Space")
+    expect(shortcut).to_be_enabled()
+    shortcut.select_option("Alt+Shift+D")
+    expect(page.locator("#dictationShortcutStatus")).to_contain_text("unavailable")
+    expect(shortcut).to_have_value("CommandOrControl+Shift+Space")
+    page.reload()
+    page.wait_for_function("window.requestedShortcut === 'CommandOrControl+Shift+Space'")
+    capture_audio_chunks(page)
+
+    page.evaluate("window.pressDictation()")
+    expect(page.get_by_role("button", name="Stop and send")).to_be_enabled()
+    page.wait_for_function("window.gotAudioChunk")
+    page.evaluate("window.pressDictation()")
+    expect(page.get_by_label("Your message", exact=True)).to_have_text("Find the weather")
+    expect(page.get_by_label("Assistant reply")).to_be_visible()
+
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Existing draft")
+    page.evaluate("window.pressDictation()")
+    expect(page.get_by_role("button", name="Stop and transcribe")).to_be_enabled()
+    page.wait_for_function("window.gotAudioChunk")
+    page.evaluate("window.pressDictation()")
+    expect(draft).to_have_value("Existing draft Find the weather")
+    expect(page.get_by_label("Your message", exact=True)).to_have_count(1)
 
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):

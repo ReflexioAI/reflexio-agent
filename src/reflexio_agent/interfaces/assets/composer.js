@@ -1,5 +1,5 @@
 /* exported createComposer */
-function createComposer(api) {
+function createComposer(api, canSendDictation) {
   const byId = (id) => document.getElementById(id);
   const custom = byId("customModel");
   const status = byId("composerStatus"), mic = byId("dictate");
@@ -222,6 +222,7 @@ function createComposer(api) {
     mic.disabled = true;
     labelMicrophone("Transcribing…");
     status.textContent = localize("Transcribing locally. First use downloads the speech model.");
+    let submit = false;
 
     try {
       // decodeAudioData resamples to the context rate. Mix all channels into mono.
@@ -239,6 +240,7 @@ function createComposer(api) {
       if (active !== job) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       if (data.text) {
+        submit = job.send && canSendDictation();
         draft.value += (draft.value && !/\s$/.test(draft.value) ? " " : "") + data.text;
         draft.dispatchEvent(new Event("input", {bubbles:true}));
       }
@@ -253,6 +255,7 @@ function createComposer(api) {
         send.disabled = false;
         mic.disabled = false;
         labelMicrophone("Start recording");
+        if (submit) draft.form.requestSubmit();
       }
     }
   }
@@ -263,9 +266,17 @@ function createComposer(api) {
     typeof window.AudioContext === "function" &&
     typeof window.OfflineAudioContext === "function");
 
-  mic.onclick = async () => {
+  function labelFinish(sendOnStop) {
+    finishButton.title = localize(sendOnStop ? "Stop and send" : "Stop and transcribe");
+    finishButton.setAttribute("aria-label", finishButton.title);
+    finishButton.textContent = sendOnStop ? finishButton.title : "■";
+    finishButton.toggleAttribute("data-send", Boolean(sendOnStop));
+  }
+
+  async function startRecording(sendOnStop) {
     discard();
-    const job = { abort: new AbortController() };
+    const job = { abort: new AbortController(), sendOnStop };
+    labelFinish(sendOnStop);
     active = job;
     send.disabled = true;
     mic.disabled = true;
@@ -302,9 +313,11 @@ function createComposer(api) {
         status.textContent = err.name === "NotAllowedError" ? localize("Allow microphone access to record.") : err.message;
       }
     }
-  };
+  }
+  mic.onclick = () => startRecording(false);
   finishButton.onclick = () => {
     if (active?.recorder?.state === "recording") {
+      active.send = active.sendOnStop;
       finishButton.disabled = true;
       active.recorder.stop();
     }
@@ -313,7 +326,12 @@ function createComposer(api) {
   window.addEventListener("pagehide", discard);
   document.addEventListener("interface-language-change", () => {
     labelMicrophone(microphoneLabel);
+    labelFinish(active?.sendOnStop);
     if (menu) updateSummary();
   });
-  return { loadModels, selection, discard };
+  function toggleDictation() {
+    if (active) finishButton.click();
+    else if (!mic.hidden) void startRecording(canSendDictation());
+  }
+  return { loadModels, selection, discard, toggleDictation };
 }
