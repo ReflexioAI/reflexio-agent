@@ -164,6 +164,17 @@ article section[data-kind=user] p {
   max-width: 85%; padding: 9px 16px; border-radius: 20px;
   color: var(--ink); background: var(--accent);
 }
+article > section[data-kind=activity] { margin-block: 10px; }
+[data-kind=activity] summary {
+  width: fit-content; padding: 5px 0; color: var(--subtle);
+  cursor: pointer; font-size: .875rem;
+}
+[data-kind=activity] details details { margin-inline-start: 16px; }
+[data-kind=activity] pre {
+  max-height: 18rem; overflow: auto; padding: 8px;
+  border-radius: 6px; background: var(--card);
+  font: .8rem/1.5 ui-monospace, monospace;
+}
 /* Compact prose for assistant replies, using the chat theme's colors. */
 .markdown { line-height: 1.65; overflow-x: auto; overflow-wrap: anywhere; }
 .markdown p { margin: .75em 0; white-space: normal; }

@@ -932,19 +932,29 @@ def test_failed_turn_explains_recovery_without_showing_tool_journal(
     session = "11111111-1111-4111-8111-111111111111"
     rows = [
         {"kind": "user", "data": "Check this page."},
-        {"kind": "tool_started", "data": "browser"},
-        {"kind": "tool_result", "data": {"call": "internal-id", "result": {"error": "blocked"}}},
-        {"kind": "tool_started", "data": "shell"},
+        {"kind": "tool_started", "id": "internal-id", "data": "browser"},
+        {
+            "kind": "tool_result",
+            "data": {"tool": "browser", "call": "internal-id", "result": {"error": "blocked"}},
+        },
+        {"kind": "tool_started", "id": "shell-id", "data": "shell"},
         {"kind": "learning_error", "data": "The model returned invalid JSON."},
         {"kind": "finished", "data": f"RuntimeError: {reason}"},
     ]
+    for row in rows:
+        row["run"] = "turn"
     page.route("**/" + session, lambda route: route.fulfill(json=rows))
     page.evaluate("(id) => localStorage.session = id", session)
     page.reload()
     transcript = page.locator("article")
     expect(transcript).to_contain_text(guidance)
-    expect(transcript.locator("section")).to_have_count(2)
+    expect(transcript.locator("section")).to_have_count(3)
     expect(transcript).not_to_contain_text("internal-id")
+    expect(transcript.get_by_text('"error": "blocked"', exact=False)).to_be_hidden()
+    transcript.get_by_text("Activity", exact=True).click()
+    expect(transcript.get_by_text("Workspace command · Interrupted")).to_be_visible()
+    transcript.get_by_text("Browser action · Failed").click()
+    expect(transcript.get_by_text('"error": "blocked"', exact=False)).to_be_visible()
 
 
 def test_forecast_reply_renders_markdown_from_session(chat_page, tmp_path, monkeypatch):
@@ -1044,6 +1054,88 @@ def test_chat_activity_follows_host_across_polls(chat_page):
     expect(indicator).to_be_visible()
     chat_page.locator("#newChat").click()
     expect(indicator).to_be_hidden()
+
+
+def test_open_turn_activity_follows_live_results(chat_page):
+    from base64 import b64decode
+
+    session = "11111111-1111-4111-8111-111111111111"
+    capture = "00000000000000000000000000000001.png"
+    capture_url = f"**/{session}/{capture}"
+    working = "1"
+    rows = [
+        {"kind": "started", "run": "turn", "data": {}},
+        {"kind": "trace", "run": "turn", "id": "trace-event", "data": "trace-id"},
+        {"kind": "user", "run": "turn", "data": "Read this page."},
+        {"kind": "tool_started", "run": "turn", "id": "browser-call", "data": "browser"},
+    ]
+    chat_page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working})
+    )
+    captures = []
+
+    def serve_capture(route):
+        captures.append(route.request.url)
+        if len(captures) == 1:
+            route.fulfill(status=503)
+            return
+        route.fulfill(
+            content_type="image/png",
+            body=b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII="
+            ),
+        )
+
+    chat_page.route(capture_url, serve_capture)
+    chat_page.evaluate("(id) => localStorage.session = id", session)
+    chat_page.reload()
+    indicator = chat_page.locator("#runActivity")
+    expect(indicator).to_have_text("Using the browser…")
+    expect(chat_page.locator("article > section").first).to_have_attribute("data-kind", "user")
+    chat_page.get_by_text("Activity", exact=True).click()
+    step = chat_page.get_by_text("Browser action · In progress", exact=True)
+    step.click()
+    expect(step).to_be_focused()
+    working = "0"
+    expect(chat_page.get_by_text("Browser action · No result recorded", exact=True)).to_be_focused()
+    expect(indicator).to_be_hidden()
+    working = "1"
+    expect(step).to_be_focused()
+    rows.append(
+        {
+            "kind": "tool_result",
+            "run": "turn",
+            "data": {
+                "tool": "browser",
+                "call": "browser-call",
+                "result": {"page": "Page contents " * 1200, "artifact": capture},
+            },
+        }
+    )
+    completed = chat_page.get_by_text("Browser action", exact=True)
+    expect(completed).to_be_focused()
+    expect(chat_page.get_by_text("Image unavailable.")).to_be_visible()
+    expect(indicator).to_have_text("Working…")
+    completed.click()
+    completed.click()
+    capture_image = chat_page.get_by_role("img", name="Tool result image")
+    expect(capture_image).to_be_visible()
+    output = chat_page.locator('[data-kind="activity"] pre')
+    output.focus()
+    expect(output).to_be_focused()
+    output.evaluate(
+        """element => {
+            element.scrollTop = 200;
+            window.getSelection().setBaseAndExtent(element.firstChild, 0, element.firstChild, 8);
+        }"""
+    )
+    rows.append({"kind": "draft", "data": "Draft reply"})
+    expect(chat_page.get_by_text("Draft reply", exact=True)).to_be_visible()
+    expect(capture_image).to_be_visible()
+    expect(output).to_be_focused()
+    assert output.evaluate("element => element.scrollTop") == 200
+    assert chat_page.evaluate("window.getSelection().toString()") == '{\n  "pag'
+    assert len(captures) == 2
 
 
 def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
