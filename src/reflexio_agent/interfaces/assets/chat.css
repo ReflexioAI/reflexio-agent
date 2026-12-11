@@ -75,7 +75,7 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 #chatSearch[open] { display: flex; margin-top: min(12vh, 6rem); flex-direction: column; max-height: min(620px, calc(100vh - 64px)); animation: palette-in .1s ease-out; }
 @keyframes palette-in { from { opacity: 0; } }
 /* The fixed bars keep their size; only the results list scrolls. */
-#chatSearch > :not(#searchResults) { flex: none; }
+#chatSearch > :not(#searchResults, #searchStatus) { flex: none; }
 .search-bar { display: flex; align-items: center; gap: 10px; margin: 12px 12px 0; padding: 0 6px 0 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); color: var(--subtle); }
 .search-bar:focus-within { border-color: color-mix(in srgb, var(--ring) 35%, var(--line)); }
 .search-bar input { width: 100%; min-width: 0; height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font-size: 1rem; outline: none; }
@@ -116,7 +116,7 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .palette-skeleton { height: 40px; margin: 0 0 2px; border-radius: 8px; background: linear-gradient(90deg, transparent 10%, color-mix(in srgb, var(--ink) 5%, transparent) 50%, transparent 90%) 0 0 / 200% 100%, color-mix(in srgb, var(--ink) 4%, transparent); animation: palette-shimmer 1.2s linear infinite; }
 @keyframes palette-shimmer { to { background-position: -200% 0, 0 0; } }
 @media (prefers-reduced-motion: reduce) { .palette-skeleton, #chatSearch[open] { animation: none; } }
-#searchStatus { margin: 0; padding: 28px 16px 32px; display: grid; gap: 4px; justify-items: center; text-align: center; color: var(--subtle); font-size: .8rem; }
+#searchStatus { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 28px 16px 32px; display: grid; gap: 4px; justify-items: center; text-align: center; color: var(--subtle); font-size: .8rem; }
 #searchStatus strong { color: var(--ink); font-size: .9rem; font-weight: 500; }
 /* Placeholders stand in visually; the status still tells assistive technology the list is loading. */
 #searchStatus.loading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -128,6 +128,7 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 @media (max-height: 480px) {
   #chatSearch[open] { margin-top: 16px; max-height: calc(100vh - 32px); }
   .palette-footer { display: none; }
+  #searchStatus:not(.loading) { padding-block: 10px; }
 }
 @media (max-width: 640px) {
   .palette-footer, .palette-row kbd { display: none; }
