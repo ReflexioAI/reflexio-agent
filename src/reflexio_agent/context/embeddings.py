@@ -18,6 +18,14 @@ CHUNK_SIZE = 400
 CHUNK_STEP = 336
 BATCH_SIZE = 32
 MIN_SIMILARITY = 0.75
+PROVIDER_ERRORS = (
+    httpx.HTTPError,
+    httpx.InvalidURL,
+    KeyError,
+    TypeError,
+    ValueError,
+    OverflowError,
+)
 
 
 def _endpoint(base: str) -> str:
@@ -61,6 +69,26 @@ def _passages(entries):
                 yield offset, kind, name, digest(passage), passage, text
 
 
+def _fill_cache(db, client, endpoint, model, namespace, current, stored, check):
+    missing = [identifier for identifier in current if identifier not in stored][:BATCH_SIZE]
+    if not missing:
+        return
+    check()
+    try:
+        vectors = _embed(client, endpoint, model, [f"passage: {current[item]}" for item in missing])
+    except PROVIDER_ERRORS as exc:
+        logger.info("Catalog embedding refresh unavailable (%s)", type(exc).__name__)
+        return
+    check()
+    additions = {item: vector.tobytes() for item, vector in zip(missing, vectors, strict=True)}
+    with db:
+        db.executemany(
+            "INSERT OR REPLACE INTO embeddings VALUES (?, ?, ?)",
+            ((namespace, item, vector) for item, vector in additions.items()),
+        )
+    stored.update(additions)
+
+
 def semantic_matches(entries, query, config, check, *, expansion=""):
     base = config.get("memory_embedding_url")
     if not isinstance(base, str) or not base or not entries or not query.strip():
@@ -97,25 +125,7 @@ def semantic_matches(entries, query, config, check, *, expansion=""):
                 query_vectors = _embed(
                     client, endpoint, model, [f"query: {text[:1000]}" for text in queries]
                 )
-                missing = [identifier for identifier in current if identifier not in stored][
-                    :BATCH_SIZE
-                ]
-                if missing:
-                    check()
-                    vectors = _embed(
-                        client, endpoint, model, [f"passage: {current[item]}" for item in missing]
-                    )
-                    check()
-                    additions = {
-                        item: vector.tobytes()
-                        for item, vector in zip(missing, vectors, strict=True)
-                    }
-                    with db:
-                        db.executemany(
-                            "INSERT OR REPLACE INTO embeddings VALUES (?, ?, ?)",
-                            ((namespace, item, vector) for item, vector in additions.items()),
-                        )
-                    stored.update(additions)
+                _fill_cache(db, client, endpoint, model, namespace, current, stored, check)
         check()
         best = {}
         for _, kind, name, identifier, _, text in passages:
@@ -131,6 +141,6 @@ def semantic_matches(entries, query, config, check, *, expansion=""):
         ]
     except InterruptedError:
         raise
-    except (httpx.HTTPError, OSError, sqlite3.Error, KeyError, TypeError, ValueError) as exc:
+    except (*PROVIDER_ERRORS, OSError, sqlite3.Error) as exc:
         logger.info("Catalog semantic search unavailable (%s)", type(exc).__name__)
         return []

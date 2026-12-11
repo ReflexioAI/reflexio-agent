@@ -22,6 +22,11 @@ def test_unicode_keyword_search_includes_unsegmented_text():
     )
     assert "memory/home" in catalog.retrieve("森尼韦尔")
     assert "skills/export" in catalog.retrieve("請求書ABC-42")
+    assert catalog.retrieve("résumé") == ""
+    late = Catalog({("memory", "mixed"): "Straße " * 200 + "我住在加州森尼韦尔。"}, {})
+    mixed_query = "one two three four five six seven eight nine ten eleven twelve thirteen "
+    mixed_query += "fourteen fifteen sixteen 森尼韦尔"
+    assert "我住在加州森尼韦尔。" in late.retrieve(mixed_query)
 
 
 @pytest.mark.integration
@@ -37,6 +42,7 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
     client = httpx.Client
     calls = []
     unavailable = False
+    failing_document = False
 
     def mock_embeddings(request):
         assert request.headers["authorization"] == "Bearer embedding-test-key"
@@ -44,7 +50,7 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
         payload = json.loads(request.content)
         assert payload["model"] == embed.MODEL
         calls.append(payload["input"])
-        if unavailable:
+        if unavailable or (failing_document and payload["input"][0].startswith("passage:")):
             return httpx.Response(503)
         data = []
         for index, text in enumerate(payload["input"]):
@@ -70,6 +76,12 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
     assert len(calls) == 3
     requests.ask.assert_not_called()
 
+    failing_document = True
+    entries["memory", "new"] = "The document batch is unavailable."
+    assert "memory/home" in search_catalog(Catalog(entries, {}), requests, "Where am I based?")
+    del entries["memory", "new"]
+    failing_document = False
+
     entries["memory", "home"] = "我住在上海。"
     del entries["skills", "export"]
     result = search_catalog(Catalog(entries, {}), requests, "Where am I based?")
@@ -80,6 +92,9 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
 
     unavailable = True
     assert "memory/home" in search_catalog(Catalog(entries, {}), requests, "上海")
+    requests.config["memory_embedding_url"] = "http://localhost:abc/v1"
+    assert "memory/home" in search_catalog(Catalog(entries, {}), requests, "上海")
+    requests.config["memory_embedding_url"] = "http://127.0.0.1:8072/v1"
     requests.check.side_effect = InterruptedError("cancelled")
     with pytest.raises(InterruptedError):
         search_catalog(Catalog(entries, {}), requests, "Where am I based?")

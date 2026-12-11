@@ -1,34 +1,45 @@
 import re
 import unicodedata
+from itertools import groupby
 
 
 def _normalize(text):
     return unicodedata.normalize("NFKC", text).casefold()
 
 
+def _latin_or_ascii(char):
+    return char.isascii() or unicodedata.name(char, "").startswith("LATIN ")
+
+
 def unicode_matches(entries, query):
     """Use the OSS Unicode coverage approach for unsegmented and mixed-script text."""
     if not any(char.isalnum() and not char.isascii() for char in query):
         return []
-    terms = {}
-    for run in re.findall(r"[a-z0-9]+|[^\W\x00-\x7f]+", _normalize(query)):
-        tokens = (
-            (run,)
-            if run.isascii() or len(run) == 1
-            else (run[index : index + 2] for index in range(len(run) - 1))
-        )
-        terms.update(dict.fromkeys(tokens))
-        if len(terms) >= 16:
-            break
-    terms = list(terms)[:16]
+    unicode_terms = {}
+    words = {}
+    for token in re.findall(r"[^\W_]+", _normalize(query)[:4000]):
+        for latin, chars in groupby(token, _latin_or_ascii):
+            run = "".join(chars)
+            if latin:
+                words[run] = None
+            else:
+                grams = (run,) if len(run) == 1 else (run[i : i + 2] for i in range(len(run) - 1))
+                unicode_terms.update(dict.fromkeys(grams))
+    terms = list(unicode_terms | words)[:16]
     matches = []
     for (kind, name), body in entries.items():
         title = _normalize(name) + " "
-        text = title + _normalize(body)
-        positions = [position for term in terms if (position := text.find(term)) >= 0]
-        if positions:
-            offset = max(0, min(positions) - len(title) - 80)
-            matches.append((-len(positions), kind, name, body[offset : offset + 600]))
+        score = 0
+        best = ""
+        # Measure coverage on normalized text, but return a slice of the original.
+        for offset in range(0, max(1, len(body) - 120), 480):
+            excerpt = body[offset : offset + 600]
+            text = title + _normalize(excerpt)
+            coverage = sum(term in text for term in terms)
+            if coverage > score:
+                score, best = coverage, excerpt
+        if score:
+            matches.append((-score, kind, name, best))
     return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
 
 
