@@ -12,10 +12,17 @@ import httpx
 from reflexio_agent.tools.shell import command
 
 
-def review(details, user_request, requests):
+def review(details, user_request, requests, *, prior_approvals=()):
     if requests.left <= 1:
         return "unavailable"
-    payload = json.dumps({"request": user_request, "host_os": operating_system(), **details})
+    payload = json.dumps(
+        {
+            "request": user_request,
+            "host_os": operating_system(),
+            "prior_approvals": prior_approvals,
+            **details,
+        }
+    )
     if requests.secret:
         payload = payload.replace(json.dumps(requests.secret)[1:-1], "[redacted]")
     try:

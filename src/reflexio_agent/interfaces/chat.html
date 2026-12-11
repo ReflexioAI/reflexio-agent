@@ -691,7 +691,7 @@
         ? localize("Host commands are disabled on this agent.")
         : localize({
           ask: "Review each batch before it runs on the agent host.",
-          review: "Your model reviews the request and commands. It can run routine actions, ask you to approve, or block harmful commands.",
+          review: "Your model reviews the request, commands, and recent approvals in this chat. It can run, ask, or block.",
           workspace: "Keep terminal commands in the isolated Docker workspace.",
         }[terminalMode.value]) +
           " " + localize("This preference is saved in this browser and applies to new messages and regenerated replies.");
@@ -1928,7 +1928,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "host_grant", "host_request"].includes(e.kind) ||
+          ["usage", "request", "learning_error", "title_error", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
           e.kind === "title_updated" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")

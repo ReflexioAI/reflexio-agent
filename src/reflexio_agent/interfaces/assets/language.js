@@ -470,7 +470,7 @@ const spanish = {
   "Workspace": "Espacio de trabajo",
   "Workspace command": "Comando en el espacio de trabajo",
   "Workspace only": "Solo espacio de trabajo",
-  "Your model reviews the request and commands. It can run routine actions, ask you to approve, or block harmful commands.": "Tu modelo revisa la solicitud y los comandos. Puede ejecutar acciones de rutina, pedirte aprobación o bloquear comandos dañinos.",
+  "Your model reviews the request, commands, and recent approvals in this chat. It can run, ask, or block.": "Tu modelo revisa la solicitud, los comandos y las aprobaciones recientes de este chat. Puede ejecutar, pedir aprobación o bloquear.",
   "Wrap lines": "Ajustar líneas",
   "Your message": "Tu mensaje",
   "Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.": "Tu nombre y la información de Acerca de ti se comparten con el modelo para personalizar las respuestas. Tu correo y tu foto permanecen en este dispositivo.",

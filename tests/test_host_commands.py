@@ -102,6 +102,8 @@ def ask(self, messages, purpose, **kwargs):
             return {'decision': 'block'}
         if user == 'Review uncertain':
             return {'decision': 'ask'}
+        if user == 'Review recurring action' and not data['prior_approvals']:
+            return {'decision': 'ask'}
         return {'decision': 'allow'}
     if purpose != 'chat':
         return {'changes': []}
@@ -240,6 +242,16 @@ serve(0, True, '')
                     else:
                         latest.get_by_text("Host command · Failed", exact=True).click()
                         expect(latest.get_by_text("reviewed", exact=True)).to_have_count(0)
+
+                message.fill("Review recurring action")
+                message.press("Enter")
+                banner.get_by_role("button", name="Run once").click()
+                finished = page.get_by_text("Host check finished.")
+                expect(finished).to_have_count(5)
+                message.fill("Review recurring action")
+                message.press("Enter")
+                expect(finished).to_have_count(6)
+                expect(banner).to_be_hidden()
                 browser.close()
         finally:
             server.terminate()

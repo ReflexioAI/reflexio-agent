@@ -42,7 +42,7 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 Ask “Is Docker ready on this computer?” With **Ask for approval** in **Settings → General**, a banner above the composer lets you review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.
 
-On the agent host, choose **Review commands with AI** in **Settings → General → Terminal**. The configured model reviews the request, command arguments, and working directory before each batch. It can allow a routine action, ask you to approve an uncertain action, or block a harmful one. If review is unavailable, Reflexio asks for one-time approval. Review decisions appear in **Activity**. Existing trusted-command settings fall back to **Ask for approval**. Paired devices use one-time approval.
+On the agent host, choose **Review commands with AI** in **Settings → General → Terminal**. Before each batch, the configured model reviews the request, command arguments, working directory, and recent explicit approvals from that conversation. It can allow a routine action, ask you to approve an uncertain action, or block a harmful one. If review is unavailable, Reflexio asks for one-time approval. Review decisions appear in **Activity**. Existing trusted-command settings fall back to **Ask for approval**. Paired devices use one-time approval.
 
 ## Use your signed-in Chrome browser
 

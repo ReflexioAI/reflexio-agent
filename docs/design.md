@@ -26,7 +26,8 @@ The graphical client loads Microsoft's Adaptive Cards browser bundle on the firs
 Routine commands can run inside the isolated Docker workspace. A graphical
 chat turn can use that workspace exclusively, ask for each host batch, or have
 a separate model request review each proposed batch. Review uses the current
-user request and the executable arguments and working directory. Only an
+user request, executable arguments, working directory, and recent explicit
+approvals from the same conversation. Only an
 explicit allow verdict skips manual approval. A block stops the batch, and
 missing or invalid verdicts fall back to one-time approval. Review is opt-in
 on the host and counts toward the model request budget. The host OS enforces
