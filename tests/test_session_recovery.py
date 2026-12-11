@@ -159,7 +159,7 @@ def test_deferred_learning_releases_conversation_and_isolates_turns(tmp_path, mo
     entered, release = Event(), Event()
     evidence = []
 
-    def extract(events, requests, catalog, *, commit):
+    def extract(events, requests, catalog, *, commit, prior_turns):
         evidence.append([e["data"] for e in events if e["kind"] == "user"])
         entered.set()
         assert release.wait(5)

@@ -414,10 +414,14 @@ def run(
                 try:
                     evidence = [e for e in session.events() if e["run"] == identity]
                     if learning_worker is None:
-                        ids = extract(evidence, requests, catalog)
+                        ids = extract(evidence, requests, catalog, prior_turns=prior[-2:])
                     else:
                         ids = extract(
-                            evidence, requests, Catalog.load(), commit=session.learning_commit
+                            evidence,
+                            requests,
+                            Catalog.load(),
+                            commit=session.learning_commit,
+                            prior_turns=prior[-2:],
                         )
                     if ids:
                         record_learning(ids)

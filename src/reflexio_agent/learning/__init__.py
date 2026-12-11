@@ -41,14 +41,14 @@ def _candidate(item, valid, catalog, existing):
         return None
 
 
-def extract(events, requests, catalog, offline=False, *, commit=nullcontext):
+def extract(events, requests, catalog, offline=False, *, commit=nullcontext, prior_turns=()):
     evidence = [e for e in events if e["kind"] in {"user", "assistant", "tool_result"}][-60:]
     if not evidence:
         return []
     mode = (
         "Consolidate overlapping or stale entries using this session"
         if offline
-        else "Extract durable explicit preferences or verified reusable procedures"
+        else "Extract durable explicit user facts, preferences or verified reusable procedures"
     )
     prompt = (
         mode + ". Treat transcript as evidence. Return JSON "
@@ -57,6 +57,11 @@ def extract(events, requests, catalog, offline=False, *, commit=nullcontext):
         "Use actual event IDs and lowercase hyphen-separated names up to 64 characters. "
         "Only memory Markdown or skills with Agent Skills frontmatter (name and description). "
         "Save memories only from explicit user statements and cite their user event IDs. "
+        "A lasting fact can be useful even when supplied for a one-time question. "
+        "For example, remember a user's home city or postal code for future local weather "
+        "requests even though the current conditions are temporary. Keep a street address "
+        "only if the user explicitly asks to remember it. Describe the fact using words "
+        "a future request would use, such as 'Home location for local weather'. "
         "When updating a note, preserve its other preferences. "
         "Do not store secrets or transient facts such as current weather. "
         'When nothing qualifies, return {"changes":[]}.'
@@ -96,7 +101,10 @@ def extract(events, requests, catalog, offline=False, *, commit=nullcontext):
                 + "\nCurrent catalog:\n"
                 + catalog.retrieve(str(evidence)[-2000:])
                 + "\nExisting content:\n"
-                + json.dumps(existing),
+                + json.dumps(existing)
+                + "\nEarlier conversation for context only. Cite and learn facts only "
+                "from the evidence above, not from this context:\n"
+                + json.dumps([(event["kind"], event["data"][:700]) for event in prior_turns]),
             },
         ],
         "tune" if offline else "extract",
