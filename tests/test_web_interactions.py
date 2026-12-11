@@ -1537,6 +1537,22 @@ def test_streaming_reply_leaves_reader_in_place_until_they_jump(chat_page):
     expect(transcript).to_contain_text("Later line")
     expect(jump).to_be_hidden()
 
+    rows[-1:-1] = [
+        {"kind": "tool_started", "run": "new", "id": "shell", "data": "shell"},
+        {
+            "kind": "tool_result",
+            "run": "new",
+            "data": {"tool": "shell", "call": "shell", "result": "\n".join(map(str, range(100)))},
+        },
+    ]
+    page.get_by_text("Activity", exact=True).click()
+    page.locator("article details details summary").click()
+    expect(jump).to_be_visible()
+    opened_at = transcript.evaluate("article => article.scrollTop")
+    rows[-1]["data"] += "\nStreaming again"
+    expect(transcript).to_contain_text("Streaming again")
+    assert transcript.evaluate("article => article.scrollTop") == opened_at
+
 
 def test_text_drafts_stay_with_the_new_chat_or_conversation(chat_page):
     page = chat_page
@@ -1647,6 +1663,7 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
                 '<div class="rich-reply">'
                 + "<p>First paragraph</p>" * 75
                 + '<div>separate</div><div>blocks</div><p style="display:none">Invisible word</p>'
+                + "<dl><dt>Server</dt><dd>Online</dd></dl>"
                 + "<details><summary>More</summary><p>Hidden match</p></details>"
                 + "<p>Card match</p></div>"
             ),
@@ -1681,6 +1698,8 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     find.fill("Invisible word")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     find.fill("separateblocks")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("ServerOnline")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     find.fill("Hidden match")
     page.locator(".rich-reply summary").click()

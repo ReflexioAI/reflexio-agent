@@ -1850,6 +1850,7 @@
       updateJumpToLatest();
     });
     transcriptView.addEventListener("toggle", event => {
+      if (event.target.open && !atLatest()) followLatest = false;
       updateJumpToLatest();
       if (event.target.closest(".rich-reply")) chatFind.refresh();
     }, true);

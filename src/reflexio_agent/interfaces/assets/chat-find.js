@@ -5,7 +5,7 @@ function createChatFind(chat, transcript) {
   const steps = Array.from(bar.querySelectorAll("[data-find]"));
   let matches = [], current = 0;
 
-  function searchable(parent) {
+  function searchable(parent, getStyle) {
     if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body, .previewing > pre, [hidden]")) return false;
     for (let detail = parent.closest("details:not([open])"); detail;
       detail = detail.parentElement.closest("details:not([open])")) {
@@ -13,9 +13,9 @@ function createChatFind(chat, transcript) {
     }
     const rich = parent.closest(".rich-reply");
     if (rich) {
-      if (getComputedStyle(parent).visibility !== "visible") return false;
+      if (getStyle(parent).visibility !== "visible") return false;
       for (let element = parent; element !== rich; element = element.parentElement) {
-        if (getComputedStyle(element).display === "none") return false;
+        if (getStyle(element).display === "none") return false;
       }
     }
     return true;
@@ -26,6 +26,11 @@ function createChatFind(chat, transcript) {
     const literal = new RegExp(escape(text), "giu");
     const prose = new RegExp(text.split(/[ \t\r\n\f]+/).map(escape).join("[ \\t\\r\\n\\f]+"), "giu");
     const found = [];
+    const styles = new WeakMap();
+    const getStyle = element => {
+      if (!styles.has(element)) styles.set(element, getComputedStyle(element));
+      return styles.get(element);
+    };
     for (const body of transcript.querySelectorAll(
       'section[data-kind="assistant"], section[data-kind="user"] > p'
     )) {
@@ -34,7 +39,7 @@ function createChatFind(chat, transcript) {
       let block, parts = [], content = "";
       function addMatches() {
         let part = 0;
-        const pattern = block?.matches("pre") ? literal : prose;
+        const pattern = block?.closest("pre") ? literal : prose;
         for (const hit of content.matchAll(pattern)) {
           const end = hit.index + hit[0].length;
           while (parts[part].end <= hit.index) part++;
@@ -50,8 +55,9 @@ function createChatFind(chat, transcript) {
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!searchable(parent)) continue;
-        const next = parent.closest("p, li, pre, h1, h2, h3, h4, h5, h6, th, td, div") || body;
+        if (!searchable(parent, getStyle)) continue;
+        let next = parent;
+        while (next !== body && /^(inline|contents)$/.test(getStyle(next).display)) next = next.parentElement;
         if (next !== block) {
           addMatches();
           block = next;
