@@ -57,10 +57,7 @@ def configure(action: str, path: str = "") -> Path | None:
         inside_workspace = any(workspace.samefile(parent) for parent in root.parents)
         if contains_home or (
             inside_workspace
-            and not any(
-                not folder.is_symlink() and folder.is_dir() and root.samefile(folder)
-                for folder in (default, workspace / "vault")
-            )
+            and (default.is_symlink() or not default.is_dir() or not root.samefile(default))
         ):
             raise ValueError("Choose a dedicated folder for your notes.")
         with directory(root):

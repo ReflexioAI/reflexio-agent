@@ -58,7 +58,7 @@ def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
     assert (root / removed["destination"]).is_file()
 
 
-def test_existing_default_notes_folder_survives_the_rename(tmp_path, monkeypatch):
+def test_saved_notes_folder_remains_readable_without_the_old_default(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     original = tmp_path / "vault"
     original.mkdir()
@@ -71,7 +71,8 @@ def test_existing_default_notes_folder_survives_the_rename(tmp_path, monkeypatch
     assert not (tmp_path / "notes").exists()
 
     vault.configure("disconnect")
-    assert vault.configure("connect", str(original)) == original
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("connect", str(original))
     assert vault.configure("create") == tmp_path / "notes"
     assert (original / "Welcome.md").read_text(encoding="utf-8") == "My existing note"
 
