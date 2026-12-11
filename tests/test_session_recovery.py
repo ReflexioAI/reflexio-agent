@@ -40,6 +40,14 @@ def test_restart_reaps_scratch_for_idle_sessions_only(tmp_path, monkeypatch):
     assert not (abandoned.path / "scratch").exists()
 
 
+def test_plain_chat_continues_when_scratch_cleanup_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    monkeypatch.setattr(engine, "clear_scratch", Mock(side_effect=PermissionError))
+    shared.send(session, "Hello", demo=True)
+    assert any(event["kind"] == "assistant" for event in session.events())
+
+
 def test_deleting_chat_reports_workspace_on_a_symlink(tmp_path, monkeypatch):
     from reflexio_agent.core.sessions import change_session
 

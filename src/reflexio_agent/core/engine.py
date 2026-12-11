@@ -358,7 +358,10 @@ def run(
         if reservation is not None
         else FileLock(str(session.path / "run.lock"), timeout=0)
     ):
-        clear_scratch(session.path)
+        try:
+            clear_scratch(session.path)
+        except OSError:
+            logging.getLogger(__name__).warning("Could not clean scratch files for %s", session.id)
         identity = str(uuid4())
         config = settings() if config is None else config
         if isinstance(secret, tuple):
