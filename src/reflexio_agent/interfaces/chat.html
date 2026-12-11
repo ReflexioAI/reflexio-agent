@@ -2098,7 +2098,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
+          ["usage", "request", "learning_error", "title_error", "skill_used", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
           e.kind === "title_updated" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")

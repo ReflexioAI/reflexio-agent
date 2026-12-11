@@ -171,7 +171,13 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
                     console.print(table)
                 elif isinstance(result, dict) and isinstance(result.get("artifact"), str):
                     console.print("Artifact:", display_text(result["artifact"]), markup=False)
-            elif e["kind"] not in {"request", "usage", "tool_started", "learning_error"}:
+            elif e["kind"] not in {
+                "request",
+                "usage",
+                "tool_started",
+                "learning_error",
+                "skill_used",
+            }:
                 data = e["data"]
                 console.print(
                     e["kind"], display_text(data) if isinstance(data, str) else data, markup=False

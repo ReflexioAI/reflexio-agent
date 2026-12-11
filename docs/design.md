@@ -17,8 +17,8 @@ are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
 
 | Feature | Implementation under `src/reflexio_agent/` | User files |
 | --- | --- | --- |
-| Memory | `conversation_learning.py` extracts and consolidates memory. `components/` saves and versions notes. `context/` indexes them. | `memory/<name>.md` |
-| Skills | `skills/` validates skill metadata and reads bundled resources. `conversation_learning.py` stages extracted skills for review. | `skills/<name>/SKILL.md` and optional resources |
+| Memory | `memory/` owns extraction and tuning. `components/` saves and versions notes. `context/` indexes them. | `memory/<name>.md` |
+| Skills | `skills/` owns extraction, tuning, metadata and resource validation. | `skills/<name>/SKILL.md` and optional resources |
 | Subagents | `subagents/` prepares delegated assignments. `core/` runs them. | `subagents/<name>/instructions.md` |
 | Workflows | `workflows/` validates workflow steps. `core/` runs them. | `workflows/<name>/workflow.json` |
 | Tools | `tools/` implements built-in tools and runs temporary and saved tool definitions. | Installed scripts in `tools/<name>/tool.sh` and explicitly saved generated definitions in `tools/<name>.json`. |
@@ -36,7 +36,7 @@ Imports are content candidates; applying a candidate is a user action. Export se
 
 The first graphical client runs on loopback HTTP. A session has a single active run across processes. API keys are scoped to the configured endpoint. The engine snapshots installed entry contents at the start of a run. Optional skill resources are read from disk on demand. Each actual model request, including a request whose JSON fails to parse, consumes one budget unit. A turn has a separate one-request budget for generating a missing title. Streaming drafts are ephemeral; the completed assistant message is journaled once.
 
-The initial scope covers one local user on Linux, an OpenAI-compatible endpoint, browser interaction on configured origins and code execution in a session workspace. The web UI accepts text and PNG files and displays browser captures. Native desktop packaging, phone control, a connector marketplace and automated release of executable management code are future extensions. Offline consolidation uses the selected conversation.
+The initial scope covers one local user on Linux, an OpenAI-compatible endpoint, browser interaction on configured origins and code execution in a session workspace. The web UI accepts text and PNG files and displays browser captures. Native desktop packaging, phone control, a connector marketplace and automated release of executable management code are future extensions. Offline tuning uses the selected conversation and validates skill feedback against the revision supplied in a completed turn.
 
 The host service owns chat runs and publishes a private loopback launch record. The desktop client verifies the live service using a fresh challenge before opening chat. Without a local service it shows a connection screen with optional DNS-SD discovery. Remote clients exchange the six-digit code printed by the host for a session credential. Loopback clients connect automatically. Optional LAN listeners use a separate key and restrict access to their private IPv4 subnet. Closing or switching the desktop client leaves host execution independent.
 

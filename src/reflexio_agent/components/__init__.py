@@ -48,6 +48,7 @@ def propose(kind, name, body, evidence, *, expected: str | None = "current"):
         if kind == "workflows":
             steps(body)
     old = path.read_text() if path.exists() else None
+    folder = home() / "learning" / "candidates"
     identity = str(uuid4())
     record: dict[str, Any] = dict(
         id=identity,
@@ -58,10 +59,38 @@ def propose(kind, name, body, evidence, *, expected: str | None = "current"):
         base=digest(old) if expected == "current" else expected,
         evidence=evidence,
     )
-    folder = home() / "learning" / "candidates"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / identity).write_text(json.dumps(record))
+    _replace_text(folder / identity, json.dumps(record))
     return identity
+
+
+def stage_learned_skill(name, body, evidence, expected):
+    with FileLock(str(home() / "changes.lock")):
+        path = target("skills", name)
+        old = path.read_text() if path.exists() else None
+        if digest(old) != expected:
+            raise ValueError("Component changed during learning")
+        folder = home() / "learning" / "candidates"
+        if _has_matching_proposal(folder, name, body, expected):
+            return None
+        return propose("skills", name, body, evidence, expected=expected)
+
+
+def _has_matching_proposal(folder, name, body, expected):
+    for path in folder.iterdir() if folder.is_dir() else ():
+        try:
+            if str(UUID(path.name)) != path.name or path.is_symlink():
+                continue
+            record = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and (
+            record.get("kind"),
+            record.get("name"),
+            record.get("body"),
+            record.get("base"),
+        ) == ("skills", name, body, expected):
+            return True
+    return False
 
 
 def apply(identity):
