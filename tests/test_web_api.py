@@ -30,6 +30,9 @@ def speech(pcm):
     return "hello"
 dictation.transcribe = speech
 def synthesize(engine, text):
+    # Validate in the same order as speech.synthesize: text first, then engine.
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Choose a passage of up to 600 characters.")
     if engine != "local": raise ValueError("Unknown speech engine.")
     if text == "busy": raise BlockingIOError("busy")
     if text == "invalid": raise ValueError("invalid")
@@ -185,10 +188,14 @@ def test_speech_http_outcomes(host):
             assert response.headers["Content-Type"] == "audio/wav"
             assert response.content == b"clip"
     # Malformed requests are the client's error, not a host network or disk problem.
-    for body in ({"text": "hi"}, ["local", "hi"]):
+    for body, error in [
+        ({"text": "hi"}, "Unknown speech engine."),
+        ({"engine": "local"}, "Choose a passage of up to 600 characters."),
+        (["local", "hi"], "Choose a passage of up to 600 characters."),
+    ]:
         response = host.post("/speech", json=body)
         assert response.status_code == 400
-        assert response.json() == {"error": "Unknown speech engine."}
+        assert response.json() == {"error": error}
 
 
 FORECAST = {
