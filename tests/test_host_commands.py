@@ -65,7 +65,10 @@ def test_chat_runs_command_only_after_approval(tmp_path):
 
     from playwright.sync_api import expect, sync_playwright
 
+    alternate = tmp_path / "two  spaces"
+    alternate.mkdir()
     script = """
+from reflexio_agent.configuration import home
 from reflexio_agent.interfaces.web import serve
 from reflexio_agent.models import Requests
 def ask(self, messages, purpose, **kwargs):
@@ -78,11 +81,11 @@ def ask(self, messages, purpose, **kwargs):
     user = str(messages[-1])
     if 'shell script' in user:
         return {'tool': 'host_command', 'args': {'commands': [['/bin/sh', '-c', 'uname -s']]}}
-    args = {'commands': [['uname', '-s']]}
+    args = {'commands': [['/usr/bin/uname', '-s']]}
     if 'different directory' in user:
-        args['cwd'] = '/'
+        args['cwd'] = str(home() / 'two  spaces')
     if 'different arguments' in user:
-        args['commands'] = [['uname', '-m']]
+        args['commands'] = [['/usr/bin/uname', '-m']]
     return {'tool': 'host_command', 'args': args}
 Requests.ask = ask
 serve(0, True, '')
@@ -183,7 +186,21 @@ serve(0, True, '')
                 mode.select_option("trusted")
                 page.get_by_role("button", name="Back to chat").click()
                 ask_again()
-                banner.get_by_role("button", name="Run and trust this batch").click()
+                trust_button = banner.get_by_role("button", name="Run and trust this batch")
+                expect(trust_button).to_be_visible()
+                permissions = tmp_path / "permissions.json"
+                permissions.mkdir()
+                page.once("dialog", lambda dialog: dialog.dismiss())
+                with (
+                    page.expect_response("**/host-decision") as denied,
+                    page.expect_event("dialog") as alert,
+                ):
+                    trust_button.click()
+                assert denied.value.status == 409
+                expect(banner.get_by_role("button", name="Run once")).to_be_visible()
+                assert alert.value.message == "Could not save this trusted command. Try Run once."
+                permissions.rmdir()
+                trust_button.click()
                 expect(page.get_by_text("Host check finished.")).to_have_count(3)
 
                 # A new conversation can use the saved host rule after a reload.
@@ -197,7 +214,6 @@ serve(0, True, '')
                 expect(activity.get_by_text("Exit status 0")).to_be_visible()
 
                 message = page.get_by_role("textbox", name="Message")
-                trust_button = banner.get_by_role("button", name="Run and trust this batch")
                 for prompt, eligible, count in (
                     ("Check in a different directory", True, 2),
                     ("Check with different arguments", True, 3),
@@ -207,6 +223,8 @@ serve(0, True, '')
                     message.press("Enter")
                     expect(banner.get_by_role("button", name="Run once")).to_be_visible()
                     expect(trust_button).to_have_count(int(eligible))
+                    if prompt == "Check in a different directory":
+                        assert banner.locator("p code").inner_text() == f'"{alternate}"'
                     if not eligible:
                         forged = page.evaluate("""async () => {
                           const id = localStorage.session;

@@ -723,7 +723,9 @@
             line.append(node("code", formatHostCommand(argv)));
             details.append(line);
           }
-          details.append(node("small", visibleHostText(rule.cwd)));
+          const directory = node("small", "");
+          directory.append(node("code", formatHostArgument(rule.cwd)));
+          details.append(directory);
           const button = node("button", localize("Revoke"));
           button.type = "button";
           button.onclick = () => void loadTrustedCommands(id);
@@ -1813,9 +1815,12 @@
     function visibleHostText(value) {
       return value.replace(/[^ -~]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
     }
+    function formatHostArgument(value) {
+      return /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
+        ? value : visibleHostText(JSON.stringify(value));
+    }
     function formatHostCommand(argv) {
-      return argv.map(value => /^[a-zA-Z0-9_./:@%+=,-]+$/.test(value)
-        ? value : visibleHostText(JSON.stringify(value))).join(" ");
+      return argv.map(formatHostArgument).join(" ");
     }
     function renderHostApproval(e, active) {
       const key = e ? document.documentElement.lang + ":" + e.data.token : "";
@@ -1826,7 +1831,7 @@
       if (!e) return;
       banner.append(node("strong", localize("Run terminal commands on {host}?").replace("{host}", () => visibleHostText(e.data.host))));
       const directory = node("p", localize("Working directory"));
-      directory.append(node("code", visibleHostText(e.data.cwd)));
+      directory.append(node("code", formatHostArgument(e.data.cwd)));
       banner.append(directory);
       const commands = node("ol", "");
       for (const argv of e.data.commands) {

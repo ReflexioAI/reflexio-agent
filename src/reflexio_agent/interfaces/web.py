@@ -458,12 +458,18 @@ def serve(
                     raise ValueError("This command batch requires one-time approval.")
                 permissions.remember_command(request)
 
-            if not host_requests.answer(
-                session_id,
-                args.get("token"),
-                args["allow"],
-                persist=remember if scope == "trusted" else None,
-            ):
+            try:
+                answered = host_requests.answer(
+                    session_id,
+                    args.get("token"),
+                    args["allow"],
+                    persist=remember if scope == "trusted" else None,
+                )
+            except OSError:
+                return self.reply(
+                    409, {"error": "Could not save this trusted command. Try Run once."}
+                )
+            if not answered:
                 return self.reply(409, {"error": "This command request has ended."})
             return self.reply(200, {})
 
@@ -629,7 +635,10 @@ def serve(
                     identity = args.get("remove")
                     if not isinstance(identity, str) or not re.fullmatch("[0-9a-f]{64}", identity):
                         raise ValueError()
-                    return self.reply(200, permissions.forget_command(identity))
+                    try:
+                        return self.reply(200, permissions.forget_command(identity))
+                    except OSError:
+                        return self.reply(409, {"error": "Could not revoke this trusted command."})
                 if self.path == "/chrome":
                     try:
                         return self.reply(
