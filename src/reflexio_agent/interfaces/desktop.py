@@ -3,6 +3,7 @@ import html
 import os
 import platform
 import plistlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -26,14 +27,7 @@ DIGESTS = {
 }
 
 
-def mac_icon():
-    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
-    # ic09 stores a 512px PNG.
-    icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
-    return icon + png
-
-
-def prepare_mac_bundle(bundle: Path):
+def prepare_mac_bundle(bundle: Path, png: bytes):
     # Notification Center needs a signed bundle with its own identity.
     info = bundle / "Contents/Info.plist"
     metadata = plistlib.loads(info.read_bytes())
@@ -44,7 +38,9 @@ def prepare_mac_bundle(bundle: Path):
         CFBundleIconFile="reflexio.icns",
     )
     info.write_bytes(plistlib.dumps(metadata))
-    (bundle / "Contents/Resources/reflexio.icns").write_bytes(mac_icon())
+    # ic09 stores a 512px PNG.
+    icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
+    (bundle / "Contents/Resources/reflexio.icns").write_bytes(icon + png)
     frameworks = bundle / "Contents/Frameworks"
     nested = [
         path
@@ -67,8 +63,6 @@ def prepare_mac_bundle(bundle: Path):
             ["/usr/bin/codesign", "--force", "--sign", "-", str(target)],
             check=True,
         )
-    # Record the icon outside the signed bundle only after signing succeeds.
-    (bundle.parent / "icon.sha256").write_text(hashlib.sha256(mac_icon()).hexdigest())
 
 
 def electron_runtime() -> Path:
@@ -82,15 +76,24 @@ def electron_runtime() -> Path:
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
+    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
+    # The stamp sits outside the signed bundle and names the icon it was signed with.
+    icon = hashlib.sha256(png).hexdigest()
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
             try:
                 prepared = (release / "icon.sha256").read_text()
             except OSError:
                 prepared = ""
-            # Refresh an icon from an earlier release without downloading Electron again.
-            if mac and prepared != hashlib.sha256(mac_icon()).hexdigest():
-                prepare_mac_bundle(release / "Reflexio Agent.app")
+            if mac and prepared != icon:
+                # Re-sign a copy so an interrupted refresh leaves the working bundle in place.
+                with tempfile.TemporaryDirectory(dir=root) as tmp:
+                    staged = Path(tmp) / "runtime"
+                    shutil.copytree(release, staged, symlinks=True)
+                    prepare_mac_bundle(staged / "Reflexio Agent.app", png)
+                    (staged / "icon.sha256").write_text(icon)
+                    release.rename(Path(tmp) / "previous")
+                    staged.rename(release)
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"
@@ -118,7 +121,8 @@ def electron_runtime() -> Path:
             if mac:
                 bundle = unpacked / "Reflexio Agent.app"
                 (unpacked / "Electron.app").rename(bundle)
-                prepare_mac_bundle(bundle)
+                prepare_mac_bundle(bundle, png)
+                (unpacked / "icon.sha256").write_text(icon)
             if not os.access(unpacked / binary, os.X_OK):
                 raise RuntimeError("Desktop download is missing the application executable.")
             unpacked.rename(release)

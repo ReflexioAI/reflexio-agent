@@ -114,18 +114,27 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     assert len(commands) == 4
     assert "darwin-arm64.zip" in downloads[-1]
 
-    # A runtime prepared with an older icon is refreshed and re-signed in place.
+    # A runtime prepared with an older icon is refreshed on a signed copy.
     release = next(path for path in (tmp_path / "runtimes").iterdir() if path.is_dir())
     icns = release / "Reflexio Agent.app/Contents/Resources/reflexio.icns"
+    png = (Path(desktop.__file__).parent / "assets/app-icon.png").read_bytes()
+    assert icns.read_bytes().endswith(png)
+    assert (release / "icon.sha256").read_text() == hashlib.sha256(png).hexdigest()
     icns.write_bytes(b"icns-old")
     (release / "icon.sha256").unlink()
-    # An interrupted signing run is retried on the next launch.
-    monkeypatch.setattr(
-        desktop.subprocess, "run", lambda *args, **kwargs: (_ for _ in ()).throw(OSError())
-    )
+
+    def interrupted(args, **kwargs):
+        raise OSError()
+
+    # An interrupted refresh keeps the previous bundle and runs again next launch.
+    monkeypatch.setattr(desktop.subprocess, "run", interrupted)
     with pytest.raises(OSError):
         desktop.electron_runtime()
-    assert icns.read_bytes() == desktop.mac_icon()
+    assert icns.read_bytes() == b"icns-old"
+    assert not (release / "icon.sha256").exists()
+    assert [path.name for path in (tmp_path / "runtimes").iterdir() if path.is_dir()] == [
+        release.name
+    ]
     monkeypatch.setattr(desktop.subprocess, "run", run)
     del commands[:]
     desktop.open_window("private-url")
@@ -133,6 +142,7 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     assert len(downloads) == 2
     assert [command[0] for command in commands] == ["/usr/bin/codesign", *[commands[1][0]] * 2]
     assert commands[1][0].name == "Electron"
+    assert icns.read_bytes().endswith(png)
 
 
 @pytest.mark.unit
