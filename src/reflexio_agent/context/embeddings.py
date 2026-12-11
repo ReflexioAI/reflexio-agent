@@ -31,19 +31,22 @@ PROVIDER_ERRORS = (
 def _endpoint(base: str) -> str:
     url = urlsplit(base)
     host = url.hostname or ""
-    try:
-        loopback = ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        loopback = host == "localhost"
     if (
         not host
         or url.username is not None
         or url.query
         or url.fragment
-        or not (url.scheme == "https" or (url.scheme == "http" and loopback))
+        or not (url.scheme == "https" or (url.scheme == "http" and _loopback(host)))
     ):
         raise ValueError("Use a loopback HTTP or HTTPS embedding endpoint")
     return base.rstrip("/") + "/embeddings"
+
+
+def _loopback(host):
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
 
 
 def _embed(client, endpoint, model, texts):
@@ -69,12 +72,12 @@ def _passages(entries):
                 yield offset, kind, name, digest(passage), passage, text
 
 
-def _fill_cache(db, client, endpoint, model, namespace, current, stored, check):
+def _fill_cache(db, client, endpoint, model, namespace, current, stored, reserve, check):
     missing = [identifier for identifier in current if identifier not in stored][:BATCH_SIZE]
     if not missing:
         return
-    check()
     try:
+        reserve()
         vectors = _embed(client, endpoint, model, [f"passage: {current[item]}" for item in missing])
     except PROVIDER_ERRORS as exc:
         logger.info("Catalog embedding refresh unavailable (%s)", type(exc).__name__)
@@ -89,20 +92,40 @@ def _fill_cache(db, client, endpoint, model, namespace, current, stored, check):
     stored.update(additions)
 
 
-def semantic_matches(entries, query, config, check, *, expansion=""):
-    base = config.get("memory_embedding_url")
-    if not isinstance(base, str) or not base or not entries or not query.strip():
+def semantic_matches(entries, query, requests, *, expansion=""):
+    base = requests.config.get("memory_embedding_url")
+    if not isinstance(base, str) or not base:
         return []
     try:
+        cache = home() / "memory-search.sqlite3"
+        if not entries:
+            if cache.is_file():
+                with closing(sqlite3.connect(cache, timeout=1)) as db, db:
+                    db.execute("DELETE FROM embeddings")
+            return []
+        if requests.left <= 0 or not query.strip():
+            return []
         endpoint = _endpoint(base)
-        model = config.get("memory_embedding_model", MODEL)
+        model = requests.config.get("memory_embedding_model", MODEL)
+        local = _loopback(urlsplit(endpoint).hostname)
+
+        def reserve():
+            requests.check()
+            if not local:
+                if requests.left <= 3:
+                    raise ValueError("No budget for hosted embeddings")
+                requests.left -= 1
+                requests.event(
+                    "request", {"purpose": "memory_embedding", "remaining": requests.left}
+                )
+
         # Scope reuse to the embedding endpoint and model, separate from chat credentials.
         namespace = digest(f"e5:v1:{endpoint}:{model}")
         key = os.getenv("REFLEXIO_MEMORY_EMBEDDING_KEY")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         passages = sorted(_passages(entries), key=lambda row: row[0])
         current = {identifier: passage for _, _, _, identifier, passage, _ in passages}
-        with closing(sqlite3.connect(home() / "memory-search.sqlite3", timeout=1)) as db:
+        with closing(sqlite3.connect(cache, timeout=1)) as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS embeddings ("
                 "namespace TEXT, digest TEXT, vector BLOB, PRIMARY KEY (namespace, digest))"
@@ -119,14 +142,16 @@ def semantic_matches(entries, query, config, check, *, expansion=""):
                     "DELETE FROM embeddings WHERE namespace = ? AND digest = ?",
                     ((namespace, identifier) for identifier in stale),
                 )
-            check()
-            with httpx.Client(timeout=5, headers=headers, trust_env=False) as client:
+            with httpx.Client(timeout=3, headers=headers, trust_env=False) as client:
                 queries = dict.fromkeys(text for text in (query, expansion) if text)
+                reserve()
                 query_vectors = _embed(
                     client, endpoint, model, [f"query: {text[:1000]}" for text in queries]
                 )
-                _fill_cache(db, client, endpoint, model, namespace, current, stored, check)
-        check()
+                _fill_cache(
+                    db, client, endpoint, model, namespace, current, stored, reserve, requests.check
+                )
+        requests.check()
         best = {}
         for _, kind, name, identifier, _, text in passages:
             if identifier in stored:

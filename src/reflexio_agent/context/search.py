@@ -17,15 +17,10 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
         raise ValueError("Expected a text query")
     entries = catalog.searchable()
     key = re.sub(r"[^\w]+", "-", query.casefold()).strip("-")
-    if (
-        requests.demo
-        or not key
-        or not entries
-        or any(key in {name, f"{kind}-{name}"} for kind, name in entries)
-    ):
+    if requests.demo or not key or any(key in {name, f"{kind}-{name}"} for kind, name in entries):
         return catalog.retrieve(query)
-    expansion = _rewrite(requests, query, conversation) if requests.left > 3 else ""
-    matches = semantic_matches(entries, query, requests.config, requests.check, expansion=expansion)
+    expansion = _rewrite(requests, query, conversation) if entries and requests.left > 3 else ""
+    matches = semantic_matches(entries, query, requests, expansion=expansion)
     return catalog.retrieve(query, expansion=expansion, semantic=matches)
 
 

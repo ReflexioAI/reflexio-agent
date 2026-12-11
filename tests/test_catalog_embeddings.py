@@ -23,10 +23,23 @@ def test_unicode_keyword_search_includes_unsegmented_text():
     assert "memory/home" in catalog.retrieve("森尼韦尔")
     assert "skills/export" in catalog.retrieve("請求書ABC-42")
     assert catalog.retrieve("résumé") == ""
+    embedded_word = Catalog({("memory", "false-hit"): "prérésumépost"}, {})
+    assert embedded_word.retrieve("résumé") == ""
     late = Catalog({("memory", "mixed"): "Straße " * 200 + "我住在加州森尼韦尔。"}, {})
     mixed_query = "one two three four five six seven eight nine ten eleven twelve thirteen "
     mixed_query += "fourteen fifteen sixteen 森尼韦尔"
     assert "我住在加州森尼韦尔。" in late.retrieve(mixed_query)
+    body = "x " * 225 + "請求書 " + "x " * 145 + "ｍｅｎｕ ｌｉｓｔ ｏｒｄｅｒ"
+    excerpt = Catalog({("memory", "mixed"): body}, {}).retrieve("請求書 menu list order")
+    assert "請求書" in excerpt and "ｍｅｎｕ ｌｉｓｔ ｏｒｄｅｒ" in excerpt
+
+
+@pytest.mark.unit
+def test_hybrid_results_keep_both_lexical_and_semantic_passages():
+    later = "我住在上海。"
+    catalog = Catalog({("memory", "profile"): "I have several hobbies. " + "x " * 300 + later}, {})
+    result = catalog.retrieve("hobbies", semantic=[("memory", "profile", later)])
+    assert "I have several hobbies" in result and later in result
 
 
 @pytest.mark.integration
@@ -98,6 +111,23 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
     requests.check.side_effect = InterruptedError("cancelled")
     with pytest.raises(InterruptedError):
         search_catalog(Catalog(entries, {}), requests, "Where am I based?")
+
+    requests.check.side_effect = None
+    requests.config["memory_embedding_url"] = "https://embedding.example.test/v1"
+    before = len(calls)
+    requests.left = 3
+    assert "memory/home" in search_catalog(Catalog(entries, {}), requests, "上海")
+    assert len(calls) == before
+    unavailable = False
+    requests.left = 5
+    requests.ask.return_value = {"query": ""}
+    search_catalog(Catalog(entries, {}), requests, "Where am I based?")
+    requests.event.assert_any_call("request", {"purpose": "memory_embedding", "remaining": 4})
+    requests.event.assert_called_with("request", {"purpose": "memory_embedding", "remaining": 3})
+    assert requests.left == 3
+    assert search_catalog(Catalog({}, {}), requests, "Where am I based?") == ""
+    with closing(sqlite3.connect(tmp_path / "memory-search.sqlite3")) as db:
+        assert db.execute("SELECT count(*) FROM embeddings").fetchone() == (0,)
 
 
 @pytest.mark.unit

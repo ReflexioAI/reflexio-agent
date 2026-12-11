@@ -57,6 +57,7 @@ An embedding worker is a separate process from the Agent's chat service. Use pla
 HTTP for loopback or HTTPS for a remote provider. The optional service environment
 variable `REFLEXIO_MEMORY_EMBEDDING_KEY` supplies its API key. Configuring a remote
 endpoint sends chunks of saved memories, skills, and search queries to it.
+Hosted embedding requests count against the turn's model request budget.
 
 The Agent embeds the original text, caches vectors in `memory-search.sqlite3` under
 the data directory, and updates the cache incrementally as you search. Keyword
