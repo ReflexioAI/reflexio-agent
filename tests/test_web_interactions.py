@@ -505,6 +505,46 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     expect(page.locator("#modelName")).to_have_text("local-chat")
 
 
+def test_confirmed_send_allows_follow_up_while_history_image_loads(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    from reflexio_agent.core.sessions import Session
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Previous message")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = Session(page.evaluate("localStorage.session"))
+    run = next(row["run"] for row in session.events() if row["kind"] == "user")
+    artifact = session.artifact(b"\x89PNG\r\n\x1a\n", ".png").name
+    asset_path = f"**/{session.id}/{artifact}"
+    held_images = []
+
+    def hold_image(route):
+        held_images.append(route)
+
+    page.route(asset_path, hold_image)
+    session.add(run, "attachment", {"artifact": artifact})
+
+    draft.fill("Message while the image loads")
+    draft.press("Enter")
+    sent = page.get_by_label("Your message").filter(has_text="Message while the image loads")
+    expect(sent).to_have_attribute("data-event-id", re.compile(".+"))
+
+    page.route("**/send", lambda route: route.fulfill(status=409, json={"error": "Intercepted"}))
+    draft.fill("Next message")
+    with page.expect_request("**/send", timeout=3000):
+        draft.press("Enter")
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Intercepted")
+    assert held_images
+    page.unroute(asset_path, hold_image)
+    for route in held_images:
+        route.continue_()
+    expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2)
+
+
 def test_search_keyboard_selection_after_server_error(chat_page: Page):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")

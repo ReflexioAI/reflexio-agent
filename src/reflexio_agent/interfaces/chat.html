@@ -1824,10 +1824,18 @@
         if (newPrompt?.run === retryRun) retriedMessage = newPrompt;
       }
       el("#stop").hidden = lastRun?.kind !== "started";
-      // Keep the local bubble until the worker has journaled this turn or stopped.
-      if (pendingPrompt && working &&
-          (pendingPrompt.after === null || !rows.slice(pendingPrompt.after).some(e => e.kind === "user"))) {
-        return;
+      if (pendingPrompt) {
+        const {section, after} = pendingPrompt;
+        const recorded = rows.slice(after ?? rows.length).find(e => e.kind === "user");
+        // Confirm the bubble before rendering any attachments or tool output.
+        if (recorded) {
+          section.dataset.eventId = recorded.id;
+          section.querySelector("p").textContent = recorded.data;
+          pendingPrompt = null;
+        } else if (!working) {
+          section.remove();
+          pendingPrompt = null;
+        }
       }
       // The fork can be read before its worker journals the retried prompt.
       if (retryPrompt && !retryPrompt.failed && !newPrompt && working) {
@@ -1864,11 +1872,12 @@
       const shownActivity = new Set();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
-      let fallbackPosition = Infinity;
+      let fallbackPosition = Infinity, sentPosition = Infinity;
       for (const [index, e] of rows.entries()) {
         if (retryPrompt && !newPrompt && index === retryPrompt.runStart) {
           fallbackPosition = transcript.childElementCount;
         }
+        if (index === pendingPrompt?.after) sentPosition = transcript.childElementCount;
         if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         // Tracing can start before the user message. Anchor its details with the turn's other activity.
         if (e.kind === "trace") continue;
@@ -2064,7 +2073,7 @@
         prompt.dataset.eventId = retriedMessage.id;
         connected.set(retriedMessage.id, prompt);
       }
-      if (connected.size) {
+      if (connected.size || pendingPrompt) {
         const desired = Array.from(transcript.children, fresh => {
           const old = connected.get(fresh.dataset.eventId);
           if (!old || fresh.dataset.kind !== "user") return old || fresh;
@@ -2084,6 +2093,7 @@
           desired.splice(fallbackPosition, 0, prompt);
           retryPrompt.failed = true;
         }
+        if (pendingPrompt) desired.splice(sentPosition, 0, pendingPrompt.section);
         const retained = new Set(desired);
         for (const old of Array.from(a.children)) if (!retained.has(old)) old.remove();
         let next = a.firstChild;
@@ -2103,7 +2113,6 @@
         selection.setBaseAndExtent(...savedSelection);
       }
       if (newPrompt) retryPrompt = null;
-      pendingPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
@@ -2394,7 +2403,8 @@
         section.append(node("p", preview));
         pendingPrompt = sent = {section, after: null};
         const article = el("article");
-        article.append(section);
+        if (article.dataset.sessionId === target) article.append(section);
+        else article.replaceChildren(section);
         article.scrollTop = article.scrollHeight;
       }
       try {
