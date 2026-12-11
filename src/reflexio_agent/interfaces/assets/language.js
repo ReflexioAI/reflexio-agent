@@ -181,6 +181,7 @@ const spanish = {
   "Enter an absolute folder path.": "Introduce una ruta absoluta a la carpeta.",
   "Enter your API key.": "Introduce tu clave de API.",
   "Existing folder path": "Ruta de la carpeta existente",
+  "Enter path manually": "Introducir la ruta manualmente",
   "Exit status ": "Código de salida ",
   "Expires": "Vence",
   "Extension token": "Token de la extensión",

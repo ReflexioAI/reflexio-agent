@@ -2271,6 +2271,12 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.evaluate("path => { window.folderChoice = path; }", str(existing))
     browse.click()
     expect(field).to_have_value(str(existing).replace("\n", "\\n"))
+    expect(field).to_have_attribute("readonly", "")
+    chat_page.get_by_role("button", name="Enter path manually").click()
+    expect(field).to_be_editable()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("")
+    browse.click()
     expect(chat_page.get_by_text(str(tmp_path / "notes"), exact=True)).to_be_visible()
     with chat_page.expect_response(
         lambda response: response.url.endswith("/vault") and response.request.method == "POST"
