@@ -8,7 +8,6 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "mini-swe-agent",
     "keyring",
     "playwright",
     "opentelemetry-sdk",
@@ -16,6 +15,7 @@ dependencies = [
     "filelock>=3.32.7",
     "httpx>=0.28.1",
     "pyyaml>=6.0.3",
+    "pydantic-core>=2.46.5,<3",
     "rich>=15.0.0",
     "prompt-toolkit>=3.0.53",
     "python-dotenv>=1.2.4",
@@ -40,9 +40,6 @@ reflexio-agent = "reflexio_agent.cli:agent_main"
 [build-system]
 requires = ["uv_build>=0.12.21,<0.13.0"]
 build-backend = "uv_build"
-
-[tool.uv.sources]
-mini-swe-agent = { git = "https://github.com/SWE-agent/mini-swe-agent", rev = "04d809ceab9df28f9adaed044884180159172930" }
 
 [dependency-groups]
 dev = [
