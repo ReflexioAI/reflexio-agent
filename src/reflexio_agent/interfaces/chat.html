@@ -1852,7 +1852,8 @@
     transcriptView.addEventListener("toggle", event => {
       // Activity loads its output on expansion. Measure after its toggle listener runs.
       queueMicrotask(() => {
-        followLatest = atLatest();
+        const latest = atLatest();
+        if (!event.target.open || !latest) followLatest = latest;
         updateJumpToLatest();
         if (event.target.closest(".rich-reply")) chatFind.refresh();
       });
@@ -2402,7 +2403,8 @@
         output => [output, output.scrollTop, output.scrollLeft]
       ).filter(([, top, left]) => top || left);
       let restoreFocus;
-      const inspectingActivity = !atLatest() && [...existingActivity.values()].some(details => details.open);
+      const inspectingActivity = a.clientHeight === viewportHeight && !atLatest() &&
+        [...existingActivity.values()].some(details => details.open);
       const keepScroll = sameSession && (!followLatest || inspectingActivity);
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
