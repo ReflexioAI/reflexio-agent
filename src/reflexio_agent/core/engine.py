@@ -33,12 +33,27 @@ from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
 
 
+def image_part(image: bytes) -> dict:
+    return {
+        "type": "image_url",
+        "image_url": {
+            "url": f"data:{IMAGE_TYPES[image_suffix(image)]};base64,"
+            + base64.b64encode(image).decode()
+        },
+    }
+
+
 class Adapter:
     config = None
 
-    def __init__(self, requests, context):
+    def __init__(self, requests, context, attachment: tuple[bytes, str] | None = None):
         self.requests = requests
         self.context = context
+        self.attachment = (
+            [{"type": "text", "text": attachment[1]}, image_part(attachment[0])]
+            if attachment
+            else []
+        )
 
     def get_template_vars(self, **kwargs):
         return {}
@@ -51,6 +66,12 @@ class Adapter:
 
     def query(self, messages, **kwargs):
         payload = [{"role": m["role"], "content": m["content"]} for m in messages]
+        if self.attachment:
+            # The first user message is the task, even after tool observations are appended.
+            payload[1]["content"] = [
+                {"type": "text", "text": payload[1]["content"]},
+                *self.attachment,
+            ]
         payload.insert(
             1, {"role": "user", "content": "Background for the current task:\n" + self.context}
         )
@@ -59,13 +80,7 @@ class Adapter:
             self.requests.image = None
             payload[-1]["content"] = [
                 {"type": "text", "text": payload[-1]["content"]},
-                {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": f"data:{IMAGE_TYPES[image_suffix(image)]};base64,"
-                        + base64.b64encode(image).decode()
-                    },
-                },
+                image_part(image),
             ]
         action = self.requests.ask(payload, "chat")
         if isinstance(action.get("reply"), str):
@@ -103,10 +118,12 @@ class Environment:
         instructions="",
         html_preview=False,
         app_access=False,
+        attachment: tuple[bytes, str] | None = None,
     ):
         self.host_prompt = host_prompt
         self.app_access = app_access
         self.html_preview = html_preview
+        self.attachment = attachment
         self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -205,6 +222,7 @@ class Environment:
                 1,
                 instructions=self.instructions,
                 html_preview=self.html_preview,
+                attachment=self.attachment,
             )
             results = []
             for step in steps:
@@ -224,7 +242,7 @@ def invoke(env, task, context):
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
         )
     agent = DefaultAgent(
-        Adapter(env.requests, context),
+        Adapter(env.requests, context, env.attachment),
         env,
         system_template="{{ instructions }}",
         instance_template="{{ task }}",
@@ -467,17 +485,22 @@ def run(
                     record_learning(extract(history, requests, catalog, offline=tune))
                 else:
                     event("user", message)
+                    prior = [e for e in history if e["kind"] in {"user", "assistant"}]
+                    recent = prior[-16:]
+                    attachment = None
                     if image:
                         event(
                             "attachment",
                             {"artifact": session.artifact(image, image_suffix(image)).name},
                         )
-                        requests.image = image
-                    prior = [
-                        (e["kind"], e["data"])
-                        for e in history
-                        if e["kind"] in {"user", "assistant"}
-                    ]
+                        attachment = (image, "Image attached to the current user message.")
+                    elif previous := session.recent_attachment(
+                        history, {e["run"] for e in recent if e["kind"] == "user"}
+                    ):
+                        attachment = (
+                            previous,
+                            "Reference image attached to an earlier message in this conversation.",
+                        )
                     skill_context = ""
                     if isinstance(message, str) and message.startswith("/"):
                         command = message.split(maxsplit=1)[0][1:]
@@ -497,12 +520,13 @@ def run(
                         host_prompt=host_prompt,
                         html_preview=html_preview,
                         app_access=app_access,
+                        attachment=attachment,
                     )
                     output = invoke(
                         env,
                         message,
                         "Conversation history: "
-                        + json.dumps(prior[-16:])[-12000:]
+                        + json.dumps([(e["kind"], e["data"]) for e in recent])[-12000:]
                         + "\nCatalog:\n"
                         + catalog.retrieve(message)
                         + "\nInstalled tools, workflows and subagents:\n"
@@ -523,7 +547,11 @@ def run(
                     if not demo and not (session.path / "title.txt").exists():
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
-                        conversation = [*context, ("user", message), ("assistant", clean(output))]
+                        conversation = [
+                            *((e["kind"], e["data"]) for e in context),
+                            ("user", message),
+                            ("assistant", clean(output)),
+                        ]
                         if title_worker is None:
                             name_chat(conversation)
             event("finished", "complete")

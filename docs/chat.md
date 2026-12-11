@@ -68,6 +68,8 @@ Press Cmd+K (Ctrl+K on Windows and Linux) or select **Search** in the sidebar to
 
 In desktop and web chat, paste one file into the composer, drop it onto the conversation, or use **Attach**. Review the attachment, optionally add a message, then send. In terminal chat, drop a local file and look for **Attached**. If your terminal inserts a path as plain text, press Enter on the path alone to stage it. You can also use `/attach PATH`. Add an optional message and press Enter to send. Use `/detach` to remove it. Desktop and web chat accept PNG, JPEG and WebP images up to 20 MB and automatically resize larger files of up to 32 megapixels to fit the 1 MB sending limit. Terminal chat accepts images up to 1 MB. All three accept UTF-8 text files up to 16 KB. Stop or Ctrl-C requests cancellation at the next execution boundary.
 
+An uploaded image stays available to the agent throughout the turn, including after it uses tools. When a follow-up has no new image, Reflexio includes the most recent uploaded image within that conversation’s recent context.
+
 ## Read replies aloud
 
 Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.

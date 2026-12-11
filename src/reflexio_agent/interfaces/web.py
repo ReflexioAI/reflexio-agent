@@ -26,7 +26,7 @@ from reflexio_agent.configuration.permissions import RULE_GROUPS, SUPPORTED_APPS
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
-from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
+from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.sessions import (
     TITLE_REVISION_FILE,
     Session,
@@ -714,7 +714,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                         attachment = args.get("image") or args.get("png")
                         if attachment:
                             image = base64.b64decode(attachment, validate=True)
-                            if len(image) > 1000000:
+                            if len(image) > MAX_IMAGE_BYTES:
                                 return self.reply(413, {"error": "Choose an image up to 1 MB."})
                             try:
                                 image_suffix(image)

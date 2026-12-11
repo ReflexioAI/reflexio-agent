@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
-from reflexio_agent.core.attachments import IMAGE_TYPES
+from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 
 TITLE_REVISION_FILE = "titles.changed"
 
@@ -71,6 +71,31 @@ class Session:
         path.write_bytes(data)
         return path
 
+    def artifact_path(self, name: str) -> Path:
+        path = Path(name)
+        if path.name != name or path.suffix not in IMAGE_TYPES or UUID(path.stem).hex != path.stem:
+            raise ValueError("Invalid attachment.")
+        return self.path / "artifacts" / name
+
+    def recent_attachment(self, history, user_runs: set[str]) -> bytes | None:
+        for event in reversed(history):
+            data = event["data"]
+            if event["kind"] != "attachment" or event["run"] not in user_runs:
+                continue
+            if not isinstance(data, dict) or not isinstance(name := data.get("artifact"), str):
+                continue
+            try:
+                path = self.artifact_path(name)
+                if path.is_symlink() or not path.is_file():
+                    continue
+                with path.open("rb") as file:
+                    image = file.read(MAX_IMAGE_BYTES + 1)
+                if len(image) <= MAX_IMAGE_BYTES and image_suffix(image) == path.suffix:
+                    return image
+            except (OSError, ValueError):
+                continue
+        return None
+
     def retry_branch(self, reply_id):
         """Fork the conversation immediately before the selected user turn."""
         with self.writer:
@@ -85,19 +110,9 @@ class Session:
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Original prompt not found.")
 
-            def artifact(name):
-                path = Path(name)
-                if (
-                    path.name != name
-                    or path.suffix not in IMAGE_TYPES
-                    or UUID(path.stem).hex != path.stem
-                ):
-                    raise ValueError("Invalid attachment.")
-                return self.path / "artifacts" / name
-
             image = next(
                 (
-                    artifact(e["data"]["artifact"]).read_bytes()
+                    self.artifact_path(e["data"]["artifact"]).read_bytes()
                     for e in turn
                     if e["kind"] == "attachment"
                 ),
@@ -118,7 +133,7 @@ class Session:
                         ):
                             result = data.get("result", data)
                             if isinstance(result, dict) and isinstance(result.get("artifact"), str):
-                                source = artifact(result["artifact"])
+                                source = self.artifact_path(result["artifact"])
                                 if source.is_file():
                                     shutil.copyfile(source, files / source.name)
                         journal.write(json.dumps(event) + "\n")

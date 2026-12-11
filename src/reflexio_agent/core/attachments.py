@@ -1,4 +1,5 @@
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+MAX_IMAGE_BYTES = 1_000_000
 
 
 def image_suffix(data: bytes) -> str:
