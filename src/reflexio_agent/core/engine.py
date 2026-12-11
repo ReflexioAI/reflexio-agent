@@ -167,7 +167,10 @@ class Environment:
             entry = target(args["kind"], args["name"])
             if args["kind"] == "skills" and args.get("resource"):
                 return resource(entry, args["resource"])
-            return self.catalog.entries[args["kind"], args["name"]][:50000]
+            body = self.catalog.entries[args["kind"], args["name"]]
+            if args["kind"] == "skills":
+                self.event("skill_used", {"name": args["name"], "revision": digest(body)})
+            return body[:50000]
         if tool == "propose":
             if args["kind"] == "memory":
                 return "Memory is saved by extraction after a reply when budget is available."
@@ -525,10 +528,9 @@ def run(
                         command = message.split(maxsplit=1)[0][1:]
                         name = command.removeprefix("skill:")
                         if ("skills", name) in catalog.entries:
-                            skill_context = (
-                                f"\nUser-selected skill: skills/{name}\n"
-                                + catalog.entries["skills", name]
-                            )
+                            body = catalog.entries["skills", name]
+                            event("skill_used", {"name": name, "revision": digest(body)})
+                            skill_context = f"\nUser-selected skill: skills/{name}\n" + body
                     vault_root = vault.selected() if capabilities.vault_access else None
                     env = Environment(
                         session,
