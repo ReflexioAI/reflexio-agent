@@ -15,6 +15,9 @@ from reflexio_agent.tools.shell import command
 def review(details, user_request, requests, *, prior_approvals=()):
     if requests.left <= 1:
         return "unavailable"
+    batch = json.dumps(details)
+    if requests.secret and json.dumps(requests.secret)[1:-1] in batch:
+        return "ask"
     payload = json.dumps(
         {
             "request": user_request,
@@ -33,7 +36,15 @@ def review(details, user_request, requests, *, prior_approvals=()):
         )
     except InterruptedError:
         raise
-    except (httpx.HTTPError, OSError, RuntimeError, ValueError):
+    except (
+        httpx.HTTPError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ):
         return "unavailable"
     if isinstance(result, dict) and set(result) == {"decision"}:
         decision = result["decision"]

@@ -59,12 +59,17 @@ def test_host_review_only_accepts_explicit_decisions(result, expected):
 
     ask = Mock(return_value=result)
     requests = Mock(left=3, secret="redact-this", ask=ask)
-    details = {"cwd": "/tmp", "commands": [["/some/tool", "redact-this"]]}
-    assert host.review(details, "Read the selected report", requests) == expected
+    details = {"cwd": "/tmp", "commands": [["/some/tool", "report.txt"]]}
+    assert (
+        host.review(details, "Read the selected report without using redact-this", requests)
+        == expected
+    )
     messages, purpose = ask.call_args.args
     assert purpose == "host_review"
     assert messages[0]["role"] == "system"
-    assert json.loads(messages[1]["content"])["commands"] == [["/some/tool", "[redacted]"]]
+    payload = json.loads(messages[1]["content"])
+    assert payload["commands"] == [["/some/tool", "report.txt"]]
+    assert "[redacted]" in payload["request"]
 
 
 def test_host_review_preserves_the_last_request_and_cancellation():
@@ -72,6 +77,10 @@ def test_host_review_preserves_the_last_request_and_cancellation():
 
     requests = Mock(left=1, secret="")
     assert host.review({}, "Read the report", requests) == "unavailable"
+    requests.ask.assert_not_called()
+    requests.left = 3
+    requests.secret = "private-key"
+    assert host.review({"cwd": "/tmp/private-key"}, "Read the report", requests) == "ask"
     requests.ask.assert_not_called()
     requests.left = 3
     requests.ask.side_effect = InterruptedError

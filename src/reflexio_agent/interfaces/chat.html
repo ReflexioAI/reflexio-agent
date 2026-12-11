@@ -1649,7 +1649,7 @@
       await list();
       restoreFocus();
     }
-    const activityKinds = new Set(["tool_started", "tool_result", "host_command", "host_review", "step", "trace"]);
+    const activityKinds = new Set(["tool_started", "tool_result", "host_command", "host_review_started", "host_review", "step", "trace"]);
     const toolActivityLabels = {
       vault: ["Working with notes…", "Notes"],
       browser: ["Using the browser…", "Browser action"],
@@ -1669,7 +1669,7 @@
       workflow: ["Running a workflow…", "Workflow"],
     };
     function collectActivity(rows) {
-      const turns = new Map(), calls = new Map(), hostCalls = new Map();
+      const turns = new Map(), calls = new Map(), hostCalls = new Map(), reviews = new Map();
       for (const [index, event] of rows.entries()) {
         const {kind, run, data} = event;
         if (!activityKinds.has(kind)) continue;
@@ -1688,6 +1688,13 @@
           const step = hostCalls.get(run) || add(kind);
           hostCalls.set(run, step);
           step.commands.push(data);
+        } else if (kind === "host_review_started") {
+          reviews.set(run, add("host_review"));
+        } else if (kind === "host_review") {
+          const step = reviews.get(run) || add(kind);
+          step.result = data;
+          step.done = true;
+          reviews.delete(run);
         } else if (kind === "tool_result") {
           const host = data.tool === "host_command" && hostCalls.get(run);
           const step = calls.get(data.call) || host || add(data.tool);

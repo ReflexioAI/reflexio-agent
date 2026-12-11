@@ -168,24 +168,30 @@ class Environment:
 
     def approve_host(self, details, check):
         assert self.host_prompt is not None
-        if self.host_review is not None:
-            prior_approvals = [
-                event["data"]
-                for event in self.session.events()
-                if event["kind"] == "host_review_approval"
-            ][-2:]
-            decision = host.review(
-                details, self.host_review, self.requests, prior_approvals=prior_approvals
-            )
-            check()
-            self.event("host_review", {"decision": decision})
-            if decision == "allow":
-                return
-            if decision == "block":
-                raise ValueError("The terminal reviewer blocked this command batch.")
+        if self.host_review is None:
+            self.host_prompt(details, check)
+            return
+        connection = self.requests.usage_connection
+        prior_approvals = [
+            event["data"]["approval"]
+            for event in self.session.events()
+            if event["kind"] == "host_review_approval" and event["data"]["connection"] == connection
+        ][-2:]
+        self.event("host_review_started", {})
+        decision = host.review(
+            details, self.host_review, self.requests, prior_approvals=prior_approvals
+        )
+        check()
+        self.event("host_review", {"decision": decision})
+        if decision == "allow":
+            return
+        if decision == "block":
+            raise ValueError("The terminal reviewer blocked this command batch.")
         self.host_prompt(details, check)
-        if self.host_review is not None:
-            self.event("host_review_approval", {"request": self.host_review, **details})
+        self.event(
+            "host_review_approval",
+            {"connection": connection, "approval": {"request": self.host_review, **details}},
+        )
 
     def dispatch(self, tool, args, source):
         if tool == "vault" and self.vault_root is not None:
