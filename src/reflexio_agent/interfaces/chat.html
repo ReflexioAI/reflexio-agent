@@ -1486,6 +1486,8 @@
     };
     const vaultForm = el("#vaultForm"), vaultStatus = el("#vaultStatus");
     const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse");
+    let pickedVaultPath = null;
+    vaultPath.oninput = () => { pickedVaultPath = null; };
     const vaultButtons = vaultForm.querySelectorAll("button");
     function setVaultBusy(busy) {
       for (const button of vaultButtons) button.disabled = busy;
@@ -1503,7 +1505,9 @@
         try {
           const path = await window.reflexioNotes.chooseFolder();
           if (path) {
-            vaultPath.value = path;
+            // The single-line field cannot hold literal line breaks in a folder name.
+            pickedVaultPath = path;
+            vaultPath.value = path.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
             vaultStatus.textContent = "";
           }
         } catch {
@@ -1533,8 +1537,11 @@
       setVaultBusy(true);
       vaultStatus.textContent = "";
       try {
-        const {path} = await post("/vault", {action: event.submitter.value, path: vaultPath.value});
+        const {path} = await post("/vault", {
+          action: event.submitter.value, path: pickedVaultPath ?? vaultPath.value.trim(),
+        });
         showVault(path);
+        pickedVaultPath = null;
         vaultPath.value = "";
         vaultStatus.textContent = localize(path ? "Notes folder connected." : "Notes folder disconnected.");
       } catch (error) {

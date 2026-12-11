@@ -38,7 +38,7 @@ def configure(action: str, path: str = "") -> Path | None:
             root = default
             root.mkdir(mode=0o700, exist_ok=True)
         elif action == "connect":
-            candidate = Path(os.path.expanduser(path.strip())) if isinstance(path, str) else Path()
+            candidate = Path(os.path.expanduser(path)) if isinstance(path, str) else Path()
             if not candidate.is_absolute():
                 raise ValueError("Enter an absolute folder path.")
             try:
