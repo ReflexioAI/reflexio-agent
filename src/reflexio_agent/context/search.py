@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 
 import httpx
 
@@ -13,11 +14,14 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
     """Reformulate for local retrieval while retaining the original terms."""
     if not isinstance(query, str):
         raise ValueError("Expected a text query")
+    names = [(kind, name) for kind, name in catalog.entries if kind in {"memory", "skills"}]
+    key = re.sub(r"[^\w]+", "-", query.casefold()).strip("-")
     if (
         requests.demo
         or requests.left <= 2
-        or not query.strip()
-        or not any(kind in {"memory", "skills"} for kind, _ in catalog.entries)
+        or not key
+        or not names
+        or any(key in {name, f"{kind}-{name}"} for kind, name in names)
     ):
         return catalog.retrieve(query)
 
@@ -49,7 +53,15 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
         rewritten = requests.ask(messages, "search_rewrite").get("query")
     except InterruptedError:
         raise
-    except (httpx.HTTPError, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+    except (
+        httpx.HTTPError,
+        AttributeError,
+        KeyError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    ) as exc:
         logger.info("Catalog query reformulation failed (%s)", type(exc).__name__)
     else:
         if isinstance(rewritten, str) and rewritten.strip() and len(rewritten) <= 300:

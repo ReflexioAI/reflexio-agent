@@ -271,7 +271,8 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "rewritten", [None, "", "x" * 301, httpx.ReadTimeout("test"), KeyError("delta")]
+    "rewritten",
+    [None, "", "x" * 301, httpx.ReadTimeout("test"), KeyError("delta"), AttributeError()],
 )
 def test_search_rewrite_falls_back_to_original(rewritten):
     catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
@@ -307,8 +308,11 @@ def test_search_rewrite_retains_exact_matches():
     )
     requests = Mock(demo=False, left=3)
     requests.ask.return_value = {"query": "dictionary"}
+    assert search_catalog(catalog, requests, "skills/glossary").startswith("skills/glossary:")
+    requests.ask.assert_not_called()
     assert {
-        line.split(":")[0] for line in search_catalog(catalog, requests, "glossary").splitlines()
+        line.split(":")[0]
+        for line in search_catalog(catalog, requests, "project terminology").splitlines()
     } == {
         "skills/dictionary",
         "skills/glossary",
