@@ -264,18 +264,25 @@ def test_review_defers_busy_sessions_and_commits_when_a_new_turn_starts(workspac
 def test_summary_can_be_stopped_while_waiting_to_save(workspace, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
 
-    from filelock import FileLock
+    from filelock import FileLock, Timeout
 
     root = vault.configure("create")
     turn(workspace)
     waiting = Event()
-    lock = FileLock(str(notes.home() / "config.lock"))
+    path = str(notes.home() / "config.lock")
+    lock = FileLock(path)
+    worker_lock = FileLock(path)
+    acquire = worker_lock.acquire
 
-    def wait_for_settings(path):
-        waiting.set()
-        return FileLock(path)
+    def observe_contention(*args, **kwargs):
+        try:
+            return acquire(*args, **kwargs)
+        except Timeout:
+            waiting.set()
+            raise
 
-    monkeypatch.setattr(notes, "FileLock", wait_for_settings)
+    monkeypatch.setattr(worker_lock, "acquire", observe_contention)
+    monkeypatch.setattr(notes, "FileLock", lambda path: worker_lock)
     monkeypatch.setattr(
         notes, "ask_summary", lambda *args, **kwargs: {"title": "Test", "content": "Summary"}
     )
@@ -309,3 +316,18 @@ def test_review_refreshes_followups_after_idle_check(workspace, monkeypatch):
     monkeypatch.setattr(workspace, "run_lock", finish_before_probe)
     monkeypatch.setattr(notes, "ask_summary", review)
     notes.capture(workspace, root, 0, "", lambda: None)
+
+
+def test_failed_summary_provider_request_leaves_no_note(workspace, monkeypatch):
+    root = vault.configure("create")
+    turn(workspace)
+
+    def offline(*args, **kwargs):
+        raise OSError("provider unavailable")
+
+    monkeypatch.setattr(notes, "ask_summary", offline)
+    notes.summarize(workspace, "", {})
+    assert workspace.events()[-1]["data"] == "Could not save the session note."
+    assert notes.linked_note(workspace, root) is None
+    with workspace.run_lock():
+        pass
