@@ -87,13 +87,15 @@ def test_session_rows_summarize_journals_and_skip_unusable_folders(tmp_path, mon
         tmp_path, [("started", {"command": "/digest"}, 50)], title="Digest", mtime=60
     )
     _session(tmp_path, [("tool_started", "weather", 10)])  # No text: not listed.
+    failed = _session(tmp_path, [("started", {}, 5), ("finished", "RuntimeError", 6)], mtime=50)
     deleted = _session(tmp_path, [("user", "Gone", 10)])
     (tmp_path / "sessions" / deleted / "deleted").touch()
     (tmp_path / "sessions" / "not-a-uuid").mkdir()
     (tmp_path / "sessions" / str(__import__("uuid").uuid4())).mkdir()  # No journal.
 
     rows = dashboard.session_rows()
-    assert [row["id"] for row in rows] == [chat, command]
+    assert [row["id"] for row in rows] == [chat, command, failed]
+    assert rows[2]["preview"] == "RuntimeError"
     first = rows[0]
     assert first["title"] == "Plan my week"
     assert first["model"] == "gpt-5.5"
@@ -106,7 +108,7 @@ def test_session_rows_summarize_journals_and_skip_unusable_folders(tmp_path, mon
     monkeypatch.setattr(dashboard.json, "loads", lambda line: pytest.fail("journal reread"))
     assert dashboard.session_rows()[0]["turns"] == 2
     (tmp_path / "sessions" / command / "deleted").touch()
-    assert [row["id"] for row in dashboard.session_rows()] == [chat]
+    assert [row["id"] for row in dashboard.session_rows()] == [chat, failed]
     assert not any(command in path for path in dashboard._journals)
 
 

@@ -12,7 +12,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.components import FILES, digest, save_memory, target
 from reflexio_agent.configuration import home
-from reflexio_agent.core.sessions import TITLE_FILE, change_session
+from reflexio_agent.core.sessions import TITLE_FILE, change_session, run_failed
 from reflexio_agent.tools.reusable import inventory, tool_path
 
 MAX_BODY = 200_000
@@ -113,7 +113,9 @@ def _journal(path: Path) -> dict | None:
                 if isinstance(data.get("model"), str):
                     model = data["model"]
                 data = data.get("command")
-            if kind not in {"user", "assistant", "notice", "started"} or not isinstance(data, str):
+            # A run that failed before any message still lists the chat, as the sidebar does.
+            shown = kind in {"user", "assistant", "notice", "started"} or run_failed(event)
+            if not shown or not isinstance(data, str):
                 continue
             if kind in {"user", "assistant"} and size < SEARCH_TEXT:
                 text.append(data[: SEARCH_TEXT - size].casefold())
