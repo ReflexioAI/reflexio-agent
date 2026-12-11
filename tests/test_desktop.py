@@ -114,6 +114,15 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
     assert len(commands) == 4
     assert "darwin-arm64.zip" in downloads[-1]
 
+    # A runtime prepared with an older icon is refreshed and re-signed in place.
+    release = next(path for path in (tmp_path / "runtimes").iterdir() if path.is_dir())
+    (release / "Reflexio Agent.app/Contents/Resources/reflexio.icns").write_bytes(b"icns-old")
+    desktop.open_window("private-url")
+    assert len(downloads) == 2
+    assert [command[0] for command in commands[4:]] == ["/usr/bin/codesign", commands[3][0]]
+    icns = release / "Reflexio Agent.app/Contents/Resources/reflexio.icns"
+    assert icns.read_bytes() == desktop.mac_icon()
+
 
 @pytest.mark.unit
 def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):

@@ -26,6 +26,13 @@ DIGESTS = {
 }
 
 
+def mac_icon():
+    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
+    # ic09 stores a 512px PNG.
+    icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
+    return icon + png
+
+
 def prepare_mac_bundle(bundle: Path):
     # Notification Center needs a signed bundle with its own identity.
     info = bundle / "Contents/Info.plist"
@@ -37,10 +44,7 @@ def prepare_mac_bundle(bundle: Path):
         CFBundleIconFile="reflexio.icns",
     )
     info.write_bytes(plistlib.dumps(metadata))
-    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
-    # ic09 stores a 512px PNG.
-    icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
-    (bundle / "Contents/Resources/reflexio.icns").write_bytes(icon + png)
+    (bundle / "Contents/Resources/reflexio.icns").write_bytes(mac_icon())
     frameworks = bundle / "Contents/Frameworks"
     nested = [
         path
@@ -78,6 +82,14 @@ def electron_runtime() -> Path:
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
+            bundle = release / "Reflexio Agent.app"
+            try:
+                current = (bundle / "Contents/Resources/reflexio.icns").read_bytes()
+            except OSError:
+                current = b""
+            # Refresh an icon from an earlier release without downloading Electron again.
+            if mac and current != mac_icon():
+                prepare_mac_bundle(bundle)
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"
