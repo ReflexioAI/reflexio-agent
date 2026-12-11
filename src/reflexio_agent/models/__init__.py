@@ -153,7 +153,7 @@ class Requests:
             "model": model,
             "messages": messages,
             "response_format": {"type": "json_object"},
-            "max_tokens": 64 if purpose == "title" else 2500,
+            "max_tokens": {"title": 64, "search_rewrite": 512}.get(purpose, 2500),
             "stream": True,
             "stream_options": {"include_usage": True},
         }
@@ -164,10 +164,14 @@ class Requests:
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
         effort = "low" if purpose == "title" else self.config.get("effort", "default")
+        if purpose == "search_rewrite" and "low" in MODELS[self.config["provider"]].get(model, ()):
+            effort = "low"
         if claude:
             payload = anthropic.payload(model, messages, effort)
             if purpose == "title":
                 payload.update(thinking={"type": "disabled"}, max_tokens=64)
+            if purpose == "search_rewrite":
+                payload["max_tokens"] = 512
             path = "/messages"
             headers = {"x-api-key": self.secret, "anthropic-version": "2023-06-01"}
         elif responses_api:
@@ -186,7 +190,7 @@ class Requests:
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=8 if purpose in {"title", "host_review"} else 60,
+                timeout=8 if purpose in {"title", "host_review", "search_rewrite"} else 60,
                 json=payload,
             ) as response:
                 observed = time.time()
@@ -226,7 +230,8 @@ class Requests:
                         if data["type"] == "message_delta":
                             claude_stop = data["delta"].get("stop_reason")
                         completed = data["type"] == "message_stop" and (
-                            purpose != "host_review" or claude_stop == "end_turn"
+                            purpose not in {"host_review", "search_rewrite"}
+                            or claude_stop == "end_turn"
                         )
                     elif responses_api:
                         delta, usage = chatgpt.chunk(data)
@@ -264,9 +269,11 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
-                if (claude or responses_api or purpose == "host_review") and not completed:
+                if (
+                    claude or responses_api or purpose in {"host_review", "search_rewrite"}
+                ) and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"chat", "extract", "tune", "title", "host_review"}:
+                if purpose in {"chat", "extract", "tune", "title", "host_review", "search_rewrite"}:
                     lines = content.strip().splitlines()
                     if (
                         len(lines) >= 3

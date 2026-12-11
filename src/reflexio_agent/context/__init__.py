@@ -2,6 +2,7 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from reflexio_agent.components import FILES, digest, target
 from reflexio_agent.configuration import home
@@ -51,11 +52,15 @@ class Catalog:
                 descriptions[kind, name] = description
         return cls(entries, descriptions)
 
-    def retrieve(self, query):
+    def retrieve(self, query, *, expansion=""):
         if not isinstance(query, str):
             raise ValueError("Expected a text query")
-        terms = list(dict.fromkeys(re.findall(r"[^\W_]+", query.lower())))[:64]
-        if not terms:
+        queries = [
+            terms
+            for text in (expansion, query)
+            if (terms := list(dict.fromkeys(re.findall(r"[^\W_]+", text.lower())))[:64])
+        ]
+        if not queries:
             return ""
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
@@ -68,21 +73,38 @@ class Catalog:
             except sqlite3.OperationalError as exc:
                 if "no such module: fts5" not in str(exc):
                     raise
-                return self._keyword_matches(terms)
-            db.executemany(
-                "INSERT INTO docs VALUES (?, ?, ?)",
-                (
-                    (kind, name, body)
-                    for (kind, name), body in self.entries.items()
-                    if kind in {"memory", "skills"}
-                ),
-            )
-            matches = db.execute(
-                "SELECT kind, name, snippet(docs, 2, '', '', ' … ', 48) FROM docs "
-                "WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
-                (" OR ".join(f'"{term}"' for term in terms),),
-            )
-            return "\n".join(f"{k}/{n}: {snippet[:600]}" for k, n, snippet in matches)[:6000]
+                ranked = [self._keyword_matches(terms) for terms in queries]
+            else:
+                db.executemany(
+                    "INSERT INTO docs VALUES (?, ?, ?)",
+                    (
+                        (kind, name, body)
+                        for (kind, name), body in self.entries.items()
+                        if kind in {"memory", "skills"}
+                    ),
+                )
+                ranked = [
+                    db.execute(
+                        "SELECT kind, name, snippet(docs, 2, '', '', ' … ', 48) FROM docs "
+                        "WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
+                        (" OR ".join(f'"{term}"' for term in terms),),
+                    ).fetchall()
+                    for terms in queries
+                ]
+            # Give both queries room before applying the result cap.
+            matches = {}
+            for pair in zip_longest(*ranked):
+                for index, match in enumerate(pair):
+                    if match is not None:
+                        kind, name, snippet = match
+                        key = (kind, name)
+                        # Prefer the original query's excerpt for shared matches.
+                        if index == 1 or key not in matches:
+                            matches[key] = snippet
+            return "\n".join(
+                f"{kind}/{name}: {snippet[:600]}"
+                for (kind, name), snippet in list(matches.items())[:20]
+            )[:6000]
 
     def _keyword_matches(self, terms):
         # Some system Python builds omit the optional SQLite FTS5 extension.
@@ -95,7 +117,7 @@ class Catalog:
             if positions:
                 start = max(0, min(positions) - len(name) - 81)
                 matches.append((-len(positions), kind, name, body[start : start + 600]))
-        return "\n".join(f"{k}/{n}: {text}" for _, k, n, text in sorted(matches)[:20])[:6000]
+        return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
 
     def versions(self):
         return {f"{k}/{n}": digest(body) for (k, n), body in self.entries.items()}

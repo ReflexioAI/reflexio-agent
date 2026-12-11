@@ -7,8 +7,11 @@ import httpx
 import pytest
 
 from reflexio_agent.configuration import settings
+from reflexio_agent.context import Catalog
+from reflexio_agent.context.search import search_catalog
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
+from reflexio_agent.models import Requests
 from reflexio_agent.secrets import chatgpt
 
 
@@ -79,6 +82,43 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
 
 def sse(events):
     return "".join("data: " + json.dumps(event) + "\n\n" for event in events)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("provider", ["openai", "anthropic"])
+def test_search_rewrite_requires_successful_provider_finish(
+    tmp_path, monkeypatch, completed, provider
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    @contextmanager
+    def stream(method, url, **kwargs):
+        content = '{"query":"home location"}'
+        if provider == "anthropic":
+            events = [
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": content}},
+                {
+                    "type": "message_delta",
+                    "delta": {"stop_reason": "end_turn" if completed else "refusal"},
+                },
+                {"type": "message_stop"},
+            ]
+        else:
+            finish = (
+                {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+                if completed
+                else {"error": {"message": "Stream interrupted"}}
+            )
+            events = [{"choices": [{"delta": {"content": content}}]}, finish]
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    config = settings({"provider": provider})
+    requests = Requests(config, lambda *_: None, lambda: None)
+    catalog = Catalog({("memory", "home-location"): "Home location is Bellingham."}, {})
+    result = search_catalog(catalog, requests, "when will the sun raise")
+    assert ("memory/home-location" in result) == completed
 
 
 @pytest.mark.integration

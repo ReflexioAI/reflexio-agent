@@ -15,6 +15,7 @@ from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.sessions import write_title
@@ -164,7 +165,7 @@ class Environment:
                 return {"page": text}
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
         if tool == "search":
-            return self.catalog.retrieve(args["query"])
+            return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
             if args["kind"] == "skills" and args.get("resource"):
@@ -569,7 +570,12 @@ def run(
                         "Conversation history: "
                         + json.dumps([(e["kind"], e["data"]) for e in recent])[-12000:]
                         + "\nCatalog:\n"
-                        + catalog.retrieve(message)
+                        + search_catalog(
+                            catalog,
+                            requests,
+                            message,
+                            [(e["kind"], e["data"]) for e in recent],
+                        )
                         + "\nInstalled tools, workflows and subagents:\n"
                         + "\n".join(
                             f"{k}/{n}"

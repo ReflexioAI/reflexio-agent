@@ -3,10 +3,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from reflexio_agent.components import apply, propose, target
 from reflexio_agent.context import Catalog
+from reflexio_agent.context.search import search_catalog
 from reflexio_agent.core import engine
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import shared
@@ -43,7 +45,9 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     target("skills", "glossary").with_name("terms.txt").write_text("Term definitions")
     catalog = Catalog.load()
     assert "Project terminology" in catalog.retrieve("glossary")
-    requests = SimpleNamespace(config={"otlp_endpoint": ""}, check=lambda: None, image=None)
+    requests = SimpleNamespace(
+        config={"otlp_endpoint": ""}, check=lambda: None, image=None, demo=True
+    )
     browser = Mock()
     browser.act.return_value = ("Example page", b"screen")
     env = engine.Environment(
@@ -58,6 +62,7 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     )
     assert "error" in execute("read", kind="skills", name="glossary", resource="missing")
     assert execute("read", kind="memory", name="format") == "Prefer short replies"
+    assert "skills/glossary" in execute("search", query="glossary")
     result = execute("browser")
     assert isinstance(result, dict) and result["page"] == "Example page"
     assert requests.image == b"screen"
@@ -264,6 +269,67 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
         catalog.retrieve(None)
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "rewritten",
+    [None, "", "x" * 301, httpx.ReadTimeout("test"), KeyError("delta"), AttributeError()],
+)
+def test_search_rewrite_falls_back_to_original(rewritten):
+    catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
+    ask = Mock(return_value={"query": rewritten})
+    if isinstance(rewritten, Exception):
+        ask.side_effect = rewritten
+    requests = Mock(demo=False, left=4, ask=ask)
+    assert "Use metric units." in search_catalog(catalog, requests, "metric")
+    ask.assert_called_once()
+    ask.side_effect = InterruptedError("cancelled")
+    with pytest.raises(InterruptedError):
+        search_catalog(catalog, requests, "metric")
+
+
+@pytest.mark.unit
+def test_search_rewrite_skips_empty_inputs_and_reserves_a_reply():
+    catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
+    requests = Mock(demo=False, left=4)
+    assert search_catalog(Catalog({}, {}), requests, "metric") == ""
+    assert search_catalog(catalog, requests, " ") == ""
+    with pytest.raises(ValueError, match="text query"):
+        search_catalog(catalog, requests, None)
+    requests.left = 3
+    assert "Use metric units." in search_catalog(catalog, requests, "metric")
+    requests.ask.assert_not_called()
+
+
+@pytest.mark.unit
+def test_search_rewrite_retains_exact_matches():
+    catalog = Catalog(
+        {("skills", "glossary"): "Project terminology", ("skills", "dictionary"): "Word lookup"},
+        {},
+    )
+    requests = Mock(demo=False, left=4)
+    requests.ask.return_value = {"query": "dictionary " + " ".join(f"a{i}" for i in range(63))}
+    assert search_catalog(catalog, requests, "skills/glossary").startswith("skills/glossary:")
+    requests.ask.assert_not_called()
+    assert {
+        line.split(":")[0]
+        for line in search_catalog(catalog, requests, "project terminology").splitlines()
+    } == {
+        "skills/dictionary",
+        "skills/glossary",
+    }
+
+
+@pytest.mark.unit
+def test_search_rewrite_keeps_the_excerpt_from_the_original_query():
+    catalog = Catalog(
+        {("memory", "orchard"): "Gate code 1234. " + "Trees. " * 200 + "Apples in September."},
+        {},
+    )
+    requests = Mock(demo=False, left=4)
+    requests.ask.return_value = {"query": "apples"}
+    assert "Gate code 1234" in search_catalog(catalog, requests, "gate code")
+
+
 @pytest.mark.integration
 @pytest.mark.evaluation
 def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, monkeypatch):
@@ -275,6 +341,7 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     config = settings({"provider": "openai", "base_url": "http://localhost:1234/v1"})
     question = "What's the weather now?"
+    followup = "when will the sun raise"
     clarification = "More background. " * 50 + "What city or ZIP code should I check?"
     address = "My home address is 123 Example Street, Bellingham, WA 98225."
     answer = "Bellingham is mostly clear."
@@ -283,8 +350,8 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
 
     def invoke(env, message, context):
         reply = (
-            "Checking weather for Bellingham, WA 98225."
-            if message == question and note in context
+            "Checking sunrise for Bellingham, WA 98225."
+            if message == followup and note in context
             else clarification
             if message == question
             else answer
@@ -293,6 +360,9 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
         return reply
 
     def ask(self, messages, purpose, **kwargs):
+        if purpose == "search_rewrite":
+            assert json.loads(messages[1]["content"])["request"] == followup
+            return {"query": "home location"}
         assert purpose == "extract"
         prompt = messages[0]["content"]
         data = messages[1]["content"]
@@ -324,8 +394,9 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
 
     assert target("memory", "home-location").read_text() == note
     assert any(event["kind"] == "memory_updated" for event in session.events())
-    engine.run(Session(str(uuid4())), question, secret="test-secret", config=config)
-    assert replies == [clarification, answer, "Checking weather for Bellingham, WA 98225."]
+    assert note not in Catalog.load().retrieve(followup)
+    engine.run(Session(str(uuid4())), followup, secret="test-secret", config=config)
+    assert replies == [clarification, answer, "Checking sunrise for Bellingham, WA 98225."]
 
 
 @pytest.mark.integration
