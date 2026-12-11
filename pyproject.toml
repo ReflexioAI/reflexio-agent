@@ -79,7 +79,7 @@ markers = [
 [tool.coverage.run]
 branch = true
 source = ["reflexio_agent"]
-patch = ["subprocess"]
+patch = ["subprocess", "execv"]
 sigterm = true
 
 [tool.coverage.report]

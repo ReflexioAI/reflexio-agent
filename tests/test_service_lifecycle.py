@@ -11,6 +11,10 @@ from reflexio_agent.interfaces.connection import read_link, verify_link
 CLI = [sys.executable, "-c", "from reflexio_agent.cli import agent_main; agent_main()"]
 
 
+def service_command(action):
+    return subprocess.run([*CLI, "service", action], capture_output=True, text=True, timeout=40)
+
+
 @pytest.mark.integration
 def test_service_commands_restart_and_stop_an_idle_service(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -31,10 +35,7 @@ Requests.ask = with_pause
 agent_main()
 """
 
-    def command(action):
-        return subprocess.run([*CLI, "service", action], capture_output=True, text=True, timeout=40)
-
-    missing = command("restart")
+    missing = service_command("restart")
     assert missing.returncode == 1
     assert "No running local service" in missing.stderr
 
@@ -87,7 +88,7 @@ agent_main()
                 time.sleep(0.02)
             assert (tmp_path / "paused").is_file()
             for action in ("restart", "stop"):
-                busy = command(action)
+                busy = service_command(action)
                 assert busy.returncode == 1
                 assert "The service is busy" in busy.stderr
             assert read_link("service.url") == previous
@@ -104,7 +105,7 @@ agent_main()
                 time.sleep(0.02)
             assert idle
 
-            restarted = command("restart")
+            restarted = service_command("restart")
             assert restarted.returncode == 0, restarted.stderr
             assert "Reflexio service restarted." in restarted.stdout
             current = read_link("service.url")
@@ -117,7 +118,7 @@ agent_main()
             assert client.get(origin + "/host", headers=headers).json()["hostCommands"] is False
             events = client.get(origin + "/" + session, headers=headers).json()
             assert any(e["kind"] == "assistant" and "Keep this chat" in e["data"] for e in events)
-            stopped = command("stop")
+            stopped = service_command("stop")
             assert stopped.returncode == 0, stopped.stderr
             assert "Reflexio service stopped." in stopped.stdout
             assert process.wait(timeout=5) == 0
@@ -126,4 +127,29 @@ agent_main()
                 client.get(origin + "/host", headers=headers)
         finally:
             gate.touch()
+            process.terminate()
+
+
+@pytest.mark.integration
+def test_service_using_temporary_key_can_stop_but_cannot_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with subprocess.Popen(
+        [*CLI, "service", "start", "--demo", "--session-key", "--local-only", "--port", "0"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+        text=True,
+    ) as process:
+        try:
+            assert process.stdin and process.stdout
+            process.stdin.write("fixture\n")
+            process.stdin.flush()
+            assert process.stdout.readline().startswith("Open on this computer")
+            result = service_command("restart")
+            assert result.returncode == 1
+            assert "stopped and started manually" in result.stderr
+            assert service_command("stop").returncode == 0
+            assert process.wait(timeout=5) == 0
+        finally:
             process.terminate()
