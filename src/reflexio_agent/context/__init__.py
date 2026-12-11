@@ -5,8 +5,12 @@ from dataclasses import dataclass
 
 from reflexio_agent.components import FILES, digest, target
 from reflexio_agent.configuration import home
-from reflexio_agent.memory import excerpt
 from reflexio_agent.skills import metadata
+
+
+def _memory_excerpt(body: str) -> str:
+    """Keep discovery proportional to the number of relevant notes."""
+    return next((part.strip()[:400] for part in body.split("\n\n") if part.strip()), "")
 
 
 @dataclass(frozen=True)
@@ -40,7 +44,7 @@ class Catalog:
                     except ValueError:
                         continue
                 elif kind == "memory":
-                    description = excerpt(body)
+                    description = _memory_excerpt(body)
                 else:
                     description = name
                 entries[kind, name] = body
