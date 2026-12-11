@@ -7,32 +7,50 @@ import shutil
 import socket
 from pathlib import Path
 
+import httpx
+
 from reflexio_agent.tools.shell import command
 
-# Trust applies to specific system commands with fixed, read-only argument lists.
-TRUSTED_ARGUMENTS = {
-    "df": {("-h",), ("-h", ".")},
-    "du": {("-sh", ".")},
-    "git": {("--version",)},
-    "ls": {(), ("-a",), ("-l",), ("-la",), ("-al",)},
-    "pmset": {("-g", "batt")},
-    "pwd": {(), ("-P",)},
-    "sw_vers": {(), ("-productVersion",)},
-    "uname": {(), ("-a",), ("-m",), ("-r",), ("-s",)},
-    "uptime": {()},
-    "whoami": {()},
-}
 
-
-def can_trust(details):
-    commands = details["commands"]
-    for executable, *args in commands:
-        path = Path(executable)
-        if path.parent not in {Path("/bin"), Path("/usr/bin")} or tuple(
-            args
-        ) not in TRUSTED_ARGUMENTS.get(path.name, ()):
-            return False
-    return bool(commands)
+def review(details, user_request, requests, *, prior_approvals=()):
+    if requests.left <= 1:
+        return "unavailable"
+    batch = json.dumps(details)
+    if requests.secret and json.dumps(requests.secret)[1:-1] in batch:
+        return "ask"
+    payload = json.dumps(
+        {
+            "request": user_request,
+            "host_os": operating_system(),
+            "prior_approvals": prior_approvals,
+            **details,
+        }
+    )
+    if requests.secret:
+        payload = payload.replace(json.dumps(requests.secret)[1:-1], "[redacted]")
+    try:
+        prompt = Path(__file__).with_name("host-review.md").read_text(encoding="utf-8")
+        result = requests.ask(
+            [{"role": "system", "content": prompt}, {"role": "user", "content": payload}],
+            "host_review",
+        )
+    except InterruptedError:
+        raise
+    except (
+        httpx.HTTPError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ):
+        return "unavailable"
+    if isinstance(result, dict) and set(result) == {"decision"}:
+        decision = result["decision"]
+        if decision in ("allow", "ask", "block"):
+            return decision
+    return "unavailable"
 
 
 def operating_system():

@@ -83,6 +83,42 @@ def sse(events):
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
+    "last_chunk, expected",
+    [
+        ({"delta": {}, "finish_reason": "stop"}, "allow"),
+        ({"delta": {}, "finish_reason": "length"}, "unavailable"),
+        ({"finish_reason": "stop"}, "unavailable"),
+        (None, "unavailable"),
+    ],
+)
+def test_host_review_requires_a_successful_provider_finish(
+    tmp_path, monkeypatch, last_chunk, expected
+):
+    from reflexio_agent.models import Requests
+    from reflexio_agent.tools import host
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    @contextmanager
+    def stream(method, url, **kwargs):
+        events = [{"choices": [{"delta": {"content": '{"decision":"allow"}'}}]}]
+        if last_chunk is not None:
+            events.append({"choices": [last_chunk]})
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    config = {
+        **settings(),
+        "provider": "openai",
+        "base_url": "http://localhost:8000/v1",
+        "calls": 3,
+    }
+    requests = Requests(config, lambda *_: None, lambda: None)
+    assert host.review({"commands": [["/bin/pwd"]]}, "Show the directory", requests) == expected
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
     "malformed", [{"tool": "forecast"}, {"args": {}}, {"tool": "forecast", "args": []}]
 )
 def test_chat_retry_with_attachment_recovers_from_incomplete_model_action(

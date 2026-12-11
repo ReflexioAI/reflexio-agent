@@ -186,7 +186,7 @@ class Requests:
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=8 if purpose == "title" else 60,
+                timeout=8 if purpose in {"title", "host_review"} else 60,
                 json=payload,
             ) as response:
                 observed = time.time()
@@ -201,6 +201,7 @@ class Requests:
                 content = ""
                 last_update = 0
                 completed = False
+                claude_stop = None
                 for line in response.iter_lines():
                     self.check()
                     if not line.startswith("data:"):
@@ -222,7 +223,11 @@ class Requests:
                     if claude:
                         delta, usage = anthropic.chunk(data)
                         content += delta
-                        completed = data["type"] == "message_stop"
+                        if data["type"] == "message_delta":
+                            claude_stop = data["delta"].get("stop_reason")
+                        completed = data["type"] == "message_stop" and (
+                            purpose != "host_review" or claude_stop == "end_turn"
+                        )
                     elif responses_api:
                         delta, usage = chatgpt.chunk(data)
                         content += delta
@@ -231,6 +236,8 @@ class Requests:
                         usage = data.get("usage")
                         for choice in data.get("choices", [])[:1]:
                             content += choice["delta"].get("content") or ""
+                            if choice.get("finish_reason") is not None:
+                                completed = choice["finish_reason"] == "stop"
                     if usage:
                         reported = {k: v for k, v in usage.items() if type(v) is int and v >= 0}
                         self.event("usage", reported)
@@ -257,9 +264,9 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
-                if (claude or responses_api) and not completed:
+                if (claude or responses_api or purpose == "host_review") and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"chat", "extract", "tune", "title"}:
+                if purpose in {"chat", "extract", "tune", "title", "host_review"}:
                     lines = content.strip().splitlines()
                     if (
                         len(lines) >= 3
