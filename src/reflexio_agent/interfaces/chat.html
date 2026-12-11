@@ -1630,10 +1630,16 @@
       if (reveal) article.scrollTop = article.scrollHeight;
       await update();
     }
-    function resetDeletedConversation() {
+    async function resetDeletedConversation() {
+      const focused = document.activeElement;
+      const restoreFocus = () => {
+        if (!focused?.isConnected && document.activeElement === document.body) draft.focus();
+      };
       void select("", {preserveDraft: true});
       el("article").replaceChildren();
-      return list();
+      restoreFocus();
+      await list();
+      restoreFocus();
     }
     const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
     const toolActivityLabels = {
