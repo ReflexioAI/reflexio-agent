@@ -200,17 +200,19 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       }
       list.append(container);
     }
-    const [heading, hint] = chatState === "error" ? ["Could not search chats.", "Check that Reflexio is running, then try again."]
+    const loading = Boolean(list.querySelector(".palette-loading"));
+    const [heading, hint] = loading ? ["Searching…", ""] : chatState === "error" ? ["Could not search chats.", "Check that Reflexio is running, then try again."]
       : options.length ? ["", ""]
         : chatState === "loading" ? ["Searching…", ""]
           : query && scope !== "all" ? ["No results", "Choose All above to search everything."]
             : query ? ["No results", "Try other words, or search for a setting or action."]
               : ["No chats yet", "Start a new chat and it will show up here."];
     // Beside usable results, the error stays one compact line so the results keep their space.
-    status.classList.toggle("compact", options.length > 0);
-    status.classList.toggle("loading", Boolean(list.querySelector(".palette-loading")) && !options.length);
+    // While placeholders show, the status is announced but not drawn, even beside local results.
+    status.classList.toggle("loading", loading);
+    status.classList.toggle("compact", !loading && options.length > 0);
     status.replaceChildren(...(heading ? [Object.assign(document.createElement("strong"), { textContent: localize(heading) })] : []),
-      ...(hint && !options.length ? [Object.assign(document.createElement("span"), { textContent: localize(hint) })] : []));
+      ...(hint && !options.length && !loading ? [Object.assign(document.createElement("span"), { textContent: localize(hint) })] : []));
     const keep = moved && options.some(option => option.row.dataset.id === selectedId);
     select(keep ? selectedId : options[0]?.row.dataset.id);
   }

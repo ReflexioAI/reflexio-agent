@@ -81,7 +81,8 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .search-bar input { width: 100%; min-width: 0; height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font-size: 1rem; outline: none; }
 .search-bar input::placeholder { color: color-mix(in srgb, var(--subtle) 80%, transparent); }
 .search-bar button { flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font-size: 1.1rem; line-height: 1; }
-#searchScopes { display: flex; gap: 6px; padding: 10px 12px 6px; overflow-x: auto; scrollbar-width: none; }
+/* One row of filters; a thin scrollbar shows when they overflow a narrow window. */
+#searchScopes { display: flex; gap: 6px; padding: 10px 12px 6px; overflow-x: auto; scrollbar-width: thin; }
 #searchScopes button { padding: 3px 11px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--subtle); font-size: .78rem; font-weight: 500; line-height: 1.5; white-space: nowrap; }
 #searchScopes button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--ink) 16%, transparent); background: var(--accent); color: var(--ink); }
 #searchResults { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 0 8px 8px 10px; }
@@ -128,7 +129,9 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 @media (max-height: 480px) {
   #chatSearch[open] { margin-top: 16px; max-height: calc(100vh - 32px); }
   .palette-footer { display: none; }
-  #searchStatus:not(.loading) { padding-block: 10px; }
+  .search-bar { margin-top: 8px; }
+  #searchScopes { padding-block: 6px 4px; }
+  #searchStatus:not(.loading) { padding-block: 10px; min-height: 2.6rem; }
 }
 @media (max-width: 640px) {
   .palette-footer, .palette-row kbd { display: none; }
