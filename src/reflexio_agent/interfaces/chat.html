@@ -2608,13 +2608,14 @@
     window.addEventListener("resize", () => { if (searching) renderCommands(); });
     draft.addEventListener("input", filterCommands);
     draft.addEventListener("blur", closeCommands);
+    const macKeyboard = navigator.platform.startsWith("Mac");
     document.addEventListener("keydown", event => {
       const shortcut = event.metaKey ||
-        ((event.ctrlKey || event.altKey) && !event.getModifierState("AltGraph"));
+        ((event.ctrlKey || (event.altKey && !macKeyboard)) && !event.getModifierState("AltGraph"));
       if (event.defaultPrevented || event.isComposing || shortcut || [...event.key].length !== 1) return;
       const focused = document.activeElement;
       if (focused?.closest("input, textarea, select, [contenteditable], [role=textbox]") ||
-          (event.key === " " && focused?.closest("button, summary, a, [role=button]"))) return;
+          (event.key === " " && focused?.matches("button, summary, a, [role=button], article, pre"))) return;
       if (el("#chat").hidden || !el("#voiceBar").hidden ||
           (compact.matches && !el("#sidebar").hidden) ||
           document.querySelector("dialog[open], :popover-open, #modelPicker[open]")) return;

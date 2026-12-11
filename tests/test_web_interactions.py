@@ -2141,6 +2141,20 @@ def test_typing_on_chat_focuses_message_and_keeps_first_key(chat_page):
     expect(draft).to_have_value("Hello! Again")
     draft.press("Enter")
     expect(chat_page.get_by_text("Offline demo: Hello! Again")).to_be_visible()
+    transcript = chat_page.locator("article")
+    transcript.evaluate("el => { el.tabIndex = 0; el.focus(); }")
+    chat_page.keyboard.press("Space")
+    expect(transcript).to_be_focused()
+    expect(draft).to_have_value("")
+
+
+def test_printable_mac_option_key_focuses_message(chat_page):
+    chat_page.add_init_script('Object.defineProperty(navigator, "platform", {value: "MacIntel"})')
+    chat_page.reload()
+    draft = chat_page.get_by_role("textbox", name="Message")
+    expect(draft).not_to_be_focused()
+    chat_page.locator("body").dispatch_event("keydown", {"key": "£", "altKey": True})
+    expect(draft).to_be_focused()
 
 
 def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
