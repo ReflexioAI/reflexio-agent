@@ -251,6 +251,8 @@ def sidebar_sessions(
             title = None
         snippet = None
         first_message = None
+        # The preview is the user's opening message, never a setup error or other status event.
+        opening = None
         found: set[str] = set()
         try:
             with (folder / "events.jsonl").open("rb") as journal:
@@ -268,13 +270,17 @@ def sidebar_sessions(
                         continue
                     if first_message is None:
                         first_message = message[:100]
+                    if opening is None and kind == "user":
+                        opening = message[:100]
                     if needle:
                         folded = message.casefold()
                         hits = {word for word in words if word in folded}
                         if hits and snippet is None:
                             snippet = _snippet(message, folded, words)
                         found |= hits
-                    if not needle or (snippet is not None and len(found) == len(words)):
+                    if needle and snippet is not None and len(found) == len(words):
+                        break
+                    if not needle and (opening is not None or not include_preview):
                         break
         except FileNotFoundError:
             continue
@@ -293,8 +299,8 @@ def sidebar_sessions(
                     **({"snippet": snippet} if snippet else {}),
                     # Without a query, the opening message tells apart chats with similar titles.
                     **(
-                        {"preview": first_message}
-                        if include_preview and not needle and first_message != title
+                        {"preview": opening}
+                        if include_preview and not needle and opening and opening != title
                         else {}
                     ),
                     "pinned": (root / "pins" / folder.name).is_file(),
