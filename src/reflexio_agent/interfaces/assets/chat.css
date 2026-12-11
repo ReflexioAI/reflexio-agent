@@ -342,7 +342,7 @@ footer { position: relative; }
 .vault-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #vaultCancel { margin-inline-start: auto; }
 :is(#vaultStatus, #vaultDialogStatus) { margin: 12px 0; }
-:is(#vaultStatus, #vaultDialogStatus):empty { display: none; }
+:is(#vaultStatus, #vaultDialogStatus):empty { margin: 0; }
 .settings-content { width: min(calc(100% - 40px), 680px); margin: 20px auto 48px; display: grid; gap: 16px; }
 .settings-content h1 { margin: 12px 0 0; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
 .settings-lead { margin: -8px 0 4px; color: var(--subtle); font-size: .9375rem; }
