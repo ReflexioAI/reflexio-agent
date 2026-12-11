@@ -269,7 +269,10 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
         catalog.retrieve(None)
 
 
-@pytest.mark.parametrize("rewritten", [None, "", "x" * 301, "unmatched", httpx.ReadTimeout("test")])
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "rewritten", [None, "", "x" * 301, httpx.ReadTimeout("test"), KeyError("delta")]
+)
 def test_search_rewrite_falls_back_to_original(rewritten):
     catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
     ask = Mock(return_value={"query": rewritten})
@@ -283,6 +286,7 @@ def test_search_rewrite_falls_back_to_original(rewritten):
         search_catalog(catalog, requests, "metric")
 
 
+@pytest.mark.unit
 def test_search_rewrite_skips_empty_inputs_and_reserves_a_reply():
     catalog = Catalog({("memory", "preference"): "Use metric units."}, {})
     requests = Mock(demo=False, left=3)
@@ -290,9 +294,25 @@ def test_search_rewrite_skips_empty_inputs_and_reserves_a_reply():
     assert search_catalog(catalog, requests, " ") == ""
     with pytest.raises(ValueError, match="text query"):
         search_catalog(catalog, requests, None)
-    requests.left = 1
+    requests.left = 2
     assert "Use metric units." in search_catalog(catalog, requests, "metric")
     requests.ask.assert_not_called()
+
+
+@pytest.mark.unit
+def test_search_rewrite_retains_exact_matches():
+    catalog = Catalog(
+        {("skills", "glossary"): "Project terminology", ("skills", "dictionary"): "Word lookup"},
+        {},
+    )
+    requests = Mock(demo=False, left=3)
+    requests.ask.return_value = {"query": "dictionary"}
+    assert {
+        line.split(":")[0] for line in search_catalog(catalog, requests, "glossary").splitlines()
+    } == {
+        "skills/dictionary",
+        "skills/glossary",
+    }
 
 
 @pytest.mark.integration

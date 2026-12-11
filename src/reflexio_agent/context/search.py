@@ -10,12 +10,12 @@ logger = logging.getLogger(__name__)
 
 
 def search_catalog(catalog: Catalog, requests: Requests, query: object, conversation=()) -> str:
-    """Reformulate for local retrieval, keeping the original query as a fallback."""
+    """Reformulate for local retrieval while retaining the original terms."""
     if not isinstance(query, str):
         raise ValueError("Expected a text query")
     if (
         requests.demo
-        or requests.left <= 1
+        or requests.left <= 2
         or not query.strip()
         or not any(kind in {"memory", "skills"} for kind, _ in catalog.entries)
     ):
@@ -49,10 +49,9 @@ def search_catalog(catalog: Catalog, requests: Requests, query: object, conversa
         rewritten = requests.ask(messages, "search_rewrite").get("query")
     except InterruptedError:
         raise
-    except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
         logger.info("Catalog query reformulation failed (%s)", type(exc).__name__)
     else:
         if isinstance(rewritten, str) and rewritten.strip() and len(rewritten) <= 300:
-            if matches := catalog.retrieve(rewritten):
-                return matches
+            query = f"{rewritten}\n{query}"
     return catalog.retrieve(query)
