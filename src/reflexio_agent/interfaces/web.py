@@ -38,6 +38,7 @@ from reflexio_agent.core.sessions import (
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.dashboard import entries, entry
+from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply
@@ -118,6 +119,7 @@ def serve(
     failed_pairs = []
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
+    devices = DevicePresence()
     host_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
@@ -269,6 +271,10 @@ def serve(
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/devices":
+                if not self.local():
+                    return self.reply(403, {})
+                return self.reply(200, devices.snapshot(self.headers.get("X-Reflexio-Device")))
             if path == "/host":
                 return self.reply(
                     200,
@@ -533,7 +539,19 @@ def serve(
                     return self.reply(200, {"text": transcript})
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
+                if self.path == "/device-presence" and size > 64:
+                    return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/device-presence":
+                    if not isinstance(args, dict):
+                        return self.reply(400, {})
+                    devices.observe(
+                        args.get("id"),
+                        self.headers.get("User-Agent", ""),
+                        self.local(),
+                        ipad=args.get("ipad") is True,
+                    )
+                    return self.reply(200, {})
                 if self.path == "/vault":
                     try:
                         folder = vault.configure(args["action"], args.get("path", ""))

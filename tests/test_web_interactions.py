@@ -1970,3 +1970,37 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.get_by_role("button", name="Disconnect folder").click()
     expect(chat_page.get_by_text("Notes folder disconnected.")).to_be_visible()
     assert note.read_text(encoding="utf-8") == "# Existing note\n"
+
+
+def test_settings_displays_recent_devices(chat_page):
+    chat_page.get_by_role("button", name="Account menu").click()
+    chat_page.get_by_role("button", name="Settings", exact=True).click()
+    chat_page.get_by_role("button", name="Devices", exact=True).click()
+    page = chat_page.get_by_role("main", name="Devices")
+    rows = page.get_by_role("listitem")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Reflexio desktop app")
+    expect(rows.first).to_contain_text("This device")
+    expect(rows.first).to_contain_text("On this computer")
+    expect(rows.first).to_contain_text("Last seen")
+    expect(rows.first).to_contain_text("Active recently")
+    chat_page.set_viewport_size({"width": 390, "height": 844})
+    assert chat_page.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+
+def test_device_tracking_allows_chat_when_storage_is_full(chat_page):
+    chat_page.evaluate('localStorage.removeItem("reflexioDeviceId")')
+    chat_page.add_init_script("""() => {
+      const save = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "reflexioDeviceId") {
+          throw new DOMException("Storage full", "QuotaExceededError");
+        }
+        return save.call(this, key, value);
+      };
+    }""")
+    chat_page.reload()
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("Hello from this device")
+    message.press("Enter")
+    expect(chat_page.get_by_text("Offline demo: Hello from this device")).to_be_visible()

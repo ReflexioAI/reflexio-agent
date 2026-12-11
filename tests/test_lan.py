@@ -137,6 +137,19 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             assert client.get(lan + "/sessions").status_code == 403
             assert client.get(local + "/settings", headers=headers).status_code == 403
             assert client.get(lan + "/settings", headers=headers).status_code == 403
+            assert client.get(lan + "/devices", headers=headers).status_code == 403
+            presence = client.post(
+                lan + "/device-presence",
+                json={"id": "a" * 32},
+                headers={**headers, "User-Agent": "iPhone Safari/1"},
+            )
+            presence.raise_for_status()
+            (device,) = client.get(local + "/devices", headers=browser_headers).json()
+            assert (device["client"], device["platform"], device["local"]) == (
+                "Safari",
+                "iOS",
+                False,
+            )
             assert (
                 client.post(lan + "/new", json={}, headers={**headers, "Origin": local}).status_code
                 == 403
