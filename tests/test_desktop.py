@@ -1,5 +1,6 @@
 import hashlib
 import plistlib
+import shutil
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -17,8 +18,28 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.delenv("ELECTRON_RUN_AS_NODE", raising=False)
     executable = desktop.electron_runtime()
+    bundle = executable.parents[2]
     subprocess.run(
-        ["/usr/bin/codesign", "--verify", "--deep", "--strict", executable.parents[2]],
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle],
+        check=True,
+        timeout=30,
+    )
+    # Launch Services can keep an exited foreground app in the Dock while its
+    # process coalition is still alive. Give the hidden smoke test its own identity.
+    if not bundle.is_relative_to(tmp_path):
+        bundle = shutil.copytree(bundle, tmp_path / bundle.name, symlinks=True)
+        executable = bundle / "Contents/MacOS/Electron"
+    info = bundle / "Contents/Info.plist"
+    metadata = plistlib.loads(info.read_bytes())
+    metadata.update(
+        CFBundleIdentifier="ai.reflexio.agent.smoke-test",
+        CFBundleName="Reflexio Desktop Smoke Test",
+        CFBundleDisplayName="Reflexio Desktop Smoke Test",
+        LSUIElement=True,
+    )
+    info.write_bytes(plistlib.dumps(metadata))
+    subprocess.run(
+        ["/usr/bin/codesign", "--force", "--sign", "-", bundle],
         check=True,
         timeout=30,
     )
@@ -35,7 +56,7 @@ app.whenReady().then(async () => {
   const bridge = await win.webContents.executeJavaScript(
     "typeof window.reflexioNotifications.show"
   );
-  app.exit(bridge === "function" && Notification.isSupported() ? 0 : 1);
+  app.exit(bridge === "function" && Notification.isSupported() && !app.dock.isVisible() ? 0 : 1);
 }).catch(error => { console.error(error); app.exit(1); });
 """)
     preload = Path(desktop.__file__).with_name("desktop_preload.cjs")
