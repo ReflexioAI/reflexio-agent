@@ -8,6 +8,7 @@ import pytest
 
 from reflexio_agent import cli
 from reflexio_agent.components import digest, target
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.interfaces import connection, setup, terminal
 from reflexio_agent.secrets import chatgpt
 
@@ -128,8 +129,8 @@ def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
 
 @pytest.mark.integration
 def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
-    def failed(session, *args, host_prompt):
-        assert host_prompt is None
+    def failed(session, *args, capabilities):
+        assert capabilities == Capabilities(vault_access=True)
         session.add("run", "finished", "provider disconnected")
 
     monkeypatch.setattr(cli, "send", failed)

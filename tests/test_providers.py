@@ -9,6 +9,7 @@ import pytest
 from reflexio_agent.configuration import settings
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.search import search_catalog
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.models import Requests
@@ -769,7 +770,13 @@ def test_chat_recovers_after_host_command(
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
     (session.path / "title.txt").write_text("Command output")
-    run(session, "Print a message", secret="test-key", config=config, host_prompt=lambda *_: None)
+    run(
+        session,
+        "Print a message",
+        secret="test-key",
+        config=config,
+        capabilities=Capabilities(host_prompt=lambda *_: None),
+    )
 
     events = session.events()
     assert len([e for e in events if e["kind"] == "host_command"]) == 1

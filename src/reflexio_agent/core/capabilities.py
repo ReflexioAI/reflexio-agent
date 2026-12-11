@@ -1,0 +1,44 @@
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from reflexio_agent.tools.paired_chrome import Chrome
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    """What the active client and host allow during one turn.
+
+    Each interface builds this once per turn. The engine narrows it to what is available
+    (an enabled Chrome pairing, a selected notes folder), and both the tool contract in the
+    system prompt and the tool dispatch gates read it.
+    """
+
+    # The client renders fenced rich-html replies.
+    html_preview: bool = False
+    # Asks the user to approve browser origins, private handoffs and apps.
+    browser_prompt: Callable[..., Any] | None = None
+    # The host's paired Chrome profile; used only while pairing is enabled.
+    paired_chrome: "Chrome | None" = None
+    # Asks the user to approve command batches on the service computer.
+    host_prompt: Callable[..., Any] | None = None
+    # A model reviewer screens host command batches before asking the user.
+    review_host: bool = False
+    # The model may open supported Mac apps.
+    app_access: bool = False
+    # The model may read and edit the notes folder selected in Settings.
+    vault_access: bool = False
+
+    def delegated(self) -> "Capabilities":
+        """Capabilities for a delegated subagent or workflow step.
+
+        The child keeps the client's display formats, the browser it shares with the parent
+        (origin prompts and paired Chrome) and the notes folder. It loses host commands,
+        host review and app launching, whose approvals belong to the top-level turn.
+        """
+        return replace(self, host_prompt=None, review_host=False, app_access=False)
+
+
+# The default for callers that grant nothing beyond the isolated workspace.
+NO_CAPABILITIES = Capabilities()

@@ -160,6 +160,7 @@ def test_rejects_oversized_notes_and_bad_tool_arguments(tmp_path, monkeypatch):
 def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
     from uuid import uuid4
 
+    from reflexio_agent.core.capabilities import Capabilities
     from reflexio_agent.core.engine import run
     from reflexio_agent.core.sessions import Session
     from reflexio_agent.models import Requests
@@ -185,7 +186,12 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
         return {"reply": "Finished."}
 
     monkeypatch.setattr(Requests, "ask", ask)
-    run(session, "Read the note in my vault.", demo=True, vault_access=allowed)
+    run(
+        session,
+        "Read the note in my vault.",
+        demo=True,
+        capabilities=Capabilities(vault_access=allowed),
+    )
     assert len(seen) == 2
     assert any(e["kind"] == "assistant" and e["data"] == "Finished." for e in session.events())
     assert "private note text" not in session.log.read_text(encoding="utf-8")

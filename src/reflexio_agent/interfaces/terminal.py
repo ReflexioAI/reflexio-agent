@@ -17,6 +17,7 @@ from rich.table import Table
 from rich.text import Text
 
 from reflexio_agent.core.attachments import MAX_IMAGE_BYTES, image_suffix
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -288,7 +289,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
                     image=image,
                     learning_worker=learning_worker,
                     title_worker=title_worker,
-                    host_prompt=host_prompt,
+                    capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
                 )
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)

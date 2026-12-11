@@ -1,20 +1,18 @@
 from importlib.resources import files
 
 from reflexio_agent.configuration.permissions import SUPPORTED_APPS
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
 
-def build_system_prompt(
-    browser_origins,
-    *,
-    html_preview,
-    interactive_browser=False,
-    paired_chrome=False,
-    host_commands=False,
-    app_access=False,
-    vault_access=False,
-):
+def build_system_prompt(browser_origins, capabilities: Capabilities):
+    html_preview = capabilities.html_preview
+    interactive_browser = bool(capabilities.browser_prompt)
+    paired_chrome = bool(capabilities.paired_chrome)
+    host_commands = bool(capabilities.host_prompt)
+    app_access = capabilities.app_access
+    vault_access = capabilities.vault_access
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()

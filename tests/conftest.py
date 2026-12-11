@@ -24,7 +24,8 @@ def launch_link(tmp_path, request):
     setup = ""
     if getattr(request, "param", None) == "browser":
         setup = """
-def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+def scripted_turn(session, text, *args, capabilities, **kwargs):
+    browser_prompt = capabilities.browser_prompt
     session.add("fixture", "started", {})
     session.add("fixture", "user", text)
     browser_prompt("allow", "https://store.example", lambda: None, None)
@@ -44,7 +45,8 @@ class TaskTab:
         return {"url": self.url, "document": "fixture", "tree": "Test page"}
 pc.open_bridge = lambda *args, **kwargs: TaskTab()
 pc.credential = lambda *args: "test-token"
-def scripted_turn(session, text, *args, browser_prompt, paired_chrome, **kwargs):
+def scripted_turn(session, text, *args, capabilities, **kwargs):
+    browser_prompt, paired_chrome = capabilities.browser_prompt, capabilities.paired_chrome
     action, target = text.split(" ", 1)
     try:
         if action == "chrome":

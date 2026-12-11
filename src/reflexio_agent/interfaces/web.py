@@ -27,6 +27,7 @@ from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import (
     TITLE_REVISION_FILE,
     Session,
@@ -843,10 +844,6 @@ def serve(
                     except Timeout:
                         return self.reply(409, {"error": "Conversation is busy"})
 
-                    app_access = self.local() and mac_apps
-                    vault_access = self.local()
-                    review_host = self.local() and terminal_mode == "review"
-
                     def request_host(details, check):
                         host_requests.request(s.id, details, check)
 
@@ -873,6 +870,18 @@ def serve(
                         if action == "app" and permissions.read()["apps"].get(target) == "block":
                             raise ValueError(f"{target} is blocked in Computer Use settings.")
 
+                    capabilities = Capabilities(
+                        html_preview=True,
+                        browser_prompt=request_access,
+                        paired_chrome=chrome,
+                        host_prompt=request_host
+                        if host_commands and terminal_mode != "workspace"
+                        else None,
+                        review_host=self.local() and terminal_mode == "review",
+                        app_access=self.local() and mac_apps,
+                        vault_access=self.local(),
+                    )
+
                     def work():
                         try:
                             send(
@@ -884,16 +893,8 @@ def serve(
                                 reservation,
                                 config,
                                 learning_worker=learning_worker,
-                                html_preview=True,
-                                paired_chrome=chrome,
-                                host_prompt=request_host
-                                if host_commands and terminal_mode != "workspace"
-                                else None,
-                                review_host=review_host,
-                                browser_prompt=request_access,
-                                app_access=app_access,
                                 title_worker=title_worker,
-                                vault_access=vault_access,
+                                capabilities=capabilities,
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)
