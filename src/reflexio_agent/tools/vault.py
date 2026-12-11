@@ -1,5 +1,6 @@
 """Access Markdown notes in the folder selected by the host user."""
 
+import errno
 import hashlib
 import os
 import stat
@@ -129,24 +130,72 @@ def revision(content):
     return hashlib.sha256(content).hexdigest()
 
 
-def write_note(fd, name, content, mode, *, expected):
+def write_exclusive(fd, name, content, mode):
+    permissions = stat.S_IMODE(mode) & 0o777
+    file = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, permissions, dir_fd=fd)
+    with os.fdopen(file, "wb") as stream:
+        identity = os.fstat(stream.fileno())
+        try:
+            stream.write(content)
+            stream.flush()
+        except OSError:
+            with suppress(FileNotFoundError):
+                current = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if os.path.samestat(identity, current):
+                    os.unlink(name, dir_fd=fd)
+            raise
+
+
+def write_note(fd, name, content, mode):
     temporary = f".reflexio-{uuid4().hex}.tmp"
     try:
-        with os.fdopen(
-            os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd), "wb"
-        ) as stream:
-            stream.write(content)
-            os.fchmod(stream.fileno(), stat.S_IMODE(mode) & 0o777)
-        if expected is None:
+        write_exclusive(fd, temporary, content, mode)
+        try:
             os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd)
-        else:
-            current, _ = read_note(fd, name)
-            if revision(current) != expected:
-                raise ValueError("The note changed. Read it again before editing.")
-            os.replace(temporary, name, src_dir_fd=fd, dst_dir_fd=fd)
+        except OSError as exc:
+            if exc.errno not in {errno.ENOTSUP, errno.ENOSYS, errno.EPERM, errno.EXDEV}:
+                raise
+            write_exclusive(fd, name, content, mode)
     finally:
         with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=fd)
+
+
+def move_revision(root, fd, name, expected, new_content):
+    # Keep the displaced inode in the vault trash so writes through an existing
+    # file handle remain recoverable, including writes made by another editor.
+    destination = uuid4().hex
+    recovery = f".trash/{destination}/{name}"
+    with directory(root, (".trash",), create=True) as trash:
+        os.mkdir(destination, mode=0o700, dir_fd=trash)
+        try:
+            target = os.open(destination, DIRECTORY, dir_fd=trash)
+            try:
+                current, _ = read_note(fd, name)
+                if revision(current) != expected:
+                    raise ValueError("The note changed. Read it again before editing or deleting.")
+                os.rename(name, name, src_dir_fd=fd, dst_dir_fd=target)
+                try:
+                    moved, mode = read_note(target, name)
+                    changed = revision(moved) != expected
+                    if changed or new_content is not None:
+                        write_note(fd, name, moved if changed else new_content, mode)
+                except (OSError, ValueError) as exc:
+                    raise ValueError(
+                        f"Could not finish the change. Recover the note at {recovery}."
+                    ) from exc
+                if changed:
+                    raise ValueError(
+                        f"The note changed before the operation. The newer version was restored. "
+                        f"A recovery copy is at {recovery}."
+                    )
+            finally:
+                os.close(target)
+        except (OSError, ValueError):
+            with suppress(OSError):
+                os.rmdir(destination, dir_fd=trash)
+            raise
+    return recovery
 
 
 def execute(root: Path, args: dict) -> dict:
@@ -175,33 +224,15 @@ def operate(root: Path, args: dict) -> dict:
             raise ValueError("The note exceeds the 256 KB limit.")
     with directory(root, tuple(parents), create=op == "create") as fd:
         if op == "create":
-            write_note(fd, name, new, 0o600, expected=None)
+            write_note(fd, name, new, 0o600)
             return {"created": path, "revision": revision(new)}
-        previous, mode = read_note(fd, name)
+        previous, _ = read_note(fd, name)
         version = revision(previous)
         if op == "read":
             return {"path": path, "content": previous.decode("utf-8"), "revision": version}
         if args.get("revision") != version:
             raise ValueError("The note changed. Read it again before editing or deleting.")
+        recovery = move_revision(root, fd, name, version, new if op == "update" else None)
         if op == "update":
-            write_note(fd, name, new, mode, expected=version)
-            return {"updated": path, "revision": revision(new)}
-        destination = uuid4().hex
-        with directory(root, (".trash",), create=True) as trash:
-            os.mkdir(destination, mode=0o700, dir_fd=trash)
-            try:
-                target = os.open(destination, DIRECTORY, dir_fd=trash)
-                try:
-                    current, _ = read_note(fd, name)
-                    if revision(current) != version:
-                        raise ValueError(
-                            "The note changed. Read it again before editing or deleting."
-                        )
-                    os.rename(name, name, src_dir_fd=fd, dst_dir_fd=target)
-                finally:
-                    os.close(target)
-            except (OSError, ValueError):
-                with suppress(OSError):
-                    os.rmdir(destination, dir_fd=trash)
-                raise
-        return {"trashed": path, "destination": f".trash/{destination}/{name}"}
+            return {"updated": path, "revision": revision(new), "previous_version": recovery}
+        return {"trashed": path, "destination": recovery}

@@ -57,7 +57,8 @@ Obsidian vault, or select **Create local vault** to use `~/.reflexio-agent/vault
 
 In chat on the host, ask Reflexio to create, read, update, or remove a Markdown
 note in your vault. For example, ask “Create a note at Projects/Launch.md with
-today’s decisions.” Removed notes move to the vault’s `.trash` folder. The
+today’s decisions.” Removed notes and previous versions of edited notes move
+to the vault’s `.trash` folder so you can recover them. The
 agent leaves hidden files and Obsidian settings outside its vault tools.
 Disconnecting the vault leaves its files on disk.
 
