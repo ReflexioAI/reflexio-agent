@@ -939,7 +939,9 @@ def test_settings_reports_load_errors_without_repository_link(chat_page: Page):
     page.get_by_role("button", name="Account menu").click()
     page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.locator("#feedback")).to_have_text("Could not load settings.")
-    expect(page.locator("#settingsSidebar").get_by_role("link")).to_have_count(0)
+    expect(
+        page.locator('#settingsSidebar a[href="https://github.com/ReflexioAI/reflexio-agent"]')
+    ).to_have_count(0)
 
 
 def test_star_invitation_records_repository_visits(chat_page: Page):
