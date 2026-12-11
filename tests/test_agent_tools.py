@@ -207,7 +207,7 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     config = settings({"provider": "openai", "base_url": "http://localhost:1234/v1"})
     question = "What's the weather now?"
-    clarification = "What city or ZIP code should I check?"
+    clarification = "More background. " * 50 + "What city or ZIP code should I check?"
     address = "My home address is 123 Example Street, Bellingham, WA 98225."
     answer = "Bellingham is mostly clear."
     note = "Home location for local weather: Bellingham, WA 98225."
@@ -234,7 +234,7 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
         assert "durable explicit user facts" in prompt
         assert "Home location for local weather" in prompt
         context = data.split("from the evidence above, not from this context:\n")[1]
-        assert json.loads(context) == [["user", question], ["assistant", clarification]]
+        assert json.loads(context) == [["user", question], ["assistant", clarification[-700:]]]
         assert [row["data"] for row in evidence] == [address, answer]
         return {
             "changes": [

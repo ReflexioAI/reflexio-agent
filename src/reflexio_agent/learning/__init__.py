@@ -103,8 +103,7 @@ def extract(events, requests, catalog, offline=False, *, commit=nullcontext, pri
                 + "\nExisting content:\n"
                 + json.dumps(existing)
                 + "\nEarlier conversation for context only. Cite and learn facts only "
-                "from the evidence above, not from this context:\n"
-                + json.dumps([(event["kind"], event["data"][:700]) for event in prior_turns]),
+                "from the evidence above, not from this context:\n" + json.dumps(prior_turns),
             },
         ],
         "tune" if offline else "extract",

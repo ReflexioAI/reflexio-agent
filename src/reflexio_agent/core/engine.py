@@ -414,14 +414,14 @@ def run(
                 try:
                     evidence = [e for e in session.events() if e["run"] == identity]
                     if learning_worker is None:
-                        ids = extract(evidence, requests, catalog, prior_turns=prior[-2:])
+                        ids = extract(evidence, requests, catalog, prior_turns=learning_context)
                     else:
                         ids = extract(
                             evidence,
                             requests,
                             Catalog.load(),
                             commit=session.learning_commit,
-                            prior_turns=prior[-2:],
+                            prior_turns=learning_context,
                         )
                     if ids:
                         record_learning(ids)
@@ -491,6 +491,7 @@ def run(
                     event("user", message)
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
+                    learning_context = [(e["kind"], e["data"][-700:]) for e in recent[-2:]]
                     attachment = None
                     if image:
                         event(
