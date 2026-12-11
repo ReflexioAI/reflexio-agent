@@ -197,6 +197,70 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
 
 
 @pytest.mark.integration
+@pytest.mark.evaluation
+def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, monkeypatch):
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({"provider": "openai", "base_url": "http://localhost:1234/v1"})
+    question = "What's the weather now?"
+    clarification = "More background. " * 50 + "What city or ZIP code should I check?"
+    address = "My home address is 123 Example Street, Bellingham, WA 98225."
+    answer = "Bellingham is mostly clear."
+    note = "Home location for local weather: Bellingham, WA 98225."
+    replies = []
+
+    def invoke(env, message, context):
+        reply = (
+            "Checking weather for Bellingham, WA 98225."
+            if message == question and note in context
+            else clarification
+            if message == question
+            else answer
+        )
+        replies.append(reply)
+        return reply
+
+    def ask(self, messages, purpose, **kwargs):
+        assert purpose == "extract"
+        prompt = messages[0]["content"]
+        data = messages[1]["content"]
+        evidence = json.loads(data.split("\nCurrent catalog:\n")[0])
+        if not any(row["data"] == address for row in evidence):
+            return {"changes": []}
+        assert "durable explicit user facts" in prompt
+        assert "Home location for local weather" in prompt
+        context = data.split("from the evidence above, not from this context:\n")[1]
+        assert json.loads(context) == [["user", question], ["assistant", clarification[-700:]]]
+        assert [row["data"] for row in evidence] == [address, answer]
+        return {
+            "changes": [
+                {
+                    "kind": "memory",
+                    "name": "home-location",
+                    "body": note,
+                    "sources": [evidence[0]["id"]],
+                }
+            ]
+        }
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    session = Session(str(uuid4()))
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        for text in (question, address):
+            engine.run(session, text, secret="test-secret", config=config, learning_worker=worker)
+
+    assert target("memory", "home-location").read_text() == note
+    assert any(event["kind"] == "memory_updated" for event in session.events())
+    engine.run(Session(str(uuid4())), question, secret="test-secret", config=config)
+    assert replies == [clarification, answer, "Checking weather for Bellingham, WA 98225."]
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("invocation", ["/weekly-review Plan Monday", "/skill:weekly-review"])
 def test_explicit_skill_supplies_installed_instructions(tmp_path, monkeypatch, invocation):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
