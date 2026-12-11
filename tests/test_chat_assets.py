@@ -494,7 +494,10 @@ def test_dictation_recovers_from_cancelled_permission_and_recorder_errors(chat_p
     }""")
     # Cancelling while the browser asks for permission releases a late grant.
     mic.click()
-    expect(status).to_have_text("Waiting for microphone permission…")
+    expect(status).to_have_text("Starting microphone…")
+    expect(page.locator("#voiceHint")).to_have_text("Starting microphone…")
+    expect(page.locator("#voiceHint")).to_be_visible()
+    expect(page.get_by_role("button", name="Stop and transcribe")).to_be_disabled()
     page.get_by_role("button", name="Cancel dictation").click()
     page.evaluate("window.permission[0].allow()")
     page.wait_for_function(
@@ -532,6 +535,14 @@ def test_dictation_reports_silence_and_unexplained_transcription_failures(chat_p
     page.route("**/dictation", transcribe)
     # Emit encoded chunks during capture so each stop has decodable audio.
     page.evaluate("""() => {
+        const AudioContext = window.AudioContext;
+        window.meterAttempts = 0;
+        window.AudioContext = class extends AudioContext {
+            constructor() {
+                if (++window.meterAttempts === 1) throw new Error("Meter unavailable");
+                super();
+            }
+        };
         const start = MediaRecorder.prototype.start;
         MediaRecorder.prototype.start = function () {
           window.gotAudioChunk = false;
@@ -549,6 +560,10 @@ def test_dictation_reports_silence_and_unexplained_transcription_failures(chat_p
     for message in ("No speech detected.", "Could not transcribe recording."):
         mic.click()
         expect(finish).to_be_enabled()
+        if message == "No speech detected.":
+            page.wait_for_function("window.meterAttempts === 1")
+            expect(page.locator("#voiceHint")).to_have_text("Recording…")
+            expect(page.locator("#voiceHint")).to_be_visible()
         page.wait_for_function("window.gotAudioChunk")
         finish.click()
         expect(status).to_have_text(message)
