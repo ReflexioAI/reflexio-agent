@@ -12,7 +12,7 @@ CLI = [sys.executable, "-c", "from reflexio_agent.cli import agent_main; agent_m
 
 
 @pytest.mark.integration
-def test_command_restarts_service_with_same_options_and_session(tmp_path, monkeypatch):
+def test_service_commands_restart_and_stop_an_idle_service(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     gate = tmp_path / "continue"
     script = """
@@ -31,12 +31,10 @@ Requests.ask = with_pause
 agent_main()
 """
 
-    def restart():
-        return subprocess.run(
-            [*CLI, "service", "restart"], capture_output=True, text=True, timeout=40
-        )
+    def command(action):
+        return subprocess.run([*CLI, "service", action], capture_output=True, text=True, timeout=40)
 
-    missing = restart()
+    missing = command("restart")
     assert missing.returncode == 1
     assert "No running local service" in missing.stderr
 
@@ -88,9 +86,10 @@ agent_main()
                     break
                 time.sleep(0.02)
             assert (tmp_path / "paused").is_file()
-            busy = restart()
-            assert busy.returncode == 1
-            assert "The service is busy" in busy.stderr
+            for action in ("restart", "stop"):
+                busy = command(action)
+                assert busy.returncode == 1
+                assert "The service is busy" in busy.stderr
             assert read_link("service.url") == previous
             gate.touch()
             for _ in range(250):
@@ -103,7 +102,7 @@ agent_main()
                 time.sleep(0.02)
             assert reply.headers["X-Reflexio-Working"] == "0"
 
-            restarted = restart()
+            restarted = command("restart")
             assert restarted.returncode == 0, restarted.stderr
             assert "Reflexio service restarted." in restarted.stdout
             current = read_link("service.url")
@@ -116,6 +115,13 @@ agent_main()
             assert client.get(origin + "/host", headers=headers).json()["hostCommands"] is False
             events = client.get(origin + "/" + session, headers=headers).json()
             assert any(e["kind"] == "assistant" and "Keep this chat" in e["data"] for e in events)
+            stopped = command("stop")
+            assert stopped.returncode == 0, stopped.stderr
+            assert "Reflexio service stopped." in stopped.stdout
+            assert process.wait(timeout=5) == 0
+            assert not read_link("service.url")
+            with pytest.raises(httpx.ConnectError):
+                client.get(origin + "/host", headers=headers)
         finally:
             gate.touch()
             process.terminate()

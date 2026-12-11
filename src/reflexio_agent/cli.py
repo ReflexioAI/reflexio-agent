@@ -41,6 +41,7 @@ def agent_main():
         dest="action", required=True
     )
     actions.add_parser("restart", help="Restart the running service with its existing options")
+    actions.add_parser("stop", help="Stop the running service")
     start = actions.add_parser(
         "start", parents=[common], help="Start the service", allow_abbrev=False
     )
@@ -180,10 +181,10 @@ def dispatch(p, a):
         if item["contract"] != 1 or digest(item["body"]) != item["sha256"]:
             p.error("Incompatible bundle or digest mismatch")
         print(propose(item["kind"], item["name"], item["body"], item.get("evidence", [])))
-    elif a.mode == "service" and a.action == "restart":
-        from reflexio_agent.interfaces.service import restart
+    elif a.mode == "service" and a.action in {"restart", "stop"}:
+        from reflexio_agent.interfaces.service import control
 
-        restart()
+        control(a.action)
     else:
         secret = (
             (settings()["base_url"], getpass.getpass("Session API key: ")) if a.session_key else ""
