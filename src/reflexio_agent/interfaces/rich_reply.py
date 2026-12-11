@@ -11,7 +11,10 @@ from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
 from pygments import highlight
 from pygments.formatters.html import HtmlFormatter
+from pygments.lexer import inherit
 from pygments.lexers import get_lexer_by_name
+from pygments.lexers.shell import BashLexer
+from pygments.token import String
 
 # Use source-language lexers only. Some Pygments aliases decode token dumps or archives.
 _languages = frozenset(
@@ -21,8 +24,6 @@ _languages = frozenset(
 )
 _code_limit = 32_000
 _json_tokens = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}:,]|[^\[\]{}:," \t\r\n]+')
-_bash_ansi_quote_start = re.compile(r"\$'")
-_bash_ansi_quote = re.compile(r"\$'(?:\\[\s\S]|[^'\\])*+'")
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -87,12 +88,21 @@ def _fragment(token):
     return _cleaner.clean(token.content.encode("utf-8", "replace").decode())
 
 
+class _ShellLexer(BashLexer):
+    # Match both complete and unfinished ANSI-C quotes without backtracking.
+    # Other Bash rules still determine whether a quote starts at this position.
+    tokens = {"data": [(r"\$'(?:\\[\s\S]|[^'\\])*+(?:'|\\?\Z)", String.Single), inherit]}
+
+
 def _highlight_code(source: str, language: str) -> tuple[str, str]:
     label = language or "Code"
     if language in _languages and len(source) <= _code_limit:
         try:
             alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
-            lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
+            if alias in {"bash", "sh", "shell", "zsh"}:
+                lexer = _ShellLexer(stripnl=False, ensurenl=False)
+            else:
+                lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
             label = lexer.name
             styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
             if not source.endswith("\n"):
@@ -140,21 +150,7 @@ def _indent_json(source: str) -> str:
 def render_tool_source(source: str, *, generated: bool) -> str:
     if generated and len(source) <= _code_limit:
         source = _indent_json(source)
-    # Pygments can backtrack on an unfinished ANSI-C quote. Check it using a
-    # possessive pattern before passing a script to the Bash lexer.
-    incomplete_quote = (
-        not generated
-        and len(source) <= _code_limit
-        and any(
-            not _bash_ansi_quote.match(source, start.start())
-            for start in _bash_ansi_quote_start.finditer(source)
-        )
-    )
-    code = (
-        escape(source)
-        if incomplete_quote
-        else _highlight_code(source, "json" if generated else "bash")[1]
-    )
+    code = _highlight_code(source, "json" if generated else "bash")[1]
     # HTML parsing normalizes literal carriage returns, even inside <pre>.
     return code.replace("\r", "&#13;")
 

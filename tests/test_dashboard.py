@@ -25,10 +25,11 @@ def test_tool_source_preserves_tokens_and_limits_indentation(source, expected):
 
 
 @pytest.mark.unit
-def test_tool_source_skips_highlighting_unfinished_ansi_c_quotes():
-    source = "printf $'" + r"\1" * 8
-    assert unescape(render_tool_source(source, generated=False)) == source
-    assert 'class="s1"' in render_tool_source(source + "'", generated=False)
+@pytest.mark.parametrize("source", ["printf $'\\1\\7\\", r"printf $'\1\7'", "grep 'done$' file"])
+def test_tool_source_highlights_partial_and_complete_shell_quotes(source):
+    highlighted = render_tool_source(source, generated=False)
+    assert 'class="s1"' in highlighted
+    assert unescape(re.sub(r"<[^>]+>", "", highlighted)) == source
 
 
 @pytest.mark.unit
