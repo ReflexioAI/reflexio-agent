@@ -81,7 +81,17 @@ def lan_interfaces():
     return addresses
 
 
-def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_commands=True):
+def serve(
+    port,
+    demo,
+    secret,
+    lan=False,
+    *,
+    https=None,
+    https_port=8766,
+    host_commands=True,
+    restartable=False,
+):
     tls = None
     if https:
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -111,6 +121,7 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
     activity_lock = threading.Lock()
+    restarting = threading.Event()
     lan_token = secrets.token_urlsafe(32)
 
     ui = Path(__file__).parent
@@ -466,6 +477,25 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                     return self.reply(200, {"access": self.access_token()})
                 if not self.authenticated():
                     return self.reply(403, {})
+                if self.path == "/service/restart":
+                    if not self.local() or self.headers.get("Authorization") != "Bearer " + token:
+                        return self.reply(403, {})
+                    if not restartable:
+                        return self.reply(
+                            409, {"error": "This service must be stopped and started manually."}
+                        )
+                    with activity_lock:
+                        busy = restarting.is_set() or bool(active_chats)
+                        if not busy:
+                            restarting.set()
+                    if busy:
+                        return self.reply(
+                            409, {"error": "The service is busy. Try again when all turns finish."}
+                        )
+                    try:
+                        return self.reply(202, {})
+                    finally:
+                        local.shutdown()
                 if not self.local() and self.path in {
                     "/settings",
                     "/credential",
@@ -786,7 +816,12 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                             reservation.release()
 
                     with activity_lock:
-                        active_chats.add(s.id)
+                        stopping = restarting.is_set()
+                        if not stopping:
+                            active_chats.add(s.id)
+                    if stopping:
+                        reservation.release()
+                        return self.reply(503, {"error": "The service is restarting."})
                     try:
                         if self.headers.get("X-Reflexio-Watch-Task") == "1":
                             task_after = len(s.events())
@@ -916,3 +951,4 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
         if approval_key and tls:
             print(f"Remote host command approval key: {approval_key}", flush=True)
         local.serve_forever()
+    return restarting.is_set()

@@ -1,0 +1,121 @@
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+
+from reflexio_agent.interfaces.connection import read_link, verify_link
+
+CLI = [sys.executable, "-c", "from reflexio_agent.cli import agent_main; agent_main()"]
+
+
+@pytest.mark.integration
+def test_command_restarts_service_with_same_options_and_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    gate = tmp_path / "continue"
+    script = """
+import time
+from reflexio_agent.cli import agent_main
+from reflexio_agent.configuration import home
+from reflexio_agent.models import Requests
+ask = Requests.ask
+def with_pause(self, messages, purpose, **kwargs):
+    if purpose == "chat":
+        (home() / "paused").touch()
+        while not (home() / "continue").exists():
+            time.sleep(.02)
+    return ask(self, messages, purpose, **kwargs)
+Requests.ask = with_pause
+agent_main()
+"""
+
+    def restart():
+        return subprocess.run(
+            [*CLI, "service", "restart"], capture_output=True, text=True, timeout=40
+        )
+
+    missing = restart()
+    assert missing.returncode == 1
+    assert "No running local service" in missing.stderr
+
+    with (
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                script,
+                "service",
+                "start",
+                "--demo",
+                "--local-only",
+                "--no-host-commands",
+                "--port",
+                "0",
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as process,
+        httpx.Client(trust_env=False, timeout=5) as client,
+    ):
+        try:
+            assert process.stdout
+            launch = process.stdout.readline().strip()
+            previous = read_link("service.url")
+            url = urlsplit(verify_link(previous, local=True))
+            origin = f"{url.scheme}://{url.netloc}"
+            headers = {"Origin": origin, "Authorization": "Bearer " + url.fragment}
+            assert client.get(origin + "/host", headers=headers).json()["hostCommands"] is False
+            local_key = client.post(
+                origin + "/local-start",
+                headers={"Origin": origin},
+                json={"code": launch.rpartition("#")[2]},
+            ).json()["access"]
+            assert (
+                client.post(
+                    origin + "/service/restart",
+                    headers={"Origin": origin, "Authorization": "Bearer " + local_key},
+                    json={},
+                ).status_code
+                == 403
+            )
+            session = client.post(
+                origin + "/send", headers=headers, json={"text": "Keep this chat"}
+            ).json()
+            for _ in range(250):
+                if (tmp_path / "paused").exists():
+                    break
+                time.sleep(0.02)
+            assert (tmp_path / "paused").is_file()
+            busy = restart()
+            assert busy.returncode == 1
+            assert "The service is busy" in busy.stderr
+            assert read_link("service.url") == previous
+            gate.touch()
+            for _ in range(250):
+                reply = client.get(
+                    origin + "/" + session,
+                    headers={**headers, "X-Reflexio-Render": "markdown"},
+                )
+                if reply.headers["X-Reflexio-Working"] == "0":
+                    break
+                time.sleep(0.02)
+            assert reply.headers["X-Reflexio-Working"] == "0"
+
+            restarted = restart()
+            assert restarted.returncode == 0, restarted.stderr
+            assert "Reflexio service restarted." in restarted.stdout
+            current = read_link("service.url")
+            assert current != previous
+            assert process.poll() is None
+            url = urlsplit(verify_link(current, local=True))
+            origin = f"{url.scheme}://{url.netloc}"
+            assert client.get(origin + "/host", headers=headers).status_code == 403
+            headers["Authorization"] = "Bearer " + url.fragment
+            assert client.get(origin + "/host", headers=headers).json()["hostCommands"] is False
+            events = client.get(origin + "/" + session, headers=headers).json()
+            assert any(e["kind"] == "assistant" and "Keep this chat" in e["data"] for e in events)
+        finally:
+            gate.touch()
+            process.terminate()
