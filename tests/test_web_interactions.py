@@ -70,7 +70,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
         lambda route: route.fulfill(status=503, json={"error": "Host unavailable."}),
         times=1,
     )
-    app.get_by_role("radio", name="Block").check()
+    app.get_by_role("radio", name="Block").click()
     expect(page.locator("#appPermissionsStatus")).to_have_text("Host unavailable.")
     expect(app.get_by_role("radio", name="Ask")).to_be_checked()
     expect(page.get_by_text("Never opens")).to_have_count(0)
@@ -2479,7 +2479,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.route(
         "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
     )
-    auto_capture.check()
+    auto_capture.click()
     expect(auto_capture).not_to_be_checked()
     expect(page.locator("#vaultCaptureStatus")).to_have_text("Offline")
     with chat_page.expect_response(
