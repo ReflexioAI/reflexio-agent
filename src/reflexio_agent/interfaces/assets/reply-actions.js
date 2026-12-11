@@ -148,27 +148,31 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     updateButtons();
   }
 
-  function add(section, reply, promptId, runStart) {
+  function add(section, event, promptId, runStart) {
     const row = document.querySelector("#replyActions").content.firstElementChild.cloneNode(true);
-    const feedback = row.querySelector('[role="status"]');
-    row.querySelector("[data-copy]").onclick = async event => {
-      try {
-        await copyChatText(reply.data, event.currentTarget);
-        feedback.textContent = localize("Copied");
-      } catch { feedback.textContent = localize("Copy failed"); }
-      setTimeout(() => { feedback.textContent = ""; }, 1800);
-    };
-    const voice = row.querySelector("[data-speech]");
-    voice.dataset.speech = reply.id;
-    voice.onclick = () => {
-      const content = section.cloneNode(true);
-      for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, .code-preview-body, template")) controls.remove();
-      for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
-      speak(reply.id, content.textContent.trim(), feedback);
-    };
     const again = row.querySelector("[data-retry]");
     again.hidden = !promptId;
-    again.onclick = () => retry(reply.id, promptId, runStart);
+    again.onclick = () => retry(event.id, promptId, runStart);
+    if (event.kind === "finished") {
+      row.replaceChildren(again);
+    } else {
+      const feedback = row.querySelector('[role="status"]');
+      row.querySelector("[data-copy]").onclick = async click => {
+        try {
+          await copyChatText(event.data, click.currentTarget);
+          feedback.textContent = localize("Copied");
+        } catch { feedback.textContent = localize("Copy failed"); }
+        setTimeout(() => { feedback.textContent = ""; }, 1800);
+      };
+      const voice = row.querySelector("[data-speech]");
+      voice.dataset.speech = event.id;
+      voice.onclick = () => {
+        const content = section.cloneNode(true);
+        for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, .code-preview-body, template")) controls.remove();
+        for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
+        speak(event.id, content.textContent.trim(), feedback);
+      };
+    }
     for (const button of row.querySelectorAll("button")) {
       button.removeAttribute("title");
       const tip = document.createElement("span");

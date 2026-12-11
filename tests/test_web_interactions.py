@@ -1468,10 +1468,16 @@ def test_stopped_turn_retry_reuses_prompt_and_attachment(chat_page, tmp_path, mo
     stopped = source.add("weather", "finished", "KeyError")
     chat_page.evaluate("(id) => localStorage.session = id", source.id)
     chat_page.reload()
-    expect(chat_page.get_by_text("Task stopped", exact=True)).to_be_visible()
+    failure = chat_page.locator('section[data-kind="finished"]').filter(has_text="KeyError")
+    retry = failure.get_by_role("button", name="Retry in a new chat")
+    expect(failure.get_by_text("Task stopped", exact=True)).to_be_visible()
+    expect(failure.get_by_role("button")).to_have_count(1)
+    expect(retry.locator("svg")).to_be_visible()
+    retry.hover()
+    expect(retry.locator(".reply-tip")).to_be_visible()
     expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
     with chat_page.expect_request("**/retry") as retry_request:
-        chat_page.get_by_role("button", name="Retry in a new chat").click()
+        retry.click()
     assert retry_request.value.post_data_json["reply"] == stopped["id"]
     expect(chat_page.get_by_role("region", name="Assistant reply")).to_be_visible()
     expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
