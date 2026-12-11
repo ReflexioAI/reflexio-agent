@@ -1858,7 +1858,10 @@
         if (event.target.closest(".rich-reply")) chatFind.refresh();
       });
     }, true);
-    transcriptView.addEventListener("load", updateJumpToLatest, true);
+    transcriptView.addEventListener("load", event => {
+      if (event.target.closest('[data-kind="activity"]') && !atLatest()) followLatest = false;
+      updateJumpToLatest();
+    }, true);
     new ResizeObserver(() => {
       viewportHeight = transcriptView.clientHeight;
       if (followLatest && !transcriptView.querySelector(".previewing")) scrollToLatest();
