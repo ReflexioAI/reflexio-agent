@@ -27,6 +27,7 @@ def selected() -> Path | None:
 
 def configure(action: str, path: str = "") -> Path | None:
     workspace = home()
+    default = workspace / "notes"
     with FileLock(str(workspace / "config.lock")):
         config = read_config()
         if action == "disconnect":
@@ -34,7 +35,7 @@ def configure(action: str, path: str = "") -> Path | None:
             write_config(config)
             return None
         if action == "create":
-            root = workspace / "vault"
+            root = default
             root.mkdir(mode=0o700, exist_ok=True)
         elif action == "connect":
             candidate = Path(os.path.expanduser(path.strip())) if isinstance(path, str) else Path()
@@ -43,11 +44,10 @@ def configure(action: str, path: str = "") -> Path | None:
             try:
                 root = candidate.resolve(strict=True)
             except RuntimeError as exc:
-                raise ValueError("Could not open or save that vault folder.") from exc
+                raise ValueError("Could not open or save that notes folder.") from exc
         else:
-            raise ValueError("Choose a vault action.")
+            raise ValueError("Choose a notes folder action.")
         user_home = Path.home().resolve()
-        default = workspace / "vault"
         # Filesystem identity also recognizes aliases on case-insensitive volumes.
         contains_home = any(
             root.samefile(parent)
@@ -57,7 +57,10 @@ def configure(action: str, path: str = "") -> Path | None:
         inside_workspace = any(workspace.samefile(parent) for parent in root.parents)
         if contains_home or (
             inside_workspace
-            and (not default.is_dir() or default.is_symlink() or not root.samefile(default))
+            and not any(
+                not folder.is_symlink() and folder.is_dir() and root.samefile(folder)
+                for folder in (default, workspace / "vault")
+            )
         ):
             raise ValueError("Choose a dedicated folder for your notes.")
         with directory(root):
@@ -86,10 +89,10 @@ def directory(root: Path, parts: tuple[str, ...] = (), *, create=False):
 
 def note_parts(path):
     if not isinstance(path, str):
-        raise ValueError("Use a vault-relative path.")
+        raise ValueError("Use a path relative to the notes folder.")
     parts = tuple(path.split("/"))
     if any(not part or part.startswith(".") or "\\" in part for part in parts):
-        raise ValueError("Use a vault-relative path without hidden folders or files.")
+        raise ValueError("Use a path within the notes folder without hidden folders or files.")
     return parts
 
 
@@ -256,7 +259,7 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
 def execute(root: Path, args: dict) -> dict:
     with FileLock(str(home() / "config.lock")):
         if selected() != root:
-            raise ValueError("The vault selection changed. Start a new turn.")
+            raise ValueError("The notes folder changed. Start a new turn.")
         return operate(root, args)
 
 

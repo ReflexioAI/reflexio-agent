@@ -48,19 +48,20 @@ On the computer running the service, open **Settings → Browser**. Install the 
 
 In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Approve websites on the host for the turn or the conversation, or save a rule. Choose the default for sites without a rule in **Settings → Browser → Website permissions**. Reflexio selects a dedicated task tab when it starts browsing. Continue in the same conversation to use that tab. Keep it selected and its window open while Reflexio clicks or types, including when you direct it from a paired phone. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
 
-## Share notes with Obsidian
+## Work with your notes
 
-On the agent host, open **Settings → Vault** and enter the path to an existing
-Obsidian vault, or select **Create local vault** to use `~/.reflexio-agent/vault`
-(`REFLEXIO_HOME/vault` if you changed the data directory). In Obsidian, use
-**Open folder as vault** to open the same folder.
+On the agent host, open **Settings → Notes**. Choose **Use an existing folder**
+to connect a folder of Markdown notes, including an Obsidian vault. Choose
+**Create a notes folder** to use `~/.reflexio-agent/notes` (`REFLEXIO_HOME/notes`
+if you changed the data directory). To edit the same files in Obsidian, choose
+**Open folder as vault** there. If you already use `~/.reflexio-agent/vault`,
+you can keep using it from **Settings → Notes**.
 
 In chat on the host, ask Reflexio to create, read, update, or remove a Markdown
-note in your vault. For example, ask “Create a note at Projects/Launch.md with
+note. For example, ask “Create a note at Projects/Launch.md with
 today’s decisions.” Removed notes and previous versions of edited notes move
-to the vault’s `.trash` folder so you can recover them. The
-agent leaves hidden files and Obsidian settings outside its vault tools.
-Disconnecting the vault leaves its files on disk.
+to `.trash` so you can recover them. Disconnecting the folder leaves its files
+on disk.
 
 ## Connect from a phone, iPad, or another computer
 

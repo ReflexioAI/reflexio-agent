@@ -64,7 +64,7 @@
       <button id="shortcutsNav" aria-controls="shortcutsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.33 0h.01m3.33 0h.01M17 10h.01M7 14h.01m3 0h4m3 0h.01"/></svg>Keyboard shortcuts</button>
       <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
       <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
-      <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Vault</button>
+      <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
     </nav>
     <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
   </aside>
@@ -102,26 +102,26 @@
     </section>
   </main>
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Vault</span></header>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notes</span></header>
     <section class="settings-content">
-      <h1 id="vaultHeading">Vault</h1>
-      <p class="settings-lead">Give Reflexio access to Markdown notes in an Obsidian vault or another folder on this computer.</p>
+      <h1 id="vaultHeading">Notes</h1>
+      <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
       <section class="settings-card" aria-labelledby="vaultFolderHeading">
-        <h2 id="vaultFolderHeading">Vault folder</h2>
+        <h2 id="vaultFolderHeading">Notes folder</h2>
         <p id="vaultCurrent" class="vault-path" hidden></p>
         <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
         <form id="vaultForm">
           <label for="vaultPath">Existing folder path</label>
           <input id="vaultPath" name="path" type="text" autocomplete="off" spellcheck="false">
           <div class="vault-actions">
-            <button type="submit" value="connect">Use existing folder</button>
-            <button type="submit" value="create">Create local vault</button>
-            <button type="submit" value="disconnect" id="vaultDisconnect" hidden>Disconnect vault</button>
+            <button type="submit" value="connect">Use an existing folder</button>
+            <button type="submit" value="create">Create a notes folder</button>
+            <button type="submit" value="disconnect" id="vaultDisconnect" hidden>Disconnect folder</button>
           </div>
         </form>
         <p id="vaultStatus" role="status"></p>
       </section>
-      <p class="settings-hint">Reflexio can read, write, and move Markdown notes to the vault trash in chats on this computer. Notes the agent reads may be sent to your selected AI provider.</p>
+      <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
   <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
@@ -1337,7 +1337,7 @@
         if (!response.ok) throw Error();
         showVault((await response.json()).path);
       } catch {
-        vaultStatus.textContent = localize("Could not load the vault.");
+        vaultStatus.textContent = localize("Could not load the notes folder.");
       } finally {
         setVaultBusy(false);
       }
@@ -1350,7 +1350,7 @@
         const {path} = await post("/vault", {action: event.submitter.value, path: el("#vaultPath").value});
         showVault(path);
         el("#vaultPath").value = "";
-        vaultStatus.textContent = localize(path ? "Vault connected." : "Vault disconnected.");
+        vaultStatus.textContent = localize(path ? "Notes folder connected." : "Notes folder disconnected.");
       } catch (error) {
         vaultStatus.textContent = localize(error.message);
       } finally {
@@ -1567,7 +1567,7 @@
     }
     const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
     const toolActivityLabels = {
-      vault: ["Working with vault notes…", "Vault notes"],
+      vault: ["Working with notes…", "Notes"],
       browser: ["Using the browser…", "Browser action"],
       host_command: ["Running a command on this computer…", "Host command"],
       shell: ["Running a command in the workspace…", "Workspace command"],
