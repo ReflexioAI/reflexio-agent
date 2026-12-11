@@ -11,6 +11,13 @@ function createChatFind(chat, transcript) {
       detail = detail.parentElement.closest("details:not([open])")) {
       if (!detail.querySelector(":scope > summary")?.contains(parent)) return false;
     }
+    const rich = parent.closest(".rich-reply");
+    if (rich) {
+      if (getComputedStyle(parent).visibility !== "visible") return false;
+      for (let element = parent; element !== rich; element = element.parentElement) {
+        if (getComputedStyle(element).display === "none") return false;
+      }
+    }
     return true;
   }
 
@@ -44,7 +51,7 @@ function createChatFind(chat, transcript) {
         const node = walker.currentNode;
         const parent = node.parentElement;
         if (!searchable(parent)) continue;
-        const next = parent.closest("p, li, pre, h1, h2, h3, h4, h5, h6, th, td") || body;
+        const next = parent.closest("p, li, pre, h1, h2, h3, h4, h5, h6, th, td, div") || body;
         if (next !== block) {
           addMatches();
           block = next;

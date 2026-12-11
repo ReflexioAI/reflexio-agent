@@ -1832,6 +1832,7 @@
     });
     const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
     const chatFind = createChatFind(el("#chat"), transcriptView);
+    let followLatest = true, viewportHeight = transcriptView.clientHeight;
     function atLatest() {
       return transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24;
     }
@@ -1839,16 +1840,25 @@
       jumpToLatest.hidden = atLatest();
     }
     function scrollToLatest() {
+      followLatest = true;
       transcriptView.scrollTop = transcriptView.scrollHeight;
       updateJumpToLatest();
     }
-    transcriptView.addEventListener("scroll", updateJumpToLatest);
+    transcriptView.addEventListener("scroll", () => {
+      // A changing composer or approval bar can resize the viewport without a reader gesture.
+      if (transcriptView.clientHeight === viewportHeight) followLatest = atLatest();
+      updateJumpToLatest();
+    });
     transcriptView.addEventListener("toggle", event => {
       updateJumpToLatest();
       if (event.target.closest(".rich-reply")) chatFind.refresh();
     }, true);
     transcriptView.addEventListener("load", updateJumpToLatest, true);
-    new ResizeObserver(updateJumpToLatest).observe(transcriptView);
+    new ResizeObserver(() => {
+      viewportHeight = transcriptView.clientHeight;
+      if (followLatest && !transcriptView.querySelector(".previewing")) scrollToLatest();
+      else updateJumpToLatest();
+    }).observe(transcriptView);
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
       scrollToLatest();
@@ -1871,12 +1881,12 @@
         pendingDrafts.set(session, text);
       }
     }
-    function restoreDraft() {
-      draft.value = savedDraft(id);
-      draft.dispatchEvent(new Event("input"));
+    function restoreDraft(text = savedDraft(id)) {
+      draft.value = text;
+      draft.dispatchEvent(new CustomEvent("input", {detail: {restored: true}}));
     }
     let chatView = 0, retryPrompt = null, pendingPrompt = null;
-    async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false} = {}) {
+    async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText} = {}) {
       const article = el("article");
       if (pendingPrompt !== sent) pendingPrompt?.section.remove();
       pendingPrompt = sent;
@@ -1885,6 +1895,7 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;
         if (!retry && !sent) article.replaceChildren();
@@ -1901,7 +1912,7 @@
       composer.discard();
       showChat();
       id = s;
-      if (!preserveDraft) restoreDraft();
+      if (!preserveDraft) restoreDraft(draftText);
       localStorage.session = s;
       el("#stop").hidden = true;
       el("#chatTitle").textContent = s ? localize("Conversation") : "";
@@ -2387,7 +2398,7 @@
         output => [output, output.scrollTop, output.scrollLeft]
       ).filter(([, top, left]) => top || left);
       let restoreFocus;
-      const keepScroll = sameSession && !atLatest();
+      const keepScroll = sameSession && !followLatest;
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
         if (!old) continue;
@@ -2767,11 +2778,12 @@
           if (view !== chatView && id === target && input.value === text) restoreDraft();
         }
         if (view === chatView) {
-          if (!target && session && input.value !== text) {
-            saveDraft(session, input.value);
-            if (savedDraft(target) === input.value) saveDraft(target, "");
+          const nextDraft = input.value === text ? "" : input.value;
+          if (!target && session && nextDraft) {
+            saveDraft(session, nextDraft);
+            if (savedDraft(target) === nextDraft) saveDraft(target, "");
           }
-          await select(session, {reveal: true, sent});
+          await select(session, {reveal: true, sent, draftText: nextDraft});
         }
       } catch (err) {
         if (view === chatView) {
@@ -2796,8 +2808,11 @@
       await list();
     };
     const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
-    restoreDraft();
-    draft.addEventListener("input", () => saveDraft(id, draft.value));
+    if (draft.value) saveDraft(id, draft.value);
+    else restoreDraft();
+    draft.addEventListener("input", event => {
+      if (!event.detail?.restored) saveDraft(id, draft.value);
+    });
     const shortcuts = window.reflexioShortcuts;
     const macKeys = navigator.platform.startsWith("Mac");
     const keyLabels = macKeys

@@ -1499,20 +1499,31 @@ def test_open_turn_activity_follows_live_results(chat_page):
 def test_streaming_reply_leaves_reader_in_place_until_they_jump(chat_page):
     page = chat_page
     session = "11111111-1111-4111-8111-111111111111"
+    working = "0"
     rows = [
         {"kind": "started", "run": "turn", "data": {}},
         {"kind": "user", "run": "turn", "data": "Read this thread."},
-        {"kind": "draft", "data": "\n".join(f"Line {i}" for i in range(100))},
+        {"kind": "assistant", "id": "reply", "data": "\n".join(f"Line {i}" for i in range(100))},
+        {"kind": "finished", "run": "turn", "data": "complete"},
     ]
     page.route(
         "**/" + session,
-        lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": "1"}),
+        lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": working}),
     )
     page.evaluate("(id) => localStorage.session = id", session)
     page.reload()
     jump = page.get_by_role("button", name="Jump to latest")
     transcript = page.locator("article")
     expect(transcript).to_contain_text("Line 99")
+    expect(jump).to_be_hidden()
+    working = "1"
+    rows.extend(
+        [
+            {"kind": "started", "run": "new", "data": {}},
+            {"kind": "draft", "data": "New streamed reply"},
+        ]
+    )
+    expect(transcript).to_contain_text("New streamed reply")
     expect(jump).to_be_hidden()
     transcript.evaluate("article => { article.scrollTop = 70; }")
     expect(jump).to_be_visible()
@@ -1553,7 +1564,8 @@ def test_text_drafts_stay_with_the_new_chat_or_conversation(chat_page):
     expect(draft).to_have_value("A follow-up draft")
 
 
-def test_pending_send_only_clears_the_submitted_draft_after_switching_chats(chat_page):
+@pytest.mark.parametrize("switch_chats", [True, False])
+def test_pending_send_preserves_newer_edits(chat_page, switch_chats):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Original conversation")
@@ -1565,17 +1577,23 @@ def test_pending_send_only_clears_the_submitted_draft_after_switching_chats(chat
     draft.fill("Submitted follow-up")
     with page.expect_request("**/send"):
         draft.press("Enter")
-    page.locator("#newChat").click()
-    conversation.click()
+    if switch_chats:
+        page.locator("#newChat").click()
+        conversation.click()
     expect(draft).to_have_value("Submitted follow-up")
     draft.fill("A newer draft")
-    draft.press("Enter")
+    if switch_chats:
+        draft.press("Enter")
+    else:
+        page.evaluate(
+            "localStorage.setItem('reflexioDraft:' + localStorage.session, 'Another tab saved this')"
+        )
     with page.expect_response("**/send"):
         accepted[0].continue_()
     expect(draft).to_have_value("A newer draft")
     expect(page.get_by_role("region", name="Your message")).to_have_count(2)
     page.reload()
-    expect(draft).to_have_value("A newer draft")
+    expect(draft).to_have_value("A newer draft" if switch_chats else "Another tab saved this")
 
 
 def test_send_from_new_chat_preserves_a_draft_saved_by_another_tab(chat_page):
@@ -1627,6 +1645,7 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
             "markdown_html": (
                 '<div class="rich-reply">'
                 + "<p>First paragraph</p>" * 75
+                + '<div>separate</div><div>blocks</div><p style="display:none">Invisible word</p>'
                 + "<details><summary>More</summary><p>Hidden match</p></details>"
                 + "<p>Card match</p></div>"
             ),
@@ -1658,6 +1677,11 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     find.fill("Hidden match")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("Invisible word")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("separateblocks")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("Hidden match")
     page.locator(".rich-reply summary").click()
     expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
     find.fill("Card match")
