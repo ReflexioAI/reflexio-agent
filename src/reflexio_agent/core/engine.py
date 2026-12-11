@@ -266,7 +266,7 @@ def invoke(env, task, context):
         host_commands=bool(env.host_prompt),
         interactive_browser=bool(getattr(env.browser, "prompt", None)),
         app_access=env.app_access,
-        vault_access=env.vault_root is not None,
+        vault_access=getattr(env, "vault_root", None) is not None,
     )
     result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":

@@ -157,3 +157,28 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
     assert len(seen) == 2
     assert any(e["kind"] == "assistant" and e["data"] == "Finished." for e in session.events())
     assert "private note text" not in session.log.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("op", ["update", "delete"])
+def test_preserve_a_note_changed_while_preparing_a_mutation(tmp_path, monkeypatch, op):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    observed = vault.execute(root, {"op": "read", "path": note.name})
+    read_note = vault.read_note
+
+    def edit_after_read(fd, name):
+        snapshot = read_note(fd, name)
+        note.write_text("Edited outside Reflexio", encoding="utf-8")
+        return snapshot
+
+    monkeypatch.setattr(vault, "read_note", edit_after_read)
+    with pytest.raises(ValueError, match="note changed"):
+        vault.execute(
+            root, {"op": op, "path": note.name, "content": "Edit", "revision": observed["revision"]}
+        )
+    assert note.read_text(encoding="utf-8") == "Edited outside Reflexio"
+    if op == "delete":
+        assert list((root / ".trash").iterdir()) == []

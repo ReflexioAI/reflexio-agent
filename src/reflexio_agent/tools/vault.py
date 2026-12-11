@@ -34,16 +34,27 @@ def configure(action: str, path: str = "") -> Path | None:
             root = workspace / "vault"
             root.mkdir(mode=0o700, exist_ok=True)
         elif action == "connect":
-            if not isinstance(path, str) or not Path(path.strip()).expanduser().is_absolute():
+            candidate = Path(os.path.expanduser(path.strip())) if isinstance(path, str) else Path()
+            if not candidate.is_absolute():
                 raise ValueError("Enter an absolute folder path.")
-            root = Path(path.strip()).expanduser().resolve(strict=True)
+            try:
+                root = candidate.resolve(strict=True)
+            except RuntimeError as exc:
+                raise ValueError("Could not open or save that vault folder.") from exc
         else:
             raise ValueError("Choose a vault action.")
         user_home = Path.home().resolve()
-        if (
-            user_home.is_relative_to(root)
-            or workspace.is_relative_to(root)
-            or (root.is_relative_to(workspace) and root != workspace / "vault")
+        default = workspace / "vault"
+        # Filesystem identity also recognizes aliases on case-insensitive volumes.
+        contains_home = any(
+            root.samefile(parent)
+            for directory_path in (user_home, workspace)
+            for parent in (directory_path, *directory_path.parents)
+        )
+        inside_workspace = any(workspace.samefile(parent) for parent in root.parents)
+        if contains_home or (
+            inside_workspace
+            and (not default.is_dir() or default.is_symlink() or not root.samefile(default))
         ):
             raise ValueError("Choose a dedicated folder for your notes.")
         with directory(root):
@@ -176,6 +187,21 @@ def operate(root: Path, args: dict) -> dict:
             write_note(fd, name, new, mode, expected=version)
             return {"updated": path, "revision": revision(new)}
         destination = uuid4().hex
-        with directory(root, (".trash", destination), create=True) as trash:
-            os.rename(name, name, src_dir_fd=fd, dst_dir_fd=trash)
+        with directory(root, (".trash",), create=True) as trash:
+            os.mkdir(destination, mode=0o700, dir_fd=trash)
+            try:
+                target = os.open(destination, DIRECTORY, dir_fd=trash)
+                try:
+                    current, _ = read_note(fd, name)
+                    if revision(current) != version:
+                        raise ValueError(
+                            "The note changed. Read it again before editing or deleting."
+                        )
+                    os.rename(name, name, src_dir_fd=fd, dst_dir_fd=target)
+                finally:
+                    os.close(target)
+            except (OSError, ValueError):
+                with suppress(OSError):
+                    os.rmdir(destination, dir_fd=trash)
+                raise
         return {"trashed": path, "destination": f".trash/{destination}/{name}"}
