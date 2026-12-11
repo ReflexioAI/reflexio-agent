@@ -1421,11 +1421,11 @@
       replyActions.stop();
       attachments.clear();
       chatView++;
-      retryPrompt = retry;
+      retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;
       closeCommands();
       el("#commandPending").hidden = true;
-      el("#runActivity").hidden = !retry;
+      el("#runActivity").hidden = !retryPrompt || retryPrompt.failed;
       renderHostApproval();
       composer.discard();
       showChat();
@@ -1696,13 +1696,10 @@
       if (view !== chatView || previous !== key || retryingView === view) return;
       // Reuse displayed prompts and live previews during transcript polls and retry handoffs.
       const connected = new Map();
-      let hasPreview = false;
       if (a.dataset.sessionId === active || retryPrompt) {
         for (const section of a.children) {
-          const preview = section.querySelector(".previewing");
-          if (section.dataset.eventId && (section.dataset.kind === "user" || preview)) {
+          if (section.dataset.eventId && (section.dataset.kind === "user" || section.querySelector(".previewing"))) {
             connected.set(section.dataset.eventId, section);
-            hasPreview ||= Boolean(preview);
           }
         }
       }
@@ -1741,7 +1738,7 @@
       } else {
         a.replaceChildren(transcript);
       }
-      if (!hasPreview) a.scrollTop = a.scrollHeight;
+      if (!a.querySelector(".previewing")) a.scrollTop = a.scrollHeight;
       if (newPrompt) retryPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;

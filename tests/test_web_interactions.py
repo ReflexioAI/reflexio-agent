@@ -1340,6 +1340,11 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     expect(prompt).to_have_text("First prompt")
     expect(page.locator("#chat .empty")).to_be_hidden()
     expect(retry).to_be_hidden()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    with page.expect_response(lambda response: response.ok and response.url.endswith(f"/{branch}")):
+        page.locator(f'.session-link[data-id="{branch}"]').click()
+    expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
+    expect(prompt).to_have_text("First prompt")
     # Hold an empty response until a newer poll has already shown the regenerated reply.
     late_polls = []
     page.route(f"**/{branch}", lambda poll: late_polls.append(poll), times=1)
