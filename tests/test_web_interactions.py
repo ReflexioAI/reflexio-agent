@@ -2125,3 +2125,57 @@ def test_device_tracking_allows_chat_when_storage_is_full(chat_page):
     message.fill("Hello from this device")
     message.press("Enter")
     expect(chat_page.get_by_text("Offline demo: Hello from this device")).to_be_visible()
+
+
+def test_typing_on_chat_focuses_message_and_keeps_first_key(chat_page):
+    draft = chat_page.get_by_role("textbox", name="Message")
+    expect(draft).not_to_be_focused()
+    chat_page.keyboard.press("Shift+H")
+    expect(draft).to_be_focused()
+    expect(draft).to_have_value("H")
+    chat_page.keyboard.type("ello!")
+
+    draft.evaluate("el => { el.setSelectionRange(0, 5); el.blur(); }")
+    chat_page.keyboard.press("Space")
+    chat_page.keyboard.type("Again")
+    expect(draft).to_have_value("Hello! Again")
+    draft.press("Enter")
+    expect(chat_page.get_by_text("Offline demo: Hello! Again")).to_be_visible()
+    transcript = chat_page.locator("article")
+    transcript.evaluate("el => { el.tabIndex = 0; el.focus(); }")
+    chat_page.keyboard.press("Space")
+    expect(transcript).to_be_focused()
+    expect(draft).to_have_value("")
+
+
+def test_printable_mac_option_key_focuses_message(chat_page):
+    chat_page.add_init_script('Object.defineProperty(navigator, "platform", {value: "MacIntel"})')
+    chat_page.reload()
+    draft = chat_page.get_by_role("textbox", name="Message")
+    expect(draft).not_to_be_focused()
+    chat_page.locator("body").dispatch_event("keydown", {"key": "£", "altKey": True})
+    expect(draft).to_be_focused()
+
+
+def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
+    draft = chat_page.get_by_role("textbox", name="Message", include_hidden=True)
+    chat_page.keyboard.press("ControlOrMeta+k")
+    dialog = chat_page.get_by_role("dialog", name="Search")
+    expect(dialog).to_be_visible()
+    chat_page.keyboard.type("browser")
+    expect(dialog.get_by_role("combobox", name="Search")).to_have_value("browser")
+    expect(draft).to_have_value("")
+    chat_page.keyboard.press("Escape")
+
+    chat_page.get_by_role("button", name="Agent details").focus()
+    chat_page.keyboard.press("Space")
+    expect(chat_page.locator("#hostDetails")).to_be_visible()
+    chat_page.keyboard.press("x")
+    expect(draft).to_have_value("")
+    chat_page.keyboard.press("Escape")
+
+    chat_page.get_by_role("button", name="Account menu").click()
+    chat_page.get_by_role("button", name="Settings", exact=True).click()
+    chat_page.get_by_role("button", name="General", exact=True).click()
+    chat_page.keyboard.press("h")
+    expect(draft).to_have_value("")
