@@ -42,6 +42,9 @@ def test_build_and_reuse_connector(env, monkeypatch):
         ]
         == 19.5
     )
+    assert not reusable.tool_path(args["name"]).exists()
+    assert env.dispatch("list_tools", {}, "") == ["current-weather"]
+    assert env.dispatch("save_tool", {"name": args["name"]}, "") == {"saved": "current-weather"}
     assert json.loads(reusable.tool_path(args["name"]).read_text()) == spec
     second = engine.Environment(SimpleNamespace(id="second"), Mock(), Mock(), env.browser, Mock())
     assert second.dispatch("list_tools", {}, "") == ["current-weather"]
@@ -52,7 +55,7 @@ def test_build_and_reuse_connector(env, monkeypatch):
 
 
 @pytest.mark.unit
-def test_build_shell_only_saves_success_and_quotes_inputs(env, monkeypatch):
+def test_build_shell_validates_success_and_discards_scratch(env, monkeypatch):
     runner = Mock(side_effect=[{"returncode": 1}, {"returncode": 0}])
     monkeypatch.setattr(reusable, "shell", runner)
     args = {
@@ -63,8 +66,25 @@ def test_build_shell_only_saves_success_and_quotes_inputs(env, monkeypatch):
     assert env.dispatch("build_tool", args, "")["returncode"] == 1
     assert not reusable.inventory()
     env.dispatch("build_tool", args, "")
-    assert reusable.inventory() == ["word-count"]
+    assert not reusable.inventory()
+    assert env.dispatch("list_tools", {}, "") == ["word-count"]
+    assert not runner.call_args.args[0].exists()
     assert shlex.split(runner.call_args.args[1])[-1] == "two words; literal"
+
+
+@pytest.mark.unit
+def test_legacy_tools_stay_visible_and_new_saves_use_the_agent_home(tmp_path, monkeypatch):
+    monkeypatch.delenv("REFLEXIO_HOME", raising=False)
+    monkeypatch.setattr(reusable.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(reusable, "home", lambda: tmp_path / ".reflexio-agent")
+    legacy = tmp_path / ".reflexio" / "tools" / "previous.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text('{"script":"pwd","parameters":[]}')
+    assert reusable.inventory() == ["previous"]
+    assert reusable.tool_path("previous", existing=True) == legacy
+    reusable.save("new", {"new": {"script": "pwd", "parameters": []}})
+    assert (tmp_path / ".reflexio-agent" / "tools" / "new.json").is_file()
+    assert reusable.inventory() == ["new", "previous"]
 
 
 @pytest.mark.unit
@@ -140,7 +160,7 @@ def test_large_and_unreachable_source(env, monkeypatch):
 
 @pytest.mark.unit
 def test_saved_connector_forecast_card_preserves_missing_precipitation():
-    from reflexio_agent.tools.weather import SOURCE, connector_card
+    from reflexio_agent.interfaces.weather import SOURCE, connector_card
 
     daily = {
         "time": ["2026-12-09"],
@@ -171,7 +191,7 @@ def test_saved_connector_forecast_card_preserves_missing_precipitation():
 
 @pytest.mark.unit
 def test_connector_only_formats_complete_comparable_daily_temperatures():
-    from reflexio_agent.tools.weather import SOURCE, connector_card
+    from reflexio_agent.interfaces.weather import SOURCE, connector_card
 
     data = {
         "latitude": -33.0,

@@ -5,10 +5,22 @@ import json
 import os
 import stat
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 SIZE = 8 * 1024 * 1024
 COUNT = 512
+
+
+@contextmanager
+def disposable_workspace(source):
+    with TemporaryDirectory(prefix="reflexio-task-") as scratch:
+        path = Path(scratch) / "work"
+        path.mkdir()
+        if source.exists():
+            restore(path, snapshot(source))
+        yield path
 
 
 def snapshot(root):

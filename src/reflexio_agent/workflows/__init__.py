@@ -2,7 +2,7 @@ import json
 
 
 def steps(body):
-    result = json.loads(body)
+    result = json.loads(body) if isinstance(body, str) else body
     if (
         not isinstance(result, list)
         or not 1 <= len(result) <= 20

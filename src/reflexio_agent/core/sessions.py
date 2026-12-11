@@ -283,6 +283,13 @@ def change_session(identity, action, title=None):
                     shutil.rmtree(item)
                 else:
                     item.unlink()
+            workspaces = home() / "workspaces"
+            if not workspaces.is_symlink():
+                for item in (workspaces / identity, workspaces / (identity + ".previous")):
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.rmtree(item)
+                    else:
+                        item.unlink(missing_ok=True)
             pending.unlink()
         else:
             raise ValueError("Unknown conversation action.")

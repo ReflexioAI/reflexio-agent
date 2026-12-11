@@ -13,6 +13,7 @@ import httpx
 from reflexio_agent.configuration import home
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
+from reflexio_agent.tools.workspace import disposable_workspace
 
 PUBLIC_ENDPOINTS = {
     "https://geocoding-api.open-meteo.com/v1/search",
@@ -21,29 +22,68 @@ PUBLIC_ENDPOINTS = {
 
 
 def directory():
-    root = home() if "REFLEXIO_HOME" in os.environ else Path.home() / ".reflexio"
-    return root / "tools"
+    return home() / "tools"
 
 
-def tool_path(name):
+def legacy_directory():
+    return None if "REFLEXIO_HOME" in os.environ else Path.home() / ".reflexio" / "tools"
+
+
+def tool_path(name, *, existing=False):
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
         raise ValueError("Use a lowercase hyphenated tool name")
     path = directory() / (name + ".json")
     if len(name) > 64 or path.resolve() != path:
         raise ValueError("Invalid generated tool path")
+    if existing and not path.exists() and (legacy := legacy_directory()) is not None:
+        previous = legacy / path.name
+        if previous.resolve() != previous:
+            raise ValueError("Invalid generated tool path")
+        if previous.is_file():
+            return previous
     return path
 
 
 def inventory():
-    return sorted(p.stem for p in directory().glob("*.json") if p.is_file() and not p.is_symlink())
+    roots = [directory()]
+    if (legacy := legacy_directory()) is not None:
+        roots.append(legacy)
+    return sorted(
+        {
+            path.stem
+            for root in roots
+            for path in root.glob("*.json")
+            if path.is_file() and path.resolve() == path
+        }
+    )
 
 
-def invoke(args, browser, workspace, *, build):
-    path = tool_path(args["name"])
+def save(name, temporary):
+    path = tool_path(name)
+    if name not in temporary:
+        raise ValueError("Build and test this tool in the current turn before saving it.")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent) as temp:
+        temp.write(json.dumps(temporary[name]).encode())
+        temp.flush()
+        try:
+            os.link(temp.name, path)
+        except FileExistsError:
+            raise ValueError("A saved tool with this name already exists.") from None
+    del temporary[name]
+    return {"saved": name}
+
+
+def invoke(args, browser, workspace, *, build, temporary):
+    name = args["name"]
+    path = tool_path(name, existing=True)
+    disposable = build or name in temporary
     if build:
-        if path.exists():
+        if path.exists() or name in temporary:
             raise ValueError("Tool already exists. Use use_tool to run it.")
         spec = args["definition"]
+    elif disposable:
+        spec = temporary[name]
     else:
         if not path.is_file():
             raise ValueError("Unknown saved tool")
@@ -69,22 +109,28 @@ def invoke(args, browser, workspace, *, build):
     if any(type(v) not in (int, float, str) or len(str(v)) > 2000 for v in inputs.values()):
         raise ValueError("Inputs must be short strings or numbers")
     if "endpoint" in spec:
+        label = args.get("label", "")
+        if "label" in args:
+            if not isinstance(label, str) or not 0 < len(label.strip()) <= 160:
+                raise ValueError("Use a short result label.")
         result = fetch_json(spec["endpoint"], inputs, browser)
+        if label:
+            result["label"] = label.strip()
     else:
         script = spec["script"]
         if not isinstance(script, str) or not 0 < len(script) <= 16000:
             raise ValueError("Expected a shell script of up to 16000 characters")
-        workspace.parent.mkdir(exist_ok=True)
         command = ["bash", "-c", script, path.stem, *(str(inputs[n]) for n in names)]
-        result = shell(workspace, shlex.join(command))
+        if disposable:
+            with disposable_workspace(workspace) as scratch:
+                result = shell(scratch, shlex.join(command))
+        else:
+            workspace.parent.mkdir(exist_ok=True)
+            result = shell(workspace, shlex.join(command))
         if result["returncode"]:
             return result
     if build:
-        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with NamedTemporaryFile(dir=path.parent) as temp:
-            temp.write(json.dumps(spec).encode())
-            temp.flush()
-            os.link(temp.name, path)
+        temporary[name] = spec
     return result
 
 

@@ -126,6 +126,11 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     session = Session(str(uuid4()))
     session.add("1", "user", "My conversation")
     artifact = session.artifact(b"image", ".png")
+    workspace = tmp_path / "workspaces" / session.id
+    workspace.mkdir(parents=True)
+    (workspace / "draft.txt").write_text("draft")
+    backup = workspace.with_suffix(".previous")
+    backup.mkdir()
     with FileLock(session.path / "run.lock"), pytest.raises(Timeout):
         change_session(session.id, "delete")
     with monkeypatch.context() as patch:
@@ -134,6 +139,7 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
             change_session(session.id, "delete")
     resume_deletions()
     assert not artifact.exists() and not session.log.exists()
+    assert not workspace.exists() and not backup.exists()
     assert not sidebar_sessions("conversation") and not shared.sessions()
     with pytest.raises(FileNotFoundError):
         Session(session.id)

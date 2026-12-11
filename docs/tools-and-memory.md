@@ -2,11 +2,15 @@
 
 ## Coding sandbox
 
-For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Files persist in `workspaces/<session-id>/` inside the data directory. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
+For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Regular shell work persists in `workspaces/<session-id>/` inside the data directory until the conversation is deleted. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
 
 ## Reusable tools and connectors
 
-During chat the agent can build a parameterized shell tool or read-only JSON API connector, run it for the current question, and reuse it in later conversations. Successful definitions are stored in `~/.reflexio/tools/<name>.json` (or `$REFLEXIO_HOME/tools` for an isolated agent). Input values are supplied per call. Shell tools run inside the task sandbox. Connectors support Open-Meteo place search and weather without setup, plus JSON GET endpoints on configured HTTPS browser origins. Each invocation checks current access. Remove a generated definition to forget the tool.
+During chat the agent can build and use a temporary shell tool or read-only JSON API connector. If you want it for future conversations, ask the agent to save it in that turn. Saved definitions are stored under `~/.reflexio-agent/tools/` or `$REFLEXIO_HOME/tools/` when configured, and appear in `/library`. Existing tools under `~/.reflexio/tools/` remain accessible with the default data directory. Input values are supplied per call.
+
+Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Files produced there are removed when the operation finishes. Use regular shell work for files you want to keep. Subagent and workflow definitions are saved through the normal component proposal flow when they are worth reusing.
+
+JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
 
 ## Browser access
 

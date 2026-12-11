@@ -206,24 +206,16 @@ def test_text_attachment_with_null_bytes_is_rejected(chat_page: Page):
 def test_forecast_falls_back_to_plain_text_without_the_card_layout(
     chat_page: Page, tmp_path, monkeypatch
 ):
-    from reflexio_agent.tools import weather
+    from reflexio_agent.interfaces.weather import daily_card
 
-    def response(source, inputs, browser):
-        return {
-            "data": {
-                "daily": {
-                    "time": ["2026-12-09", "2026-12-10"],
-                    "weather_code": [0, 61],
-                    "temperature_2m_min": [5, 7],
-                    "temperature_2m_max": [12, 14],
-                    "precipitation_probability_max": [10, None],
-                }
-            }
-        }
-
-    monkeypatch.setattr(weather, "fetch_json", response)
-    args = dict(location="Lisbon", latitude=38.7, longitude=-9.1, unit="celsius")
-    event = {"tool": "forecast", "result": weather.forecast(args, None)}
+    daily = {
+        "time": ["2026-12-09", "2026-12-10"],
+        "weather_code": [0, 61],
+        "temperature_2m_min": [5, 7],
+        "temperature_2m_max": [12, 14],
+        "precipitation_probability_max": [10, None],
+    }
+    event = {"tool": "forecast", "result": daily_card(daily, "Lisbon", "°C", 2)}
     chat_page.route("**/assets/weather/adaptivecards.min.js", lambda route: route.abort())
     open_session(chat_page, tmp_path, monkeypatch, ("tool_result", event))
     card = chat_page.get_by_label("Weather forecast")
