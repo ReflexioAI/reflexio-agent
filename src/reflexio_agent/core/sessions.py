@@ -167,6 +167,20 @@ class Session:
                 continue
         return None
 
+    def retry_document(self, event_id):
+        rows = self.events()
+        target = next((row for row in rows if row["id"] == event_id), None)
+        if target is None:
+            return None
+        return next(
+            (
+                row["data"]["name"]
+                for row in rows
+                if row["run"] == target["run"] and row["kind"] == "document_attachment"
+            ),
+            None,
+        )
+
     def retry_branch(self, event_id):
         """Fork the conversation immediately before the selected user turn."""
         with self.writer:

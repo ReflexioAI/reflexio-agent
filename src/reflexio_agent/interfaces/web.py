@@ -26,6 +26,7 @@ from reflexio_agent.configuration.permissions import RULE_GROUPS, SUPPORTED_APPS
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
+from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import (
@@ -74,7 +75,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
-    "/vault": {"action": str, "path?": str, "exact_path?": bool},
+    "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
     "/settings": {
         "provider": str,
@@ -90,7 +91,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
     "/host-decision": SESSION_ID,
-    "/send": {**SESSION_ID, "text": str},
+    "/send": {**SESSION_ID, "text": str, "document?": str},
     "/retry": {**SESSION_ID, "reply": str},
     "/stop": SESSION_ID,
     "/new": SESSION_ID,
@@ -234,6 +235,7 @@ def serve(
             working=None,
             task_after=None,
             title_revision=None,
+            linked_note=False,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
@@ -243,6 +245,8 @@ def serve(
                 self.send_header("X-Reflexio-Task-After", str(task_after))
             if title_revision is not None:
                 self.send_header("X-Reflexio-Title-Revision", title_revision)
+            if linked_note:
+                self.send_header("X-Reflexio-Linked-Note", "1")
             if encoding:
                 self.send_header("Content-Encoding", encoding)
             self.send_header("Content-Type", content)
@@ -372,7 +376,32 @@ def serve(
             if path == "/vault":
                 if not self.local():
                     return self.reply(403, {})
-                return self.reply(200, {"path": str(vault.selected() or "")})
+                return self.reply(
+                    200, {"path": str(vault.selected() or ""), "auto_capture": vault.auto_capture()}
+                )
+            if path == "/session-note":
+                if not self.local():
+                    return self.reply(403, {})
+                identity = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
+                folder = root / "sessions" / identity
+                try:
+                    if str(UUID(identity)) != identity or not folder.is_dir():
+                        raise FileNotFoundError()
+                    selected = vault.selected()
+                    note = (
+                        session_notes.linked_note(Session(identity), selected) if selected else None
+                    )
+                    if note is None:
+                        raise FileNotFoundError()
+                except (OSError, ValueError):
+                    return self.reply(404, {"error": "This session note is no longer available."})
+                return self.reply(
+                    200,
+                    {
+                        "path": note["path"],
+                        "html": render_reply(note["body"]),
+                    },
+                )
             if path == "/usage":
                 # An idle bar can check for writes without unlocking the host keychain.
                 now = time.time()
@@ -483,7 +512,11 @@ def serve(
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
                             )
-                        return self.reply(200, rows, working=working)
+                        linked_note = False
+                        if self.local() and (selected := vault.selected()):
+                            with suppress(OSError, ValueError):
+                                linked_note = session_notes.linked_note(s, selected) is not None
+                        return self.reply(200, rows, working=working, linked_note=linked_note)
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
@@ -511,6 +544,28 @@ def serve(
             if not answered:
                 return self.reply(409, {"error": "This command request has ended."})
             return self.reply(200, {})
+
+        def change_vault(self, args):
+            try:
+                if args["action"] == "auto_capture":
+                    vault.set_auto_capture(args["enabled"])
+                    folder = vault.selected()
+                else:
+                    folder = vault.configure(
+                        args["action"],
+                        args.get("path", ""),
+                        exact_path=args.get("exact_path", False),
+                    )
+            except (ValueError, OSError) as exc:
+                message = (
+                    str(exc)
+                    if isinstance(exc, ValueError)
+                    else "Could not open or save that notes folder."
+                )
+                return self.reply(400, {"error": message})
+            return self.reply(
+                200, {"path": str(folder or ""), "auto_capture": vault.auto_capture()}
+            )
 
         def do_POST(self):
             nonlocal shutdown_action
@@ -628,20 +683,7 @@ def serve(
                     )
                     return self.reply(200, {})
                 if self.path == "/vault":
-                    try:
-                        folder = vault.configure(
-                            args["action"],
-                            args.get("path", ""),
-                            exact_path=args.get("exact_path", False),
-                        )
-                    except (ValueError, OSError) as exc:
-                        message = (
-                            str(exc)
-                            if isinstance(exc, ValueError)
-                            else "Could not open or save that notes folder."
-                        )
-                        return self.reply(400, {"error": message})
-                    return self.reply(200, {"path": str(folder or "")})
+                    return self.change_vault(args)
                 if self.path == "/access-rules":
                     group = args.get("group")
                     if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
@@ -843,13 +885,21 @@ def serve(
                         config = for_turn(settings(), args.get("selection"))
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
+                    document = None
                     if self.path == "/retry":
+                        document = s.retry_document(args["reply"])
                         s, text, image = s.retry_branch(args["reply"])
                     else:
                         text = args["text"]
                         if not isinstance(text, str) or not text.strip():
                             raise ValueError()
 
+                        if (name := args.get("document")) and (
+                            len(name) <= 255
+                            and Path(name).name == name
+                            and Path(name).suffix.lower() in session_notes.DOCUMENT_SUFFIXES
+                        ):
+                            document = name
                         attachment = args.get("image") or args.get("png")
                         if attachment:
                             image = base64.b64decode(attachment, validate=True)
@@ -917,6 +967,7 @@ def serve(
                                 config,
                                 learning_worker=learning_worker,
                                 title_worker=title_worker,
+                                document=document,
                                 capabilities=capabilities,
                             )
                         except Exception as exc:
@@ -1062,5 +1113,14 @@ def serve(
             print("Local access only. No private network listener is available.", flush=True)
         if approval_key and tls:
             print(f"Remote host command approval key: {approval_key}", flush=True)
+        stop_notes = threading.Event()
+        stack.callback(stop_notes.set)
+        if not demo:
+            threading.Thread(
+                target=session_notes.review_recent,
+                args=(secret, stop_notes),
+                name="session-notes",
+                daemon=True,
+            ).start()
         local.serve_forever()
     return shutdown_action == "restart"

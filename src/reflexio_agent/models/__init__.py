@@ -270,10 +270,20 @@ class Requests:
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
                 if (
-                    claude or responses_api or purpose in {"host_review", "search_rewrite"}
+                    claude
+                    or responses_api
+                    or purpose in {"host_review", "search_rewrite", "session_note"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"chat", "extract", "tune", "title", "host_review", "search_rewrite"}:
+                if purpose in {
+                    "chat",
+                    "extract",
+                    "tune",
+                    "title",
+                    "host_review",
+                    "search_rewrite",
+                    "session_note",
+                }:
                     lines = content.strip().splitlines()
                     if (
                         len(lines) >= 3

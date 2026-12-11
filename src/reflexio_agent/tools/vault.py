@@ -25,6 +25,19 @@ def selected() -> Path | None:
     return Path(path) if isinstance(path, str) and path else None
 
 
+def auto_capture() -> bool:
+    return read_config().get("notes_auto_capture") is True
+
+
+def set_auto_capture(enabled: bool):
+    with FileLock(str(home() / "config.lock")):
+        if selected() is None:
+            raise ValueError("Choose a notes folder first.")
+        config = read_config()
+        config["notes_auto_capture"] = enabled
+        write_config(config)
+
+
 def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path | None:
     workspace = home()
     default = workspace / "notes"
@@ -32,6 +45,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         config = read_config()
         if action == "disconnect":
             config.pop("vault_path", None)
+            config.pop("notes_auto_capture", None)
             write_config(config)
             return None
         if action == "create":
@@ -64,6 +78,8 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
             raise ValueError("Choose a dedicated folder for your notes.")
         with directory(root):
             pass
+        if config.get("vault_path") != str(root):
+            config.pop("notes_auto_capture", None)
         config["vault_path"] = str(root)
         write_config(config)
         return root

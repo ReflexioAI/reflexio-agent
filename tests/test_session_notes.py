@@ -1,0 +1,211 @@
+from threading import Event
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.core import session_notes as notes
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces.shared import send
+from reflexio_agent.tools import vault
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    return Session(str(uuid4()))
+
+
+def turn(session, *, attachment=None, complete=True):
+    run = str(uuid4())
+    session.add(run, "user", "Keep the revision schedule handy.")
+    if attachment:
+        session.add(run, "document_attachment", {"name": attachment})
+    session.add(run, "assistant", "The review is on Friday.")
+    session.add(run, "finished", "complete" if complete else "cancelled")
+
+
+def test_summary_command_preserves_external_edits(workspace):
+    host = Capabilities(vault_access=True)
+    send(workspace, "/summarize", demo=True)
+    assert "agent host" in workspace.events()[-1]["data"]
+    send(workspace, "/summarize", demo=True, capabilities=host)
+    assert "Choose a notes folder" in workspace.events()[-1]["data"]
+    root = vault.configure("create")
+    assert root is not None
+    send(workspace, "/summarize", demo=True, capabilities=host)
+    assert "Send a message" in workspace.events()[-1]["data"]
+    turn(workspace)
+    assert notes.linked_note(workspace, root) is None
+    send(workspace, "/summarize", demo=True, capabilities=host)
+    assert workspace.events()[-1]["data"] == "Saved the session note."
+    linked = notes.linked_note(workspace, root)
+    assert linked
+    assert f"reflexio_session: {workspace.id}" in linked["content"]
+    assert linked["body"] == "# Conversation summary\n\nThe review is on Friday.\n"
+    file = root / linked["path"]
+    file.write_text(linked["content"] + "\nPersonal context from Obsidian.\n")
+    notes.save(workspace, root, "Schedule", "The review has moved to Monday.")
+    notes.save(workspace, root, "Schedule", "The review has moved to Monday.")
+    assert file.read_text().count("Summary update") == 1
+    assert "Personal context from Obsidian." in file.read_text()
+    file.write_text("# An unrelated file")
+    with pytest.raises(ValueError, match="already in use"):
+        notes.save(workspace, root, "Schedule", "Tuesday")
+    with pytest.raises(ValueError, match="Markdown summary"):
+        notes.save(workspace, root, None, "Tuesday")
+    vault.configure("disconnect")
+    with pytest.raises(ValueError, match="settings changed"):
+        notes.save(workspace, root, "Schedule", "Tuesday")
+
+
+def test_capture_only_reviews_new_completed_media_and_respects_existing_note(
+    workspace, monkeypatch
+):
+    checked = []
+    decision: dict = {"save": False}
+
+    def ask(session, rows, media, *args, **kwargs):
+        assert session == workspace
+        assert kwargs["automatic"]
+        assert any(row["kind"] == "assistant" for row in rows)
+        checked.append(media[-1]["data"]["name"])
+        return decision
+
+    monkeypatch.setattr(notes, "ask_summary", ask)
+    with pytest.raises(ValueError, match="Choose a notes folder"):
+        vault.set_auto_capture(True)
+    root = vault.configure("create")
+    assert not vault.auto_capture()
+    vault.set_auto_capture(True)
+    turn(workspace)
+    turn(workspace, attachment="unfinished.md", complete=False)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert checked == []
+    turn(workspace, attachment="transient.html")
+    notes.capture(workspace, root, 0, "", lambda: None)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert checked == ["transient.html"]
+    assert notes.linked_note(workspace, root) is None
+    decision.update(save=True, title="Friday review", content="Revisit the release schedule.")
+    turn(workspace, attachment="schedule.md")
+    notes.capture(workspace, root, 0, "", lambda: None)
+    turn(workspace, attachment="later.csv")
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert checked == ["transient.html", "schedule.md"]
+    note = notes.linked_note(workspace, root)
+    assert note and "release schedule" in note["body"]
+    vault.configure("disconnect")
+    assert not vault.auto_capture()
+
+
+def test_review_scans_recent_sessions_and_skips_archived(workspace, monkeypatch):
+    root = vault.configure("create")
+    vault.set_auto_capture(True)
+    turn(workspace, attachment="release.md")
+    archived = Session(str(uuid4()))
+    turn(archived, attachment="archived.md")
+    (archived.path / "archived").touch()
+    stop = Event()
+    visited = []
+
+    def capture(session, folder, after, secret, check):
+        check()
+        assert folder == root
+        assert after > 0
+        visited.append(session.id)
+
+    monkeypatch.setattr(notes, "capture", capture)
+    monkeypatch.setattr(stop, "wait", lambda timeout: stop.set())
+    notes.review_recent("", stop)
+    assert visited == [workspace.id]
+
+
+@pytest.mark.parametrize("plan", [True, False])
+def test_summary_provider_payload_uses_document_context_and_image(workspace, monkeypatch, plan):
+    image = b"\x89PNG\r\n\x1a\n" + b"pixels"
+    monkeypatch.setattr(workspace, "recent_attachment", lambda rows, runs: image)
+    provider = "chatgpt" if plan else "openai"
+    config = {"provider": provider, "base_url": "https://example.invalid", "calls": 5}
+    monkeypatch.setattr(notes.chatgpt, "selected_account", lambda config: "account")
+    monkeypatch.setattr(notes.chatgpt, "grant", lambda *args, **kwargs: (("issuer", "id"), "key"))
+    monkeypatch.setattr(notes, "credential", lambda *args: "key")
+    monkeypatch.setattr(notes, "credential_slot", lambda *args: "slot")
+    rows = [{"kind": "user", "data": "The release schedule is attached.", "run": "turn"}]
+    media = [{"kind": "attachment", "data": {"artifact": "image.png"}, "run": "turn"}]
+
+    class Model:
+        def __init__(self, config, event, check, *, secret, refresh, plan_identity):
+            assert config["calls"] == 1 and secret == "key"
+            assert (refresh() == "key") if plan else (plan_identity is None)
+
+        def ask(self, messages, purpose):
+            assert purpose == "session_note"
+            assert '"save":false' in messages[0]["content"]
+            text, image = messages[1]["content"]
+            assert "release schedule is attached" in text["text"]
+            assert image["image_url"]["url"].startswith("data:image/png;base64,")
+            return {"save": True, "title": "Release", "content": "Keep the key out."}
+
+        secret = "key"
+
+    monkeypatch.setattr(notes, "Requests", Model)
+    result = notes.ask_summary(workspace, rows, media, "", config, lambda: None, automatic=True)
+    assert result["content"] == "Keep the [redacted] out."
+    with pytest.raises(ValueError, match="Provider changed"):
+        notes.ask_summary(
+            workspace, rows, [], ("https://elsewhere.invalid", "key"), config, lambda: None
+        )
+
+
+def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeypatch):
+    root = vault.configure("create")
+    assert root is not None
+    vault.set_auto_capture(True)
+    turn(workspace, attachment="reference.md")
+    monkeypatch.setattr(notes, "ask_summary", lambda *args, **kwargs: {})
+    with pytest.raises(ValueError, match="no note decision"):
+        notes.capture(workspace, root, 0, "", lambda: None)
+    assert not (workspace.path / "notes-reviewed").exists()
+
+    def disable_during_review(*args, **kwargs):
+        vault.set_auto_capture(False)
+        return {"save": True, "title": "Reference", "content": "A useful reference."}
+
+    monkeypatch.setattr(notes, "ask_summary", disable_during_review)
+    with pytest.raises(ValueError, match="settings changed"):
+        notes.capture(workspace, root, 0, "", lambda: None)
+    assert notes.linked_note(workspace, root) is None
+    assert not (workspace.path / "notes-reviewed").exists()
+
+    monkeypatch.setattr(notes, "ask_summary", lambda *args, **kwargs: {"save": False})
+    vault.set_auto_capture(True)
+    (workspace.path / "archived").touch()
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert not (workspace.path / "notes-reviewed").exists()
+
+
+def test_review_is_opt_in_and_continues_past_unavailable_sessions(workspace, monkeypatch):
+    vault.configure("create")
+    stop = Event()
+    monkeypatch.setattr(stop, "wait", lambda timeout: stop.set())
+    turn(workspace, attachment="release.md")
+    archived = Session(str(uuid4()))
+    turn(archived, attachment="old.md")
+    (archived.path / "archived").touch()
+    stop.clear()
+    monkeypatch.setattr(notes, "capture", lambda *args: pytest.fail("Reviewed before opt-in"))
+    notes.review_recent("", stop)
+
+    for error in (FileNotFoundError(), RuntimeError("provider offline"), InterruptedError()):
+        stop.clear()
+        vault.set_auto_capture(True)
+
+        def fail(*args, failure=error):
+            raise failure
+
+        monkeypatch.setattr(notes, "capture", fail)
+        notes.review_recent("", stop)
+        assert stop.is_set()

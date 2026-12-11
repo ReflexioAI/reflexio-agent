@@ -193,7 +193,7 @@ function createAttachments() {
     } catch {
       throw Error(localize("Choose a UTF-8 text file."));
     }
-    return {text: text + "\n" + file.name + "\n" + content};
+    return {text: text + "\n" + file.name + "\n" + content, document: file.name};
   }
   return {clear, message};
 }

@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from reflexio_agent.components import apply, show, undo
 from reflexio_agent.configuration import home
+from reflexio_agent.core import session_notes
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
@@ -40,10 +41,22 @@ def send(
     config=None,
     learning_worker=None,
     title_worker=None,
+    document=None,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     cmd, _, arg = text.partition(" ")
-    if cmd in {"/extract", "/tune"}:
+    if text.strip() == "/summarize":
+        try:
+            if not capabilities.vault_access:
+                raise ValueError("Save session notes from chat on the agent host.")
+            session_notes.summarize(session, secret, config, demo=demo)
+            value = "Saved the session note."
+        except ValueError as exc:
+            value = str(exc)
+        except Exception:
+            value = "Could not save the session note."
+        session.add(str(uuid4()), "notice", value)
+    elif cmd in {"/extract", "/tune"}:
         run(
             session,
             "",
@@ -92,6 +105,7 @@ def send(
             config=config,
             learning_worker=learning_worker,
             title_worker=title_worker,
+            document=document,
             capabilities=capabilities,
         )
 
