@@ -171,8 +171,9 @@ def stage_note(fd, content, mode):
 
 
 def publish_note(source, staged, fd, name, content, mode, *, descriptor=None):
-    if descriptor is not None and not os.path.samestat(
-        os.fstat(descriptor), os.stat(staged, dir_fd=source, follow_symlinks=False)
+    identity = os.fstat(descriptor) if descriptor is not None else None
+    if identity is not None and not os.path.samestat(
+        identity, os.stat(staged, dir_fd=source, follow_symlinks=False)
     ):
         raise OSError(errno.EAGAIN, "The staged note changed before publication.")
     try:
@@ -183,6 +184,10 @@ def publish_note(source, staged, fd, name, content, mode, *, descriptor=None):
         with write_exclusive(fd, name, content, mode):
             pass
         return False
+    if identity is not None and not os.path.samestat(
+        identity, os.stat(name, dir_fd=fd, follow_symlinks=False)
+    ):
+        raise OSError(errno.EAGAIN, "The published note changed. Read it again before editing.")
     return True
 
 

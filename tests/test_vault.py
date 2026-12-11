@@ -343,3 +343,29 @@ def test_reject_replaced_staging_entry_and_restore_the_note(tmp_path, monkeypatc
         )
     assert note.read_text(encoding="utf-8") == "Original"
     assert not note.is_symlink()
+
+
+def test_does_not_report_success_when_stage_is_replaced_during_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    link = os.link
+
+    def link_concurrent_replacement(source, destination, **kwargs):
+        if source.startswith(".reflexio-"):
+            staged = root / source
+            staged.unlink()
+            staged.symlink_to(tmp_path / "other")
+        link(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "link", link_concurrent_replacement)
+    with pytest.raises(ValueError, match="Could not publish"):
+        vault.execute(
+            root,
+            {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+        )
+    (backup,) = (root / ".trash").glob("*/Note.md")
+    assert backup.read_text(encoding="utf-8") == "Original"
