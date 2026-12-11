@@ -1859,7 +1859,7 @@
       });
     }, true);
     transcriptView.addEventListener("load", event => {
-      if (event.target.closest('[data-kind="activity"]') && event.target.getClientRects().length &&
+      if (event.target.closest('[data-kind="activity"]') && !event.target.closest("details:not([open])") &&
           !atLatest()) followLatest = false;
       updateJumpToLatest();
     }, true);
