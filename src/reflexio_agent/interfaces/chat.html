@@ -611,19 +611,20 @@
         n.textContent = str;
         return n;
       };
-    async function post(path, body) {
+    async function post(path, body, onAccepted) {
       const watch = desktopNotifications && (path === "/send" || path === "/retry");
       const r = await api(path, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(watch && {"X-Reflexio-Watch-Task": "1"}),
+          ...((watch || onAccepted) && {"X-Reflexio-Watch-Task": "1"}),
         },
         body: JSON.stringify(body),
       });
       if (!r.ok) throw Error((await r.json()).error || "Request failed: " + r.status);
       const result = await r.json();
       const after = r.headers.get("X-Reflexio-Task-After");
+      onAccepted?.(after === null ? null : Number(after));
       if (watch && after !== null) {
         const task = {session: result, after};
         watchedTasks.add(task);
@@ -1544,7 +1545,6 @@
       URL.revokeObjectURL(viewerImage.src);
       viewerImage.removeAttribute("src");
     };
-    let retryingView = null;
     const speechEngine = el("#speechEngine");
     speechEngine.value = localStorage.speechEngine || "local";
     if (!speechEngine.value) speechEngine.value = "local";
@@ -1564,14 +1564,13 @@
     };
     async function retryTurn(eventId, promptId, runStart) {
       const view = chatView;
-      if (sendingView === view) return;
+      if (sendingView === view || pendingPrompt) return;
       const sections = Array.from(el("article").children);
       const position = sections.findIndex(s => s.dataset.eventId === promptId);
       const prompt = sections[position];
       if (!prompt?.nextElementSibling) return;
       const section = prompt.nextElementSibling;
       sendingView = view;
-      retryingView = view;
       replyActions.stop();
       section.dataset.retrying = "";
       const activity = el("#runActivity");
@@ -1588,7 +1587,6 @@
           void showMessagePopup(String(error));
         }
       } finally {
-        if (retryingView === view) retryingView = null;
         if (sendingView === view) sendingView = null;
       }
     }
@@ -1598,9 +1596,11 @@
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
     });
-    let chatView = 0, retryPrompt = null;
-    async function select(s, {reveal = false, retry = null} = {}) {
+    let chatView = 0, retryPrompt = null, pendingPrompt = null;
+    async function select(s, {reveal = false, retry = null, sent = null} = {}) {
       const article = el("article");
+      if (pendingPrompt !== sent) pendingPrompt?.section.remove();
+      pendingPrompt = sent;
       if (article.dataset.sessionId === s) {
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
       }
@@ -1611,7 +1611,7 @@
       starPrompt.hidden = true;
       closeCommands();
       el("#commandPending").hidden = true;
-      el("#runActivity").hidden = !retryPrompt || retryPrompt.failed;
+      el("#runActivity").hidden = !pendingPrompt && (!retryPrompt || retryPrompt.failed);
       renderHostApproval();
       composer.discard();
       showChat();
@@ -1792,10 +1792,10 @@
     let transcriptRequest = 0, latestTranscript = 0;
     async function update() {
       const active = id, view = chatView;
-      if (!active) return;
+      if (!active || sendingView === view) return;
       const request = ++transcriptRequest;
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
-      if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      if (view !== chatView || sendingView === view || request < latestTranscript) return;
       if (!response?.ok && !el("#runActivity").hidden) {
         el("#runActivity").textContent = localize("Reconnecting…");
       }
@@ -1807,7 +1807,7 @@
       }
       if (!response.ok) return;
       const rows = await response.json();
-      if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      if (view !== chatView || sendingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
@@ -1824,6 +1824,11 @@
         if (newPrompt?.run === retryRun) retriedMessage = newPrompt;
       }
       el("#stop").hidden = lastRun?.kind !== "started";
+      // Keep the local bubble until the worker has journaled this turn or stopped.
+      if (pendingPrompt && working &&
+          (pendingPrompt.after === null || !rows.slice(pendingPrompt.after).some(e => e.kind === "user"))) {
+        return;
+      }
       // The fork can be read before its worker journals the retried prompt.
       if (retryPrompt && !retryPrompt.failed && !newPrompt && working) {
         const status = localize("Regenerating…");
@@ -1842,11 +1847,9 @@
           current && Object.hasOwn(toolActivityLabels, current.tool) ?
                 toolActivityLabels[current.tool][0] : "Working…");
       }
-      if (sendingView !== view) {
-        activity.hidden = !working;
-        if (working && activity.textContent !== activity.dataset.progress) {
-          activity.textContent = activity.dataset.progress;
-        }
+      activity.hidden = !working;
+      if (working && activity.textContent !== activity.dataset.progress) {
+        activity.textContent = activity.dataset.progress;
       }
       void maybeShowStar(lastRun);
       const firstMessage = rows.find(e => e.kind === "user");
@@ -2009,7 +2012,11 @@
         }
         transcript.append(s);
       }
-      if (view !== chatView || previous !== key || retryingView === view) return;
+      if (previous !== key) return;
+      if (view !== chatView || sendingView === view) {
+        if (view === chatView) previous = "";
+        return;
+      }
       const sameSession = a.dataset.sessionId === active;
       const existingActivity = new Map();
       if (sameSession) {
@@ -2096,6 +2103,7 @@
         selection.setBaseAndExtent(...savedSelection);
       }
       if (newPrompt) retryPrompt = null;
+      pendingPrompt = null;
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
@@ -2366,32 +2374,59 @@
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
-      if (sendingView === view) return;
+      if (sendingView === view || pendingPrompt) return;
       sendingView = view;
       const input = el("#chat textarea");
+      const text = input.value;
       const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
-      if (["/extract", "/tune"].includes(input.value.trim())) {
+      if (["/extract", "/tune"].includes(text.trim())) {
         closeCommands();
-        pending.textContent = "Starting " + input.value.trim() + "…";
+        pending.textContent = "Starting " + text.trim() + "…";
         pending.hidden = false;
       }
+      const preview = text.trim() ? text : el("#attachmentStatus").textContent;
+      let sent = null;
+      if (preview && !commands.some(([name]) => name.split(" ")[0] === text.split(" ")[0])) {
+        const section = node("section", "");
+        section.dataset.kind = "user";
+        section.setAttribute("aria-label", localize("Your message"));
+        section.append(node("p", preview));
+        pendingPrompt = sent = {section, after: null};
+        const article = el("article");
+        article.append(section);
+        article.scrollTop = article.scrollHeight;
+      }
       try {
-        const message = await attachments.message(input.value);
+        const message = await attachments.message(text);
         if (!message.text.trim() || view !== chatView) return;
         el("#runActivity").textContent = localize("Sending…");
         el("#runActivity").hidden = false;
-        const session = await post("/send", { id: target, ...message, selection, terminal_mode });
+        const session = await post("/send", { id: target, ...message, selection, terminal_mode },
+          sent ? after => { sent.after = after; } : undefined);
         if (view === chatView) {
-          input.value = "";
-          input.dispatchEvent(new Event("input"));
-          await select(session, {reveal: true});
+          if (input.value === text) {
+            input.value = "";
+            input.dispatchEvent(new Event("input"));
+          }
+          await select(session, {reveal: true, sent});
         }
       } catch (err) {
-        if (view === chatView) { el("#runActivity").hidden = true; await composer.loadModels(); void showMessagePopup(String(err)); }
+        if (view === chatView) {
+          sent?.section.remove();
+          el("#runActivity").hidden = true;
+          await composer.loadModels();
+          void showMessagePopup(String(err));
+        }
         return;
       } finally {
-        if (chatView === view) pending.hidden = true;
+        if (chatView === view) {
+          if (pendingPrompt === sent) {
+            sent?.section.remove();
+            pendingPrompt = null;
+          }
+          pending.hidden = true;
+        }
         if (sendingView === view) sendingView = null;
       }
       await list();

@@ -428,6 +428,50 @@ def test_profile_save_and_photo_errors_are_retryable(chat_page: Page):
     expect(status).to_have_text("Profile saved.")
 
 
+@pytest.mark.parametrize("follow_up", [False, True])
+def test_sent_message_is_visible_before_request_and_journal_finish(chat_page: Page, follow_up):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    prompts = page.get_by_label("Your message", exact=True)
+    text = "Show this message immediately"
+    if follow_up:
+        draft.fill(text)
+        draft.press("Enter")
+        expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+
+    held_sends = []
+    page.route("**/send", lambda route: held_sends.append(route), times=1)
+    draft.fill(text)
+    with page.expect_request("**/send"):
+        page.locator("#chat button[type=submit]").click()
+    expect(prompts).to_have_count(2 if follow_up else 1, timeout=1000)
+    expect(prompts.last).to_have_text(text)
+    expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
+    expect(page.locator("#chat .empty")).to_be_hidden()
+
+    response = held_sends[0].fetch()
+    session = response.json()
+    assert response.ok
+    after = int(response.headers["x-reflexio-task-after"])
+    path = f"**/{session}"
+
+    def before_journal(poll):
+        rows = poll.fetch().json()[:after]
+        poll.fulfill(json=rows, headers={"X-Reflexio-Working": "1"})
+
+    page.route(path, before_journal)
+    with page.expect_response(path):
+        held_sends[0].fulfill(response=response)
+    expect(draft).to_be_empty()
+    expect(prompts).to_have_count(2 if follow_up else 1)
+    expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
+
+    page.unroute(path, before_journal)
+    expect(prompts.last).to_have_attribute("data-event-id", re.compile(".+"))
+    expect(prompts).to_have_count(2 if follow_up else 1)
+    expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2 if follow_up else 1)
+
+
 def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     page = chat_page
     menu = {
@@ -455,6 +499,7 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     body = sent.value.post_data_json
     assert isinstance(body, dict) and body["selection"]["model"] == "local-chat"
     expect(page.get_by_role("dialog", name="Message")).to_contain_text("Busy session")
+    expect(page.get_by_label("Your message", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Close", exact=True).click()
     expect(draft).to_have_value("Please keep this draft")
     expect(page.locator("#modelName")).to_have_text("local-chat")
