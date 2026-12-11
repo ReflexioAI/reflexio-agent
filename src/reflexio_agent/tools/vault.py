@@ -25,7 +25,7 @@ def selected() -> Path | None:
     return Path(path) if isinstance(path, str) and path else None
 
 
-def configure(action: str, path: str = "") -> Path | None:
+def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path | None:
     workspace = home()
     default = workspace / "notes"
     with FileLock(str(workspace / "config.lock")):
@@ -38,7 +38,9 @@ def configure(action: str, path: str = "") -> Path | None:
             root = default
             root.mkdir(mode=0o700, exist_ok=True)
         elif action == "connect":
-            candidate = Path(os.path.expanduser(path.strip())) if isinstance(path, str) else Path()
+            if not isinstance(path, str):
+                path = ""
+            candidate = Path(os.path.expanduser(path if exact_path else path.strip()))
             if not candidate.is_absolute():
                 raise ValueError("Enter an absolute folder path.")
             try:

@@ -2233,7 +2233,7 @@ def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
 
 
 def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
-    existing = tmp_path.with_name(tmp_path.name + "-obsidian")
+    existing = tmp_path.with_name(tmp_path.name + "-obsi\ndian ")
     existing.mkdir()
     note = existing / "Welcome.md"
     note.write_text("# Existing note\n", encoding="utf-8")
@@ -2245,18 +2245,55 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
 
     open_vault()
     field = chat_page.get_by_role("textbox", name="Existing folder path")
+    browse = chat_page.get_by_role("button", name="Browse for a notes folder")
+    expect(browse).to_be_hidden()
     field.fill("relative")
     chat_page.get_by_role("button", name="Use an existing folder").click()
     expect(chat_page.get_by_text("Enter an absolute folder path.")).to_be_visible()
     chat_page.get_by_role("button", name="Create a notes folder").click()
     expect(chat_page.get_by_text(str(tmp_path / "notes"), exact=True)).to_be_visible()
     assert (tmp_path / "notes").is_dir()
-    field.fill(str(existing))
-    chat_page.get_by_role("button", name="Use an existing folder").click()
-    expect(chat_page.get_by_text(str(existing), exact=True)).to_be_visible()
+    chat_page.add_init_script("""window.reflexioNotes = {
+      chooseFolder: async () => {
+        if (window.folderChoice === undefined) throw new Error();
+        return window.folderChoice;
+      }
+    };""")
+    chat_page.goto(chat_page.url.split("?", 1)[0] + "?client=desktop")
+    open_vault()
+    field.fill("/typed/path")
+    browse.click()
+    expect(chat_page.locator("#vaultStatus")).to_have_text("Could not open the folder picker.")
+    chat_page.evaluate("window.folderChoice = null")
+    browse.click()
+    expect(browse).to_be_focused()
+    expect(field).to_have_value("/typed/path")
+    chat_page.evaluate("path => { window.folderChoice = path; }", str(existing))
+    browse.click()
+    expect(field).to_have_value(str(existing).replace("\n", "\\n"))
+    expect(field).to_have_attribute("readonly", "")
+    chat_page.get_by_role("button", name="Enter path manually").click()
+    expect(field).to_be_editable()
+    expect(field).to_be_focused()
+    expect(field).to_have_value("")
+    browse.click()
+    expect(chat_page.get_by_text(str(tmp_path / "notes"), exact=True)).to_be_visible()
+    with chat_page.expect_response(
+        lambda response: response.url.endswith("/vault") and response.request.method == "POST"
+    ) as connected:
+        chat_page.get_by_role("button", name="Use an existing folder").click()
+    assert connected.value.json()["path"] == str(existing.resolve())
     chat_page.reload()
     open_vault()
-    expect(chat_page.get_by_text(str(existing), exact=True)).to_be_visible()
+    expect(chat_page.locator("#vaultCurrent")).to_have_text(str(existing.resolve()))
+    manual = tmp_path.with_name(tmp_path.name + "-manual\ufeff")
+    manual.mkdir()
+    field.fill(" " + str(manual) + " ")
+    with chat_page.expect_response(
+        lambda response: response.url.endswith("/vault") and response.request.method == "POST"
+    ) as connected:
+        chat_page.get_by_role("button", name="Use an existing folder").click()
+    assert connected.value.json()["path"] == str(manual.resolve())
     chat_page.get_by_role("button", name="Disconnect folder").click()
     expect(chat_page.get_by_text("Notes folder disconnected.")).to_be_visible()
     assert note.read_text(encoding="utf-8") == "# Existing note\n"

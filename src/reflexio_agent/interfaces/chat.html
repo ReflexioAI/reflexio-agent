@@ -121,7 +121,11 @@
         <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
         <form id="vaultForm">
           <label for="vaultPath">Existing folder path</label>
-          <input id="vaultPath" name="path" type="text" autocomplete="off" spellcheck="false">
+          <div class="vault-path-field">
+            <input id="vaultPath" name="path" type="text" autocomplete="off" spellcheck="false">
+            <button type="button" id="vaultBrowse" aria-label="Browse for a notes folder" title="Browse for a notes folder" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+          </div>
+          <button type="button" id="vaultManual" hidden>Enter path manually</button>
           <div class="vault-actions">
             <button type="submit" value="connect">Use an existing folder</button>
             <button type="submit" value="create">Create a notes folder</button>
@@ -1482,6 +1486,19 @@
       void refreshDevices();
     };
     const vaultForm = el("#vaultForm"), vaultStatus = el("#vaultStatus");
+    const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse"), vaultManual = el("#vaultManual");
+    let pickedVaultPath = null;
+    vaultPath.oninput = () => { pickedVaultPath = null; };
+    function clearVaultPath() {
+      pickedVaultPath = null;
+      vaultPath.value = "";
+      vaultPath.readOnly = false;
+      vaultManual.hidden = true;
+    }
+    vaultManual.onclick = () => {
+      clearVaultPath();
+      vaultPath.focus();
+    };
     const vaultButtons = vaultForm.querySelectorAll("button");
     function setVaultBusy(busy) {
       for (const button of vaultButtons) button.disabled = busy;
@@ -1492,6 +1509,29 @@
       current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !path;
     }
     el("#vaultNav").hidden = !local;
+    if (local && desktopClient && window.reflexioNotes) {
+      vaultBrowse.hidden = false;
+      vaultBrowse.onclick = async () => {
+        setVaultBusy(true);
+        try {
+          const path = await window.reflexioNotes.chooseFolder();
+          if (path) {
+            // Display line breaks visibly without letting edits reinterpret them as backslashes.
+            pickedVaultPath = path;
+            const display = path.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+            vaultPath.value = display;
+            vaultPath.readOnly = display !== path;
+            vaultManual.hidden = !vaultPath.readOnly;
+            vaultStatus.textContent = "";
+          }
+        } catch {
+          vaultStatus.textContent = localize("Could not open the folder picker.");
+        } finally {
+          setVaultBusy(false);
+          vaultBrowse.focus();
+        }
+      };
+    }
     el("#vaultNav").onclick = async () => {
       showSettingsPage(el("#vaultPage"));
       vaultStatus.textContent = "";
@@ -1511,9 +1551,13 @@
       setVaultBusy(true);
       vaultStatus.textContent = "";
       try {
-        const {path} = await post("/vault", {action: event.submitter.value, path: el("#vaultPath").value});
+        const {path} = await post("/vault", {
+          action: event.submitter.value,
+          path: pickedVaultPath ?? vaultPath.value,
+          exact_path: pickedVaultPath !== null,
+        });
         showVault(path);
-        el("#vaultPath").value = "";
+        clearVaultPath();
         vaultStatus.textContent = localize(path ? "Notes folder connected." : "Notes folder disconnected.");
       } catch (error) {
         vaultStatus.textContent = localize(error.message);
