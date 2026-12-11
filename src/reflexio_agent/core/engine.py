@@ -175,7 +175,10 @@ class Environment:
         prior_approvals = [
             event["data"]["approval"]
             for event in self.session.events()
-            if event["kind"] == "host_review_approval" and event["data"]["connection"] == connection
+            if event["kind"] == "host_review_approval"
+            and isinstance(event["data"], dict)
+            and event["data"].get("connection") == connection
+            and isinstance(event["data"].get("approval"), dict)
         ][-2:]
         self.event("host_review_started", {})
         decision = host.review(

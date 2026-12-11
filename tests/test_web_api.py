@@ -147,6 +147,24 @@ def test_service_preferences_credentials_and_usage(host, tmp_path):
     assert host.post("/stop", json={"id": session}).status_code == 200
 
 
+@pytest.mark.parametrize("headers", [{}, {"X-Reflexio-Render": "markdown"}])
+def test_transcript_preserves_review_event_offsets_without_private_data(
+    host, tmp_path, monkeypatch, headers
+):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(host.post("/new", json={}).json())
+    stored = session.add(
+        "test",
+        "host_review_approval",
+        {"connection": "private-fingerprint", "approval": {"commands": [["private-command"]]}},
+    )
+    response = host.get("/" + session.id, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == [{**stored, "data": None}]
+
+
 def test_dictation_http_outcomes(host):
     for pcm, status in [(b"x", 413), (b"xx", 409), (b"yy", 503), (b"ok", 200)]:
         response = host.post(

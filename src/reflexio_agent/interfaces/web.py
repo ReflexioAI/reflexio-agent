@@ -392,6 +392,10 @@ def serve(
                         return self.reply(
                             200, {"kind": "attention", "token": pending["token"]} if pending else {}
                         )
+                    # Keep journal offsets stable without exposing private review context.
+                    for row in rows:
+                        if row["kind"] == "host_review_approval":
+                            row["data"] = None
                     partial = s.path / "partial.txt"
                     try:
                         rows.append({"kind": "draft", "data": partial.read_text()})

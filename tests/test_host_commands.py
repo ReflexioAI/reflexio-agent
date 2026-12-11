@@ -89,12 +89,14 @@ def test_host_review_preserves_the_last_request_and_cancellation():
 
 
 @pytest.mark.browser
-def test_chat_runs_command_only_after_approval(tmp_path):
+def test_chat_runs_command_only_after_approval(tmp_path, monkeypatch):
     import os
     import subprocess
     import sys
 
     from playwright.sync_api import expect, sync_playwright
+
+    from reflexio_agent.core.sessions import Session
 
     script = """
 import json
@@ -252,6 +254,14 @@ serve(0, True, '')
                         latest.get_by_text("Host command · Failed", exact=True).click()
                         expect(latest.get_by_text("reviewed", exact=True)).to_have_count(0)
 
+                monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+                session = Session(page.evaluate("localStorage.session"))
+                session.add("legacy", "host_review_approval", {"request": "Legacy"})
+                session.add(
+                    "other-provider",
+                    "host_review_approval",
+                    {"connection": "other", "approval": {"request": "Other provider"}},
+                )
                 message.fill("Review recurring action")
                 message.press("Enter")
                 banner.get_by_role("button", name="Run once").click()
