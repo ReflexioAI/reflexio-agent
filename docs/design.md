@@ -7,7 +7,29 @@ The implementation plan follows four vertical slices.
 3. Discover local skills and profile notes. Online extraction and manual consolidation save memory directly as Markdown and stage skills for review. Installation compares the file hash before replacing it. A user can undo changes and exchange component content with RSI Labs.
 4. Instrument operations and exercise the complete path across clients. Trace export is optional. Conversation contents and tool outputs belong to the local journal.
 
-Application code lives in src/reflexio_agent. The core owns execution. Models, tools, context, learning, components, configuration, secrets, observability and the two interfaces have independent modules. User content lives under REFLEXIO_HOME, which defaults to ~/.reflexio-agent. Markdown files are authoritative for skills and memories. Each session records JSONL events and PNG artifacts. Workspaces are independent of session journals.
+## Feature code and user files
+
+The Python implementation lives in `src/reflexio_agent/`. The core owns
+execution. `components/` manages installed entries, revisions and undo.
+`context/` builds the catalog and searches memory and skills. Personal files
+are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
+`~/.reflexio-agent`, or in the Notes folder selected by the user.
+
+| Feature | Implementation under `src/reflexio_agent/` | User files |
+| --- | --- | --- |
+| Memory | `conversation_learning.py` extracts and consolidates memory. `components/` saves and versions notes. `context/` indexes them. | `memory/<name>.md` |
+| Skills | `skills/` validates skill metadata and reads bundled resources. `conversation_learning.py` stages extracted skills for review. | `skills/<name>/SKILL.md` and optional resources |
+| Subagents | `subagents/` prepares delegated assignments. `core/` runs them. | `subagents/<name>/instructions.md` |
+| Workflows | `workflows/` validates workflow steps. `core/` runs them. | `workflows/<name>/workflow.json` |
+| Tools | `tools/` implements built-in tools and runs saved tool definitions. | Installed scripts in `tools/<name>/tool.sh`. Generated JSON definitions in `~/.reflexio/tools/` by default or `$REFLEXIO_HOME/tools/` when configured. |
+| Notes | `tools/vault.py` reads and writes Markdown in the selected folder. | The connected folder, or `notes/` under the agent home if created in Reflexio. |
+
+Source names describe what the code owns. Use feature names for focused
+packages and a responsibility-based name such as `conversation_learning.py`
+when a module serves multiple features.
+
+Each session records JSONL events and PNG artifacts. Workspaces are independent
+of session journals.
 
 Policy and evaluation in RSI Labs stay outside task execution. Imports are content candidates; applying a candidate is a user action. Export selects a single named component. The user separately selects any evidence for sharing. Generated scripts run in the coding sandbox.
 

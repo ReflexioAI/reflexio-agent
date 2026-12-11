@@ -202,7 +202,7 @@ def test_worker_shutdown_keeps_successful_reply_and_logs_reason(tmp_path, monkey
     session = Session(str(uuid4()))
     worker = Mock()
     worker.submit.side_effect = RuntimeError("sensitive payload")
-    with caplog.at_level(logging.INFO, logger="reflexio_agent.learning"):
+    with caplog.at_level(logging.INFO, logger="reflexio_agent.conversation_learning"):
         shared.send(session, "private message", demo=True, learning_worker=worker)
     events = session.events()
     assert [e["data"] for e in events if e["kind"] == "finished"] == ["complete"]

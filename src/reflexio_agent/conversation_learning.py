@@ -1,3 +1,5 @@
+"""Extract and consolidate memories and skills from conversation evidence."""
+
 import json
 import re
 from contextlib import nullcontext
