@@ -281,7 +281,7 @@ const spanish = {
   "Pairing code": "Código de vinculación",
   "Pasted image": "Imagen pegada",
   "Pause reading": "Pausar lectura",
-  "Permanently delete “{title}” and its attachments?": "¿Eliminar de forma permanente «{title}» y sus archivos adjuntos?",
+  "Permanently delete “{title}”, its attachments, and its workspace files?": "¿Eliminar de forma permanente «{title}», sus archivos adjuntos y los archivos de su espacio de trabajo?",
   "Permission saved.": "Permiso guardado.",
   "Pin": "Fijar",
   "Pin {title}": "Fijar {title}",

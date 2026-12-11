@@ -2197,7 +2197,7 @@
               if (rename.returnValue !== "save") return;
               title = input.value.trim();
             }
-            if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}” and its attachments?").replace("{title}", () => session.title), localize("Delete"))) return;
+            if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}”, its attachments, and its workspace files?").replace("{title}", () => session.title), localize("Delete"))) return;
             if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
             else await post("/session-action", {id: session.id, action, title});
             if (id === session.id && (action === "archive" || action === "delete")) el("#newChat").click();

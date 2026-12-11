@@ -1065,6 +1065,7 @@ def test_conversation_options(chat_page: Page):
     page.get_by_role("button", name="Sushi night", exact=True).hover()
     more.click()
     menu.get_by_text("Delete").click()
+    expect(page.get_by_role("dialog", name="Confirm action")).to_contain_text("workspace files")
     page.get_by_role("button", name="Cancel", exact=True).click()
     page.get_by_role("button", name="Sushi night", exact=True).hover()
     more.click()
