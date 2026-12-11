@@ -332,11 +332,20 @@
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
+        <button type="button" id="findInChat" aria-label="Find in this chat" title="Find in this chat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
         <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
       </div>
     </header>
+    <div id="chatFind" role="search" aria-label="Find in this chat" hidden>
+      <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" maxlength="256">
+      <span role="status"></span>
+      <button type="button" data-find="-1" aria-label="Previous match" title="Previous match">↑</button>
+      <button type="button" data-find="1" aria-label="Next match" title="Next match">↓</button>
+      <button type="button" data-close aria-label="Close chat find" title="Close chat find">×</button>
+    </div>
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
-    <article aria-live="polite"></article>
+    <article aria-live="polite" tabindex="0"></article>
+    <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
     <div id="runActivity" role="status" hidden>Working…</div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
     <form>
@@ -456,6 +465,7 @@
   <template id="replyActions"><div class="reply-actions" role="group" aria-label="Reply actions">
     <button type="button" data-copy title="Copy reply" aria-label="Copy reply"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button>
     <button type="button" data-speech><svg viewBox="0 0 24 24"><path class="read" d="M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="pause" d="M8 5v14m8-14v14"/><path class="resume" d="m7 4 13 8-13 8z"/></svg></button>
+    <button type="button" data-quote title="Quote in reply" aria-label="Quote in reply"><svg viewBox="0 0 24 24"><path d="M10 7H5v5h5v-5Zm0 5c0 3-2 5-5 5m14-10h-5v5h5v-5Zm0 5c0 3-2 5-5 5"/></svg></button>
     <button type="button" data-retry title="Retry in a new chat" aria-label="Retry in a new chat"><svg viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5.5 8a7.5 7.5 0 0 1 12-2L20 9M4 15l2.5 3a7.5 7.5 0 0 0 12-2"/></svg></button>
     <span role="status"></span>
   </div></template>
@@ -501,6 +511,7 @@
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script src="/assets/palette.js"></script>
+  <script src="/assets/chat-find.js"></script>
   <script>
     const local = "{{loopback}}" === "true";
     let launchExchange;
@@ -631,11 +642,8 @@
           await update();
           return;
         }
-        const draft = el("#chat textarea");
-        if (draft.value || !el("#attachment").hidden || !el("#voiceBar").hidden) {
-          if (!await showMessagePopup("Switch chats and clear your current draft?", "Switch chats")) return;
-          draft.value = "";
-          draft.dispatchEvent(new Event("input"));
+        if (!el("#attachment").hidden || !el("#voiceBar").hidden) {
+          if (!await showMessagePopup("Switch chats and discard the current attachment or recording?", "Switch chats")) return;
         }
         await select(session);
       });
@@ -1688,6 +1696,8 @@
         card.classList.add("previewing");
         card.querySelector('[data-code="back"]').focus({preventScroll: true});
       }
+      updateJumpToLatest();
+      chatFind.refresh();
     });
     const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
     imageViewer.querySelector("button").onclick = () => imageViewer.close();
@@ -1749,6 +1759,13 @@
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
+    }, (text, section) => {
+      if (section.parentElement?.dataset.sessionId !== id) return;
+      const quote = text.split(/\r?\n/).map(line => "> " + line).join("\n");
+      draft.value = quote + "\n\n" + draft.value;
+      draft.dispatchEvent(new Event("input"));
+      draft.focus({preventScroll: true});
+      draft.setSelectionRange(draft.value.length, draft.value.length);
     });
     el("#previewVoice").onclick = () => replyActions.speak("voice-preview",
       localize("Hi, this is how Reflexio reads replies aloud."), el("#previewStatus"));
@@ -1813,8 +1830,75 @@
     document.addEventListener("interface-language-change", () => {
       if (!el("#voicePage").hidden && !dictationCard.hidden) describeDictation();
     });
+    const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
+    const chatFind = createChatFind(el("#chat"), transcriptView);
+    let followLatest = true, viewportHeight = transcriptView.clientHeight;
+    function atLatest() {
+      return transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24;
+    }
+    function updateJumpToLatest() {
+      jumpToLatest.hidden = atLatest();
+    }
+    function scrollToLatest() {
+      followLatest = true;
+      transcriptView.scrollTop = transcriptView.scrollHeight;
+      updateJumpToLatest();
+    }
+    transcriptView.addEventListener("scroll", () => {
+      // A changing composer or approval bar can resize the viewport without a reader gesture.
+      if (transcriptView.clientHeight === viewportHeight) followLatest = atLatest();
+      updateJumpToLatest();
+    });
+    transcriptView.addEventListener("toggle", event => {
+      // Activity loads its output on expansion. Measure after its toggle listener runs.
+      queueMicrotask(() => {
+        const latest = atLatest();
+        if (!event.target.open || !latest) followLatest = latest;
+        updateJumpToLatest();
+        if (event.target.closest(".rich-reply")) chatFind.refresh();
+      });
+    }, true);
+    transcriptView.addEventListener("load", event => {
+      const target = event.target;
+      if (transcriptView.dataset.sessionId === id && target.closest('[data-kind="activity"]') &&
+          !target.closest("details:not([open])") && target.getClientRects().length && !atLatest()) {
+        followLatest = false;
+      }
+      updateJumpToLatest();
+    }, true);
+    new ResizeObserver(() => {
+      viewportHeight = transcriptView.clientHeight;
+      if (followLatest && !transcriptView.querySelector(".previewing")) scrollToLatest();
+      else updateJumpToLatest();
+    }).observe(transcriptView);
+    jumpToLatest.onclick = () => {
+      transcriptView.focus({preventScroll: true});
+      scrollToLatest();
+    };
+    const pendingDrafts = new Map();
+    function draftKey(session) {
+      return "reflexioDraft:" + (session || "new");
+    }
+    function savedDraft(session) {
+      if (pendingDrafts.has(session)) return pendingDrafts.get(session);
+      try { return localStorage.getItem(draftKey(session)) || ""; }
+      catch { return ""; }
+    }
+    function saveDraft(session, text) {
+      try {
+        if (text) localStorage.setItem(draftKey(session), text);
+        else localStorage.removeItem(draftKey(session));
+        pendingDrafts.delete(session);
+      } catch {
+        pendingDrafts.set(session, text);
+      }
+    }
+    function restoreDraft(text = savedDraft(id)) {
+      draft.value = text;
+      draft.dispatchEvent(new CustomEvent("input", {detail: {restored: true}}));
+    }
     let chatView = 0, retryPrompt = null, pendingPrompt = null;
-    async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false} = {}) {
+    async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText} = {}) {
       const article = el("article");
       if (pendingPrompt !== sent) pendingPrompt?.section.remove();
       pendingPrompt = sent;
@@ -1822,6 +1906,12 @@
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
       }
       if (sent) article.dataset.sessionId = s;
+      if (s !== id) {
+        followLatest = true;
+        chatFind.close();
+        jumpToLatest.hidden = true;
+        if (!retry && !sent) article.replaceChildren();
+      }
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
       chatView++;
@@ -1834,6 +1924,7 @@
       composer.discard();
       showChat();
       id = s;
+      if (!preserveDraft) restoreDraft(draftText);
       localStorage.session = s;
       el("#stop").hidden = true;
       el("#chatTitle").textContent = s ? localize("Conversation") : "";
@@ -1841,7 +1932,7 @@
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
       previous = "";
-      if (reveal) article.scrollTop = article.scrollHeight;
+      if (reveal) scrollToLatest();
       await update();
     }
     async function resetDeletedConversation() {
@@ -1849,7 +1940,11 @@
       const restoreFocus = () => {
         if (!focused?.isConnected && document.activeElement === document.body) draft.focus();
       };
+      const recovered = draft.value;
+      saveDraft(id, "");
+      if (recovered) saveDraft("", [savedDraft(""), recovered].filter(Boolean).join("\n\n"));
       void select("", {preserveDraft: true});
+      restoreDraft();
       el("article").replaceChildren();
       restoreFocus();
       await list();
@@ -1917,23 +2012,42 @@
       }
       return turns;
     }
+    function activityLabel(tool) {
+      return toolActivityLabels[tool]?.[1] ||
+        (tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action");
+    }
+    function activityFailed(result) {
+      return result?.error || (Array.isArray(result) ? result : [result]).some(
+        value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
+    }
     function activitySection(steps, unresolvedStatus, active) {
       const section = node("section", "");
       section.dataset.kind = "activity";
       const activity = node("details", "");
       activity.dataset.activityKey = "activity-" + steps[0].key;
-      activity.append(node("summary", localize("Activity")));
+      const summary = node("summary", "");
+      summary.append(node("span", localize("Activity")));
+      const actions = steps.filter(({tool}) => tool !== "trace");
+      if (actions.length) {
+        const counts = new Map();
+        for (const {tool} of actions) {
+          const label = activityLabel(tool);
+          counts.set(label, (counts.get(label) || 0) + 1);
+        }
+        const labels = Array.from(counts, ([label, count]) => localize(label) + (count > 1 ? " ×" + count : ""));
+        const failed = actions.filter(({result}) => activityFailed(result)).length;
+        summary.append(node("span", " · " + labels.slice(0, 2).join(", ") +
+          (labels.length > 2 ? " +" + (labels.length - 2) : "") +
+          (failed ? " · " + localize("{count} failed").replace("{count}", failed) : "")));
+      }
+      activity.append(summary);
       for (const step of steps) {
         const {tool, commands, result, done, artifact} = step;
-        const label = Object.hasOwn(toolActivityLabels, tool) ? toolActivityLabels[tool][1] :
-          tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action";
-        const failed = result?.error || (Array.isArray(result) ? result : [result]).some(
-          value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
-        const status = done ? (failed ? "Failed" : "") : unresolvedStatus;
+        const status = done ? (activityFailed(result) ? "Failed" : "") : unresolvedStatus;
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
-        details.append(node("summary", localize(label) + (status ? " · " + localize(status) : "")));
+        details.append(node("summary", localize(activityLabel(tool)) + (status ? " · " + localize(status) : "")));
         let loaded = false;
         details.addEventListener("toggle", () => {
           if (!details.open || loaded) return;
@@ -2054,6 +2168,8 @@
       const rows = await response.json();
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
+      // The approval banner and run status can resize the transcript during this update.
+      const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
@@ -2265,6 +2381,7 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
+          s.dataset.replyLanguage = document.documentElement.lang;
           replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
         }
         transcript.append(s);
@@ -2295,8 +2412,7 @@
         output => [output, output.scrollTop, output.scrollLeft]
       ).filter(([, top, left]) => top || left);
       let restoreFocus;
-      const aboveBottom = a.scrollHeight - scrollTop - a.clientHeight > 24;
-      const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
+      const keepScroll = sameSession && (!followLatest || (inspectingActivity && !atLatest()));
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
         if (!old) continue;
@@ -2306,12 +2422,13 @@
         else details.open = old.open;
         if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
       }
-      // Keep prompts connected through a retry and live previews connected within a chat.
+      // Keep prompts, completed replies, and live previews connected during transcript updates.
       const connected = new Map();
       if (sameSession || retryPrompt) {
         for (const section of a.children) {
           if (section.dataset.eventId &&
-              (section.dataset.kind === "user" || (sameSession && section.querySelector(".previewing")))) {
+              (section.dataset.kind === "user" || (sameSession &&
+                (section.dataset.replyLanguage === document.documentElement.lang || section.querySelector(".previewing"))))) {
             connected.set(section.dataset.eventId, section);
           }
         }
@@ -2352,7 +2469,11 @@
       } else {
         a.replaceChildren(transcript);
       }
-      if (!a.querySelector(".previewing")) a.scrollTop = keepScroll ? scrollTop : a.scrollHeight;
+      if (!a.querySelector(".previewing")) {
+        if (keepScroll) a.scrollTop = scrollTop;
+        else scrollToLatest();
+      }
+      updateJumpToLatest();
       restoreFocus?.focus({preventScroll: true});
       for (const [output, top, left] of outputScroll) {
         if (output.isConnected) output.scrollTo(left, top);
@@ -2362,6 +2483,7 @@
       }
       if (newPrompt) retryPrompt = null;
       replyActions.updateButtons(a);
+      chatFind.refresh();
       a.dataset.sessionId = active;
       if (lastRun?.kind === "finished" || (!sessionTitles.has(active) && firstMessage)) {
         await list();
@@ -2406,6 +2528,7 @@
             if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}”, its attachments, and its workspace files?").replace("{title}", () => session.title), localize("Delete"))) return;
             if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
             else await post("/session-action", {id: session.id, action, title});
+            if (action === "delete") saveDraft(session.id, "");
             if (id === session.id && (action === "archive" || action === "delete")) el("#newChat").click();
             await list(session.id);
           } catch (err) {
@@ -2620,19 +2743,20 @@
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();
-      draft.value = "";
-      draft.dispatchEvent(new Event("input"));
-      el("#chat textarea").focus();
+      updateJumpToLatest();
+      draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
     el("#stop").onclick = () => post("/stop", { id });
     let sendingView = null;
+    const sendingDrafts = new Map();
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
-      if (sendingView === view || pendingPrompt) return;
+      if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       sendingView = view;
+      sendingDrafts.set(target, view);
       const input = el("#chat textarea");
       const text = input.value;
       const terminal_mode = terminalPreference();
@@ -2653,7 +2777,7 @@
         const article = el("article");
         if (article.dataset.sessionId === target) article.append(section);
         else article.replaceChildren(section);
-        article.scrollTop = article.scrollHeight;
+        scrollToLatest();
       }
       try {
         const message = await attachments.message(text);
@@ -2662,12 +2786,18 @@
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined);
+        sendingDrafts.delete(target);
+        if (savedDraft(target) === text) {
+          saveDraft(target, "");
+          if (view !== chatView && id === target && input.value === text) restoreDraft();
+        }
         if (view === chatView) {
-          if (input.value === text) {
-            input.value = "";
-            input.dispatchEvent(new Event("input"));
+          const nextDraft = input.value === text ? "" : input.value;
+          if (!target && session && nextDraft) {
+            saveDraft(session, nextDraft);
+            if (savedDraft(target) === nextDraft) saveDraft(target, "");
           }
-          await select(session, {reveal: true, sent});
+          await select(session, {reveal: true, sent, draftText: nextDraft});
         }
       } catch (err) {
         if (view === chatView) {
@@ -2679,6 +2809,7 @@
         }
         return;
       } finally {
+        if (sendingDrafts.get(target) === view) sendingDrafts.delete(target);
         if (chatView === view) {
           if (pendingPrompt === sent) {
             sent?.section.remove();
@@ -2691,6 +2822,11 @@
       await list();
     };
     const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
+    if (draft.value) saveDraft(id, draft.value);
+    else restoreDraft();
+    draft.addEventListener("input", event => {
+      if (!event.detail?.restored) saveDraft(id, draft.value);
+    });
     const shortcuts = window.reflexioShortcuts;
     const macKeys = navigator.platform.startsWith("Mac");
     const keyLabels = macKeys

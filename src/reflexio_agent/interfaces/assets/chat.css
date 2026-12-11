@@ -192,6 +192,18 @@ h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflo
 }
 article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
+.transcript-jump { position: relative; flex: none; height: 0; z-index: 1; }
+#jumpToLatest { position: absolute; inset-block-end: 8px; inset-inline-end: 24px; box-shadow: 0 2px 8px #0002; }
+#chat:has(article:empty) #findInChat { display: none; }
+#findInChat { padding: 4px; border: 0; background: transparent; }
+#chatFind {
+  display: flex; flex: none; align-items: center; gap: 4px;
+  width: min(calc(100% - 24px), 400px); margin: 0 12px 6px auto;
+}
+#chatFind input { flex: 1; min-width: 0; padding: 6px 8px; }
+#chatFind [role="status"] { color: var(--subtle); font-size: .8rem; white-space: nowrap; }
+::highlight(chat-matches) { background: light-dark(#ffe394, #6a5025); color: var(--ink); }
+::highlight(chat-current-match) { background: light-dark(#bd760c, #ffc961); color: light-dark(#fff, #1e160a); }
 article > section, #chat form, #hostApproval { width: min(calc(100% - 48px), 740px); margin: 24px auto; }
 article > section { padding: 4px 8px; }
 article section[data-kind=user], article section[data-kind=attachment] {

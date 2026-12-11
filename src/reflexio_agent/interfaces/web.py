@@ -204,6 +204,7 @@ def serve(
         "/assets/profile.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/palette.js": "text/javascript",
+        "/assets/chat-find.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
         "/assets/weather.js": "text/javascript",
