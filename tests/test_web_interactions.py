@@ -2263,6 +2263,8 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     choose.click()
     expect(dialog).to_have_accessible_name("Set up notes folder")
     expect(field).to_be_focused()
+    field.press("Control+k")
+    expect(chat_page.locator("#chatSearch")).to_be_hidden()
     expect(browse).to_be_hidden()
     expect(dialog.get_by_role("button", name="Disconnect folder")).to_be_hidden()
     field.fill("relative")
@@ -2328,6 +2330,30 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(choose).to_be_focused()
     expect(page.get_by_text("Notes folder disconnected.")).to_be_visible()
     assert note.read_text(encoding="utf-8") == "# Existing note\n"
+
+
+def test_notes_dialog_can_close_while_saving(chat_page):
+    page = chat_page
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("button", name="Settings", exact=True).click()
+    notes = page.get_by_role("button", name="Notes", exact=True)
+    notes.click()
+    page.get_by_role("button", name="Choose folder", exact=True).click()
+    requests = []
+    page.route("**/vault", lambda route: requests.append(route), times=1)
+    dialog = page.get_by_role("dialog", name="Set up notes folder")
+    dialog.get_by_role("button", name="Use default folder").click()
+    expect(dialog.get_by_text("Updating notes folder…")).to_be_visible()
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_role("heading", name="Notes", exact=True)).to_be_focused()
+    general = page.get_by_role("button", name="General", exact=True)
+    general.click()
+    with page.expect_response(lambda response: response.url.endswith("/vault") and response.ok):
+        requests[0].continue_()
+    expect(general).to_be_focused()
+    notes.click()
+    expect(page.get_by_role("button", name="Manage folder", exact=True)).to_be_enabled()
 
 
 def test_settings_displays_recent_devices(chat_page):

@@ -468,6 +468,7 @@ const spanish = {
   "Unpin": "Desfijar",
   "Unpin {title}": "Desfijar {title}",
   "Updated {time}": "Actualizado {time}",
+  "Updating notes folder…": "Actualizando la carpeta de notas…",
   "Upload photo": "Subir foto",
   "Usage": "Uso",
   "Usage details": "Detalles de uso",

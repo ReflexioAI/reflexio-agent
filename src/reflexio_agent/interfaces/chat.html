@@ -113,7 +113,7 @@
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notes</span></header>
     <section class="settings-content">
-      <h1 id="vaultHeading">Notes</h1>
+      <h1 id="vaultHeading" tabindex="-1">Notes</h1>
       <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
       <section class="settings-card" aria-labelledby="vaultFolderHeading">
         <h2 id="vaultFolderHeading">Notes folder</h2>
@@ -1493,14 +1493,15 @@
       void refreshDevices();
     };
     const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
-    const vaultDialogStatus = el("#vaultDialogStatus");
+    const vaultDialogStatus = el("#vaultDialogStatus"), vaultCancel = el("#vaultCancel");
     const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse"), vaultManual = el("#vaultManual");
     const vaultPicker = local && desktopClient && window.reflexioNotes;
-    const vaultControls = vaultDialog.querySelectorAll("button, input");
+    const vaultControls = vaultDialog.querySelectorAll("button:not(#vaultCancel), input");
     let vaultFolder = null, vaultBusy = false;
     function setVaultBusy(busy) {
       vaultBusy = busy;
       vaultManage.disabled = busy;
+      vaultCancel.textContent = localize(busy ? "Close" : "Cancel");
       for (const control of vaultControls) control.disabled = busy;
     }
     function renderVault() {
@@ -1542,8 +1543,9 @@
           } catch {
             throw Error("Could not open the folder picker.");
           }
-          if (!path) return;
+          if (!path || !vaultDialog.open) return;
         }
+        vaultStatus.textContent = vaultDialogStatus.textContent = localize("Updating notes folder…");
         const result = await post("/vault", action === "connect"
           ? {action, path, exact_path: browse}
           : {action});
@@ -1552,10 +1554,12 @@
         vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
         vaultDialog.close();
       } catch (error) {
-        vaultDialogStatus.textContent = localize(error.message);
+        const status = vaultDialog.open ? vaultDialogStatus : vaultStatus;
+        vaultStatus.textContent = "";
+        status.textContent = localize(error.message);
       } finally {
         setVaultBusy(false);
-        (vaultDialog.open ? control : vaultManage).focus();
+        if (vaultDialog.open) control.focus();
       }
     }
     document.addEventListener("interface-language-change", renderVault);
@@ -1578,8 +1582,10 @@
       vaultDialog.showModal();
       (vaultPicker ? vaultBrowse : vaultPath).focus();
     };
-    vaultDialog.oncancel = event => { if (vaultBusy) event.preventDefault(); };
-    el("#vaultCancel").onclick = () => vaultDialog.close();
+    vaultDialog.onclose = () => {
+      if (!el("#vaultPage").hidden) (vaultBusy ? el("#vaultHeading") : vaultManage).focus();
+    };
+    vaultCancel.onclick = () => vaultDialog.close();
     vaultBrowse.onclick = () => changeVault("connect", vaultBrowse, true);
     el("#vaultCreate").onclick = event => changeVault("create", event.currentTarget);
     el("#vaultDisconnect").onclick = event => changeVault("disconnect", event.currentTarget);
@@ -2636,7 +2642,7 @@
     document.addEventListener("keydown", event => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        palette.open();
+        if (!vaultDialog.open) palette.open();
       }
     });
     el("#newChat").onclick = () => {
