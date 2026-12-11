@@ -1850,9 +1850,12 @@
       updateJumpToLatest();
     });
     transcriptView.addEventListener("toggle", event => {
-      if (event.target.open && !atLatest()) followLatest = false;
-      updateJumpToLatest();
-      if (event.target.closest(".rich-reply")) chatFind.refresh();
+      // Activity loads its output on expansion. Measure after its toggle listener runs.
+      queueMicrotask(() => {
+        followLatest = atLatest();
+        updateJumpToLatest();
+        if (event.target.closest(".rich-reply")) chatFind.refresh();
+      });
     }, true);
     transcriptView.addEventListener("load", updateJumpToLatest, true);
     new ResizeObserver(() => {

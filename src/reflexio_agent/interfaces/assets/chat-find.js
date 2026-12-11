@@ -32,7 +32,7 @@ function createChatFind(chat, transcript) {
       return styles.get(element);
     };
     for (const body of transcript.querySelectorAll(
-      'section[data-kind="assistant"], section[data-kind="user"] > p'
+      'section:is([data-kind="assistant"], [data-kind="draft"]), section[data-kind="user"] > p'
     )) {
       const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
         node => node.nodeType === Node.TEXT_NODE || node.tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);

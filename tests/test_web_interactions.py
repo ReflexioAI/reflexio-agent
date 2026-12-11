@@ -1547,11 +1547,18 @@ def test_streaming_reply_leaves_reader_in_place_until_they_jump(chat_page):
     ]
     page.get_by_text("Activity", exact=True).click()
     page.locator("article details details summary").click()
+    expect(page.locator("article details details pre")).to_be_visible()
+    transcript.evaluate("article => { article.scrollTop = 70; }")
     expect(jump).to_be_visible()
     opened_at = transcript.evaluate("article => article.scrollTop")
-    rows[-1]["data"] += "\nStreaming again"
+    rows[-1]["data"] = "New streamed reply\nNext line\nStreaming again"
     expect(transcript).to_contain_text("Streaming again")
     assert transcript.evaluate("article => article.scrollTop") == opened_at
+    jump.click()
+    expect(jump).to_be_hidden()
+    rows[-1]["data"] += "\nFollowing again"
+    expect(transcript).to_contain_text("Following again")
+    expect(jump).to_be_hidden()
 
 
 def test_text_drafts_stay_with_the_new_chat_or_conversation(chat_page):
@@ -1722,14 +1729,17 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     expect(page.get_by_role("button", name="Find in this chat")).to_be_focused()
     assert not page.evaluate("CSS.highlights.has('chat-matches')")
     page.get_by_role("button", name="Find in this chat").click()
-    find.fill("plan")
+    find.fill("Visible partial reply")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    rows.append({"kind": "draft", "data": "Visible partial reply"})
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
     page.keyboard.press("Escape")
     expect(find).to_be_hidden()
 
     message = page.get_by_role("textbox", name="Message")
     message.fill("Can you expand on this?")
     reply.locator("strong").evaluate("node => { window.getSelection().selectAllChildren(node); }")
-    rows.append({"kind": "draft", "data": "Another turn is streaming"})
+    rows[-1]["data"] = "Another turn is streaming"
     expect(page.locator("article")).to_contain_text("Another turn is streaming")
     reply.get_by_role("button", name="Quote in reply").click()
     expect(message).to_have_value("> plan\n\nCan you expand on this?")
