@@ -140,6 +140,7 @@ def apply_mode(fd, mode):
             raise
 
 
+@contextmanager
 def write_exclusive(fd, name, content, mode):
     permissions = stat.S_IMODE(mode) & 0o777
     file = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, permissions, dir_fd=fd)
@@ -155,17 +156,18 @@ def write_exclusive(fd, name, content, mode):
                 if os.path.samestat(identity, current):
                     os.unlink(name, dir_fd=fd)
             raise
+        yield stream.fileno()
 
 
 @contextmanager
 def stage_note(fd, content, mode):
     temporary = f".reflexio-{uuid4().hex}.tmp"
-    write_exclusive(fd, temporary, content, mode)
-    try:
-        yield temporary
-    finally:
-        with suppress(FileNotFoundError):
-            os.unlink(temporary, dir_fd=fd)
+    with write_exclusive(fd, temporary, content, mode) as descriptor:
+        try:
+            yield temporary, descriptor
+        finally:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary, dir_fd=fd)
 
 
 def publish_note(source, staged, fd, name, content, mode):
@@ -174,13 +176,14 @@ def publish_note(source, staged, fd, name, content, mode):
     except OSError as exc:
         if exc.errno not in UNSUPPORTED_LINK:
             raise
-        write_exclusive(fd, name, content, mode)
+        with write_exclusive(fd, name, content, mode):
+            pass
         return False
     return True
 
 
 def write_note(fd, name, content, mode):
-    with stage_note(fd, content, mode) as staged:
+    with stage_note(fd, content, mode) as (staged, _):
         publish_note(fd, staged, fd, name, content, mode)
 
 
@@ -218,10 +221,9 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
                             f"A recovery copy is at {recovery}."
                         )
                     if replacement is not None:
-                        staged, content = replacement
+                        staged, descriptor, content = replacement
                         try:
-                            with os.fdopen(os.open(staged, FILE, dir_fd=fd), "rb") as stream:
-                                apply_mode(stream.fileno(), mode)
+                            apply_mode(descriptor, mode)
                             publish_note(fd, staged, fd, name, content, mode)
                         except OSError as exc:
                             with suppress(OSError):
@@ -277,8 +279,10 @@ def operate(root: Path, args: dict) -> dict:
         if args.get("revision") != version:
             raise ValueError("The note changed. Read it again before editing or deleting.")
         if op == "update":
-            with stage_note(fd, new, mode) as staged:
-                recovery = move_revision(root, parents, fd, name, version, (staged, new))
+            with stage_note(fd, new, mode) as (staged, descriptor):
+                recovery = move_revision(
+                    root, parents, fd, name, version, (staged, descriptor, new)
+                )
             return {"updated": path, "revision": revision(new), "previous_version": recovery}
         recovery = move_revision(root, parents, fd, name, version)
         return {"trashed": path, "destination": recovery}
