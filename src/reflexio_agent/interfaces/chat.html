@@ -185,6 +185,15 @@
       </div>
     </section>
   </main>
+  <main id="sessionNotePage" class="settings-page" aria-labelledby="sessionNoteHeading" hidden>
+    <header class="settings-path"><span>Dashboard</span><span aria-hidden="true">/</span><span aria-current="page">Session note</span></header>
+    <section class="dashboard-content">
+      <h1 id="sessionNoteHeading" tabindex="-1">Session note</h1>
+      <p id="sessionNoteStatus" role="status"></p>
+      <div id="sessionNoteBody" class="markdown"></div>
+      <button type="button" id="sessionNoteBack">Open source chat</button>
+    </section>
+  </main>
   <dialog id="dashboardDrawer" class="drawer" aria-labelledby="drawerTitle">
     <header>
       <div><h2 id="drawerTitle"></h2><p id="drawerSubtitle"></p></div>
@@ -214,6 +223,12 @@
         <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
         <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
         <p id="vaultStatus" class="settings-status" role="status"></p>
+      </section>
+      <section class="settings-card" id="vaultCaptureCard" aria-labelledby="vaultCaptureHeading" hidden>
+        <h2 id="vaultCaptureHeading">Automatic session notes</h2>
+        <label><input type="checkbox" id="vaultCapture"> Save notes for useful attachments</label>
+        <p class="settings-hint">Periodically review completed turns from the last hour with images or supported text documents. Your selected AI provider receives the attachments and related messages to decide what is worth saving.</p>
+        <p id="vaultCaptureStatus" role="status"></p>
       </section>
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
@@ -483,6 +498,7 @@
         </div>
       </footer>
     </form>
+    <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
     <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
       <strong>Like Reflexio Agent?</strong>
       <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Give it a star on GitHub ↗</a>
@@ -1161,6 +1177,37 @@
       dashboard.open(name);
       el(`#dashboardSidebar [data-collection="${name}"]`).focus();
     }
+    const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
+    el("#dashboardSidebar").addEventListener("click", event => {
+      if (event.target.closest("[data-collection]")) {
+        sessionNotePage.hidden = true;
+        el("#dashboardPage").hidden = false;
+      }
+    });
+    sessionNoteLink.onclick = async () => {
+      const target = id;
+      openDashboard("sessions");
+      el("#dashboardPage").hidden = true;
+      sessionNotePage.hidden = false;
+      el("#sessionNoteHeading").focus();
+      const status = el("#sessionNoteStatus"), content = el("#sessionNoteBody");
+      status.textContent = localize("Loading…");
+      content.replaceChildren();
+      try {
+        const response = await api("/session-note?" + new URLSearchParams({id: target}));
+        if (!response.ok) throw Error();
+        const note = await response.json();
+        if (sessionNotePage.hidden || id !== target) return;
+        content.innerHTML = note.html;
+        status.textContent = note.path;
+      } catch {
+        status.textContent = localize("Could not load the session note.");
+      }
+    };
+    el("#sessionNoteBack").onclick = () => {
+      showChat();
+      sessionNoteLink.focus();
+    };
     el("#sidebarDashboard").onclick = () => openDashboard("overview");
     el("#dashboardBack").onclick = () => {
       showChat();
@@ -1246,7 +1293,7 @@
     }
     function showSettingsPage(page) {
       el("#dashboardSidebar").hidden = true;
-      el("#dashboardPage").hidden = true;
+      el("#dashboardPage").hidden = el("#sessionNotePage").hidden = true;
       el("#accountMenu").hidePopover();
       starPrompt.hidden = true;
       composer.discard();
@@ -1500,6 +1547,7 @@
     function renderVault() {
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
+      el("#vaultCaptureCard").hidden = !vaultFolder;
       current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !vaultFolder;
       el("#vaultEmpty").hidden = vaultFolder !== "";
       vaultManage.classList.toggle("primary", vaultFolder === "");
@@ -1515,7 +1563,9 @@
       try {
         const response = await api("/vault");
         if (!response.ok) throw Error();
-        vaultFolder = (await response.json()).path;
+        const result = await response.json();
+        vaultFolder = result.path;
+        el("#vaultCapture").checked = result.auto_capture === true;
       } catch {
         vaultFolder = null;
         vaultStatus.textContent = localize("Could not load the notes folder.");
@@ -1543,6 +1593,7 @@
           ? {action, path, exact_path: browse}
           : {action});
         vaultFolder = result.path;
+        el("#vaultCapture").checked = result.auto_capture === true;
         renderVault();
         vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
         vaultDialog.close();
@@ -1556,6 +1607,22 @@
       }
     }
     document.addEventListener("interface-language-change", renderVault);
+    const vaultCapture = el("#vaultCapture");
+    vaultCapture.onchange = async () => {
+      const enabled = vaultCapture.checked;
+      const status = el("#vaultCaptureStatus");
+      vaultCapture.disabled = true;
+      status.textContent = "";
+      try {
+        const result = await post("/vault", {action: "auto_capture", enabled});
+        vaultCapture.checked = result.auto_capture === true;
+      } catch (error) {
+        vaultCapture.checked = !enabled;
+        status.textContent = error.message;
+      } finally {
+        vaultCapture.disabled = false;
+      }
+    };
     el("#vaultNav").hidden = !local;
     el("#vaultNav").onclick = () => {
       showSettingsPage(el("#vaultPage"));
@@ -1920,6 +1987,7 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        sessionNoteLink.hidden = true;
         followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;
@@ -2181,6 +2249,7 @@
       const rows = await response.json();
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
+      sessionNoteLink.hidden = response.headers.get("X-Reflexio-Linked-Note") !== "1";
       // The approval banner and run status can resize the transcript during this update.
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
@@ -2257,7 +2326,7 @@
         if (index === pendingPrompt?.after) sentPosition = transcript.childElementCount;
         if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         // Tracing can start before the user message. Anchor its details with the turn's other activity.
-        if (e.kind === "trace") continue;
+        if (e.kind === "trace" || e.kind === "document_attachment") continue;
         const steps = turns.get(e.run);
         if (steps && !shownActivity.has(e.run) &&
             (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
@@ -2338,8 +2407,12 @@
         } else if (e.kind === "started") {
           s.append(node("strong", e.data.command));
           if (!finishedRuns.has(e.run)) {
-            const status = node("p", e.data.command === "/extract"
-              ? "Extracting memories from this conversation…" : "Reviewing existing memories and skills…");
+            const message = {
+              "/extract": "Extracting memories from this conversation…",
+              "/summarize": "Summarizing this conversation…",
+              "/tune": "Reviewing existing memories and skills…",
+            }[e.data.command];
+            const status = node("p", localize(message || "Working…"));
             status.setAttribute("role", "status");
             s.append(status);
           }
@@ -2728,14 +2801,14 @@
       const text = input.value;
       const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
-      if (["/extract", "/tune"].includes(text.trim())) {
+      if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
         closeCommands();
         pending.textContent = "Starting " + text.trim() + "…";
         pending.hidden = false;
       }
       const preview = text.trim() ? text : el("#attachmentStatus").textContent;
       let sent = null;
-      if (preview && !commands.some(([name]) => name.split(" ")[0] === text.split(" ")[0])) {
+      if (preview && text.trim() !== "/summarize" && !commands.some(([name]) => name.split(" ")[0] === text.split(" ")[0])) {
         const section = node("section", "");
         section.dataset.kind = "user";
         section.setAttribute("aria-label", localize("Your message"));
@@ -2914,9 +2987,11 @@
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
+      ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/summarize": "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
       "/extract": "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
       "/tune": "M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M8 14v6",
       "/candidates": "M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1",

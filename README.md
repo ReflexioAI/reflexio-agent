@@ -65,6 +65,17 @@ today’s decisions.” Removed notes and previous versions of edited notes move
 to `.trash` so you can recover them. Disconnecting the folder leaves its files
 on disk.
 
+To save a summary linked to a conversation, use `/summarize` or ask Reflexio
+to summarize the conversation into a note. Open **View session note** beneath
+the composer to read it in the Dashboard and return to its source chat.
+Summarizing again appends to the same Markdown file so edits are preserved.
+
+In **Settings → Notes**, enable **Save notes for useful attachments** to let
+Reflexio review recent completed turns with images or supported UTF-8 text
+documents. The selected AI provider receives the attachments and accompanying
+messages. It saves a note when it identifies material worth revisiting.
+Automatic review leaves an existing linked note alone.
+
 ## Connect from a phone, iPad, or another computer
 
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)

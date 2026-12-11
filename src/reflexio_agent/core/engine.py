@@ -17,6 +17,7 @@ from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
+from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.models import Requests
@@ -131,6 +132,14 @@ class Environment:
 
     def dispatch(self, tool, args, source):
         if tool == "vault" and self.vault_root is not None:
+            if args.get("op") == "save_session":
+                return session_notes.save(
+                    self.session,
+                    self.vault_root,
+                    args["title"],
+                    args["content"],
+                    check=self.requests.check,
+                )
             return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
@@ -296,6 +305,7 @@ def run(
     extract_only=False,
     learning_worker=None,
     title_worker=None,
+    document=None,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
@@ -506,6 +516,8 @@ def run(
                     record_learning(extract(history, requests, catalog, offline=tune))
                 else:
                     event("user", message)
+                    if document:
+                        event("document_attachment", {"name": document})
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
                     learning_context = [(e["kind"], e["data"][-700:]) for e in recent[-2:]]

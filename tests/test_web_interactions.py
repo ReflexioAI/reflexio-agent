@@ -70,7 +70,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
         lambda route: route.fulfill(status=503, json={"error": "Host unavailable."}),
         times=1,
     )
-    app.get_by_role("radio", name="Block").check()
+    app.get_by_role("radio", name="Block").click()
     expect(page.locator("#appPermissionsStatus")).to_have_text("Host unavailable.")
     expect(app.get_by_role("radio", name="Ask")).to_be_checked()
     expect(page.get_by_text("Never opens")).to_have_count(0)
@@ -1174,7 +1174,8 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(7)
+    expect(menu.get_by_role("option")).to_have_count(8)
+    expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
     draft.press("ArrowDown")
     draft.press("Tab")
     expect(draft).to_have_value("/tune")
@@ -2473,6 +2474,19 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(current).to_have_text(str(default))
     expect(manage).to_be_focused()
     assert default.is_dir()
+    auto_capture = page.get_by_role("checkbox", name="Save notes for useful attachments")
+    expect(auto_capture).not_to_be_checked()
+    chat_page.route(
+        "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
+    )
+    auto_capture.click()
+    expect(auto_capture).not_to_be_checked()
+    expect(page.locator("#vaultCaptureStatus")).to_have_text("Offline")
+    with chat_page.expect_response(
+        lambda response: response.url.endswith("/vault") and response.ok
+    ):
+        auto_capture.check()
+    expect(auto_capture).to_be_checked()
 
     chat_page.add_init_script("""window.reflexioNotes = {
       chooseFolder: async () => {
@@ -2483,6 +2497,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.goto(chat_page.url.split("?", 1)[0] + "?client=desktop")
     open_vault()
     expect(current).to_have_text(str(default))
+    expect(auto_capture).to_be_checked()
     expect(page.get_by_role("button")).to_have_count(1)
     expect(field).to_be_hidden()
     manage.click()
@@ -2510,6 +2525,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     chat_page.reload()
     open_vault()
     expect(current).to_have_text(str(existing.resolve()))
+    expect(auto_capture).not_to_be_checked()
 
     manage.click()
     dialog.get_by_text("Enter path manually", exact=True).click()
@@ -2640,3 +2656,41 @@ def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
     chat_page.get_by_role("button", name="General", exact=True).click()
     chat_page.keyboard.press("h")
     expect(draft).to_have_value("")
+
+
+def test_session_note_link_opens_dashboard_and_returns_to_source(chat_page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    root = vault.configure("create")
+    assert root is not None
+    message = page.get_by_role("textbox", name="Message")
+    link = page.get_by_role("button", name="View session note")
+    message.fill("Plan a weekend bicycle workshop.")
+    message.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    expect(link).to_be_hidden()
+    expect(page.locator("#runActivity")).to_be_hidden()
+    message.fill("/summarize")
+    message.press("Enter")
+    expect(link).to_be_visible()
+    link.click()
+    expect(page.get_by_role("heading", name="Session note", exact=True)).to_be_focused()
+    expect(page.locator("#sessionNoteBody")).to_contain_text("Conversation summary")
+    page.locator('#dashboardSidebar [data-collection="overview"]').click()
+    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+    expect(page.locator("#sessionNotePage")).to_be_hidden()
+    page.locator("#dashboardBack").click()
+    link.click()
+    expect(page.locator("#sessionNoteBody")).to_contain_text("Conversation summary")
+    source = page.get_by_role("button", name="Open source chat")
+    source.click()
+    expect(link).to_be_focused()
+    expect(page.get_by_role("region", name="Your message")).to_contain_text("bicycle workshop")
+    page.route("**/session-note?*", lambda route: route.fulfill(status=404), times=1)
+    link.click()
+    expect(page.get_by_text("Could not load the session note.")).to_be_visible()
+    page.locator("#dashboardBack").click()
+    page.locator("#newChat").click()
+    expect(link).to_be_hidden()

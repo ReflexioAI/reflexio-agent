@@ -270,6 +270,8 @@ article > section[data-kind=activity] { margin-block: 10px; }
 section small { font-size: .8rem; font-weight: 600; color: var(--subtle); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin: 4px 0 0; }
 article img { max-width: 100%; }
+#sessionNoteLink { align-self: center; margin: -12px 0 12px; }
+#sessionNoteBody { margin-block: 1.5rem; }
 #chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
 #chat textarea { display: block; min-height: 0; field-sizing: content; caret-color: var(--ink); }

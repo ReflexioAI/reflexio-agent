@@ -118,9 +118,10 @@ class Session:
 
     def cancel_latest_run(self):
         """Ask the most recently started run to stop at its next check."""
-        starts = [e for e in self.events() if e["kind"] == "started"]
-        if starts:
-            (self.path / ("cancel-" + starts[-1]["run"])).touch()
+        with self.writer:
+            starts = [e for e in self.events() if e["kind"] == "started"]
+            if starts:
+                (self.path / ("cancel-" + starts[-1]["run"])).touch()
 
     def cancelled(self, run: str) -> bool:
         return (self.path / ("cancel-" + run)).exists()
@@ -166,6 +167,20 @@ class Session:
             except (OSError, ValueError):
                 continue
         return None
+
+    def retry_document(self, event_id):
+        rows = self.events()
+        target = next((row for row in rows if row["id"] == event_id), None)
+        if target is None:
+            return None
+        return next(
+            (
+                row["data"]["name"]
+                for row in rows
+                if row["run"] == target["run"] and row["kind"] == "document_attachment"
+            ),
+            None,
+        )
 
     def retry_branch(self, event_id):
         """Fork the conversation immediately before the selected user turn."""
