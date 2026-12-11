@@ -2436,7 +2436,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "skill_used", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
+          ["usage", "request", "learning_error", "title_error", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
           e.kind === "title_updated" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
@@ -2504,7 +2504,7 @@
           s.append(node("strong", e.data.command));
           if (!finishedRuns.has(e.run)) {
             const message = {
-              "/extract": "Extracting memories from this conversation…",
+              "/extract": "Extracting memories and skills from this conversation…",
               "/summarize": "Summarizing this conversation…",
               "/tune": "Reviewing existing memories and skills…",
             }[e.data.command];
@@ -2512,8 +2512,13 @@
             status.setAttribute("role", "status");
             s.append(status);
           }
+        } else if (e.kind === "learning_warning") {
+          s.append(node("small", "Learning"), node("p", String(e.data)));
         } else if (e.kind === "memory_updated") {
           s.append(node("small", (e.data.removed ? "Removed memory · " : "Saved memory · ") + e.data.memory));
+        } else if (e.kind === "skill_updated") {
+          s.append(node("small", (e.data.removed ? "Removed skill · " : "Saved skill · ") + e.data.skill));
+          s.append(node("pre", "/undo " + e.data.change));
         } else if (e.kind === "candidates" && Array.isArray(e.data)) {
           s.append(node("small", "Proposed changes"));
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));

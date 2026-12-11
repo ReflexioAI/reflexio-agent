@@ -498,7 +498,10 @@ def test_attachment_picker_validates_files_and_sends_text(chat_page: Page):
     draft.fill("Read")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Your message")).to_have_text(
-        "Read notes.txt First line"
+        re.compile(
+            r"Read\s+\[Attached file ([0-9a-f]{16}): notes\.txt\]\s+First line\s+"
+            r"\[End of attached file \1\]"
+        )
     )
 
 
@@ -1237,16 +1240,21 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft.press("Enter")
     transcript = page.locator("article")
     expect(transcript.get_by_role("status")).to_have_text(
-        "Extracting memories from this conversation…"
+        "Extracting memories and skills from this conversation…"
     )
     rows.extend(
         [
-            {"kind": "candidates", "run": "r", "data": ["example-id"]},
+            {
+                "kind": "skill_updated",
+                "run": "r",
+                "data": {"skill": "answer-first", "removed": False, "change": "example-id"},
+            },
             {"kind": "finished", "run": "r", "data": "complete"},
         ]
     )
     expect(transcript.get_by_role("status")).to_have_count(0)
-    expect(transcript).to_contain_text("/show example-id")
+    expect(transcript).to_contain_text("Saved skill · answer-first")
+    expect(transcript).to_contain_text("/undo example-id")
 
 
 def test_conversation_options(chat_page: Page):

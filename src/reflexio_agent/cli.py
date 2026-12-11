@@ -245,6 +245,20 @@ def dispatch(p, a):
 
                         if (table := tool_forecast_table(item["data"])) is not None:
                             Console().print(table)
+                    elif item["kind"] == "skill_updated":
+                        # Learned skills install directly; report each change and its undo ID.
+                        data = item["data"]
+                        action = "Removed" if data.get("removed") else "Saved"
+                        print(
+                            f"{action} skill {data.get('skill')} · /undo {data.get('change')}",
+                            file=sys.stderr,
+                        )
+                    elif item["kind"] == "learning_warning":
+                        print(item["data"], file=sys.stderr)
+                    elif item["kind"] == "memory_updated":
+                        data = item["data"]
+                        action = "Removed" if data.get("removed") else "Saved"
+                        print(f"{action} memory {data.get('memory')}", file=sys.stderr)
                     elif run_failed(item):
                         print(item["data"], file=sys.stderr)
             else:

@@ -144,17 +144,19 @@ def test_learning_command_reports_progress_before_reviewing_history(
     session = Session(str(uuid4()))
     user = session.add("prior", "user", "I prefer spicy tofu soup.")
 
-    def review(history, requests, catalog, *, offline):
+    def review(history, requests, catalog, *, offline, on_write_error):
         assert session.events()[-1]["data"]["command"] == command
         assert user in history
         assert offline is (command == "/tune")
-        return ["example-id"]
+        return [{"skill": "soup", "removed": False, "change": "example-id"}]
 
     spy = Mock(side_effect=review)
     monkeypatch.setattr(engine, "extract", spy)
     shared.send(session, command, demo=True)
-    assert spy.call_args.kwargs == {"offline": offline}
-    assert session.events()[-2]["data"] == ["example-id"]
+    assert spy.call_args.kwargs["offline"] is offline
+    assert callable(spy.call_args.kwargs["on_write_error"])
+    assert session.events()[-2]["kind"] == "skill_updated"
+    assert session.events()[-2]["data"]["change"] == "example-id"
     assert session.events()[-1]["data"] == "complete"
 
 
@@ -206,7 +208,17 @@ def test_deferred_learning_releases_conversation_and_isolates_turns(tmp_path, mo
     entered, release = Event(), Event()
     evidence = []
 
-    def extract(events, requests, catalog, *, commit, prior_turns):
+    def extract(
+        events,
+        requests,
+        catalog,
+        *,
+        commit,
+        prior_turns,
+        on_write_error,
+        turn_versions,
+        turn_started,
+    ):
         evidence.append([e["data"] for e in events if e["kind"] == "user"])
         entered.set()
         assert release.wait(5)

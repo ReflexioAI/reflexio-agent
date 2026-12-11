@@ -1,4 +1,5 @@
 import base64
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -120,12 +121,13 @@ def test_terminal_commands_and_rejected_drops(tmp_path, monkeypatch):
             f"unchanged\x1b[200~{bad}\x1b[201~\r~10 minutes remain\r/quit\r"
         )
         terminal.chat(None, True, "")
-    assert [call.args[1] for call in send.call_args_list] == [
-        "/library",
-        "Read notes\nnotes.txt\nprivate draft",
-        "unchanged",
-        "~10 minutes remain",
-    ]
+    sent = [call.args[1] for call in send.call_args_list]
+    assert sent[0] == "/library" and sent[2:] == ["unchanged", "~10 minutes remain"]
+    assert re.fullmatch(
+        r"Read notes\n\n\[Attached file ([0-9a-f]{16}): notes\.txt\]\n"
+        r"private draft\n\[End of attached file \1\]",
+        sent[1],
+    )
 
 
 @pytest.mark.integration
@@ -134,7 +136,12 @@ def test_terminal_text_drop_with_escaped_spaces(tmp_path):
     path.write_text("Draft")
     assert terminal.dropped_path(path.as_uri() + " is a URI") is None
     assert terminal.dropped_path(str(path).replace(" ", "\\ ")) == path
-    assert terminal.read_attachment(path) == ("\nmy notes.md\nDraft", None)
+    text, image = terminal.read_attachment(path)
+    assert image is None
+    assert re.fullmatch(
+        r"\n\n\[Attached file ([0-9a-f]{16}): my notes\.md\]\nDraft\n\[End of attached file \1\]",
+        text,
+    )
     path.write_bytes(b"x" * 16001)
     with pytest.raises(ValueError):
         terminal.read_attachment(path)
