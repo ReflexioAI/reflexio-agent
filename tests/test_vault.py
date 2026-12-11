@@ -90,6 +90,14 @@ def test_vault_rejects_app_storage_and_replaced_vault_root(tmp_path, monkeypatch
     monkeypatch.setenv("REFLEXIO_HOME", str(home))
     with pytest.raises(ValueError, match="dedicated"):
         vault.configure("connect", str(tmp_path))
+    internal = home / "skills"
+    internal.mkdir()
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("connect", str(internal))
+    alias = home.with_name(home.name.upper())
+    if alias.exists():
+        with pytest.raises(ValueError, match="dedicated"):
+            vault.configure("connect", str(alias))
     with pytest.raises(ValueError, match="absolute"):
         vault.configure("connect", "relative")
     with pytest.raises(ValueError, match="action"):
@@ -102,7 +110,7 @@ def test_vault_rejects_app_storage_and_replaced_vault_root(tmp_path, monkeypatch
     root.symlink_to(target, target_is_directory=True)
     with pytest.raises(OSError):
         vault.execute(root, {"op": "list"})
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="dedicated"):
         vault.configure("create")
 
 
