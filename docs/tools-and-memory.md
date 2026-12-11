@@ -35,11 +35,11 @@ Desktop, web and interactive terminal chat queue automatic extraction after a su
 
 ## Exchange components
 
-To exchange a named component with RSI Labs, export its entry, evaluate a candidate in Labs, then import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
+To exchange a named component, export its entry and import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
 
 ```sh
 reflexio-agent component export skills weekly-review > weekly-review.json
-reflexio-agent component import evaluated-weekly-review.json
+reflexio-agent component import revised-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
