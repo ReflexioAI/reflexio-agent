@@ -408,6 +408,7 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
         ("Plan a bike repair class 🚲", "План ремонта велосипедов", False),
         ("Add spring water to my Amazon cart", "Amazon购物车验证拦截", False),
         ("Plan a trip to Montreal", "Weekend in Montréal", True),
+        ("How do you write Tokyo in Japanese?", "Writing Tokyo as 東京", True),
         ("组织一个自行车维修班", "社区自行车维修班", True),
     ],
 )

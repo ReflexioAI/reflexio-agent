@@ -77,12 +77,12 @@ class Requests:
             if char.isalpha()
         ]
         title_letters = [char for char in title if char.isalpha()]
-        if (
-            user_letters
-            and all(char.isascii() for char in user_letters)
-            and any(not unicodedata.name(char, "").startswith("LATIN ") for char in title_letters)
-        ):
-            raise InvalidProviderReply("The title uses a different writing system.")
+        if user_letters and all(char.isascii() for char in user_letters):
+            non_latin = sum(
+                not unicodedata.name(char, "").startswith("LATIN ") for char in title_letters
+            )
+            if non_latin * 2 > len(title_letters):
+                raise InvalidProviderReply("The title uses a different writing system.")
         return title
 
     def ask(self, messages, purpose, *, model=None):
