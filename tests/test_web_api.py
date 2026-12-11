@@ -47,7 +47,7 @@ def credential(action, key, value):
     elif action == "delete": keys.pop(key, None)
     return keys.get(key, "")
 web.credential = credential
-web.REPOSITORY_PUBLIC = True
+web.STAR_INVITATION_ENABLED = True
 web.star_prompt_after = lambda _: 1
 if (home() / "test-workers").exists():
     import time

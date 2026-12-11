@@ -52,8 +52,7 @@ from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
-# Enable with the release that makes the repository public.
-REPOSITORY_PUBLIC = False
+STAR_INVITATION_ENABLED = False
 
 
 def star_prompt_after(root: Path) -> float:
@@ -137,7 +136,6 @@ def serve(
     mac_apps = host_commands and operating_system() == "macOS"
     star_seen = root / "github-star-seen"
     prompt_after = 0
-    repository_label = "Star on GitHub" if REPOSITORY_PUBLIC else "Open private GitHub repository"
     assets = {
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
@@ -246,7 +244,7 @@ def serve(
                 )
             if path in {"/", "/pair"}:
                 desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
-                if desktop and REPOSITORY_PUBLIC and not prompt_after:
+                if desktop and STAR_INVITATION_ENABLED and not prompt_after:
                     prompt_after = star_prompt_after(root)
                 try:
                     theme = preference.read_text()
@@ -266,8 +264,7 @@ def serve(
                     .replace(b"{{host_commands}}", str(host_commands).lower().encode())
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
-                    .replace(b"{{repository}}", REPOSITORY_URL.encode())
-                    .replace(b"{{repository_label}}", repository_label.encode()),
+                    .replace(b"{{repository}}", REPOSITORY_URL.encode()),
                     "text/html; charset=utf-8",
                 )
             if not self.authenticated():
@@ -653,7 +650,7 @@ def serve(
                         return self.reply(503, {"error": "Invitation preference unavailable."})
                     return self.reply(200, True)
                 if self.path == "/visit-repository":
-                    if REPOSITORY_PUBLIC:
+                    if STAR_INVITATION_ENABLED:
                         try:
                             star_seen.touch()
                         except OSError:

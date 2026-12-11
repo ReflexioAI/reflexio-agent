@@ -389,8 +389,6 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
 :is(#settingsSidebar, #dashboardSidebar) button:is(:hover,[aria-current=page]) { background: var(--accent); }
 :is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
 :is(#settingsSidebar, #dashboardSidebar) h2 { margin: 0 10px 7px; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 600; color: var(--subtle); }
-#settingsSidebar .repository { margin-top: auto; padding: 8px 10px; color: var(--subtle); font-size: .8125rem; }
-#settingsSidebar .repository:hover { color: var(--ink); }
 @media (max-width: 700px) {
   body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) { flex-direction: column; }
   :is(#settingsSidebar, #dashboardSidebar) {
@@ -401,7 +399,6 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
   :is(#settingsSidebar, #dashboardSidebar) nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   :is(#settingsSidebar, #dashboardSidebar) h2 { display: none; }
   :is(#settingsSidebar, #dashboardSidebar) button { flex: none; width: auto; white-space: nowrap; }
-  #settingsSidebar .repository { grid-area: 1 / 2; margin: 0; }
   body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) main header { padding-left: 20px; }
 }
 
