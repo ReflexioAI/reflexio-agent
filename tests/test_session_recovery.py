@@ -23,6 +23,39 @@ def test_reopen_after_interrupted_turn_and_tune_empty_history(tmp_path, monkeypa
     assert events[-2]["kind"] == "candidates" and events[-2]["data"] == []
 
 
+def test_restart_reaps_scratch_for_idle_sessions_only(tmp_path, monkeypatch):
+    from filelock import FileLock
+
+    from reflexio_agent.core.sessions import reap_scratch
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    active, abandoned = (Session(str(uuid4())) for _ in range(2))
+    for session in (active, abandoned):
+        folder = session.path / "scratch" / "task"
+        folder.mkdir(parents=True)
+        (folder / "draft.txt").write_text("scratch")
+    with FileLock(active.path / "run.lock"):
+        reap_scratch()
+    assert (active.path / "scratch" / "task" / "draft.txt").is_file()
+    assert not (abandoned.path / "scratch").exists()
+
+
+def test_deleting_chat_reports_workspace_on_a_symlink(tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import change_session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    external = tmp_path / "relocated"
+    folder = external / session.id
+    folder.mkdir(parents=True)
+    (folder / "draft.txt").write_text("keep")
+    (tmp_path / "workspaces").symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError, match="workspace to a local directory"):
+        change_session(session.id, "delete")
+    assert not (session.path / "deleted").exists()
+    assert (folder / "draft.txt").is_file()
+
+
 @pytest.mark.parametrize(
     ("error", "finished"),
     [

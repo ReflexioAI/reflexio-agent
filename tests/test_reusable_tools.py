@@ -1,12 +1,13 @@
 import json
 import shlex
-from types import SimpleNamespace
 from unittest.mock import Mock
+from uuid import uuid4
 
 import httpx
 import pytest
 
 from reflexio_agent.core import engine
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import reusable
 from reflexio_agent.tools.browser import Browser
 
@@ -16,7 +17,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     browser = Browser([])
     try:
-        yield engine.Environment(SimpleNamespace(id="first"), Mock(), Mock(), browser, Mock())
+        yield engine.Environment(Session(str(uuid4())), Mock(), Mock(), browser, Mock())
     finally:
         browser.close()
 
@@ -46,7 +47,7 @@ def test_build_and_reuse_connector(env, monkeypatch):
     assert env.dispatch("list_tools", {}, "") == ["current-weather"]
     assert env.dispatch("save_tool", {"name": args["name"]}, "") == {"saved": "current-weather"}
     assert json.loads(reusable.tool_path(args["name"]).read_text()) == spec
-    second = engine.Environment(SimpleNamespace(id="second"), Mock(), Mock(), env.browser, Mock())
+    second = engine.Environment(Session(str(uuid4())), Mock(), Mock(), env.browser, Mock())
     assert second.dispatch("list_tools", {}, "") == ["current-weather"]
     second.dispatch("use_tool", {**args, "inputs": {**inputs, "latitude": 42}}, "")
     assert [url.params["latitude"] for url in calls] == ["37.3688", "42"]
@@ -56,7 +57,7 @@ def test_build_and_reuse_connector(env, monkeypatch):
 
 @pytest.mark.unit
 def test_build_shell_validates_success_and_discards_scratch(env, monkeypatch):
-    runner = Mock(side_effect=[{"returncode": 1}, {"returncode": 0}])
+    runner = Mock(side_effect=[{"returncode": 1}, *[{"returncode": 0}] * 3])
     monkeypatch.setattr(reusable, "shell", runner)
     args = {
         "name": "word-count",
@@ -69,6 +70,12 @@ def test_build_shell_validates_success_and_discards_scratch(env, monkeypatch):
     assert not reusable.inventory()
     assert env.dispatch("list_tools", {}, "") == ["word-count"]
     assert not runner.call_args.args[0].exists()
+    env.dispatch("use_tool", {"name": args["name"], "inputs": args["inputs"]}, "")
+    assert runner.call_args.args[0].is_relative_to(env.session.path / "scratch")
+    assert not runner.call_args.args[0].exists()
+    env.dispatch("save_tool", {"name": args["name"]}, "")
+    env.dispatch("use_tool", {"name": args["name"], "inputs": args["inputs"]}, "")
+    assert runner.call_args.args[0] == env.workspace
     assert shlex.split(runner.call_args.args[1])[-1] == "two words; literal"
 
 

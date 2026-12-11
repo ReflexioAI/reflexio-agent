@@ -60,6 +60,12 @@ def build_system_prompt(
     connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
         ", ".join(sorted(PUBLIC_ENDPOINTS))
     )
+    connectors += (
+        ". The client can display Open-Meteo daily data as a forecast when the connector "
+        "response includes daily weather_code, temperature_2m_min and temperature_2m_max. "
+        "Include precipitation_probability_max when available. Use the result label for "
+        "the resolved place."
+    )
     interface = (
         resources.joinpath("context", "graphical.md").read_text(encoding="utf-8").strip()
         if html_preview

@@ -30,7 +30,7 @@ from reflexio_agent.subagents import assignment
 from reflexio_agent.tools import desktop_apps, host, reusable, vault
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
-from reflexio_agent.tools.workspace import disposable_workspace
+from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
 from reflexio_agent.workflows import steps as workflow_steps
 
 
@@ -134,6 +134,7 @@ class Environment:
         self.instructions = instructions
         self.catalog = catalog
         self.workspace = workspace if workspace is not None else home() / "workspaces" / session.id
+        self.scratch_root = session.path / "scratch"
         self.temporary_tools = {} if temporary_tools is None else temporary_tools
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
@@ -225,6 +226,7 @@ class Environment:
                 self.workspace,
                 build=tool == "build_tool",
                 temporary=self.temporary_tools,
+                scratch_root=self.scratch_root,
             )
         if tool == "browser":
             text, image = self.browser.act(args)
@@ -270,7 +272,9 @@ class Environment:
                     ),
                 )
             workspace = (
-                disposable_workspace(self.workspace) if inline else nullcontext(self.workspace)
+                disposable_workspace(self.workspace, self.scratch_root)
+                if inline
+                else nullcontext(self.workspace)
             )
             with workspace as folder:
                 child = Environment(
@@ -354,6 +358,7 @@ def run(
         if reservation is not None
         else FileLock(str(session.path / "run.lock"), timeout=0)
     ):
+        clear_scratch(session.path)
         identity = str(uuid4())
         config = settings() if config is None else config
         if isinstance(secret, tuple):

@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import shutil
 import stat
 import sys
 from contextlib import contextmanager
@@ -14,13 +15,27 @@ COUNT = 512
 
 
 @contextmanager
-def disposable_workspace(source):
-    with TemporaryDirectory(prefix="reflexio-task-") as scratch:
+def disposable_workspace(source, scratch_root=None):
+    if scratch_root is not None:
+        if scratch_root.resolve() != scratch_root:
+            raise ValueError("Disposable workspaces must use the local session directory")
+        scratch_root.mkdir(exist_ok=True)
+    with TemporaryDirectory(prefix="task-", dir=scratch_root) as scratch:
         path = Path(scratch) / "work"
         path.mkdir()
+        if not source.exists():
+            source = source.with_name(source.name + ".previous")
         if source.exists():
             restore(path, snapshot(source))
         yield path
+
+
+def clear_scratch(session_folder):
+    scratch = session_folder / "scratch"
+    if scratch.is_symlink():
+        scratch.unlink()
+    elif scratch.is_dir():
+        shutil.rmtree(scratch)
 
 
 def snapshot(root):

@@ -8,10 +8,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import UUID, uuid4
 
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
+from reflexio_agent.tools.workspace import clear_scratch
 
 TITLE_REVISION_FILE = "titles.changed"
 
@@ -272,6 +273,14 @@ def change_session(identity, action, title=None):
             (folder / "archived").touch()
             pin_session(identity, False)
         elif action == "delete":
+            workspaces = home() / "workspaces"
+            items = (workspaces / identity, workspaces / (identity + ".previous"))
+            if workspaces.is_symlink():
+                if any(item.exists() or item.is_symlink() for item in items):
+                    raise ValueError(
+                        "Move the chat workspace to a local directory before deleting it."
+                    )
+                items = ()
             pin_session(identity, False)
             pending = folder / "delete-pending"
             pending.touch()
@@ -283,13 +292,11 @@ def change_session(identity, action, title=None):
                     shutil.rmtree(item)
                 else:
                     item.unlink()
-            workspaces = home() / "workspaces"
-            if not workspaces.is_symlink():
-                for item in (workspaces / identity, workspaces / (identity + ".previous")):
-                    if item.is_dir() and not item.is_symlink():
-                        shutil.rmtree(item)
-                    else:
-                        item.unlink(missing_ok=True)
+            for item in items:
+                if item.is_dir() and not item.is_symlink():
+                    shutil.rmtree(item)
+                else:
+                    item.unlink(missing_ok=True)
             pending.unlink()
         else:
             raise ValueError("Unknown conversation action.")
@@ -301,3 +308,17 @@ def resume_deletions():
             change_session(marker.parent.name, "delete")
         except (ValueError, OSError):
             logging.getLogger(__name__).warning("Could not finish deleting %s", marker.parent.name)
+
+
+def reap_scratch():
+    for scratch in (home() / "sessions").glob("*/scratch"):
+        folder = scratch.parent
+        try:
+            if str(UUID(folder.name)) != folder.name or folder.resolve() != folder:
+                continue
+            with FileLock(str(folder / "run.lock"), timeout=0):
+                clear_scratch(folder)
+        except (Timeout, ValueError):
+            continue
+        except OSError:
+            logging.getLogger(__name__).warning("Could not clean scratch files for %s", folder.name)

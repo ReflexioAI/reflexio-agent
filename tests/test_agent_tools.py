@@ -83,8 +83,9 @@ def test_inline_assignments_copy_and_remove_workspace(tmp_path, monkeypatch, too
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
     env = engine.Environment(session, Mock(), Mock(), Mock(), Catalog.load())
-    env.workspace.mkdir(parents=True)
-    (env.workspace / "source.txt").write_text("original")
+    source = env.workspace if tool == "delegate" else env.workspace.with_suffix(".previous")
+    source.mkdir(parents=True)
+    (source / "source.txt").write_text("original")
     children = []
 
     def invoke(child, task, context):
@@ -99,7 +100,7 @@ def test_inline_assignments_copy_and_remove_workspace(tmp_path, monkeypatch, too
     result = env.dispatch(tool, args, "")
     assert result == (["Summarize"] if tool == "delegate" else args["steps"])
     assert not children[0].workspace.exists()
-    assert list(env.workspace.iterdir()) == [env.workspace / "source.txt"]
+    assert list(source.iterdir()) == [source / "source.txt"]
 
 
 @pytest.mark.unit
@@ -504,3 +505,11 @@ def test_subagent_rejects_empty_delegated_task():
 
     with pytest.raises(ValueError, match="needs instructions"):
         assignment("Use local information", " ")
+
+
+@pytest.mark.unit
+def test_inline_subagent_rejects_missing_instructions():
+    from reflexio_agent.subagents import assignment
+
+    with pytest.raises(ValueError, match="assignment instructions"):
+        assignment(" ", "Review changes", inline=True)

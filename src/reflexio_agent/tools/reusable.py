@@ -74,7 +74,7 @@ def save(name, temporary):
     return {"saved": name}
 
 
-def invoke(args, browser, workspace, *, build, temporary):
+def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
     name = args["name"]
     path = tool_path(name, existing=True)
     disposable = build or name in temporary
@@ -122,7 +122,7 @@ def invoke(args, browser, workspace, *, build, temporary):
             raise ValueError("Expected a shell script of up to 16000 characters")
         command = ["bash", "-c", script, path.stem, *(str(inputs[n]) for n in names)]
         if disposable:
-            with disposable_workspace(workspace) as scratch:
+            with disposable_workspace(workspace, scratch_root) as scratch:
                 result = shell(scratch, shlex.join(command))
         else:
             workspace.parent.mkdir(exist_ok=True)

@@ -8,7 +8,7 @@ For coding, start Docker. The first coding task downloads the sandbox image auto
 
 During chat the agent can build and use a temporary shell tool or read-only JSON API connector. If you want it for future conversations, ask the agent to save it in that turn. Saved definitions are stored under `~/.reflexio-agent/tools/` or `$REFLEXIO_HOME/tools/` when configured, and appear in `/library`. Existing tools under `~/.reflexio/tools/` remain accessible with the default data directory. Input values are supplied per call.
 
-Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Files produced there are removed when the operation finishes. Use regular shell work for files you want to keep. Subagent and workflow definitions are saved through the normal component proposal flow when they are worth reusing.
+Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Subagent and workflow definitions are saved through the normal component proposal flow when they are worth reusing.
 
 JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
 

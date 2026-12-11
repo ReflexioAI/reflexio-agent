@@ -32,6 +32,7 @@ from reflexio_agent.core.sessions import (
     Session,
     change_session,
     pin_session,
+    reap_scratch,
     resume_deletions,
     sidebar_sessions,
 )
@@ -941,6 +942,7 @@ def serve(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
         )
         resume_deletions()
+        reap_scratch()
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
