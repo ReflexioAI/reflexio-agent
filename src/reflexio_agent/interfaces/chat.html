@@ -197,10 +197,19 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Computer Use</span></header>
     <div class="settings-content">
       <h1 id="computerUseHeading">Computer Use</h1>
-      <p class="settings-lead">Choose which Mac apps Reflexio can open. Approvals cover launching the app.</p>
+      <p class="settings-lead">Let Reflexio open Mac apps on this computer when you ask.</p>
+      <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <div>
+          <h2 id="computerStatusHeading"><span>Computer Use is ready.</span> <span class="status-badge">Ready</span></h2>
+          <p class="settings-hint">Reflexio asks before it opens an app unless you change it below.</p>
+        </div>
+      </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
         <h2 id="appPermissionsHeading">Desktop apps</h2>
+        <p class="settings-hint">Approvals cover launching an app, not what happens inside it.</p>
         <div id="appPermissions"></div>
+        <div class="settings-actions"><button type="button" id="resetAppAccess" class="text-button" hidden>Reset access</button></div>
         <p id="appPermissionsStatus" class="settings-status" role="status"></p>
       </section>
     </div>
@@ -237,16 +246,33 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Voice</span></header>
     <div class="settings-content">
       <h1 id="voiceHeading">Voice</h1>
-      <p class="settings-lead">Choose how replies are read aloud on this device.</p>
+      <p class="settings-lead">Talk to Reflexio and have replies read aloud.</p>
+      <section id="dictationCard" class="settings-card" aria-labelledby="dictationHeading" hidden>
+        <h2 id="dictationHeading">Dictation</h2>
+        <p id="dictationUsage" class="settings-summary"></p>
+        <p class="settings-hint">Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.</p>
+        <label for="microphoneInput">Microphone</label>
+        <div class="settings-inline">
+          <select id="microphoneInput" aria-describedby="microphoneHint">
+            <option value="">System default</option>
+          </select>
+          <button type="button" id="allowMicrophone" hidden>Allow access</button>
+        </div>
+        <p id="microphoneHint" class="settings-hint"></p>
+      </section>
       <section class="settings-card" aria-labelledby="readAloudHeading">
         <h2 id="readAloudHeading">Read aloud</h2>
         <label for="speechEngine">Playback voice</label>
-        <select id="speechEngine">
-          <option value="local">Local neural voice · Kokoro</option>
-          <option value="system">Device voice</option>
-          <option value="elevenlabs">ElevenLabs · cloud voice</option>
-        </select>
+        <div class="settings-inline">
+          <select id="speechEngine">
+            <option value="local">Local neural voice · Kokoro</option>
+            <option value="system">Device voice</option>
+            <option value="elevenlabs">ElevenLabs · cloud voice</option>
+          </select>
+          <button type="button" id="previewVoice">Preview voice</button>
+        </div>
         <p id="speechHint" class="settings-hint"></p>
+        <p id="previewStatus" class="settings-status" role="status"></p>
       </section>
     </div>
   </main>
@@ -254,15 +280,27 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Keyboard shortcuts</span></header>
     <div class="settings-content">
       <h1 id="shortcutsHeading">Keyboard shortcuts</h1>
-      <section class="settings-card" aria-labelledby="dictationShortcutHeading">
-        <h2 id="dictationShortcutHeading"><label for="dictationShortcut">Dictate to Reflexio</label></h2>
-        <select id="dictationShortcut" aria-describedby="dictationShortcutHint">
-          <option value="">Off</option>
-          <option value="CommandOrControl+Shift+Space"></option>
-          <option value="CommandOrControl+Alt+Shift+D"></option>
-        </select>
-        <p id="dictationShortcutHint" class="settings-hint">Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review.</p>
+      <p class="settings-lead">Shortcuts are always on. Record a new combination, or clear one you don't use.</p>
+      <section class="settings-card shortcut-list" aria-labelledby="shortcutsHeading">
+        <div class="shortcut-row">
+          <div>
+            <h2 id="dictationShortcutHeading">Dictate to Reflexio</h2>
+            <p id="dictationShortcutHint" class="settings-hint">Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review.</p>
+          </div>
+          <div class="shortcut-controls">
+            <button type="button" id="dictationShortcut" class="shortcut-recorder" aria-labelledby="dictationShortcutHeading dictationShortcutKeys" aria-describedby="dictationShortcutStatus"><span id="dictationShortcutKeys" class="shortcut-keys"></span></button>
+            <button type="button" id="clearDictationShortcut" class="shortcut-clear" aria-label="Clear shortcut" title="Clear shortcut"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+            <button type="button" id="resetDictationShortcut" class="text-button" hidden>Reset to default</button>
+          </div>
+        </div>
         <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
+        <div class="shortcut-row">
+          <div>
+            <h2 id="searchShortcutHeading">Open search</h2>
+            <p class="settings-hint">Find chats, settings and actions while Reflexio is in front.</p>
+          </div>
+          <div class="shortcut-controls"><span id="searchShortcutKeys" class="shortcut-keys" role="img" aria-labelledby="searchShortcutHeading"></span></div>
+        </div>
       </section>
     </div>
   </main>
@@ -1281,7 +1319,12 @@
           choice.disabled = false;
         }
         list.replaceChildren();
-        for (const target of site ? Object.keys(rules).sort() : apps) {
+        if (!site) {
+          renderAppRules(list, apps, rules);
+          status.textContent = change.decision ? localize("Permission saved.") : "";
+          return true;
+        }
+        for (const target of Object.keys(rules).sort()) {
           const row = node("label", "");
           row.className = "access-rule";
           const choice = node("select", "");
@@ -1311,6 +1354,54 @@
       } finally {
         card.inert = false;
       }
+    }
+    const appMeaning = {ask: "Asks before opening", allow: "Opens without asking", block: "Never opens"};
+    function renderAppRules(list, apps, rules) {
+      for (const target of apps) {
+        const value = rules[target] || "ask";
+        const row = node("div", "");
+        row.className = "access-rule app-rule";
+        const text = node("div", "");
+        text.append(node("span", target), node("small", localize(appMeaning[value])));
+        const choices = node("div", "");
+        choices.className = "segmented";
+        choices.setAttribute("role", "radiogroup");
+        choices.setAttribute("aria-label", target + " permission");
+        for (const [decision, label] of [["ask", "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
+          const option = node("label", "");
+          const input = node("input", "");
+          input.type = "radio";
+          input.name = "app-" + target;
+          input.value = decision;
+          input.checked = decision === value;
+          input.onchange = async () => {
+            await showAccessRules("apps", {target, decision});
+            list.querySelector(`[name="${CSS.escape("app-" + target)}"]:checked`)?.focus();
+          };
+          option.append(input, node("span", localize(label)));
+          choices.append(option);
+        }
+        row.append(text, choices);
+        list.append(row);
+      }
+      const changed = apps.filter(target => (rules[target] || "ask") !== "ask");
+      const reset = el("#resetAppAccess");
+      reset.hidden = !changed.length;
+      reset.onclick = async () => {
+        const card = list.closest("section");
+        card.inert = true;
+        try {
+          for (const target of changed) await post("/access-rules", {group: "apps", target, decision: "ask"});
+        } catch (error) {
+          el("#appPermissionsStatus").textContent = error.message;
+          return;
+        } finally {
+          card.inert = false;
+        }
+        await showAccessRules("apps");
+        el("#appPermissionsStatus").textContent = localize("Access reset.");
+        list.querySelector("input:checked")?.focus();
+      };
     }
     el("#sitePermissionsCard").hidden = !local;
     el("#browserDefault").onchange = async event => {
@@ -1430,7 +1521,12 @@
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
     };
-    el("#voiceNav").onclick = () => showSettingsPage(el("#voicePage"));
+    el("#voiceNav").onclick = () => {
+      showSettingsPage(el("#voicePage"));
+      if (dictationCard.hidden) return;
+      describeDictation();
+      void listMicrophones();
+    };
     el("#shortcutsNav").onclick = () => showSettingsPage(el("#shortcutsPage"));
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
@@ -1605,6 +1701,69 @@
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
+    });
+    el("#previewVoice").onclick = () => replyActions.speak("voice-preview",
+      localize("Hi, this is how Reflexio reads replies aloud."), el("#previewStatus"));
+    const dictationCard = el("#dictationCard");
+    dictationCard.hidden = el("#dictate").hidden;
+    const microphoneInput = el("#microphoneInput"), allowMicrophone = el("#allowMicrophone");
+    function describeDictation() {
+      const usage = el("#dictationUsage");
+      const key = el("#shortcutsNav").hidden ? "" : localStorage.dictationShortcut ?? "CommandOrControl+Shift+Space";
+      if (!key) {
+        usage.replaceChildren(localize("Click the microphone in the message box to start, and again to send."));
+      } else {
+        const keys = node("span", "");
+        keys.className = "shortcut-keys";
+        showKeys(keys, key);
+        usage.replaceChildren(localize("Click the microphone in the message box, or press"), " ", keys, " ",
+          localize("from any app."));
+      }
+      if (!el("#shortcutsNav").hidden) {
+        const change = node("button", localize(key ? "Change" : "Set a shortcut"));
+        change.type = "button";
+        change.className = "text-button";
+        change.onclick = () => el("#shortcutsNav").click();
+        usage.append(" ", change);
+      }
+    }
+    async function listMicrophones() {
+      const inputs = await navigator.mediaDevices.enumerateDevices()
+        .then(devices => devices.filter(device => device.kind === "audioinput"), () => []);
+      // Browsers hide device names until the page may use the microphone.
+      const named = inputs.filter(device => device.label && device.deviceId && !["default", "communications"].includes(device.deviceId));
+      const saved = localStorage.microphone || "";
+      const missing = saved && !named.some(device => device.deviceId === saved);
+      microphoneInput.replaceChildren(new Option(localize("System default"), ""),
+        ...named.map(device => new Option(device.label, device.deviceId)));
+      if (missing) microphoneInput.append(new Option(localize("Saved microphone (not connected)"), saved));
+      microphoneInput.value = saved;
+      const locked = inputs.length > 0 && !inputs.some(device => device.label);
+      allowMicrophone.hidden = !locked;
+      el("#microphoneHint").textContent = localize(locked ? "Allow microphone access to list input devices."
+        : missing ? "That microphone isn't connected. Reflexio uses the system default until it's back."
+        : "Follows your system setting unless you pick one.");
+    }
+    microphoneInput.onchange = () => {
+      if (microphoneInput.value) localStorage.microphone = microphoneInput.value;
+      else localStorage.removeItem("microphone");
+      void listMicrophones();
+    };
+    allowMicrophone.onclick = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+        stream.getTracks().forEach(track => track.stop());
+      } catch {
+        el("#microphoneHint").textContent = localize("Allow microphone access to record.");
+        return;
+      }
+      await listMicrophones();
+    };
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+      if (!el("#voicePage").hidden && !dictationCard.hidden) void listMicrophones();
+    });
+    document.addEventListener("interface-language-change", () => {
+      if (!el("#voicePage").hidden && !dictationCard.hidden) describeDictation();
     });
     let chatView = 0, retryPrompt = null, pendingPrompt = null;
     async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false} = {}) {
@@ -2367,7 +2526,7 @@
         settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
-        settingsItem("voice", "Voice", "Read aloud playback voice", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio"], "#voiceNav", "#speechEngine"),
+        settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
         ...(el("#shortcutsNav").hidden ? [] : [
           settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
         ]),
@@ -2485,28 +2644,111 @@
     };
     const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
     const shortcuts = window.reflexioShortcuts;
+    const macKeys = navigator.platform.startsWith("Mac");
+    const keyLabels = macKeys
+      ? {CommandOrControl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘"}
+      : {CommandOrControl: "Ctrl", Control: "Ctrl", Alt: "Alt", Shift: "Shift", Super: "Win"};
+    function showKeys(target, accelerator) {
+      target.replaceChildren(...accelerator.split("+").map(key => {
+        const cap = node("kbd", keyLabels[key] || {Up: "↑", Down: "↓", Left: "←", Right: "→", Plus: "+"}[key] || key);
+        cap.title = key;
+        return cap;
+      }));
+    }
+    showKeys(el("#searchShortcutKeys"), "CommandOrControl+K");
+    // Turn a keydown into an Electron accelerator. The physical key keeps Option and Shift from
+    // changing the character, and at least one modifier other than Shift is required so a
+    // system-wide shortcut never swallows ordinary typing.
+    const codeKeys = {Space: "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete",
+      Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowUp: "Up", ArrowDown: "Down",
+      ArrowLeft: "Left", ArrowRight: "Right", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
+      Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`", Backslash: "\\"};
+    function acceleratorFor(event) {
+      const code = event.code;
+      const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5)
+        : /^F(?:[1-9]|1\d|2[0-4])$/.test(code) ? code : codeKeys[code];
+      if (!key) return null;
+      const parts = [];
+      if (macKeys ? event.metaKey : event.ctrlKey) parts.push("CommandOrControl");
+      if (macKeys && event.ctrlKey) parts.push("Control");
+      if (!macKeys && event.metaKey) parts.push("Super");
+      if (event.altKey) parts.push("Alt");
+      if (!parts.length) return "";
+      if (event.shiftKey) parts.push("Shift");
+      return [...parts, key].join("+");
+    }
     if (shortcuts && local && !el("#dictate").hidden) {
       el("#shortcutsNav").hidden = false;
-      const selectKey = el("#dictationShortcut"), feedback = el("#dictationShortcutStatus");
-      const mac = navigator.platform.startsWith("Mac");
-      selectKey.options[1].textContent = mac ? "⌘ ⇧ Space" : "Ctrl + Shift + Space";
-      selectKey.options[2].textContent = mac ? "⌘ ⌥ ⇧ D" : "Ctrl + Alt + Shift + D";
-      let saved = localStorage.dictationShortcut || "";
-      selectKey.value = saved;
-      if (selectKey.selectedIndex === -1) saved = selectKey.value = "";
-      async function registerShortcut(key, save) {
-        selectKey.disabled = true;
-        const registered = await shortcuts.setDictation(key).catch(() => false);
-        if (registered && save) {
-          saved = key;
-          localStorage.dictationShortcut = key;
-        }
-        feedback.textContent = registered ? "" : localize("This shortcut is unavailable. Choose another combination.");
-        selectKey.value = saved;
-        selectKey.disabled = false;
+      const recorder = el("#dictationShortcut"), keys = el("#dictationShortcutKeys"), feedback = el("#dictationShortcutStatus");
+      const clear = el("#clearDictationShortcut"), reset = el("#resetDictationShortcut");
+      const defaultKey = "CommandOrControl+Shift+Space";
+      // A missing entry follows the default; an empty one means the user cleared the shortcut.
+      const savedKey = () => localStorage.dictationShortcut ?? defaultKey;
+      let active = "", recording = false;
+      function render() {
+        recorder.classList.toggle("recording", recording);
+        if (recording) keys.replaceChildren(node("span", localize("Press keys…")));
+        else if (active) showKeys(keys, active);
+        else keys.replaceChildren(node("span", localize("Not set")));
+        clear.hidden = recording || !active;
+        reset.hidden = recording || localStorage.dictationShortcut === undefined;
       }
-      selectKey.onchange = () => registerShortcut(selectKey.value, true);
-      void registerShortcut(saved, false);
+      async function apply(key, save) {
+        const registered = await shortcuts.setDictation(key).catch(() => false);
+        if (registered) {
+          active = key;
+          if (save === "default") localStorage.removeItem("dictationShortcut");
+          else if (save) localStorage.dictationShortcut = key;
+        }
+        feedback.textContent = registered ? (save ? localize("Shortcut saved.") : "")
+          : localize("This shortcut is unavailable. Choose another combination.");
+        render();
+        return registered;
+      }
+      async function stopRecording(key) {
+        if (!recording) return;
+        recording = false;
+        recorder.removeEventListener("keydown", record, true);
+        recorder.removeEventListener("blur", cancel);
+        if (key !== null && await apply(key, true)) return;
+        // Restore the previous shortcut when the new one is cancelled or refused.
+        const message = feedback.textContent;
+        await apply(savedKey(), false);
+        if (key !== null) feedback.textContent = message;
+      }
+      const cancel = () => void stopRecording(null);
+      function record(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape") return cancel();
+        if (["Meta", "Control", "Alt", "Shift", "CapsLock", "Fn"].includes(event.key)) return;
+        const key = acceleratorFor(event);
+        if (!key) {
+          feedback.textContent = localize("Include a modifier key such as Command, Control or Alt.");
+          return;
+        }
+        void stopRecording(key);
+      }
+      recorder.onclick = async () => {
+        if (recording) return cancel();
+        recording = true;
+        feedback.textContent = "";
+        render();
+        // Release the current shortcut so pressing it again can be recorded.
+        await shortcuts.setDictation("").catch(() => false);
+        recorder.addEventListener("keydown", record, true);
+        recorder.addEventListener("blur", cancel);
+      };
+      clear.onclick = async () => {
+        await apply("", true);
+        recorder.focus();
+      };
+      reset.onclick = async () => {
+        await apply(defaultKey, "default");
+        recorder.focus();
+      };
+      render();
+      void apply(savedKey(), false);
       shortcuts.onDictation(() => {
         if (document.querySelector("dialog[open]")) return;
         showChat();

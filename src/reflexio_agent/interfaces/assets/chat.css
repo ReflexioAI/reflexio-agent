@@ -720,3 +720,39 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .access-rule span { min-width: 0; overflow-wrap: anywhere; }
 .settings-page .access-rule select { width: auto; max-width: 55%; }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
+/* Status first, like a health check: icon, one-line state with a badge, then what it means. */
+.status-card { display: flex; align-items: flex-start; gap: 12px; }
+.status-card .icon { margin-top: 2px; color: var(--subtle); }
+.status-card h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .9375rem; }
+.status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.settings-page .app-rule > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.settings-page .app-rule small { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
+.segmented { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
+.settings-page .segmented label { position: relative; margin: 0; }
+.segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span { display: block; padding: 4px 12px; border-radius: 7px; color: var(--subtle); font-size: .8125rem; font-weight: 500; }
+.segmented input:checked + span { background: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.segmented input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 1px; }
+.settings-page button.text-button { padding: 2px 0; border: 0; background: none; color: var(--subtle); font-size: .8125rem; text-decoration: underline; text-underline-offset: 3px; }
+.settings-page button.text-button:not(:disabled):hover { background: none; color: var(--ink); }
+.settings-inline { display: flex; gap: 8px; align-items: center; }
+.settings-inline select { flex: 1; min-width: 0; }
+.settings-inline button { flex: none; }
+.shortcut-list { padding-block: 6px; }
+.shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; }
+.shortcut-row ~ .shortcut-row { border-top: 1px solid var(--line); }
+.shortcut-list > .settings-status { margin: -6px 0 10px; }
+.shortcut-list > .settings-status:empty { display: none; }
+.shortcut-row h2 { margin: 0; font-size: .9375rem; }
+.shortcut-row .settings-hint { max-width: 46ch; }
+.shortcut-controls { display: flex; flex: none; align-items: center; gap: 6px; }
+.shortcut-keys { display: inline-flex; gap: 4px; align-items: center; }
+.shortcut-keys kbd { min-width: 22px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--card); font-family: inherit; font-size: .8125rem; text-align: center; }
+.shortcut-recorder { min-width: 120px; min-height: 34px; justify-content: center; display: inline-flex; align-items: center; }
+.shortcut-recorder > .shortcut-keys > span { color: var(--subtle); font-size: .8125rem; }
+.shortcut-recorder.recording { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); }
+.settings-page button.shortcut-clear { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--subtle); }
+.settings-summary .shortcut-keys { vertical-align: middle; }
+@media (max-width: 560px) {
+  .shortcut-row, .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
+}

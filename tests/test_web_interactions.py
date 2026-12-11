@@ -55,10 +55,20 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
 
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Computer Use").click()
-    app = page.get_by_role("combobox", name="Calculator permission")
-    expect(app).to_have_value("allow")
-    app.select_option("block")
-    expect(app).to_have_value("block")
+    expect(page.get_by_text("Computer Use is ready.")).to_be_visible()
+    app = page.get_by_role("radiogroup", name="Calculator permission")
+    expect(app.get_by_role("radio", name="Allow")).to_be_checked()
+    expect(page.get_by_text("Opens without asking")).to_be_visible()
+    reset = page.get_by_role("button", name="Reset access")
+    expect(reset).to_be_visible()
+    reset.click()
+    expect(page.locator("#appPermissionsStatus")).to_have_text("Access reset.")
+    expect(app.get_by_role("radio", name="Ask")).to_be_checked()
+    expect(reset).to_be_hidden()
+    app.get_by_role("radio", name="Block").check()
+    expect(app.get_by_role("radio", name="Block")).to_be_checked()
+    expect(app.get_by_role("radio", name="Block")).to_be_focused()
+    expect(page.get_by_text("Never opens")).to_be_visible()
     page.get_by_role("button", name="Browser", exact=True).click()
     site = page.get_by_role("combobox", name="https://example.com permission")
     expect(site).to_have_value("allow")
@@ -199,17 +209,57 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     })()""")
     page.reload()
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Find the weather"}))
+    # Shortcuts are always on: dictation starts on its default binding.
+    page.wait_for_function("window.requestedShortcut === 'CommandOrControl+Shift+Space'")
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Keyboard shortcuts").click()
-    shortcut = page.get_by_role("combobox", name="Dictate to Reflexio")
-    expect(shortcut).to_have_value("")
-    shortcut.select_option("CommandOrControl+Shift+Space")
-    expect(shortcut).to_be_enabled()
-    shortcut.select_option("CommandOrControl+Alt+Shift+D")
-    expect(page.locator("#dictationShortcutStatus")).to_contain_text("unavailable")
-    expect(shortcut).to_have_value("CommandOrControl+Shift+Space")
+    recorder = page.locator("#dictationShortcut")
+    keys = page.locator("#dictationShortcutKeys kbd")
+    status = page.locator("#dictationShortcutStatus")
+    reset = page.get_by_role("button", name="Reset to default")
+    expect(keys).to_have_text(["Ctrl", "Shift", "Space"])
+    expect(page.locator("#searchShortcutKeys kbd")).to_have_text(["Ctrl", "K"])
+    expect(reset).to_be_hidden()
+
+    page.get_by_role("button", name="Clear shortcut").click()
+    expect(recorder).to_have_text("Not set")
+    page.wait_for_function("window.requestedShortcut === ''")
+    assert page.evaluate("localStorage.dictationShortcut") == ""
+    expect(reset).to_be_visible()
+
+    recorder.click()
+    expect(recorder).to_have_text("Press keys…")
+    recorder.press("Shift+A")
+    expect(status).to_have_text("Include a modifier key such as Command, Control or Alt.")
+    expect(recorder).to_have_text("Press keys…")
+    recorder.press("Control+Alt+Shift+KeyD")
+    expect(status).to_contain_text("unavailable")
+    expect(recorder).to_have_text("Not set")
+
+    recorder.click()
+    recorder.press("Escape")
+    expect(recorder).to_have_text("Not set")
+    recorder.click()
+    recorder.press("Control+Shift+KeyK")
+    expect(status).to_have_text("Shortcut saved.")
+    expect(keys).to_have_text(["Ctrl", "Shift", "K"])
+    assert page.evaluate("localStorage.dictationShortcut") == "CommandOrControl+Shift+K"
+    reset.click()
+    expect(keys).to_have_text(["Ctrl", "Shift", "Space"])
+    assert page.evaluate("localStorage.dictationShortcut") is None
+    expect(reset).to_be_hidden()
+    recorder.click()
+    recorder.press("Control+Shift+KeyK")
+    expect(keys).to_have_text(["Ctrl", "Shift", "K"])
+
+    page.get_by_role("button", name="Voice").click()
+    usage = page.locator("#dictationUsage")
+    expect(usage).to_contain_text("or press")
+    expect(usage.locator("kbd")).to_have_text(["Ctrl", "Shift", "K"])
+    usage.get_by_role("button", name="Change").click()
+    expect(page.get_by_role("heading", name="Keyboard shortcuts", level=1)).to_be_visible()
     page.reload()
-    page.wait_for_function("window.requestedShortcut === 'CommandOrControl+Shift+Space'")
+    page.wait_for_function("window.requestedShortcut === 'CommandOrControl+Shift+K'")
     capture_audio_chunks(page)
 
     page.evaluate("window.pressDictation()")
@@ -227,6 +277,44 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     page.evaluate("window.pressDictation()")
     expect(draft).to_have_value("Existing draft Find the weather")
     expect(page.get_by_label("Your message", exact=True)).to_have_count(1)
+
+
+def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_page: Page):
+    page = chat_page
+    page.route(
+        "**/speech",
+        lambda route: route.fulfill(status=503, json={"error": "Speech unavailable for preview."}),
+    )
+    # Chromium only names input devices after the page has used the microphone.
+    page.evaluate("""async () => {
+        const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+        stream.getTracks().forEach(track => track.stop());
+    }""")
+    page.get_by_role("button", name="Open settings").click()
+    page.get_by_role("button", name="Voice").click()
+    usage = page.locator("#dictationUsage")
+    expect(usage).to_have_text(
+        "Click the microphone in the message box to start, and again to send."
+    )
+    expect(usage.get_by_role("button")).to_have_count(0)
+    microphone = page.get_by_role("combobox", name="Microphone")
+    expect(microphone.locator("option").first).to_have_text("System default")
+    expect(page.locator("#microphoneHint")).to_have_text(
+        "Follows your system setting unless you pick one."
+    )
+    page.evaluate("localStorage.microphone = 'unplugged-device'")
+    page.get_by_role("button", name="General").click()
+    page.get_by_role("button", name="Voice").click()
+    expect(microphone).to_have_value("unplugged-device")
+    expect(page.locator("#microphoneHint")).to_have_text(
+        "That microphone isn't connected. Reflexio uses the system default until it's back."
+    )
+    microphone.select_option("")
+    expect(microphone.locator("option")).not_to_contain_text(["Saved microphone (not connected)"])
+    assert page.evaluate("localStorage.microphone") is None
+
+    page.get_by_role("button", name="Preview voice").click()
+    expect(page.locator("#previewStatus")).to_have_text("Speech unavailable for preview.")
 
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
