@@ -55,6 +55,65 @@ REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 # Enable with the release that makes the repository public.
 REPOSITORY_PUBLIC = False
 
+# POST routes that change host settings or approve host access only from the host itself.
+HOST_ONLY_POSTS = frozenset(
+    {
+        "/settings",
+        "/credential",
+        "/star-prompt",
+        "/browser-decision",
+        "/chrome",
+        "/access-rules",
+        "/vault",
+    }
+)
+
+# JSON fields each POST route reads, with their allowed JSON types. A trailing "?" marks a
+# field that may be absent. Routes not listed still need a JSON object body.
+Kinds = type | tuple[type, ...]
+SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
+POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/vault": {"action": str, "path?": str},
+    "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
+    "/settings": {
+        "provider": str,
+        "action": str,
+        "value?": str,
+        "account_id?": (str, type(None)),
+        "name?": str,
+    },
+    "/session-action": {"id": str, "action": str, "title?": (str, type(None))},
+    "/pin": {"id": str, "pinned": bool},
+    "/appearance": {"theme": str},
+    "/credential": {"action": str, "value?": str},
+    "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
+    "/host-decision": SESSION_ID,
+    "/send": {**SESSION_ID, "text": str},
+    "/retry": {**SESSION_ID, "reply": str},
+    "/stop": SESSION_ID,
+    "/new": SESSION_ID,
+}
+
+
+class BadRequest(ValueError):
+    """A POST body that does not match its route's fields."""
+
+
+def decode_body(path: str, body: bytes) -> dict:
+    """Return a POST route's JSON object, raising BadRequest before any route code runs."""
+    args = json.loads(body)
+    if not isinstance(args, dict):
+        raise BadRequest("Expected a JSON object.")
+    for name, kinds in POST_FIELDS.get(path, {}).items():
+        field = name.removesuffix("?")
+        if field not in args:
+            if field == name:
+                raise BadRequest(f"Missing {field}.")
+            continue
+        if type(args[field]) not in (kinds if isinstance(kinds, tuple) else (kinds,)):
+            raise BadRequest(f"Invalid {field}.")
+    return args
+
 
 def star_prompt_after(root: Path) -> float:
     first_launch = root / "first-desktop-launch"
@@ -534,15 +593,7 @@ def serve(
                         return self.reply(202, {})
                     finally:
                         local.shutdown()
-                if not self.local() and self.path in {
-                    "/settings",
-                    "/credential",
-                    "/star-prompt",
-                    "/browser-decision",
-                    "/chrome",
-                    "/access-rules",
-                    "/vault",
-                }:
+                if not self.local() and self.path in HOST_ONLY_POSTS:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
                     from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
@@ -566,10 +617,8 @@ def serve(
                     return self.reply(413, {})
                 if self.path == "/device-presence" and size > 64:
                     return self.reply(413, {})
-                args = json.loads(self.rfile.read(size))
+                args = decode_body(self.path, self.rfile.read(size))
                 if self.path == "/device-presence":
-                    if not isinstance(args, dict):
-                        return self.reply(400, {})
                     devices.observe(
                         args.get("id"),
                         self.headers.get("User-Agent", ""),
@@ -580,7 +629,7 @@ def serve(
                 if self.path == "/vault":
                     try:
                         folder = vault.configure(args["action"], args.get("path", ""))
-                    except (KeyError, TypeError, ValueError, OSError) as exc:
+                    except (ValueError, OSError) as exc:
                         message = (
                             str(exc)
                             if isinstance(exc, ValueError)
@@ -629,9 +678,8 @@ def serve(
                     from reflexio_agent.interfaces.speech import synthesize
 
                     # synthesize validates both fields, so a missing one is a 400, not a 503.
-                    fields = args if isinstance(args, dict) else {}
                     try:
-                        clip, mime = synthesize(fields.get("engine"), fields.get("text"))
+                        clip, mime = synthesize(args.get("engine"), args.get("text"))
                     except BlockingIOError as exc:
                         return self.reply(409, {"error": str(exc)})
                     except ValueError as exc:
@@ -735,14 +783,10 @@ def serve(
                 if self.path == "/host-decision":
                     return self.decide_host(s.id, args)
                 if self.path == "/browser-decision":
-                    if type(args.get("allow")) is not bool:
-                        raise ValueError()
                     remember = args.get("remember", False)
                     scope = args.get("scope", "always" if remember else "turn")
-                    if (
-                        type(remember) is not bool
-                        or scope not in {"turn", "conversation", "always"}
-                        or ((remember or scope != "turn") and not args["allow"])
+                    if scope not in {"turn", "conversation", "always"} or (
+                        (remember or scope != "turn") and not args["allow"]
                     ):
                         raise ValueError()
 
@@ -885,8 +929,8 @@ def serve(
                 self.reply(200, s.id, task_after=task_after)
             except FileNotFoundError:
                 self.reply(404, {"error": "Conversation not found."})
-            except (ValueError, KeyError, TypeError):
-                self.reply(400, {})
+            except (ValueError, KeyError, TypeError) as exc:
+                self.reply(400, {"error": str(exc)} if isinstance(exc, BadRequest) else {})
 
     lan_slots = threading.BoundedSemaphore(32)
 

@@ -209,7 +209,7 @@ def test_speech_http_outcomes(host):
     for body, error in [
         ({"text": "hi"}, "Unknown speech engine."),
         ({"engine": "local"}, "Choose a passage of up to 600 characters."),
-        (["local", "hi"], "Choose a passage of up to 600 characters."),
+        (["local", "hi"], "Expected a JSON object."),
     ]:
         response = host.post("/speech", json=body)
         assert response.status_code == 400
@@ -378,6 +378,75 @@ def test_decisions_and_sends_validate_their_arguments(host):
     large = host.post("/send", json={"id": session, "text": "hi", "image": image})
     assert large.status_code == 413
     assert large.json() == {"error": "Choose an image up to 1 MB."}
+
+
+JSON_POSTS = [
+    "/device-presence",
+    "/vault",
+    "/access-rules",
+    "/chrome",
+    "/speech",
+    "/star-prompt",
+    "/visit-repository",
+    "/settings",
+    "/profile",
+    "/session-action",
+    "/pin",
+    "/appearance",
+    "/credential",
+    "/host-decision",
+    "/browser-decision",
+    "/stop",
+    "/send",
+    "/retry",
+    "/new",
+]
+
+
+JSON = {"Content-Type": "application/json"}
+
+
+def test_malformed_post_bodies_are_client_errors(host):
+    session = host.post("/new", json={}).json()
+    for path in JSON_POSTS:
+        for body in (b"[]", b'"text"', b"1", b"null"):
+            response = host.post(path, content=body, headers=JSON)
+            assert (path, body, response.status_code) == (path, body, 400)
+            assert response.json() == {"error": "Expected a JSON object."}
+    # A missing or mistyped field is a 400 even where the route maps its own failures to 409.
+    required = {
+        "/vault": {"action": "create"},
+        "/chrome": {"action": "disconnect"},
+        "/settings": {"provider": "openai", "action": "activate"},
+        "/session-action": {"id": session, "action": "archive"},
+        "/pin": {"id": session, "pinned": True},
+        "/appearance": {"theme": "dark"},
+        "/credential": {"action": "status"},
+        "/browser-decision": {"allow": True},
+        "/send": {"text": "hi"},
+        "/retry": {"reply": "turn"},
+    }
+    for path, valid in required.items():
+        known = {"id": session} if path in {"/browser-decision", "/send", "/retry"} else {}
+        for field in valid:
+            rest = {k: v for k, v in valid.items() if k != field}
+            missing = host.post(path, json={**known, **rest})
+            mistyped = host.post(path, json={**known, **valid, field: [field]})
+            assert (path, field, missing.status_code, mistyped.status_code) == (
+                path,
+                field,
+                400,
+                400,
+            )
+            assert missing.json() == {"error": f"Missing {field}."}
+            assert mistyped.json() == {"error": f"Invalid {field}."}
+    for path, body in [
+        ("/settings", {"provider": "openai", "action": "connect", "name": 1}),
+        ("/settings", {"provider": "openai", "action": "connect", "value": None}),
+        ("/credential", {"action": "set", "value": 1}),
+        ("/new", {"id": 1}),
+    ]:
+        assert host.post(path, json=body).status_code == 400
 
 
 @pytest.mark.parametrize("host", ["prompts"], indirect=True)
