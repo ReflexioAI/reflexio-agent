@@ -10,8 +10,9 @@ from reflexio_agent.context import Catalog
 from reflexio_agent.core import engine
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import shared
-from reflexio_agent.models import anthropic
+from reflexio_agent.models import anthropic, chatgpt
 from reflexio_agent.skills import metadata
+from reflexio_agent.subagents import assignment
 from reflexio_agent.workflows import steps
 
 
@@ -121,6 +122,39 @@ def test_anthropic_multimodal_messages_and_stream_events():
         anthropic.chunk({"type": "error"})
     with pytest.raises(ValueError, match="output limit"):
         anthropic.chunk({"type": "message_delta", "delta": {"stop_reason": "max_tokens"}})
+
+
+@pytest.mark.unit
+def test_chatgpt_multimodal_messages_and_failed_stream_events():
+    text = {"type": "text", "text": "Describe"}
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,YQ=="}}
+    messages = [
+        {"role": "system", "content": "Be brief"},
+        {"role": "user", "content": [text, image]},
+    ]
+    body = chatgpt.payload("test", messages, effort="low")
+    assert body["instructions"] == "Be brief"
+    assert body["reasoning"] == {"effort": "low"}
+    assert body["input"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": "Describe"},
+                {"type": "input_image", "image_url": "data:image/png;base64,YQ=="},
+            ],
+        }
+    ]
+    for kind in ("response.failed", "response.incomplete", "error"):
+        with pytest.raises(RuntimeError, match="failed or was incomplete"):
+            chatgpt.chunk({"type": kind})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("task", ["", "   ", None, ["Proofread"]])
+def test_delegation_requires_task_text(task):
+    with pytest.raises(ValueError, match="needs instructions"):
+        assignment("Proofread", task)
+    assert assignment("Proofread", "Fix typos") == ("Proofread", ["Fix typos"])
 
 
 @pytest.mark.integration

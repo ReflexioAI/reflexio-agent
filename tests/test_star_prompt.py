@@ -20,3 +20,10 @@ def test_eligibility_deadline_survives_relaunch(tmp_path):
 @pytest.mark.unit
 def test_marker_failure_disables_only_the_invitation(tmp_path):
     assert web.star_prompt_after(tmp_path / "missing-parent") == 0
+
+
+@pytest.mark.unit
+def test_unreadable_marker_disables_only_the_invitation(tmp_path):
+    # A marker that exists but cannot be inspected (a dangling link) must not raise.
+    (tmp_path / "first-desktop-launch").symlink_to(tmp_path / "missing-target")
+    assert web.star_prompt_after(tmp_path) == 0

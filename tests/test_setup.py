@@ -351,3 +351,36 @@ def test_wizard_cancels_or_activates_an_existing_account(monkeypatch, choices, a
         configure.assert_called_once_with(provider, action, "", account_id="work")
     else:
         configure.assert_not_called()
+
+
+@pytest.mark.unit
+def test_wizard_reprompts_until_cancelled(monkeypatch, capsys):
+    answers = iter(["", "4", "Q"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr(cli_setup, "configure", lambda *args, **kwargs: pytest.fail("configured"))
+    assert cli_setup.wizard() is False
+    assert "Run reflexio-agent to chat" not in capsys.readouterr().out
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        (["2", ""], ("openai", "activate", "")),
+        (["2", "n"], ("openai", "connect", "replacement-key")),
+        (["1"], ("chatgpt", "connect", "")),
+    ],
+)
+def test_wizard_reuses_saved_connection_or_asks_for_a_key(tmp_path, monkeypatch, answers, expected):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    saved = {setup.account("openai"): "saved-key"}
+    monkeypatch.setattr(setup, "credential", lambda action, account, value="": saved.get(account))
+    replies = iter(answers)
+    monkeypatch.setattr("builtins.input", lambda _: next(replies))
+    monkeypatch.setattr(cli_setup, "getpass", lambda _: "replacement-key")
+    calls = []
+    monkeypatch.setattr(
+        cli_setup, "configure", lambda *args, **kwargs: calls.append((args, kwargs))
+    )
+    assert cli_setup.wizard() is True
+    assert calls == [(expected, {"account_id": ""})]

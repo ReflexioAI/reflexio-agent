@@ -1,11 +1,74 @@
+import json
 import os
 import subprocess
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import cast
 
+import httpx
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 from reflexio_agent.interfaces import connection, desktop
+from reflexio_agent.interfaces.pairing import pair_desktop, seal_access
+
+LAUNCH_KEY = "k" * 43
+
+
+class FakeAgent(ThreadingHTTPServer):
+    """A minimal agent service that answers connection proofs and pairing requests."""
+
+    mode = "valid"
+    key = LAUNCH_KEY
+    code = "123456"
+
+    @property
+    def origin(self):
+        return f"http://{self.server_address[0]}:{self.server_port}"
+
+
+class FakeAgentHandler(BaseHTTPRequestHandler):
+    @property
+    def agent(self):
+        return cast(FakeAgent, self.server)
+
+    def log_message(self, format, *args):
+        pass
+
+    def answer(self, body):
+        self.send_response(200)
+        if self.agent.mode != "unsized":
+            self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        nonce = self.path.rsplit("/", 1)[1]
+        key = "stale-key" if self.agent.mode == "stale" else self.agent.key
+        self.answer(json.dumps(connection.proof(key, nonce)).encode())
+
+    def do_POST(self):
+        args = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        sealed = seal_access(self.agent.origin, self.agent.code, args["message"], self.agent.key)
+        self.answer(b" " * 600 if self.agent.mode == "oversized" else json.dumps(sealed).encode())
+
+
+@pytest.fixture
+def fake_agent(request):
+    host = getattr(request, "param", "127.0.0.1")
+    try:
+        server = FakeAgent((host, 0), FakeAgentHandler)
+    except OSError:
+        pytest.skip(f"Requires a loopback listener on {host}")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 @pytest.mark.browser
@@ -100,72 +163,141 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             service.terminate()
 
 
-@pytest.mark.integration
-def test_picker_remote_pairing_and_request_errors(tmp_path, monkeypatch):
-    import httpx
-
-    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    remote = "http://192.168.1.10:8765"
-    key = "A" * 43
-
-    def pair(address, code):
-        assert address == remote
-        if code != "123456":
-            response = httpx.Response(429, request=httpx.Request("POST", address + "/pair"))
-            response.raise_for_status()
-        return key
-
-    def verify(link, local=False):
-        if local:
-            raise ValueError("No local service")
-        assert link == f"{remote}/#{key}"
-        return f"{remote}/?client=desktop#{key}"
-
-    def window(url):
-        origin, token = url.rstrip("/").split("/#")
-        with httpx.Client(base_url=origin, trust_env=False) as client:
-            assert client.get("/missing").status_code == 404
-            assert client.get("/", headers={"Host": "invalid"}).status_code == 403
-            assert client.post("/connect", json={}).status_code == 403
-            client.headers.update({"Origin": origin, "Authorization": f"Bearer {token}"})
-            assert client.post("/missing", json={}).status_code == 404
-            assert client.post("/connect", content=b"").status_code == 400
-            for code, status in [("", 400), ("111111", 429), ("123456", 200)]:
-                response = client.post("/connect", json={"url": remote, "code": code})
-                assert response.status_code == status
-            assert client.post("/back", json={}).json() == {
-                "target": f"{remote}/?client=desktop#{key}"
-            }
-
-    monkeypatch.setattr(connection, "verify_link", verify)
-    monkeypatch.setattr(connection, "pair_desktop", pair)
-    monkeypatch.setattr(desktop, "open_window", window)
-    connection.open_client()
-    assert (tmp_path / "last-agent.url").read_text() == remote
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://127.0.0.1:8765",
+        "http://127.0.0.1",
+        "http://127.0.0.1:8765/chat",
+        "http://127.0.0.1:8765/?x=1",
+        "http://8.8.8.8:8765",
+        "http://0.0.0.0:8765",
+    ],
+)
+def test_agent_origin_rejects_incomplete_or_public_links(url):
+    with pytest.raises(ValueError, match="complete private Reflexio link"):
+        connection.agent_origin(url)
 
 
 @pytest.mark.unit
-def test_verify_link_rejects_unexpected_proof(monkeypatch):
-    from contextlib import contextmanager
-    from unittest.mock import MagicMock, Mock
+def test_agent_origin_normalizes_localhost_and_limits_local_links():
+    assert connection.agent_origin("http://localhost:8765/") == "http://127.0.0.1:8765"
+    assert connection.agent_origin("http://192.168.1.10:8765") == "http://192.168.1.10:8765"
+    with pytest.raises(ValueError):
+        connection.agent_origin("http://192.168.1.10:8765", local=True)
 
-    import httpx
 
-    @contextmanager
-    def stream(*args):
-        yield response
-
-    client = MagicMock()
-    client.__enter__.return_value.stream = stream
-    monkeypatch.setattr(connection.httpx, "Client", lambda **kwargs: client)
-    url = "http://127.0.0.1:1234/#" + "a" * 43
+@pytest.mark.integration
+def test_verify_link_requires_a_fresh_proof_of_the_launch_key(fake_agent):
+    link = f"{fake_agent.origin}/#{LAUNCH_KEY}"
+    assert connection.verify_link(link) == f"{fake_agent.origin}/?client=desktop#{LAUNCH_KEY}"
     with pytest.raises(ValueError, match="Invalid launch key"):
-        connection.verify_link(url[:-1])
-    response = Mock(headers={"Transfer-Encoding": "chunked"})
-    with pytest.raises(ValueError, match="Unexpected service response"):
-        connection.verify_link(url)
-    response = httpx.Response(200, request=httpx.Request("GET", url))
-    response.headers["Content-Length"] = "66"
-    response = Mock(headers=response.headers, iter_raw=lambda **kwargs: iter([b"wrong"]))
+        connection.verify_link(f"{fake_agent.origin}/#short")
+    fake_agent.mode = "stale"
     with pytest.raises(ValueError, match="Link has expired"):
-        connection.verify_link(url)
+        connection.verify_link(link)
+    fake_agent.mode = "unsized"
+    with pytest.raises(ValueError, match="Unexpected service response"):
+        connection.verify_link(link)
+
+
+@pytest.mark.unit
+def test_seal_access_rejects_a_malformed_pairing_message():
+    with pytest.raises(ValueError, match="Invalid pairing message"):
+        seal_access("http://192.168.1.10:8765", "123456", "00" * 33, LAUNCH_KEY)
+
+
+@pytest.mark.integration
+def test_pair_desktop_returns_access_only_for_the_matching_code(fake_agent):
+    assert pair_desktop(fake_agent.origin, "123456") == LAUNCH_KEY
+    with pytest.raises(ValueError, match="Could not verify host"):
+        pair_desktop(fake_agent.origin, "654321")
+    fake_agent.mode = "oversized"
+    with pytest.raises(ValueError, match="Invalid pairing response"):
+        pair_desktop(fake_agent.origin, "123456")
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("fake_agent", ["127.0.0.2"], indirect=True)
+def test_picker_guards_requests_and_pairs_with_a_remote_agent(tmp_path, monkeypatch, fake_agent):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    (tmp_path / "appearance").write_text("dark")
+    (tmp_path / "service.url").write_text("http://127.0.0.1:1/#" + LAUNCH_KEY)
+    pairings = []
+
+    def pair(address, code):
+        pairings.append((address, code))
+        if code == "429429":
+            raise httpx.HTTPStatusError(
+                "busy", request=httpx.Request("POST", address), response=httpx.Response(429)
+            )
+        if code == "500500":
+            raise httpx.HTTPStatusError(
+                "failed", request=httpx.Request("POST", address), response=httpx.Response(500)
+            )
+        return LAUNCH_KEY
+
+    monkeypatch.setattr(connection, "pair_desktop", pair)
+    outcomes = {}
+
+    def window(url):
+        origin, _, key = url.partition("/#")
+        authority = origin.removeprefix("http://")
+        headers = {"Origin": origin, "Authorization": "Bearer " + key}
+        with httpx.Client(base_url=origin, trust_env=False) as client:
+
+            def connect(url, code="", **kwargs):
+                body = json.dumps({"url": url, "code": code})
+                return client.post("/connect", content=body, headers=headers, **kwargs)
+
+            page = client.get("/")
+            outcomes["page"] = page.status_code, 'data-theme="dark"' in page.text
+            outcomes["asset"] = client.get("/assets/popup.css").headers["Content-Type"]
+            outcomes["wrong host"] = client.get("/", headers={"Host": "evil.test"}).status_code
+            outcomes["missing"] = client.get("/missing").status_code
+            outcomes["unauthorized"] = client.post("/state", headers={"Origin": origin}).status_code
+            outcomes["wrong origin"] = client.post(
+                "/state", headers={**headers, "Origin": "http://evil.test"}
+            ).status_code
+            outcomes["empty"] = client.post("/connect", headers=headers).status_code
+            outcomes["oversized"] = client.post(
+                "/connect", content=b"x" * 2049, headers=headers
+            ).status_code
+            outcomes["unknown"] = client.post("/unknown", headers=headers).status_code
+            outcomes["back before connect"] = client.post("/back", headers=headers).status_code
+            outcomes["other local"] = connect("http://127.0.0.1:2").status_code
+            outcomes["bad code"] = connect(fake_agent.origin, "12").status_code
+            outcomes["rate limited"] = connect(fake_agent.origin, "429429").status_code
+            outcomes["pair failed"] = connect(fake_agent.origin, "500500").status_code
+            outcomes["before"] = client.post("/state", headers=headers).json()
+            outcomes["connect"] = connect(fake_agent.origin + "/", " 123456 ").json()
+            outcomes["after"] = client.post("/state", headers=headers).json()
+            outcomes["back"] = client.post("/back", headers=headers).json()
+        assert authority.startswith("127.0.0.1:")
+
+    monkeypatch.setattr(desktop, "open_window", window)
+    connection.open_client()
+    target = {"target": f"{fake_agent.origin}/?client=desktop#{LAUNCH_KEY}"}
+    assert outcomes == {
+        "page": (200, True),
+        "asset": "text/css",
+        "wrong host": 403,
+        "missing": 404,
+        "unauthorized": 403,
+        "wrong origin": 403,
+        "empty": 400,
+        "oversized": 400,
+        "unknown": 404,
+        "back before connect": 400,
+        "other local": 400,
+        "bad code": 400,
+        "rate limited": 429,
+        "pair failed": 400,
+        "before": {"previous": "", "connected": False},
+        "connect": target,
+        "after": {"previous": fake_agent.origin, "connected": True},
+        "back": target,
+    }
+    assert pairings == [(fake_agent.origin, c) for c in ("429429", "500500", "123456")]
+    assert (tmp_path / "last-agent.url").read_text() == fake_agent.origin

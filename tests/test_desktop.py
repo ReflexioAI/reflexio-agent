@@ -129,13 +129,6 @@ def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
 
 
 @pytest.mark.unit
-def test_unavailable_desktop_runtime_reports_browser_alternative(monkeypatch):
-    monkeypatch.setattr(desktop.platform, "machine", lambda: "unsupported")
-    with pytest.raises(SystemExit, match="Desktop is unavailable"):
-        desktop.open_window("http://127.0.0.1:8765/")
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("error", "message"),
     [
@@ -149,3 +142,100 @@ def test_desktop_setup_failure_is_reported(monkeypatch, error, message):
     monkeypatch.setattr(desktop, "electron_runtime", Mock(side_effect=error))
     with pytest.raises(SystemExit, match=message):
         desktop.open_window("http://127.0.0.1:8765/")
+
+
+@pytest.mark.unit
+def test_unsupported_platform_points_to_the_service(monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    monkeypatch.setattr(desktop.platform, "machine", lambda: "AMD64")
+    with pytest.raises(SystemExit, match="unavailable on win32-amd64.*service start"):
+        desktop.open_window("private-url")
+
+
+@pytest.mark.unit
+def test_checkout_runtime_is_used_without_downloading(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop.platform, "machine", lambda: "x86_64")
+    checkout = tmp_path / "checkout"
+    module = checkout / "src/reflexio_agent/interfaces/desktop.py"
+    binary = checkout / "desktop/node_modules/electron/dist/electron"
+    binary.parent.mkdir(parents=True)
+    binary.touch(mode=0o700)
+    monkeypatch.setattr(desktop, "__file__", str(module))
+    monkeypatch.setattr(desktop.httpx, "stream", lambda *args, **kwargs: pytest.fail("download"))
+    assert desktop.electron_runtime() == binary
+    assert not (tmp_path / "home/runtimes").exists()
+
+
+@pytest.mark.unit
+def test_linux_download_without_executable_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop.platform, "machine", lambda: "aarch64")
+    payload = b"archive"
+    monkeypatch.setitem(desktop.DIGESTS, "linux-arm64", hashlib.sha256(payload).hexdigest())
+
+    @contextmanager
+    def download(method, url, **kwargs):
+        yield httpx.Response(200, request=httpx.Request(method, url), content=payload)
+
+    commands = []
+
+    def run(args, **kwargs):
+        commands.append(args[0])
+        (Path(args[-1]) / "electron").write_text("not executable")
+
+    monkeypatch.setattr(desktop.httpx, "stream", download)
+    monkeypatch.setattr(desktop.subprocess, "run", run)
+    with pytest.raises(SystemExit, match="missing the application executable"):
+        desktop.open_window("private-url")
+    assert commands == ["unzip"]
+    assert not any((tmp_path / "runtimes").glob("electron-*-linux-arm64"))
+
+
+@pytest.mark.unit
+def test_renderer_failure_outside_linux_does_not_fall_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop, "electron_runtime", lambda: tmp_path / "Electron")
+
+    def fail(args, **kwargs):
+        raise desktop.subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(desktop.subprocess, "run", fail)
+    monkeypatch.setattr(desktop.webbrowser, "open", lambda uri: pytest.fail("browser"))
+    with pytest.raises(SystemExit, match="Could not start Reflexio Desktop. Try"):
+        desktop.open_window("private-url")
+
+
+@pytest.mark.unit
+def test_failed_runtime_download_reports_the_error_type(tmp_path, monkeypatch):
+    def offline():
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(desktop, "electron_runtime", offline)
+    with pytest.raises(SystemExit, match=r"\(ConnectError\). Try again"):
+        desktop.open_window("private-url")
+
+
+@pytest.mark.unit
+def test_linux_fallback_prints_link_when_no_browser_opens(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(desktop.Path, "home", lambda: tmp_path)
+    binary = tmp_path / "electron"
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop, "electron_runtime", lambda: binary)
+
+    def fail(args, **kwargs):
+        raise desktop.subprocess.CalledProcessError(1, args)
+
+    def interrupt(self):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(desktop.subprocess, "run", fail)
+    monkeypatch.setattr(desktop.webbrowser, "open", lambda uri: False)
+    monkeypatch.setattr(desktop.threading.Event, "wait", interrupt)
+    desktop.open_window("http://127.0.0.1:1234/#private")
+    assert "Open this private link to connect: http://127.0.0.1:1234/#private" in (
+        capsys.readouterr().err
+    )
+    assert not any(tmp_path.glob("Reflexio-*"))

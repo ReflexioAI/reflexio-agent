@@ -1,0 +1,669 @@
+"""Edge cases of the chat page's shared browser scripts, driven through the real UI."""
+
+from uuid import uuid4
+
+import pytest
+from playwright.sync_api import Page, expect
+
+pytestmark = [pytest.mark.browser, pytest.mark.e2e]
+
+STAGE_FILE = """([name, type, bytes, padding]) => {
+    const parts = [Uint8Array.from(bytes)];
+    if (padding) parts.push(new Uint8Array(padding));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(parts, name, {type}));
+    const input = document.querySelector("#attach");
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change"));
+}"""
+
+
+def stage_file(page: Page, name: str, mime: str, data: bytes, padding: int = 0):
+    page.evaluate(STAGE_FILE, [name, mime, list(data), padding])
+
+
+def open_session(page: Page, tmp_path, monkeypatch, *events):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    for kind, data in events:
+        session.add(run, kind, data)
+    page.evaluate("(id) => localStorage.session = id", session.id)
+    page.reload()
+    return session
+
+
+def riff_webp(chunk: bytes, body: bytes) -> bytes:
+    return b"RIFF" + bytes(4) + b"WEBP" + chunk + body
+
+
+def test_unreadable_large_images_explain_the_supported_formats(chat_page: Page):
+    page = chat_page
+    status = page.locator("#attachmentStatus")
+    unsupported = "Choose a PNG, JPEG or WebP image."
+    # Each file claims an image type but its header carries no usable dimensions.
+    for name, data in [
+        ("bad-lossless.webp", riff_webp(b"VP8L", bytes(4) + b"\x00" + bytes(16))),
+        ("unknown-chunk.webp", riff_webp(b"ALPH", bytes(24))),
+        ("scan-first.jpg", b"\xff\xd8\xff\xda" + bytes(16)),
+        ("short-segment.jpg", b"\xff\xd8\xff\xe0\x00\x01" + bytes(16)),
+        ("overlong-segment.jpg", b"\xff\xd8\xff\xe0\xff\xf0" + bytes(16)),
+    ]:
+        stage_file(page, name, "image/jpeg", data, padding=1_000_000)
+        expect(status).to_have_text(unsupported)
+    png = b"\x89PNG\r\n\x1a\n" + bytes(4) + b"IHDR"
+    for width, height in [(0, 10), (8000, 8000)]:
+        size = width.to_bytes(4, "big") + height.to_bytes(4, "big")
+        stage_file(page, "huge.png", "image/png", png + size + bytes(8), padding=1_000_000)
+        expect(status).to_have_text("Choose an image up to 32 megapixels.")
+
+
+def test_image_that_cannot_be_reencoded_reports_a_retryable_error(chat_page: Page):
+    page = chat_page
+    page.evaluate("""async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 4;
+        const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        // Model a browser that cannot encode WebP output for the resized image.
+        HTMLCanvasElement.prototype.toBlob = function (callback) { callback(null); };
+        const transfer = new DataTransfer();
+        const photo = new File([png, new Uint8Array(1000000)], "photo.png", {type: "image/png"});
+        transfer.items.add(photo);
+        const input = document.querySelector("#attach");
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    }""")
+    expect(page.locator("#attachmentStatus")).to_have_text(
+        "Could not prepare this image. Try another file."
+    )
+
+
+def test_only_the_latest_of_several_queued_large_images_is_attached(chat_page: Page):
+    page = chat_page
+    page.evaluate("""async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 4;
+        const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        const gate = new Promise(resolve => { window.releaseFirst = resolve; });
+        const input = document.querySelector("#attach");
+        for (const name of ["first.png", "second.png", "third.png"]) {
+          const file = new File([png, new Uint8Array(1000000)], name, {type: "image/png"});
+          if (name === "first.png") {
+            file.arrayBuffer = async () => {
+              await gate;
+              return Blob.prototype.arrayBuffer.call(file);
+            };
+          }
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change"));
+        }
+        window.releaseFirst();
+    }""")
+    status = page.locator("#attachmentStatus")
+    expect(status).to_have_text("third.png")
+    expect(page.locator("#attachmentPreview")).to_be_visible()
+
+
+def test_unnamed_pasted_files_use_generic_labels_and_text_paste_is_ignored(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    status = page.locator("#attachmentStatus")
+    page.evaluate("""() => {
+        window.paste = (clipboardData) => {
+          const event = new Event("paste", {bubbles: true, cancelable: true});
+          if (clipboardData) Object.defineProperty(event, "clipboardData", {value: clipboardData});
+          document.querySelector("#chat textarea").dispatchEvent(event);
+        };
+        window.pasteFile = (bytes, type) => window.paste({
+          files: [new File([Uint8Array.from(bytes)], "", {type})], items: [],
+        });
+    }""")
+    # Plain text and paste events without clipboard data leave the composer alone.
+    page.evaluate("window.paste(null)")
+    page.evaluate("window.paste({files: [], items: [{kind: 'string'}]})")
+    expect(page.locator("#attachment")).to_be_hidden()
+    page.evaluate("window.pasteFile([104, 105], 'text/plain')")
+    expect(status).to_have_text("Attached file")
+    expect(page.locator("#attachmentInfo")).to_have_text("Text file · 2 B")
+    page.evaluate("""async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 4;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        window.pasteFile(new Uint8Array(await blob.arrayBuffer()), "image/png");
+    }""")
+    expect(status).to_have_text("Pasted image")
+    # Sending an image without text asks the agent to review it.
+    draft.press("Enter")
+    turn = page.get_by_role("region", name="Your message")
+    expect(turn).to_contain_text("Review the attached image.")
+    expect(turn.get_by_role("img", name="Attached image")).to_be_visible()
+
+
+def test_drag_feedback_ignores_text_and_drops_outside_the_chat(chat_page: Page):
+    page = chat_page
+    chat = page.locator("#chat")
+    drag = """([name, kind, target, related]) => {
+        const transfer = new DataTransfer();
+        if (kind === "file") transfer.items.add(new File(["Hello"], "hello.txt"));
+        else transfer.setData("text/plain", "Hello");
+        const options = {bubbles: true, dataTransfer: transfer};
+        if (related) options.relatedTarget = document.querySelector(related);
+        document.querySelector(target).dispatchEvent(new DragEvent(name, options));
+    }"""
+
+    def dispatch(name, kind, target, related=None):
+        page.evaluate(drag, [name, kind, target, related])
+
+    dispatch("dragover", "text", "#chat textarea")
+    expect(chat).not_to_have_class("file-drag")
+    dispatch("dragover", "file", "#chat textarea")
+    expect(chat).to_have_class("file-drag")
+    # Moving between elements inside the chat keeps the drop highlight.
+    dispatch("dragleave", "file", "#chat textarea", "#chat form")
+    expect(chat).to_have_class("file-drag")
+    dispatch("dragover", "file", "#sidebar")
+    expect(chat).not_to_have_class("file-drag")
+    dispatch("drop", "text", "#chat textarea")
+    dispatch("drop", "file", "#sidebar")
+    expect(page.locator("#attachment")).to_be_hidden()
+
+
+def test_sending_while_an_invalid_image_is_prepared_reports_the_failure(chat_page: Page):
+    page = chat_page
+    page.evaluate("""() => {
+        const gate = new Promise(resolve => { window.releaseImage = resolve; });
+        const file = new File([new Uint8Array(1000001)], "broken.png", {type: "image/png"});
+        file.arrayBuffer = async () => { await gate; return new ArrayBuffer(1000001); };
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        const input = document.querySelector("#attach");
+        input.files = transfer.files;
+        input.dispatchEvent(new Event("change"));
+    }""")
+    expect(page.locator("#attachmentStatus")).to_have_text("Preparing image…")
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Describe it")
+    draft.press("Enter")
+    page.evaluate("window.releaseImage()")
+    dialog = page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text("Choose a PNG, JPEG or WebP image.")
+    dialog.get_by_role("button", name="Close").click()
+    expect(draft).to_have_value("Describe it")
+
+
+def test_text_attachment_with_null_bytes_is_rejected(chat_page: Page):
+    page = chat_page
+    stage_file(page, "binary.log", "text/plain", b"abc\x00def")
+    page.get_by_role("textbox", name="Message").fill("Read")
+    page.get_by_role("button", name="Send", exact=True).click()
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Choose a UTF-8 text file.")
+
+
+def test_forecast_falls_back_to_plain_text_without_the_card_layout(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    from reflexio_agent.tools import weather
+
+    def response(source, inputs, browser):
+        return {
+            "data": {
+                "daily": {
+                    "time": ["2026-12-09", "2026-12-10"],
+                    "weather_code": [0, 61],
+                    "temperature_2m_min": [5, 7],
+                    "temperature_2m_max": [12, 14],
+                    "precipitation_probability_max": [10, None],
+                }
+            }
+        }
+
+    monkeypatch.setattr(weather, "fetch_json", response)
+    args = dict(location="Lisbon", latitude=38.7, longitude=-9.1, unit="celsius")
+    event = {"tool": "forecast", "result": weather.forecast(args, None)}
+    chat_page.route("**/assets/weather/adaptivecards.min.js", lambda route: route.abort())
+    open_session(chat_page, tmp_path, monkeypatch, ("tool_result", event))
+    card = chat_page.get_by_label("Weather forecast")
+    expect(card).to_contain_text("Lisbon")
+    expect(card).to_contain_text("5 / 12°C · 10%")
+    expect(card).to_contain_text("7 / 14°C · —")
+    expect(card).to_contain_text("Open-Meteo")
+    expect(card.locator(".forecast-card")).to_have_count(0)
+
+
+def test_search_palette_shows_how_long_ago_each_chat_was_active(chat_page: Page):
+    page = chat_page
+    now = page.evaluate("Date.now()")
+    ages = {"Just now": 10_000, "Minutes": 5 * 60_000, "Hours": 3 * 3_600_000}
+    ages["Days"] = 3 * 86_400_000
+    chats = [
+        {"id": f"chat-{i}", "title": title, "pinned": False, "updated_ms": now - age}
+        for i, (title, age) in enumerate(ages.items())
+    ]
+    page.route("**/search?*", lambda route: route.fulfill(json=chats))
+    page.get_by_role("button", name="Search", exact=True).click()
+    rows = page.get_by_role("dialog", name="Search").locator(".palette-row .palette-age")
+    expect(rows).to_have_text(["<1m", "5m", "3h", "3d"])
+    expect(rows.nth(2)).to_have_attribute("title", "Last active 3h ago")
+
+
+def test_copy_reply_without_async_clipboard_uses_the_selection_fallback(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    page = chat_page
+    page.add_init_script("""
+        Object.defineProperty(navigator, "clipboard", {value: undefined});
+        document.addEventListener("copy", event => { window.copied = event.target.value; });
+    """)
+    open_session(page, tmp_path, monkeypatch, ("user", "Share it"), ("assistant", "Copy **this**"))
+    row = page.get_by_role("group", name="Reply actions")
+    copy = row.get_by_role("button", name="Copy reply")
+    copy.click()
+    expect(row.get_by_text("Copied", exact=True)).to_be_visible()
+    assert page.evaluate("window.copied") == "Copy **this**"
+    expect(copy).to_be_focused()
+    page.evaluate("document.execCommand = () => false")
+    copy.click()
+    expect(row.get_by_text("Copy failed", exact=True)).to_be_visible()
+
+
+def test_neural_read_aloud_groups_sentences_into_passages(chat_page: Page, tmp_path, monkeypatch):
+    page = chat_page
+    sentence = "This sentence keeps going" + " and going" * 16 + "."
+    reply = "First part. " + " ".join([sentence] * 3)
+    open_session(page, tmp_path, monkeypatch, ("user", "Read"), ("assistant", reply))
+    page.evaluate("""() => {
+        window.Audio = class {
+          constructor() { window.clip = this; }
+          async play() {} pause() {} load() {} removeAttribute() {}
+        };
+    }""")
+    passages = []
+
+    def speak(route):
+        passages.append(route.request.post_data_json["text"])
+        route.fulfill(content_type="audio/wav", body=b"clip")
+
+    page.route("**/speech", speak)
+    page.get_by_role("button", name="Read aloud", exact=True).click()
+    page.wait_for_function("window.clip.src?.startsWith('blob:')")
+    page.evaluate("window.clip.onended()")
+    page.wait_for_function("() => window.clip.onended && window.clip.src")
+    expect(page.get_by_role("button", name="Pause reading")).to_be_visible()
+    page.evaluate("window.clip.onended()")
+    expect(page.get_by_role("button", name="Read aloud", exact=True)).to_be_visible()
+    assert len(passages) == 2
+    assert passages[0].startswith("First part. This sentence")
+    assert passages[1] == sentence
+    assert all(len(text) <= 500 for text in passages)
+    assert " ".join(passages).split() == reply.split()
+
+
+def test_system_read_aloud_chooses_the_best_local_voice_and_ignores_stale_utterances(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    page = chat_page
+    page.add_init_script("""localStorage.speechEngine = "system";
+    window.spoken = [];
+    Object.defineProperty(window, "speechSynthesis", {value: {
+        getVoices() {
+          const locale = navigator.language, base = locale.split("-")[0];
+          const voices = {
+            foreign: {name: "Premium Foreign", lang: "fr-FR", localService: true},
+            remote: {name: "Natural Remote", lang: locale, localService: false},
+            regional: {name: "Enhanced Regional", lang: base, localService: true},
+            exact: {name: "Enhanced Exact", lang: locale, localService: true},
+            premium: {name: "Premium Regional", lang: base + "_XX", localService: true},
+          };
+          return (window.voiceNames || Object.keys(voices)).map(name => voices[name]);
+        },
+        speak(u) { window.spoken.push(u); }, pause() {}, resume() {}, cancel() {}
+    }});
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {value: class {
+        constructor(text) { this.text = text; }
+    }});""")
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "Read"),
+        ("assistant", "First reply"),
+        ("assistant", "Second reply"),
+    )
+    replies = page.get_by_role("group", name="Reply actions")
+    first = replies.first.get_by_role("button", name="Read aloud", exact=True)
+    second = replies.last.get_by_role("button", name="Read aloud", exact=True)
+    voice = "window.spoken.at(-1).voice?.name"
+    page.evaluate("window.voiceNames = ['foreign', 'remote', 'regional', 'exact']")
+    first.click()
+    assert page.evaluate(voice) == "Enhanced Exact"
+    page.evaluate("window.voiceNames = undefined")
+    second.click()
+    assert page.evaluate(voice) == "Premium Regional"
+    # The cancelled first utterance may still report its end or an error.
+    page.evaluate("window.spoken[0].onend(); window.spoken[0].onerror()")
+    expect(replies.last.get_by_role("button", name="Pause reading")).to_be_visible()
+    expect(replies.first.get_by_text("Read aloud unavailable")).to_have_count(0)
+    page.evaluate("window.spoken[1].onend()")
+    page.evaluate("window.voiceNames = ['foreign', 'remote']")
+    first.click()
+    assert page.evaluate(voice) is None
+    # Escape hides a reply action's tooltip without leaving the button.
+    copy = replies.first.get_by_role("button", name="Copy reply")
+    copy.focus()
+    tip = copy.locator(".reply-tip")
+    expect(tip).to_be_visible()
+    copy.press("Shift")
+    expect(tip).to_be_visible()
+    copy.press("Escape")
+    expect(tip).to_be_hidden()
+    expect(copy).to_be_focused()
+
+
+def test_neural_read_aloud_handles_early_resume_switches_and_playback_errors(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    page = chat_page
+    # Browsers without Intl.Segmenter read the reply in length-limited chunks.
+    page.add_init_script("delete Intl.Segmenter")
+    open_session(
+        page,
+        tmp_path,
+        monkeypatch,
+        ("user", "Read"),
+        ("assistant", "First reply"),
+        ("assistant", "Second reply"),
+    )
+    page.evaluate("""() => {
+        window.Audio = class {
+          constructor() { window.clip = this; this.plays = 0; }
+          async play() { this.plays++; } pause() {} load() {} removeAttribute() {}
+        };
+    }""")
+    pending = []
+    page.route("**/speech", lambda route: pending.append(route))
+    replies = page.get_by_role("group", name="Reply actions")
+    first = replies.first
+    first.get_by_role("button", name="Read aloud", exact=True).click()
+    expect(first.get_by_text("Preparing local voice…")).to_be_visible()
+    first.get_by_role("button", name="Pause reading").click()
+    # Resuming before the clip arrives simply lets it play when ready.
+    first.get_by_role("button", name="Resume reading").click()
+    assert pending[0].request.post_data_json["text"] == "First reply"
+    pending[0].fulfill(content_type="audio/wav", body=b"clip")
+    page.wait_for_function("window.clip.plays === 1")
+    page.evaluate("window.clip.onerror(new Event('error'))")
+    expect(first.get_by_text("Audio playback failed")).to_be_visible()
+    expect(first.get_by_role("button", name="Read aloud", exact=True)).to_be_visible()
+
+    # Switching replies abandons the clip that was still being prepared.
+    first.get_by_role("button", name="Read aloud", exact=True).click()
+    page.wait_for_function("document.querySelector('[data-state=pause]')")
+    replies.last.get_by_role("button", name="Read aloud", exact=True).click()
+    expect(replies.last.get_by_text("Preparing local voice…")).to_be_visible()
+    assert len(pending) == 3
+    pending[2].fulfill(content_type="audio/wav", body=b"clip")
+    page.wait_for_function("window.clip.plays === 1")
+    expect(replies.last.get_by_role("button", name="Pause reading")).to_be_visible()
+    expect(first.get_by_role("button", name="Read aloud", exact=True)).to_be_visible()
+    expect(first.get_by_text("Audio playback failed")).to_have_count(0)
+
+
+def forecast_event(days, location="Reykjavik", unit="°C"):
+    result = {
+        "type": "weather.forecast.v1",
+        "location": location,
+        "source": "https://api.open-meteo.com/v1/forecast",
+        "source_name": "Open-Meteo",
+        "unit": unit,
+        "days": days,
+    }
+    return {"tool": "forecast", "result": result}
+
+
+def test_forecast_cards_handle_flat_temperatures_and_unknown_icons(
+    chat_page: Page, tmp_path, monkeypatch
+):
+    flat = {"date": "2026-12-09", "condition": "Calm", "icon": "aurora", "low": 2, "high": 2}
+    rainy = {"date": "2026-12-10", "condition": "Rain", "icon": "rain", "low": 1, "high": 4}
+    open_session(
+        chat_page,
+        tmp_path,
+        monkeypatch,
+        ("tool_result", forecast_event([{**flat, "precipitation": 0}])),
+        ("tool_result", forecast_event([{**rainy, "precipitation": 80}], "Oslo")),
+    )
+    cards = chat_page.get_by_label("Weather forecast")
+    expect(cards).to_have_count(2)
+    first, second = cards.first, cards.last
+    expect(first).to_contain_text("1-day weather forecast")
+    track = first.locator(".forecast-track span")
+    assert track.evaluate("bar => [bar.style.left, bar.style.right]") == ["50%", "50%"]
+    assert first.locator(".forecast-hero img").get_attribute("src") == (
+        "/assets/weather/not-available.svg"
+    )
+    expect(second).to_contain_text("Oslo")
+    expect(second.locator(".forecast-rain")).to_have_text("80%")
+
+
+def test_draft_grows_with_its_text_where_field_sizing_is_unsupported(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""(() => {
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => args[0] === "field-sizing" ? false : supports(...args);
+    })()""")
+    page.reload()
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("one")
+    single = draft.evaluate("field => field.offsetHeight")
+    draft.fill("one\ntwo\nthree\nfour")
+    page.wait_for_function(
+        "single => document.querySelector('#chat textarea').offsetHeight > single",
+        arg=single,
+    )
+    # Leaving the chat hides the draft; returning keeps the text and its height.
+    page.get_by_role("button", name="Open settings").click()
+    page.get_by_role("button", name="Back to chat").click()
+    expect(draft).to_have_value("one\ntwo\nthree\nfour")
+    draft.fill("")
+    page.wait_for_function("document.querySelector('#chat textarea').style.height === 'auto'")
+    page.locator("#chat .compose-actions").dispatch_event("click")
+    expect(draft).to_be_focused()
+
+
+def test_dictation_recovers_from_cancelled_permission_and_recorder_errors(chat_page: Page):
+    page = chat_page
+    mic = page.get_by_role("button", name="Start recording")
+    status = page.locator("#composerStatus")
+    page.evaluate("""() => {
+        const request = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.permission = [];
+        navigator.mediaDevices.getUserMedia = constraints => new Promise((resolve, reject) => {
+          window.permission.push({allow: () => request(constraints).then(stream => {
+            window.grantedStream = stream;
+            resolve(stream);
+          }), deny: reject});
+        });
+        const Recorder = window.MediaRecorder;
+        window.MediaRecorder = class extends Recorder {
+          constructor(...args) { super(...args); window.recorder = this; }
+        };
+    }""")
+    # Cancelling while the browser asks for permission releases a late grant.
+    mic.click()
+    expect(status).to_have_text("Waiting for microphone permission…")
+    page.get_by_role("button", name="Cancel dictation").click()
+    page.evaluate("window.permission[0].allow()")
+    page.wait_for_function(
+        "window.grantedStream?.getTracks().every(track => track.readyState === 'ended')"
+    )
+    expect(mic).to_be_enabled()
+    expect(status).to_be_empty()
+
+    mic.click()
+    page.evaluate("window.permission[1].allow()")
+    expect(status).to_contain_text("Recording from")
+    page.evaluate("window.recorder.dispatchEvent(new Event('error'))")
+    expect(status).to_have_text("Microphone recording failed.")
+    expect(page.get_by_role("group", name="Voice recording")).to_be_hidden()
+    # A late error from a recorder that was already discarded changes nothing.
+    page.evaluate("window.recorder.dispatchEvent(new Event('error'))")
+    expect(status).to_have_text("Microphone recording failed.")
+
+    mic.click()
+    page.evaluate(
+        "window.permission[2].deny(new DOMException('Requested device not found', 'NotFoundError'))"
+    )
+    expect(status).to_have_text("Requested device not found")
+    expect(mic).to_be_enabled()
+
+
+def test_dictation_reports_silence_and_unexplained_transcription_failures(chat_page: Page):
+    page = chat_page
+    responses = iter([(200, {"text": ""}), (500, {})])
+
+    def transcribe(route):
+        code, data = next(responses)
+        route.fulfill(status=code, json=data)
+
+    page.route("**/dictation", transcribe)
+    # Emit encoded chunks during capture so each stop has decodable audio.
+    page.evaluate("""() => {
+        const start = MediaRecorder.prototype.start;
+        MediaRecorder.prototype.start = function () {
+          window.gotAudioChunk = false;
+          this.addEventListener("dataavailable", event => {
+            if (event.data.size) window.gotAudioChunk = true;
+          });
+          start.call(this, 100);
+        };
+    }""")
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Keep me")
+    mic = page.get_by_role("button", name="Start recording")
+    finish = page.get_by_role("button", name="Stop and transcribe")
+    status = page.locator("#composerStatus")
+    for message in ("No speech detected.", "Could not transcribe recording."):
+        mic.click()
+        expect(finish).to_be_enabled()
+        page.wait_for_function("window.gotAudioChunk")
+        finish.click()
+        expect(status).to_have_text(message)
+        expect(draft).to_have_value("Keep me")
+
+
+def test_recording_stops_by_itself_after_two_minutes(chat_page: Page):
+    page = chat_page
+    page.clock.install()
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "long note"}))
+    page.get_by_role("button", name="Start recording").click()
+    expect(page.get_by_role("button", name="Stop and transcribe")).to_be_enabled()
+    page.clock.run_for("02:01")
+    expect(page.get_by_role("textbox", name="Message")).to_have_value("long note")
+
+
+def test_profile_shows_only_the_latest_load_and_ignores_repeat_opens(chat_page: Page):
+    page = chat_page
+    held = []
+
+    def hold(route):
+        if route.request.method == "GET":
+            held.append(route)
+        else:
+            route.fallback()
+
+    page.route("**/profile", hold)
+    page.reload()
+    page.wait_for_function("() => true")
+    assert len(held) == 1
+    page.get_by_role("button", name="Account menu").click()
+    page.locator("#editProfile").click()
+    page.locator("#connectionNav").click()
+    page.locator("#profileNav").click()
+    # Choosing the open profile tab again does not reload it.
+    page.locator("#profileNav").click()
+    page.wait_for_timeout(200)
+    assert len(held) == 3
+    name = page.get_by_label("Name", exact=True)
+    expect(name).to_be_disabled()
+    held[2].fulfill(json={"name": "Latest", "email": "", "about": "", "avatar": ""})
+    expect(name).to_have_value("Latest")
+    held[0].fulfill(json={"name": "Stale", "email": "", "about": "", "avatar": ""})
+    held[1].fulfill(status=503)
+    page.wait_for_timeout(200)
+    expect(name).to_have_value("Latest")
+    expect(page.locator("#profileStatus")).to_be_empty()
+    expect(name).to_be_enabled()
+
+
+def test_profile_tab_does_not_reload_while_a_save_is_pending(chat_page: Page):
+    page = chat_page
+    saves, loads = [], []
+
+    def track(route):
+        (saves if route.request.method == "POST" else loads).append(route)
+        if route.request.method == "GET":
+            route.fallback()
+
+    page.get_by_role("button", name="Account menu").click()
+    page.route("**/profile", track)
+    page.locator("#editProfile").click()
+    name = page.get_by_label("Name", exact=True)
+    expect(name).to_be_enabled()
+    # Cancelling the photo picker leaves the profile unchanged.
+    page.locator("#avatarFile").dispatch_event("change")
+    expect(name).to_be_enabled()
+    name.fill("Pending")
+    page.get_by_role("button", name="Save profile").click()
+    page.wait_for_function("() => true")
+    expect(name).to_be_disabled()
+    page.locator("#connectionNav").click()
+    page.locator("#profileNav").click()
+    assert len(saves) == 1 and len(loads) == 1
+    saves[0].fallback()
+    expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
+    expect(name).to_have_value("Pending")
+    assert len(loads) == 1
+
+
+def test_changing_language_before_the_profile_loads_keeps_the_greeting(chat_page: Page):
+    page = chat_page
+    held = []
+    page.route(
+        "**/profile",
+        lambda route: held.append(route) if route.request.method == "GET" else route.fallback(),
+    )
+    page.reload()
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    page.get_by_role("combobox", name="Language", exact=True).select_option("es")
+    expect(page.locator("html")).to_have_attribute("lang", "es")
+    held[0].fulfill(json={"name": "Ada Lovelace", "email": "", "about": "", "avatar": ""})
+    expect(page.locator(".sidebar-account .account-name")).to_have_text("Ada Lovelace")
+    expect(page.locator("#greeting")).to_contain_text("Ada")
+
+
+def test_search_palette_without_matches_ignores_navigation_keys(chat_page: Page):
+    page = chat_page
+    page.route("**/search?*", lambda route: route.fulfill(json=[]))
+    page.get_by_role("button", name="Search", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Search")
+    query = page.get_by_role("combobox", name="Search")
+    query.fill("zzqxj nothing matches")
+    expect(dialog.get_by_role("option")).to_have_count(0)
+    for key in ("ArrowDown", "Enter", "Control+1"):
+        query.press(key)
+    expect(dialog).to_be_visible()
+    # Opening search again keeps the same dialog and clears the query.
+    page.keyboard.press("Control+k")
+    expect(query).to_have_value("")
+    dialog.get_by_role("button", name="Commands", exact=True).click()
+    expect(dialog.get_by_role("button", name="Commands", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(query).to_be_focused()
+    query.press("Escape")
+    expect(dialog).to_be_hidden()
