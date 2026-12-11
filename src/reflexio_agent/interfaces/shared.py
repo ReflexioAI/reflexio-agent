@@ -43,6 +43,7 @@ def send(
     paired_chrome=None,
     app_access=False,
     title_worker=None,
+    vault_access=True,
 ):
     cmd, _, arg = text.partition(" ")
     if cmd in {"/extract", "/tune"}:
@@ -98,6 +99,7 @@ def send(
             host_prompt=host_prompt,
             app_access=app_access,
             title_worker=title_worker,
+            vault_access=vault_access,
         )
 
 

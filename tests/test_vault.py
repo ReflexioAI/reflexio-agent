@@ -1,0 +1,371 @@
+import errno
+import os
+
+import pytest
+
+from reflexio_agent.tools import vault
+
+pytestmark = pytest.mark.integration
+
+
+def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    assert vault.selected() is None
+    root = vault.configure("create")
+    assert root == tmp_path / "agent" / "vault"
+    assert root is not None and root.is_dir()
+    assert vault.configure("create") == root
+    assert vault.selected() == root
+    path = "Projects/Plan.md"
+    first = vault.execute(root, {"op": "create", "path": path, "content": "# Plan\n"})
+    assert vault.execute(root, {"op": "list"}) == {
+        "entries": [{"name": "Projects", "type": "folder"}],
+        "next_offset": None,
+    }
+    assert vault.execute(root, {"op": "list", "path": "Projects"})["entries"] == [
+        {"name": "Plan.md", "type": "note"}
+    ]
+    assert vault.execute(root, {"op": "read", "path": path}) == {
+        "path": path,
+        "content": "# Plan\n",
+        "revision": first["revision"],
+    }
+    with pytest.raises(FileExistsError):
+        vault.execute(root, {"op": "create", "path": path, "content": "Overwrite"})
+    note = root / path
+    note.write_text("# Edited in Obsidian\n", encoding="utf-8")
+    for op in ("update", "delete"):
+        with pytest.raises(ValueError, match="note changed"):
+            vault.execute(
+                root, {"op": op, "path": path, "content": "Stale", "revision": first["revision"]}
+            )
+    latest = vault.execute(root, {"op": "read", "path": path})
+    change = vault.execute(
+        root, {"op": "update", "path": path, "content": "Updated", "revision": latest["revision"]}
+    )
+    assert note.read_text(encoding="utf-8") == "Updated"
+    assert (root / change["previous_version"]).read_text(
+        encoding="utf-8"
+    ) == "# Edited in Obsidian\n"
+    removed = vault.execute(root, {"op": "delete", "path": path, "revision": change["revision"]})
+    assert not note.exists()
+    assert (root / removed["destination"]).read_text(encoding="utf-8") == "Updated"
+    assert vault.configure("disconnect") is None
+    assert vault.selected() is None
+    with pytest.raises(ValueError, match="selection changed"):
+        vault.execute(root, {"op": "list"})
+    assert (root / removed["destination"]).is_file()
+
+
+def test_vault_excludes_hidden_files_and_external_links(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = tmp_path / "existing"
+    root.mkdir()
+    exterior = tmp_path / "Outside.md"
+    exterior.write_text("Outside", encoding="utf-8")
+    (root / "folder-link").symlink_to(tmp_path, target_is_directory=True)
+    (root / "file-link.md").symlink_to(exterior)
+    (root / ".obsidian").mkdir()
+    (root / ".obsidian" / "settings.md").touch()
+    os.link(exterior, root / "hard-link.md")
+    os.mkfifo(root / "fifo.md")
+    (root / "media.png").touch()
+    assert vault.configure("connect", str(root)) == root
+    assert vault.execute(root, {"op": "list"})["entries"] == [
+        {"name": "hard-link.md", "type": "note"}
+    ]
+    for name in ("../Outside.md", str(exterior), ".obsidian/settings.md", "media.png"):
+        with pytest.raises(ValueError):
+            vault.execute(root, {"op": "read", "path": name})
+    for name in ("folder-link/Outside.md", "file-link.md"):
+        with pytest.raises(OSError):
+            vault.execute(root, {"op": "read", "path": name})
+    for name in ("hard-link.md", "fifo.md"):
+        with pytest.raises(ValueError, match="regular Markdown"):
+            vault.execute(root, {"op": "read", "path": name})
+    with pytest.raises(OSError):
+        vault.execute(root, {"op": "create", "path": "folder-link/New.md", "content": "Denied"})
+    assert exterior.read_text(encoding="utf-8") == "Outside"
+    assert not (tmp_path / "New.md").exists()
+
+
+def test_vault_rejects_app_storage_and_replaced_vault_root(tmp_path, monkeypatch):
+    home = tmp_path / "agent"
+    monkeypatch.setenv("REFLEXIO_HOME", str(home))
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("connect", str(tmp_path))
+    internal = home / "skills"
+    internal.mkdir()
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("connect", str(internal))
+    alias = home.with_name(home.name.upper())
+    if alias.exists():
+        with pytest.raises(ValueError, match="dedicated"):
+            vault.configure("connect", str(alias))
+    with pytest.raises(ValueError, match="absolute"):
+        vault.configure("connect", "relative")
+    with pytest.raises(ValueError, match="action"):
+        vault.configure("invalid")
+    root = vault.configure("create")
+    assert root is not None
+    root.rmdir()
+    target = tmp_path / "outside"
+    target.mkdir()
+    root.symlink_to(target, target_is_directory=True)
+    with pytest.raises(OSError):
+        vault.execute(root, {"op": "list"})
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("create")
+
+
+def test_rejects_oversized_notes_and_bad_tool_arguments(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    for args in (
+        {"op": "unknown"},
+        {"op": "list", "offset": -1},
+        {"op": "read", "path": 4},
+        {"op": "create", "path": "Note.md"},
+        {"op": "create", "path": "Note.md", "content": "é" * 130_000},
+    ):
+        with pytest.raises(ValueError):
+            vault.execute(root, args)
+    (root / "Note.md").write_bytes(b"a" * (vault.MAX_NOTE_BYTES + 1))
+    with pytest.raises(ValueError, match="256 KB"):
+        vault.execute(root, {"op": "read", "path": "Note.md"})
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
+    from uuid import uuid4
+
+    from reflexio_agent.core.engine import run
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    (root / "Note.md").write_text("private note text", encoding="utf-8")
+    session = Session(str(uuid4()))
+    seen = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose != "chat":
+            return {"changes": []}
+        seen.append(str(messages))
+        assert ("The vault tool accesses the Markdown folder" in seen[-1]) == allowed
+        if len(seen) == 1:
+            return {"tool": "vault", "args": {"op": "read", "path": "Note.md"}}
+        if allowed:
+            assert "private note text" in seen[-1]
+        else:
+            assert "Unknown tool" in seen[-1]
+        return {"reply": "Finished."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    run(session, "Read the note in my vault.", demo=True, vault_access=allowed)
+    assert len(seen) == 2
+    assert any(e["kind"] == "assistant" and e["data"] == "Finished." for e in session.events())
+    assert "private note text" not in session.log.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("op", ["update", "delete"])
+def test_preserve_a_note_changed_while_preparing_a_mutation(tmp_path, monkeypatch, op):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    observed = vault.execute(root, {"op": "read", "path": note.name})
+    read_note = vault.read_note
+
+    def edit_after_read(fd, name):
+        snapshot = read_note(fd, name)
+        note.write_text("Edited outside Reflexio", encoding="utf-8")
+        return snapshot
+
+    monkeypatch.setattr(vault, "read_note", edit_after_read)
+    with pytest.raises(ValueError, match="note changed"):
+        vault.execute(
+            root, {"op": op, "path": note.name, "content": "Edit", "revision": observed["revision"]}
+        )
+    assert note.read_text(encoding="utf-8") == "Edited outside Reflexio"
+    if op == "delete":
+        assert list((root / ".trash").iterdir()) == []
+
+
+@pytest.mark.parametrize("op", ["update", "delete"])
+def test_preserve_an_external_edit_at_the_moment_of_rename(tmp_path, monkeypatch, op):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    observed = vault.execute(root, {"op": "read", "path": note.name})
+    rename = os.rename
+
+    def edit_before_rename(source, destination, **kwargs):
+        note.write_text("Newer version", encoding="utf-8")
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", edit_before_rename)
+    with pytest.raises(ValueError, match="newer version was restored"):
+        vault.execute(
+            root, {"op": op, "path": note.name, "content": "Edit", "revision": observed["revision"]}
+        )
+    assert note.read_text(encoding="utf-8") == "Newer version"
+    (backup,) = (root / ".trash").glob("*/Note.md")
+    assert backup.read_text(encoding="utf-8") == "Newer version"
+
+
+def test_create_without_hard_link_support(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+
+    def unsupported(*args, **kwargs):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+
+    monkeypatch.setattr(os, "link", unsupported)
+    operation = {"op": "create", "path": "Note.md", "content": "Original"}
+    vault.execute(root, operation)
+    with pytest.raises(FileExistsError):
+        vault.execute(root, {**operation, "content": "Replacement"})
+    assert (root / "Note.md").read_text(encoding="utf-8") == "Original"
+    assert [p.name for p in root.iterdir()] == ["Note.md"]
+
+
+def test_update_preserves_file_permissions_and_recovers_from_publish_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    note.chmod(0o644)
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    update = {
+        "op": "update",
+        "path": note.name,
+        "content": "Edited",
+        "revision": current["revision"],
+    }
+    publish = vault.publish_note
+
+    def fail_edit(source, staged, fd, name, content, mode, **kwargs):
+        if content == b"Edited":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return publish(source, staged, fd, name, content, mode, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "publish_note", fail_edit)
+        with pytest.raises(ValueError, match="Could not publish"):
+            vault.execute(root, update)
+        assert note.read_text(encoding="utf-8") == "Original"
+
+    previous_umask = os.umask(0o077)
+    try:
+        vault.execute(root, update)
+    finally:
+        os.umask(previous_umask)
+    assert note.read_text(encoding="utf-8") == "Edited"
+    assert note.stat().st_mode & 0o777 == 0o644
+
+
+def test_update_uses_a_recovery_folder_on_the_notes_own_volume(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    path = "Mounted/Note.md"
+    current = vault.execute(root, {"op": "create", "path": path, "content": "Original"})
+    rename = os.rename
+    moves = []
+
+    def reject_cross_device(source, destination, **kwargs):
+        moves.append(source)
+        if len(moves) == 1:
+            raise OSError(errno.EXDEV, "Cross-device link")
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", reject_cross_device)
+    result = vault.execute(
+        root, {"op": "update", "path": path, "content": "Edited", "revision": current["revision"]}
+    )
+    recovery = result["previous_version"]
+    assert recovery.startswith("Mounted/.trash/")
+    assert (root / recovery).read_text(encoding="utf-8") == "Original"
+    assert (root / path).read_text(encoding="utf-8") == "Edited"
+
+
+def test_update_preserves_a_concurrent_permission_change(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    note.chmod(0o644)
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    rename = os.rename
+
+    def restrict_before_rename(source, destination, **kwargs):
+        note.chmod(0o600)
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", restrict_before_rename)
+    vault.execute(
+        root,
+        {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+    )
+    assert note.stat().st_mode & 0o777 == 0o600
+
+
+def test_reject_replaced_staging_entry_and_restore_the_note(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    rename = os.rename
+
+    def replace_staged(source, destination, **kwargs):
+        (staged,) = root.glob(".reflexio-*.tmp")
+        staged.unlink()
+        staged.symlink_to(tmp_path / "other")
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", replace_staged)
+    with pytest.raises(ValueError, match="Could not publish"):
+        vault.execute(
+            root,
+            {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+        )
+    assert note.read_text(encoding="utf-8") == "Original"
+    assert not note.is_symlink()
+
+
+def test_does_not_report_success_when_stage_is_replaced_during_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    link = os.link
+
+    def link_concurrent_replacement(source, destination, **kwargs):
+        if source.startswith(".reflexio-"):
+            staged = root / source
+            staged.unlink()
+            staged.symlink_to(tmp_path / "other")
+        link(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "link", link_concurrent_replacement)
+    with pytest.raises(ValueError, match="Could not publish"):
+        vault.execute(
+            root,
+            {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+        )
+    (backup,) = (root / ".trash").glob("*/Note.md")
+    assert backup.read_text(encoding="utf-8") == "Original"

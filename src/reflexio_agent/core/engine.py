@@ -27,7 +27,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import desktop_apps, host, reusable, weather
+from reflexio_agent.tools import desktop_apps, host, reusable, vault, weather
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.workflows import steps as workflow_steps
@@ -119,11 +119,13 @@ class Environment:
         html_preview=False,
         app_access=False,
         attachment: tuple[bytes, str] | None = None,
+        vault_root=None,
     ):
         self.host_prompt = host_prompt
         self.app_access = app_access
         self.html_preview = html_preview
         self.attachment = attachment
+        self.vault_root = vault_root
         self.instructions = instructions
         self.catalog = catalog
         self.session, self.event, self.requests, self.browser, self.depth = (
@@ -149,7 +151,12 @@ class Environment:
                 value = self.dispatch(tool, args, record["id"])
         except (ValueError, KeyError, OSError, TypeError) as e:
             value = {"error": str(e)[:500]}
-        self.event("tool_result", {"tool": tool, "call": record["id"], "result": value})
+        journal = (
+            {key: item for key, item in value.items() if key != "content"}
+            if tool == "vault" and isinstance(value, dict)
+            else value
+        )
+        self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
         if tool in {"shell", "run_tool", "host_command"}:
             observation["target"] = (
@@ -158,6 +165,8 @@ class Environment:
         return observation
 
     def dispatch(self, tool, args, source):
+        if tool == "vault" and self.vault_root is not None:
+            return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.host_prompt:
             return host.execute(args, self.host_prompt, self.requests.check, self.event)
         if tool == "open_app" and self.app_access and self.browser.prompt:
@@ -223,6 +232,7 @@ class Environment:
                 instructions=self.instructions,
                 html_preview=self.html_preview,
                 attachment=self.attachment,
+                vault_root=self.vault_root,
             )
             results = []
             for step in steps:
@@ -256,6 +266,7 @@ def invoke(env, task, context):
         host_commands=bool(env.host_prompt),
         interactive_browser=bool(getattr(env.browser, "prompt", None)),
         app_access=env.app_access,
+        vault_access=getattr(env, "vault_root", None) is not None,
     )
     result = agent.run(task, instructions=instructions)
     if result["exit_status"] != "Submitted":
@@ -280,6 +291,7 @@ def run(
     paired_chrome=None,
     app_access=False,
     title_worker=None,
+    vault_access=True,
 ):
     with (
         nullcontext()
@@ -521,6 +533,7 @@ def run(
                         html_preview=html_preview,
                         app_access=app_access,
                         attachment=attachment,
+                        vault_root=vault.selected() if vault_access else None,
                     )
                     output = invoke(
                         env,
