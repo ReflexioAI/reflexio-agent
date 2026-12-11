@@ -2479,7 +2479,8 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(page.locator("#vaultCaptureStatus")).to_have_css("display", "block")
     chat_page.emulate_media(forced_colors="active")
     expect(auto_capture).to_have_css("appearance", "auto")
-    chat_page.emulate_media(forced_colors=None)
+    chat_page.emulate_media(forced_colors="null")
+    expect(auto_capture).to_have_css("appearance", "none")
     chat_page.route(
         "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
     )
