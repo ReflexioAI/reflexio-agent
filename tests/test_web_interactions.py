@@ -65,6 +65,15 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(page.locator("#appPermissionsStatus")).to_have_text("Access reset.")
     expect(app.get_by_role("radio", name="Ask")).to_be_checked()
     expect(reset).to_be_hidden()
+    page.route(
+        "**/access-rules",
+        lambda route: route.fulfill(status=503, json={"error": "Host unavailable."}),
+        times=1,
+    )
+    app.get_by_role("radio", name="Block").check()
+    expect(page.locator("#appPermissionsStatus")).to_have_text("Host unavailable.")
+    expect(app.get_by_role("radio", name="Ask")).to_be_checked()
+    expect(page.get_by_text("Never opens")).to_have_count(0)
     app.get_by_role("radio", name="Block").check()
     expect(app.get_by_role("radio", name="Block")).to_be_checked()
     expect(app.get_by_role("radio", name="Block")).to_be_focused()

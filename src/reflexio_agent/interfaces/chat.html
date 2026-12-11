@@ -1375,8 +1375,12 @@
           input.value = decision;
           input.checked = decision === value;
           input.onchange = async () => {
-            await showAccessRules("apps", {target, decision});
-            list.querySelector(`[name="${CSS.escape("app-" + target)}"]:checked`)?.focus();
+            const name = CSS.escape("app-" + target);
+            // A failed save keeps the host's rule, so show that rule again instead of the new choice.
+            if (!await showAccessRules("apps", {target, decision})) {
+              list.querySelector(`[name="${name}"][value="${value}"]`).checked = true;
+            }
+            list.querySelector(`[name="${name}"]:checked`)?.focus();
           };
           option.append(input, node("span", localize(label)));
           choices.append(option);
