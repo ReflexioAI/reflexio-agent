@@ -148,11 +148,14 @@ def terminal_host_prompt():
 
 
 def chat(identity, demo, secret):
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker:
-        _chat(identity, demo, secret, learning_worker)
+    with (
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker,
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="title") as title_worker,
+    ):
+        _chat(identity, demo, secret, learning_worker, title_worker)
 
 
-def _chat(identity, demo, secret, learning_worker):
+def _chat(identity, demo, secret, learning_worker, title_worker):
     console = Console()
     host_prompt = terminal_host_prompt()
     s = Session(identity or str(uuid4()))
@@ -285,6 +288,7 @@ def _chat(identity, demo, secret, learning_worker):
                     secret,
                     image=image,
                     learning_worker=learning_worker,
+                    title_worker=title_worker,
                     host_prompt=host_prompt,
                 )
             except Exception as exc:

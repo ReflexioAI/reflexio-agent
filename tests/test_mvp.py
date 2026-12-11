@@ -164,6 +164,150 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
     assert "fixture" not in s.log.read_text()
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("title", ["CSV workflow setup", " "])
+def test_title_has_budget_after_tool_calls_in_graphical_chat(tmp_path, monkeypatch, title):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from json import dumps
+
+    import httpx
+
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    config = settings({"calls": 2})
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        request = [e["data"] for e in session.events() if e["kind"] == "request"][-1]
+        if request["purpose"] == "title":
+            events = [
+                {"type": "response.output_text.delta", "delta": dumps({"title": title})},
+                {"type": "response.completed", "response": {}},
+            ]
+        else:
+            if request["remaining"] == 1:
+                action = {
+                    "tool": "propose",
+                    "args": {"kind": "tools", "name": "hello", "body": "echo hello"},
+                }
+            else:
+                assert "last model request" in json["messages"][-1]["content"]
+                action = {"reply": "Draft ready."}
+            events = [{"choices": [{"delta": {"content": dumps(action)}}]}]
+        yield httpx.Response(
+            200,
+            request=httpx.Request(method, url),
+            text="".join("data: " + dumps(event) + "\n\n" for event in events),
+        )
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    with ThreadPoolExecutor() as title_worker:
+        run(
+            session,
+            "Help me set up a CSV workflow.",
+            secret="test-key",
+            config=config,
+            title_worker=title_worker,
+        )
+
+    events = session.events()
+    assert [e["data"] for e in events if e["kind"] == "request"] == [
+        {"purpose": "chat", "remaining": 1},
+        {"purpose": "chat", "remaining": 0},
+        {"purpose": "title", "remaining": 0},
+    ]
+    finished = next(e for e in events if e["kind"] == "finished")
+    title_request = next(
+        e for e in events if e["kind"] == "request" and e["data"]["purpose"] == "title"
+    )
+    assert finished["data"] == "complete" and finished["seq"] < title_request["seq"]
+    title_path = session.path / "title.txt"
+    if title.strip():
+        assert title_path.read_text() == title
+    else:
+        assert not title_path.exists()
+        assert any(e["kind"] == "title_error" for e in session.events())
+        with ThreadPoolExecutor() as title_worker:
+            run(
+                session,
+                "Please continue.",
+                secret="test-key",
+                config=config,
+                title_worker=title_worker,
+            )
+        purposes = [e["data"]["purpose"] for e in session.events() if e["kind"] == "request"]
+        assert purposes.count("title") == 1
+        assert session.events()[-1]["data"] == "complete"
+
+
+@pytest.mark.integration
+def test_pending_title_allows_followup_and_keeps_manual_rename(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from reflexio_agent.configuration import settings
+    from reflexio_agent.core.sessions import change_session
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    config = settings({"calls": 2})
+    naming, learning, release = Event(), Event(), Event()
+
+    def ask(self, messages, purpose, **kwargs):
+        self.left -= 1
+        return {"reply": "Ready."}
+
+    def title(self, conversation):
+        naming.set()
+        assert release.wait(5)
+        return "Generated conversation title"
+
+    def extract(*args, **kwargs):
+        assert naming.wait(5)
+        learning.set()
+        return []
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    monkeypatch.setattr(Requests, "conversation_title", title)
+    monkeypatch.setattr("reflexio_agent.core.engine.extract", extract)
+    with (
+        ThreadPoolExecutor(max_workers=1) as title_worker,
+        ThreadPoolExecutor(max_workers=1) as learning_worker,
+    ):
+        try:
+            run(
+                session,
+                "Prepare the workshop.",
+                secret="test-key",
+                config=config,
+                title_worker=title_worker,
+                learning_worker=learning_worker,
+            )
+            assert naming.wait(5)
+            assert learning.wait(5)
+            run(
+                session,
+                "Include bike tire repairs.",
+                secret="test-key",
+                config=config,
+                title_worker=title_worker,
+                learning_worker=learning_worker,
+            )
+            change_session(session.id, "rename", "My workshop plan")
+        finally:
+            release.set()
+
+    assert [e["data"] for e in session.events() if e["kind"] == "finished"] == [
+        "complete",
+        "complete",
+    ]
+    assert (session.path / "title.txt").read_text() == "My workshop plan"
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):

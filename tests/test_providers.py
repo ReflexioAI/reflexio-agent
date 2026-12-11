@@ -58,6 +58,7 @@ def test_provider_chat(tmp_path, monkeypatch, provider, reports_tokens):
 
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
+    (session.path / "title.txt").write_text("Greeting")
     run(session, "Hi", secret="claude-key" if provider == "anthropic" else "")
     assert len(calls) == 1
     assert [e["data"] for e in session.events() if e["kind"] == "assistant"] == ["Hello!"]
@@ -311,7 +312,7 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
 def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch):
     from reflexio_agent.components import target
 
-    # Learning has priority over naming when only two calls are available.
+    # Naming uses its own budget so both reply and learning still fit in two calls.
     monkeypatch.setenv("REFLEXIO_CALLS", "2")
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
@@ -334,6 +335,8 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
             }
             changes = [None, {**valid, "name": "../invalid"}, {**valid, "sources": ["bad"]}, valid]
             content = "```json\n" + json.dumps({"changes": changes}) + "\n```"
+        elif payload["model"] == "gpt-6-luna":
+            content = json.dumps({"title": "Favorite Japanese and Korean Foods"})
         else:
             content = json.dumps({"reply": reply})
         events = [
@@ -349,9 +352,17 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
     monkeypatch.setattr(httpx, "stream", stream)
     run(session, preference)
     events = session.events()
-    assert [e["kind"] for e in events][-3:] == ["request", "memory_updated", "finished"]
+    assert [e["data"] for e in events if e["kind"] == "request"] == [
+        {"purpose": "chat", "remaining": 1},
+        {"purpose": "extract", "remaining": 0},
+        {"purpose": "title", "remaining": 0},
+    ]
     assert next(e["data"] for e in events if e["kind"] == "assistant") == reply
-    assert events[-2]["data"]["memory"] == "food-preferences"
+    assert next(e["data"] for e in events if e["kind"] == "memory_updated")["memory"] == (
+        "food-preferences"
+    )
+    assert events[-1]["data"] == "complete"
+    assert (session.path / "title.txt").read_text() == "Favorite Japanese and Korean Foods"
     path = target("memory", "food-preferences")
     assert not (tmp_path / "learning" / "candidates").exists()
     assert path.read_text() == preference
@@ -390,6 +401,54 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
     assert config["model"] == "premium-chat-model"
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("message", "reply", "title", "valid"),
+    [
+        ("Plan a bike repair class 🚲", "Here is a plan.", "План ремонта велосипедов", False),
+        (
+            "Add spring water to my Amazon cart",
+            "The cart is blocked.",
+            "Amazon购物车验证拦截",
+            False,
+        ),
+        (
+            "Add spring water to my Amazon Fresh cart",
+            "The cart is blocked.",
+            "Amazon Fresh 购物车验证",
+            False,
+        ),
+        ("Plan a trip to Montreal", "Here is a plan.", "Weekend in Montréal", True),
+        (
+            "How do you write Tokyo in Japanese?",
+            "It's written 東京.",
+            "Writing Tokyo as 東京",
+            True,
+        ),
+        (
+            "Translate Tokyo sights and transport.",
+            "Tokyo の観光名所と交通手段 is a direct translation.",
+            "Tokyo の観光名所と交通手段",
+            False,
+        ),
+        ("How do I make borscht?", "The soup is called борщ.", "How to Make Борщ", True),
+        ("组织一个自行车维修班", "可从修轮胎开始。", "社区自行车维修班", True),
+    ],
+)
+def test_title_matches_user_writing_system(tmp_path, monkeypatch, message, reply, title, valid):
+    from reflexio_agent.models import InvalidProviderReply, Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    client = Requests(settings(), lambda *args: None, lambda: None)
+    monkeypatch.setattr(client, "ask", lambda *args, **kwargs: {"title": title})
+    conversation = [("user", message), ("assistant", reply)]
+    if valid:
+        assert client.conversation_title(conversation) == title
+    else:
+        with pytest.raises(InvalidProviderReply, match="different writing system"):
+            client.conversation_title(conversation)
+
+
 @pytest.mark.integration
 @pytest.mark.parametrize(
     ("budget", "followup", "recovers", "remaining"),
@@ -422,6 +481,7 @@ def test_chat_recovers_after_host_command(
 
     monkeypatch.setattr(httpx, "stream", stream)
     session = Session(str(uuid4()))
+    (session.path / "title.txt").write_text("Command output")
     run(session, "Print a message", secret="test-key", config=config, host_prompt=lambda *_: None)
 
     events = session.events()

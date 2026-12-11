@@ -13,6 +13,8 @@ from filelock import FileLock
 from reflexio_agent.configuration import home
 from reflexio_agent.core.attachments import IMAGE_TYPES
 
+TITLE_REVISION_FILE = "titles.changed"
+
 
 class Session:
     def __init__(self, identity: str):
@@ -223,6 +225,7 @@ def write_title(folder, title):
     with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
         tmp.write(title)
     Path(tmp.name).replace(folder / "title.txt")
+    (folder.parent.parent / TITLE_REVISION_FILE).touch()
 
 
 def change_session(identity, action, title=None):
