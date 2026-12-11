@@ -301,10 +301,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
                 thread.join(0.15)
             except KeyboardInterrupt:
                 stop(s)
-            try:
-                partial = (s.path / "partial.txt").read_text()
-            except FileNotFoundError:
-                partial = ""
+            partial = s.draft() or ""
             if partial and partial.startswith(displayed):
                 console.print(
                     display_text(partial[len(displayed) :]), end="", markup=False, highlight=False

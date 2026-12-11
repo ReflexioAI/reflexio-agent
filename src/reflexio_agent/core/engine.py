@@ -1,13 +1,12 @@
 import base64
 import json
 import logging
-import os
 import time
 from contextlib import nullcontext, suppress
 from uuid import uuid4
 
 import httpx
-from filelock import FileLock, Timeout
+from filelock import Timeout
 
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
@@ -18,7 +17,6 @@ from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.core.sessions import write_title
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -312,11 +310,7 @@ def run(
     title_worker=None,
     vault_access=True,
 ):
-    with (
-        nullcontext()
-        if reservation is not None
-        else FileLock(str(session.path / "run.lock"), timeout=0)
-    ):
+    with nullcontext() if reservation is not None else session.run_lock():
         try:
             clear_scratch(session.path)
         except OSError:
@@ -352,15 +346,13 @@ def run(
                     if text.endswith(secret[:size]):
                         text = text[:-size]
                         break
-            temp = session.path / "partial.tmp"
-            temp.write_text(clean(text))
-            os.replace(temp, session.path / "partial.txt")
+            session.write_draft(clean(text))
 
         def event(kind, data):
             return session.add(identity, kind, clean(data))
 
         def check():
-            if (session.path / ("cancel-" + identity)).exists():
+            if session.cancelled(identity):
                 raise InterruptedError("Run cancelled")
 
         browser = Browser(
@@ -386,11 +378,8 @@ def run(
                 pairing=chrome_pairing,
             )
         history = session.events()
-        started = {e["run"] for e in history if e["kind"] == "started"}
-        ended = {e["run"] for e in history if e["kind"] == "finished"}
-        for abandoned in started - ended:
-            session.add(abandoned, "finished", "Interrupted before completion")
-        (session.path / "partial.txt").unlink(missing_ok=True)
+        session.close_abandoned_runs(history)
+        session.clear_draft()
         catalog = Catalog.load()
         started = {
             "components": catalog.versions(),
@@ -479,8 +468,8 @@ def run(
                     json.dumps([config["provider"], config["base_url"], config.get("title_model")])
                 )
                 try:
-                    with FileLock(str(session.path / "title.lock"), timeout=0):
-                        if (session.path / "title.txt").exists():
+                    with session.title_lock():
+                        if session.has_title():
                             return
                         cutoff = time.time() - 60
                         if any(
@@ -507,8 +496,8 @@ def run(
                                 proposed = proposed.replace(title_requests.secret, "[redacted]")
                             with session.learning_commit():
                                 # A manual rename can happen while the provider is responding.
-                                if not (session.path / "title.txt").exists():
-                                    write_title(session.path, " ".join(proposed.split())[:100])
+                                if not session.has_title():
+                                    session.set_title(" ".join(proposed.split())[:100])
                 except (Timeout, FileNotFoundError, InterruptedError):
                     pass
                 except Exception as exc:
@@ -591,7 +580,7 @@ def run(
                     event("assistant", output)
                     if requests.left and learning_worker is None:
                         learn()
-                    if not demo and not (session.path / "title.txt").exists():
+                    if not demo and not session.has_title():
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
                         conversation = [
@@ -618,5 +607,5 @@ def run(
                 else type(exc).__name__,
             )
         finally:
-            (session.path / "partial.txt").unlink(missing_ok=True)
+            session.clear_draft()
             browser.close()
