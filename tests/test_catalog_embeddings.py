@@ -32,14 +32,18 @@ def test_unicode_keyword_search_includes_unsegmented_text():
     body = "x " * 225 + "請求書 " + "x " * 145 + "ｍｅｎｕ ｌｉｓｔ ｏｒｄｅｒ"
     excerpt = Catalog({("memory", "mixed"): body}, {}).retrieve("請求書 menu list order")
     assert "請求書" in excerpt and "ｍｅｎｕ ｌｉｓｔ ｏｒｄｅｒ" in excerpt
+    body = "ｶﾞﾗｽ " + "Straße " * 100 + "ｶﾞﾗｽ " + "Straße " * 75 + "ｍｅｎｕ"
+    excerpt = Catalog({("memory", "mixed"): body}, {}).retrieve("ガラス menu")
+    assert "ｶﾞﾗｽ" in excerpt and "ｍｅｎｕ" in excerpt
 
 
 @pytest.mark.unit
 def test_hybrid_results_keep_both_lexical_and_semantic_passages():
-    later = "我住在上海。"
-    catalog = Catalog({("memory", "profile"): "I have several hobbies. " + "x " * 300 + later}, {})
+    later = "我住在上海。" + "记忆内容" * 95
+    body = "woodworking " * 30 + "hobbies: kayaking. " + "x " * 300 + later
+    catalog = Catalog({("memory", "profile"): body}, {})
     result = catalog.retrieve("hobbies", semantic=[("memory", "profile", later)])
-    assert "I have several hobbies" in result and later in result
+    assert "hobbies: kayaking" in result and later in result
 
 
 @pytest.mark.integration

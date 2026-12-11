@@ -1,49 +1,70 @@
-import re
 import unicodedata
 from bisect import bisect_left
-from itertools import groupby
+from collections import Counter
 
 
 def _normalize(text):
     return unicodedata.normalize("NFKC", text).casefold()
 
 
-def _latin_or_ascii(char):
-    return char.isascii() or unicodedata.name(char, "").startswith("LATIN ")
-
-
 def _runs(text):
-    for token in re.finditer(r"[^\W_]+", text):
-        offset = token.start()
-        for latin, chars in groupby(token[0], _latin_or_ascii):
-            run = "".join(chars)
-            yield latin, offset, run
-            offset += len(run)
+    start = 0
+    script = None
+    for index, char in enumerate(text):
+        folded = char if char.isascii() else _normalize(char)[0]
+        if unicodedata.category(folded).startswith("M"):
+            continue
+        next_script = (
+            folded.isascii() or unicodedata.name(folded, "").startswith("LATIN ")
+            if folded.isalnum()
+            else None
+        )
+        if next_script != script:
+            if script is not None:
+                yield script, start, text[start:index]
+            start, script = index, next_script
+    if script is not None:
+        yield script, start, text[start:]
 
 
 def _positions(text, words, grams):
-    positions = {}
-    for latin, offset, run in _runs(_normalize(text)):
+    for latin, offset, source in _runs(text):
+        run = _normalize(source)
         if latin:
             if run in words:
-                positions.setdefault(run, offset)
+                yield offset, offset + len(source), run
         else:
             for gram in grams:
-                if gram not in positions and (index := run.find(gram)) >= 0:
-                    positions[gram] = offset + index
-    return positions
+                index = run.find(gram)
+                while index >= 0:
+                    start, end = index, index + len(gram)
+                    if len(source) != len(run):
+
+                        def length(pos, source=source):
+                            return len(_normalize(source[:pos]))
+
+                        start = bisect_left(range(len(source) + 1), start, key=length)
+                        end = bisect_left(range(len(source) + 1), end, key=length)
+                    yield offset + start, offset + end, gram
+                    index = run.find(gram, index + 1)
 
 
 def _excerpt(body, positions):
-    if not positions:
-        return body[:600]
-    offsets = sorted(positions.values())
-    anchor = max(offsets, key=lambda start: sum(start <= pos < start + 500 for pos in offsets))
-    # Normalization can expand characters. Convert the anchor back to a source offset.
-    start = bisect_left(
-        range(len(body) + 1), max(0, anchor - 80), key=lambda offset: len(_normalize(body[:offset]))
-    )
-    return body[start : start + 600]
+    hits = sorted((hit for hit in positions if hit[1] - hit[0] <= 600), key=lambda hit: hit[1])
+    counts = Counter()
+    left, best, offset = 0, 0, 0
+    for start, end, term in hits:
+        counts[term] += 1
+        while end - hits[left][0] > 600:
+            old = hits[left][2]
+            counts[old] -= 1
+            if not counts[old]:
+                del counts[old]
+            left += 1
+        if len(counts) > best:
+            best = len(counts)
+            offset = max(0, end - 600, min(start, hits[left][0]) - 80)
+    return body[offset : offset + 600]
 
 
 def unicode_matches(entries, query):
@@ -52,7 +73,8 @@ def unicode_matches(entries, query):
         return []
     grams = {}
     words = {}
-    for latin, _, run in _runs(_normalize(query)[:4000]):
+    for latin, _, original in _runs(query[:4000]):
+        run = _normalize(original)
         if latin:
             words[run] = None
         else:
@@ -62,8 +84,10 @@ def unicode_matches(entries, query):
     words = set(list(words)[: 16 - len(grams)])
     matches = []
     for (kind, name), body in entries.items():
-        positions = _positions(body, words, grams)
-        score = len(positions.keys() | _positions(name, words, grams).keys())
+        positions = list(_positions(body, words, grams))
+        score = len(
+            {hit[2] for hit in positions} | {hit[2] for hit in _positions(name, words, grams)}
+        )
         if score:
             matches.append((-score, kind, name, _excerpt(body, positions)))
     return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
@@ -79,9 +103,7 @@ def fuse(lexical, semantic):
             scores[key] = scores.get(key, 0.0) + 1 / (60 + rank)
             previous = results.get(key)
             if previous and excerpt not in previous[2] and previous[2] not in excerpt:
-                # Leave room for the matching passage from the second ranking.
-                prefix = previous[2][: max(0, 597 - len(excerpt))]
-                excerpt = f"{prefix} … {excerpt}" if prefix else excerpt
+                excerpt = f"{previous[2]} … {excerpt}"
             elif previous and excerpt in previous[2]:
                 excerpt = previous[2]
             results[key] = (kind, name, excerpt)

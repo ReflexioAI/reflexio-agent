@@ -108,7 +108,7 @@ class Catalog:
             ranked = fuse(ranked, unicode_rank)
         if semantic:
             ranked = fuse(ranked, semantic)
-        return "\n".join(f"{kind}/{name}: {snippet[:600]}" for kind, name, snippet in ranked[:20])[
+        return "\n".join(f"{kind}/{name}: {snippet[:1400]}" for kind, name, snippet in ranked[:20])[
             :6000
         ]
 
