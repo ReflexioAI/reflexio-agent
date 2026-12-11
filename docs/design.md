@@ -24,13 +24,14 @@ The graphical client loads Microsoft's Adaptive Cards browser bundle on the firs
 ## Computer access
 
 Routine commands can run inside the isolated Docker workspace. A graphical
-chat turn can use that workspace exclusively, ask for each host batch, or use
-saved batch approvals when initiated on the host. The service limits saved
-approvals to supported system commands with fixed read-only arguments. An
-approval matches the resolved executable paths, argument lists, batch order,
-and exact working directory. The host operating system enforces the service
-account's permissions on approved host commands. The interactive CLI can scope
-approval to its own conversation. Mac app launch and paired Chrome have their own saved rules
+chat turn can use that workspace exclusively, ask for each host batch, or have
+a separate model request review each proposed batch. Review uses the current
+user request and the executable arguments and working directory. Only an
+explicit allow verdict skips manual approval. A block stops the batch, and
+missing or invalid verdicts fall back to one-time approval. Review is opt-in
+on the host and counts toward the model request budget. The host OS enforces
+the service account's permissions on executed commands. The interactive CLI
+can scope approval to its own conversation. Mac app launch and paired Chrome have their own saved rules
 by application and by HTTP origin respectively. Paired Chrome uses the saved
 browsing default when there is no site rule. A block takes precedence over a
 temporary turn or conversation approval.

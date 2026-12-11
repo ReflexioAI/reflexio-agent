@@ -115,6 +115,7 @@ class Environment:
         depth=0,
         *,
         host_prompt=None,
+        host_review=None,
         instructions="",
         html_preview=False,
         app_access=False,
@@ -122,6 +123,7 @@ class Environment:
         vault_root=None,
     ):
         self.host_prompt = host_prompt
+        self.host_review = host_review
         self.app_access = app_access
         self.html_preview = html_preview
         self.attachment = attachment
@@ -164,11 +166,23 @@ class Environment:
             )
         return observation
 
+    def approve_host(self, details, check):
+        assert self.host_prompt is not None
+        if self.host_review is not None:
+            decision = host.review(details, self.host_review, self.requests)
+            check()
+            self.event("host_review", {"decision": decision})
+            if decision == "allow":
+                return
+            if decision == "block":
+                raise ValueError("The terminal reviewer blocked this command batch.")
+        self.host_prompt(details, check)
+
     def dispatch(self, tool, args, source):
         if tool == "vault" and self.vault_root is not None:
             return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.host_prompt:
-            return host.execute(args, self.host_prompt, self.requests.check, self.event)
+            return host.execute(args, self.approve_host, self.requests.check, self.event)
         if tool == "open_app" and self.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
@@ -288,6 +302,7 @@ def run(
     html_preview=False,
     browser_prompt=None,
     host_prompt=None,
+    review_host=False,
     paired_chrome=None,
     app_access=False,
     title_worker=None,
@@ -535,6 +550,7 @@ def run(
                         catalog,
                         instructions=personal_instructions(),
                         host_prompt=host_prompt,
+                        host_review=message if review_host else None,
                         html_preview=html_preview,
                         app_access=app_access,
                         attachment=attachment,

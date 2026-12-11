@@ -186,7 +186,7 @@ class Requests:
                 "POST",
                 endpoint + path,
                 headers=headers,
-                timeout=8 if purpose == "title" else 60,
+                timeout=8 if purpose in {"title", "host_review"} else 60,
                 json=payload,
             ) as response:
                 observed = time.time()
@@ -259,7 +259,7 @@ class Requests:
                             last_update = time.monotonic()
                 if (claude or responses_api) and not completed:
                     raise ValueError("Incomplete provider response")
-                if purpose in {"chat", "extract", "tune", "title"}:
+                if purpose in {"chat", "extract", "tune", "title", "host_review"}:
                     lines = content.strip().splitlines()
                     if (
                         len(lines) >= 3

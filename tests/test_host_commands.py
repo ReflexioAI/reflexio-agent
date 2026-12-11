@@ -44,18 +44,39 @@ def test_invalid_batch(commands):
 
 
 @pytest.mark.parametrize(
-    "commands, allowed",
+    "result, expected",
     [
-        ([["/usr/bin/uname", "-s"], ["/bin/ls", "-la"]], True),
-        ([], False),
-        ([["/tmp/uname", "-s"]], False),
-        ([["/usr/bin/uname", "-X"]], False),
-        ([["/usr/bin/uname", "-s"], ["/bin/sh", "-c", "uname -s"]], False),
-        ([["/usr/bin/security", "find-generic-password"]], False),
+        ({"decision": "allow"}, "allow"),
+        ({"decision": "ask"}, "ask"),
+        ({"decision": "block"}, "block"),
+        ({"decision": "allow", "extra": True}, "unavailable"),
+        ({"decision": []}, "unavailable"),
+        (None, "unavailable"),
     ],
 )
-def test_trust_requires_supported_system_executables_and_arguments(commands, allowed):
-    assert host.can_trust({"commands": commands}) is allowed
+def test_host_review_only_accepts_explicit_decisions(result, expected):
+    from unittest.mock import Mock
+
+    ask = Mock(return_value=result)
+    requests = Mock(left=3, secret="redact-this", ask=ask)
+    details = {"cwd": "/tmp", "commands": [["/some/tool", "redact-this"]]}
+    assert host.review(details, "Read the selected report", requests) == expected
+    messages, purpose = ask.call_args.args
+    assert purpose == "host_review"
+    assert messages[0]["role"] == "system"
+    assert json.loads(messages[1]["content"])["commands"] == [["/some/tool", "[redacted]"]]
+
+
+def test_host_review_preserves_the_last_request_and_cancellation():
+    from unittest.mock import Mock
+
+    requests = Mock(left=1, secret="")
+    assert host.review({}, "Read the report", requests) == "unavailable"
+    requests.ask.assert_not_called()
+    requests.left = 3
+    requests.ask.side_effect = InterruptedError
+    with pytest.raises(InterruptedError):
+        host.review({}, "Read the report", requests)
 
 
 @pytest.mark.browser
@@ -66,13 +87,22 @@ def test_chat_runs_command_only_after_approval(tmp_path):
 
     from playwright.sync_api import expect, sync_playwright
 
-    alternate = tmp_path / "two  spaces café"
-    alternate.mkdir()
     script = """
-from reflexio_agent.configuration import home
+import json
+import sys
 from reflexio_agent.interfaces.web import serve
 from reflexio_agent.models import Requests
 def ask(self, messages, purpose, **kwargs):
+    if purpose == 'host_review':
+        data = json.loads(messages[-1]['content'])
+        user = data['request']
+        if user == 'Review unavailable':
+            raise RuntimeError('offline judge')
+        if user == 'Review blocked':
+            return {'decision': 'block'}
+        if user == 'Review uncertain':
+            return {'decision': 'ask'}
+        return {'decision': 'allow'}
     if purpose != 'chat':
         return {'changes': []}
     if 'Tool observation:' in str(messages[-1]):
@@ -80,14 +110,10 @@ def ask(self, messages, purpose, **kwargs):
             return {'reply': 'Host commands unavailable in workspace mode.'}
         return {'reply': 'Host check finished.'}
     user = str(messages[-1])
-    if 'shell script' in user:
-        return {'tool': 'host_command', 'args': {'commands': [['/bin/sh', '-c', 'uname -s']]}}
-    args = {'commands': [['/usr/bin/uname', '-s']]}
-    if 'different directory' in user:
-        args['cwd'] = str(home() / 'two  spaces café')
-    if 'different arguments' in user:
-        args['commands'] = [['/usr/bin/uname', '-m']]
-    return {'tool': 'host_command', 'args': args}
+    if 'Review' in user:
+        commands = [[sys.executable, '-c', 'print("reviewed")']]
+        return {'tool': 'host_command', 'args': {'commands': commands}}
+    return {'tool': 'host_command', 'args': {'commands': [['/usr/bin/uname', '-s']]}}
 Requests.ask = ask
 serve(0, True, '')
 """
@@ -184,75 +210,36 @@ serve(0, True, '')
                 page.reload()
                 open_general()
                 expect(mode).to_have_value("workspace")
-                mode.select_option("trusted")
+                mode.select_option("review")
                 page.get_by_role("button", name="Back to chat").click()
-                ask_again()
-                trust_button = banner.get_by_role("button", name="Run and trust this batch")
-                expect(trust_button).to_be_visible()
-                permissions = tmp_path / "permissions.json"
-                permissions.mkdir()
-                page.once("dialog", lambda dialog: dialog.dismiss())
-                with (
-                    page.expect_response("**/host-decision") as denied,
-                    page.expect_event("dialog") as alert,
-                ):
-                    trust_button.click()
-                assert denied.value.status == 409
-                expect(banner.get_by_role("button", name="Run once")).to_be_visible()
-                assert alert.value.message == "Could not save this trusted command. Try Run once."
-                permissions.rmdir()
-                trust_button.click()
-                expect(page.get_by_text("Host check finished.")).to_have_count(3)
-
-                # A new conversation can use the saved host rule after a reload.
                 page.reload()
                 page.get_by_role("button", name="New chat", exact=True).click()
-                ask_again()
-                expect(page.get_by_text("Host check finished.")).to_have_count(1)
-                expect(banner).to_be_hidden()
-                activity.get_by_text("Activity", exact=True).click()
-                activity.get_by_text("Host command", exact=True).click()
-                expect(activity.get_by_text("Exit status 0")).to_be_visible()
-
                 message = page.get_by_role("textbox", name="Message")
-                for prompt, eligible, count in (
-                    ("Check in a different directory", True, 2),
-                    ("Check with different arguments", True, 3),
-                    ("Check with a shell script", False, 4),
+                for prompt, decision, count in (
+                    ("Review routine action", "allow", 1),
+                    ("Review blocked", "block", 2),
+                    ("Review uncertain", "ask", 3),
+                    ("Review unavailable", "unavailable", 4),
                 ):
                     message.fill(prompt)
                     message.press("Enter")
-                    expect(banner.get_by_role("button", name="Run once")).to_be_visible()
-                    expect(trust_button).to_have_count(int(eligible))
-                    if prompt == "Check in a different directory":
-                        expected_directory = json.dumps(str(alternate.resolve()))
-                        assert banner.locator("p code").inner_text() == expected_directory
-                    if not eligible:
-                        forged = page.evaluate("""async () => {
-                          const id = localStorage.session;
-                          const headers = {Authorization: 'Bearer ' + sessionStorage.access};
-                          const rows = await fetch('/' + id, {
-                            headers: {...headers, 'X-Reflexio-Render': 'markdown'},
-                          }).then(response => response.json());
-                          const token = rows.find(row => row.kind === 'host_request').data.token;
-                          const response = await fetch('/host-decision', {
-                            method: 'POST',
-                            headers: {...headers, 'Content-Type': 'application/json'},
-                            body: JSON.stringify({id, token, allow: true, scope: 'trusted'}),
-                          });
-                          return response.status;
-                        }""")
-                        assert forged == 400
-                    banner.get_by_role("button", name="Decline").click()
+                    if decision in ("ask", "unavailable"):
+                        banner.get_by_role("button", name="Run once").wait_for()
+                        banner.get_by_role("button", name="Decline").click()
                     expect(page.get_by_text("Host check finished.")).to_have_count(count)
-
-                open_general()
-                page.get_by_role("button", name="Revoke").click()
-                expect(page.get_by_text("No trusted commands saved.")).to_be_visible()
-                page.get_by_role("button", name="Back to chat").click()
-                ask_again()
-                expect(trust_button).to_be_visible()
-                banner.get_by_role("button", name="Decline").click()
+                    expect(banner).to_be_hidden()
+                    latest = activity.last
+                    latest.get_by_text("Activity", exact=True).click()
+                    latest.get_by_text("Terminal review", exact=True).click()
+                    expect(
+                        latest.get_by_text(re.compile(r'"decision": "' + decision + '"'))
+                    ).to_be_visible()
+                    if decision == "allow":
+                        latest.get_by_text("Host command", exact=True).click()
+                        expect(latest.get_by_text("reviewed", exact=True)).to_be_visible()
+                    else:
+                        latest.get_by_text("Host command · Failed", exact=True).click()
+                        expect(latest.get_by_text("reviewed", exact=True)).to_have_count(0)
                 browser.close()
         finally:
             server.terminate()
