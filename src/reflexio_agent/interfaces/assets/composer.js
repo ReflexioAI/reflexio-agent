@@ -5,7 +5,7 @@ function createComposer(api, canSendDictation) {
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording");
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
-  const wave = byId("voiceWave");
+  const wave = byId("voiceWave"), voiceHint = byId("voiceHint");
   const draft = document.querySelector("#chat textarea");
   if (!CSS.supports("field-sizing", "content")) {
     function fitDraft() {
@@ -162,6 +162,7 @@ function createComposer(api, canSendDictation) {
     const samples = new Float32Array(analyser.fftSize);
     const levels = [];
     const pen = wave.getContext("2d");
+    pen.clearRect(0, 0, wave.width, wave.height);
     let last = 0;
     function draw(time) {
       if (time - last >= 32) {
@@ -207,6 +208,7 @@ function createComposer(api, canSendDictation) {
       release(job);
     }
     bar.hidden = true;
+    delete draft.form.dataset.startingMic;
     delete draft.form.dataset.listening;
     send.disabled = false;
     mic.disabled = false;
@@ -217,7 +219,9 @@ function createComposer(api, canSendDictation) {
   async function finish(job, blob) {
     release(job);
     if (active !== job) return;
+    delete draft.form.dataset.startingMic;
     delete draft.form.dataset.listening;
+    voiceHint.textContent = "";
     finishButton.disabled = true;
     mic.disabled = true;
     labelMicrophone("Transcribing…");
@@ -263,7 +267,6 @@ function createComposer(api, canSendDictation) {
   mic.hidden = !(window.isSecureContext &&
     typeof navigator.mediaDevices?.getUserMedia === "function" &&
     typeof window.MediaRecorder === "function" &&
-    typeof window.AudioContext === "function" &&
     typeof window.OfflineAudioContext === "function");
 
   function labelFinish(sendOnStop) {
@@ -281,11 +284,13 @@ function createComposer(api, canSendDictation) {
     send.disabled = true;
     mic.disabled = true;
     bar.hidden = false;
-    wave.getContext("2d").clearRect(0, 0, wave.width, wave.height);
+    wave.hidden = true;
+    voiceHint.hidden = false;
+    draft.form.dataset.startingMic = "";
     finishButton.disabled = true;
     discardButton.focus();
-    labelMicrophone("Waiting for microphone permission");
-    status.textContent = localize("Waiting for microphone permission…");
+    labelMicrophone("Starting microphone…");
+    voiceHint.textContent = status.textContent = localize("Starting microphone…");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({audio: true});
       if (active !== job) {
@@ -300,13 +305,30 @@ function createComposer(api, canSendDictation) {
       recorder.onerror = () => {
         if (active === job) { discard(); status.textContent = localize("Microphone recording failed."); }
       };
+      recorder.onstart = () => {
+        if (active !== job || recorder.state !== "recording") return;
+        delete draft.form.dataset.startingMic;
+        draft.form.dataset.listening = "";
+        finishButton.disabled = false;
+        finishButton.focus();
+        voiceHint.textContent = localize("Recording…");
+        status.textContent = localize("Recording from your default microphone…");
+        // Let the recording controls paint before opening the optional waveform renderer.
+        job.frame = requestAnimationFrame(() => {
+          job.frame = requestAnimationFrame(() => {
+            if (active !== job || recorder.state !== "recording") return;
+            try {
+              showWave(job);
+              wave.hidden = false;
+              voiceHint.hidden = true;
+            } catch {
+              // The recorder can keep capturing audio without a waveform.
+            }
+          });
+        });
+      };
       recorder.start();
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
-      draft.form.dataset.listening = "";
-      finishButton.disabled = false;
-      finishButton.focus();
-      showWave(job);
-      status.textContent = localize("Recording from your default microphone…");
     } catch (err) {
       if (active === job) {
         discard();
