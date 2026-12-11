@@ -42,7 +42,7 @@ Safari needs a trusted HTTPS connection to use the microphone. On your Mac, copy
 brew install mkcert
 mkdir -p -m 700 ~/.reflexio-agent/tls
 cd ~/.reflexio-agent/tls
-mkcert -cert-file wifi.pem -key-file wifi-key.pem 192.168.86.208
+mkcert -cert-file wifi.pem -key-file wifi-key.pem 192.0.2.10
 open "$(mkcert -CAROOT)"
 ```
 
