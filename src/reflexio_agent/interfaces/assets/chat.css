@@ -289,6 +289,10 @@ footer { position: relative; }
 .settings-path [aria-current="page"] { color: var(--ink); }
 /* Every settings page shares one column: title, lead, then cards. */
 .settings-page { overflow: auto; }
+.vault-path { overflow-wrap: anywhere; user-select: text; }
+#vaultForm { display: grid; gap: 8px; }
+.vault-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#vaultStatus:empty { display: none; }
 .settings-content { width: min(calc(100% - 40px), 680px); margin: 20px auto 48px; display: grid; gap: 16px; }
 .settings-content h1 { margin: 12px 0 0; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
 .settings-lead { margin: -8px 0 4px; color: var(--subtle); font-size: .9375rem; }

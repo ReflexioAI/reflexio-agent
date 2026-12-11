@@ -44,6 +44,7 @@ from reflexio_agent.interfaces.rich_reply import render_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools import vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 from reflexio_agent.tools.weather import connector_card
@@ -300,6 +301,10 @@ def serve(
                 )
             if path == "/profile":
                 return self.reply(200, read_profile())
+            if path == "/vault":
+                if not self.local():
+                    return self.reply(403, {})
+                return self.reply(200, {"path": str(vault.selected() or "")})
             if path == "/usage":
                 # An idle bar can check for writes without unlocking the host keychain.
                 now = time.time()
@@ -505,6 +510,7 @@ def serve(
                     "/browser-decision",
                     "/chrome",
                     "/access-rules",
+                    "/vault",
                 }:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
@@ -528,6 +534,17 @@ def serve(
                 if not 0 < size < 1500000:
                     return self.reply(413, {})
                 args = json.loads(self.rfile.read(size))
+                if self.path == "/vault":
+                    try:
+                        folder = vault.configure(args["action"], args.get("path", ""))
+                    except (KeyError, TypeError, ValueError, OSError) as exc:
+                        message = (
+                            str(exc)
+                            if isinstance(exc, ValueError)
+                            else "Could not open or save that vault folder."
+                        )
+                        return self.reply(400, {"error": message})
+                    return self.reply(200, {"path": str(folder or "")})
                 if self.path == "/access-rules":
                     group = args.get("group")
                     if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
@@ -762,6 +779,7 @@ def serve(
                         return self.reply(409, {"error": "Conversation is busy"})
 
                     app_access = self.local() and mac_apps
+                    vault_access = self.local()
 
                     def request_access(action, target, check, pump, *, pairing=None):
                         if action == "chrome":
@@ -809,6 +827,7 @@ def serve(
                                 browser_prompt=request_access,
                                 app_access=app_access,
                                 title_worker=title_worker,
+                                vault_access=vault_access,
                             )
                         except Exception as exc:
                             s.add(str(uuid4()), "notice", type(exc).__name__)

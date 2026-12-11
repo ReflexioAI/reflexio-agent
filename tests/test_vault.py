@@ -1,0 +1,159 @@
+import os
+
+import pytest
+
+from reflexio_agent.tools import vault
+
+pytestmark = pytest.mark.integration
+
+
+def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    assert vault.selected() is None
+    root = vault.configure("create")
+    assert root == tmp_path / "agent" / "vault"
+    assert root is not None and root.is_dir()
+    assert vault.configure("create") == root
+    assert vault.selected() == root
+    path = "Projects/Plan.md"
+    first = vault.execute(root, {"op": "create", "path": path, "content": "# Plan\n"})
+    assert vault.execute(root, {"op": "list"}) == {
+        "entries": [{"name": "Projects", "type": "folder"}],
+        "next_offset": None,
+    }
+    assert vault.execute(root, {"op": "list", "path": "Projects"})["entries"] == [
+        {"name": "Plan.md", "type": "note"}
+    ]
+    assert vault.execute(root, {"op": "read", "path": path}) == {
+        "path": path,
+        "content": "# Plan\n",
+        "revision": first["revision"],
+    }
+    with pytest.raises(FileExistsError):
+        vault.execute(root, {"op": "create", "path": path, "content": "Overwrite"})
+    note = root / path
+    note.write_text("# Edited in Obsidian\n", encoding="utf-8")
+    for op in ("update", "delete"):
+        with pytest.raises(ValueError, match="note changed"):
+            vault.execute(
+                root, {"op": op, "path": path, "content": "Stale", "revision": first["revision"]}
+            )
+    latest = vault.execute(root, {"op": "read", "path": path})
+    change = vault.execute(
+        root, {"op": "update", "path": path, "content": "Updated", "revision": latest["revision"]}
+    )
+    assert note.read_text(encoding="utf-8") == "Updated"
+    removed = vault.execute(root, {"op": "delete", "path": path, "revision": change["revision"]})
+    assert not note.exists()
+    assert (root / removed["destination"]).read_text(encoding="utf-8") == "Updated"
+    assert vault.configure("disconnect") is None
+    assert vault.selected() is None
+    with pytest.raises(ValueError, match="selection changed"):
+        vault.execute(root, {"op": "list"})
+    assert (root / removed["destination"]).is_file()
+
+
+def test_vault_excludes_hidden_files_and_external_links(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = tmp_path / "existing"
+    root.mkdir()
+    exterior = tmp_path / "Outside.md"
+    exterior.write_text("Outside", encoding="utf-8")
+    (root / "folder-link").symlink_to(tmp_path, target_is_directory=True)
+    (root / "file-link.md").symlink_to(exterior)
+    (root / ".obsidian").mkdir()
+    (root / ".obsidian" / "settings.md").touch()
+    os.link(exterior, root / "hard-link.md")
+    os.mkfifo(root / "fifo.md")
+    (root / "media.png").touch()
+    assert vault.configure("connect", str(root)) == root
+    assert vault.execute(root, {"op": "list"})["entries"] == [
+        {"name": "hard-link.md", "type": "note"}
+    ]
+    for name in ("../Outside.md", str(exterior), ".obsidian/settings.md", "media.png"):
+        with pytest.raises(ValueError):
+            vault.execute(root, {"op": "read", "path": name})
+    for name in ("folder-link/Outside.md", "file-link.md"):
+        with pytest.raises(OSError):
+            vault.execute(root, {"op": "read", "path": name})
+    for name in ("hard-link.md", "fifo.md"):
+        with pytest.raises(ValueError, match="regular Markdown"):
+            vault.execute(root, {"op": "read", "path": name})
+    with pytest.raises(OSError):
+        vault.execute(root, {"op": "create", "path": "folder-link/New.md", "content": "Denied"})
+    assert exterior.read_text(encoding="utf-8") == "Outside"
+    assert not (tmp_path / "New.md").exists()
+
+
+def test_vault_rejects_app_storage_and_replaced_vault_root(tmp_path, monkeypatch):
+    home = tmp_path / "agent"
+    monkeypatch.setenv("REFLEXIO_HOME", str(home))
+    with pytest.raises(ValueError, match="dedicated"):
+        vault.configure("connect", str(tmp_path))
+    with pytest.raises(ValueError, match="absolute"):
+        vault.configure("connect", "relative")
+    with pytest.raises(ValueError, match="action"):
+        vault.configure("invalid")
+    root = vault.configure("create")
+    assert root is not None
+    root.rmdir()
+    target = tmp_path / "outside"
+    target.mkdir()
+    root.symlink_to(target, target_is_directory=True)
+    with pytest.raises(OSError):
+        vault.execute(root, {"op": "list"})
+    with pytest.raises(OSError):
+        vault.configure("create")
+
+
+def test_rejects_oversized_notes_and_bad_tool_arguments(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    for args in (
+        {"op": "unknown"},
+        {"op": "list", "offset": -1},
+        {"op": "read", "path": 4},
+        {"op": "create", "path": "Note.md"},
+        {"op": "create", "path": "Note.md", "content": "é" * 130_000},
+    ):
+        with pytest.raises(ValueError):
+            vault.execute(root, args)
+    (root / "Note.md").write_bytes(b"a" * (vault.MAX_NOTE_BYTES + 1))
+    with pytest.raises(ValueError, match="256 KB"):
+        vault.execute(root, {"op": "read", "path": "Note.md"})
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
+    from uuid import uuid4
+
+    from reflexio_agent.core.engine import run
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.models import Requests
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    (root / "Note.md").write_text("private note text", encoding="utf-8")
+    session = Session(str(uuid4()))
+    seen = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose != "chat":
+            return {"changes": []}
+        seen.append(str(messages))
+        assert ("The vault tool accesses the Markdown folder" in seen[-1]) == allowed
+        if len(seen) == 1:
+            return {"tool": "vault", "args": {"op": "read", "path": "Note.md"}}
+        if allowed:
+            assert "private note text" in seen[-1]
+        else:
+            assert "Unknown tool" in seen[-1]
+        return {"reply": "Finished."}
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    run(session, "Read the note in my vault.", demo=True, vault_access=allowed)
+    assert len(seen) == 2
+    assert any(e["kind"] == "assistant" and e["data"] == "Finished." for e in session.events())
+    assert "private note text" not in session.log.read_text(encoding="utf-8")

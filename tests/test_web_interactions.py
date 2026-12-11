@@ -1900,3 +1900,33 @@ def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
     assert "language=" not in page.url
     page.reload()
     expect(page.locator("html")).to_have_attribute("lang", "es")
+
+
+def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
+    existing = tmp_path.with_name(tmp_path.name + "-obsidian")
+    existing.mkdir()
+    note = existing / "Welcome.md"
+    note.write_text("# Existing note\n", encoding="utf-8")
+
+    def open_vault():
+        chat_page.get_by_role("button", name="Account menu").click()
+        chat_page.get_by_role("button", name="Settings", exact=True).click()
+        chat_page.get_by_role("button", name="Vault", exact=True).click()
+
+    open_vault()
+    field = chat_page.get_by_role("textbox", name="Existing folder path")
+    field.fill("relative")
+    chat_page.get_by_role("button", name="Use existing folder").click()
+    expect(chat_page.get_by_text("Enter an absolute folder path.")).to_be_visible()
+    chat_page.get_by_role("button", name="Create local vault").click()
+    expect(chat_page.get_by_text(str(tmp_path / "vault"), exact=True)).to_be_visible()
+    assert (tmp_path / "vault").is_dir()
+    field.fill(str(existing))
+    chat_page.get_by_role("button", name="Use existing folder").click()
+    expect(chat_page.get_by_text(str(existing), exact=True)).to_be_visible()
+    chat_page.reload()
+    open_vault()
+    expect(chat_page.get_by_text(str(existing), exact=True)).to_be_visible()
+    chat_page.get_by_role("button", name="Disconnect vault").click()
+    expect(chat_page.get_by_text("Vault disconnected.")).to_be_visible()
+    assert note.read_text(encoding="utf-8") == "# Existing note\n"
