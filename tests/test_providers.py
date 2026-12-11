@@ -425,6 +425,13 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
             "Writing Tokyo as 東京",
             True,
         ),
+        (
+            "Translate Tokyo sights and transport.",
+            "Tokyo の観光名所と交通手段 is a direct translation.",
+            "Tokyo の観光名所と交通手段",
+            False,
+        ),
+        ("How do I make borscht?", "The soup is called борщ.", "How to Make Борщ", True),
         ("组织一个自行车维修班", "可从修轮胎开始。", "社区自行车维修班", True),
     ],
 )

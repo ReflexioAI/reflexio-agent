@@ -82,12 +82,17 @@ class Requests:
             def non_latin_letter(char):
                 return char.isalpha() and not unicodedata.name(char, "").startswith("LATIN ")
 
+            normalized_title = unicodedata.normalize("NFC", title.casefold())
             terms = [
-                "".join(chars) for foreign, chars in groupby(title, non_latin_letter) if foreign
+                "".join(chars)
+                for foreign, chars in groupby(normalized_title, non_latin_letter)
+                if foreign
             ]
-            transcript = "\n".join(turn["text"] for turn in turns)
+            transcript = unicodedata.normalize(
+                "NFC", "\n".join(turn["text"] for turn in turns).casefold()
+            )
             if terms and (
-                not any(unicodedata.name(char, "").startswith("LATIN ") for char in title)
+                sum(map(len, terms)) * 2 > sum(char.isalpha() for char in normalized_title)
                 or any(term not in transcript for term in terms)
             ):
                 raise InvalidProviderReply("The title uses a different writing system.")
