@@ -16,3 +16,7 @@ contextBridge.exposeInMainWorld("reflexioShortcuts", {
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),
   onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", () => callback()); },
 });
+
+contextBridge.exposeInMainWorld("reflexioNotes", {
+  chooseFolder: () => ipcRenderer.invoke("reflexio:choose-notes-folder"),
+});

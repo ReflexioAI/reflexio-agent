@@ -35,7 +35,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     whenReady: () => ({ then: callback => { startup = callback(); } }),
   });
-  const dialog = { showErrorBox: mock.fn() };
+  const dialog = { showErrorBox: mock.fn(), showOpenDialog: mock.fn() };
   const shell = { openExternal: mock.fn() };
   const handlers = new Map(), registeredKeys = new Map();
   const ipcMain = Object.assign(new EventEmitter(), {
@@ -188,6 +188,32 @@ test("invalid startup input and a failed initial load report an error and exit",
   const failed = await start(launch, { failWindow: true });
   assert.match(failed.dialog.showErrorBox.mock.calls[0].arguments[1], /conversation window/);
   assert.deepEqual(failed.app.exit.mock.calls[0].arguments, [1]);
+});
+
+test("the local desktop chat can choose one folder or cancel", async () => {
+  const { windows: [win], dialog, handlers, contextBridge, ipcRenderer, load } = await start(launch);
+  const chat = win.webContents;
+  const event = { sender: chat, senderFrame: chat.mainFrame };
+  const channel = "reflexio:choose-notes-folder";
+  const choose = handlers.get(channel);
+  assert.equal(await choose({ ...event, sender: {} }), null);
+  assert.equal(await choose({ ...event, senderFrame: { url: launch } }), null);
+  await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.equal(await choose(event), null);
+  assert.equal(dialog.showOpenDialog.mock.callCount(), 0);
+
+  await chat.loadURL(target);
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioNotes");
+  ipcRenderer.invoke.mock.mockImplementation(name => handlers.get(name)(event));
+  dialog.showOpenDialog.mock.mockImplementation(async () => ({ canceled: false, filePaths: ["/my notes"] }));
+  assert.equal(await bridge.chooseFolder(), "/my notes");
+  assert.deepEqual(dialog.showOpenDialog.mock.calls[0].arguments, [win, { properties: ["openDirectory"] }]);
+  dialog.showOpenDialog.mock.mockImplementation(async () => ({ canceled: true, filePaths: [] }));
+  assert.equal(await bridge.chooseFolder(), null);
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
 });
 
 test("desktop dictation registers recorded keys and brings the chat forward", async () => {

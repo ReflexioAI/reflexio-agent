@@ -332,6 +332,9 @@ footer { position: relative; }
 .device-title span { color: var(--subtle); font-size: .8125rem; }
 .vault-path { overflow-wrap: anywhere; user-select: text; }
 #vaultForm { display: grid; gap: 8px; }
+.vault-path-field { display: flex; gap: 8px; }
+#vaultPath { min-width: 0; }
+#vaultBrowse { display: grid; place-items: center; flex: none; }
 .vault-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #vaultStatus:empty { display: none; }
 .settings-content { width: min(calc(100% - 40px), 680px); margin: 20px auto 48px; display: grid; gap: 16px; }

@@ -95,8 +95,15 @@ app.whenReady().then(async () => {
     dictationKey = "";
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
+  ipcMain.handle("reflexio:choose-notes-folder", async event => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url)) return null;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
+    return canceled ? null : filePaths[0];
+  });
   win.once("closed", () => {
     ipcMain.removeHandler("reflexio:dictation-shortcut");
+    ipcMain.removeHandler("reflexio:choose-notes-folder");
     clearDictationShortcut();
   });
   if (notificationsSupported) {
