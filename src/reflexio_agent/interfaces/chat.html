@@ -1538,7 +1538,9 @@
       vaultStatus.textContent = "";
       try {
         const {path} = await post("/vault", {
-          action: event.submitter.value, path: pickedVaultPath ?? vaultPath.value.trim(),
+          action: event.submitter.value,
+          path: pickedVaultPath ?? vaultPath.value,
+          exact_path: pickedVaultPath !== null,
         });
         showVault(path);
         pickedVaultPath = null;

@@ -74,7 +74,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
-    "/vault": {"action": str, "path?": str},
+    "/vault": {"action": str, "path?": str, "exact_path?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
     "/settings": {
         "provider": str,
@@ -626,7 +626,11 @@ def serve(
                     return self.reply(200, {})
                 if self.path == "/vault":
                     try:
-                        folder = vault.configure(args["action"], args.get("path", ""))
+                        folder = vault.configure(
+                            args["action"],
+                            args.get("path", ""),
+                            exact_path=args.get("exact_path", False),
+                        )
                     except (ValueError, OSError) as exc:
                         message = (
                             str(exc)
