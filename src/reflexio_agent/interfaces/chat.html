@@ -1857,8 +1857,9 @@
         transcript.append(s);
       }
       if (view !== chatView || previous !== key || retryingView === view) return;
+      const sameSession = a.dataset.sessionId === active;
       const existingActivity = new Map();
-      if (a.dataset.sessionId === active) {
+      if (sameSession) {
         for (const details of a.querySelectorAll("details[data-activity-key]")) {
           existingActivity.set(details.dataset.activityKey, details);
         }
@@ -1888,11 +1889,12 @@
         else details.open = old.open;
         if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
       }
-      // Reuse displayed prompts and live previews during transcript polls and retry handoffs.
+      // Keep prompts connected through a retry and live previews connected within a chat.
       const connected = new Map();
-      if (a.dataset.sessionId === active || retryPrompt) {
+      if (sameSession || retryPrompt) {
         for (const section of a.children) {
-          if (section.dataset.eventId && (section.dataset.kind === "user" || section.querySelector(".previewing"))) {
+          if (section.dataset.eventId &&
+              (section.dataset.kind === "user" || (sameSession && section.querySelector(".previewing")))) {
             connected.set(section.dataset.eventId, section);
           }
         }
