@@ -82,6 +82,49 @@ def sse(events):
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "malformed", [{"tool": "forecast"}, {"args": {}}, {"tool": "forecast", "args": []}]
+)
+def test_chat_retry_with_attachment_recovers_from_incomplete_model_action(
+    tmp_path, monkeypatch, malformed
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        chatgpt, "grant", lambda expected=None, account=None: (("user", "client"), "plan-token")
+    )
+    config = settings({"provider": "chatgpt", "calls": 2})
+    source = Session(str(uuid4()))
+    image = b"\x89PNG\r\n\x1a\nreference card"
+    source.add("original", "user", "Use this image for the weather card")
+    source.add("original", "attachment", {"artifact": source.artifact(image, ".png").name})
+    reply = source.add("original", "assistant", "The original card")
+    branch, prompt, attachment = source.retry_branch(reply["id"])
+    (branch.path / "title.txt").write_text("Weather card retry")
+    requests = []
+    answers = [json.dumps(malformed), json.dumps({"reply": "Matched the reference image."})]
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        requests.append(json["input"])
+        events = [
+            {"type": "response.output_text.delta", "delta": answers[len(requests) - 1]},
+            {"type": "response.completed", "response": {"usage": {"output_tokens": 4}}},
+        ]
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    run(branch, prompt, image=attachment, config=config)
+
+    events = branch.events()
+    assert events[-1]["data"] == "complete"
+    assert [e["kind"] for e in events].count("usage") == 2
+    assert not any(e["kind"] == "tool_started" for e in events)
+    assert events[-2]["data"] == "Matched the reference image."
+    assert requests[0][1] == requests[1][1]
+    assert any(part["type"] == "input_image" for part in requests[1][1]["content"])
+
+
+@pytest.mark.integration
 def test_chatgpt_rejects_custom_endpoint_and_api_key(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setenv("REFLEXIO_PROVIDER", "chatgpt")
