@@ -1859,8 +1859,11 @@
       });
     }, true);
     transcriptView.addEventListener("load", event => {
-      if (event.target.closest('[data-kind="activity"]') && !event.target.closest("details:not([open])") &&
-          !atLatest()) followLatest = false;
+      const target = event.target;
+      if (transcriptView.dataset.sessionId === id && target.closest('[data-kind="activity"]') &&
+          !target.closest("details:not([open])") && target.getClientRects().length && !atLatest()) {
+        followLatest = false;
+      }
       updateJumpToLatest();
     }, true);
     new ResizeObserver(() => {
