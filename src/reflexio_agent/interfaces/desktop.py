@@ -73,9 +73,6 @@ def electron_runtime() -> Path:
         raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent service start.")
     mac = sys.platform == "darwin"
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
-    local = Path(__file__).resolve().parents[3] / "desktop/node_modules/electron/dist" / binary
-    if local.is_file() and os.access(local, os.X_OK):
-        return local
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"

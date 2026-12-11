@@ -174,27 +174,8 @@ def test_unsupported_platform_points_to_the_service(monkeypatch):
 
 
 @pytest.mark.unit
-def test_checkout_runtime_is_used_without_downloading(tmp_path, monkeypatch):
-    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(desktop.sys, "platform", "linux")
-    monkeypatch.setattr(desktop.platform, "machine", lambda: "x86_64")
-    checkout = tmp_path / "checkout"
-    module = checkout / "src/reflexio_agent/interfaces/desktop.py"
-    binary = checkout / "desktop/node_modules/electron/dist/electron"
-    binary.parent.mkdir(parents=True)
-    binary.touch(mode=0o700)
-    monkeypatch.setattr(desktop, "__file__", str(module))
-    monkeypatch.setattr(desktop.httpx, "stream", lambda *args, **kwargs: pytest.fail("download"))
-    assert desktop.electron_runtime() == binary
-    assert not (tmp_path / "home/runtimes").exists()
-
-
-@pytest.mark.unit
 def test_linux_download_without_executable_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    # Use a checkout without Electron, so the archive path runs where Electron is installed.
-    checkout = tmp_path / "checkout/src/reflexio_agent/interfaces/desktop.py"
-    monkeypatch.setattr(desktop, "__file__", str(checkout))
     monkeypatch.setattr(desktop.sys, "platform", "linux")
     monkeypatch.setattr(desktop.platform, "machine", lambda: "aarch64")
     payload = b"archive"

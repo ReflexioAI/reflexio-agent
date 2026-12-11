@@ -3,7 +3,7 @@
 The implementation plan follows four vertical slices.
 
 1. Persist ordered conversation events. Both interfaces use the same session ID and a cross-process run lock.
-2. Adapt the pinned mini-swe-agent loop to personal chat, Docker coding workspaces and browser actions. Charge every provider attempt to the run budget. Delegated steps share the budget and cancellation token.
+2. Adapt the mini-swe-agent release recorded in the lockfile to personal chat, Docker coding workspaces and browser actions. Charge every provider attempt to the run budget. Delegated steps share the budget and cancellation token.
 3. Discover local skills and profile notes. Online extraction and manual consolidation save memory directly as Markdown and stage skills for review. Installation compares the file hash before replacing it. A user can undo changes and exchange component bundles.
 4. Instrument operations and exercise the complete path across clients. Trace export is optional. Conversation contents and tool outputs belong to the local journal.
 

@@ -1,21 +1,21 @@
-import { expect, test } from "vitest";
+import assert from "node:assert/strict";
+import { test } from "node:test";
 import { chatDocument } from "../dom.js";
 
-test.each(["accept", "cancel"])("confirm dialog resolves %s and removes itself", async choice => {
-  const { window } = chatDocument("popup.js");
-  try {
+for (const choice of ["accept", "cancel"]) {
+  test(`confirm dialog resolves ${choice} and removes itself`, async t => {
+    const { window } = chatDocument("popup.js");
+    t.after(() => window.close());
     // jsdom does not implement the native dialog methods.
     window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     const result = window.showMessagePopup("<b>Remove attachment?</b>", "Remove");
     const dialog = window.document.querySelector("dialog[open]");
-    expect(dialog.querySelector("p").textContent).toBe("<b>Remove attachment?</b>");
-    expect(dialog.querySelector("b")).toBeNull();
-    expect(dialog.querySelector("[value=accept]").textContent).toBe("Remove");
+    assert.equal(dialog.querySelector("p").textContent, "<b>Remove attachment?</b>");
+    assert.equal(dialog.querySelector("b"), null);
+    assert.equal(dialog.querySelector("[value=accept]").textContent, "Remove");
     dialog.returnValue = choice;
     dialog.dispatchEvent(new window.Event("close"));
-    expect(await result).toBe(choice === "accept");
-    expect(dialog.isConnected).toBe(false);
-  } finally {
-    window.close();
-  }
-});
+    assert.equal(await result, choice === "accept");
+    assert.equal(dialog.isConnected, false);
+  });
+}

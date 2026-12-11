@@ -51,10 +51,8 @@ function run(command, args) {
 
 async function main() {
   fs.mkdirSync(data);
-  for (const dir of ["src", "desktop"]) {
-    fs.mkdirSync(path.join(temp, dir));
-    copyTree(dir);
-  }
+  fs.mkdirSync(path.join(temp, "src"));
+  copyTree("src");
   run("uv", ["run", "--locked", "pytest", "-m", "browser", "-p", "browser_coverage", "-q", ...process.argv.slice(2)]);
   run(process.execPath, ["--test", "tests/js/**/*.test.{js,cjs,mjs,ts,cts,mts}"]);
   for (const file of fs.readdirSync(data)) map.merge(JSON.parse(fs.readFileSync(path.join(data, file), "utf8")));

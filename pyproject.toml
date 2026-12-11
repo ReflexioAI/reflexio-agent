@@ -40,9 +40,6 @@ reflexio-agent = "reflexio_agent.cli:agent_main"
 requires = ["uv_build>=0.12.21"]
 build-backend = "uv_build"
 
-[tool.uv.sources]
-mini-swe-agent = { git = "https://github.com/SWE-agent/mini-swe-agent", rev = "04d809ceab9df28f9adaed044884180159172930" }
-
 [dependency-groups]
 dev = [
     "pre-commit>=4",
