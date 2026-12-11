@@ -229,7 +229,9 @@ def _snippet(message: str, folded: str, words: list[str]) -> str:
     return ("…" if start else "") + text + ("…" if start + 180 < len(message) else "")
 
 
-def sidebar_sessions(query: str = "", *, include_updated: bool = False):
+def sidebar_sessions(
+    query: str = "", *, include_updated: bool = False, include_preview: bool = False
+):
     needle = query.strip().casefold()
     # A chat matches when every word appears somewhere in its title or messages.
     words = list(dict.fromkeys(needle.split()))
@@ -289,6 +291,12 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                     "title": title,
                     **({"updated_ms": updated // 1_000_000} if include_updated else {}),
                     **({"snippet": snippet} if snippet else {}),
+                    # Without a query, the opening message tells apart chats with similar titles.
+                    **(
+                        {"preview": first_message}
+                        if include_preview and not needle and first_message != title
+                        else {}
+                    ),
                     "pinned": (root / "pins" / folder.name).is_file(),
                 },
             )

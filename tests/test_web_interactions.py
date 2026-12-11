@@ -590,7 +590,7 @@ def test_search_keyboard_selection_after_server_error(chat_page: Page):
     page.get_by_role("button", name="New chat", exact=True).click()
     page.route("**/search?*", lambda route: route.fulfill(status=503), times=1)
     page.get_by_role("button", name="Search", exact=True).click()
-    expect(page.locator("#searchStatus")).to_have_text("Could not search chats.")
+    expect(page.locator("#searchStatus strong")).to_have_text("Could not search chats.")
     dialog = page.get_by_role("dialog", name="Search")
     # Local sections still work while chat search is unavailable.
     expect(dialog.get_by_role("option", name="New chat")).to_be_visible()
@@ -729,6 +729,51 @@ def test_search_palette_see_more_reveals_hidden_chats(chat_page: Page):
     expect(group.locator(".palette-row")).to_have_count(9)
     expect(group.locator(".palette-row").nth(6)).to_have_attribute("aria-selected", "true")
     expect(dialog).to_be_visible()
+
+
+def test_search_palette_rows_keys_and_empty_states(chat_page: Page):
+    page = chat_page
+    chats = [
+        {
+            "id": f"chat-{i}",
+            "title": "Weather",
+            "preview": f"Forecast for city {i}",
+            "updated_ms": 0,
+        }
+        for i in range(9)
+    ]
+    page.route(
+        "**/search?*",
+        lambda route: route.fulfill(json=chats if "q=&" in route.request.url + "&" else []),
+    )
+    page.get_by_role("button", name="Search", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Search")
+    query = page.get_by_role("combobox", name="Search")
+    rows = dialog.locator(".palette-row")
+    # The opening message tells apart chats that share a title.
+    expect(rows.nth(1).locator(".palette-detail")).to_have_text("Forecast for city 1")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    query.press("Control+n")
+    expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
+    query.press("Control+p")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    query.press("PageDown")
+    expect(rows.nth(5)).to_have_attribute("aria-selected", "true")
+    query.press("PageUp")
+    query.press("PageUp")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    # Hovering selects a row without scrolling the list.
+    results = dialog.locator("#searchResults")
+    results.evaluate("list => { list.scrollTop = 40; }")
+    rows.nth(3).hover()
+    expect(rows.nth(3)).to_have_attribute("aria-selected", "true")
+    assert results.evaluate("list => list.scrollTop") == 40
+
+    query.fill("zzzz")
+    expect(dialog.locator("#searchStatus strong")).to_have_text("No results")
+    expect(dialog.locator("#searchStatus")).to_contain_text("search for a setting or action")
+    query.press("Tab")
+    expect(dialog.locator("#searchStatus")).to_contain_text("Press Tab to search everything.")
 
 
 def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: Page):

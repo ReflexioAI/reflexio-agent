@@ -694,6 +694,11 @@ def test_sidebar_history_and_pin_order(tmp_path, monkeypatch):
         {"id": second.id, "title": "Review settings", "pinned": False},
         {"id": first.id, "title": "Plan the release", "pinned": True},
     ]
+    # Search can ask for the opening message of titled chats, to tell similar titles apart.
+    (second.path / "title.txt").write_text("Settings review", encoding="utf-8")
+    assert sidebar_sessions(include_preview=True)[0]["preview"] == "Review settings"
+    assert "preview" not in sidebar_sessions(include_preview=True)[1]
+    assert "preview" not in sidebar_sessions("review", include_preview=True)[0]
     first.add("a", "assistant", "Ready")
     assert sidebar_sessions("READY") == [
         {"id": first.id, "title": "Plan the release", "pinned": True, "snippet": "Ready"}
