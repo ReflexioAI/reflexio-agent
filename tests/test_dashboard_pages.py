@@ -1,0 +1,405 @@
+import json
+import os
+import re
+import time
+import uuid
+from datetime import datetime, timedelta
+
+import pytest
+from playwright.sync_api import Page, expect
+
+pytestmark = [pytest.mark.browser, pytest.mark.e2e]
+HOUR = 3600
+
+
+def write_session(home, *, hours_ago, title=None, messages=1, tools=0, model="gpt-5.5"):
+    """Write a session journal whose last event is `hours_ago` hours old."""
+    identity = str(uuid.uuid4())
+    folder = home / "sessions" / identity
+    folder.mkdir(parents=True)
+    end = time.time() - hours_ago * HOUR
+    rows = []
+    for turn in range(messages):
+        run = f"run-{turn}"
+        rows += [
+            (run, "started", {"model": model, "components": {}}),
+            (run, "user", f"{title or 'Chat'} question {turn + 1}"),
+        ]
+        rows += [(run, "tool_started", "weather")] * tools
+        rows += [(run, "assistant", f"Answer {turn + 1}"), (run, "finished", "complete")]
+    with (folder / "events.jsonl").open("w") as journal:
+        for seq, (run, kind, data) in enumerate(rows, 1):
+            moment = end - (len(rows) - seq)
+            event = {
+                "schema": 1,
+                "seq": seq,
+                "id": str(uuid.uuid4()),
+                "run": run,
+                "kind": kind,
+                "data": data,
+                "time": moment,
+            }
+            journal.write(json.dumps(event) + "\n")
+    os.utime(folder / "events.jsonl", (end, end))
+    if title:
+        (folder / "title.txt").write_text(title)
+    return identity
+
+
+def confirm(page: Page, text: str):
+    dialog = page.get_by_role("dialog", name="Confirm action")
+    expect(dialog).to_contain_text(text)
+    dialog.get_by_role("button", name="Delete").click()
+
+
+def test_overview_cards_and_charts_summarize_recent_activity(chat_page: Page, tmp_path):
+    page = chat_page
+    for day in range(3):
+        write_session(tmp_path, hours_ago=24 * day + 1, messages=2, tools=1)
+    write_session(tmp_path, hours_ago=24 * 40, messages=1)  # Counts toward the previous period.
+    (tmp_path / "skills" / "weekly").mkdir(parents=True)
+    (tmp_path / "skills" / "weekly" / "SKILL.md").write_text("Review the week.")
+    page.get_by_role("button", name="Open dashboard").click()
+    expect(page.get_by_role("heading", name="Overview", level=1)).to_be_visible()
+    cards = page.locator("#overviewCards .stat-card")
+    expect(cards).to_have_count(4)
+    expect(cards.nth(0)).to_contain_text("Sessions (30d)3+200% vs previous 30 days")
+    expect(cards.nth(1)).to_contain_text("Messages (30d)6+500% vs previous 30 days")
+    expect(cards.nth(2)).to_contain_text("Tool calls (30d)6New in the last 30 days")
+    knowledge = page.locator("#overviewComponents .stat-card")
+    expect(knowledge).to_have_count(5)
+    expect(knowledge.nth(1)).to_contain_text("Skills11 updated in 30 days")
+
+    chart = page.get_by_role("region", name="Messages")
+    plot = chart.get_by_role("img")
+    expect(plot).to_have_attribute("aria-label", re.compile(r"^Messages: 6 from "))
+    plot.focus()
+    plot.press("ArrowLeft")
+    tip = chart.locator(".chart-tip")
+    expect(tip).to_be_visible()
+    plot.press("End")
+    expect(tip.locator("strong")).to_have_text("2")
+    plot.press("Home")
+    plot.press("Escape")
+    page.locator("#dashboardHeading").click()
+    expect(tip).to_be_hidden()
+    box = plot.bounding_box()
+    assert box
+    page.mouse.move(box["x"] + box["width"] - 20, box["y"] + box["height"] / 2)
+    expect(tip.locator("strong")).to_have_text("2")
+    page.mouse.move(0, 0)
+    expect(tip).to_be_hidden()
+    chart.get_by_text("Show as table").click()
+    expect(chart.locator(".chart-table tbody tr")).to_have_count(30)
+    chart.get_by_role("radio", name="Weekly").check()
+    expect(chart.locator(".chart-table tbody tr")).to_have_count(12)
+    chart.get_by_role("radio", name="Monthly").check()
+    expect(chart.locator(".chart-table tbody tr")).to_have_count(12)
+    expect(chart.locator(".chart-table tbody tr").last.locator("td").last).to_have_text("6")
+
+    write_session(tmp_path, hours_ago=0.5)
+    page.locator("#dashboardRefresh").click()
+    expect(cards.nth(0)).to_contain_text("Sessions (30d)4")
+    knowledge.nth(1).click()
+    expect(page.get_by_role("heading", name="Skills", level=1)).to_be_visible()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Overview"
+    ).click()
+    cards.nth(0).click()
+    expect(page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
+
+
+def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_path):
+    page = chat_page
+    first = write_session(
+        tmp_path, hours_ago=0.2, title="Kyoto trip", messages=2, tools=1, model="claude"
+    )
+    for index in range(55):
+        write_session(tmp_path, hours_ago=index + 1, title=f"Chat {index:02}")
+    old = write_session(tmp_path, hours_ago=24 * 10, title="Budget review")
+    archived = write_session(tmp_path, hours_ago=2.5, title="Archived plan")
+    (tmp_path / "sessions" / archived / "archived").touch()
+    (tmp_path / "pins").mkdir()
+    (tmp_path / "pins" / old).touch()
+
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Sessions"
+    ).click()
+    stats = page.locator("#dashboardStats .stat-card")
+    expect(stats.nth(0)).to_contain_text("Sessions58")
+    expect(stats.nth(1)).to_contain_text("Messages59")
+    expect(stats.nth(2)).to_contain_text("Tool calls2")
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(50)
+    status = page.locator("#dashboardStatus")
+    expect(status).to_have_text("Showing 50 of 57")
+    expect(rows.first).to_contain_text("Kyoto trip")
+    expect(rows.first).to_contain_text("claude")
+    page.get_by_role("button", name="Load more").click()
+    expect(rows).to_have_count(57)
+    expect(page.get_by_role("button", name="Load more")).to_be_hidden()
+    expect(page.get_by_role("button", name=re.compile("^Delete filtered"))).to_be_hidden()
+
+    search = page.get_by_role("searchbox", name="Search")
+    search.fill(first[:13])
+    expect(rows).to_have_count(1)
+    expect(page.get_by_role("button", name="Delete filtered (1)")).to_be_visible()
+    search.fill("no such chat")
+    expect(status).to_have_text("No matching items.")
+    expect(page.locator("#dashboardTable")).to_be_hidden()
+    search.fill("")
+    expect(rows).to_have_count(50)
+
+    week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+    page.get_by_label("To", exact=True).fill(week_ago)
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Budget review")
+    page.get_by_label("To", exact=True).fill("")
+    page.get_by_label("From", exact=True).fill(datetime.now().strftime("%Y-%m-%d"))
+    expect(page.locator("#dashboardStatus")).to_have_text(re.compile(r"^Showing \d+ of \d+$"))
+
+    page.get_by_role("button", name="More filters").click()
+    page.get_by_role("button", name="Clear filters").click()
+    show = page.get_by_label("Show", exact=True)
+    show.select_option("archived")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Archived plan")
+    show.select_option("pinned")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Budget review")
+    show.select_option("all")
+    expect(status).to_have_text("Showing 50 of 58")
+    page.get_by_label("Model", exact=True).select_option("claude")
+    expect(rows).to_have_count(1)
+    page.get_by_label("Model", exact=True).select_option("")
+    page.get_by_label("Sort", exact=True).select_option("oldest")
+    expect(rows.first).to_contain_text("Budget review")
+    page.get_by_label("Sort", exact=True).select_option("turns")
+    expect(rows.first).to_contain_text("Kyoto trip")
+    page.get_by_label("Sort", exact=True).select_option("name")
+    expect(rows.first).to_contain_text("Archived plan")
+    page.get_by_role("button", name="Clear filters").click()
+    page.get_by_role("button", name="More filters").click()
+    expect(page.locator("#dashboardExtraFilters")).to_be_hidden()
+
+    rows.first.click()
+    drawer = page.get_by_role("dialog", name="Kyoto trip")
+    expect(drawer).to_contain_text("2 messages")
+    expect(drawer).to_contain_text(first)
+    expect(drawer.locator(".transcript h3")).to_have_text("Transcript · 4")
+    expect(drawer.locator(".transcript-tool")).to_have_count(2)
+    expect(drawer.locator(".transcript-message.user").first).to_contain_text(
+        "Kyoto trip question 1"
+    )
+    drawer.get_by_role("button", name="Close details").click()
+    expect(drawer).to_be_hidden()
+    expect(rows.first).to_be_focused()
+    rows.first.press("Enter")
+    expect(drawer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(drawer).to_be_hidden()
+    rows.nth(1).press(" ")
+    expect(page.get_by_role("dialog", name="Chat 00")).to_be_visible()
+    page.mouse.click(10, 400)  # The backdrop closes the drawer.
+    expect(page.get_by_role("dialog", name="Chat 00")).to_be_hidden()
+    rows.first.click()
+    drawer.get_by_role("button", name="Open in chat").click()
+    expect(page.locator("#chat article")).to_contain_text("Answer 2")
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Sessions"
+    ).click()
+    page.get_by_role("button", name="Open Chat 01 in chat").click()
+    expect(page.locator("#chat article")).to_contain_text("Chat 01 question 1")
+
+
+def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: Page, tmp_path):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Keep me open")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    for index in range(3):
+        write_session(tmp_path, hours_ago=index + 1, title=f"Groceries {index}")
+    write_session(tmp_path, hours_ago=5, title="Taxes")
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Sessions"
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(5)
+
+    page.get_by_role("button", name="Delete Taxes").click()
+    page.get_by_role("dialog", name="Confirm action").get_by_role("button", name="Cancel").click()
+    expect(rows).to_have_count(5)
+    page.get_by_role("button", name="Delete Taxes").click()
+    confirm(page, "“Taxes”, with attachments and workspace files")
+    expect(rows).to_have_count(4)
+    expect(page.locator("#dashboardStatus")).to_have_text("Deleted 1 item.")
+
+    page.get_by_role("searchbox").fill("groceries")
+    expect(rows).to_have_count(3)
+    page.get_by_role("button", name="Delete filtered (3)").click()
+    confirm(page, "3 sessions")
+    expect(page.locator("#dashboardStatus")).to_have_text("Deleted 3 items.")
+    page.get_by_role("searchbox").fill("")
+    expect(rows).to_have_count(1)
+
+    rows.first.click()
+    drawer = page.get_by_role("dialog", name="Keep me open")
+    drawer.get_by_role("button", name="Delete").click()
+    confirm(page, "Keep me open")
+    expect(drawer).to_be_hidden()
+    expect(page.locator("#dashboardEmpty")).to_contain_text("No saved sessions yet.")
+    expect(page.locator("#recents .session-link")).to_have_count(0)
+
+    write_session(tmp_path, hours_ago=1, title="Fresh")
+    archived = write_session(tmp_path, hours_ago=2, title="Old archive")
+    (tmp_path / "sessions" / archived / "archived").touch()
+    page.locator("#dashboardRefresh").click()
+    expect(rows).to_have_count(1)
+    page.get_by_role("button", name="More actions").click()
+    page.get_by_role("button", name="Delete all").click()
+    confirm(page, "2 sessions")
+    expect(page.locator("#dashboardEmpty")).to_be_visible()
+    assert not [p for p in (tmp_path / "sessions").iterdir() if not (p / "deleted").exists()]
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
+
+
+def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp_path):
+    page = chat_page
+    components = [
+        ("Tools", "tools/weather.json", '{"endpoint":"https://example.org","parameters":[]}'),
+        ("Skills", "skills/weekly/SKILL.md", "Review the week."),
+        ("Memories", "memory/preferences.md", "<b>Vegetarian</b>"),
+        ("Subagents", "subagents/editor/instructions.md", "Edit for clarity."),
+        ("Workflows", "workflows/report/workflow.json", "[]"),
+    ]
+    page.get_by_role("button", name="Open dashboard").click()
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    nav.get_by_role("button", name="Tools", exact=True).click()
+    expect(page.locator("#dashboardPage .settings-path")).to_have_text("Dashboard/Tools")
+    expect(page.locator("#dashboardLead")).to_have_text(
+        "Actions the agent created or installed to work for you."
+    )
+    expect(page.locator("#dashboardEmpty")).to_contain_text("No saved tools yet.")
+    expect(page.locator("#dashboardHint")).to_have_text(
+        "Reflexio saves tools here as it learns from your chats."
+    )
+    expect(page.get_by_role("button", name="More actions")).to_be_visible()
+    page.get_by_role("button", name="More actions").click()
+    expect(page.get_by_role("button", name="Delete all")).to_be_disabled()
+    page.keyboard.press("Escape")
+    rows = page.locator("#dashboardTable tbody tr")
+    for title, filename, body in components:
+        path = tmp_path / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+        nav.get_by_role("button", name=title, exact=True).click()
+        expect(rows).to_have_count(1)
+        expect(page.locator("#dashboardStats .stat-card").first).to_contain_text(f"{title}1")
+        expect(rows.first.locator("time")).to_have_text(re.compile(r"^(now|\d+ seconds? ago)$"))
+        if title == "Tools":
+            expect(rows.first.locator(".dashboard-tag")).to_have_text("Generated tool")
+        rows.first.click()
+        expect(page.locator("#drawerBody pre")).to_have_text(body)
+        page.get_by_role("button", name="Close details").click()
+
+    installed = tmp_path / "tools" / "lookup" / "tool.sh"
+    installed.parent.mkdir()
+    installed.write_text("echo hi")
+    nav.get_by_role("button", name="Tools", exact=True).click()
+    expect(rows).to_have_count(2)
+    page.get_by_role("button", name="More filters").click()
+    page.get_by_label("Source", exact=True).select_option("generated")
+    expect(rows).to_have_count(1)
+    page.get_by_role("button", name="Delete filtered (1)").click()
+    confirm(page, "1 item")
+    expect(rows).to_have_count(0)
+    assert not (tmp_path / "tools" / "weather.json").exists()
+    page.get_by_label("Source", exact=True).select_option("all")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("Installed tool")
+
+    nav.get_by_role("button", name="Workflows", exact=True).click()
+    search = page.get_by_role("searchbox", name="Search")
+    search.fill("no such workflow")
+    expect(page.locator("#dashboardStatus")).to_have_text("No matching items.")
+    search.fill("")
+    workflow = tmp_path / "workflows/report/workflow.json"
+    workflow.write_text('{"updated":true}')
+    page.locator("#dashboardRefresh").click()
+    rows.first.click()
+    expect(page.locator("#drawerBody pre")).to_have_text('{"updated":true}')
+    page.get_by_role("button", name="Close details").click()
+    workflow.unlink()
+    rows.first.click()
+    expect(page.locator("#drawerStatus")).to_have_text("This item is no longer available.")
+    page.get_by_role("button", name="Close details").click()
+
+    nav.get_by_role("button", name="Memories", exact=True).click()
+    page.get_by_role("button", name="Delete preferences").click()
+    confirm(page, "“preferences”")
+    expect(page.locator("#dashboardEmpty")).to_be_visible()
+    assert (tmp_path / "history" / "memory" / "preferences" / "latest.json").is_file()
+
+    nav.get_by_role("button", name="Skills", exact=True).click()
+    page.get_by_role("button", name="More actions").click()
+    page.get_by_role("button", name="Delete all").click()
+    confirm(page, "1 item")
+    expect(page.locator("#dashboardEmpty")).to_be_visible()
+    assert not (tmp_path / "skills" / "weekly").exists()
+
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.get_by_role("button", name="Open dashboard")).to_be_focused()
+    assert page.request.get(page.url + "dashboard?kind=memory").status == 403
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Show sidebar").click()
+    page.get_by_role("button", name="Open dashboard").click()
+    nav.get_by_role("button", name="Sessions", exact=True).click()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.get_by_role("button", name="Back to chat").click()
+    expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
+
+
+def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):
+    page = chat_page
+    fragile = write_session(tmp_path, hours_ago=1, title="Fragile")
+    page.route("**/dashboard?kind=overview", lambda route: route.fulfill(status=500, json={}))
+    page.get_by_role("button", name="Open dashboard").click()
+    expect(page.locator("#overviewStatus")).to_have_text("Could not load this page.")
+    page.unroute("**/dashboard?kind=overview")
+    page.route(
+        "**/dashboard?kind=sessions*", lambda route: route.fulfill(status=500, json={"error": "x"})
+    )
+    nav = page.get_by_role("navigation", name="Dashboard pages")
+    nav.get_by_role("button", name="Sessions").click()
+    expect(page.locator("#dashboardStatus")).to_have_text("Could not load this page.")
+    page.unroute("**/dashboard?kind=sessions*")
+    page.locator("#dashboardRefresh").click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(1)
+    page.route(
+        "**/dashboard-delete",
+        lambda route: route.fulfill(status=409, json={"error": "Busy right now."}),
+    )
+    page.get_by_role("button", name="Delete Fragile").click()
+    confirm(page, "Fragile")
+    expect(page.locator("#dashboardStatus")).to_have_text("Busy right now.")
+    page.unroute("**/dashboard-delete")
+    page.route(
+        "**/dashboard-delete", lambda route: route.fulfill(json={"deleted": [], "skipped": ["x"]})
+    )
+    rows.first.click()
+    page.get_by_role("dialog", name="Fragile").get_by_role("button", name="Delete").click()
+    confirm(page, "Fragile")
+    expect(page.locator("#dashboardStatus")).to_have_text(
+        "Deleted 0 items. 1 item is in use and was kept."
+    )
+    page.unroute("**/dashboard-delete")
+    page.get_by_role("button", name="Close details").click()
+    page.route(f"**/{fragile}", lambda route: route.fulfill(status=500, json={}))
+    rows.first.click()
+    expect(page.locator("#drawerStatus")).to_have_text("Could not load this item.")
