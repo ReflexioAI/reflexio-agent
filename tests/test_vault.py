@@ -253,10 +253,10 @@ def test_update_preserves_file_permissions_and_recovers_from_publish_failure(tmp
     }
     publish = vault.publish_note
 
-    def fail_edit(source, staged, fd, name, content, mode):
+    def fail_edit(source, staged, fd, name, content, mode, **kwargs):
         if content == b"Edited":
             raise OSError(errno.ENOSPC, "No space left on device")
-        return publish(source, staged, fd, name, content, mode)
+        return publish(source, staged, fd, name, content, mode, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(vault, "publish_note", fail_edit)
@@ -318,3 +318,28 @@ def test_update_preserves_a_concurrent_permission_change(tmp_path, monkeypatch):
         {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
     )
     assert note.stat().st_mode & 0o777 == 0o600
+
+
+def test_reject_replaced_staging_entry_and_restore_the_note(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    rename = os.rename
+
+    def replace_staged(source, destination, **kwargs):
+        (staged,) = root.glob(".reflexio-*.tmp")
+        staged.unlink()
+        staged.symlink_to(tmp_path / "other")
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", replace_staged)
+    with pytest.raises(ValueError, match="Could not publish"):
+        vault.execute(
+            root,
+            {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+        )
+    assert note.read_text(encoding="utf-8") == "Original"
+    assert not note.is_symlink()

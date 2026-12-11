@@ -170,9 +170,13 @@ def stage_note(fd, content, mode):
                 os.unlink(temporary, dir_fd=fd)
 
 
-def publish_note(source, staged, fd, name, content, mode):
+def publish_note(source, staged, fd, name, content, mode, *, descriptor=None):
+    if descriptor is not None and not os.path.samestat(
+        os.fstat(descriptor), os.stat(staged, dir_fd=source, follow_symlinks=False)
+    ):
+        raise OSError(errno.EAGAIN, "The staged note changed before publication.")
     try:
-        os.link(staged, name, src_dir_fd=source, dst_dir_fd=fd)
+        os.link(staged, name, src_dir_fd=source, dst_dir_fd=fd, follow_symlinks=False)
     except OSError as exc:
         if exc.errno not in UNSUPPORTED_LINK:
             raise
@@ -183,8 +187,8 @@ def publish_note(source, staged, fd, name, content, mode):
 
 
 def write_note(fd, name, content, mode):
-    with stage_note(fd, content, mode) as (staged, _):
-        publish_note(fd, staged, fd, name, content, mode)
+    with stage_note(fd, content, mode) as (staged, descriptor):
+        publish_note(fd, staged, fd, name, content, mode, descriptor=descriptor)
 
 
 def move_revision(root, parents, fd, name, expected, replacement=None):
@@ -224,7 +228,7 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
                         staged, descriptor, content = replacement
                         try:
                             apply_mode(descriptor, mode)
-                            publish_note(fd, staged, fd, name, content, mode)
+                            publish_note(fd, staged, fd, name, content, mode, descriptor=descriptor)
                         except OSError as exc:
                             with suppress(OSError):
                                 if publish_note(target, name, fd, name, moved, mode):
