@@ -20,6 +20,7 @@ from reflexio_agent.core.attachments import MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
+from reflexio_agent.interfaces.weather import connector_card
 
 
 def display_text(value: str) -> str:
@@ -39,10 +40,8 @@ def display_text(value: str) -> str:
 
 
 def tool_forecast_table(event):
-    if not isinstance(event, dict) or event.get("tool") != "forecast":
-        return None
-    data = event.get("result")
-    if not isinstance(data, dict) or data.get("type") != "weather.forecast.v1":
+    data = connector_card(event)
+    if data is None:
         return None
     table = Table(
         title=Text(display_text(data["location"])),

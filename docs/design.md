@@ -3,7 +3,7 @@
 The implementation plan follows four vertical slices.
 
 1. Persist ordered conversation events. Both interfaces use the same session ID and a cross-process run lock.
-2. Adapt the mini-swe-agent release recorded in the lockfile to personal chat, Docker coding workspaces and browser actions. Charge every provider attempt to the run budget. Delegated steps share the budget and cancellation token.
+2. Run personal chat, Docker coding workspaces and browser actions through the agent’s own model and tool loop. Charge every provider attempt to the run budget. Delegated steps share the budget and cancellation token.
 3. Discover local skills and profile notes. Online extraction and manual consolidation save memory directly as Markdown and stage skills for review. Installation compares the file hash before replacing it. A user can undo changes and exchange component bundles.
 4. Instrument operations and exercise the complete path across clients. Trace export is optional. Conversation contents and tool outputs belong to the local journal.
 
@@ -21,14 +21,16 @@ are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
 | Skills | `skills/` validates skill metadata and reads bundled resources. `conversation_learning.py` stages extracted skills for review. | `skills/<name>/SKILL.md` and optional resources |
 | Subagents | `subagents/` prepares delegated assignments. `core/` runs them. | `subagents/<name>/instructions.md` |
 | Workflows | `workflows/` validates workflow steps. `core/` runs them. | `workflows/<name>/workflow.json` |
-| Tools | `tools/` implements built-in tools and runs saved tool definitions. | Installed scripts in `tools/<name>/tool.sh`. Generated JSON definitions in `~/.reflexio/tools/` by default or `$REFLEXIO_HOME/tools/` when configured. |
+| Tools | `tools/` implements built-in tools and runs temporary and saved tool definitions. | Installed scripts in `tools/<name>/tool.sh` and explicitly saved generated definitions in `tools/<name>.json`. |
 | Notes | `tools/vault.py` reads and writes Markdown in the selected folder. | The connected folder, or `notes/` under the agent home if created in Reflexio. |
 
 The [capability pipeline plan](capability-pipelines.md) defines the proposed
 handler responsibilities and their starting interfaces.
 
 Each session records JSONL events and PNG artifacts. Workspaces are independent
-of session journals.
+of session journals. Temporary shell tools and inline assignments work in
+disposable workspace copies. Deleting a conversation removes its regular
+workspace.
 
 Imports are content candidates; applying a candidate is a user action. Export selects a single named component. The user separately selects any evidence for sharing. Generated scripts run in the coding sandbox.
 
@@ -38,7 +40,7 @@ The initial scope covers one local user on Linux, an OpenAI-compatible endpoint,
 
 The host service owns chat runs and publishes a private loopback launch record. The desktop client verifies the live service using a fresh challenge before opening chat. Without a local service it shows a connection screen with optional DNS-SD discovery. Remote clients exchange the six-digit code printed by the host for a session credential. Loopback clients connect automatically. Optional LAN listeners use a separate key and restrict access to their private IPv4 subnet. Closing or switching the desktop client leaves host execution independent.
 
-The built-in daily forecast tool emits one `weather.forecast.v1` result in the existing tool journal. Its location label and coordinates describe the resolved place. Open-Meteo supplies daily dates in local time, WMO condition codes, low/high temperatures and maximum precipitation probability. The result carries its unit and source. A missing probability is displayed as a dash. Web and desktop replay those values in a locally defined Adaptive Card with a shared temperature scale. Terminal chat and plain-text ask use a Rich table. The model receives the same observation for its summary.
+The generic JSON connector retrieves forecast data. A presentation adapter recognizes daily Open-Meteo responses and older `weather.forecast.v1` results in the journal. It formats conditions, temperature range, and precipitation for an Adaptive Card in graphical chat or a Rich table in terminal chat. A missing precipitation probability displays as a dash.
 
 The graphical client loads Microsoft's Adaptive Cards browser bundle on the first forecast. The packaged gzip is the npm adaptivecards 3.0.6 distribution compressed with gzip -n. The nine Meteocons SVGs are from @iconify-json/meteocons 1.2.5. Both MIT licenses are included under interfaces/assets/weather.
 

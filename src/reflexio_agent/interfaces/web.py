@@ -32,6 +32,7 @@ from reflexio_agent.core.sessions import (
     Session,
     change_session,
     pin_session,
+    reap_scratch,
     resume_deletions,
     sidebar_sessions,
 )
@@ -43,12 +44,12 @@ from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
+from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
-from reflexio_agent.tools.weather import connector_card
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 # Enable with the release that makes the repository public.
@@ -941,6 +942,7 @@ def serve(
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title")
         )
         resume_deletions()
+        reap_scratch()
         local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []

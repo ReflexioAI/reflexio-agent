@@ -1065,6 +1065,7 @@ def test_conversation_options(chat_page: Page):
     page.get_by_role("button", name="Sushi night", exact=True).hover()
     more.click()
     menu.get_by_text("Delete").click()
+    expect(page.get_by_role("dialog", name="Confirm action")).to_contain_text("workspace files")
     page.get_by_role("button", name="Cancel", exact=True).click()
     page.get_by_role("button", name="Sushi night", exact=True).hover()
     more.click()
@@ -1179,29 +1180,28 @@ def test_weather_tool_result_renders_in_web_and_terminal(chat_page, tmp_path, mo
 
     from reflexio_agent.core.sessions import Session
     from reflexio_agent.interfaces.terminal import tool_forecast_table
-    from reflexio_agent.tools import weather
+    from reflexio_agent.interfaces.weather import SOURCE
 
-    def response(source, inputs, browser):
-        assert source == weather.SOURCE
-        assert inputs["timezone"] == "auto" and inputs["temperature_unit"] == "fahrenheit"
-        return {
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    event = {
+        "tool": "build_tool",
+        "result": {
+            "source": SOURCE,
+            "label": "Sunnyvale",
             "data": {
+                "latitude": 37.3,
+                "longitude": -122,
+                "daily_units": {"temperature_2m_min": "°F", "temperature_2m_max": "°F"},
                 "daily": {
                     "time": ["2026-12-09", "2026-12-10"],
                     "weather_code": [0, 999],
                     "temperature_2m_min": [20, 25],
                     "temperature_2m_max": [25, 30],
                     "precipitation_probability_max": [0, None],
-                }
-            }
-        }
-
-    monkeypatch.setattr(weather, "fetch_json", response)
-    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    args = dict(location="Sunnyvale", latitude=37.3, longitude=-122, unit="fahrenheit")
-    with pytest.raises(ValueError):
-        weather.forecast({**args, "days": 0}, None)
-    event = {"tool": "forecast", "result": weather.forecast(args, None)}
+                },
+            },
+        },
+    }
     table = tool_forecast_table(event)
     assert table is not None
     console = Console(width=80)
