@@ -1818,6 +1818,12 @@
       for (const group of ["pinned", "recents"]) {
         const pinned = group === "pinned";
         const preview = pinned ? sessions.filter(s => s.pinned) : recentSessions.slice(0, recentLimit);
+        const container = el("#" + group);
+        const focused = document.activeElement;
+        const focusedRow = pollTitles && container.contains(focused) && focused.closest(".session-row");
+        const focusedSession = focusedRow ? focusedRow.querySelector(".session-link").dataset.id : "";
+        const focusedIndex = focusedRow ? Array.from(focusedRow.children).indexOf(focused) : -1;
+        let restoredFocus;
         const rows = preview.map(s => {
           const row = node("div", "");
           row.className = "session-row";
@@ -1830,14 +1836,15 @@
           link.onclick = () => select(s.id);
           const action = pinAction(s);
           row.append(link, action, moreAction(s));
+          if (s.id === focusedSession) restoredFocus = row.children[focusedIndex];
           return row;
         });
-        const container = el("#" + group);
         const hadChats = Boolean(container.querySelector(".session-row"));
         if (hadChats !== Boolean(rows.length)) container.closest("details").open = !hadChats;
         container.replaceChildren(...(rows.length ? rows : [
           node("small", pinned ? localize("No pinned chats") : localize("No recent chats"))
         ]));
+        restoredFocus?.focus();
       }
       if (typeof focusId === "string") {
         const link = document.querySelector('.session-link[data-id="' + CSS.escape(focusId) + '"]');

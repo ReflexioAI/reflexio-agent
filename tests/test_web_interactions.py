@@ -20,12 +20,14 @@ def test_generated_title_refreshes_chat_and_sidebar(chat_page, tmp_path, monkeyp
     if leave_chat:
         page.locator("#newChat").click()
         expect(page.locator("#chatTitle")).to_be_empty()
+        page.locator(".session-link").focus()
     else:
         session.add("follow-up", "started", {})
     write_title(session.path, "CSV workflow setup")
 
     expect(page.locator(".session-link")).to_have_text("CSV workflow setup")
     if leave_chat:
+        expect(page.locator(".session-link")).to_be_focused()
         page.locator(".session-link").click()
     expect(page.locator("#chatTitle")).to_have_text("CSV workflow setup")
 
