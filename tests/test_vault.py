@@ -296,3 +296,25 @@ def test_update_uses_a_recovery_folder_on_the_notes_own_volume(tmp_path, monkeyp
     assert recovery.startswith("Mounted/.trash/")
     assert (root / recovery).read_text(encoding="utf-8") == "Original"
     assert (root / path).read_text(encoding="utf-8") == "Edited"
+
+
+def test_update_preserves_a_concurrent_permission_change(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    note.chmod(0o644)
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    rename = os.rename
+
+    def restrict_before_rename(source, destination, **kwargs):
+        note.chmod(0o600)
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", restrict_before_rename)
+    vault.execute(
+        root,
+        {"op": "update", "path": note.name, "content": "Edit", "revision": current["revision"]},
+    )
+    assert note.stat().st_mode & 0o777 == 0o600

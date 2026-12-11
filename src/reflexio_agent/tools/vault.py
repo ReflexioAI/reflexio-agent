@@ -132,6 +132,14 @@ def revision(content):
     return hashlib.sha256(content).hexdigest()
 
 
+def apply_mode(fd, mode):
+    try:
+        os.fchmod(fd, stat.S_IMODE(mode) & 0o777)
+    except OSError as exc:
+        if exc.errno not in UNSUPPORTED_MODE:
+            raise
+
+
 def write_exclusive(fd, name, content, mode):
     permissions = stat.S_IMODE(mode) & 0o777
     file = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, permissions, dir_fd=fd)
@@ -140,11 +148,7 @@ def write_exclusive(fd, name, content, mode):
         try:
             stream.write(content)
             stream.flush()
-            try:
-                os.fchmod(stream.fileno(), permissions)
-            except OSError as exc:
-                if exc.errno not in UNSUPPORTED_MODE:
-                    raise
+            apply_mode(stream.fileno(), mode)
         except OSError:
             with suppress(FileNotFoundError):
                 current = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -160,7 +164,8 @@ def stage_note(fd, content, mode):
     try:
         yield temporary
     finally:
-        os.unlink(temporary, dir_fd=fd)
+        with suppress(FileNotFoundError):
+            os.unlink(temporary, dir_fd=fd)
 
 
 def publish_note(source, staged, fd, name, content, mode):
@@ -215,6 +220,8 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
                     if replacement is not None:
                         staged, content = replacement
                         try:
+                            with os.fdopen(os.open(staged, FILE, dir_fd=fd), "rb") as stream:
+                                apply_mode(stream.fileno(), mode)
                             publish_note(fd, staged, fd, name, content, mode)
                         except OSError as exc:
                             with suppress(OSError):
