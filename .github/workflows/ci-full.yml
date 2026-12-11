@@ -1,14 +1,17 @@
-name: Quality
+name: CI Full
 on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
 
 jobs:
   python:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -22,8 +25,10 @@ jobs:
       - run: uv run pyright --threads 4
       - run: uv run playwright install --with-deps chromium
       - run: docker pull python:3.12-slim
-      - run: uv run pytest -q -rs --cov=reflexio_agent --cov-report=term
+      - run: uv run pytest -q -rs --cov=reflexio_agent --cov-report=term --cov-report=json
+      - run: uv run --locked python tests/check_python_coverage.py coverage.json
   web:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,6 +48,7 @@ jobs:
     strategy:
       matrix:
         runner: [macos-26, macos-15-intel]
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-full')
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:

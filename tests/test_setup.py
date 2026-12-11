@@ -327,3 +327,27 @@ def test_named_accounts_keep_separate_keys_and_usage(tmp_path, monkeypatch):
     assert keys == {endpoint: "default-key"}
     assert setup.usage_report(settings())["tokens"] is None
     assert "work-key" not in (tmp_path / "config.yaml").read_text()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("choices", "action"), [(["invalid", "q"], None), (["2", ""], "activate")])
+def test_wizard_cancels_or_activates_an_existing_account(monkeypatch, choices, action):
+    from unittest.mock import Mock
+
+    providers = cli_setup.LABELS
+    provider = list(providers)[1]
+    state = {
+        "selected_accounts": {provider: "work"},
+        "accounts": {provider: {"work": "Work"}},
+        "connections": {key: "Saved" for key in providers},
+    }
+    configure = Mock()
+    monkeypatch.setattr(cli_setup, "overview", lambda: state)
+    monkeypatch.setattr(cli_setup, "configure", configure)
+    answers = iter(choices)
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli_setup.wizard() is bool(action)
+    if action:
+        configure.assert_called_once_with(provider, action, "", account_id="work")
+    else:
+        configure.assert_not_called()

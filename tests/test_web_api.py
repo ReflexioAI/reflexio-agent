@@ -15,7 +15,7 @@ def host(tmp_path, request):
         (tmp_path / "test-workers").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
-from reflexio_agent.interfaces import web, dictation
+from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
 def speech(pcm):
@@ -23,6 +23,13 @@ def speech(pcm):
     if pcm == b"yy": raise RuntimeError()
     return "hello"
 dictation.transcribe = speech
+def synthesize(engine, text):
+    assert engine == "local"
+    if text == "busy": raise BlockingIOError("busy")
+    if text == "invalid": raise ValueError("invalid")
+    if text == "offline": raise OSError("offline")
+    return b"clip", "audio/wav"
+audio.synthesize = synthesize
 keys = {}
 def credential(action, key, value):
     if action == "set":
@@ -151,3 +158,38 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
             return
         sleep(0.02)
     pytest.fail("Failed worker remained active")
+
+
+def test_browser_permission_decisions_validate_scope_and_request(host):
+    session = host.post("/new", json={}).json()
+    for path, fields, status in [
+        ("/host-decision", {"allow": "yes"}, 400),
+        ("/host-decision", {"allow": True, "scope": "always"}, 400),
+        ("/host-decision", {"allow": True}, 409),
+        ("/browser-decision", {"allow": "yes"}, 400),
+        ("/browser-decision", {"allow": False, "remember": True}, 400),
+        ("/browser-decision", {"allow": False}, 409),
+        ("/send", {"text": "hi", "terminal_mode": "invalid"}, 400),
+    ]:
+        assert host.post(path, json={"id": session, **fields}).status_code == status
+
+
+def test_speech_http_outcomes(host):
+    for message, status in [("busy", 409), ("invalid", 400), ("offline", 503), ("ok", 200)]:
+        response = host.post("/speech", json={"engine": "local", "text": message})
+        assert response.status_code == status
+        if status == 200:
+            assert response.headers["Content-Type"] == "audio/wav"
+            assert response.content == b"clip"
+
+
+def test_dashboard_omits_non_regular_entries(tmp_path, monkeypatch):
+    from reflexio_agent.interfaces import dashboard
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    memory = tmp_path / "memory"
+    memory.mkdir(exist_ok=True)
+    (memory / "folder.md").mkdir()
+    (memory / "valid.md").write_text("Notes")
+    assert [item["name"] for item in dashboard.entries("memory")] == ["valid"]
+    assert dashboard.entry("memory", "folder", "installed") is None

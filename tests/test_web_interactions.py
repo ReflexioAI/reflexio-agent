@@ -670,7 +670,13 @@ def test_picker_overlay_shows_discovery_errors_and_dismisses_to_current_chat(
         search.click()
         expect(page.locator("#nearby")).to_be_hidden()
         page.get_by_label("Agent URL").fill("http://192.168.1.2:8765")
-        page.get_by_label("Pairing code", exact=True).fill("123456")
+        code = page.get_by_label("Pairing code", exact=True)
+        code.fill("123-456")
+        expect(code).to_have_value("123456")
+        code.evaluate("(input) => input.setSelectionRange(0, 0)")
+        code.click(position={"x": 5, "y": 5})
+        assert code.evaluate("input => input.selectionEnd - input.selectionStart") == 1
+        expect(page.locator(".code-cells span").first).to_have_text("1")
         page.route("**/connect", lambda route: route.fulfill(status=429))
         page.get_by_role("button", name="Connect", exact=True).click()
         expect(page.locator("#feedback")).to_contain_text("Too many attempts")
@@ -1404,6 +1410,18 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     chat_page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     row.get_by_role("button", name="Copy reply").click()
     assert chat_page.evaluate("navigator.clipboard.readText()") == "**Answer** to second"
+    chat_page.evaluate("""() => {
+        Object.defineProperty(navigator, "clipboard", {value: undefined});
+        document.execCommand = command => {
+            window.copied = command === "copy" ? document.activeElement.value : "";
+            return Boolean(window.copied);
+        };
+    }""")
+    row.get_by_role("button", name="Copy reply").click()
+    expect(row.get_by_text("Copied", exact=True)).to_be_attached()
+    assert chat_page.evaluate("window.copied") == "**Answer** to second"
+    expect(row.get_by_role("button", name="Copy reply")).to_be_focused()
+
     for name in ("Read aloud", "Pause reading", "Resume reading"):
         control = row.get_by_role("button", name=name)
         control.hover()

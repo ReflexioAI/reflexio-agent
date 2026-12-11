@@ -98,3 +98,74 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             connection.verify_link((tmp_path / "host/service.url").read_text())
         finally:
             service.terminate()
+
+
+@pytest.mark.integration
+def test_picker_remote_pairing_and_request_errors(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    remote = "http://192.168.1.10:8765"
+    key = "A" * 43
+
+    def pair(address, code):
+        assert address == remote
+        if code != "123456":
+            response = httpx.Response(429, request=httpx.Request("POST", address + "/pair"))
+            response.raise_for_status()
+        return key
+
+    def verify(link, local=False):
+        if local:
+            raise ValueError("No local service")
+        assert link == f"{remote}/#{key}"
+        return f"{remote}/?client=desktop#{key}"
+
+    def window(url):
+        origin, token = url.rstrip("/").split("/#")
+        with httpx.Client(base_url=origin, trust_env=False) as client:
+            assert client.get("/missing").status_code == 404
+            assert client.get("/", headers={"Host": "invalid"}).status_code == 403
+            assert client.post("/connect", json={}).status_code == 403
+            client.headers.update({"Origin": origin, "Authorization": f"Bearer {token}"})
+            assert client.post("/missing", json={}).status_code == 404
+            assert client.post("/connect", content=b"").status_code == 400
+            for code, status in [("", 400), ("111111", 429), ("123456", 200)]:
+                response = client.post("/connect", json={"url": remote, "code": code})
+                assert response.status_code == status
+            assert client.post("/back", json={}).json() == {
+                "target": f"{remote}/?client=desktop#{key}"
+            }
+
+    monkeypatch.setattr(connection, "verify_link", verify)
+    monkeypatch.setattr(connection, "pair_desktop", pair)
+    monkeypatch.setattr(desktop, "open_window", window)
+    connection.open_client()
+    assert (tmp_path / "last-agent.url").read_text() == remote
+
+
+@pytest.mark.unit
+def test_verify_link_rejects_unexpected_proof(monkeypatch):
+    from contextlib import contextmanager
+    from unittest.mock import MagicMock, Mock
+
+    import httpx
+
+    @contextmanager
+    def stream(*args):
+        yield response
+
+    client = MagicMock()
+    client.__enter__.return_value.stream = stream
+    monkeypatch.setattr(connection.httpx, "Client", lambda **kwargs: client)
+    url = "http://127.0.0.1:1234/#" + "a" * 43
+    with pytest.raises(ValueError, match="Invalid launch key"):
+        connection.verify_link(url[:-1])
+    response = Mock(headers={"Transfer-Encoding": "chunked"})
+    with pytest.raises(ValueError, match="Unexpected service response"):
+        connection.verify_link(url)
+    response = httpx.Response(200, request=httpx.Request("GET", url))
+    response.headers["Content-Length"] = "66"
+    response = Mock(headers=response.headers, iter_raw=lambda **kwargs: iter([b"wrong"]))
+    with pytest.raises(ValueError, match="Link has expired"):
+        connection.verify_link(url)

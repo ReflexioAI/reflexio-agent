@@ -10,14 +10,24 @@ npx playwright install chromium
 docker pull python:3.12-slim
 ```
 
-Run the same quality checks as the pull request workflow.
+**CI Fast** runs on pull requests and pushes to `main`. It checks file
+hygiene, lint, types, Python unit tests, offline agent evaluations, the chat HTTP
+API, and web unit and integration tests.
+
+**CI Full** runs daily at 06:23 UTC. Before deploying, run **CI Full** from the
+Actions tab on the branch or tag you plan to deploy and wait for it to pass.
+Apply the `ci-full` label when a pull request needs the full suite. CI Full
+includes Docker, browser, macOS notification, and coverage checks.
+
+Run the quality and coverage checks locally with these commands.
 
 ```sh
 uv run --locked pre-commit run --all-files
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright --threads 4
-uv run pytest -q -rs --cov=reflexio_agent
+uv run pytest -q -rs --cov=reflexio_agent --cov-report=term --cov-report=json
+uv run --locked python tests/check_python_coverage.py coverage.json
 npm run check
 npm run coverage
 ```
@@ -38,8 +48,8 @@ Tag new pytest cases with one test tier. Add the `evaluation` marker to offline 
 
 ESLint checks browser scripts (including inline HTML), Electron entry points, and test code. TypeScript uses strict type checking. Vitest exercises UI components and their interactions. Playwright drives the shared chat UI against a temporary offline agent.
 
-The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The minimum combined score is 91%. Use `uv run coverage html` to inspect the latest Python run.
+The Python gate uses pytest-cov and coverage.py to measure statements and branches across the entire agent package, including service subprocesses. The combined score must be above 90% in each executable source file and at least 91% across the package. Use `uv run coverage html` to inspect the latest Python run.
 
-The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/` and `desktop/`, including files with zero hits. JavaScript and executable TypeScript each require at least 91% statements and 91% lines. The report is written to `coverage-js/coverage-final.json`.
+The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/` and `desktop/`, including files with zero hits. Each executable file or inline script must exceed 90% statement and line coverage. JavaScript and TypeScript each retain a 91% aggregate minimum for both metrics. The report is written to `coverage-js/coverage-final.json`.
 
 [Back to the quickstart](../README.md)

@@ -126,3 +126,26 @@ def test_linux_sandbox_failure_uses_system_browser(tmp_path, monkeypatch):
     monkeypatch.setattr(desktop.threading.Event, "wait", lambda self: None)
     desktop.open_window(private)
     assert len(opened) == 1 and not opened[0].exists()
+
+
+@pytest.mark.unit
+def test_unavailable_desktop_runtime_reports_browser_alternative(monkeypatch):
+    monkeypatch.setattr(desktop.platform, "machine", lambda: "unsupported")
+    with pytest.raises(SystemExit, match="Desktop is unavailable"):
+        desktop.open_window("http://127.0.0.1:8765/")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (OSError("launch failed"), "Could not start Reflexio Desktop"),
+        (subprocess.CalledProcessError(1, ["/usr/bin/unzip"]), "Could not start Reflexio Desktop"),
+    ],
+)
+def test_desktop_setup_failure_is_reported(monkeypatch, error, message):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(desktop, "electron_runtime", Mock(side_effect=error))
+    with pytest.raises(SystemExit, match=message):
+        desktop.open_window("http://127.0.0.1:8765/")
