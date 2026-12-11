@@ -434,6 +434,39 @@ def serve(
                 pass
             self.reply(404, {})
 
+        def decide_host(self, session_id, args):
+            if not (self.local() or self.scheme() == "https") or not approval_key:
+                return self.reply(403, {"error": "Use local chat or the paired HTTPS link."})
+            key = args.get("key")
+            if not self.local() and (
+                not isinstance(key, str)
+                or not secrets.compare_digest(key.encode(), approval_key.encode())
+            ):
+                return self.reply(
+                    403, {"error": "Enter the host command key from the service terminal."}
+                )
+            if type(args.get("allow")) is not bool:
+                raise ValueError()
+            scope = args.get("scope", "once")
+            if scope not in ("once", "trusted") or (scope == "trusted" and not args["allow"]):
+                raise ValueError()
+            if scope == "trusted" and not self.local():
+                return self.reply(403, {"error": "Save trusted commands on the host."})
+
+            def remember(request):
+                if not request["canRemember"] or not can_trust(request):
+                    raise ValueError("This command batch requires one-time approval.")
+                permissions.remember_command(request)
+
+            if not host_requests.answer(
+                session_id,
+                args.get("token"),
+                args["allow"],
+                persist=remember if scope == "trusted" else None,
+            ):
+                return self.reply(409, {"error": "This command request has ended."})
+            return self.reply(200, {})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -723,41 +756,7 @@ def serve(
                     )
                 s = Session(args.get("id") or str(uuid4()))
                 if self.path == "/host-decision":
-                    if not (self.local() or self.scheme() == "https") or not approval_key:
-                        return self.reply(
-                            403, {"error": "Use local chat or the paired HTTPS link."}
-                        )
-                    key = args.get("key")
-                    if not self.local() and (
-                        not isinstance(key, str)
-                        or not secrets.compare_digest(key.encode(), approval_key.encode())
-                    ):
-                        return self.reply(
-                            403, {"error": "Enter the host command key from the service terminal."}
-                        )
-                    if type(args.get("allow")) is not bool:
-                        raise ValueError()
-                    scope = args.get("scope", "once")
-                    if scope not in ("once", "trusted") or (
-                        scope == "trusted" and not args["allow"]
-                    ):
-                        raise ValueError()
-                    if scope == "trusted" and not self.local():
-                        return self.reply(403, {"error": "Save trusted commands on the host."})
-
-                    def remember(request):
-                        if not request["canRemember"] or not can_trust(request):
-                            raise ValueError("This command batch requires one-time approval.")
-                        permissions.remember_command(request)
-
-                    if not host_requests.answer(
-                        s.id,
-                        args.get("token"),
-                        args["allow"],
-                        persist=remember if scope == "trusted" else None,
-                    ):
-                        return self.reply(409, {"error": "This command request has ended."})
-                    return self.reply(200, {})
+                    return self.decide_host(s.id, args)
                 if self.path == "/browser-decision":
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
