@@ -9,12 +9,16 @@ Run `reflexio-agent --help` for the command list. Add `--help` after a command t
 | `setup` | Choose a subscription or API key |
 | `desktop` | Open the desktop app |
 | `service start [--local-only] [--port PORT] [--no-host-commands]` | Print local and private-network links plus a pairing code when sharing is available. |
+| `service restart` | Restart the running local service with its existing startup options. |
+| `service stop` | Stop the running local service. |
 | `chatgpt login`, `chatgpt logout`, `chatgpt models` | Sign in, disconnect, or list subscription models |
 | `key set`, `key status`, `key delete` | Manage the configured provider's key |
 | `component export KIND NAME`, `component import FILE` | Export a bundle or import one as a candidate |
 | `component apply ID`, `component undo TARGET` | Apply or undo a proposal, or undo a named memory change with `memory/NAME` |
 
 `chat`, `ask`, and `service start` also accept `--demo` for offline use and `--session-key` to prompt for a temporary API key.
+
+Run `reflexio-agent service restart` or `reflexio-agent service stop` in a second terminal. After a restart, the service stays in its original terminal and prints fresh connection links and pairing codes. If a chat turn is still running, retry after it finishes. For a service started with `--session-key`, use `service stop` and then `service start --session-key`. An older running service needs to be stopped manually once before using these commands.
 
 ## Update an installation
 
