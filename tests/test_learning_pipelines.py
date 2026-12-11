@@ -299,3 +299,25 @@ def test_late_skill_edit_wins_and_replay_ignores_invalid_candidate_files(local):
     }
     [proposed] = extract(session.events(), requests, Catalog.load())
     assert json.loads(show(proposed))["body"] == SKILL
+
+
+@pytest.mark.evaluation
+@pytest.mark.parametrize("overflow", [False, True])
+def test_learning_keeps_late_corrections_in_long_messages(local, overflow):
+    correction = "Correction: use TSV instead of CSV."
+    message = f"Use CSV. {'Background. ' * 170}{correction}"
+    events = [
+        {"id": str(i), "kind": "tool_result", "data": "x" * 2000}
+        for i in range(20 if overflow else 1)
+    ]
+    events.append({"id": "new", "kind": "user", "data": message})
+    requests = Mock()
+    requests.ask.return_value = {"changes": []}
+    assert extract(events, requests, Catalog.load()) == []
+    rows = evidence(requests.ask.call_args.args[0])
+    assert rows[-1]["data"].endswith(correction)
+    if overflow:
+        assert len(rows) < len(events)
+        assert "[truncated]" in rows[-1]["data"]
+    else:
+        assert rows[-1]["data"] == message

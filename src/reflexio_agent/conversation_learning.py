@@ -31,15 +31,19 @@ def _snapshot(events, offline):
         if event["kind"] in kinds
         and (event["kind"] != "skill_used" or event.get("run") in completed)
     ][-60:]
+    rows = [{"id": event["id"], "kind": event["kind"], "data": event["data"]} for event in evidence]
+    transcript = json.dumps(rows, ensure_ascii=False)
+    if len(transcript) <= 24000:
+        return evidence, transcript
+
+    # Retain the ends of long messages: a correction is often in the last sentence.
     parts = []
     remaining = 23998
-    for event in reversed(evidence):
-        data = event["data"]
+    for row in reversed(rows):
+        data = row["data"]
         text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
-        excerpt = text[:1500] + " … [truncated]" if len(text) > 1500 else data
-        part = json.dumps(
-            {"id": event["id"], "kind": event["kind"], "data": excerpt}, ensure_ascii=False
-        )
+        excerpt = text[:750] + " … [truncated] … " + text[-750:] if len(text) > 1500 else data
+        part = json.dumps({**row, "data": excerpt}, ensure_ascii=False)
         if len(part) + 2 > remaining:
             break
         parts.append(part)
