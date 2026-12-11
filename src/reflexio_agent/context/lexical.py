@@ -11,12 +11,15 @@ def _runs(text):
     start = 0
     script = None
     for index, char in enumerate(text):
-        folded = char if char.isascii() else _normalize(char)[0]
-        if unicodedata.category(folded).startswith("M"):
+        folded = char if char.isascii() else _normalize(char)
+        first = folded[0]
+        if len(folded) > 1 and not first.isalnum():
+            first = next((item for item in folded if item.isalnum()), first)
+        if unicodedata.category(first).startswith("M"):
             continue
         next_script = (
-            folded.isascii() or unicodedata.name(folded, "").startswith("LATIN ")
-            if folded.isalnum()
+            first.isascii() or unicodedata.name(first, "").startswith("LATIN ")
+            if first.isalnum()
             else None
         )
         if next_script != script:
@@ -38,7 +41,7 @@ def _positions(text, words, grams):
                 index = run.find(gram)
                 while index >= 0:
                     start, end = index, index + len(gram)
-                    if len(source) != len(run):
+                    if source != run:
 
                         def length(pos, source=source):
                             return len(_normalize(source[:pos]))

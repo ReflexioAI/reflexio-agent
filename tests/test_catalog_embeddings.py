@@ -35,6 +35,10 @@ def test_unicode_keyword_search_includes_unsegmented_text():
     body = "ｶﾞﾗｽ " + "Straße " * 100 + "ｶﾞﾗｽ " + "Straße " * 75 + "ｍｅｎｕ"
     excerpt = Catalog({("memory", "mixed"): body}, {}).retrieve("ガラス menu")
     assert "ｶﾞﾗｽ" in excerpt and "ｍｅｎｕ" in excerpt
+    assert "親会社は㈱です" in Catalog({("memory", "company"): "親会社は㈱です"}, {}).retrieve("株")
+    body = "x " * 50 + "ｍｅｎｕ " + "ｶﾞ" * 60 + "あ" * 473 + "請求" + "㌔" * 60
+    excerpt = Catalog({("memory", "mixed"): body}, {}).retrieve("請求 menu")
+    assert "請求" in excerpt and "ｍｅｎｕ" in excerpt
 
 
 @pytest.mark.unit
