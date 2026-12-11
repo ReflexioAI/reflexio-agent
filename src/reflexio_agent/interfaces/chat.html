@@ -2161,6 +2161,8 @@
       const rows = await response.json();
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
+      // The approval banner and run status can resize the transcript during this update.
+      const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
@@ -2403,9 +2405,7 @@
         output => [output, output.scrollTop, output.scrollLeft]
       ).filter(([, top, left]) => top || left);
       let restoreFocus;
-      const inspectingActivity = a.clientHeight === viewportHeight && !atLatest() &&
-        [...existingActivity.values()].some(details => details.open);
-      const keepScroll = sameSession && (!followLatest || inspectingActivity);
+      const keepScroll = sameSession && (!followLatest || (inspectingActivity && !atLatest()));
       for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
         const old = existingActivity.get(details.dataset.activityKey);
         if (!old) continue;
