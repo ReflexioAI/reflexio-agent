@@ -709,6 +709,36 @@ def test_search_keyboard_selection_after_server_error(chat_page: Page):
     )
 
 
+def test_select_chevrons_have_a_shared_inset(chat_page: Page):
+    selects = chat_page.locator("select")
+
+    def chevrons() -> set[str]:
+        styles = selects.evaluate_all(
+            """controls => controls.map(control => {
+              const style = getComputedStyle(control);
+              return [style.appearance, style.backgroundPosition, style.paddingInlineEnd,
+                style.backgroundImage];
+            })"""
+        )
+        assert styles
+        assert {tuple(style[:3]) for style in styles} == {("none", "calc(100% - 12px) 50%", "34px")}
+        return {style[3] for style in styles}
+
+    chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
+    light = chevrons()
+    chat_page.evaluate("document.documentElement.dataset.theme = 'dark'")
+    dark = chevrons()
+    assert len(light) == len(dark) == 1
+    assert light != dark and "none" not in light | dark
+    chat_page.evaluate("document.documentElement.dataset.theme = 'system'")
+    chat_page.emulate_media(color_scheme="dark")
+    assert chevrons() == dark
+
+    chat_page.emulate_media(forced_colors="active")
+    expect(selects.first).to_have_css("appearance", "auto")
+    expect(selects.first).to_have_css("background-image", "none")
+
+
 def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page = chat_page
     dialog = page.get_by_role("dialog", name="Search")
