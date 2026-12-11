@@ -23,11 +23,14 @@
   --on-primary: light-dark(hsl(42 50% 97.5%), black);
   --ring: light-dark(hsl(40 48% 32%), hsl(37 46% 72%));
   --logo: url("logo-light.svg");
+  --select-chevron-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23595650' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-chevron-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23b5a58a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-chevron: var(--select-chevron-light);
 }
-:root[data-theme="dark"] { color-scheme: dark; --logo: url("logo-dark.svg"); }
+:root[data-theme="dark"] { color-scheme: dark; --logo: url("logo-dark.svg"); --select-chevron: var(--select-chevron-dark); }
 :root[data-theme="light"] { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] { --logo: url("logo-dark.svg"); }
+  :root[data-theme="system"] { --logo: url("logo-dark.svg"); --select-chevron: var(--select-chevron-dark); }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -36,6 +39,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button, select, .attach-tool, summary { cursor: pointer; }
 button, select, input { border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 button, select { padding: 7px 10px; font-size: .875rem; }
+@media (forced-colors: none) {
+  select:not([multiple], [size]:not([size="1"])) {
+    appearance: none;
+    padding-inline-end: 34px;
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    background-size: 12px;
+  }
+  select:dir(rtl) { background-position: left 12px center; }
+}
 button:disabled, select:disabled { cursor: default; }
 button:not(:disabled):hover, .attach-tool:hover { background: var(--accent); }
 button:not(:disabled):active { opacity: .78; }
@@ -364,8 +378,9 @@ footer { position: relative; }
 .settings-card h2 { margin: 0 0 12px; font-size: 1.0625rem; letter-spacing: -.01em; }
 .settings-page label { display: block; margin: 16px 0 6px; font-size: .875rem; font-weight: 500; }
 .settings-page :is(input:not([type=checkbox], [type=file]), select, textarea) {
-  width: 100%; padding: 9px 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); font-size: .9375rem;
+  width: 100%; padding-block: 9px; border: 1px solid var(--input); border-radius: 8px; background-color: var(--card); font-size: .9375rem;
 }
+.settings-page :is(input:not([type=checkbox], [type=file]), textarea) { padding-inline: 10px; }
 .settings-page textarea { resize: vertical; }
 .settings-hint { margin: 6px 0 0; color: var(--subtle); font-size: .8125rem; }
 .settings-status { margin: 0; color: var(--subtle); font-size: .875rem; }
