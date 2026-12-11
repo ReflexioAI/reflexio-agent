@@ -5,6 +5,15 @@ function createChatFind(chat, transcript) {
   const steps = Array.from(bar.querySelectorAll("[data-find]"));
   let matches = [], current = 0;
 
+  function searchable(parent) {
+    if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body, .previewing > pre, [hidden]")) return false;
+    for (let detail = parent.closest("details:not([open])"); detail;
+      detail = detail.parentElement.closest("details:not([open])")) {
+      if (!detail.querySelector(":scope > summary")?.contains(parent)) return false;
+    }
+    return true;
+  }
+
   function find(text) {
     const escape = value => value.replace(/[.*+?^$\\{}()|[\]]/g, "\\$&");
     const literal = new RegExp(escape(text), "giu");
@@ -13,7 +22,8 @@ function createChatFind(chat, transcript) {
     for (const body of transcript.querySelectorAll(
       'section[data-kind="assistant"], section[data-kind="user"] > p'
     )) {
-      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+        node => node.nodeType === Node.TEXT_NODE || node.tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
       let block, parts = [], content = "";
       function addMatches() {
         let part = 0;
@@ -33,7 +43,7 @@ function createChatFind(chat, transcript) {
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!node.length || parent.closest(".reply-actions, .code-toolbar, .code-preview-body, .previewing > pre, [hidden]")) continue;
+        if (!searchable(parent)) continue;
         const next = parent.closest("p, li, pre, h1, h2, h3, h4, h5, h6, th, td") || body;
         if (next !== block) {
           addMatches();
@@ -41,8 +51,13 @@ function createChatFind(chat, transcript) {
           parts = [];
           content = "";
         }
-        parts.push({node, offset: content.length, end: content.length + node.length});
-        content += node.data;
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (!node.length) continue;
+          parts.push({node, offset: content.length, end: content.length + node.length});
+          content += node.data;
+        } else {
+          content += "\n";
+        }
       }
       addMatches();
     }
@@ -65,11 +80,12 @@ function createChatFind(chat, transcript) {
       CSS.highlights.set("chat-current-match", selected);
     }
     if (active && reveal) {
-      const code = active.startContainer.parentElement.closest(".code-card pre");
-      if (code) {
-        const match = active.getBoundingClientRect(), view = code.getBoundingClientRect();
-        if (match.top < view.top || match.bottom > view.bottom) code.scrollTop += match.top - view.top;
-        if (match.left < view.left || match.right > view.right) code.scrollLeft += match.left - view.left;
+      for (let element = active.startContainer.parentElement; element && element !== transcript; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        if (!["auto", "scroll"].includes(style.overflowX) && !["auto", "scroll"].includes(style.overflowY)) continue;
+        const match = active.getBoundingClientRect(), view = element.getBoundingClientRect();
+        if (match.top < view.top || match.bottom > view.bottom) element.scrollTop += match.top - view.top;
+        if (match.left < view.left || match.right > view.right) element.scrollLeft += match.left - view.left;
       }
       const match = active.getBoundingClientRect(), view = transcript.getBoundingClientRect();
       transcript.scrollTop += match.top - view.top - (view.height - match.height) / 2;

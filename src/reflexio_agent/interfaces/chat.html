@@ -1843,7 +1843,10 @@
       updateJumpToLatest();
     }
     transcriptView.addEventListener("scroll", updateJumpToLatest);
-    transcriptView.addEventListener("toggle", updateJumpToLatest, true);
+    transcriptView.addEventListener("toggle", event => {
+      updateJumpToLatest();
+      if (event.target.closest(".rich-reply")) chatFind.refresh();
+    }, true);
     transcriptView.addEventListener("load", updateJumpToLatest, true);
     new ResizeObserver(updateJumpToLatest).observe(transcriptView);
     jumpToLatest.onclick = () => {
@@ -2353,6 +2356,7 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
+          s.dataset.replyLanguage = document.documentElement.lang;
           replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
         }
         transcript.append(s);
@@ -2393,12 +2397,13 @@
         else details.open = old.open;
         if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
       }
-      // Keep prompts connected through a retry and live previews connected within a chat.
+      // Keep prompts, completed replies, and live previews connected during transcript updates.
       const connected = new Map();
       if (sameSession || retryPrompt) {
         for (const section of a.children) {
           if (section.dataset.eventId &&
-              (section.dataset.kind === "user" || (sameSession && section.querySelector(".previewing")))) {
+              (section.dataset.kind === "user" || (sameSession &&
+                (section.dataset.replyLanguage === document.documentElement.lang || section.querySelector(".previewing"))))) {
             connected.set(section.dataset.eventId, section);
           }
         }
@@ -2764,7 +2769,7 @@
         if (view === chatView) {
           if (!target && session && input.value !== text) {
             saveDraft(session, input.value);
-            saveDraft(target, "");
+            if (savedDraft(target) === input.value) saveDraft(target, "");
           }
           await select(session, {reveal: true, sent});
         }

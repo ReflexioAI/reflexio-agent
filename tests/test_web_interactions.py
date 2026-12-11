@@ -1578,6 +1578,24 @@ def test_pending_send_only_clears_the_submitted_draft_after_switching_chats(chat
     expect(draft).to_have_value("A newer draft")
 
 
+def test_send_from_new_chat_preserves_a_draft_saved_by_another_tab(chat_page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    held = []
+    page.route("**/send", lambda route: held.append(route), times=1)
+    draft.fill("Start a conversation")
+    with page.expect_request("**/send"):
+        draft.press("Enter")
+    draft.fill("Follow up here")
+    page.evaluate("localStorage.setItem('reflexioDraft:new', 'Unsaved text in another tab')")
+    with page.expect_response("**/send"):
+        held[0].continue_()
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    expect(draft).to_have_value("Follow up here")
+    page.locator("#newChat").click()
+    expect(draft).to_have_value("Unsaved text in another tab")
+
+
 def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     from reflexio_agent.interfaces.rich_reply import render_reply
 
@@ -1592,7 +1610,7 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
             "run": "turn",
             "id": "reply",
             "data": "The [plan] is simple.",
-            "markdown_html": "<p>The [<strong>plan</strong>] is\nsimple.</p>",
+            "markdown_html": "<p>The [<strong>plan</strong>]<br>is\nsimple.</p>",
         },
         {
             "kind": "assistant",
@@ -1600,6 +1618,18 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
             "id": "code",
             "data": code,
             "markdown_html": render_reply(f"```python\n{code}```"),
+        },
+        {
+            "kind": "assistant",
+            "run": "turn",
+            "id": "rich",
+            "data": "Rich reply",
+            "markdown_html": (
+                '<div class="rich-reply">'
+                + "<p>First paragraph</p>" * 75
+                + "<details><summary>More</summary><p>Hidden match</p></details>"
+                + "<p>Card match</p></div>"
+            ),
         },
     ]
     page.route("**/sidebar", lambda req: req.fulfill(json=[{"id": other, "title": "Other chat"}]))
@@ -1622,8 +1652,17 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     )
     page.get_by_role("button", name="Previous match").click()
     expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 2")
-    find.fill("is simple")
+    find.fill("[plan] is simple")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    find.fill("[plan]is")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("Hidden match")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    page.locator(".rich-reply summary").click()
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    find.fill("Card match")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    assert page.locator(".rich-reply").evaluate("card => card.scrollTop") > 0
     find.fill("find_in_code")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
     assert page.locator(".code-card pre").evaluate("code => code.scrollTop") > 0
@@ -1646,6 +1685,8 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     message = page.get_by_role("textbox", name="Message")
     message.fill("Can you expand on this?")
     reply.locator("strong").evaluate("node => { window.getSelection().selectAllChildren(node); }")
+    rows.append({"kind": "draft", "data": "Another turn is streaming"})
+    expect(page.locator("article")).to_contain_text("Another turn is streaming")
     reply.get_by_role("button", name="Quote in reply").click()
     expect(message).to_have_value("> plan\n\nCan you expand on this?")
     expect(message).to_be_focused()
