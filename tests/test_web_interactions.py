@@ -764,12 +764,24 @@ def test_search_palette_rows_keys_and_empty_states(chat_page: Page):
     query.press("PageUp")
     query.press("PageUp")
     expect(rows.first).to_have_attribute("aria-selected", "true")
-    # Hovering selects a row without scrolling the list.
+    # Hovering a partly hidden row selects it without scrolling the list.
+    page.set_viewport_size({"width": 1000, "height": 520})
     results = dialog.locator("#searchResults")
-    results.evaluate("list => { list.scrollTop = 40; }")
-    rows.nth(3).hover()
-    expect(rows.nth(3)).to_have_attribute("aria-selected", "true")
-    assert results.evaluate("list => list.scrollTop") == 40
+    point = results.evaluate(
+        """list => {
+          const row = list.querySelectorAll('[role="option"]')[7];
+          // Scroll so the lower half of the row sits below the list's bottom edge.
+          const box = list.getBoundingClientRect();
+          const before = row.getBoundingClientRect();
+          list.scrollTop += before.bottom - before.height / 2 - box.bottom;
+          const rect = row.getBoundingClientRect();
+          return {top: list.scrollTop, x: rect.left + 40, y: (rect.top + box.bottom) / 2};
+        }"""
+    )
+    assert point["top"] > 0
+    page.mouse.move(point["x"], point["y"])
+    expect(dialog.get_by_role("option").nth(7)).to_have_attribute("aria-selected", "true")
+    assert results.evaluate("list => list.scrollTop") == point["top"]
 
     query.fill("zzzz")
     expect(dialog.locator("#searchStatus strong")).to_have_text("No results")

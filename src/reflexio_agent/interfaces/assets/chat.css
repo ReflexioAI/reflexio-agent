@@ -78,7 +78,7 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 #chatSearch > :not(#searchResults) { flex: none; }
 .search-bar { display: flex; align-items: center; gap: 10px; margin: 12px 12px 0; padding: 0 6px 0 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%); color: var(--subtle); }
 .search-bar:focus-within { border-color: color-mix(in srgb, var(--ring) 35%, var(--line)); }
-.search-bar input { width: 100%; min-width: 0; height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font-size: .95rem; outline: none; }
+.search-bar input { width: 100%; min-width: 0; height: 44px; border: 0; padding: 0; background: transparent; color: var(--ink); font-size: 1rem; outline: none; }
 .search-bar input::placeholder { color: color-mix(in srgb, var(--subtle) 80%, transparent); }
 .search-bar button { flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font-size: 1.1rem; line-height: 1; }
 #searchScopes { display: flex; gap: 6px; padding: 10px 12px 6px; overflow-x: auto; scrollbar-width: none; }
@@ -109,9 +109,7 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .palette-age { min-width: 2.2em; color: color-mix(in srgb, var(--subtle) 85%, transparent); font-size: .72rem; font-variant-numeric: tabular-nums; text-align: right; }
 .palette-badge { padding: 0 7px; border: 1px solid var(--line); border-radius: 999px; color: var(--subtle); font-size: .66rem; line-height: 1.6; }
 .palette-row kbd, .palette-footer kbd { flex: none; min-width: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--subtle); font-family: inherit; font-size: .66rem; line-height: 1.55; text-align: center; }
-/* Row shortcuts stay quiet until the row is in focus. */
-.palette-row kbd { opacity: .45; transition: opacity .1s; }
-.palette-row:is([aria-selected="true"], :hover) kbd { opacity: 1; }
+.palette-row[aria-selected="true"] kbd { border-color: color-mix(in srgb, var(--ink) 22%, transparent); color: var(--ink); }
 .palette-more { min-height: 32px; justify-content: space-between; color: var(--subtle); font-size: .8rem; }
 .palette-more span { color: var(--ink); font-weight: 500; }
 .palette-loading { padding-top: 26px; }
@@ -120,6 +118,8 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 @media (prefers-reduced-motion: reduce) { .palette-skeleton, #chatSearch[open] { animation: none; } }
 #searchStatus { margin: 0; padding: 28px 16px 32px; display: grid; gap: 4px; justify-items: center; text-align: center; color: var(--subtle); font-size: .8rem; }
 #searchStatus strong { color: var(--ink); font-size: .9rem; font-weight: 500; }
+/* Placeholders stand in visually; the status still tells assistive technology the list is loading. */
+#searchStatus.loading { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #searchStatus.compact { padding: 8px 16px; border-top: 1px solid var(--line); }
 #searchStatus.compact strong { color: var(--subtle); font-size: .8rem; font-weight: 400; }
 .palette-footer { display: flex; justify-content: flex-end; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--line); color: color-mix(in srgb, var(--subtle) 85%, transparent); font-size: .7rem; }
