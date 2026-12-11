@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -1679,6 +1681,14 @@ def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
     nav = page.get_by_role("navigation", name="Dashboard pages")
     panel = page.get_by_role("main", name="Tools")
     expect(panel.get_by_role("status")).to_have_text("No saved tools yet.")
+    # Same page frame as Settings: breadcrumb, lead, then content.
+    expect(page.locator("#dashboardPage .settings-path")).to_have_text("Dashboard/Tools")
+    expect(panel.locator("#dashboardLead")).to_have_text(
+        "Actions the agent created or installed to work for you."
+    )
+    expect(panel.locator("#dashboardHint")).to_have_text(
+        "Reflexio saves tools here as it learns from your chats."
+    )
     expect(page.locator("#sidebar")).to_be_hidden()
     for title, filename, body in components:
         path = tmp_path / filename
@@ -1687,6 +1697,12 @@ def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
         nav.get_by_role("button", name=title, exact=True).click()
         panel = page.get_by_role("main", name=title)
         expect(panel.get_by_role("status")).to_have_text("1 saved item")
+        expect(panel.locator("#dashboardHint")).to_be_hidden()
+        expect(panel.locator("summary time")).to_have_text(
+            re.compile(r"^Updated (now|\d+ seconds? ago)$")
+        )
+        if title == "Tools":
+            expect(panel.locator(".dashboard-tag")).to_have_text("Generated tool")
         panel.locator("summary").click()
         expect(panel.locator("pre")).to_have_text(body)
 
