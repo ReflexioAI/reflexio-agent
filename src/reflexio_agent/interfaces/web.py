@@ -85,7 +85,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/session-action": {"id": str, "action": str, "title?": (str, type(None))},
     "/pin": {"id": str, "pinned": bool},
-    "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict},
+    "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
@@ -751,7 +751,13 @@ def serve(
                     ids = args.get("ids")
                     if ids is not None and not all(isinstance(item, str) for item in ids):
                         return self.reply(400, {"error": "Invalid ids."})
-                    return self.reply(200, dashboard.delete(kind, ids, args.get("filters")))
+                    try:
+                        outcome = dashboard.delete(
+                            kind, ids, args.get("filters"), args.get("expected")
+                        )
+                    except dashboard.StaleSelection as exc:
+                        return self.reply(409, {"error": str(exc)})
+                    return self.reply(200, outcome)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

@@ -523,6 +523,7 @@ const spanish = {
   "Terminal review": "Revisión de terminal",
   "Test connection": "Probar conexión",
   "That microphone isn't connected. Reflexio uses the system default until it's back.": "Ese micrófono no está conectado. Reflexio usa el predeterminado del sistema hasta que vuelva.",
+  "The list changed. Review it and try again.": "La lista cambió. Revísala e inténtalo de nuevo.",
   "Theme": "Tema",
   "This device": "Este dispositivo",
   "This preference is saved in this browser and applies to new messages and regenerated replies.": "Esta preferencia se guarda en este navegador y se aplica a los mensajes nuevos y las respuestas regeneradas.",

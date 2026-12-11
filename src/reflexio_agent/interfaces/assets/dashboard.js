@@ -72,8 +72,11 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
     } else if (kind() === "tools") values.source = source.value;
     return values;
   }
-  const filtered = () => Boolean(search.value.trim() || from.value || to.value || model.value ||
-    (kind() === "sessions" ? show.value !== "active" : kind() === "tools" && source.value !== "all"));
+  // Whether a set of filter values narrows the page; judged on the values a result was loaded with.
+  const filtered = values => Boolean(values.q || values.from || values.to || values.model ||
+    (values.status && values.status !== "active") || (values.source && values.source !== "all"));
+  // A changed filter makes the shown count stale, so bulk deletion waits for the new result.
+  const filtersChanged = () => { el("#dashboardDeleteFiltered").disabled = true; };
   function resetFilters() {
     for (const input of [search, from, to]) input.value = "";
     show.value = "active";
@@ -83,16 +86,21 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
   }
   let typing;
   search.oninput = () => {
+    filtersChanged();
     clearTimeout(typing);
     typing = setTimeout(() => void load(), 200);
   };
-  for (const input of filterInputs.slice(1)) input.onchange = () => void load();
+  for (const input of filterInputs.slice(1)) input.onchange = () => {
+    filtersChanged();
+    void load();
+  };
   el("#dashboardMoreFilters").onclick = event => {
     const extra = el("#dashboardExtraFilters");
     extra.hidden = !extra.hidden;
     event.currentTarget.setAttribute("aria-expanded", String(!extra.hidden));
   };
   el("#dashboardClearFilters").onclick = () => {
+    filtersChanged();
     resetFilters();
     void load();
   };
@@ -177,7 +185,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
       return line;
     }));
 
-    const empty = !result.matched && !filtered();
+    const empty = !result.matched && !filtered(result.filters);
     el("#dashboardEmpty").hidden = !empty;
     table.parentElement.hidden = !rows.length;
     el("#dashboardEmptyTitle").textContent = localize("No saved {collection} yet.").replace("{collection}", collection());
@@ -189,7 +197,8 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
       : localize("Showing {shown} of {total}").replace("{shown}", count(rows.length)).replace("{total}", count(result.matched));
     el("#dashboardLoadMore").hidden = rows.length >= result.matched;
     const deleteFiltered = el("#dashboardDeleteFiltered");
-    deleteFiltered.hidden = !filtered() || !result.matched;
+    deleteFiltered.hidden = !filtered(result.filters) || !result.matched;
+    deleteFiltered.disabled = false;
     deleteFiltered.textContent = localize("Delete filtered ({count})").replace("{count}", count(result.matched));
     el("#dashboardDeleteAll").disabled = !(sessions ? stats.sessions : stats.total);
   }
@@ -206,7 +215,8 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
   async function load(append = false) {
     const current = ++request;
     const params = new URLSearchParams({ kind: kind(), offset: append ? rows.length : 0, limit: PAGE });
-    for (const [name, value] of Object.entries(filters())) if (value !== "") params.set(name, value);
+    const values = filters();
+    for (const [name, value] of Object.entries(values)) if (value !== "") params.set(name, value);
     page.classList.add("is-loading");
     el("#dashboardStatus").textContent = rows.length ? el("#dashboardStatus").textContent : localize("Loading…");
     try {
@@ -215,7 +225,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
       if (!response.ok) throw Error(data.error);
       if (current !== request) return;
       rows = append ? rows.concat(data.items) : data.items;
-      result = data;
+      result = { ...data, filters: values };
       render();
     } catch {
       if (current === request) el("#dashboardStatus").textContent = localize("Could not load this page.");
@@ -237,9 +247,11 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
     const status = el(drawer.open ? "#drawerStatus" : "#dashboardStatus");
     let outcome;
     try {
-      outcome = await post("/dashboard-delete", ids ? { kind: kind(), ids } : { kind: kind(), filters: filters() });
+      // Delete what the confirmation described: the loaded result's filters and count.
+      outcome = await post("/dashboard-delete", ids ? { kind: kind(), ids }
+        : { kind: kind(), filters: result.filters, expected: result.matched });
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = localize(error.message);
       return false;
     }
     if (drawer.open && outcome.deleted.length) drawer.close();

@@ -24,6 +24,16 @@ HISTORY_MS = 400 * DAY_MS
 SESSION_STATUSES = ("active", "pinned", "archived", "all")
 SORTS = ("recent", "oldest", "name", "turns")
 SOURCES = ("all", "installed", "generated")
+# Search reads this much of each session's messages; the rest of a long chat is not indexed.
+SEARCH_TEXT = 20_000
+SEARCHED = ("id", "title", "preview", "text")
+# Fields the table does not show, kept out of page responses.
+INTERNAL = {"messages", "tool_times", "text"}
+
+
+class StaleSelection(ValueError):
+    """The rows matching a filter changed after the user confirmed deleting them."""
+
 
 _journals: dict[str, tuple[tuple[int, int], dict | None]] = {}
 _journals_lock = Lock()
@@ -81,6 +91,8 @@ def _journal(path: Path) -> dict | None:
     created = model = opening = first = None
     messages: list[int] = []
     tools: list[int] = []
+    text: list[str] = []
+    size = 0
     with path.open("rb") as journal:
         for line in journal:
             if not line.endswith(b"\n"):
@@ -103,10 +115,13 @@ def _journal(path: Path) -> dict | None:
                 data = data.get("command")
             if kind not in {"user", "assistant", "notice", "started"} or not isinstance(data, str):
                 continue
-            if text := " ".join(data.split())[:160]:
-                first = first or text
+            if kind in {"user", "assistant"} and size < SEARCH_TEXT:
+                text.append(data[: SEARCH_TEXT - size].casefold())
+                size += len(text[-1])
+            if line_text := " ".join(data.split())[:160]:
+                first = first or line_text
                 if kind == "user" and opening is None:
-                    opening = text
+                    opening = line_text
     summary = (
         None
         if first is None
@@ -119,6 +134,7 @@ def _journal(path: Path) -> dict | None:
             "preview": opening or first,
             "messages": messages,
             "tool_times": tools,
+            "text": "\n".join(text),
         }
     )
     with _journals_lock:
@@ -191,10 +207,7 @@ def matches(kind, params):
                 and (status != "pinned" or row["pinned"])
             )
             and (not model or row["model"] == model)
-            and (
-                not needle
-                or any(needle in str(row[field]).casefold() for field in ("id", "title", "preview"))
-            )
+            and (not needle or any(needle in str(row[field]).casefold() for field in SEARCHED))
         ]
     else:
         source = _choice(params.get("source"), SOURCES)
@@ -232,7 +245,7 @@ def page(kind, params):
         }
         models = sorted({row["model"] for row in every if row["model"]})
         items = [
-            {key: value for key, value in row.items() if key not in {"messages", "tool_times"}}
+            {key: value for key, value in row.items() if key not in INTERNAL}
             for row in rows[offset : offset + limit]
         ]
     else:
@@ -262,10 +275,16 @@ def overview():
     }
 
 
-def delete(kind, ids=None, params=None):
-    """Delete the given rows, or every row matching the filters. Returns deleted and skipped IDs."""
+def delete(kind, ids=None, params=None, expected=None):
+    """Delete the given rows, or every row matching the filters. Returns deleted and skipped IDs.
+
+    With filters, `expected` is the count the user confirmed; a different match raises
+    StaleSelection so a changed list is never deleted unseen.
+    """
     if ids is None:
         ids = [row["id"] for row in matches(kind, params or {})]
+        if expected is not None and len(ids) != expected:
+            raise StaleSelection("The list changed. Review it and try again.")
     deleted, skipped = [], []
     for identity in dict.fromkeys(ids):
         try:

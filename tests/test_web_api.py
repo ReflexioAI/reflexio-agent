@@ -262,6 +262,11 @@ def test_page_and_dashboard_requests_fall_back_or_fail_clearly(host, tmp_path):
     assert host.post("/dashboard-delete", json={"kind": "memory", "ids": [1]}).status_code == 400
     removed = host.post("/dashboard-delete", json={"kind": "memory", "ids": ["installed/x"]})
     assert removed.json() == {"deleted": [], "skipped": ["installed/x"]}
+    stale = host.post(
+        "/dashboard-delete", json={"kind": "memory", "filters": {"q": "x"}, "expected": 3}
+    )
+    assert stale.status_code == 409
+    assert stale.json() == {"error": "The list changed. Review it and try again."}
     session = host.post("/new", json={}).json()
     assert host.get(f"/{session}/notes.txt").status_code == 404
     for cursor in ("abc", "1" * 17, "-1"):

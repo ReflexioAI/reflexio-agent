@@ -244,3 +244,18 @@ def test_delete_removes_components_by_source(tmp_path, monkeypatch):
     assert not (tmp_path / "memory" / "notes.md").exists()
     rejected = ["generated/notes", "other/notes", "installed/missing", "installed/../x"]
     assert dashboard.delete("memory", rejected) == {"deleted": [], "skipped": rejected}
+
+
+@pytest.mark.unit
+def test_filtered_delete_refuses_a_changed_selection_and_search_reads_messages(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    first = _session(tmp_path, [("user", "Hello", 1), ("assistant", "We talked about Kyoto", 2)])
+    _session(tmp_path, [("user", "x" * dashboard.SEARCH_TEXT + " hidden", 1)])
+    assert [row["id"] for row in dashboard.matches("sessions", {"q": "kyoto"})] == [first]
+    assert dashboard.matches("sessions", {"q": "hidden"}) == []
+    assert "text" not in dashboard.page("sessions", {})["items"][0]
+    with pytest.raises(dashboard.StaleSelection):
+        dashboard.delete("sessions", params={"q": "kyoto"}, expected=2)
+    assert dashboard.delete("sessions", params={"q": "kyoto"}, expected=1)["deleted"] == [first]

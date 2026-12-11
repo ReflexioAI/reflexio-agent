@@ -144,7 +144,16 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     search = page.get_by_role("searchbox", name="Search")
     search.fill(first[:13])
     expect(rows).to_have_count(1)
-    expect(page.get_by_role("button", name="Delete filtered (1)")).to_be_visible()
+    delete_filtered = page.get_by_role("button", name="Delete filtered (1)")
+    expect(delete_filtered).to_be_enabled()
+    # Until the next result arrives, the shown count no longer describes the filters.
+    search.press("End")
+    search.type("x")
+    expect(delete_filtered).to_be_disabled()
+    search.fill(first[:13])
+    expect(delete_filtered).to_be_enabled()
+    search.fill("Kyoto trip question 2")  # Later messages are searchable too.
+    expect(rows).to_have_count(1)
     search.fill("no such chat")
     expect(status).to_have_text("No matching items.")
     expect(page.locator("#dashboardTable")).to_be_hidden()
@@ -240,9 +249,16 @@ def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: 
 
     page.get_by_role("searchbox").fill("groceries")
     expect(rows).to_have_count(3)
+    write_session(tmp_path, hours_ago=4, title="Groceries late")  # Not in the confirmed count.
     page.get_by_role("button", name="Delete filtered (3)").click()
     confirm(page, "3 sessions")
-    expect(page.locator("#dashboardStatus")).to_have_text("Deleted 3 items.")
+    expect(page.locator("#dashboardStatus")).to_have_text(
+        "The list changed. Review it and try again."
+    )
+    page.locator("#dashboardRefresh").click()
+    page.get_by_role("button", name="Delete filtered (4)").click()
+    confirm(page, "4 sessions")
+    expect(page.locator("#dashboardStatus")).to_have_text("Deleted 4 items.")
     page.get_by_role("searchbox").fill("")
     expect(rows).to_have_count(1)
 
