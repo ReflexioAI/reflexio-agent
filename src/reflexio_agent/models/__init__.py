@@ -1,6 +1,7 @@
 import json
 import time
 import unicodedata
+from itertools import groupby
 
 import httpx
 from pydantic_core import from_json
@@ -76,12 +77,19 @@ class Requests:
             for char in turn["text"]
             if char.isalpha()
         ]
-        title_letters = [char for char in title if char.isalpha()]
         if user_letters and all(char.isascii() for char in user_letters):
-            non_latin = sum(
-                not unicodedata.name(char, "").startswith("LATIN ") for char in title_letters
-            )
-            if non_latin * 2 > len(title_letters):
+
+            def non_latin_letter(char):
+                return char.isalpha() and not unicodedata.name(char, "").startswith("LATIN ")
+
+            terms = [
+                "".join(chars) for foreign, chars in groupby(title, non_latin_letter) if foreign
+            ]
+            transcript = "\n".join(turn["text"] for turn in turns)
+            if terms and (
+                not any(unicodedata.name(char, "").startswith("LATIN ") for char in title)
+                or any(term not in transcript for term in terms)
+            ):
                 raise InvalidProviderReply("The title uses a different writing system.")
         return title
 

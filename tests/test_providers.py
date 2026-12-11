@@ -403,22 +403,38 @@ def test_title_request_uses_lightweight_model(tmp_path, monkeypatch, provider):
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    ("message", "title", "valid"),
+    ("message", "reply", "title", "valid"),
     [
-        ("Plan a bike repair class 🚲", "План ремонта велосипедов", False),
-        ("Add spring water to my Amazon cart", "Amazon购物车验证拦截", False),
-        ("Plan a trip to Montreal", "Weekend in Montréal", True),
-        ("How do you write Tokyo in Japanese?", "Writing Tokyo as 東京", True),
-        ("组织一个自行车维修班", "社区自行车维修班", True),
+        ("Plan a bike repair class 🚲", "Here is a plan.", "План ремонта велосипедов", False),
+        (
+            "Add spring water to my Amazon cart",
+            "The cart is blocked.",
+            "Amazon购物车验证拦截",
+            False,
+        ),
+        (
+            "Add spring water to my Amazon Fresh cart",
+            "The cart is blocked.",
+            "Amazon Fresh 购物车验证",
+            False,
+        ),
+        ("Plan a trip to Montreal", "Here is a plan.", "Weekend in Montréal", True),
+        (
+            "How do you write Tokyo in Japanese?",
+            "It's written 東京.",
+            "Writing Tokyo as 東京",
+            True,
+        ),
+        ("组织一个自行车维修班", "可从修轮胎开始。", "社区自行车维修班", True),
     ],
 )
-def test_title_matches_user_writing_system(tmp_path, monkeypatch, message, title, valid):
+def test_title_matches_user_writing_system(tmp_path, monkeypatch, message, reply, title, valid):
     from reflexio_agent.models import InvalidProviderReply, Requests
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     client = Requests(settings(), lambda *args: None, lambda: None)
     monkeypatch.setattr(client, "ask", lambda *args, **kwargs: {"title": title})
-    conversation = [("user", message), ("assistant", "Here is a plan.")]
+    conversation = [("user", message), ("assistant", reply)]
     if valid:
         assert client.conversation_title(conversation) == title
     else:
