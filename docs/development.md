@@ -13,6 +13,7 @@ docker pull python:3.12-slim
 Run the same quality checks as the pull request workflow.
 
 ```sh
+uv run --locked pre-commit run --all-files
 uv run ruff check .
 uv run ruff format --check .
 uv run pyright --threads 4
@@ -20,6 +21,11 @@ uv run pytest -q -rs --cov=reflexio_agent
 npm run check
 npm run coverage
 ```
+
+The repository file check validates YAML, TOML, JSON, SVG, and the shell
+installer. It also checks whitespace, final newlines, file sizes, and Python
+debug statements. Install the optional Git hook with
+`uv run --locked pre-commit install` to run these checks on staged files.
 
 | Scope | Python | JavaScript and TypeScript |
 | --- | --- | --- |
