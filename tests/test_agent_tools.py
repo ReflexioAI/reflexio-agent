@@ -459,21 +459,23 @@ def test_interrupted_memory_write_keeps_last_successful_undo(tmp_path, monkeypat
 @pytest.mark.unit
 @pytest.mark.parametrize("origins", [set(), {"https://example.org"}])
 @pytest.mark.parametrize("html_preview", [False, True])
-def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, html_preview):
-    agent = Mock()
-    agent.run.return_value = {"exit_status": "Submitted", "submission": "Done"}
-    monkeypatch.setattr(engine, "DefaultAgent", Mock(return_value=agent))
+def test_tool_instructions_reflect_client_capabilities(origins, html_preview):
+    ask = Mock(return_value={"reply": "Done"})
     env = SimpleNamespace(
         instructions="",
-        requests=SimpleNamespace(config={"calls": 1}),
+        requests=SimpleNamespace(ask=ask, image=None),
         browser=SimpleNamespace(origins=origins),
         host_prompt=None,
         html_preview=html_preview,
         app_access=html_preview,
         attachment=None,
     )
-    engine.invoke(env, "Look up a page", "")
-    instructions = agent.run.call_args.kwargs["instructions"]
+    assert engine.invoke(env, "Look up a page", "") == "Done"
+    messages, purpose = ask.call_args.args
+    assert purpose == "chat"
+    assert [message["role"] for message in messages] == ["system", "user", "user"]
+    assert messages[-1]["content"] == "Look up a page"
+    instructions = messages[0]["content"]
     assert "without network access" in instructions
     assert ("fenced rich-html" in instructions) == html_preview
     assert ('"tool":"open_app"' in instructions) == html_preview

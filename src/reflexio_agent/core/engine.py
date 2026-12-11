@@ -9,10 +9,6 @@ from uuid import uuid4
 import httpx
 from filelock import FileLock, Timeout
 
-os.environ.setdefault("MSWEA_SILENT_STARTUP", "1")
-from minisweagent.agents.default import DefaultAgent
-from minisweagent.exceptions import Submitted
-
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
@@ -44,68 +40,7 @@ def image_part(image: bytes) -> dict:
     }
 
 
-class Adapter:
-    config = None
-
-    def __init__(self, requests, context, attachment: tuple[bytes, str] | None = None):
-        self.requests = requests
-        self.context = context
-        self.attachment = (
-            [{"type": "text", "text": attachment[1]}, image_part(attachment[0])]
-            if attachment
-            else []
-        )
-
-    def get_template_vars(self, **kwargs):
-        return {}
-
-    def serialize(self):
-        return {}
-
-    def format_message(self, **kwargs):
-        return kwargs
-
-    def query(self, messages, **kwargs):
-        payload = [{"role": m["role"], "content": m["content"]} for m in messages]
-        if self.attachment:
-            # The first user message is the task, even after tool observations are appended.
-            payload[1]["content"] = [
-                {"type": "text", "text": payload[1]["content"]},
-                *self.attachment,
-            ]
-        payload.insert(
-            1, {"role": "user", "content": "Background for the current task:\n" + self.context}
-        )
-        if self.requests.image:
-            image = self.requests.image
-            self.requests.image = None
-            payload[-1]["content"] = [
-                {"type": "text", "text": payload[-1]["content"]},
-                image_part(image),
-            ]
-        action = self.requests.ask(payload, "chat")
-        if isinstance(action.get("reply"), str):
-            raise Submitted(
-                {
-                    "role": "exit",
-                    "content": "",
-                    "extra": {
-                        "exit_status": "Submitted",
-                        "submission": action["reply"],
-                    },
-                }
-            )
-        if not self.requests.left:
-            raise RuntimeError("Request budget exhausted")
-        return {"role": "assistant", "content": json.dumps(action), "extra": {"actions": [action]}}
-
-    def format_observation_messages(self, message, outputs, template_vars=None):
-        return [{"role": "user", "content": "Tool observation: " + json.dumps(outputs)}]
-
-
 class Environment:
-    config = None
-
     def __init__(
         self,
         session,
@@ -143,12 +78,6 @@ class Environment:
             browser,
             depth,
         )
-
-    def serialize(self):
-        return {}
-
-    def get_template_vars(self, **kwargs):
-        return {}
 
     def execute(self, action, cwd=""):
         self.requests.check()
@@ -310,14 +239,6 @@ def invoke(env, task, context):
         context = (
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
         )
-    agent = DefaultAgent(
-        Adapter(env.requests, context, env.attachment),
-        env,
-        system_template="{{ instructions }}",
-        instance_template="{{ task }}",
-        step_limit=0,  # Requests owns the shared budget, including provider retries.
-        cost_limit=0,
-    )
     instructions = build_system_prompt(
         env.browser.origins,
         html_preview=env.html_preview,
@@ -327,10 +248,47 @@ def invoke(env, task, context):
         app_access=env.app_access,
         vault_access=getattr(env, "vault_root", None) is not None,
     )
-    result = agent.run(task, instructions=instructions)
-    if result["exit_status"] != "Submitted":
-        raise RuntimeError(result["exit_status"])
-    return result["submission"]
+    task_content: str | list[dict] = task
+    if env.attachment:
+        image, label = env.attachment
+        task_content = [
+            {"type": "text", "text": task},
+            {"type": "text", "text": label},
+            image_part(image),
+        ]
+    messages = [
+        {"role": "system", "content": instructions},
+        {"role": "user", "content": "Background for the current task:\n" + context},
+        {"role": "user", "content": task_content},
+    ]
+    requests = env.requests
+    while True:
+        payload = messages
+        if requests.image:
+            # Send a tool screenshot with its current observation once.
+            payload = [
+                *messages[:-1],
+                {
+                    **messages[-1],
+                    "content": [
+                        {"type": "text", "text": messages[-1]["content"]},
+                        image_part(requests.image),
+                    ],
+                },
+            ]
+            requests.image = None
+        action = requests.ask(payload, "chat")
+        reply = action.get("reply")
+        if isinstance(reply, str):
+            return reply
+        # Each action needs enough budget for the model to receive its result.
+        if not requests.left:
+            raise RuntimeError("Request budget exhausted")
+        messages.append({"role": "assistant", "content": json.dumps(action)})
+        observation = env.execute(action)
+        messages.append(
+            {"role": "user", "content": "Tool observation: " + json.dumps([observation])}
+        )
 
 
 def run(
