@@ -292,7 +292,9 @@ function createComposer(api, canSendDictation) {
     labelMicrophone("Starting microphone…");
     voiceHint.textContent = status.textContent = localize("Starting microphone…");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      // Prefer the microphone chosen in Settings; "ideal" falls back to the default when it's gone.
+      const preferred = localStorage.microphone;
+      const stream = await navigator.mediaDevices.getUserMedia({audio: preferred ? {deviceId: {ideal: preferred}} : true});
       if (active !== job) {
         stream.getTracks().forEach(track => track.stop());
         return;

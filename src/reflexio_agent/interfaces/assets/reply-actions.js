@@ -195,5 +195,5 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     section.append(row);
     updateButtons(row);
   }
-  return {add, stop, updateButtons};
+  return {add, stop, updateButtons, speak};
 }

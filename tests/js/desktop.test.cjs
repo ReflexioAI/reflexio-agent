@@ -190,7 +190,7 @@ test("invalid startup input and a failed initial load report an error and exit",
   assert.deepEqual(failed.app.exit.mock.calls[0].arguments, [1]);
 });
 
-test("desktop dictation registers opted-in keys and brings the chat forward", async () => {
+test("desktop dictation registers recorded keys and brings the chat forward", async () => {
   const { windows: [win], handlers, globalShortcut, registeredKeys, contextBridge, ipcRenderer, load } = await start(launch);
   const chat = win.webContents;
   win.isMinimized = () => true;
@@ -201,7 +201,11 @@ test("desktop dictation registers opted-in keys and brings the chat forward", as
   const change = handlers.get(channel);
   assert.equal(registeredKeys.size, 0);
   assert.equal(change({ ...event, senderFrame: {url: launch} }, primary), false);
-  assert.equal(change(event, "CommandOrControl+Q"), false);
+  // Recorded combinations need a modifier besides Shift and may not take over system keys.
+  for (const key of ["CommandOrControl+Q", "CommandOrControl+C", "Shift+A", "Space",
+    "CommandOrControl+CommandOrControl+K", "CommandOrControl+Plus", 42]) {
+    assert.equal(change(event, key), false, String(key));
+  }
   load(win.options.webPreferences.preload);
   const [[name, bridge]] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments);
   assert.equal(name, "reflexioShortcuts");
@@ -226,6 +230,11 @@ test("desktop dictation registers opted-in keys and brings the chat forward", as
   assert.deepEqual([...registeredKeys.keys()], [alternate]);
   assert.equal(change(event, ""), true);
   assert.equal(registeredKeys.size, 0);
+  const recorded = "Control+Alt+Shift+F13";
+  globalShortcut.register.mock.mockImplementationOnce(() => { throw Error("Accelerator is taken"); });
+  assert.equal(change(event, recorded), false);
+  assert.equal(change(event, recorded), true);
+  assert.deepEqual([...registeredKeys.keys()], [recorded]);
   assert.equal(change(event, primary), true);
   await chat.loadURL("http://127.0.0.1:8766/?client=desktop");
   chat.emit("did-navigate");

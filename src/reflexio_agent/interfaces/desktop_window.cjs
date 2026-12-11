@@ -54,7 +54,16 @@ app.whenReady().then(async () => {
     return page.protocol === "http:" && page.hostname === "127.0.0.1" &&
       page.pathname === "/" && page.searchParams.get("client") === "desktop";
   }
-  const dictationKeys = ["CommandOrControl+Shift+Space", "CommandOrControl+Alt+Shift+D"];
+  // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
+  const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;
+  // Taking these system-wide would break copy, paste, undo, quit or app switching everywhere.
+  const reservedKeys = new Set(["A", "C", "V", "X", "Z", "Q", "W", "Tab", "Space"]
+    .map(key => "CommandOrControl+" + key));
+  const validDictationKey = key => {
+    if (typeof key !== "string" || !dictationAccelerator.test(key) || reservedKeys.has(key)) return false;
+    const modifiers = key.split("+").slice(0, -1);
+    return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
+  };
   let dictationKey = "", lastPress = -Infinity;
   function toggleDictation() {
     const now = performance.now(), interval = now - lastPress;
@@ -67,9 +76,16 @@ app.whenReady().then(async () => {
   }
   ipcMain.handle("reflexio:dictation-shortcut", (event, key) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
-        !isLocalChat(event.senderFrame.url) || (key !== "" && !dictationKeys.includes(key))) return false;
+        !isLocalChat(event.senderFrame.url) || (key !== "" && !validDictationKey(key))) return false;
     if (key === dictationKey) return true;
-    if (key && !globalShortcut.register(key, toggleDictation)) return false;
+    if (key) {
+      // register returns false, or throws, when the OS or another app already owns the keys.
+      try {
+        if (!globalShortcut.register(key, toggleDictation)) return false;
+      } catch {
+        return false;
+      }
+    }
     if (dictationKey) globalShortcut.unregister(dictationKey);
     dictationKey = key;
     return true;
