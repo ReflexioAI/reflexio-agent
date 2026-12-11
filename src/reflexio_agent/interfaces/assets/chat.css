@@ -641,7 +641,6 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .reply-actions [role="status"] { font-size: .8rem; }
 
 article section[data-retrying], article section[data-retrying] ~ section { display: none; }
-.retry-stopped { margin-top: .6rem; }
 .reply-tip {
   position: fixed; z-index: 5; pointer-events: none; white-space: nowrap;
   padding: 4px 9px; border-radius: 7px; background: var(--ink); color: var(--card);
