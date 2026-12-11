@@ -94,10 +94,13 @@ class Catalog:
             # Give both queries room before applying the result cap.
             matches = {}
             for pair in zip_longest(*ranked):
-                for match in pair:
+                for index, match in enumerate(pair):
                     if match is not None:
                         kind, name, snippet = match
-                        matches.setdefault((kind, name), snippet)
+                        key = (kind, name)
+                        # Prefer the original query's excerpt for shared matches.
+                        if index == 1 or key not in matches:
+                            matches[key] = snippet
             return "\n".join(
                 f"{kind}/{name}: {snippet[:600]}"
                 for (kind, name), snippet in list(matches.items())[:20]

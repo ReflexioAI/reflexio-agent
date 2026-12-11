@@ -319,6 +319,17 @@ def test_search_rewrite_retains_exact_matches():
     }
 
 
+@pytest.mark.unit
+def test_search_rewrite_keeps_the_excerpt_from_the_original_query():
+    catalog = Catalog(
+        {("memory", "orchard"): "Gate code 1234. " + "Trees. " * 200 + "Apples in September."},
+        {},
+    )
+    requests = Mock(demo=False, left=4)
+    requests.ask.return_value = {"query": "apples"}
+    assert "Gate code 1234" in search_catalog(catalog, requests, "gate code")
+
+
 @pytest.mark.integration
 @pytest.mark.evaluation
 def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, monkeypatch):

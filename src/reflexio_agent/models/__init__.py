@@ -230,7 +230,8 @@ class Requests:
                         if data["type"] == "message_delta":
                             claude_stop = data["delta"].get("stop_reason")
                         completed = data["type"] == "message_stop" and (
-                            purpose != "host_review" or claude_stop == "end_turn"
+                            purpose not in {"host_review", "search_rewrite"}
+                            or claude_stop == "end_turn"
                         )
                     elif responses_api:
                         delta, usage = chatgpt.chunk(data)
