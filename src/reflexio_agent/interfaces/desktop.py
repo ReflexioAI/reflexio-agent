@@ -3,7 +3,6 @@ import html
 import os
 import platform
 import plistlib
-import shutil
 import struct
 import subprocess
 import sys
@@ -27,7 +26,7 @@ DIGESTS = {
 }
 
 
-def prepare_mac_bundle(bundle: Path, png: bytes):
+def prepare_mac_bundle(bundle: Path):
     # Notification Center needs a signed bundle with its own identity.
     info = bundle / "Contents/Info.plist"
     metadata = plistlib.loads(info.read_bytes())
@@ -38,6 +37,7 @@ def prepare_mac_bundle(bundle: Path, png: bytes):
         CFBundleIconFile="reflexio.icns",
     )
     info.write_bytes(plistlib.dumps(metadata))
+    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
     # ic09 stores a 512px PNG.
     icon = b"icns" + struct.pack(">I", len(png) + 16) + b"ic09" + struct.pack(">I", len(png) + 8)
     (bundle / "Contents/Resources/reflexio.icns").write_bytes(icon + png)
@@ -76,24 +76,8 @@ def electron_runtime() -> Path:
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
-    png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
-    # The stamp sits outside the signed bundle and names the icon it was signed with.
-    icon = hashlib.sha256(png).hexdigest()
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
-            try:
-                prepared = (release / "icon.sha256").read_text()
-            except OSError:
-                prepared = ""
-            if mac and prepared != icon:
-                # Re-sign a copy so an interrupted refresh leaves the working bundle in place.
-                with tempfile.TemporaryDirectory(dir=root) as tmp:
-                    staged = Path(tmp) / "runtime"
-                    shutil.copytree(release, staged, symlinks=True)
-                    prepare_mac_bundle(staged / "Reflexio Agent.app", png)
-                    (staged / "icon.sha256").write_text(icon)
-                    release.rename(Path(tmp) / "previous")
-                    staged.rename(release)
             return release / binary
         print("Preparing Reflexio Desktop for first use…", file=sys.stderr, flush=True)
         asset = f"electron-v{VERSION}-{target}.zip"
@@ -121,8 +105,7 @@ def electron_runtime() -> Path:
             if mac:
                 bundle = unpacked / "Reflexio Agent.app"
                 (unpacked / "Electron.app").rename(bundle)
-                prepare_mac_bundle(bundle, png)
-                (unpacked / "icon.sha256").write_text(icon)
+                prepare_mac_bundle(bundle)
             if not os.access(unpacked / binary, os.X_OK):
                 raise RuntimeError("Desktop download is missing the application executable.")
             unpacked.rename(release)
