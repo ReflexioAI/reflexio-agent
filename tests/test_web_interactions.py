@@ -1432,6 +1432,90 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert len(source.events()) == 9
 
 
+@pytest.mark.parametrize("scenario", ["pending", "failed", "later-turn"])
+def test_retry_keeps_first_prompt_visible(chat_page, scenario):
+    page = chat_page
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("First prompt")
+    message.press("Enter")
+    retry = page.get_by_role("button", name="Retry in a new chat")
+    expect(retry).to_be_visible()
+    source = page.evaluate("localStorage.session")
+    prompt = page.get_by_label("Your message")
+    prompt.evaluate("(node) => { window.originalPrompt = node; }")
+    branch = None
+    pending = scenario == "pending"
+
+    def branch_poll(poll):
+        rows = (
+            []
+            if pending
+            else [{"kind": "finished", "run": "retry", "data": "Provider unavailable."}]
+        )
+        if scenario == "later-turn":
+            rows.append(
+                {"id": "later-prompt", "kind": "user", "run": "later", "data": "First prompt"}
+            )
+        poll.fulfill(json=rows, headers={"X-Reflexio-Working": "1" if pending else "0"})
+
+    def delay_branch_prompt(route):
+        nonlocal branch
+        response = route.fetch()
+        branch = response.json()
+        # A real retry can return its branch ID before the worker journals the first prompt.
+        page.route(f"**/{branch}", branch_poll)
+        if pending:
+            page.route(f"**/{branch}", lambda poll: poll.fulfill(status=503), times=1)
+        route.fulfill(response=response)
+
+    page.route("**/retry", delay_branch_prompt, times=1)
+    with page.expect_response(
+        lambda response: response.ok and branch and response.url.endswith(f"/{branch}")
+    ):
+        retry.click()
+    if not pending:
+        expect(page.get_by_text("Provider unavailable.", exact=True)).to_be_visible()
+        assert prompt.evaluate("(node) => node === window.originalPrompt") == (scenario == "failed")
+        expect(page.locator("#chat .empty")).to_be_hidden()
+        if scenario == "failed":
+            expect(page.locator("article > section").first).to_have_text("First prompt")
+            page.locator("#sidebarSettings").click()
+            page.get_by_role("button", name="General", exact=True).click()
+            page.locator("#interfaceLanguage").select_option("es")
+            page.get_by_role("button", name="Volver al chat", exact=True).click()
+            assert page.get_by_label("Tu mensaje").evaluate(
+                "(node) => node === window.originalPrompt"
+            )
+        return
+    expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
+    expect(prompt).to_have_text("First prompt")
+    expect(page.locator("#chat .empty")).to_be_hidden()
+    expect(retry).to_be_hidden()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    with page.expect_response(lambda response: response.ok and response.url.endswith(f"/{branch}")):
+        page.locator(f'.session-link[data-id="{branch}"]').click()
+    expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
+    expect(prompt).to_have_text("First prompt")
+    # Hold an empty response until a newer poll has already shown the regenerated reply.
+    late_polls = []
+    page.route(f"**/{branch}", lambda poll: late_polls.append(poll), times=1)
+    page.unroute(f"**/{branch}", branch_poll)
+
+    expect(retry).to_be_visible()
+    assert page.evaluate("localStorage.session") != source
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+    with page.expect_response(lambda response: response.url.endswith(f"/{branch}") and response.ok):
+        branch_poll(late_polls[0])
+    with page.expect_response(lambda response: response.url.endswith(f"/{branch}") and response.ok):
+        pass
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+    first_branch = page.evaluate("localStorage.session")
+    retry.click()
+    page.wait_for_function("branch => localStorage.session !== branch", arg=first_branch)
+    expect(retry).to_be_visible()
+    assert prompt.evaluate("(node) => node === window.originalPrompt")
+
+
 def test_code_palette_follows_appearance_and_preserves_contrast(chat_page):
     from reflexio_agent.interfaces.rich_reply import render_reply
 

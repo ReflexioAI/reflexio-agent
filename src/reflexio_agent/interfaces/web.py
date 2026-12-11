@@ -351,6 +351,8 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
                 if len(parts) == 1:
+                    with activity_lock:
+                        working = s.id in active_chats
                     rows = s.events()
                     if cursor := self.headers.get("X-Reflexio-Task-After"):
                         if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 16:
@@ -394,8 +396,6 @@ def serve(port, demo, secret, lan=False, *, https=None, https_port=8766, host_co
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
                             )
-                        with activity_lock:
-                            working = s.id in active_chats
                         return self.reply(200, rows, working=working)
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:

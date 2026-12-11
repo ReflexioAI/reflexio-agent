@@ -148,7 +148,7 @@ function createReplyActions(retry, engineSelect, fetchClip) {
     updateButtons();
   }
 
-  function add(section, reply, canRetry) {
+  function add(section, reply, promptId, runStart) {
     const row = document.querySelector("#replyActions").content.firstElementChild.cloneNode(true);
     const feedback = row.querySelector('[role="status"]');
     row.querySelector("[data-copy]").onclick = async event => {
@@ -167,8 +167,8 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       speak(reply.id, content.textContent.trim(), feedback);
     };
     const again = row.querySelector("[data-retry]");
-    again.hidden = !canRetry;
-    again.onclick = () => retry(reply.id, section);
+    again.hidden = !promptId;
+    again.onclick = () => retry(reply.id, promptId, runStart);
     for (const button of row.querySelectorAll("button")) {
       button.removeAttribute("title");
       const tip = document.createElement("span");
