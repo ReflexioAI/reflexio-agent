@@ -38,8 +38,10 @@ def agent_main():
                 "--json", action="store_true", help="Print the session ID and events as JSON"
             )
     actions = modes.add_parser("service", help="Run the agent service").add_subparsers(
-        required=True
+        dest="action", required=True
     )
+    actions.add_parser("restart", help="Restart the running service with its existing options")
+    actions.add_parser("stop", help="Stop the running service")
     start = actions.add_parser(
         "start", parents=[common], help="Start the service", allow_abbrev=False
     )
@@ -179,6 +181,10 @@ def dispatch(p, a):
         if item["contract"] != 1 or digest(item["body"]) != item["sha256"]:
             p.error("Incompatible bundle or digest mismatch")
         print(propose(item["kind"], item["name"], item["body"], item.get("evidence", [])))
+    elif a.mode == "service" and a.action in {"restart", "stop"}:
+        from reflexio_agent.interfaces.service import control
+
+        control(a.action)
     else:
         secret = (
             (settings()["base_url"], getpass.getpass("Session API key: ")) if a.session_key else ""
@@ -192,7 +198,7 @@ def dispatch(p, a):
                 p.error("--https requires Wi-Fi sharing; remove --local-only")
             if a.https and not 0 <= a.https_port <= 65535:
                 p.error("--https-port must be between 0 and 65535")
-            serve(
+            if serve(
                 a.port,
                 a.demo,
                 secret,
@@ -200,7 +206,9 @@ def dispatch(p, a):
                 https=a.https,
                 https_port=a.https_port,
                 host_commands=a.host_commands,
-            )
+                restartable=not a.session_key,
+            ):
+                os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         elif a.mode == "chat":
             from reflexio_agent.interfaces.terminal import chat
 

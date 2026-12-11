@@ -161,7 +161,7 @@ def test_personal_instructions_starter(command, tmp_path):
 def test_service_command_selects_host_policy(command, monkeypatch, flags, enabled):
     from reflexio_agent.interfaces import web
 
-    serve = Mock()
+    serve = Mock(return_value=False)
     monkeypatch.setattr(web, "serve", serve)
     command("service", "start", *flags)
     assert serve.call_args.kwargs["host_commands"] is enabled
