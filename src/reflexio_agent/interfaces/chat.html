@@ -57,37 +57,46 @@
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
       <h2>Settings</h2>
-      <button id="generalNav" aria-controls="generalPage"><span class="icon" aria-hidden="true">☷</span>General</button>
+      <button id="generalNav" aria-controls="generalPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>General</button>
       <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
       <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
       <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
-      <button id="computerUseNav" aria-controls="computerUsePage" hidden><span class="icon" aria-hidden="true">▣</span>Computer Use</button>
+      <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
       <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
     </nav>
     <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">{{repository_label}} ↗</a>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
+  <template id="dashboardChevron"><svg class="icon dashboard-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></template>
   <aside id="dashboardSidebar" hidden aria-label="Dashboard">
     <button id="dashboardBack"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Dashboard pages">
       <h2>Dashboard</h2>
-      <button data-collection="tools" aria-controls="dashboardPage">Tools</button>
-      <button data-collection="skills" aria-controls="dashboardPage">Skills</button>
-      <button data-collection="memory" aria-controls="dashboardPage">Memories</button>
-      <button data-collection="subagents" aria-controls="dashboardPage">Subagents</button>
-      <button data-collection="workflows" aria-controls="dashboardPage">Workflows</button>
+      <button data-collection="tools" data-lead="Actions the agent created or installed to work for you." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2l-5.8 5.8a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Tools</span></button>
+      <button data-collection="skills" data-lead="Instructions the agent follows for recurring kinds of requests." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zm6 12 .8 2.2 2.2.8-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>Skills</span></button>
+      <button data-collection="memory" data-lead="What the agent remembers about you across chats." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/></svg><span>Memories</span></button>
+      <button data-collection="subagents" data-lead="Specialists the agent can hand part of a task to." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3.4-6 6.5-6s5.7 2 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8m2 3c2 .8 3.2 2.6 3.5 5.6"/></svg><span>Subagents</span></button>
+      <button data-collection="workflows" data-lead="Multi-step routines the agent can run again." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg><span>Workflows</span></button>
     </nav>
   </aside>
   <main id="dashboardPage" class="settings-page" aria-labelledby="dashboardHeading" hidden>
-    <header class="settings-path">Dashboard</header>
+    <header class="settings-path"><span>Dashboard</span><span aria-hidden="true">/</span><span id="dashboardCrumb" aria-current="page">Tools</span></header>
     <section class="settings-content">
       <h1 id="dashboardHeading">Tools</h1>
+      <p id="dashboardLead" class="settings-lead"></p>
       <div class="dashboard-controls">
-        <input type="search" id="dashboardSearch" aria-label="Filter saved items" placeholder="Filter by name">
-        <button id="dashboardRefresh">Refresh</button>
+        <div class="dashboard-search">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
+          <input type="search" id="dashboardSearch" aria-label="Filter saved items" placeholder="Filter by name">
+        </div>
+        <button id="dashboardRefresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg>Refresh</button>
       </div>
-      <p id="dashboardStatus" role="status"></p>
-      <div id="dashboardItems"></div>
+      <div id="dashboardResults" class="dashboard-results">
+        <span id="dashboardEmptyIcon" aria-hidden="true"></span>
+        <p id="dashboardStatus" role="status"></p>
+        <p id="dashboardHint" class="settings-hint" hidden></p>
+        <div id="dashboardItems"></div>
+      </div>
     </section>
   </main>
   <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
@@ -936,27 +945,54 @@
     const dashboardTabs = [...el("#dashboardSidebar nav").querySelectorAll("button")];
     let dashboardTab = dashboardTabs[0], dashboardItems = [], dashboardRequest = 0;
 
+    const dashboardLabel = tab => tab.querySelector("span").textContent;
+    // "3 hours ago", in the interface language, with the exact time on hover.
+    function dashboardAge(updated) {
+      const seconds = (updated - Date.now()) / 1000;
+      const units = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]];
+      const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) || ["second", 1];
+      return new Intl.RelativeTimeFormat(document.documentElement.lang, {numeric: "auto"}).format(Math.round(seconds / size), unit);
+    }
+
     function renderDashboard() {
       const filter = el("#dashboardSearch").value.trim().toLowerCase();
       const results = dashboardItems.filter(item => item.name.toLowerCase().includes(filter));
       const list = el("#dashboardItems");
+      const collection = dashboardLabel(dashboardTab).toLowerCase();
+      const empty = !results.length && !filter;
       list.replaceChildren();
       el("#dashboardStatus").textContent = results.length
         ? localize(results.length === 1 ? "1 saved item" : "{count} saved items").replace("{count}", results.length)
         : filter ? localize("No matching items.")
-        : localize("No saved {collection} yet.").replace("{collection}", dashboardTab.textContent.toLowerCase());
+        : localize("No saved {collection} yet.").replace("{collection}", collection);
+      el("#dashboardResults").classList.toggle("is-empty", empty);
+      el("#dashboardHint").hidden = !empty;
+      el("#dashboardHint").textContent = localize("Reflexio saves {collection} here as it learns from your chats.").replace("{collection}", collection);
       const query = new URLSearchParams({kind: dashboardTab.dataset.collection});
 
       for (const item of results) {
         const row = node("details", "");
         const summary = node("summary", "");
         const updated = new Date(item.updated * 1000);
-        const date = node("time", updated.toLocaleString());
+        const icon = node("span", "");
+        icon.className = "dashboard-item-icon";
+        icon.append(dashboardTab.querySelector("svg").cloneNode(true));
+        const text = node("span", "");
+        text.className = "dashboard-item-text";
+        const meta = node("span", "");
+        meta.className = "dashboard-meta";
+        const date = node("time", localize("Updated {time}").replace("{time}", dashboardAge(updated)));
         date.dateTime = updated.toISOString();
-        summary.append(node("strong", item.name), date);
+        date.title = updated.toLocaleString(document.documentElement.lang);
+        meta.append(date);
         if (dashboardTab.dataset.collection === "tools") {
-          summary.append(node("small", localize(item.source === "generated" ? "Generated tool" : "Installed tool")));
+          const tag = node("small", localize(item.source === "generated" ? "Generated tool" : "Installed tool"));
+          tag.className = "dashboard-tag";
+          meta.append(tag);
         }
+        text.append(node("strong", item.name), meta);
+        const chevron = el("#dashboardChevron").content.firstElementChild.cloneNode(true);
+        summary.append(icon, text, chevron);
         const body = node("pre", "");
         row.append(summary, body);
         list.append(row);
@@ -981,6 +1017,8 @@
       const request = ++dashboardRequest;
       dashboardItems = [];
       el("#dashboardItems").replaceChildren();
+      el("#dashboardResults").classList.remove("is-empty");
+      el("#dashboardHint").hidden = true;
       el("#dashboardStatus").textContent = localize("Loading…");
       el("#dashboardSearch").disabled = true;
       try {
@@ -1002,7 +1040,9 @@
         dashboardTab.removeAttribute("aria-current");
         dashboardTab = tab;
         tab.setAttribute("aria-current", "page");
-        el("#dashboardHeading").textContent = tab.textContent;
+        el("#dashboardHeading").textContent = el("#dashboardCrumb").textContent = dashboardLabel(tab);
+        el("#dashboardLead").textContent = localize(tab.dataset.lead);
+        el("#dashboardEmptyIcon").replaceChildren(tab.querySelector("svg").cloneNode(true));
         el("#dashboardSearch").value = "";
         void loadDashboard();
       };
@@ -1408,7 +1448,7 @@
       return response.blob();
     });
     let chatView = 0;
-    async function select(s) {
+    async function select(s, {reveal = false} = {}) {
       const article = el("article");
       if (article.dataset.sessionId === s) {
         article.querySelector("[data-retrying]")?.removeAttribute("data-retrying");
@@ -1431,7 +1471,121 @@
         row.setAttribute("aria-current", String(row.dataset.id === s));
       }
       previous = "";
+      if (reveal) article.scrollTop = article.scrollHeight;
       await update();
+    }
+    const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
+    const toolActivityLabels = {
+      browser: ["Using the browser…", "Browser action"],
+      host_command: ["Running a command on this computer…", "Host command"],
+      shell: ["Running a command in the workspace…", "Workspace command"],
+      open_app: ["Opening an app…", "Open app"],
+      forecast: ["Checking the forecast…", "Weather lookup"],
+      search: ["Searching saved information…", "Search saved information"],
+      read: ["Reading saved information…", "Read saved information"],
+      list_tools: ["Checking available tools…", "List available tools"],
+      build_tool: ["Building a reusable tool…", "Build tool"],
+      use_tool: ["Using a saved tool…", "Use saved tool"],
+      run_tool: ["Using a workspace tool…", "Run workspace tool"],
+      propose: ["Preparing a proposal…", "Prepare proposal"],
+      delegate: ["Working on a delegated task…", "Delegated task"],
+      workflow: ["Running a workflow…", "Workflow"],
+    };
+    function collectActivity(rows) {
+      const turns = new Map(), calls = new Map(), hostCalls = new Map();
+      for (const [index, event] of rows.entries()) {
+        const {kind, run, data} = event;
+        if (!activityKinds.has(kind)) continue;
+        const steps = turns.get(run) || [];
+        turns.set(run, steps);
+        const add = tool => {
+          const step = {key: event.id || String(index), tool, commands: []};
+          steps.push(step);
+          return step;
+        };
+        if (kind === "tool_started") {
+          const step = add(data);
+          if (event.id) calls.set(event.id, step);
+          if (data === "host_command") hostCalls.set(run, step);
+        } else if (kind === "host_command") {
+          const step = hostCalls.get(run) || add(kind);
+          hostCalls.set(run, step);
+          step.commands.push(data);
+        } else if (kind === "tool_result") {
+          const host = data.tool === "host_command" && hostCalls.get(run);
+          const step = calls.get(data.call) || host || add(data.tool);
+          step.result = data.result;
+          step.artifact = data.result?.artifact || data.artifact;
+          step.done = true;
+          if (host) hostCalls.delete(run);
+        } else {
+          const step = add(kind);
+          step.result = data;
+          step.done = true;
+        }
+      }
+      return turns;
+    }
+    function activitySection(steps, unresolvedStatus, active) {
+      const section = node("section", "");
+      section.dataset.kind = "activity";
+      const activity = node("details", "");
+      activity.dataset.activityKey = "activity-" + steps[0].key;
+      activity.append(node("summary", localize("Activity")));
+      for (const step of steps) {
+        const {tool, commands, result, done, artifact} = step;
+        const label = Object.hasOwn(toolActivityLabels, tool) ? toolActivityLabels[tool][1] :
+          tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action";
+        const failed = result?.error || (Array.isArray(result) ? result : [result]).some(
+          value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
+        const status = done ? (failed ? "Failed" : "") : unresolvedStatus;
+        const details = node("details", "");
+        details.dataset.activityKey = "step-" + step.key;
+        if (done) details.dataset.completedIn = document.documentElement.lang;
+        details.append(node("summary", localize(label) + (status ? " · " + localize(status) : "")));
+        let loaded = false;
+        details.addEventListener("toggle", () => {
+          if (!details.open || loaded) return;
+          loaded = true;
+          if (commands.length) {
+            for (const [index, command] of commands.entries()) {
+              const outcome = Array.isArray(result) ? result[index] : null;
+              details.append(node("small", command.cwd), node("pre", JSON.stringify(command.argv)));
+              if (outcome) {
+                details.append(node("small", outcome.exception_info || localize("Exit status ") + outcome.returncode),
+                  node("pre", outcome.output));
+              }
+            }
+          }
+          if (done && !(commands.length && Array.isArray(result))) {
+            details.append(node("pre", typeof result === "string" ? result : JSON.stringify(result, null, 2)));
+          }
+        });
+        if (artifact) {
+          let captureStatus;
+          details.addEventListener("toggle", async () => {
+            if (!details.open || details.querySelector("img")) return;
+            captureStatus?.remove();
+            const image = node("img", "");
+            image.alt = localize("Tool result image");
+            details.append(image);
+            const response = await api("/" + active + "/" + artifact).catch(() => null);
+            const blob = response?.ok ? await response.blob().catch(() => null) : null;
+            if (!image.isConnected) return;
+            if (!blob) {
+              captureStatus = node("p", localize("Image unavailable."));
+              image.replaceWith(captureStatus);
+              return;
+            }
+            const url = URL.createObjectURL(blob);
+            image.onload = image.onerror = () => URL.revokeObjectURL(url);
+            image.src = url;
+          });
+        }
+        activity.append(details);
+      }
+      section.append(activity);
+      return section;
     }
     const banner = el("#hostApproval");
     function renderHostApproval(e, active) {
@@ -1501,56 +1655,64 @@
       if (id !== active || view !== chatView || retryingView === view) return;
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
-      const key =
-        document.documentElement.lang + ":" + active +
-        ":" +
-        rows.length +
-        ":" +
-        (rows.at(-1)?.kind === "draft" ? rows.at(-1).data : rows.at(-1)?.data?.token || "");
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
+      const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
+      const key = JSON.stringify([document.documentElement.lang, active, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
+        rows.find(e => e.kind === "draft")?.data,
+        pending?.data.token]);
+      const sameTranscript = key === previous;
+      const turns = sameTranscript ? null : collectActivity(rows);
+      if (!sameTranscript) {
+        const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
+        activity.dataset.progress = localize(approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
+          current && Object.hasOwn(toolActivityLabels, current.tool) ?
+            toolActivityLabels[current.tool][0] : "Working…");
+      }
       if (sendingView !== view) {
         activity.hidden = !working;
-        const status = localize(approval ? "Waiting for terminal approval…" : "Working…");
-        if (working && activity.textContent !== status) activity.textContent = status;
+        if (working && activity.textContent !== activity.dataset.progress) {
+          activity.textContent = activity.dataset.progress;
+        }
       }
       void maybeShowStar(lastRun);
       el("#stop").hidden = lastRun?.kind !== "started";
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
-      if (key === previous) return;
+      if (sameTranscript) return;
       if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
+      const shownActivity = new Set();
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       for (const e of rows) {
+        // Tracing can start before the user message. Anchor its details with the turn's other activity.
+        if (e.kind === "trace") continue;
+        const steps = turns.get(e.run);
+        if (steps && !shownActivity.has(e.run) &&
+            (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
+          shownActivity.add(e.run);
+          const unresolvedStatus = finishedRuns.has(e.run) ? "Interrupted" :
+            working && lastRun?.kind === "started" && lastRun.run === e.run ? "In progress" :
+              "No result recorded";
+          transcript.append(activitySection(steps, unresolvedStatus, active));
+        }
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
-          ["usage", "request", "tool_started", "learning_error", "title_error", "host_grant", "host_request"].includes(e.kind) ||
+          (activityKinds.has(e.kind) && !forecast) ||
+          ["usage", "request", "learning_error", "title_error", "host_grant", "host_request"].includes(e.kind) ||
           e.kind === "title_updated" ||
-          (e.kind === "tool_result" && !forecast && e.data?.tool !== "host_command" && !(e.data?.result?.artifact || e.data?.artifact)) || (e.kind === "started" && !e.data?.command) ||
+          (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
           continue;
         const s = node("section", "");
         s.dataset.kind = e.kind;
-        if (e.kind === "tool_result" && e.data.tool === "host_command") {
-          const results = e.data.result;
-          if (Array.isArray(results)) {
-            for (const result of results) {
-              const details = node("details", "");
-              details.append(node("summary", result.exception_info || localize("Exit status ") + result.returncode),
-                node("pre", result.output));
-              s.append(details);
-            }
-          } else s.append(node("p", results.error));
-        } else if (e.kind === "host_command") {
-          s.append(node("small", localize("Host command started")), node("pre", JSON.stringify(e.data.argv)));
-        } else if (e.kind === "browser_request") {
+        if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const prompt = handoff ? "Complete the step in the browser on the agent host."
@@ -1666,6 +1828,37 @@
         transcript.append(s);
       }
       if (id !== active || previous !== key || retryingView === view) return;
+      const existingActivity = new Map();
+      if (a.dataset.sessionId === active) {
+        for (const details of a.querySelectorAll("details[data-activity-key]")) {
+          existingActivity.set(details.dataset.activityKey, details);
+        }
+      }
+      const scrollTop = a.scrollTop;
+      const focusedElement = document.activeElement;
+      const focusedActivity = focusedElement?.closest("details[data-activity-key]");
+      const selection = window.getSelection();
+      const selectionInActivity = !selection?.isCollapsed &&
+        selection?.anchorNode?.parentElement?.closest('[data-kind="activity"]') &&
+        selection.focusNode?.parentElement?.closest('[data-kind="activity"]');
+      const savedSelection = selectionInActivity &&
+        [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset];
+      const outputScroll = Array.from(
+        a.querySelectorAll('[data-kind="activity"] details[data-completed-in] pre'),
+        output => [output, output.scrollTop, output.scrollLeft]
+      ).filter(([, top, left]) => top || left);
+      let restoreFocus;
+      const aboveBottom = a.scrollHeight - scrollTop - a.clientHeight > 24;
+      const keepScroll = aboveBottom && Array.from(existingActivity.values()).some(details => details.open);
+      for (const details of transcript.querySelectorAll("details[data-activity-key]")) {
+        const old = existingActivity.get(details.dataset.activityKey);
+        if (!old) continue;
+        // Finished steps are immutable. Reuse any loaded output, including the browser capture.
+        const reuse = details.dataset.completedIn && old.dataset.completedIn === details.dataset.completedIn;
+        if (reuse) details.replaceWith(old);
+        else details.open = old.open;
+        if (old === focusedActivity) restoreFocus = reuse ? focusedElement : details.firstElementChild;
+      }
       // Completed messages are immutable. Keep live previews connected during transcript polls.
       const openSections = Array.from(a.children).filter(section =>
         section.dataset.eventId && section.querySelector(".previewing"));
@@ -1681,7 +1874,14 @@
         }
       } else {
         a.replaceChildren(transcript);
-        a.scrollTop = a.scrollHeight;
+        a.scrollTop = keepScroll ? scrollTop : a.scrollHeight;
+      }
+      restoreFocus?.focus({preventScroll: true});
+      for (const [output, top, left] of outputScroll) {
+        if (output.isConnected) output.scrollTo(left, top);
+      }
+      if (savedSelection && savedSelection[0].isConnected && savedSelection[2].isConnected) {
+        selection.setBaseAndExtent(...savedSelection);
       }
       replyActions.updateButtons(a);
       a.dataset.sessionId = active;
@@ -1966,7 +2166,7 @@
         if (view === chatView) {
           input.value = "";
           input.dispatchEvent(new Event("input"));
-          await select(session);
+          await select(session, {reveal: true});
         }
       } catch (err) {
         if (view === chatView) { el("#runActivity").hidden = true; await composer.loadModels(); void showMessagePopup(String(err)); }
