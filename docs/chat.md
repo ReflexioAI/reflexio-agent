@@ -70,6 +70,8 @@ In desktop and web chat, paste one file into the composer, drop it onto the conv
 
 An uploaded image stays available to the agent throughout the turn, including after it uses tools. When a follow-up has no new image, Reflexio includes the most recent uploaded image within that conversation’s recent context.
 
+Use **Retry** on a stopped turn to run its original prompt and attachment in a new chat. The chat starts with the conversation history up to that turn.
+
 ## Read replies aloud
 
 Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.
