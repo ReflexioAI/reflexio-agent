@@ -13,7 +13,7 @@ async function copyChatText(value, trigger) {
   }
 }
 
-function createReplyActions(retry, engineSelect, fetchClip) {
+function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
@@ -157,6 +157,16 @@ function createReplyActions(retry, engineSelect, fetchClip) {
       row.replaceChildren(again);
     } else {
       const feedback = row.querySelector('[role="status"]');
+      const quote = row.querySelector("[data-quote]");
+      quote.onmousedown = mouse => { if (mouse.button === 0) mouse.preventDefault(); };
+      quote.onclick = () => {
+        const selection = window.getSelection();
+        const text = section.contains(selection?.anchorNode) && section.contains(selection.focusNode) &&
+            ![selection.anchorNode, selection.focusNode].some(node => node.parentElement?.closest(".reply-actions, .code-toolbar"))
+          ? selection.toString().trim() : "";
+        const excerpt = text || event.data.trim();
+        insertQuote(excerpt.length > 1000 ? excerpt.slice(0, 1000) + "…" : excerpt);
+      };
       row.querySelector("[data-copy]").onclick = async click => {
         try {
           await copyChatText(event.data, click.currentTarget);

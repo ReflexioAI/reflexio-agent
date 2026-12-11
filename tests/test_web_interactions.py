@@ -1307,6 +1307,9 @@ def test_failed_turn_explains_recovery_without_showing_tool_journal(
     expect(transcript.locator("section")).to_have_count(3)
     expect(transcript).not_to_contain_text("internal-id")
     expect(transcript.get_by_text('"error": "blocked"', exact=False)).to_be_hidden()
+    expect(transcript.locator('[data-kind="activity"] > details > summary')).to_contain_text(
+        "Browser action, Workspace command · 1 failed"
+    )
     transcript.get_by_text("Activity", exact=True).click()
     expect(transcript.get_by_text("Workspace command · Interrupted")).to_be_visible()
     transcript.get_by_text("Browser action · Failed").click()
@@ -1491,6 +1494,141 @@ def test_open_turn_activity_follows_live_results(chat_page):
     assert output.evaluate("element => element.scrollTop") == 200
     assert chat_page.evaluate("window.getSelection().toString()") == '{\n  "pag'
     assert len(captures) == 2
+
+
+def test_streaming_reply_leaves_reader_in_place_until_they_jump(chat_page):
+    page = chat_page
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "started", "run": "turn", "data": {}},
+        {"kind": "user", "run": "turn", "data": "Read this thread."},
+        {"kind": "draft", "data": "\n".join(f"Line {i}" for i in range(100))},
+    ]
+    page.route(
+        "**/" + session,
+        lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": "1"}),
+    )
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    jump = page.get_by_role("button", name="Jump to latest")
+    transcript = page.locator("article")
+    expect(transcript).to_contain_text("Line 99")
+    expect(jump).to_be_hidden()
+    transcript.evaluate("article => { article.scrollTop = 70; }")
+    expect(jump).to_be_visible()
+    rows[-1]["data"] += "\nNext line"
+    expect(transcript).to_contain_text("Next line")
+    assert transcript.evaluate("article => article.scrollTop") == 70
+    jump.click()
+    expect(jump).to_be_hidden()
+    expect(transcript).to_be_focused()
+    rows[-1]["data"] += "\nLater line"
+    expect(transcript).to_contain_text("Later line")
+    expect(jump).to_be_hidden()
+
+
+def test_text_drafts_stay_with_the_new_chat_or_conversation(chat_page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("My first conversation")
+    draft.press("Enter")
+    conversation = page.locator(".session-link").get_by_text("My first conversation", exact=True)
+    expect(conversation).to_be_visible()
+    expect(draft).to_be_empty()
+    draft.fill("A follow-up draft")
+    page.locator("#newChat").click()
+    expect(draft).to_be_empty()
+    draft.fill("A separate new chat draft")
+    conversation.click()
+    expect(draft).to_have_value("A follow-up draft")
+    page.reload()
+    expect(draft).to_have_value("A follow-up draft")
+    page.locator("#newChat").click()
+    expect(draft).to_have_value("A separate new chat draft")
+    draft.press("Enter")
+    expect(draft).to_be_empty()
+    page.locator("#newChat").click()
+    expect(draft).to_be_empty()
+    conversation.click()
+    expect(draft).to_have_value("A follow-up draft")
+
+
+def test_pending_send_only_clears_the_submitted_draft_after_switching_chats(chat_page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Original conversation")
+    draft.press("Enter")
+    conversation = page.locator(".session-link").get_by_text("Original conversation", exact=True)
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    accepted = []
+    page.route("**/send", lambda route: accepted.append(route), times=1)
+    draft.fill("Submitted follow-up")
+    with page.expect_request("**/send"):
+        draft.press("Enter")
+    page.locator("#newChat").click()
+    conversation.click()
+    expect(draft).to_have_value("Submitted follow-up")
+    draft.fill("A newer draft")
+    draft.press("Enter")
+    with page.expect_response("**/send"):
+        accepted[0].continue_()
+    expect(draft).to_have_value("A newer draft")
+    expect(page.get_by_role("region", name="Your message")).to_have_count(2)
+    page.reload()
+    expect(draft).to_have_value("A newer draft")
+
+
+def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
+    page = chat_page
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [
+        {"kind": "user", "run": "turn", "data": "Can you explain the [plan]?"},
+        {
+            "kind": "assistant",
+            "run": "turn",
+            "id": "reply",
+            "data": "The [plan] is simple.",
+            "markdown_html": "<p>The [<strong>plan</strong>] is simple.</p>",
+        },
+    ]
+    page.route("**/" + session, lambda req: req.fulfill(json=rows))
+    page.evaluate("(id) => localStorage.session = id", session)
+    page.reload()
+    reply = page.get_by_role("region", name="Assistant reply")
+    expect(reply).to_be_visible()
+    page.keyboard.press("Control+f")
+    find = page.get_by_role("searchbox", name="Find in this chat")
+    expect(find).to_be_focused()
+    find.fill("absent")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.fill("[PLAN]")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 2")
+    find.press("Enter")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("2 of 2")
+    assert page.evaluate("Array.from(CSS.highlights.get('chat-current-match'))[0].toString()") == (
+        "[plan]"
+    )
+    page.get_by_role("button", name="Previous match").click()
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 2")
+    page.get_by_role("button", name="Close chat find").click()
+    expect(find).to_be_hidden()
+    expect(page.get_by_role("button", name="Find in this chat")).to_be_focused()
+    assert not page.evaluate("CSS.highlights.has('chat-matches')")
+    page.get_by_role("button", name="Find in this chat").click()
+    find.fill("plan")
+    page.keyboard.press("Escape")
+    expect(find).to_be_hidden()
+
+    message = page.get_by_role("textbox", name="Message")
+    message.fill("Can you expand on this?")
+    reply.locator("strong").evaluate("node => { window.getSelection().selectAllChildren(node); }")
+    reply.get_by_role("button", name="Quote in reply").click()
+    expect(message).to_have_value("> plan\n\nCan you expand on this?")
+    expect(message).to_be_focused()
+    page.reload()
+    expect(message).to_have_value("> plan\n\nCan you expand on this?")
+    reply.get_by_role("button", name="Quote in reply").click()
+    expect(message).to_have_value("> The [plan] is simple.\n\n> plan\n\nCan you expand on this?")
 
 
 def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
@@ -2009,9 +2147,10 @@ def test_browser_permission_then_handoff_in_chat(chat_page):
     message = chat_page.get_by_role("textbox", name="Message")
     message.fill("Unsent text")
     chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
-    chat_page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(message).to_be_empty()
+    expect(chat_page.get_by_text("Allow the agent", exact=False)).to_be_visible()
+    chat_page.locator("#newChat").click()
     expect(message).to_have_value("Unsent text")
-    message.fill("")
     chat_page.evaluate("session => { void window.openNotificationChat(session); }", session)
     chat_page.get_by_role("button", name="Allow", exact=True).click()
     chat_page.wait_for_function("window.delivered.length === 2")
