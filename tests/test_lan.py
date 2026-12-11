@@ -302,9 +302,10 @@ def test_desktop_pairing_rejects_invalid_host_response(monkeypatch, failure):
 
     def reply(request):
         if failure == "large":
-            return httpx.Response(200, content=b" " * 513)
+            return httpx.Response(200, stream=httpx.ByteStream(b" " * 513))
         message = json.loads(request.content)["message"]
-        return httpx.Response(200, json=pairing.seal_access(address, "111111", message, "access"))
+        sealed = pairing.seal_access(address, "111111", message, "access")
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(sealed).encode()))
 
     client = httpx.Client(transport=httpx.MockTransport(reply))
     monkeypatch.setattr(pairing.httpx, "Client", lambda **kwargs: client)
