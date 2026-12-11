@@ -645,21 +645,21 @@ def test_confirmed_send_allows_follow_up_while_image_loads(
         held_images.append(route)
 
     page.route(asset_path, hold_image)
-    if historical_image:
-        draft.fill("Previous message")
+    with page.expect_request(asset_path):
+        if historical_image:
+            draft.fill("Previous message")
+            draft.press("Enter")
+            expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+            session = Session(page.evaluate("localStorage.session"))
+            run = next(row["run"] for row in session.events() if row["kind"] == "user")
+            artifact = session.artifact(image, ".png").name
+            session.add(run, "attachment", {"artifact": artifact})
+        else:
+            page.locator("#attach").set_input_files(
+                {"name": "image.png", "mimeType": "image/png", "buffer": image}
+            )
+        draft.fill("Message while the image loads")
         draft.press("Enter")
-        expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
-        session = Session(page.evaluate("localStorage.session"))
-        run = next(row["run"] for row in session.events() if row["kind"] == "user")
-        artifact = session.artifact(image, ".png").name
-        session.add(run, "attachment", {"artifact": artifact})
-    else:
-        page.locator("#attach").set_input_files(
-            {"name": "image.png", "mimeType": "image/png", "buffer": image}
-        )
-
-    draft.fill("Message while the image loads")
-    draft.press("Enter")
     sent = page.get_by_label("Your message").filter(has_text="Message while the image loads")
     expect(sent).to_have_attribute("data-event-id", re.compile(".+"))
 
@@ -1579,8 +1579,12 @@ def test_pending_send_only_clears_the_submitted_draft_after_switching_chats(chat
 
 
 def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
+    from reflexio_agent.interfaces.rich_reply import render_reply
+
     page = chat_page
     session = "11111111-1111-4111-8111-111111111111"
+    other = "22222222-2222-4222-8222-222222222222"
+    code = "before match\n" * 100 + "find_in_code\n" + "after match\n" * 100
     rows = [
         {"kind": "user", "run": "turn", "data": "Can you explain the [plan]?"},
         {
@@ -1588,13 +1592,21 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
             "run": "turn",
             "id": "reply",
             "data": "The [plan] is simple.",
-            "markdown_html": "<p>The [<strong>plan</strong>] is simple.</p>",
+            "markdown_html": "<p>The [<strong>plan</strong>] is\nsimple.</p>",
+        },
+        {
+            "kind": "assistant",
+            "run": "turn",
+            "id": "code",
+            "data": code,
+            "markdown_html": render_reply(f"```python\n{code}```"),
         },
     ]
+    page.route("**/sidebar", lambda req: req.fulfill(json=[{"id": other, "title": "Other chat"}]))
     page.route("**/" + session, lambda req: req.fulfill(json=rows))
     page.evaluate("(id) => localStorage.session = id", session)
     page.reload()
-    reply = page.get_by_role("region", name="Assistant reply")
+    reply = page.get_by_role("region", name="Assistant reply").filter(has_text="The [plan]")
     expect(reply).to_be_visible()
     page.keyboard.press("Control+f")
     find = page.get_by_role("searchbox", name="Find in this chat")
@@ -1610,6 +1622,18 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     )
     page.get_by_role("button", name="Previous match").click()
     expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 2")
+    find.fill("is simple")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    find.fill("find_in_code")
+    expect(page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    assert page.locator(".code-card pre").evaluate("code => code.scrollTop") > 0
+    assert page.evaluate(
+        """() => {
+          const match = [...CSS.highlights.get("chat-current-match")][0].getBoundingClientRect();
+          const code = document.querySelector(".code-card pre").getBoundingClientRect();
+          return match.top >= code.top - 1 && match.bottom <= code.bottom;
+        }"""
+    )
     page.get_by_role("button", name="Close chat find").click()
     expect(find).to_be_hidden()
     expect(page.get_by_role("button", name="Find in this chat")).to_be_focused()
@@ -1629,6 +1653,11 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     expect(message).to_have_value("> plan\n\nCan you expand on this?")
     reply.get_by_role("button", name="Quote in reply").click()
     expect(message).to_have_value("> The [plan] is simple.\n\n> plan\n\nCan you expand on this?")
+    pending = []
+    page.route("**/" + other, lambda req: pending.append(req))
+    page.get_by_role("button", name="Other chat", exact=True).click()
+    expect(reply).to_have_count(0)
+    expect(message).to_be_empty()
 
 
 def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):

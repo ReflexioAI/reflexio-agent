@@ -165,7 +165,7 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
             ![selection.anchorNode, selection.focusNode].some(node => node.parentElement?.closest(".reply-actions, .code-toolbar"))
           ? selection.toString().trim() : "";
         const excerpt = text || event.data.trim();
-        insertQuote(excerpt.length > 1000 ? excerpt.slice(0, 1000) + "…" : excerpt);
+        insertQuote(excerpt.length > 1000 ? excerpt.slice(0, 1000) + "…" : excerpt, section);
       };
       row.querySelector("[data-copy]").onclick = async click => {
         try {

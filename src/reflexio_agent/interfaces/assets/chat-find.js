@@ -6,7 +6,9 @@ function createChatFind(chat, transcript) {
   let matches = [], current = 0;
 
   function find(text) {
-    const pattern = new RegExp(text.replace(/[.*+?^$\\{}()|[\]]/g, "\\$&"), "giu");
+    const escape = value => value.replace(/[.*+?^$\\{}()|[\]]/g, "\\$&");
+    const literal = new RegExp(escape(text), "giu");
+    const prose = new RegExp(text.split(/[ \t\r\n\f]+/).map(escape).join("[ \\t\\r\\n\\f]+"), "giu");
     const found = [];
     for (const body of transcript.querySelectorAll(
       'section[data-kind="assistant"], section[data-kind="user"] > p'
@@ -15,6 +17,7 @@ function createChatFind(chat, transcript) {
       let block, parts = [], content = "";
       function addMatches() {
         let part = 0;
+        const pattern = block?.matches("pre") ? literal : prose;
         for (const hit of content.matchAll(pattern)) {
           const end = hit.index + hit[0].length;
           while (parts[part].end <= hit.index) part++;
@@ -30,7 +33,7 @@ function createChatFind(chat, transcript) {
       while (walker.nextNode()) {
         const node = walker.currentNode;
         const parent = node.parentElement;
-        if (!node.length || parent.closest(".reply-actions, .code-toolbar, .code-preview-body, [hidden]")) continue;
+        if (!node.length || parent.closest(".reply-actions, .code-toolbar, .code-preview-body, .previewing > pre, [hidden]")) continue;
         const next = parent.closest("p, li, pre, h1, h2, h3, h4, h5, h6, th, td") || body;
         if (next !== block) {
           addMatches();
@@ -62,6 +65,12 @@ function createChatFind(chat, transcript) {
       CSS.highlights.set("chat-current-match", selected);
     }
     if (active && reveal) {
+      const code = active.startContainer.parentElement.closest(".code-card pre");
+      if (code) {
+        const match = active.getBoundingClientRect(), view = code.getBoundingClientRect();
+        if (match.top < view.top || match.bottom > view.bottom) code.scrollTop += match.top - view.top;
+        if (match.left < view.left || match.right > view.right) code.scrollLeft += match.left - view.left;
+      }
       const match = active.getBoundingClientRect(), view = transcript.getBoundingClientRect();
       transcript.scrollTop += match.top - view.top - (view.height - match.height) / 2;
     }

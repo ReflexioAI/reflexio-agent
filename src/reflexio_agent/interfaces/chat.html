@@ -1696,6 +1696,8 @@
         card.classList.add("previewing");
         card.querySelector('[data-code="back"]').focus({preventScroll: true});
       }
+      updateJumpToLatest();
+      chatFind.refresh();
     });
     const imageViewer = el("#imageViewer"), viewerImage = imageViewer.querySelector("img");
     imageViewer.querySelector("button").onclick = () => imageViewer.close();
@@ -1757,7 +1759,8 @@
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
-    }, text => {
+    }, (text, section) => {
+      if (section.parentElement?.dataset.sessionId !== id) return;
       const quote = text.split(/\r?\n/).map(line => "> " + line).join("\n");
       draft.value = quote + "\n\n" + draft.value;
       draft.dispatchEvent(new Event("input"));
@@ -1840,6 +1843,8 @@
       updateJumpToLatest();
     }
     transcriptView.addEventListener("scroll", updateJumpToLatest);
+    transcriptView.addEventListener("toggle", updateJumpToLatest, true);
+    transcriptView.addEventListener("load", updateJumpToLatest, true);
     new ResizeObserver(updateJumpToLatest).observe(transcriptView);
     jumpToLatest.onclick = () => {
       transcriptView.focus({preventScroll: true});
@@ -1879,6 +1884,7 @@
       if (s !== id) {
         chatFind.close();
         jumpToLatest.hidden = true;
+        if (!retry && !sent) article.replaceChildren();
       }
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
@@ -2713,14 +2719,14 @@
     toolbarNewChat.onclick = () => el("#newChat").click();
     el("#stop").onclick = () => post("/stop", { id });
     let sendingView = null;
-    const sendingDrafts = new Set();
+    const sendingDrafts = new Map();
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = composer.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       sendingView = view;
-      sendingDrafts.add(target);
+      sendingDrafts.set(target, view);
       const input = el("#chat textarea");
       const text = input.value;
       const terminal_mode = terminalPreference();
@@ -2750,6 +2756,7 @@
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined);
+        sendingDrafts.delete(target);
         if (savedDraft(target) === text) {
           saveDraft(target, "");
           if (view !== chatView && id === target && input.value === text) restoreDraft();
@@ -2771,7 +2778,7 @@
         }
         return;
       } finally {
-        sendingDrafts.delete(target);
+        if (sendingDrafts.get(target) === view) sendingDrafts.delete(target);
         if (chatView === view) {
           if (pendingPrompt === sent) {
             sent?.section.remove();
