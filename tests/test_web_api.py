@@ -1,18 +1,24 @@
+import base64
 import os
+import socket
 import subprocess
 import sys
+import threading
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest
+
+from reflexio_agent.interfaces import web
 
 pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
 def host(tmp_path, request):
-    if getattr(request, "param", None) == "workers":
-        (tmp_path / "test-workers").touch()
+    if getattr(request, "param", None) in {"workers", "prompts"}:
+        (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
 from reflexio_agent.interfaces import web, dictation, speech as audio
@@ -53,6 +59,17 @@ if (home() / "test-workers").exists():
             time.sleep(.01)
         raise OSError("worker failed")
     web.send = delayed
+if (home() / "test-prompts").exists():
+    web.operating_system = lambda: "macOS"
+    def scripted_turn(session, text, *args, browser_prompt, **kwargs):
+        action, target = text.split(" ", 1)
+        try:
+            browser_prompt(action, target, lambda: None, None)
+        except ValueError as exc:
+            session.add("fixture", "assistant", str(exc))
+        else:
+            session.add("fixture", "assistant", "Approved " + target)
+    web.send = scripted_turn
 web.serve(0, True, "")
 """
     with subprocess.Popen(
@@ -160,20 +177,6 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     pytest.fail("Failed worker remained active")
 
 
-def test_browser_permission_decisions_validate_scope_and_request(host):
-    session = host.post("/new", json={}).json()
-    for path, fields, status in [
-        ("/host-decision", {"allow": "yes"}, 400),
-        ("/host-decision", {"allow": True, "scope": "always"}, 400),
-        ("/host-decision", {"allow": True}, 409),
-        ("/browser-decision", {"allow": "yes"}, 400),
-        ("/browser-decision", {"allow": False, "remember": True}, 400),
-        ("/browser-decision", {"allow": False}, 409),
-        ("/send", {"text": "hi", "terminal_mode": "invalid"}, 400),
-    ]:
-        assert host.post(path, json={"id": session, **fields}).status_code == status
-
-
 def test_speech_http_outcomes(host):
     for message, status in [("busy", 409), ("invalid", 400), ("offline", 503), ("ok", 200)]:
         response = host.post("/speech", json={"engine": "local", "text": message})
@@ -183,13 +186,434 @@ def test_speech_http_outcomes(host):
             assert response.content == b"clip"
 
 
-def test_dashboard_omits_non_regular_entries(tmp_path, monkeypatch):
-    from reflexio_agent.interfaces import dashboard
+FORECAST = {
+    "tool": "use_tool",
+    "result": {
+        "source": "https://api.open-meteo.com/v1/forecast",
+        "data": {
+            "latitude": 47.6,
+            "longitude": -122.3,
+            "daily_units": {"temperature_2m_min": "°C", "temperature_2m_max": "°C"},
+            "daily": {
+                "time": ["2026-12-11"],
+                "weather_code": [61],
+                "temperature_2m_min": [3],
+                "temperature_2m_max": [8],
+            },
+        },
+    },
+}
+
+
+def wait_for(read, predicate, timeout=5):
+    from time import monotonic, sleep
+
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        value = read()
+        if predicate(value):
+            return value
+        sleep(0.02)
+    pytest.fail("Timed out waiting for the service")
+
+
+def test_page_and_dashboard_requests_fall_back_or_fail_clearly(host, tmp_path):
+    (tmp_path / "appearance").write_text("neon")
+    assert 'data-theme="system"' in host.get("/").text
+    unknown = host.get("/dashboard", params={"kind": "secrets"})
+    assert unknown.status_code == 400
+    assert unknown.json() == {"error": "Unknown dashboard page."}
+    missing = host.get("/dashboard", params={"kind": "memory", "name": "absent"})
+    assert missing.status_code == 404
+    assert missing.json() == {"error": "This item is no longer available."}
+    session = host.post("/new", json={}).json()
+    assert host.get(f"/{session}/notes.txt").status_code == 404
+    for cursor in ("abc", "1" * 17, "-1"):
+        response = host.get("/" + session, headers={"X-Reflexio-Task-After": cursor})
+        assert response.status_code == 400
+
+
+def test_task_watch_reports_notices_and_renders_forecasts(host, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    session = host.post("/new", json={}).json()
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    log = Session(session)
+    log.add("run", "tool_result", FORECAST)
+    watch = {"X-Reflexio-Task-After": "0"}
+    assert host.get("/" + session, headers=watch).json() == {}
+    log.add("run", "notice", "RuntimeError")
+    assert host.get("/" + session, headers=watch).json() == {"kind": "notice"}
+    rows = host.get("/" + session, headers={"X-Reflexio-Render": "markdown"}).json()
+    card = rows[0]["forecast"]
+    assert card["type"] == "weather.forecast.v1"
+    assert card["days"][0]["condition"] == "Rain"
+
+
+def test_requests_with_invalid_sizes_or_credentials_are_rejected(host):
+    origin = str(host.base_url).rstrip("/")
+    empty = {"Content-Type": "application/json"}
+    assert host.post("/local-start", content=b"", headers=empty).status_code == 400
+    assert host.post("/local-start", json={"code": "x" * 200}).status_code == 400
+    assert host.post("/pair", content=b"", headers=empty).status_code == 400
+    assert host.post("/pair", json={"code": "123456"}).status_code == 403
+    unauthenticated = httpx.post(
+        origin + "/new", json={}, headers={"Origin": origin}, trust_env=False
+    )
+    assert unauthenticated.status_code == 403
+    huge = host.post("/new", content=b"x" * 1500000, headers={"Content-Type": "application/json"})
+    assert huge.status_code == 413
+
+
+def test_settings_endpoints_report_configuration_and_keychain_failures(host, tmp_path):
+    (tmp_path / "chrome-paired").write_text("")
+    chrome = host.post("/chrome", json={"action": "disconnect"})
+    assert chrome.status_code == 503
+    assert chrome.json() == {"error": "Unlock the host keychain and try again."}
+    assert (tmp_path / "chrome-paired").exists()
+    assert host.post("/chrome", json={"action": "unknown"}).json() == {
+        "error": "Unknown Chrome setting."
+    }
+    for rule in (
+        {"group": "unknown"},
+        {"group": "apps"},
+        {"group": "apps", "browser_default": "allow"},
+        {"group": "sites", "browser_default": "allow", "decision": "allow"},
+    ):
+        assert host.post("/access-rules", json=rule).status_code == 400
+
+    config = tmp_path / "config.yaml"
+    config.write_text("provider: chatgpt\n")
+    credential = host.post("/credential", json={"action": "status"})
+    assert credential.status_code == 409
+    assert credential.json() == {"status": "Use reflexio-agent chatgpt login."}
+    config.write_text("provider: [\n")
+    overview = host.get("/settings")
+    assert overview.status_code == 409
+    assert "local configuration" in overview.json()["error"]
+    saved = host.post("/settings", json={"provider": "openai", "action": "activate"})
+    assert saved.status_code == 409
+    assert saved.json() == {"error": "Check your OS keychain and provider connection."}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="Root ignores directory permissions")
+def test_star_invitation_waits_for_desktop_and_survives_readonly_home(host, tmp_path):
+    assert host.post("/star-prompt", json={}).json() is False
+    assert host.get("/", headers={"User-Agent": "Electron/45"}).status_code == 200
+    tmp_path.chmod(0o500)
+    try:
+        failed = host.post("/star-prompt", json={})
+        visited = host.post("/visit-repository", json={})
+    finally:
+        tmp_path.chmod(0o700)
+    assert failed.status_code == 503
+    assert failed.json() == {"error": "Invitation preference unavailable."}
+    assert visited.json() is True
+    assert not (tmp_path / "github-star-seen").exists()
+
+
+def test_session_actions_report_busy_missing_and_invalid_sessions(host, tmp_path):
+    from filelock import FileLock
+
+    session = host.post("/new", json={}).json()
+    with FileLock(str(tmp_path / "sessions" / session / "run.lock")):
+        busy = host.post("/session-action", json={"id": session, "action": "archive"})
+    assert busy.status_code == 409
+    assert busy.json() == {"error": "Wait for the current reply to finish."}
+    invalid = host.post("/session-action", json={"id": "not-a-session", "action": "archive"})
+    assert invalid.status_code == 400
+    assert "UUID" in invalid.json()["error"]
+    missing = host.post("/session-action", json={"id": str(uuid4()), "action": "archive"})
+    assert missing.status_code == 404
+    assert missing.json() == {"error": "Conversation not found."}
+    renamed = host.post("/session-action", json={"id": session, "action": "rename", "title": " "})
+    assert renamed.status_code == 400
+
+
+def test_decisions_and_sends_validate_their_arguments(host):
+    session = host.post("/new", json={}).json()
+    for path, body, status in [
+        ("/host-decision", {"allow": "yes"}, 400),
+        ("/host-decision", {"allow": True, "scope": "always"}, 400),
+        ("/host-decision", {"allow": True, "token": "stale"}, 409),
+        ("/browser-decision", {"allow": "yes"}, 400),
+        ("/browser-decision", {"allow": False, "remember": True}, 400),
+        ("/browser-decision", {"allow": True, "scope": "forever"}, 400),
+        ("/browser-decision", {"allow": True, "token": "stale"}, 409),
+        ("/send", {"text": "hi", "terminal_mode": "auto"}, 400),
+    ]:
+        response = host.post(path, json={"id": session, **body})
+        assert (path, body, response.status_code) == (path, body, status)
+    image = base64.b64encode(b"\x89PNG" + b"0" * 1000000).decode()
+    large = host.post("/send", json={"id": session, "text": "hi", "image": image})
+    assert large.status_code == 413
+    assert large.json() == {"error": "Choose an image up to 1 MB."}
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_browser_permission_prompts_round_trip_through_http(host):
+    session = host.post("/new", json={}).json()
+    markdown = {"X-Reflexio-Render": "markdown"}
+
+    def pending():
+        return wait_for(
+            lambda: host.get("/" + session, headers=markdown).json(),
+            lambda rows: rows and rows[-1]["kind"] == "browser_request",
+        )[-1]
+
+    assert host.post(
+        "/send", json={"id": session, "text": "allow https://store.example"}
+    ).is_success
+    request = pending()
+    assert request["data"]["site"] == "https://store.example" and request["local"] is True
+    attention = host.get("/" + session, headers={"X-Reflexio-Task-After": "0"}).json()
+    assert attention == {"kind": "attention", "token": request["data"]["token"]}
+    decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    unsaved = host.post("/browser-decision", json={**decision, "scope": "conversation"})
+    assert unsaved.status_code == 409
+    assert unsaved.json() == {"error": "This permission cannot be saved."}
+    assert host.post("/browser-decision", json=decision).json() == {}
+    rows = wait_for(
+        lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant"
+    )
+    assert rows[-1]["data"] == "Approved https://store.example"
+
+    # The previous turn may still hold its run lock briefly after its reply appears.
+    sent = wait_for(
+        lambda: host.post("/send", json={"id": session, "text": "app Notes"}),
+        lambda response: response.status_code != 409,
+    )
+    assert sent.is_success
+    request = pending()
+    blocked = host.post(
+        "/access-rules", json={"group": "apps", "target": "Notes", "decision": "block"}
+    )
+    assert blocked.json()["rules"] == {"Notes": "block"}
+    decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    assert host.post("/browser-decision", json=decision).json() == {}
+    rows = wait_for(
+        lambda: host.get("/" + session).json(),
+        lambda rows: rows[-1]["data"] != "Approved https://store.example",
+    )
+    assert rows[-1]["data"] == "Notes is blocked in Computer Use settings."
+
+
+def write_certificate(folder, address="127.0.0.2"):
+    from datetime import UTC, datetime, timedelta
+    from ipaddress import IPv4Address
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "LAN test")])
+    now = datetime.now(UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(IPv4Address(address))]), False)
+        .sign(key, hashes.SHA256())
+    )
+    cert, private = folder / "lan.pem", folder / "lan.key"
+    cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    private.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    return cert, private
+
+
+def second_loopback():
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.2", 0))
+        except OSError:
+            pytest.skip("Requires the 127.0.0.2 loopback address")
+
+
+@pytest.fixture
+def shared_host(tmp_path):
+    second_loopback()
+    cert, key = write_certificate(tmp_path)
+    # Share on a second loopback address with Wi-Fi HTTPS and a session-only provider key.
+    program = f"""
+from ipaddress import IPv4Network
+from reflexio_agent.interfaces import web
+web.lan_interfaces = lambda: {{"127.0.0.2": IPv4Network("127.0.0.0/8")}}
+def unavailable(*args):
+    raise OSError("multicast unavailable")
+web.advertise = unavailable
+web.serve(
+    0, True, ("https://api.openai.com/v1", "session-key"),
+    lan=True, https=({str(cert)!r}, {str(key)!r}), https_port=0,
+)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", program],
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+    ) as proc:
+        try:
+            assert proc.stdout
+            lines = [proc.stdout.readline() for _ in range(8)]
+            assert lines[0].startswith("Discovery unavailable.")
+            origin, launch = lines[1].split()[-1].split("/#")
+            lan = lines[3].split()[-1]
+            pair_code = lines[4].split()[-1].replace("-", "")
+            secure = lines[5].split()[-1]
+            secure_code = lines[6].split()[-1].replace("-", "")
+            approval_key = lines[7].split()[-1]
+            with (
+                httpx.Client(base_url=origin, headers={"Origin": origin}, trust_env=False) as local,
+                httpx.Client(base_url=lan, headers={"Origin": lan}, trust_env=False) as remote,
+                httpx.Client(
+                    base_url=secure, headers={"Origin": secure}, trust_env=False, verify=False
+                ) as phone,
+            ):
+                for client, path, code in [
+                    (local, "/local-start", launch),
+                    (remote, "/pair", pair_code),
+                    (phone, "/pair", secure_code),
+                ]:
+                    access = client.post(path, json={"code": code}).json()["access"]
+                    client.headers["Authorization"] = "Bearer " + access
+                yield SimpleNamespace(
+                    local=local, remote=remote, phone=phone, lan=lan, approval_key=approval_key
+                )
+        finally:
+            proc.terminate()
+
+
+def test_shared_service_keeps_host_settings_on_the_host(shared_host):
+    local, remote, phone = shared_host.local, shared_host.remote, shared_host.phone
+    settings = local.get("/settings").json()
+    assert settings["session_key"] is True and settings["temporary_key"] is True
+    saved = local.post("/settings", json={"provider": "openai", "action": "activate"})
+    assert saved.status_code == 409
+    assert saved.json() == {"error": "Restart without --session-key to manage saved connections."}
+    assert local.post("/visit-repository", json={}).json() is True
+    for client in (remote, phone):
+        response = client.post("/settings", json={"provider": "openai", "action": "activate"})
+        assert response.status_code == 403
+        assert response.json() == {"error": "Manage these settings on the host laptop."}
+    session = remote.post("/new", json={}).json()
+    plain = remote.post("/host-decision", json={"id": session, "allow": True})
+    assert plain.status_code == 403
+    assert plain.json() == {"error": "Use local chat or the paired HTTPS link."}
+    wrong_key = phone.post("/host-decision", json={"id": session, "allow": True, "key": "guess"})
+    assert wrong_key.status_code == 403
+    assert wrong_key.json() == {"error": "Enter the host command key from the service terminal."}
+    ended = phone.post(
+        "/host-decision",
+        json={"id": session, "allow": True, "key": shared_host.approval_key, "token": "old"},
+    )
+    assert ended.status_code == 409
+    assert ended.json() == {"error": "This command request has ended."}
+
+
+def test_shared_listener_sheds_connections_beyond_its_worker_limit(shared_host):
+    address, port = shared_host.lan.removeprefix("http://").split(":")
+    idle = [socket.create_connection((address, int(port)), timeout=5) for _ in range(32)]
+    try:
+        with socket.create_connection((address, int(port)), timeout=5) as extra:
+            extra.sendall(b"GET / HTTP/1.0\r\n\r\n")
+            try:
+                assert extra.recv(1024) == b""
+            except ConnectionResetError:
+                pass
+    finally:
+        for connection in idle:
+            connection.close()
+
+    def status():
+        # Until the closed sockets free their worker slots, new connections are dropped.
+        try:
+            return shared_host.remote.get("/sessions").status_code
+        except httpx.TransportError:
+            return None
+
+    wait_for(status, lambda status: status == 200)
+
+
+def refused_start(*args, **kwargs):
+    """Run serve and re-raise how it stopped, failing instead of hanging if it starts serving."""
+    outcome = {}
+
+    def run():
+        try:
+            web.serve(*args, **kwargs)
+        except BaseException as exc:  # noqa: BLE001 - re-raised in the test thread
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(15)
+    if thread.is_alive():
+        pytest.fail("serve kept running instead of refusing to start")
+    if "error" not in outcome:
+        pytest.fail("serve returned instead of refusing to start")
+    raise outcome["error"]
+
+
+def test_unreadable_https_certificate_stops_startup(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with pytest.raises(SystemExit, match="Could not load the Wi-Fi HTTPS certificate and key"):
+        refused_start(0, True, "", lan=True, https=(tmp_path / "missing.pem", tmp_path / "x.key"))
+
+
+def test_required_sharing_stops_when_interfaces_cannot_be_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def unreadable():
+        raise OSError("netlink unavailable")
+
+    monkeypatch.setattr(web, "lan_interfaces", unreadable)
+    with pytest.raises(SystemExit, match="Could not inspect network interfaces for --lan"):
+        refused_start(0, True, "", lan=True)
+
+
+def test_second_service_refuses_to_start(tmp_path, monkeypatch):
+    from filelock import FileLock
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    memory = tmp_path / "memory"
-    memory.mkdir(exist_ok=True)
-    (memory / "folder.md").mkdir()
-    (memory / "valid.md").write_text("Notes")
-    assert [item["name"] for item in dashboard.entries("memory")] == ["valid"]
-    assert dashboard.entry("memory", "folder", "installed") is None
+    with FileLock(str(tmp_path / "service.lock")):
+        with pytest.raises(SystemExit, match="An agent is already running"):
+            refused_start(0, True, "", lan=False)
+    assert not (tmp_path / "service.url").exists()
+
+
+def test_required_sharing_stops_when_no_listener_opens(tmp_path, monkeypatch, capsys):
+    from ipaddress import IPv4Network
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    # A documentation address is never assigned to a local interface.
+    monkeypatch.setattr(web, "lan_interfaces", lambda: {"192.0.2.1": IPv4Network("192.0.2.0/24")})
+    with pytest.raises(SystemExit, match="Could not open a Wi-Fi link"):
+        refused_start(0, True, "", lan=True)
+    assert "Could not share on 192.0.2.1" in capsys.readouterr().out
+
+
+def test_busy_https_port_stops_startup(tmp_path, monkeypatch):
+    from ipaddress import IPv4Network
+
+    second_loopback()
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(web, "lan_interfaces", lambda: {"127.0.0.2": IPv4Network("127.0.0.0/8")})
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.2", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        with pytest.raises(SystemExit, match=f"Could not open Wi-Fi HTTPS on 127.0.0.2:{port}"):
+            refused_start(0, True, "", lan=True, https=write_certificate(tmp_path), https_port=port)
+    assert not (tmp_path / "service.url").exists()

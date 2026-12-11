@@ -169,3 +169,69 @@ def test_failed_browser_launch_releases_driver(monkeypatch):
         assert browser.driver is None
     finally:
         browser.close()
+
+
+@pytest.mark.unit
+def test_paired_browser_receives_every_operation():
+    from unittest.mock import Mock
+
+    browser = Browser([])
+    browser.paired = Mock(return_value=("Paired page", b"png"))
+    try:
+        args = {"op": "open", "url": "https://outside.example"}
+        assert browser.act(args) == ("Paired page", b"png")
+        browser.paired.assert_called_once_with(args)
+        assert browser.driver is None and browser.page is None
+    finally:
+        browser.close()
+
+
+@pytest.mark.unit
+def test_inspect_snapshots_current_page_and_unknown_operations_fail():
+    from unittest.mock import Mock
+
+    browser = Browser(["https://store.example"])
+    browser.page = Mock()
+    browser.page.locator.return_value.aria_snapshot.return_value = "x" * 7000
+    browser.page.screenshot.return_value = b"png"
+    try:
+        page, screenshot = browser.act({"op": "inspect"})
+        assert page == "x" * 6000 and screenshot == b"png"
+        browser.page.goto.assert_not_called()
+        with pytest.raises(ValueError, match="Unknown browser operation"):
+            browser.act({"op": "download"})
+    finally:
+        browser.close()
+
+
+@pytest.mark.integration
+def test_page_cannot_load_resources_from_other_origins():
+    visits = []
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            visits.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            # localhost is a different origin from the allowed 127.0.0.1 address.
+            port = server.server_port
+            self.wfile.write(
+                f'<p>Main page</p><script src="http://localhost:{port}/tracker.js"></script>'.encode()
+            )
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    browser = Browser([url])
+    try:
+        page, _ = browser.act({"op": "open", "url": url + "/"})
+        assert "Main page" in page
+        assert visits == ["/"]
+    finally:
+        browser.close()
+        server.shutdown()
+        server.server_close()

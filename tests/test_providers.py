@@ -266,6 +266,174 @@ def test_login_callback_and_consent(monkeypatch, tmp_path, grant):
             sock.close()
 
 
+@pytest.mark.integration
+@pytest.mark.parametrize("outcome", ["cancelled", "unregistered", "impostor"])
+def test_login_rejects_incomplete_or_mismatched_sign_in(monkeypatch, tmp_path, outcome):
+    import socket
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    keys = {}
+    sockets = []
+    signer = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    def send(target, query):
+        sock = socket.create_connection(("127.0.0.1", int(str(target.port))))
+        sockets.append(sock)
+        sock.sendall(f"GET {target.path}?{urlencode(query)} HTTP/1.0\r\n\r\n".encode())
+
+    def open_browser(url):
+        params = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        target = urlsplit(params["redirect_uri"])
+        # A forged callback without the sign-in state must not complete the login.
+        send(target, dict(state="forged", code="stolen", client_id="attacker"))
+        if outcome == "cancelled":
+            send(target, dict(state=params["state"], error="access_denied"))
+        elif outcome == "unregistered":
+            send(target, dict(state=params["state"], code="abc"))
+        else:
+            send(target, dict(state=params["state"], code="abc", client_id="registered"))
+
+    def exchange(**args):
+        identity = jwt.encode(
+            dict(
+                iss=chatgpt.ISSUER,
+                exp=time.time() + 60,
+                sub="user",
+                nonce="replayed",
+                aud=args["client_id"],
+            ),
+            signer,
+            algorithm="RS256",
+        )
+        return dict(access_token="token", refresh_token="refresh", id_token=identity)
+
+    def credential(action, account, value=""):
+        if action == "set":
+            keys[account] = value
+        return keys.get(account, "")
+
+    monkeypatch.setattr(chatgpt, "credential", credential)
+    monkeypatch.setattr(chatgpt.webbrowser, "open", open_browser)
+    monkeypatch.setattr(chatgpt, "exchange", exchange)
+    monkeypatch.setattr(
+        jwt.PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda *args: SimpleNamespace(key=signer.public_key()),
+    )
+    message = {
+        "cancelled": "cancelled or timed out",
+        "unregistered": "Missing issued ChatGPT client ID",
+        "impostor": "identity did not match",
+    }[outcome]
+    try:
+        with pytest.raises(ValueError, match=message):
+            chatgpt.login()
+        assert sockets[0].recv(64).startswith(b"HTTP/1.0 400")
+        assert not keys
+    finally:
+        for sock in sockets:
+            sock.close()
+
+
+@pytest.mark.unit
+def test_token_exchange_posts_to_issuer_and_surfaces_http_errors(monkeypatch):
+    calls = []
+
+    def post(url, data):
+        calls.append((url, data))
+        status = 200 if data["code"] == "good" else 400
+        return httpx.Response(
+            status, json={"access_token": "issued"}, request=httpx.Request("POST", url)
+        )
+
+    monkeypatch.setattr(chatgpt.httpx, "post", post)
+    assert chatgpt.exchange(code="good", client_id="client") == {"access_token": "issued"}
+    assert calls == [
+        (
+            chatgpt.ISSUER + "/api/accounts/oauth/token",
+            {"resource": chatgpt.API, "code": "good", "client_id": "client"},
+        )
+    ]
+    with pytest.raises(httpx.HTTPStatusError):
+        chatgpt.exchange(code="expired", client_id="client")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("missing", ["refresh_token", "access_token"])
+def test_credentials_without_renewal_are_not_saved(monkeypatch, missing):
+    saved = []
+    monkeypatch.setattr(chatgpt, "credential", lambda *args: saved.append(args))
+    tokens = {"access_token": "a", "refresh_token": "r", "expires_in": 60, "scope": chatgpt.SCOPE}
+    del tokens[missing]
+    with pytest.raises(ValueError, match="renewable credentials"):
+        chatgpt.save("chatgpt:host", tokens, {})
+    assert not saved
+
+
+@pytest.mark.integration
+def test_grant_requires_login(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(chatgpt, "credential", lambda *args: "")
+    with pytest.raises(ValueError, match="chatgpt login first"):
+        chatgpt.access_token()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("forget", [False, True])
+@pytest.mark.parametrize("revocation", ["confirmed", "rejected", "unrevocable"])
+def test_logout_revokes_and_optionally_forgets_registration(
+    tmp_path, monkeypatch, forget, revocation
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    account = "chatgpt:test"
+    record = {"sub": "user", "client_id": "client", "refresh_token": "refresh"}
+    if revocation == "unrevocable":
+        del record["refresh_token"]
+    keys = {account: json.dumps(record), account + ":registration": "{}"}
+
+    def credential(action, name, value=""):
+        if action == "set":
+            keys[name] = value
+        elif action == "delete":
+            del keys[name]
+        return keys.get(name, "")
+
+    posts = []
+
+    def post(url, data):
+        posts.append((url, data))
+        status = 200 if revocation == "confirmed" else 503
+        return httpx.Response(status, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(chatgpt, "credential", credential)
+    monkeypatch.setattr(chatgpt.httpx, "post", post)
+    warning = chatgpt.logout(account, forget=forget)
+    assert (warning is None) == (revocation == "confirmed")
+    if warning:
+        assert "Disconnect reflexio agent in ChatGPT settings" in warning
+    if revocation != "unrevocable":
+        assert posts == [
+            (
+                chatgpt.ISSUER + "/api/accounts/oauth/revoke",
+                {"token": "refresh", "token_type_hint": "refresh_token", "client_id": "client"},
+            )
+        ]
+    registration = (
+        {}
+        if forget
+        else {account + ":registration": json.dumps({"sub": "user", "client_id": "client"})}
+    )
+    assert keys == registration
+    # Signing out again is a no-op once the stored credential is gone.
+    assert chatgpt.logout(account, forget=forget) is None
+    assert keys == registration
+
+
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "provider,headers,used,reset",

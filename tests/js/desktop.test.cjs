@@ -299,3 +299,50 @@ test("a failed picker load releases the overlay and leaves the chat open", async
   assert.match(dialog.showErrorBox.mock.calls[0].arguments[1], /agent switcher/);
   assert.equal(win.webContents.getURL(), launch);
 });
+
+test("macOS reports minimizing to the chat and forgets notifications that close or fail", async () => {
+  const { windows: [win], notifications, ipcMain, ipcRenderer, contextBridge, load } =
+    await start(launch, { platform: "darwin" });
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls[0].arguments;
+  const minimized = mock.fn();
+  bridge.onMinimized(minimized);
+  let isMinimized = true;
+  win.isMinimized = () => isMinimized;
+  win.restore = mock.fn();
+  win.emit("minimize");
+  isMinimized = false;
+  win.emit("restore");
+  win.webContents.emit("did-finish-load");
+  const reports = win.webContents.send.mock.calls.filter(call => call.arguments[0] === "reflexio:minimized");
+  assert.deepEqual(reports.map(call => call.arguments[1]), [true, false, false]);
+  for (const call of reports) ipcRenderer.emit(call.arguments[0], {}, call.arguments[1]);
+  assert.deepEqual(minimized.mock.calls.map(call => call.arguments[0]), [true, false, false]);
+
+  const event = { sender: win.webContents, senderFrame: win.webContents.mainFrame };
+  const error = mock.method(console, "error", () => {});
+  for (const kind of ["stopped", "notice", "attention"]) ipcMain.emit("reflexio:notify", event, randomUUID(), kind);
+  assert.deepEqual(notifications.map(notice => notice.options.title),
+    ["Task stopped", "Reflexio Agent update", "Task needs your attention"]);
+  notifications[0].emit("close");
+  notifications[1].emit("failed");
+  assert.match(error.mock.calls[0].arguments[0], /could not deliver/);
+  error.mock.restore();
+
+  // A notification for a minimized window restores it; one from another origin only raises it.
+  isMinimized = true;
+  notifications[2].emit("click");
+  assert.equal(win.restore.mock.callCount(), 1);
+  assert.equal(win.show.mock.callCount(), 1);
+  const opened = () => win.webContents.send.mock.calls.filter(call => call.arguments[0] === "reflexio:open-chat").length;
+  assert.equal(opened(), 1);
+  ipcMain.emit("reflexio:notify", event, randomUUID(), "finished");
+  ipcMain.emit("reflexio:notify", event, randomUUID(), "finished");
+  await win.webContents.loadURL(picker + "/#" + pickerKey);
+  notifications[3].emit("click");
+  assert.equal(win.show.mock.callCount(), 2);
+  assert.equal(opened(), 1);
+  win.isDestroyed = () => true;
+  notifications[4].emit("click");
+  assert.equal(win.show.mock.callCount(), 2);
+});
