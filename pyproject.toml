@@ -46,6 +46,7 @@ mini-swe-agent = { git = "https://github.com/SWE-agent/mini-swe-agent", rev = "0
 
 [dependency-groups]
 dev = [
+    "pre-commit>=4,<5",
     "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
