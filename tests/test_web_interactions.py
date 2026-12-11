@@ -1450,6 +1450,40 @@ def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, mon
     assert len(source.events()) == 9
 
 
+def test_stopped_turn_retry_reuses_prompt_and_attachment(chat_page, tmp_path, monkeypatch):
+    from pathlib import Path
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    source = Session(str(uuid4()))
+    prompt = "Use this weather card."
+    image = (
+        Path(__file__).parents[1] / "src/reflexio_agent/interfaces/assets/app-icon.png"
+    ).read_bytes()
+    artifact = source.artifact(image, ".png")
+    source.add("weather", "user", prompt)
+    source.add("weather", "attachment", {"artifact": artifact.name})
+    stopped = source.add("weather", "finished", "KeyError")
+    chat_page.evaluate("(id) => localStorage.session = id", source.id)
+    chat_page.reload()
+    expect(chat_page.get_by_text("Task stopped", exact=True)).to_be_visible()
+    expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
+    with chat_page.expect_request("**/retry") as retry_request:
+        chat_page.get_by_role("button", name="Retry in a new chat").click()
+    assert retry_request.value.post_data_json["reply"] == stopped["id"]
+    expect(chat_page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
+    branch = Session(chat_page.evaluate("localStorage.session"))
+    assert branch.id != source.id
+    rows = branch.events()
+    assert [e["data"] for e in rows if e["kind"] == "user"] == [prompt]
+    reused = next(e["data"]["artifact"] for e in rows if e["kind"] == "attachment")
+    assert branch.artifact_path(reused).read_bytes() == image
+    assert source.events()[-1] == stopped
+
+
 @pytest.mark.parametrize("scenario", ["pending", "failed", "later-turn"])
 def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     page = chat_page

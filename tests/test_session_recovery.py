@@ -211,7 +211,10 @@ def test_worker_shutdown_keeps_successful_reply_and_logs_reason(tmp_path, monkey
     assert "private message" not in caplog.text and "sensitive payload" not in caplog.text
 
 
-def test_retry_branch_keeps_prior_artifacts_and_reuses_selected_image(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failed", [False, True])
+def test_retry_branch_keeps_prior_artifacts_and_reuses_selected_image(
+    tmp_path, monkeypatch, failed
+):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     source = Session(str(uuid4()))
     earlier = source.artifact(b"earlier screenshot", ".png")
@@ -222,8 +225,12 @@ def test_retry_branch_keeps_prior_artifacts_and_reuses_selected_image(tmp_path, 
     history = source.events()
     source.add("second", "user", "Describe this")
     source.add("second", "attachment", {"artifact": chosen.name})
-    reply = source.add("second", "assistant", "First description")
-    branch, prompt, image = source.retry_branch(reply["id"])
+    target = (
+        source.add("second", "finished", "KeyError")
+        if failed
+        else source.add("second", "assistant", "First description")
+    )
+    branch, prompt, image = source.retry_branch(target["id"])
     assert prompt == "Describe this" and image == chosen.read_bytes()
     assert branch.events() == history
     assert (branch.path / "artifacts" / earlier.name).read_bytes() == earlier.read_bytes()
@@ -233,8 +240,11 @@ def test_retry_branch_keeps_prior_artifacts_and_reuses_selected_image(tmp_path, 
 def test_retry_rejects_missing_reply_prompt_or_invalid_image(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     source = Session(str(uuid4()))
-    with pytest.raises(ValueError, match="Reply not found"):
+    with pytest.raises(ValueError, match="Retry target not found"):
         source.retry_branch(str(uuid4()))
+    complete = source.add("old", "finished", "complete")
+    with pytest.raises(ValueError, match="Retry target not found"):
+        source.retry_branch(complete["id"])
     orphan = source.add("old", "assistant", "Orphaned reply")
     with pytest.raises(ValueError, match="Original prompt not found"):
         source.retry_branch(orphan["id"])
