@@ -172,6 +172,10 @@ test("macOS posts a sounded native notification and clicking it opens the chat",
   assert.equal(selected, session);
   ipcRenderer.emit(open, {}, selected);
   assert.deepEqual(onOpen.mock.calls[0].arguments, [session]);
+  const onMinimized = mock.fn();
+  bridge.onMinimized(onMinimized);
+  ipcRenderer.emit("reflexio:minimized", {}, true);
+  assert.deepEqual(onMinimized.mock.calls[0].arguments, [true]);
   win.emit("closed");
   assert.equal(ipcMain.listenerCount(channel), 0);
 });

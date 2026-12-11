@@ -50,3 +50,12 @@ def test_existing_headless_shell_works_without_installer(monkeypatch):
     monkeypatch.setattr(browser, "ensure_chromium", lambda *_: pytest.fail("Unexpected download"))
     assert browser.launch_browser(chromium) is chromium.launch.return_value
     chromium.launch.assert_called_once_with(env={})
+
+
+@pytest.mark.unit
+def test_installer_success_requires_chromium_executable(tmp_path, monkeypatch):
+    from reflexio_agent.tools import chromium
+
+    monkeypatch.setattr(chromium.subprocess, "run", lambda *args, **kwargs: None)
+    with pytest.raises(RuntimeError, match="executable is missing"):
+        chromium.ensure_chromium(str(tmp_path / "chromium-123/chrome"))

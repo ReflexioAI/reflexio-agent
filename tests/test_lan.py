@@ -1,3 +1,4 @@
+import json
 import os
 import socket
 import ssl
@@ -290,3 +291,24 @@ agent_main()
                 result.raise_for_status()
         finally:
             proc.terminate()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("failure", ["large", "wrong-code"])
+def test_desktop_pairing_rejects_invalid_host_response(monkeypatch, failure):
+    from reflexio_agent.interfaces import pairing
+
+    address = "http://192.168.1.20:8765"
+
+    def reply(request):
+        if failure == "large":
+            return httpx.Response(200, stream=httpx.ByteStream(b" " * 513))
+        message = json.loads(request.content)["message"]
+        sealed = pairing.seal_access(address, "111111", message, "access")
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps(sealed).encode()))
+
+    client = httpx.Client(transport=httpx.MockTransport(reply))
+    monkeypatch.setattr(pairing.httpx, "Client", lambda **kwargs: client)
+    message = "Invalid pairing response" if failure == "large" else "Could not verify host"
+    with pytest.raises(ValueError, match=message):
+        pairing.pair_desktop(address, "123456")

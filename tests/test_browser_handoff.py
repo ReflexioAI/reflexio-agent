@@ -129,3 +129,43 @@ def test_browser_handoff_requires_visible_window_and_waits_for_resume():
         browser.page.wait_for_timeout.assert_called_once()
     finally:
         browser.close()
+
+
+@pytest.mark.unit
+def test_browser_launch_retries_only_for_missing_runtime(monkeypatch):
+    from unittest.mock import Mock
+
+    from reflexio_agent.tools import browser as module
+
+    chromium = Mock(executable_path="/old/chrome")
+    installed = Mock(return_value="/new/chrome")
+    monkeypatch.setattr(module, "ensure_chromium", installed)
+    monkeypatch.setenv("DISPLAY", ":42")
+    chromium.launch.side_effect = [module.PlaywrightError("Executable doesn't exist"), "browser"]
+    assert module.launch_browser(chromium, visible=True) == "browser"
+    installed.assert_called_once_with("/old/chrome")
+    assert chromium.launch.call_args.kwargs["executable_path"] == "/new/chrome"
+    assert chromium.launch.call_args.kwargs["env"]["DISPLAY"] == ":42"
+    chromium.launch.side_effect = module.PlaywrightError("Permission denied")
+    with pytest.raises(module.PlaywrightError, match="Permission denied"):
+        module.launch_browser(chromium)
+    assert installed.call_count == 1
+
+
+@pytest.mark.unit
+def test_failed_browser_launch_releases_driver(monkeypatch):
+    from unittest.mock import Mock
+
+    from reflexio_agent.tools import browser as module
+
+    playwright = Mock()
+    monkeypatch.setattr(module, "sync_playwright", lambda: playwright)
+    monkeypatch.setattr(module, "launch_browser", Mock(side_effect=RuntimeError("unavailable")))
+    browser = Browser(["https://example.test"])
+    try:
+        with pytest.raises(RuntimeError, match="unavailable"):
+            browser.act({"op": "open", "url": "https://example.test"})
+        playwright.start.return_value.stop.assert_called_once()
+        assert browser.driver is None
+    finally:
+        browser.close()

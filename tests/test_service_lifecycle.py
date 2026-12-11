@@ -153,3 +153,59 @@ def test_service_using_temporary_key_can_stop_but_cannot_restart(tmp_path, monke
             assert process.wait(timeout=5) == 0
         finally:
             process.terminate()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (None, "Could not request stop"),
+        (404, "predates the stop command"),
+        (500, "rejected the stop request"),
+    ],
+)
+def test_service_control_reports_unavailable_or_older_service(monkeypatch, status, message):
+    from reflexio_agent.interfaces import service
+
+    url = "http://127.0.0.1:8765/#fixture"
+    monkeypatch.setattr(service, "read_link", lambda name: url)
+    monkeypatch.setattr(service, "verify_link", lambda link, local: link)
+
+    def respond(request):
+        assert request.url.path == "/service/stop"
+        assert request.headers["Authorization"] == "Bearer fixture"
+        if status is None:
+            raise httpx.ConnectError("offline")
+        return httpx.Response(status)
+
+    client = httpx.Client(transport=httpx.MockTransport(respond))
+    monkeypatch.setattr(service.httpx, "Client", lambda **kwargs: client)
+    with pytest.raises(SystemExit, match=message):
+        service.control("stop")
+
+
+@pytest.mark.unit
+def test_service_restart_waits_for_verified_replacement(monkeypatch):
+    from types import SimpleNamespace
+
+    from reflexio_agent.interfaces import service
+
+    previous = "http://127.0.0.1:8765/#previous"
+    replacement = "http://127.0.0.1:8765/#replacement"
+    links = iter([previous, replacement, replacement])
+    monkeypatch.setattr(service, "read_link", lambda name: next(links))
+
+    def verify(link, local):
+        if link == replacement:
+            raise ValueError("Service has not started")
+        return link
+
+    monkeypatch.setattr(service, "verify_link", verify)
+    times = iter([0, 1, 2, 76])
+    monkeypatch.setattr(
+        service, "time", SimpleNamespace(monotonic=lambda: next(times), sleep=lambda _: None)
+    )
+    client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(202)))
+    monkeypatch.setattr(service.httpx, "Client", lambda **kwargs: client)
+    with pytest.raises(SystemExit, match="Timed out waiting for the service to restart"):
+        service.control("restart")

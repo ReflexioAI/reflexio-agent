@@ -116,3 +116,59 @@ def test_unconfirmed_cleanup_still_stops_the_run(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="could not confirm sandbox cleanup"):
         shell.shell(tmp_path / "work", "true")
     assert docker.call_args.args[0][:3] == ["docker", "rm", "-f"]
+
+
+@pytest.mark.unit
+def test_workspace_rejects_symlinks_and_invalid_paths(tmp_path):
+    (tmp_path / "link").symlink_to("somewhere")
+    with pytest.raises(ValueError, match="regular files and directories"):
+        workspace.snapshot(tmp_path)
+    with pytest.raises(ValueError, match="Invalid workspace path"):
+        workspace.restore(tmp_path, {"../outside": None})
+    workspace.restore(tmp_path, {"nested/empty": None})
+    assert (tmp_path / "nested/empty").is_dir()
+
+
+def test_workspace_codec_round_trip_as_module(tmp_path):
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    source.mkdir()
+    target.mkdir()
+    (source / "note").write_text("workspace data")
+    codec = [sys.executable, "-m", "reflexio_agent.tools.workspace"]
+    saved = subprocess.check_output([*codec, "save"], cwd=source)
+    subprocess.run([*codec, "load"], cwd=target, input=saved, check=True)
+    assert (target / "note").read_text() == "workspace data"
+
+
+@pytest.mark.unit
+def test_command_cancellation_stops_child():
+    def cancel():
+        raise InterruptedError("cancelled")
+
+    with pytest.raises(InterruptedError, match="cancelled"):
+        shell.command(["sleep", "10"], check=cancel, timeout=5)
+
+
+@pytest.mark.unit
+def test_command_times_out_even_when_child_closes_output():
+    result = shell.command(["sh", "-c", "exec 1>&- 2>&-; sleep 10"], timeout=1, check=lambda: None)
+    assert result["exception_info"] == "Command timed out"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (FileNotFoundError(), "Install Docker"),
+        (subprocess.TimeoutExpired(["docker", "run"], 180), "timed out starting"),
+    ],
+)
+def test_shell_reports_docker_launch_failure(tmp_path, monkeypatch, error, message):
+    ok = subprocess.CompletedProcess([], 0, stderr=b"")
+    run = Mock(side_effect=[error] if isinstance(error, FileNotFoundError) else [ok, error, ok])
+    monkeypatch.setattr(shell.subprocess, "run", run)
+    with pytest.raises(ValueError, match=message):
+        shell.shell(tmp_path / "work", "true")
+    if not isinstance(error, FileNotFoundError):
+        assert run.call_args.args[0][:3] == ["docker", "rm", "-f"]

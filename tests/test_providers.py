@@ -543,3 +543,48 @@ def test_chat_recovers_after_host_command(
         assert events[-1]["data"] == "RuntimeError: Request budget exhausted"
     else:
         assert "invalid JSON during chat" in events[-1]["data"]
+
+
+@pytest.mark.unit
+def test_chatgpt_token_exchange_and_renewable_credentials(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    request = httpx.Request("POST", "https://auth.openai.com")
+    responses = iter(
+        [
+            httpx.Response(200, request=request, json={"access_token": "short-lived"}),
+            httpx.Response(401, request=request),
+        ]
+    )
+    monkeypatch.setattr(chatgpt.httpx, "post", lambda *args, **kwargs: next(responses))
+    assert chatgpt.exchange(grant_type="refresh_token")["access_token"] == "short-lived"
+    with pytest.raises(httpx.HTTPStatusError):
+        chatgpt.exchange(grant_type="refresh_token")
+    with pytest.raises(ValueError, match="renewable credentials"):
+        chatgpt.save("fixture", {"expires_in": 60, "scope": chatgpt.SCOPE}, {})
+    monkeypatch.setattr(chatgpt, "credential", lambda *_: "")
+    with pytest.raises(ValueError, match="login first"):
+        chatgpt.grant(account="fixture")
+
+
+@pytest.mark.unit
+def test_chatgpt_forgets_local_credentials_if_revocation_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    account = "fixture"
+    credentials = {
+        account + ":registration": "{}",
+        account: json.dumps({"sub": "test", "client_id": "test", "refresh_token": "test"}),
+    }
+
+    def credential(action, key):
+        if action == "delete":
+            return credentials.pop(key)
+        return credentials.get(key, "")
+
+    def unavailable(*args, **kwargs):
+        raise httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(chatgpt, "credential", credential)
+    monkeypatch.setattr(chatgpt.httpx, "post", unavailable)
+    assert "revocation unconfirmed" in (chatgpt.logout(account, forget=True) or "")
+    assert not credentials
+    assert chatgpt.logout(account, forget=True) is None

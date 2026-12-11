@@ -62,6 +62,16 @@ async function main() {
   const context = createContext({ dir: path.join(root, "coverage-js"), coverageMap: original });
   reports.create("text", {maxCols: 160}).execute(context);
   reports.create("json").execute(context);
+  for (const file of original.files().sort()) {
+    const summary = original.fileCoverageFor(file).toSummary();
+    for (const metric of ["statements", "lines"]) {
+      const { covered, total } = summary[metric];
+      if (total && 10 * covered <= 9 * total) {
+        console.error(file + " " + metric + " coverage " + covered + "/" + total + " must exceed 90%");
+        process.exitCode = 1;
+      }
+    }
+  }
   for (const [name, isTypeScript] of [["JavaScript", false], ["TypeScript", true]]) {
     const group = createCoverageMap(original.toJSON());
     group.filter(file => typed.test(file) === isTypeScript);
