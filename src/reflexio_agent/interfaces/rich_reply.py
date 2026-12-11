@@ -1,5 +1,6 @@
-"""Render ordinary Markdown plus opt-in, passive HTML fragments in assistant replies."""
+"""Render chat replies, passive HTML fragments, and tool source."""
 
+import json
 import re
 from functools import lru_cache
 from html import escape, unescape
@@ -18,6 +19,7 @@ _languages = frozenset(
     "bash sh shell zsh powershell yaml yml toml ini md markdown sql rs rust go "
     "c cpp c++ csharp cs java kotlin swift ruby rb php diff dockerfile".split()
 )
+_code_limit = 32_000
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -82,6 +84,33 @@ def _fragment(token):
     return _cleaner.clean(token.content.encode("utf-8", "replace").decode())
 
 
+def _highlight_code(source: str, language: str) -> tuple[str, str]:
+    label = language or "Code"
+    if language in _languages and len(source) <= _code_limit:
+        try:
+            alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
+            lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
+            label = lexer.name
+            styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
+            if not source.endswith("\n"):
+                styled = styled.removesuffix("\n")
+            # Keep the visible and copied source exact if a lexer normalizes whitespace.
+            if unescape(re.sub(r"<[^>]+>", "", styled)) == source:
+                return label, styled
+        except RecursionError:
+            pass
+    return label, escape(source)
+
+
+def render_tool_source(source: str, *, generated: bool) -> str:
+    if generated and len(source) <= _code_limit:
+        try:
+            source = json.dumps(json.loads(source), indent=2, ensure_ascii=False)
+        except (ValueError, RecursionError):
+            pass  # An incomplete definition is still useful as source.
+    return _highlight_code(source, "json" if generated else "bash")[1]
+
+
 class ReplyRenderer(RendererHTML):
     def fence(self, tokens, idx, options, env):
         token = tokens[idx]
@@ -93,20 +122,8 @@ class ReplyRenderer(RendererHTML):
             return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
         if document:
             language = "html"
-        label = language or "Code"
         source = token.content
-        code = escape(source)
-        if language in _languages and len(source) <= 32000:
-            try:
-                alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
-                lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
-                label = lexer.name
-                styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
-                # Keep the visible and copied source exact if a lexer normalizes whitespace.
-                if unescape(re.sub(r"<[^>]+>", "", styled)) == source:
-                    code = styled
-            except RecursionError:
-                pass
+        label, code = _highlight_code(source, language)
         preview = ""
         if document:
             preview = '<template class="rendered-code document-preview"></template>'

@@ -45,7 +45,7 @@ from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
-from reflexio_agent.interfaces.rich_reply import render_reply
+from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.models.choices import choices, for_turn
@@ -362,6 +362,10 @@ def serve(
                 item = dashboard.entry(kind, query["name"], query.get("source", "installed"))
                 if item is None:
                     return self.reply(404, {"error": "This item is no longer available."})
+                if kind == "tools":
+                    item["body_html"] = render_tool_source(
+                        item["body"], generated=item["source"] == "generated"
+                    )
                 return self.reply(200, item)
             if path == "/skills":
                 return self.reply(

@@ -578,7 +578,9 @@ button.stat-card:not(:disabled):hover { background: color-mix(in srgb, var(--ink
 .drawer-facts :is(dt, dd):nth-child(-n + 2) { border-top: 0; }
 .drawer-facts dt { color: var(--subtle); }
 #drawerBody h3 { margin: 0 0 10px; font-size: .875rem; }
+.drawer-content { min-width: 0; }
 #drawerBody pre { margin: 0; padding: 14px; max-height: none; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+#drawerBody .tool-source { white-space: pre; font-family: ui-monospace, monospace; tab-size: 4; line-height: 1.55; }
 .transcript { display: grid; gap: 10px; }
 .transcript h3 { margin-bottom: 0 !important; }
 .transcript-message { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -767,12 +769,12 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-card.previewing :is([data-code="wrap"], [data-code="copy"], [data-code="preview"]) { display: none; }
 .code-preview-body { padding: 16px; border-top: 1px solid var(--line); max-height: 62dvh; overflow: auto; }
 /* Everforest accents, deepened in light mode for the Reflexio card surface. */
-.code-card > pre > code :is(.k,.kc,.kd,.kn,.kp,.kr,.ow,.nt) { color: light-dark(#a6403b, #e67e80); font-weight: 600; }
-.code-card > pre > code :is(.s,.s1,.s2,.sa,.sb,.sc,.sd,.dl,.se,.sh,.si,.sr,.ss,.sx) { color: light-dark(#526b27, #a7c080); }
-.code-card > pre > code :is(.nf,.fm,.na,.nd) { color: light-dark(#286b79, #7fbbb3); }
-.code-card > pre > code :is(.nc,.nb,.bp,.kt) { color: light-dark(#82601f, #dbbc7f); }
-.code-card > pre > code :is(.m,.mb,.mi,.il,.mf,.mh,.mo) { color: light-dark(#864e70, #d699b6); }
-.code-card > pre > code :is(.c,.c1,.ch,.cm,.cp,.cpf,.cs) { color: light-dark(#626c60, #9da9a0); font-style: italic; }
+:is(.code-card > pre, pre.tool-source) > code :is(.k,.kc,.kd,.kn,.kp,.kr,.ow,.nt) { color: light-dark(#a6403b, #e67e80); font-weight: 600; }
+:is(.code-card > pre, pre.tool-source) > code :is(.s,.s1,.s2,.sa,.sb,.sc,.sd,.dl,.se,.sh,.si,.sr,.ss,.sx) { color: light-dark(#526b27, #a7c080); }
+:is(.code-card > pre, pre.tool-source) > code :is(.nf,.fm,.na,.nd) { color: light-dark(#286b79, #7fbbb3); }
+:is(.code-card > pre, pre.tool-source) > code :is(.nc,.nb,.bp,.kt) { color: light-dark(#82601f, #dbbc7f); }
+:is(.code-card > pre, pre.tool-source) > code :is(.m,.mb,.mi,.il,.mf,.mh,.mo) { color: light-dark(#864e70, #d699b6); }
+:is(.code-card > pre, pre.tool-source) > code :is(.c,.c1,.ch,.cm,.cp,.cpf,.cs) { color: light-dark(#626c60, #9da9a0); font-style: italic; }
 
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
 .code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }

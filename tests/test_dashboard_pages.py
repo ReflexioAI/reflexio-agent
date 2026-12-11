@@ -320,7 +320,8 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
         if title == "Tools":
             expect(rows.first.locator(".dashboard-tag")).to_have_text("Generated tool")
         rows.first.click()
-        expect(page.locator("#drawerBody pre")).to_have_text(body)
+        displayed = json.dumps(json.loads(body), indent=2) if title == "Tools" else body
+        expect(page.locator("#drawerBody pre")).to_have_text(displayed)
         page.get_by_role("button", name="Close details").click()
 
     installed = tmp_path / "tools" / "lookup" / "tool.sh"
@@ -378,6 +379,56 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
+
+
+def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_path):
+    page = chat_page
+    folder = tmp_path / "tools"
+    installed = folder / "lookup"
+    installed.mkdir(parents=True)
+    definition = {
+        "parameters": ["latitude", "longitude"],
+        "endpoint": "https://example.org/" + "x" * 100,
+        "literal": "<img src=x onerror=alert(1)>",
+    }
+    (folder / "weather.json").write_text(json.dumps(definition, separators=(",", ":")))
+    incomplete = '{"parameters": ["latitude"'
+    (folder / "incomplete.json").write_text(incomplete)
+    script = '#!/bin/bash\nif true; then\n  printf "%s" "<b>text</b>"\nfi\n'
+    (installed / "tool.sh").write_text(script)
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Tools", exact=True
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    rows.filter(has_text="weather").click()
+    source = page.locator("#drawerBody .tool-source")
+    expect(source.locator("code .nt").first).to_have_text('"parameters"')
+    assert source.text_content() == json.dumps(definition, indent=2)
+    expect(source.locator("img")).to_have_count(0)
+    expect(source).to_have_css("white-space", "pre")
+    colors = {}
+    for theme in ("light", "dark"):
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        colors[theme] = source.evaluate(
+            """pre => ['.nt', '.s2'].map(selector => {
+              const span = pre.querySelector(selector);
+              return getComputedStyle(span).color;
+            })"""
+        )
+        assert len(set(colors[theme])) == 2
+    assert colors["light"] != colors["dark"]
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert source.evaluate("pre => pre.scrollWidth > pre.clientWidth")
+    assert page.locator("#drawerBody").evaluate("body => body.scrollWidth === body.clientWidth")
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="lookup").click()
+    expect(source.locator(".k").first).to_have_text("if")
+    assert source.text_content() == script
+    expect(source.locator("b")).to_have_count(0)
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="incomplete").click()
+    expect(source).to_have_text(incomplete)
 
 
 def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):
