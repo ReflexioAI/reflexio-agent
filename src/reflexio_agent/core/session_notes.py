@@ -5,7 +5,7 @@ import hashlib
 import json
 import logging
 import time
-from contextlib import nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -43,12 +43,32 @@ def linked_note(session: Session, root):
     return {**note, "body": body.lstrip()}
 
 
+@contextmanager
+def note_commit(session: Session):
+    config = FileLock(str(home() / "config.lock"))
+    while True:
+        with session.learning_commit():
+            try:
+                config.acquire(timeout=0)
+            except Timeout:
+                pass
+            else:
+                try:
+                    yield
+                finally:
+                    config.release()
+                return
+        # Wait without the journal lock so Stop can still record cancellation.
+        with config:
+            pass
+
+
 def save(session: Session, root, title, content, *, automatic=False, check=None):
     title = " ".join(title.split())[:100] if isinstance(title, str) else ""
     if not title or not isinstance(content, str) or not content.strip():
         raise ValueError("Provide a title and Markdown summary.")
     path = note_path(session)
-    with FileLock(str(home() / "config.lock")), session.learning_commit():
+    with note_commit(session):
         if check is not None:
             check()
         if automatic and (session.path / "archived").exists():
@@ -180,11 +200,22 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
             session.add(run, "finished", RUN_COMPLETE)
 
 
+def review_media(rows, after, reviewed):
+    completed = {row["run"] for row in rows if run_completed(row) and row["time"] >= after}
+    # Review two new attachments at a time to bound the size of a provider request.
+    media = [
+        row
+        for row in rows
+        if row["seq"] > reviewed
+        and row["kind"] in {"attachment", "document_attachment"}
+        and row["run"] in completed
+    ][:2]
+    return completed, media
+
+
 def capture(session, root, after, secret, check):
     if linked_note(session, root) is not None:
         return
-    rows = session.events()
-    completed = {row["run"] for row in rows if run_completed(row) and row["time"] >= after}
     vault_id = hashlib.sha256(str(root).encode()).hexdigest()
     marker = session.path / "notes-reviewed"
     reviewed = 0
@@ -192,19 +223,14 @@ def capture(session, root, after, secret, check):
         saved_vault, _, cursor = marker.read_text().partition(":")
         if saved_vault == vault_id and cursor.isdecimal():
             reviewed = int(cursor)
-    # Review two new attachments at a time to bound the size of a provider request.
-    latest = [
-        row
-        for row in rows
-        if row["seq"] > reviewed
-        and row["kind"] in {"attachment", "document_attachment"}
-        and row["run"] in completed
-    ][:2]
-    if not latest:
+    if not review_media(session.events(), after, reviewed)[1]:
         return
-    # Defer busy chats without holding their run lock through provider requests.
+    # Defer busy chats without holding their run lock through journal reads or
+    # provider requests. Refresh the inputs after checking that the chat was idle.
     with session.run_lock():
         pass
+    rows = session.events()
+    completed, latest = review_media(rows, after, reviewed)
     sources = {row["run"] for row in latest}
     messages = [
         row for row in rows if row["run"] in completed and row["kind"] in {"user", "assistant"}

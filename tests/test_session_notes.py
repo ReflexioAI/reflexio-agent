@@ -287,3 +287,25 @@ def test_summary_can_be_stopped_while_waiting_to_save(workspace, monkeypatch):
         run.result(timeout=3)
     assert workspace.events()[-1]["data"] == "Run cancelled"
     assert notes.linked_note(workspace, root) is None
+
+
+def test_review_refreshes_followups_after_idle_check(workspace, monkeypatch):
+    from contextlib import contextmanager
+
+    root = vault.configure("create")
+    vault.set_auto_capture(True)
+    turn(workspace, attachment="release.md")
+
+    @contextmanager
+    def finish_before_probe():
+        workspace.add("followup", "user", "Reuse this checklist for future releases.")
+        workspace.add("followup", "finished", "complete")
+        yield
+
+    def review(session, rows, media, *args, **kwargs):
+        assert rows[-1]["data"] == "Reuse this checklist for future releases."
+        return {"save": False}
+
+    monkeypatch.setattr(workspace, "run_lock", finish_before_probe)
+    monkeypatch.setattr(notes, "ask_summary", review)
+    notes.capture(workspace, root, 0, "", lambda: None)
