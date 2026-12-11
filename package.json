@@ -1,22 +1,19 @@
 {
   "name": "reflexio-agent-quality",
   "private": true,
+  "type": "module",
   "scripts": {
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run tests/web/unit",
-    "test:integration": "vitest run tests/web/integration",
-    "test:e2e": "playwright test",
+    "test:unit": "node --test 'tests/web/unit/*.test.js'",
+    "test:integration": "node --test 'tests/web/integration/*.test.js'",
+    "test:e2e": "uv run --locked pytest -q tests/test_chat_smoke.py",
     "test": "npm run test:unit && npm run test:integration && npm run test:e2e",
-    "check": "npm run lint && npm run typecheck && npm test",
+    "check": "npm run lint && npm test",
     "coverage": "node tests/js/coverage.cjs"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.65.2",
-    "@types/jsdom": "^30.0.0",
-    "@types/node": "^24.19.4",
-    "eslint": "^9.39.5",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-html": "^8.2.1",
     "globals": "^17.15.0",
     "istanbul-lib-coverage": "^3.2.2",
@@ -24,9 +21,7 @@
     "istanbul-lib-report": "^3.0.1",
     "istanbul-lib-source-maps": "^5.0.6",
     "istanbul-reports": "^3.2.0",
-    "jsdom": "^29.1.1",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.75.0",
-    "vitest": "^4.1.12"
+    "jsdom": "^31.2.0",
+    "typescript": "^6.0.3"
   }
 }

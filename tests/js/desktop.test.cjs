@@ -114,7 +114,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
     if (filename.endsWith("/desktop_preload.cjs")) mainProcess.argv = windows[0].options.webPreferences.additionalArguments;
     run(importModule, mainProcess, path.dirname(filename));
   }
-  load(path.join(root, "desktop/main.cjs"));
+  load(path.join(root, "src/reflexio_agent/interfaces/desktop_window.cjs"));
   await startup;
   return { app, dialog, shell, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }

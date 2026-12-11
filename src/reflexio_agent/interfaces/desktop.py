@@ -17,12 +17,12 @@ from filelock import FileLock
 from reflexio_agent.configuration import home
 
 # SHA-256 digests published with the official Electron release assets.
-VERSION = "45.6.1"
+VERSION = "45.7.0"
 DIGESTS = {
-    "darwin-arm64": "dc75a922132e76691ab5fbbbd35c57faf0f584752ceb047cdb1cd207b3711eec",
-    "darwin-x64": "038b5d278513e9044f99d6848cb6fbe1fdf86665fc6ac620e4f08e8956130352",
-    "linux-arm64": "1943c907c218ad10579a0cab7b2a0e19c4ad3c3c0206f571de58b1cdba536213",
-    "linux-x64": "c0970f342bf3d1483195437015f1bb0d319478f6c3d210d538ed21e4222f6a3c",
+    "darwin-arm64": "6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3",
+    "darwin-x64": "1c1610dd4f2176690ad8b89a4db62f1beef155c05db372bd5c5c4493f5bc3091",
+    "linux-arm64": "34f0aa414768e9703a00dc64fcd9e318ed4a65fa182e4ccac5e6b2e86c1121a8",
+    "linux-x64": "12d485d751fd7b301898d7186704f8826e639d9d246be12edc7f3bb0090e768d",
 }
 
 
@@ -73,9 +73,6 @@ def electron_runtime() -> Path:
         raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent service start.")
     mac = sys.platform == "darwin"
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
-    local = Path(__file__).resolve().parents[3] / "desktop/node_modules/electron/dist" / binary
-    if local.is_file() and os.access(local, os.X_OK):
-        return local
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"

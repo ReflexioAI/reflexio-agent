@@ -1,20 +1,24 @@
-import { expect, test, vi } from "vitest";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { chatDocument } from "../dom.js";
 
-test("saving a profile updates the greeting and account menu", async () => {
+test("saving a profile updates the greeting and account menu", async t => {
   const { window } = chatDocument("profile.js");
+  t.after(() => window.close());
   const profile = { name: "", email: "", about: "", avatar: "" };
-  const post = vi.fn(async (_path, changes) => ({ ...profile, ...changes }));
+  const post = t.mock.fn(async (_path, changes) => ({ ...profile, ...changes }));
   const el = selector => window.document.querySelector(selector);
-  try {
-    window.setupProfile(el, async () => Response.json(profile), post, () => {});
-    await vi.waitFor(() => expect(el("#profileFields").disabled).toBe(false));
-    el("#profileName").value = "Avery Example";
-    el("#profileForm").dispatchEvent(new window.Event("submit", { cancelable: true }));
-    await vi.waitFor(() => expect(el("#greeting").textContent).toContain("Hey Avery,"));
-    expect(post).toHaveBeenCalledWith("/profile", { name: "Avery Example" });
-    expect(el("#editProfile strong").textContent).toBe("Avery Example");
-  } finally {
-    window.close();
-  }
+  window.setupProfile(el, async () => Response.json(profile), post, () => {});
+  await setImmediate();
+  assert.equal(el("#profileFields").disabled, false);
+  el("#profileName").value = "Avery Example";
+  el("#profileForm").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await setImmediate();
+  assert.match(el("#greeting").textContent, /Hey Avery,/);
+  assert.equal(post.mock.callCount(), 1);
+  const [path, changes] = post.mock.calls[0].arguments;
+  assert.equal(path, "/profile");
+  assert.deepEqual({ ...changes }, { name: "Avery Example" });
+  assert.equal(el("#editProfile strong").textContent, "Avery Example");
 });
