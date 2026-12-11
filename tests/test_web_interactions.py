@@ -428,6 +428,76 @@ def test_profile_save_and_photo_errors_are_retryable(chat_page: Page):
     expect(status).to_have_text("Profile saved.")
 
 
+@pytest.mark.parametrize("follow_up", [False, True])
+def test_sent_message_is_visible_before_request_and_journal_finish(chat_page: Page, follow_up):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    prompts = page.get_by_label("Your message", exact=True)
+    text = "Show this message immediately"
+    if follow_up:
+        draft.fill(text)
+        draft.press("Enter")
+        expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+
+    held_sends = []
+    page.route("**/send", lambda route: held_sends.append(route), times=1)
+    draft.fill(text)
+    with page.expect_request("**/send"):
+        page.locator("#chat button[type=submit]").click()
+    expect(prompts).to_have_count(2 if follow_up else 1, timeout=1000)
+    expect(prompts.last).to_have_text(text)
+    expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
+    expect(page.locator("#chat .empty")).to_be_hidden()
+
+    response = held_sends[0].fetch()
+    session = response.json()
+    assert response.ok
+    after = int(response.headers["x-reflexio-task-after"])
+    path = f"**/{session}"
+
+    def before_journal(poll):
+        rows = poll.fetch().json()[:after]
+        poll.fulfill(json=rows, headers={"X-Reflexio-Working": "1"})
+
+    page.route(path, before_journal)
+    with page.expect_response(path):
+        held_sends[0].fulfill(response=response)
+    expect(draft).to_be_empty()
+    expect(prompts).to_have_count(2 if follow_up else 1)
+    expect(prompts.last).not_to_have_attribute("data-event-id", re.compile(".+"))
+
+    page.unroute(path, before_journal)
+    expect(prompts.last).to_have_attribute("data-event-id", re.compile(".+"))
+    expect(prompts).to_have_count(2 if follow_up else 1)
+    expect(page.get_by_role("region", name="Assistant reply")).to_have_count(2 if follow_up else 1)
+
+
+def test_deleted_conversation_keeps_an_in_flight_draft(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import change_session
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Prior message")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    session = page.evaluate("localStorage.session")
+
+    sends = []
+    page.route("**/send", lambda route: sends.append(route), times=1)
+    draft.fill("Unsaved follow-up")
+    with page.expect_request("**/send"):
+        draft.press("Enter")
+    with page.expect_response(lambda r: r.url.endswith("/" + session) and r.status == 404):
+        change_session(session, "delete")
+    expect(draft).to_have_value("Unsaved follow-up")
+    page.route(f"**/{session}", lambda route: route.fulfill(status=503))
+    sends[0].continue_()
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Conversation not found.")
+    page.wait_for_function("localStorage.session === ''")
+    expect(draft).to_have_value("Unsaved follow-up")
+
+
 def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     page = chat_page
     menu = {
@@ -455,9 +525,60 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     body = sent.value.post_data_json
     assert isinstance(body, dict) and body["selection"]["model"] == "local-chat"
     expect(page.get_by_role("dialog", name="Message")).to_contain_text("Busy session")
+    expect(page.get_by_label("Your message", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Close", exact=True).click()
     expect(draft).to_have_value("Please keep this draft")
     expect(page.locator("#modelName")).to_have_text("local-chat")
+
+
+@pytest.mark.parametrize("historical_image", [False, True])
+def test_confirmed_send_allows_follow_up_while_image_loads(
+    chat_page: Page, tmp_path, monkeypatch, historical_image
+):
+    from reflexio_agent.core.sessions import Session
+
+    page = chat_page
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    draft = page.get_by_role("textbox", name="Message")
+    image = b"\x89PNG\r\n\x1a\n"
+    asset_path = "**/*.png"
+    held_images = []
+
+    def hold_image(route):
+        held_images.append(route)
+
+    page.route(asset_path, hold_image)
+    if historical_image:
+        draft.fill("Previous message")
+        draft.press("Enter")
+        expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+        session = Session(page.evaluate("localStorage.session"))
+        run = next(row["run"] for row in session.events() if row["kind"] == "user")
+        artifact = session.artifact(image, ".png").name
+        session.add(run, "attachment", {"artifact": artifact})
+    else:
+        page.locator("#attach").set_input_files(
+            {"name": "image.png", "mimeType": "image/png", "buffer": image}
+        )
+
+    draft.fill("Message while the image loads")
+    draft.press("Enter")
+    sent = page.get_by_label("Your message").filter(has_text="Message while the image loads")
+    expect(sent).to_have_attribute("data-event-id", re.compile(".+"))
+
+    page.route("**/send", lambda route: route.fulfill(status=409, json={"error": "Intercepted"}))
+    draft.fill("Next message")
+    with page.expect_request("**/send", timeout=3000):
+        draft.press("Enter")
+    expect(page.get_by_role("dialog", name="Message")).to_contain_text("Intercepted")
+    expect(sent).to_be_visible()
+    assert held_images
+    page.unroute(asset_path, hold_image)
+    for route in held_images:
+        route.continue_()
+    expect(page.get_by_role("region", name="Assistant reply")).to_have_count(
+        2 if historical_image else 1
+    )
 
 
 def test_search_keyboard_selection_after_server_error(chat_page: Page):
