@@ -338,6 +338,7 @@ def test_tool_instructions_reflect_client_capabilities(monkeypatch, origins, htm
         host_prompt=None,
         html_preview=html_preview,
         app_access=html_preview,
+        attachment=None,
     )
     engine.invoke(env, "Look up a page", "")
     instructions = agent.run.call_args.kwargs["instructions"]
