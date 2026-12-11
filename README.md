@@ -54,8 +54,7 @@ On the agent host, open **Settings → Notes**. Choose **Use an existing folder*
 to connect a folder of Markdown notes, including an Obsidian vault. Choose
 **Create a notes folder** to use `~/.reflexio-agent/notes` (`REFLEXIO_HOME/notes`
 if you changed the data directory). To edit the same files in Obsidian, choose
-**Open folder as vault** there. If you already use `~/.reflexio-agent/vault`,
-you can keep using it from **Settings → Notes**.
+**Open folder as vault** there.
 
 In chat on the host, ask Reflexio to create, read, update, or remove a Markdown
 note. For example, ask “Create a note at Projects/Launch.md with
