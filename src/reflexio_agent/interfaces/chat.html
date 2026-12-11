@@ -224,12 +224,14 @@
         <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
         <p id="vaultStatus" class="settings-status" role="status"></p>
       </section>
-      <section class="settings-card" id="vaultCaptureCard" aria-labelledby="vaultCaptureHeading" hidden>
-        <h2 id="vaultCaptureHeading">Automatic session notes</h2>
-        <label><input type="checkbox" id="vaultCapture"> Save notes for useful attachments</label>
-        <p class="settings-hint">Periodically review completed turns from the last hour with images or supported text documents. Your selected AI provider receives the attachments and related messages to decide what is worth saving.</p>
-        <p id="vaultCaptureStatus" role="status"></p>
-      </section>
+      <div class="settings-row" id="vaultCaptureRow" hidden>
+        <div>
+          <label for="vaultCapture">Save notes for useful attachments</label>
+          <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.</p>
+          <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
+        </div>
+        <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
+      </div>
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
@@ -354,10 +356,13 @@
       </div>
       </div>
       <p id="feedback" class="settings-status" role="status" aria-live="polite"></p>
-      <section class="settings-card settings-row">
-        <div><label for="showUsageBar">Show provider usage bar</label><p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p></div>
-        <input id="showUsageBar" type="checkbox" role="switch" aria-describedby="usageBarHint" checked>
-      </section>
+      <div class="settings-row">
+        <div>
+          <label for="showUsageBar">Show provider usage bar</label>
+          <p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p>
+        </div>
+        <input id="showUsageBar" class="settings-switch" type="checkbox" role="switch" aria-describedby="usageBarHint" checked>
+      </div>
     </div>
   </main>
   <main id="voicePage" class="settings-page" aria-labelledby="voiceHeading" hidden>
@@ -1547,7 +1552,7 @@
     function renderVault() {
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
-      el("#vaultCaptureCard").hidden = !vaultFolder;
+      el("#vaultCaptureRow").hidden = !vaultFolder;
       current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !vaultFolder;
       el("#vaultEmpty").hidden = vaultFolder !== "";
       vaultManage.classList.toggle("primary", vaultFolder === "");
