@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from reflexio_agent.interfaces import devices
@@ -7,7 +9,10 @@ pytestmark = pytest.mark.unit
 
 def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
     clock = 1000
-    monkeypatch.setattr(devices.time, "time", lambda: clock)
+    elapsed = 0
+    monkeypatch.setattr(
+        devices, "time", SimpleNamespace(time=lambda: clock, monotonic=lambda: elapsed)
+    )
     monkeypatch.setattr(devices, "MAX_CLIENTS", 2)
     presence = devices.DevicePresence()
     first = "a" * 32
@@ -35,7 +40,8 @@ def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
             "last_seen": clock,
         },
     ]
-    clock += devices.ACTIVE_SECONDS + 1
+    clock -= 60
+    elapsed += devices.ACTIVE_SECONDS + 1
     presence.observe(first, "Macintosh Electron/45", True)
     assert [item["active"] for item in presence.snapshot(first)] == [True, False]
     presence.observe(second, "Linux unknown", False)
@@ -50,3 +56,5 @@ def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
     ]
     presence.observe(third, "Macintosh Safari/1", False, ipad=True)
     assert presence.snapshot(first)[0]["platform"] == "iPadOS"
+    presence.observe(third, "Android Chrome/1 SamsungBrowser/1", False)
+    assert presence.snapshot(first)[0]["client"] == "Samsung Internet"

@@ -20,6 +20,8 @@ CLIENTS = (
     (r"electron/", "Reflexio desktop app"),
     (r"edg(?:e|ios|a)?/", "Microsoft Edge"),
     (r"firefox/|fxios/", "Firefox"),
+    (r"samsungbrowser/", "Samsung Internet"),
+    (r"opr/", "Opera"),
     (r"chrome/|crios/", "Chrome"),
     (r"safari/", "Safari"),
 )
@@ -35,7 +37,7 @@ class Device(TypedDict):
 class DevicePresence:
     def __init__(self):
         self.lock = threading.Lock()
-        self.devices: dict[tuple[bool, str], Device] = {}
+        self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
     def observe(self, device_id: object, user_agent: str, local: bool, *, ipad=False) -> None:
         if not isinstance(device_id, str) or not re.fullmatch(r"[a-f0-9]{32}", device_id):
@@ -50,20 +52,21 @@ class DevicePresence:
         key = (local, device_id)
         with self.lock:
             self.devices.pop(key, None)
-            self.devices[key] = Device(
-                client=client, platform=platform, local=local, last_seen=time.time()
+            self.devices[key] = (
+                time.monotonic(),
+                Device(client=client, platform=platform, local=local, last_seen=time.time()),
             )
             if len(self.devices) > MAX_CLIENTS:
                 self.devices.pop(next(iter(self.devices)))
 
     def snapshot(self, current: str | None) -> list[dict]:
         with self.lock:
-            now = time.time()
+            now = time.monotonic()
             return [
                 {
                     **record,
                     "current": key == (True, current),
-                    "active": now - record["last_seen"] <= ACTIVE_SECONDS,
+                    "active": now - observed <= ACTIVE_SECONDS,
                 }
-                for key, record in reversed(self.devices.items())
+                for key, (observed, record) in reversed(self.devices.items())
             ]
