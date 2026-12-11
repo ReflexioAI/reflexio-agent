@@ -46,7 +46,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import vault
-from reflexio_agent.tools.host import operating_system
+from reflexio_agent.tools.host import can_trust, operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 from reflexio_agent.tools.weather import connector_card
 
@@ -311,6 +311,13 @@ def serve(
                 if not self.local():
                     return self.reply(403, {})
                 return self.reply(200, {"path": str(vault.selected() or "")})
+            if path == "/trusted-commands":
+                if not self.local() or not host_commands:
+                    return self.reply(403, {})
+                try:
+                    return self.reply(200, permissions.trusted_commands())
+                except (OSError, TypeError, ValueError):
+                    return self.reply(409, {"error": "Check the saved terminal rules on the host."})
             if path == "/usage":
                 # An idle bar can check for writes without unlocking the host keychain.
                 now = time.time()
@@ -516,6 +523,7 @@ def serve(
                     "/browser-decision",
                     "/chrome",
                     "/access-rules",
+                    "/trusted-commands",
                     "/vault",
                 }:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
@@ -582,6 +590,13 @@ def serve(
                             "browser_default": rules["browser_default"],
                         },
                     )
+                if self.path == "/trusted-commands":
+                    if not host_commands:
+                        return self.reply(403, {})
+                    identity = args.get("remove")
+                    if not isinstance(identity, str) or not re.fullmatch("[0-9a-f]{64}", identity):
+                        raise ValueError()
+                    return self.reply(200, permissions.forget_command(identity))
                 if self.path == "/chrome":
                     try:
                         return self.reply(
@@ -722,9 +737,25 @@ def serve(
                         )
                     if type(args.get("allow")) is not bool:
                         raise ValueError()
-                    if args.get("scope", "once") != "once":
+                    scope = args.get("scope", "once")
+                    if scope not in ("once", "trusted") or (
+                        scope == "trusted" and not args["allow"]
+                    ):
                         raise ValueError()
-                    if not host_requests.answer(s.id, args.get("token"), args["allow"]):
+                    if scope == "trusted" and not self.local():
+                        return self.reply(403, {"error": "Save trusted commands on the host."})
+
+                    def remember(request):
+                        if not request["canRemember"] or not can_trust(request):
+                            raise ValueError("This command batch requires one-time approval.")
+                        permissions.remember_command(request)
+
+                    if not host_requests.answer(
+                        s.id,
+                        args.get("token"),
+                        args["allow"],
+                        persist=remember if scope == "trusted" else None,
+                    ):
                         return self.reply(409, {"error": "This command request has ended."})
                     return self.reply(200, {})
                 if self.path == "/browser-decision":
@@ -767,7 +798,7 @@ def serve(
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
                     terminal_mode = args.get("terminal_mode", "ask")
-                    if terminal_mode not in {"ask", "workspace"}:
+                    if terminal_mode not in ("ask", "trusted", "workspace"):
                         raise ValueError()
                     try:
                         config = for_turn(settings(), args.get("selection"))
@@ -800,6 +831,19 @@ def serve(
 
                     app_access = self.local() and mac_apps
                     vault_access = self.local()
+                    trust_commands = self.local() and terminal_mode == "trusted"
+
+                    def request_host(details, check):
+                        can_remember = trust_commands and can_trust(details)
+                        if can_remember:
+                            identity, rule = permissions.command_rule(details)
+                            try:
+                                if permissions.trusted_commands().get(identity) == rule:
+                                    check()
+                                    return
+                            except (OSError, TypeError, ValueError):
+                                pass
+                        host_requests.request(s.id, {**details, "canRemember": can_remember}, check)
 
                     def request_access(action, target, check, pump, *, pairing=None):
                         if action == "chrome":
@@ -837,12 +881,8 @@ def serve(
                                 learning_worker=learning_worker,
                                 html_preview=True,
                                 paired_chrome=chrome,
-                                host_prompt=(
-                                    lambda details, check: host_requests.request(
-                                        s.id, details, check
-                                    )
-                                )
-                                if host_commands and terminal_mode == "ask"
+                                host_prompt=request_host
+                                if host_commands and terminal_mode != "workspace"
                                 else None,
                                 browser_prompt=request_access,
                                 app_access=app_access,

@@ -1,5 +1,6 @@
 import json
 import re
+from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -67,6 +68,32 @@ class PermissionRules:
             rules = self.read()
             rules["browser_default"] = decision
             self._write(rules)
+
+    @staticmethod
+    def command_rule(request):
+        details = {key: request[key] for key in ("cwd", "commands")}
+        identity = sha256(json.dumps(details).encode()).hexdigest()
+        return identity, details
+
+    def trusted_commands(self):
+        commands = self.read().get("commands", {})
+        if not isinstance(commands, dict):
+            raise ValueError("Check the saved terminal rules on the host.")
+        return commands
+
+    def remember_command(self, request):
+        identity, details = self.command_rule(request)
+        with self.lock:
+            rules = self.read()
+            rules.setdefault("commands", {})[identity] = details
+            self._write(rules)
+
+    def forget_command(self, identity):
+        with self.lock:
+            rules = self.read()
+            if rules.get("commands", {}).pop(identity, None) is not None:
+                self._write(rules)
+            return rules.get("commands", {})
 
     def _write(self, rules):
         with NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as temp:

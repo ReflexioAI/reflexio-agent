@@ -42,6 +42,8 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 Ask “Is Docker ready on this computer?” With **Ask for approval** in **Settings → General**, a banner above the composer lets you review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.
 
+On the agent host, choose **Allow trusted commands** to save approval for supported system checks such as `uname -s`, `df -h`, and `ls -la`. When you see **Run and trust this batch**, it saves the exact commands, arguments, and working directory shown. Later matches run on the host and appear in **Activity**. To remove an approval, select **Revoke** under **Trusted terminal commands** in **Settings → General**. Other batches, including shell scripts and Keychain access, require one-time approval. Paired devices use the existing one-time approval flow.
+
 ## Use your signed-in Chrome browser
 
 On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.
