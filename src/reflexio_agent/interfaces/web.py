@@ -541,7 +541,7 @@ def serve(
                         message = (
                             str(exc)
                             if isinstance(exc, ValueError)
-                            else "Could not open or save that vault folder."
+                            else "Could not open or save that notes folder."
                         )
                         return self.reply(400, {"error": message})
                     return self.reply(200, {"path": str(folder or "")})

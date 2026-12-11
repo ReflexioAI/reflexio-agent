@@ -3,6 +3,7 @@ import os
 
 import pytest
 
+from reflexio_agent.configuration.setup import write_config
 from reflexio_agent.tools import vault
 
 pytestmark = pytest.mark.integration
@@ -12,7 +13,7 @@ def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
     assert vault.selected() is None
     root = vault.configure("create")
-    assert root == tmp_path / "agent" / "vault"
+    assert root == tmp_path / "agent" / "notes"
     assert root is not None and root.is_dir()
     assert vault.configure("create") == root
     assert vault.selected() == root
@@ -52,9 +53,27 @@ def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
     assert (root / removed["destination"]).read_text(encoding="utf-8") == "Updated"
     assert vault.configure("disconnect") is None
     assert vault.selected() is None
-    with pytest.raises(ValueError, match="selection changed"):
+    with pytest.raises(ValueError, match="notes folder changed"):
         vault.execute(root, {"op": "list"})
     assert (root / removed["destination"]).is_file()
+
+
+def test_existing_default_notes_folder_survives_the_rename(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    original = tmp_path / "vault"
+    original.mkdir()
+    (original / "Welcome.md").write_text("My existing note", encoding="utf-8")
+    write_config({"vault_path": str(original)})
+    assert vault.selected() == original
+    assert vault.execute(original, {"op": "read", "path": "Welcome.md"})["content"] == (
+        "My existing note"
+    )
+    assert not (tmp_path / "notes").exists()
+
+    vault.configure("disconnect")
+    assert vault.configure("connect", str(original)) == original
+    assert vault.configure("create") == tmp_path / "notes"
+    assert (original / "Welcome.md").read_text(encoding="utf-8") == "My existing note"
 
 
 def test_vault_excludes_hidden_files_and_external_links(tmp_path, monkeypatch):
@@ -155,7 +174,7 @@ def test_agent_can_read_vault_only_when_enabled(tmp_path, monkeypatch, allowed):
         if purpose != "chat":
             return {"changes": []}
         seen.append(str(messages))
-        assert ("The vault tool accesses the Markdown folder" in seen[-1]) == allowed
+        assert ("selected in Settings → Notes" in seen[-1]) == allowed
         if len(seen) == 1:
             return {"tool": "vault", "args": {"op": "read", "path": "Note.md"}}
         if allowed:
