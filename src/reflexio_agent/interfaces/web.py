@@ -38,9 +38,9 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
+from reflexio_agent.interfaces import dashboard
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
-from reflexio_agent.interfaces.dashboard import entries, entry
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.pairing import seal_access
@@ -85,6 +85,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/session-action": {"id": str, "action": str, "title?": (str, type(None))},
     "/pin": {"id": str, "pinned": bool},
+    "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
@@ -205,6 +206,7 @@ def serve(
         "/assets/composer.js": "text/javascript",
         "/assets/palette.js": "text/javascript",
         "/assets/chat-find.js": "text/javascript",
+        "/assets/dashboard.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
         "/assets/weather.js": "text/javascript",
@@ -345,15 +347,15 @@ def serve(
                     },
                 )
             if path == "/dashboard":
-                query = parse_qs(urlsplit(self.path).query)
-                kind = query.get("kind", [""])[0]
-                if kind not in FILES:
+                query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                kind = query.get("kind", "")
+                if kind == "overview":
+                    return self.reply(200, dashboard.overview())
+                if kind != "sessions" and kind not in FILES:
                     return self.reply(400, {"error": "Unknown dashboard page."})
-                if "name" not in query:
-                    return self.reply(200, entries(kind))
-                name = query["name"][0]
-                source = query.get("source", ["installed"])[0]
-                item = entry(kind, name, source)
+                if "name" not in query or kind == "sessions":
+                    return self.reply(200, dashboard.page(kind, query))
+                item = dashboard.entry(kind, query["name"], query.get("source", "installed"))
                 if item is None:
                     return self.reply(404, {"error": "This item is no longer available."})
                 return self.reply(200, item)
@@ -742,6 +744,20 @@ def serve(
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
                     return self.reply(200, True)
+                if self.path == "/dashboard-delete":
+                    kind = args["kind"]
+                    if kind != "sessions" and kind not in FILES:
+                        return self.reply(400, {"error": "Unknown dashboard page."})
+                    ids = args.get("ids")
+                    if ids is not None and not all(isinstance(item, str) for item in ids):
+                        return self.reply(400, {"error": "Invalid ids."})
+                    try:
+                        outcome = dashboard.delete(
+                            kind, ids, args.get("filters"), args.get("expected")
+                        )
+                    except dashboard.StaleSelection as exc:
+                        return self.reply(409, {"error": str(exc)})
+                    return self.reply(200, outcome)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

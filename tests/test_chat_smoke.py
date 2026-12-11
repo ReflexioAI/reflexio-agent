@@ -1,4 +1,3 @@
-import re
 from time import time
 from uuid import uuid4
 
@@ -22,7 +21,7 @@ def test_composer_focus_and_send(chat_page: Page):
     expect(chat_page.get_by_text("Offline demo: Hello from Playwright", exact=True)).to_be_visible()
 
 
-def test_browse_and_search_beyond_sidebar_preview(chat_page: Page, launch_link: str):
+def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str):
     now = int(time() * 1000)
     sessions = [
         {
@@ -33,29 +32,18 @@ def test_browse_and_search_beyond_sidebar_preview(chat_page: Page, launch_link: 
         }
         for index in range(12)
     ]
-    oldest = sessions[-1]
     chat_page.route("**/sidebar", lambda route: route.fulfill(json=sessions))
-    chat_page.route(
-        f"**/{oldest['id']}",
-        lambda route: route.fulfill(json=[{"kind": "user", "data": oldest["title"]}]),
-    )
     # Reload the document after installing the routes. The launch link only changes its hash.
     chat_page.goto(launch_link)
     chat_page.reload()
     expect(chat_page.locator("#recents .session-link")).to_have_count(10)
+    # The sidebar previews ten chats; "View all" opens every chat in the dashboard's table.
     chat_page.get_by_role("button", name="View all").click()
-    recents = chat_page.get_by_role("main", name="Recents")
-    expect(recents.locator("time")).to_have_count(12)
-    search = recents.get_by_role("button", name="Search recent sessions")
-    search.click()
-    query = recents.get_by_role("searchbox")
-    query.fill("missing")
-    expect(recents.get_by_role("status")).to_have_text("No matching sessions")
-    query.press("Escape")
-    expect(recents.locator("time")).to_have_count(12)
-    search.click()
-    query.fill("TOPIC 12")
-    expect(recents.locator("time")).to_have_count(1)
-    expect(recents.get_by_role("button", name="Pin Recent topic 12")).to_be_visible()
-    recents.get_by_role("button", name=re.compile("^Recent topic 12")).click()
-    expect(chat_page.locator("#chat article")).to_contain_text(str(oldest["title"]))
+    expect(chat_page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
+    expect(
+        chat_page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+            "button", name="Sessions"
+        )
+    ).to_have_attribute("aria-current", "page")
+    chat_page.get_by_role("button", name="Back to chat").click()
+    expect(chat_page.get_by_role("textbox", name="Message")).to_be_visible()

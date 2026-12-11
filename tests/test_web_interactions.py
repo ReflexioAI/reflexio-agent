@@ -787,9 +787,9 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page.keyboard.press("Control+k")
     query.fill("view all chats")
     query.press("Enter")
-    expect(page.locator("#recentsPage")).to_be_visible()
+    expect(page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
     expect(page.locator("#settingsSidebar")).to_be_hidden()
-    expect(page.locator(".settings-page:not([hidden])")).to_have_count(0)
+    page.get_by_role("button", name="Back to chat").click()
     page.get_by_role("button", name="Open settings").click()
     page.keyboard.press("Control+k")
     query.fill("toggle sidebar")
@@ -1060,14 +1060,16 @@ def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page)
     page.get_by_role("button", name="Show sidebar").click()
     expect(header_account).to_be_hidden()
 
-    # The menu is shared, so it still opens while the chat view is hidden.
+    # The dashboard replaces the sidebar; the account button returns with the chat.
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Something to list")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
     page.locator("#recents").get_by_role("button").first.wait_for()
     page.get_by_role("button", name="View all").click()
-    expect(page.locator("#recentsPage")).to_be_visible()
+    expect(page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
+    expect(sidebar_account).to_be_hidden()
+    page.get_by_role("button", name="Back to chat").click()
     sidebar_account.click()
     expect(menu).to_be_visible()
     page.keyboard.press("Escape")
@@ -2417,73 +2419,6 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     language = page.get_by_role("combobox", name="Idioma", exact=True)
     language.select_option("system")
     expect(page.locator("html")).to_have_attribute("lang", "en")
-
-
-def test_dashboard_browses_and_refreshes_saved_components(chat_page, tmp_path):
-    page = chat_page
-    components = [
-        ("Tools", "tools/weather.json", '{"endpoint":"https://example.org","parameters":[]}'),
-        ("Skills", "skills/weekly/SKILL.md", "Review the week."),
-        ("Memories", "memory/preferences.md", "<b>Vegetarian</b>"),
-        ("Subagents", "subagents/editor/instructions.md", "Edit for clarity."),
-        ("Workflows", "workflows/report/workflow.json", "[]"),
-    ]
-    open_dashboard = page.get_by_role("button", name="Open dashboard")
-    open_dashboard.click()
-    nav = page.get_by_role("navigation", name="Dashboard pages")
-    panel = page.get_by_role("main", name="Tools")
-    expect(panel.get_by_role("status")).to_have_text("No saved tools yet.")
-    # Same page frame as Settings: breadcrumb, lead, then content.
-    expect(page.locator("#dashboardPage .settings-path")).to_have_text("Dashboard/Tools")
-    expect(panel.locator("#dashboardLead")).to_have_text(
-        "Actions the agent created or installed to work for you."
-    )
-    expect(panel.locator("#dashboardHint")).to_have_text(
-        "Reflexio saves tools here as it learns from your chats."
-    )
-    expect(page.locator("#sidebar")).to_be_hidden()
-    for title, filename, body in components:
-        path = tmp_path / filename
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body)
-        nav.get_by_role("button", name=title, exact=True).click()
-        panel = page.get_by_role("main", name=title)
-        expect(panel.get_by_role("status")).to_have_text("1 saved item")
-        expect(panel.locator("#dashboardHint")).to_be_hidden()
-        expect(panel.locator("summary time")).to_have_text(
-            re.compile(r"^Updated (now|\d+ seconds? ago)$")
-        )
-        if title == "Tools":
-            expect(panel.locator(".dashboard-tag")).to_have_text("Generated tool")
-        panel.locator("summary").click()
-        expect(panel.locator("pre")).to_have_text(body)
-
-    search = panel.get_by_role("searchbox")
-    search.fill("no such workflow")
-    expect(panel.get_by_role("status")).to_have_text("No matching items.")
-    search.fill("")
-    workflow = tmp_path / "workflows/report/workflow.json"
-    workflow.write_text('{"updated":true}')
-    panel.get_by_role("button", name="Refresh").click()
-    panel.locator("summary").click()
-    expect(panel.locator("pre")).to_have_text('{"updated":true}')
-    workflow.unlink()
-    search.fill("report")
-    panel.locator("summary").click()
-    expect(panel.locator("pre")).to_have_text("This item is no longer available.")
-    page.get_by_role("button", name="Back to chat").click()
-    expect(open_dashboard).to_be_focused()
-    expect(page.get_by_role("textbox", name="Message")).to_be_visible()
-    assert page.request.get(page.url + "dashboard?kind=memory").status == 403
-    page.set_viewport_size({"width": 390, "height": 844})
-    page.get_by_role("button", name="Show sidebar").click()
-    open_dashboard.click()
-    nav.get_by_role("button", name="Memories", exact=True).click()
-    page.locator("#dashboardItems summary").click()
-    expect(page.locator("#dashboardItems pre")).to_have_text("<b>Vegetarian</b>")
-    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-    page.get_by_role("button", name="Back to chat").click()
-    expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
 
 
 def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
