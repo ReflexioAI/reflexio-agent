@@ -491,6 +491,7 @@ def test_deleted_conversation_keeps_an_in_flight_draft(chat_page: Page, tmp_path
     with page.expect_response(lambda r: r.url.endswith("/" + session) and r.status == 404):
         change_session(session, "delete")
     expect(draft).to_have_value("Unsaved follow-up")
+    page.route(f"**/{session}", lambda route: route.fulfill(status=503))
     sends[0].continue_()
     expect(page.get_by_role("dialog", name="Message")).to_contain_text("Conversation not found.")
     page.wait_for_function("localStorage.session === ''")

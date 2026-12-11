@@ -621,7 +621,7 @@
         },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw Error((await r.json()).error || "Request failed: " + r.status);
+      if (!r.ok) throw Object.assign(Error((await r.json()).error || "Request failed: " + r.status), {status: r.status});
       const result = await r.json();
       const after = r.headers.get("X-Reflexio-Task-After");
       onAccepted?.(after === null ? null : Number(after));
@@ -1630,6 +1630,11 @@
       if (reveal) article.scrollTop = article.scrollHeight;
       await update();
     }
+    function resetDeletedConversation() {
+      void select("", {preserveDraft: true});
+      el("article").replaceChildren();
+      return list();
+    }
     const activityKinds = new Set(["tool_started", "tool_result", "host_command", "step", "trace"]);
     const toolActivityLabels = {
       vault: ["Working with notes…", "Notes"],
@@ -1806,9 +1811,7 @@
       if (!response) return;
       if (response.status === 404 && id === active) {
         if (sendingView === view) return;
-        void select("", {preserveDraft: true});
-        el("article").replaceChildren();
-        await list();
+        await resetDeletedConversation();
         return;
       }
       if (!response.ok) return;
@@ -1834,13 +1837,14 @@
       if (sendingView === view) return;
       if (pendingPrompt) {
         const {section, after} = pendingPrompt;
-        const recorded = rows.slice(after ?? rows.length).find(e => e.kind === "user");
+        const events = rows.slice(after ?? rows.length);
+        const recorded = events.find(e => e.kind === "user");
         // Confirm the bubble before rendering any attachments or tool output.
         if (recorded) {
           section.dataset.eventId = recorded.id;
           section.querySelector("p").textContent = recorded.data;
           pendingPrompt = null;
-        } else if (!working) {
+        } else if (!working || events.some(e => ["assistant", "finished", "notice"].includes(e.kind))) {
           section.remove();
           pendingPrompt = null;
         }
@@ -2433,6 +2437,7 @@
         if (view === chatView) {
           sent?.section.remove();
           el("#runActivity").hidden = true;
+          if (err?.status === 404 && target) void resetDeletedConversation();
           await composer.loadModels();
           void showMessagePopup(String(err));
         }
