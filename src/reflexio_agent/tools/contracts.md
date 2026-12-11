@@ -1,6 +1,7 @@
 shell(script) runs bash in the isolated task workspace without network access.
 run_tool(name) executes an installed shell tool.
-search(query) searches memories and skills by name and content.
+search(query) searches memories and skills by name and content. Search for relevant saved
+facts or preferences before asking the user to repeat information they may have saved.
 read(kind,name,optional resource) reads a component or a skill resource.
 propose(kind,name,body) drafts a reusable component. Component kinds are skills
 (SKILL.md), memory (Markdown), tools (bash), workflows (JSON steps), and subagents
