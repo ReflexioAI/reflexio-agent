@@ -67,7 +67,7 @@ web.send = scripted_turn
         [
             sys.executable,
             "-c",
-            "from reflexio_agent.interfaces import web; web.REPOSITORY_PUBLIC = True; "
+            "from reflexio_agent.interfaces import web; web.STAR_INVITATION_ENABLED = True; "
             + setup
             + "\nweb.serve(0, True, '')",
         ],

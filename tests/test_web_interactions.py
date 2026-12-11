@@ -933,13 +933,22 @@ def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
     expect(page.get_by_role("button", name="Unpin Quarterly notes")).to_be_visible()
 
 
-def test_settings_reports_load_errors_and_records_star_visit(chat_page: Page):
+def test_settings_reports_load_errors_without_repository_link(chat_page: Page):
     page = chat_page
     page.route("**/settings", lambda r: r.fulfill(status=503, json={}), times=1)
     page.get_by_role("button", name="Account menu").click()
     page.get_by_role("button", name="Settings", exact=True).click()
     expect(page.locator("#feedback")).to_have_text("Could not load settings.")
-    link = page.locator("#settingsSidebar .repository")
+    expect(page.locator("#settingsSidebar").get_by_role("link")).to_have_count(0)
+
+
+def test_star_invitation_records_repository_visits(chat_page: Page):
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Hello desktop")
+    draft.press("Enter")
+    link = page.get_by_role("region", name="Support Reflexio Agent").get_by_role("link")
+    expect(link).to_be_visible()
     url = "https://github.com/ReflexioAI/reflexio-agent"
     page.context.route(url, lambda r: r.fulfill(body="Project page"))
     page.route("**/visit-repository", lambda r: r.fulfill(status=503, json={}), times=1)
