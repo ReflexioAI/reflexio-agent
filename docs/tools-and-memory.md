@@ -37,6 +37,34 @@ Reflexio can remember durable facts you share in a follow-up. For example, when 
 
 Desktop, web and interactive terminal chat queue automatic extraction after a successful reply when request budget remains. You can send another message while the worker processes the previous turn. Jobs run in order within each process and drain on graceful shutdown. An abrupt process exit can interrupt pending work. Use `/extract` to process the conversation explicitly. One-shot `ask` waits for extraction before exiting. Automatic extraction failures are recorded in the session journal and service log. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
 
+### Multilingual memory search
+
+Keyword search includes a Unicode fallback for text such as Chinese and Japanese.
+To also find memories and skills written in a different language from your question,
+point `~/.reflexio-agent/config.yaml` (or `$REFLEXIO_HOME/config.yaml`) at an
+OpenAI-compatible embedding endpoint serving multilingual E5 Small:
+
+```yaml
+memory_embedding_url: http://127.0.0.1:8072/v1
+memory_embedding_model: local/multilingual-e5-small
+```
+
+The model name can be omitted for a Reflexio embedding worker serving E5 under that
+name. For a separate local runtime, [Hugging Face Text Embeddings Inference](https://huggingface.co/docs/text-embeddings-inference/quick_tour)
+can serve `intfloat/multilingual-e5-small` over `/v1/embeddings`. Set the URL and model
+alias to the values exposed by your worker.
+An embedding worker is a separate process from the Agent's chat service. Use plain
+HTTP for loopback or HTTPS for a remote provider. The optional service environment
+variable `REFLEXIO_MEMORY_EMBEDDING_KEY` supplies its API key. Configuring a remote
+endpoint sends chunks of saved memories, skills, and search queries to it.
+Hosted embedding requests count against the turn's model request budget.
+
+The Agent embeds the original text, caches vectors in `memory-search.sqlite3` under
+the data directory, and updates the cache incrementally as you search. Keyword
+results remain available while the cache fills or the service is unavailable. Use
+a new model alias if the endpoint changes its E5 weights so the Agent rebuilds
+vectors for that model.
+
 ## Exchange components
 
 To exchange a named component, export its entry and import a bundle with the same contract, its new SHA-256 digest and optional evidence. Import stages a candidate for inspection. The user applies it. This MVP supports exchanging individual entries; copy optional skill assets separately.
