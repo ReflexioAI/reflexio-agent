@@ -92,15 +92,17 @@ agent_main()
                 assert "The service is busy" in busy.stderr
             assert read_link("service.url") == previous
             gate.touch()
+            idle = False
             for _ in range(250):
                 reply = client.get(
                     origin + "/" + session,
                     headers={**headers, "X-Reflexio-Render": "markdown"},
                 )
-                if reply.headers["X-Reflexio-Working"] == "0":
+                idle = reply.headers["X-Reflexio-Working"] == "0"
+                if idle:
                     break
                 time.sleep(0.02)
-            assert reply.headers["X-Reflexio-Working"] == "0"
+            assert idle
 
             restarted = command("restart")
             assert restarted.returncode == 0, restarted.stderr
