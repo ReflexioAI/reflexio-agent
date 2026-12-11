@@ -1586,7 +1586,8 @@ def test_pending_send_preserves_newer_edits(chat_page, switch_chats):
         draft.press("Enter")
     else:
         page.evaluate(
-            "localStorage.setItem('reflexioDraft:' + localStorage.session, 'Another tab saved this')"
+            "text => localStorage.setItem('reflexioDraft:' + localStorage.session, text)",
+            "Another tab saved this",
         )
     with page.expect_response("**/send"):
         accepted[0].continue_()
