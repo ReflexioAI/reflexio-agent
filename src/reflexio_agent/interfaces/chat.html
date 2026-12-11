@@ -113,30 +113,37 @@
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notes</span></header>
     <section class="settings-content">
-      <h1 id="vaultHeading">Notes</h1>
+      <h1 id="vaultHeading" tabindex="-1">Notes</h1>
       <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
       <section class="settings-card" aria-labelledby="vaultFolderHeading">
         <h2 id="vaultFolderHeading">Notes folder</h2>
         <p id="vaultCurrent" class="vault-path" hidden></p>
+        <p id="vaultEmpty" hidden>No folder connected</p>
         <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
-        <form id="vaultForm">
-          <label for="vaultPath">Existing folder path</label>
-          <div class="vault-path-field">
-            <input id="vaultPath" name="path" type="text" autocomplete="off" spellcheck="false">
-            <button type="button" id="vaultBrowse" aria-label="Browse for a notes folder" title="Browse for a notes folder" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-          </div>
-          <button type="button" id="vaultManual" hidden>Enter path manually</button>
-          <div class="vault-actions">
-            <button type="submit" value="connect">Use an existing folder</button>
-            <button type="submit" value="create">Create a notes folder</button>
-            <button type="submit" value="disconnect" id="vaultDisconnect" hidden>Disconnect folder</button>
-          </div>
-        </form>
-        <p id="vaultStatus" role="status"></p>
+        <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
+        <p id="vaultStatus" class="settings-status" role="status"></p>
       </section>
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
+  <dialog id="vaultDialog" class="popup" aria-labelledby="vaultDialogHeading">
+    <h2 id="vaultDialogHeading">Set up notes folder</h2>
+    <button type="button" id="vaultBrowse" hidden>Browse folders…</button>
+    <details id="vaultManual">
+      <summary>Enter path manually</summary>
+      <form id="vaultForm">
+        <label for="vaultPath">Folder path</label>
+        <input id="vaultPath" name="path" type="text" autocomplete="off" spellcheck="false" required>
+        <button type="submit">Use this folder</button>
+      </form>
+    </details>
+    <p id="vaultDialogStatus" class="settings-status" role="status"></p>
+    <div class="vault-actions">
+      <button type="button" id="vaultCreate">Use default folder</button>
+      <button type="button" id="vaultDisconnect" hidden>Disconnect folder</button>
+      <button type="button" id="vaultCancel">Cancel</button>
+    </div>
+  </dialog>
   <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Browser</span></header>
     <div class="settings-content">
@@ -1493,85 +1500,106 @@
       showSettingsPage(devicesPage);
       void refreshDevices();
     };
-    const vaultForm = el("#vaultForm"), vaultStatus = el("#vaultStatus");
+    const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
+    const vaultDialogStatus = el("#vaultDialogStatus"), vaultCancel = el("#vaultCancel");
     const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse"), vaultManual = el("#vaultManual");
-    let pickedVaultPath = null;
-    vaultPath.oninput = () => { pickedVaultPath = null; };
-    function clearVaultPath() {
-      pickedVaultPath = null;
-      vaultPath.value = "";
-      vaultPath.readOnly = false;
-      vaultManual.hidden = true;
-    }
-    vaultManual.onclick = () => {
-      clearVaultPath();
-      vaultPath.focus();
-    };
-    const vaultButtons = vaultForm.querySelectorAll("button");
+    const vaultPicker = local && desktopClient && window.reflexioNotes;
+    const vaultControls = vaultDialog.querySelectorAll("button:not(#vaultCancel), input");
+    let vaultFolder = null, vaultBusy = false;
     function setVaultBusy(busy) {
-      for (const button of vaultButtons) button.disabled = busy;
+      vaultBusy = busy;
+      vaultManage.disabled = busy;
+      vaultCancel.textContent = localize(busy ? "Close" : "Cancel");
+      for (const control of vaultControls) control.disabled = busy;
     }
-    function showVault(path) {
+    function renderVault() {
       const current = el("#vaultCurrent");
-      current.textContent = path;
-      current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !path;
+      current.textContent = vaultFolder || "";
+      current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      el("#vaultEmpty").hidden = vaultFolder !== "";
+      vaultManage.classList.toggle("primary", vaultFolder === "");
+      vaultManage.setAttribute("aria-haspopup", vaultFolder === null ? "false" : "dialog");
+      vaultManage.textContent = localize(vaultFolder === null ? "Reload folder status" :
+        vaultFolder ? "Manage folder" : "Choose folder");
+      el("#vaultDialogHeading").textContent = localize(vaultFolder ? "Manage notes folder" : "Set up notes folder");
     }
-    el("#vaultNav").hidden = !local;
-    if (local && desktopClient && window.reflexioNotes) {
-      vaultBrowse.hidden = false;
-      vaultBrowse.onclick = async () => {
-        setVaultBusy(true);
-        try {
-          const path = await window.reflexioNotes.chooseFolder();
-          if (path) {
-            // Display line breaks visibly without letting edits reinterpret them as backslashes.
-            pickedVaultPath = path;
-            const display = path.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
-            vaultPath.value = display;
-            vaultPath.readOnly = display !== path;
-            vaultManual.hidden = !vaultPath.readOnly;
-            vaultStatus.textContent = "";
-          }
-        } catch {
-          vaultStatus.textContent = localize("Could not open the folder picker.");
-        } finally {
-          setVaultBusy(false);
-          vaultBrowse.focus();
-        }
-      };
-    }
-    el("#vaultNav").onclick = async () => {
-      showSettingsPage(el("#vaultPage"));
+    async function loadVault() {
+      if (vaultBusy) return;
       vaultStatus.textContent = "";
       setVaultBusy(true);
       try {
         const response = await api("/vault");
         if (!response.ok) throw Error();
-        showVault((await response.json()).path);
+        vaultFolder = (await response.json()).path;
       } catch {
+        vaultFolder = null;
         vaultStatus.textContent = localize("Could not load the notes folder.");
       } finally {
+        renderVault();
         setVaultBusy(false);
       }
-    };
-    vaultForm.onsubmit = async event => {
-      event.preventDefault();
+    }
+    async function changeVault(action, control, browse = false) {
+      if (vaultBusy) return;
       setVaultBusy(true);
-      vaultStatus.textContent = "";
+      vaultDialogStatus.textContent = "";
       try {
-        const {path} = await post("/vault", {
-          action: event.submitter.value,
-          path: pickedVaultPath ?? vaultPath.value,
-          exact_path: pickedVaultPath !== null,
-        });
-        showVault(path);
-        clearVaultPath();
-        vaultStatus.textContent = localize(path ? "Notes folder connected." : "Notes folder disconnected.");
+        let path = vaultPath.value;
+        if (browse) {
+          try {
+            path = await vaultPicker.chooseFolder();
+          } catch {
+            throw Error("Could not open the folder picker.");
+          }
+          if (!path || !vaultDialog.open) return;
+        }
+        vaultStatus.textContent = vaultDialogStatus.textContent = localize("Updating notes folder…");
+        const result = await post("/vault", action === "connect"
+          ? {action, path, exact_path: browse}
+          : {action});
+        vaultFolder = result.path;
+        renderVault();
+        vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
+        vaultDialog.close();
       } catch (error) {
-        vaultStatus.textContent = localize(error.message);
+        const status = vaultDialog.open ? vaultDialogStatus : vaultStatus;
+        vaultStatus.textContent = "";
+        status.textContent = localize(error.message);
       } finally {
         setVaultBusy(false);
+        if (vaultDialog.open) control.focus();
       }
+    }
+    document.addEventListener("interface-language-change", renderVault);
+    el("#vaultNav").hidden = !local;
+    el("#vaultNav").onclick = () => {
+      showSettingsPage(el("#vaultPage"));
+      void loadVault();
+    };
+    vaultManage.onclick = async () => {
+      if (vaultFolder === null) {
+        await loadVault();
+        vaultManage.focus();
+        return;
+      }
+      vaultPath.value = "";
+      vaultDialogStatus.textContent = "";
+      vaultBrowse.hidden = !vaultPicker;
+      vaultManual.open = !vaultPicker;
+      vaultManual.querySelector("summary").hidden = !vaultPicker;
+      vaultDialog.showModal();
+      (vaultPicker ? vaultBrowse : vaultPath).focus();
+    };
+    vaultDialog.onclose = () => {
+      if (!el("#vaultPage").hidden) (vaultBusy ? el("#vaultHeading") : vaultManage).focus();
+    };
+    vaultCancel.onclick = () => vaultDialog.close();
+    vaultBrowse.onclick = () => changeVault("connect", vaultBrowse, true);
+    el("#vaultCreate").onclick = event => changeVault("create", event.currentTarget);
+    el("#vaultDisconnect").onclick = event => changeVault("disconnect", event.currentTarget);
+    el("#vaultForm").onsubmit = event => {
+      event.preventDefault();
+      void changeVault("connect", vaultPath);
     };
     el("#generalNav").onclick = () => {
       refreshTerminalSetting();
@@ -2737,7 +2765,7 @@
     document.addEventListener("keydown", event => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        palette.open();
+        if (!vaultDialog.open) palette.open();
       }
     });
     el("#newChat").onclick = () => {
