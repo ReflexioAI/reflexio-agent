@@ -683,5 +683,6 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 
 .settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .access-rule span { min-width: 0; overflow-wrap: anywhere; }
+#trustedCommandRules code { white-space: pre-wrap; }
 .settings-page .access-rule select { width: auto; max-width: 55%; }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }

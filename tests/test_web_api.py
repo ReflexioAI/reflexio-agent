@@ -519,6 +519,8 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403
         assert response.json() == {"error": "Manage these settings on the host laptop."}
+        assert client.get("/trusted-commands").status_code == 403
+        assert client.post("/trusted-commands", json={"remove": "0" * 64}).status_code == 403
     session = remote.post("/new", json={}).json()
     plain = remote.post("/host-decision", json={"id": session, "allow": True})
     assert plain.status_code == 403
@@ -532,6 +534,11 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
     )
     assert ended.status_code == 409
     assert ended.json() == {"error": "This command request has ended."}
+    trust = phone.post(
+        "/host-decision",
+        json={"id": session, "allow": True, "key": shared_host.approval_key, "scope": "trusted"},
+    )
+    assert trust.status_code == 403
 
 
 def test_shared_listener_sheds_connections_beyond_its_worker_limit(shared_host):

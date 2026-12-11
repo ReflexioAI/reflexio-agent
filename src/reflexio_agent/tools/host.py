@@ -9,6 +9,31 @@ from pathlib import Path
 
 from reflexio_agent.tools.shell import command
 
+# Trust applies to specific system commands with fixed, read-only argument lists.
+TRUSTED_ARGUMENTS = {
+    "df": {("-h",), ("-h", ".")},
+    "du": {("-sh", ".")},
+    "git": {("--version",)},
+    "ls": {(), ("-a",), ("-l",), ("-la",), ("-al",)},
+    "pmset": {("-g", "batt")},
+    "pwd": {(), ("-P",)},
+    "sw_vers": {(), ("-productVersion",)},
+    "uname": {(), ("-a",), ("-m",), ("-r",), ("-s",)},
+    "uptime": {()},
+    "whoami": {()},
+}
+
+
+def can_trust(details):
+    commands = details["commands"]
+    for executable, *args in commands:
+        path = Path(executable)
+        if path.parent not in {Path("/bin"), Path("/usr/bin")} or tuple(
+            args
+        ) not in TRUSTED_ARGUMENTS.get(path.name, ()):
+            return False
+    return bool(commands)
+
 
 def operating_system():
     name = platform.system()
