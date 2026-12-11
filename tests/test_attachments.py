@@ -1,7 +1,9 @@
+import base64
 import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
@@ -9,7 +11,78 @@ from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
+from reflexio_agent.core import engine
+from reflexio_agent.core.attachments import MAX_IMAGE_BYTES
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import connection, desktop, terminal
+from reflexio_agent.models import Requests, chatgpt
+
+
+@pytest.mark.integration
+def test_uploaded_image_survives_tools_and_can_be_used_in_follow_up(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    png = b"\x89PNG\r\n\x1a\n"
+    reference = png + b"forecast design"
+    screenshot = png + b"weather page"
+    requests = []
+    actions = iter(
+        [
+            {"tool": "list_tools", "args": {}},
+            {"tool": "browser", "args": {}},
+            {"tool": "list_tools", "args": {}},
+            {"reply": "Here's the forecast card."},
+            {"reply": "Here's the updated card."},
+            {"reply": "No reference supplied."},
+        ]
+    )
+
+    def ask(_self, messages, purpose, **kwargs):
+        if purpose != "chat":
+            return {"changes": []}
+        requests.append(chatgpt.payload("fixture", messages)["input"])
+        return next(actions)
+
+    def images(request):
+        return [
+            base64.b64decode(part["image_url"].split(",", 1)[1])
+            for msg in request
+            if isinstance(msg["content"], list)
+            for part in msg["content"]
+            if part["type"] == "input_image"
+        ]
+
+    monkeypatch.setattr(Requests, "ask", ask)
+    monkeypatch.setattr(engine.Browser, "act", lambda *_: ("Weather page", screenshot))
+    engine.run(session, "Match this design for today's weather", demo=True, image=reference)
+    assert [images(request) for request in requests] == [
+        [reference],
+        [reference],
+        [reference, screenshot],
+        [reference],
+    ]
+    assert requests[1][1]["content"][0]["text"] == "Match this design for today's weather"
+    assert session.events()[-1]["data"] == "complete"
+
+    # A missing or unusable attachment should not prevent using an earlier reference.
+    session.add("missing", "user", "Another design")
+    missing = uuid4().hex + ".png"
+    session.add("missing", "attachment", {"artifact": missing})
+    session.add("invalid", "user", "Invalid design")
+    invalid = session.artifact(b"not an image", ".png").name
+    session.add("invalid", "attachment", {"artifact": invalid})
+    oversized = session.artifact(png.ljust(MAX_IMAGE_BYTES + 1), ".png").name
+    session.add("invalid", "attachment", {"artifact": oversized})
+    session.add("invalid", "attachment", {"artifact": "../unexpected.png"})
+    engine.run(session, "Use the same weather-card style tomorrow", demo=True)
+    turn = requests[-1][1]["content"]
+    assert turn[1]["text"] == "Reference image attached to an earlier message in this conversation."
+    assert images(requests[-1]) == [reference]
+
+    for i in range(16):
+        session.add(f"later-{i}", "user", "A newer text message")
+    engine.run(session, "Start a different task", demo=True)
+    assert images(requests[-1]) == []
 
 
 @pytest.mark.unit

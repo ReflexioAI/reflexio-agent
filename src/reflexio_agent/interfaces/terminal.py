@@ -16,7 +16,7 @@ from rich.markdown import Markdown
 from rich.table import Table
 from rich.text import Text
 
-from reflexio_agent.core.attachments import image_suffix
+from reflexio_agent.core.attachments import MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -114,7 +114,7 @@ def read_attachment(path: Path) -> tuple[str, bytes | None]:
         if len(data) > 16_000 or b"\x00" in data:
             raise ValueError("Choose UTF-8 text up to 16 KB, or an image up to 1 MB.") from None
         return f"\n{path.name}\n{data.decode('utf-8')}", None
-    if len(data) > 1_000_000:
+    if len(data) > MAX_IMAGE_BYTES:
         raise ValueError("Choose an image up to 1 MB.")
     return "", data
 
