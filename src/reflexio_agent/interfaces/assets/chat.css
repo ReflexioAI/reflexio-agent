@@ -390,8 +390,13 @@ footer { position: relative; }
   background: light-dark(hsl(140 40% 88%), hsl(140 30% 18%)); color: light-dark(hsl(140 50% 22%), hsl(140 45% 72%)); font-size: .8125rem; font-weight: 500;
 }
 .settings-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px; border-block: 1px solid var(--line); }
 .settings-row label { margin: 0; font-size: .9375rem; }
+.settings-switch { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
+.settings-switch::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
+.settings-switch:checked { border-color: var(--ink); background: var(--ink); }
+.settings-switch:checked::before { transform: translateX(14px); background: var(--page); }
+.settings-switch:disabled { cursor: default; opacity: .55; }
 .settings-page .upload { margin: 0; font-weight: 400; }
 .avatar-editor { margin-bottom: 4px; }
 
@@ -720,10 +725,6 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 }
 
 body:has(#providerUsage[hidden]) { --usage-height: 0px; }
-#showUsageBar { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
-#showUsageBar::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
-#showUsageBar:checked { border-color: var(--ink); background: var(--ink); }
-#showUsageBar:checked::before { transform: translateX(14px); background: var(--page); }
 
 .markdown .rich-reply {
   contain: layout paint; isolation: isolate; overflow: auto; max-height: 80vh;

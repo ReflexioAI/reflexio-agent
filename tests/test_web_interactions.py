@@ -2474,7 +2474,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(current).to_have_text(str(default))
     expect(manage).to_be_focused()
     assert default.is_dir()
-    auto_capture = page.get_by_role("checkbox", name="Save notes for useful attachments")
+    auto_capture = page.get_by_role("switch", name="Save notes for useful attachments")
     expect(auto_capture).not_to_be_checked()
     chat_page.route(
         "**/vault", lambda route: route.fulfill(status=503, json={"error": "Offline"}), times=1
