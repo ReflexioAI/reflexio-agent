@@ -226,7 +226,7 @@
         <select id="dictationShortcut" aria-describedby="dictationShortcutHint">
           <option value="">Off</option>
           <option value="CommandOrControl+Shift+Space"></option>
-          <option value="Alt+Shift+D"></option>
+          <option value="CommandOrControl+Alt+Shift+D"></option>
         </select>
         <p id="dictationShortcutHint" class="settings-hint">Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review.</p>
         <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
@@ -2196,7 +2196,7 @@
       const selectKey = el("#dictationShortcut"), feedback = el("#dictationShortcutStatus");
       const mac = navigator.platform.startsWith("Mac");
       selectKey.options[1].textContent = mac ? "⌘ ⇧ Space" : "Ctrl + Shift + Space";
-      selectKey.options[2].textContent = mac ? "⌥ ⇧ D" : "Alt + Shift + D";
+      selectKey.options[2].textContent = mac ? "⌘ ⌥ ⇧ D" : "Ctrl + Alt + Shift + D";
       let saved = localStorage.dictationShortcut || "";
       selectKey.value = saved;
       if (selectKey.selectedIndex === -1) saved = selectKey.value = "";
@@ -2212,7 +2212,7 @@
         selectKey.disabled = false;
       }
       selectKey.onchange = () => registerShortcut(selectKey.value, true);
-      if (saved) void registerShortcut(saved, false);
+      void registerShortcut(saved, false);
       shortcuts.onDictation(() => {
         if (document.querySelector("dialog[open]")) return;
         showChat();

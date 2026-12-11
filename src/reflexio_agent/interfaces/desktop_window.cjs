@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
     return page.protocol === "http:" && page.hostname === "127.0.0.1" &&
       page.pathname === "/" && page.searchParams.get("client") === "desktop";
   }
-  const dictationKeys = ["CommandOrControl+Shift+Space", "Alt+Shift+D"];
+  const dictationKeys = ["CommandOrControl+Shift+Space", "CommandOrControl+Alt+Shift+D"];
   let dictationKey = "", lastPress = -Infinity;
   function toggleDictation() {
     const now = performance.now(), interval = now - lastPress;
@@ -74,9 +74,14 @@ app.whenReady().then(async () => {
     dictationKey = key;
     return true;
   });
+  function clearDictationShortcut() {
+    if (dictationKey) globalShortcut.unregister(dictationKey);
+    dictationKey = "";
+  }
+  win.webContents.on("did-navigate", clearDictationShortcut);
   win.once("closed", () => {
     ipcMain.removeHandler("reflexio:dictation-shortcut");
-    if (dictationKey) globalShortcut.unregister(dictationKey);
+    clearDictationShortcut();
   });
   if (notificationsSupported) {
     const reportMinimized = () => win.webContents.send("reflexio:minimized", win.isMinimized());

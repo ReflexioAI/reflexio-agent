@@ -192,7 +192,7 @@ test("desktop dictation registers opted-in keys and brings the chat forward", as
   win.isMinimized = () => true;
   win.restore = mock.fn();
   const event = { sender: chat, senderFrame: chat.mainFrame };
-  const primary = "CommandOrControl+Shift+Space", alternate = "Alt+Shift+D";
+  const primary = "CommandOrControl+Shift+Space", alternate = "CommandOrControl+Alt+Shift+D";
   const channel = "reflexio:dictation-shortcut";
   const change = handlers.get(channel);
   assert.equal(registeredKeys.size, 0);
@@ -222,6 +222,11 @@ test("desktop dictation registers opted-in keys and brings the chat forward", as
   assert.deepEqual([...registeredKeys.keys()], [alternate]);
   assert.equal(change(event, ""), true);
   assert.equal(registeredKeys.size, 0);
+  assert.equal(change(event, primary), true);
+  await chat.loadURL("http://127.0.0.1:8766/?client=desktop");
+  chat.emit("did-navigate");
+  assert.equal(registeredKeys.size, 0);
+  assert.equal(change(event, ""), true);
   await chat.loadURL("http://192.0.2.1/?client=desktop");
   assert.equal(change(event, primary), false);
   await chat.loadURL(launch);

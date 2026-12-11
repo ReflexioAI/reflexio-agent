@@ -183,7 +183,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
         window.reflexioShortcuts = {
           async setDictation(key) {
             window.requestedShortcut = key;
-            return key !== "Alt+Shift+D";
+            return key !== "CommandOrControl+Alt+Shift+D";
           },
           onDictation(callback) { window.pressDictation = callback; },
         };
@@ -196,7 +196,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     expect(shortcut).to_have_value("")
     shortcut.select_option("CommandOrControl+Shift+Space")
     expect(shortcut).to_be_enabled()
-    shortcut.select_option("Alt+Shift+D")
+    shortcut.select_option("CommandOrControl+Alt+Shift+D")
     expect(page.locator("#dictationShortcutStatus")).to_contain_text("unavailable")
     expect(shortcut).to_have_value("CommandOrControl+Shift+Space")
     page.reload()
