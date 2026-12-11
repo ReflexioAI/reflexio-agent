@@ -276,4 +276,14 @@ class Requests:
                     ) from exc
                 if not isinstance(result, dict):
                     raise InvalidProviderReply("The model reply must be a JSON object.")
+                if purpose == "chat" and not isinstance(result.get("reply"), str):
+                    tool = result.get("tool")
+                    if (
+                        not isinstance(tool, str)
+                        or not tool.strip()
+                        or not isinstance(result.get("args"), dict)
+                    ):
+                        raise InvalidProviderReply(
+                            "The model reply must include text or a tool name with an args object."
+                        )
                 return result
