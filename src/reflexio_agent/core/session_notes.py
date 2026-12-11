@@ -43,12 +43,16 @@ def linked_note(session: Session, root):
     return {**note, "body": body.lstrip()}
 
 
-def save(session: Session, root, title, content, *, automatic=False):
+def save(session: Session, root, title, content, *, automatic=False, check=None):
     title = " ".join(title.split())[:100] if isinstance(title, str) else ""
     if not title or not isinstance(content, str) or not content.strip():
         raise ValueError("Provide a title and Markdown summary.")
     path = note_path(session)
-    with session.learning_commit(), FileLock(str(home() / "config.lock")):
+    with FileLock(str(home() / "config.lock")), session.learning_commit():
+        if check is not None:
+            check()
+        if automatic and (session.path / "archived").exists():
+            return None
         if vault.selected() != root or (automatic and not vault.auto_capture()):
             raise ValueError("Notes settings changed. Try again.")
         previous = linked_note(session, root)
@@ -149,6 +153,8 @@ def ask_summary(session, rows, media, secret, config, check, *, demo=False, auto
 
 def summarize(session, secret, config, *, demo=False, reservation=None):
     with nullcontext() if reservation is not None else session.run_lock():
+        rows = session.events()
+        session.close_abandoned_runs(rows)
         run = str(uuid4())
         session.add(run, "started", {"command": "/summarize"})
 
@@ -160,13 +166,11 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
             root = vault.selected()
             if root is None:
                 raise ValueError("Choose a notes folder in Settings → Notes first.")
-            rows = session.events()
             media = [row for row in rows if row["kind"] in {"attachment", "document_attachment"}][
                 -2:
             ]
             result = ask_summary(session, rows, media, secret, config, check, demo=demo)
-            check()
-            save(session, root, result.get("title"), result.get("content"))
+            save(session, root, result.get("title"), result.get("content"), check=check)
         except (InterruptedError, ValueError) as exc:
             session.add(run, "finished", str(exc))
         except Exception:
@@ -179,10 +183,7 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
 def capture(session, root, after, secret, check):
     if linked_note(session, root) is not None:
         return
-    # Take a snapshot while the conversation is idle. Release its run lock before
-    # contacting the provider so the user can start another turn at any time.
-    with session.run_lock():
-        rows = session.events()
+    rows = session.events()
     completed = {row["run"] for row in rows if run_completed(row) and row["time"] >= after}
     vault_id = hashlib.sha256(str(root).encode()).hexdigest()
     marker = session.path / "notes-reviewed"
@@ -201,6 +202,9 @@ def capture(session, root, after, secret, check):
     ][:2]
     if not latest:
         return
+    # Defer busy chats without holding their run lock through provider requests.
+    with session.run_lock():
+        pass
     sources = {row["run"] for row in latest}
     messages = [
         row for row in rows if row["run"] in completed and row["kind"] in {"user", "assistant"}
@@ -214,15 +218,21 @@ def capture(session, root, after, secret, check):
             raise InterruptedError()
 
     result = ask_summary(session, context, latest, secret, None, check_review, automatic=True)
+    if result.get("save") is True:
+        save(
+            session,
+            root,
+            result.get("title"),
+            result.get("content"),
+            automatic=True,
+            check=check_review,
+        )
+    elif result.get("save") is not False:
+        raise ValueError("The model returned no note decision.")
     with session.learning_commit():
         check_review()
-        if (session.path / "archived").exists():
-            return
-        if result.get("save") is True:
-            save(session, root, result.get("title"), result.get("content"), automatic=True)
-        elif result.get("save") is not False:
-            raise ValueError("The model returned no note decision.")
-        marker.write_text(f"{vault_id}:{latest[-1]['seq']}")
+        if not (session.path / "archived").exists():
+            marker.write_text(f"{vault_id}:{latest[-1]['seq']}")
 
 
 def review_recent(secret, stop):

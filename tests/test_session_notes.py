@@ -214,6 +214,7 @@ def test_review_is_opt_in_and_continues_past_unavailable_sessions(workspace, mon
 def test_summary_stops_without_saving_and_releases_run(workspace, monkeypatch):
     root = vault.configure("create")
     turn(workspace)
+    workspace.add("orphan", "started", {"command": "/summarize"})
 
     def cancelled(session, rows, media, secret, config, check, *, demo):
         assert session.events()[-1]["data"] == {"command": "/summarize"}
@@ -224,6 +225,7 @@ def test_summary_stops_without_saving_and_releases_run(workspace, monkeypatch):
     send(workspace, "/summarize", capabilities=Capabilities(vault_access=True))
     assert workspace.events()[-1]["kind"] == "finished"
     assert workspace.events()[-1]["data"] == "Run cancelled"
+    assert any(row["run"] == "orphan" and row["kind"] == "finished" for row in workspace.events())
     assert notes.linked_note(workspace, root) is None
     with workspace.run_lock():
         pass
@@ -257,3 +259,31 @@ def test_review_defers_busy_sessions_and_commits_when_a_new_turn_starts(workspac
     finally:
         for reservation in reservations:
             reservation.release()
+
+
+def test_summary_can_be_stopped_while_waiting_to_save(workspace, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from filelock import FileLock
+
+    root = vault.configure("create")
+    turn(workspace)
+    waiting = Event()
+    lock = FileLock(str(notes.home() / "config.lock"))
+
+    def wait_for_settings(path):
+        waiting.set()
+        return FileLock(path)
+
+    monkeypatch.setattr(notes, "FileLock", wait_for_settings)
+    monkeypatch.setattr(
+        notes, "ask_summary", lambda *args, **kwargs: {"title": "Test", "content": "Summary"}
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with lock:
+            run = pool.submit(notes.summarize, workspace, "", {})
+            assert waiting.wait(timeout=3)
+            pool.submit(workspace.cancel_latest_run).result(timeout=3)
+        run.result(timeout=3)
+    assert workspace.events()[-1]["data"] == "Run cancelled"
+    assert notes.linked_note(workspace, root) is None

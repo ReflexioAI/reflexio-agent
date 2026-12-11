@@ -134,7 +134,11 @@ class Environment:
         if tool == "vault" and self.vault_root is not None:
             if args.get("op") == "save_session":
                 return session_notes.save(
-                    self.session, self.vault_root, args["title"], args["content"]
+                    self.session,
+                    self.vault_root,
+                    args["title"],
+                    args["content"],
+                    check=self.requests.check,
                 )
             return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.capabilities.host_prompt:

@@ -2671,6 +2671,7 @@ def test_session_note_link_opens_dashboard_and_returns_to_source(chat_page, tmp_
     message.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
     expect(link).to_be_hidden()
+    expect(page.locator("#runActivity")).to_be_hidden()
     message.fill("/summarize")
     message.press("Enter")
     expect(link).to_be_visible()

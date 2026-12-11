@@ -118,9 +118,10 @@ class Session:
 
     def cancel_latest_run(self):
         """Ask the most recently started run to stop at its next check."""
-        starts = [e for e in self.events() if e["kind"] == "started"]
-        if starts:
-            (self.path / ("cancel-" + starts[-1]["run"])).touch()
+        with self.writer:
+            starts = [e for e in self.events() if e["kind"] == "started"]
+            if starts:
+                (self.path / ("cancel-" + starts[-1]["run"])).touch()
 
     def cancelled(self, run: str) -> bool:
         return (self.path / ("cancel-" + run)).exists()
