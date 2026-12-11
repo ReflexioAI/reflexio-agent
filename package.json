@@ -12,11 +12,11 @@
     "coverage": "node tests/js/coverage.cjs"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.65.2",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^24.19.4",
-    "eslint": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.16.0",
     "eslint-plugin-html": "^8.2.1",
     "globals": "^17.15.0",
     "istanbul-lib-coverage": "^3.2.2",
@@ -24,9 +24,9 @@
     "istanbul-lib-report": "^3.0.1",
     "istanbul-lib-source-maps": "^5.0.6",
     "istanbul-reports": "^3.2.0",
-    "jsdom": "^29.1.1",
-    "typescript": "~5.9.3",
+    "jsdom": "^31.2.0",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }
