@@ -40,7 +40,7 @@ def test_summary_command_preserves_external_edits(workspace):
     turn(workspace)
     assert notes.linked_note(workspace, root) is None
     send(workspace, "/summarize", demo=True, capabilities=host)
-    assert workspace.events()[-1]["data"] == "Saved the session note."
+    assert workspace.events()[-2]["data"] == "Saved the session note."
     linked = notes.linked_note(workspace, root)
     assert linked
     assert f"reflexio_session: {workspace.id}" in linked["content"]
@@ -175,7 +175,7 @@ def test_capture_handles_settings_changes_and_invalid_verdict(workspace, monkeyp
         return {"save": True, "title": "Reference", "content": "A useful reference."}
 
     monkeypatch.setattr(notes, "ask_summary", disable_during_review)
-    with pytest.raises(ValueError, match="settings changed"):
+    with pytest.raises(InterruptedError):
         notes.capture(workspace, root, 0, "", lambda: None)
     assert notes.linked_note(workspace, root) is None
     assert not (workspace.path / "notes-reviewed").exists()
@@ -209,3 +209,51 @@ def test_review_is_opt_in_and_continues_past_unavailable_sessions(workspace, mon
         monkeypatch.setattr(notes, "capture", fail)
         notes.review_recent("", stop)
         assert stop.is_set()
+
+
+def test_summary_stops_without_saving_and_releases_run(workspace, monkeypatch):
+    root = vault.configure("create")
+    turn(workspace)
+
+    def cancelled(session, rows, media, secret, config, check, *, demo):
+        assert session.events()[-1]["data"] == {"command": "/summarize"}
+        session.cancel_latest_run()
+        check()
+
+    monkeypatch.setattr(notes, "ask_summary", cancelled)
+    send(workspace, "/summarize", capabilities=Capabilities(vault_access=True))
+    assert workspace.events()[-1]["kind"] == "finished"
+    assert workspace.events()[-1]["data"] == "Run cancelled"
+    assert notes.linked_note(workspace, root) is None
+    with workspace.run_lock():
+        pass
+
+
+def test_review_defers_busy_sessions_and_commits_when_a_new_turn_starts(workspace, monkeypatch):
+    from filelock import Timeout
+
+    root = vault.configure("create")
+    vault.set_auto_capture(True)
+    turn(workspace, attachment="reference.md")
+    reservations = []
+
+    def review(session, rows, media, secret, config, check, *, automatic):
+        reservations.append(session.reserve_run())
+        check()
+        return {"save": True, "title": "Reference", "content": "Keep the review schedule."}
+
+    monkeypatch.setattr(notes, "ask_summary", review)
+    active = workspace.reserve_run()
+    try:
+        with pytest.raises(Timeout):
+            notes.capture(workspace, root, 0, "", lambda: None)
+        assert not reservations
+    finally:
+        active.release()
+
+    try:
+        notes.capture(workspace, root, 0, "", lambda: None)
+        assert notes.linked_note(workspace, root)
+    finally:
+        for reservation in reservations:
+            reservation.release()

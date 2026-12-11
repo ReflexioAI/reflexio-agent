@@ -5,14 +5,15 @@ import hashlib
 import json
 import logging
 import time
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.core.sessions import Session, run_completed
+from reflexio_agent.core.sessions import RUN_COMPLETE, Session, run_completed
 from reflexio_agent.models import Requests
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.tools import vault
@@ -146,20 +147,42 @@ def ask_summary(session, rows, media, secret, config, check, *, demo=False, auto
     return result
 
 
-def summarize(session, secret, config, *, demo=False):
-    root = vault.selected()
-    if root is None:
-        raise ValueError("Choose a notes folder in Settings → Notes first.")
-    rows = session.events()
-    media = [row for row in rows if row["kind"] in {"attachment", "document_attachment"}][-2:]
-    result = ask_summary(session, rows, media, secret, config, lambda: None, demo=demo)
-    save(session, root, result.get("title"), result.get("content"))
+def summarize(session, secret, config, *, demo=False, reservation=None):
+    with nullcontext() if reservation is not None else session.run_lock():
+        run = str(uuid4())
+        session.add(run, "started", {"command": "/summarize"})
+
+        def check():
+            if session.cancelled(run):
+                raise InterruptedError("Run cancelled")
+
+        try:
+            root = vault.selected()
+            if root is None:
+                raise ValueError("Choose a notes folder in Settings → Notes first.")
+            rows = session.events()
+            media = [row for row in rows if row["kind"] in {"attachment", "document_attachment"}][
+                -2:
+            ]
+            result = ask_summary(session, rows, media, secret, config, check, demo=demo)
+            check()
+            save(session, root, result.get("title"), result.get("content"))
+        except (InterruptedError, ValueError) as exc:
+            session.add(run, "finished", str(exc))
+        except Exception:
+            session.add(run, "finished", "Could not save the session note.")
+        else:
+            session.add(run, "notice", "Saved the session note.")
+            session.add(run, "finished", RUN_COMPLETE)
 
 
 def capture(session, root, after, secret, check):
     if linked_note(session, root) is not None:
         return
-    rows = session.events()
+    # Take a snapshot while the conversation is idle. Release its run lock before
+    # contacting the provider so the user can start another turn at any time.
+    with session.run_lock():
+        rows = session.events()
     completed = {row["run"] for row in rows if run_completed(row) and row["time"] >= after}
     vault_id = hashlib.sha256(str(root).encode()).hexdigest()
     marker = session.path / "notes-reviewed"
@@ -184,11 +207,15 @@ def capture(session, root, after, secret, check):
     ]
     followups = {row["id"] for row in messages[-6:] if row["seq"] > latest[0]["seq"]}
     context = [row for row in messages if row["run"] in sources or row["id"] in followups]
-    result = ask_summary(session, context, latest, secret, None, check, automatic=True)
-    check()
-    with session.run_lock():
-        session.ensure_available()
+
+    def check_review():
         check()
+        if not vault.auto_capture(root):
+            raise InterruptedError()
+
+    result = ask_summary(session, context, latest, secret, None, check_review, automatic=True)
+    with session.learning_commit():
+        check_review()
         if (session.path / "archived").exists():
             return
         if result.get("save") is True:

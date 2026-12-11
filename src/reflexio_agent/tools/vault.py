@@ -25,8 +25,11 @@ def selected() -> Path | None:
     return Path(path) if isinstance(path, str) and path else None
 
 
-def auto_capture() -> bool:
-    return read_config().get("notes_auto_capture") is True
+def auto_capture(root: Path | None = None) -> bool:
+    config = read_config()
+    return config.get("notes_auto_capture") is True and (
+        root is None or config.get("vault_path") == str(root)
+    )
 
 
 def set_auto_capture(enabled: bool):

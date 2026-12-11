@@ -46,16 +46,10 @@ def send(
 ):
     cmd, _, arg = text.partition(" ")
     if text.strip() == "/summarize":
-        try:
-            if not capabilities.vault_access:
-                raise ValueError("Save session notes from chat on the agent host.")
-            session_notes.summarize(session, secret, config, demo=demo)
-            value = "Saved the session note."
-        except ValueError as exc:
-            value = str(exc)
-        except Exception:
-            value = "Could not save the session note."
-        session.add(str(uuid4()), "notice", value)
+        if capabilities.vault_access:
+            session_notes.summarize(session, secret, config, demo=demo, reservation=reservation)
+        else:
+            session.add(str(uuid4()), "notice", "Save session notes from chat on the agent host.")
     elif cmd in {"/extract", "/tune"}:
         run(
             session,

@@ -1178,6 +1178,12 @@
       el(`#dashboardSidebar [data-collection="${name}"]`).focus();
     }
     const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
+    el("#dashboardSidebar").addEventListener("click", event => {
+      if (event.target.closest("[data-collection]")) {
+        sessionNotePage.hidden = true;
+        el("#dashboardPage").hidden = false;
+      }
+    });
     sessionNoteLink.onclick = async () => {
       const target = id;
       openDashboard("sessions");
@@ -2401,8 +2407,12 @@
         } else if (e.kind === "started") {
           s.append(node("strong", e.data.command));
           if (!finishedRuns.has(e.run)) {
-            const status = node("p", e.data.command === "/extract"
-              ? "Extracting memories from this conversation…" : "Reviewing existing memories and skills…");
+            const message = {
+              "/extract": "Extracting memories from this conversation…",
+              "/summarize": "Summarizing this conversation…",
+              "/tune": "Reviewing existing memories and skills…",
+            }[e.data.command];
+            const status = node("p", localize(message || "Working…"));
             status.setAttribute("role", "status");
             s.append(status);
           }
@@ -2791,7 +2801,7 @@
       const text = input.value;
       const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
-      if (["/extract", "/tune"].includes(text.trim())) {
+      if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
         closeCommands();
         pending.textContent = "Starting " + text.trim() + "…";
         pending.hidden = false;
@@ -2970,7 +2980,6 @@
       });
     }
     const commands = [
-      ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Consolidate existing memories and skills"],
       ["/candidates", "List proposed changes"],
@@ -2978,9 +2987,11 @@
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
       ["/apply ID", "Apply a proposal"],
       ["/undo TARGET", "Restore memory/NAME or undo an applied proposal ID"],
+      ...(local ? [["/summarize", "Save a summary of this conversation as a note"]] : []),
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/summarize": "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
       "/extract": "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
       "/tune": "M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M8 14v6",
       "/candidates": "M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1",
