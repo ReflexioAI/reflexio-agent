@@ -15,6 +15,25 @@ from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_
 from reflexio_agent.tools.workspace import clear_scratch
 
 TITLE_REVISION_FILE = "titles.changed"
+# Files that coordinate a live run between processes. Their names are an on-disk protocol.
+RUN_LOCK_FILE = "run.lock"
+DRAFT_FILE = "partial.txt"
+TITLE_FILE = "title.txt"
+RUN_COMPLETE = "complete"
+
+
+def run_completed(event) -> bool:
+    """Whether a journal event records a run that finished successfully."""
+    return event["kind"] == "finished" and event["data"] == RUN_COMPLETE
+
+
+def run_failed(event) -> bool:
+    """Whether a journal event records a run that ended without completing."""
+    return event["kind"] == "finished" and event["data"] != RUN_COMPLETE
+
+
+def _run_lock(folder: Path, **options) -> FileLock:
+    return FileLock(str(folder / RUN_LOCK_FILE), timeout=0, **options)
 
 
 class Session:
@@ -65,6 +84,57 @@ class Session:
                 os.fsync(stream.fileno())
             return item
 
+    def run_lock(self) -> FileLock:
+        """Return the cross-process lock that admits one run at a time without waiting."""
+        return _run_lock(self.path)
+
+    def reserve_run(self) -> FileLock:
+        """Hold the run lock for a run started on another thread; raise Timeout when busy."""
+        lock = _run_lock(self.path, thread_local=False)
+        lock.acquire()
+        return lock
+
+    def close_abandoned_runs(self, history):
+        """Record runs in history that started but never finished, such as after a crash."""
+        started = {e["run"] for e in history if e["kind"] == "started"}
+        ended = {e["run"] for e in history if e["kind"] == "finished"}
+        for abandoned in started - ended:
+            self.add(abandoned, "finished", "Interrupted before completion")
+
+    def write_draft(self, text: str):
+        """Publish the streaming reply so other processes can show it while the run continues."""
+        temp = self.path / "partial.tmp"
+        temp.write_text(text)
+        os.replace(temp, self.path / DRAFT_FILE)
+
+    def draft(self) -> str | None:
+        try:
+            return (self.path / DRAFT_FILE).read_text()
+        except FileNotFoundError:
+            return None
+
+    def clear_draft(self):
+        (self.path / DRAFT_FILE).unlink(missing_ok=True)
+
+    def cancel_latest_run(self):
+        """Ask the most recently started run to stop at its next check."""
+        starts = [e for e in self.events() if e["kind"] == "started"]
+        if starts:
+            (self.path / ("cancel-" + starts[-1]["run"])).touch()
+
+    def cancelled(self, run: str) -> bool:
+        return (self.path / ("cancel-" + run)).exists()
+
+    def has_title(self) -> bool:
+        return (self.path / TITLE_FILE).exists()
+
+    def title_lock(self) -> FileLock:
+        """Return the lock that lets one worker name this conversation without waiting."""
+        return FileLock(str(self.path / "title.lock"), timeout=0)
+
+    def set_title(self, title: str):
+        write_title(self.path, title)
+
     def artifact(self, data: bytes, suffix: str) -> Path:
         folder = self.path / "artifacts"
         folder.mkdir(exist_ok=True)
@@ -105,11 +175,7 @@ class Session:
                 (
                     e
                     for e in events
-                    if e["id"] == event_id
-                    and (
-                        e["kind"] == "assistant"
-                        or (e["kind"] == "finished" and e["data"] != "complete")
-                    )
+                    if e["id"] == event_id and (e["kind"] == "assistant" or run_failed(e))
                 ),
                 None,
             )
@@ -178,7 +244,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
         if (folder / "deleted").exists() or (not needle and (folder / "archived").exists()):
             continue
         try:
-            title = (folder / "title.txt").read_text(encoding="utf-8")
+            title = (folder / TITLE_FILE).read_text(encoding="utf-8")
         except FileNotFoundError:
             title = None
         snippet = None
@@ -194,9 +260,7 @@ def sidebar_sessions(query: str = "", *, include_updated: bool = False):
                     kind, data = event["kind"], event["data"]
                     if kind == "started" and isinstance(data, dict):
                         data = data.get("command")
-                    elif kind not in {"user", "assistant", "notice"} and not (
-                        kind == "finished" and data != "complete"
-                    ):
+                    elif kind not in {"user", "assistant", "notice"} and not run_failed(event):
                         continue
                     if not isinstance(data, str) or not (message := " ".join(data.split())):
                         continue
@@ -250,7 +314,7 @@ def pin_session(identity, pinned):
 def write_title(folder, title):
     with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
         tmp.write(title)
-    Path(tmp.name).replace(folder / "title.txt")
+    Path(tmp.name).replace(folder / TITLE_FILE)
     (folder.parent.parent / TITLE_REVISION_FILE).touch()
 
 
@@ -262,7 +326,7 @@ def change_session(identity, action, title=None):
     folder = home() / "sessions" / identity
     if folder.is_symlink() or not folder.is_dir():
         raise FileNotFoundError(identity)
-    with FileLock(str(folder / "run.lock"), timeout=0), FileLock(str(folder / "writer.lock")):
+    with _run_lock(folder), FileLock(str(folder / "writer.lock")):
         if action != "delete" and (folder / "deleted").exists():
             raise FileNotFoundError(identity)
         if action == "rename":
@@ -286,7 +350,7 @@ def change_session(identity, action, title=None):
             pending.touch()
             (folder / "deleted").touch()
             for item in folder.iterdir():
-                if item.name in {"run.lock", "writer.lock", "deleted", "delete-pending"}:
+                if item.name in {RUN_LOCK_FILE, "writer.lock", "deleted", "delete-pending"}:
                     continue
                 if item.is_dir() and not item.is_symlink():
                     shutil.rmtree(item)
@@ -316,7 +380,7 @@ def reap_scratch():
         try:
             if str(UUID(folder.name)) != folder.name or folder.resolve() != folder:
                 continue
-            with FileLock(str(folder / "run.lock"), timeout=0):
+            with _run_lock(folder):
                 clear_scratch(folder)
         except (Timeout, ValueError):
             continue

@@ -108,6 +108,4 @@ def send(
 
 
 def stop(session: Session):
-    starts = [e for e in session.events() if e["kind"] == "started"]
-    if starts:
-        (session.path / ("cancel-" + starts[-1]["run"])).touch()
+    session.cancel_latest_run()

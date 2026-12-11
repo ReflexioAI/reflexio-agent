@@ -34,6 +34,7 @@ from reflexio_agent.core.sessions import (
     pin_session,
     reap_scratch,
     resume_deletions,
+    run_completed,
     sidebar_sessions,
 )
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
@@ -441,7 +442,7 @@ def serve(
                             if row["kind"] == "started":
                                 run_id = row["run"]
                             if row["kind"] == "finished" and row["run"] == run_id:
-                                kind = "finished" if row["data"] == "complete" else "stopped"
+                                kind = "finished" if run_completed(row) else "stopped"
                                 return self.reply(200, {"kind": kind})
                             if row["kind"] == "notice":
                                 return self.reply(200, {"kind": "notice"})
@@ -453,11 +454,8 @@ def serve(
                     for row in rows:
                         if row["kind"] == "host_review_approval":
                             row["data"] = None
-                    partial = s.path / "partial.txt"
-                    try:
-                        rows.append({"kind": "draft", "data": partial.read_text()})
-                    except FileNotFoundError:
-                        pass
+                    if (draft := s.draft()) is not None:
+                        rows.append({"kind": "draft", "data": draft})
                     if self.headers.get("X-Reflexio-Render") == "markdown":
                         for row in rows:
                             if row["kind"] in {"assistant", "draft"}:
@@ -840,9 +838,8 @@ def serve(
                         else:
                             image = None
 
-                    reservation = FileLock(str(s.path / "run.lock"), thread_local=False)
                     try:
-                        reservation.acquire(timeout=0)
+                        reservation = s.reserve_run()
                     except Timeout:
                         return self.reply(409, {"error": "Conversation is busy"})
 

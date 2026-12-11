@@ -11,7 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
-from reflexio_agent.core.sessions import Session, reap_scratch
+from reflexio_agent.core.sessions import Session, reap_scratch, run_failed
 from reflexio_agent.interfaces.shared import send
 from reflexio_agent.secrets import credential
 
@@ -244,11 +244,9 @@ def dispatch(p, a):
 
                         if (table := tool_forecast_table(item["data"])) is not None:
                             Console().print(table)
-                    elif item["kind"] == "finished" and item["data"] != "complete":
+                    elif run_failed(item):
                         print(item["data"], file=sys.stderr)
             else:
                 print(json.dumps({"session": s.id, "events": events}))
-            if any(
-                e["kind"] == "finished" and e["data"] != "complete" for e in s.events()[offset:]
-            ):
+            if any(run_failed(e) for e in s.events()[offset:]):
                 raise SystemExit(1)
