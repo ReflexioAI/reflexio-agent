@@ -354,7 +354,8 @@ def test_wizard_cancels_or_activates_an_existing_account(monkeypatch, choices, a
 
 
 @pytest.mark.unit
-def test_wizard_reprompts_until_cancelled(monkeypatch, capsys):
+def test_wizard_reprompts_until_cancelled(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     answers = iter(["", "4", "Q"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     monkeypatch.setattr(cli_setup, "configure", lambda *args, **kwargs: pytest.fail("configured"))

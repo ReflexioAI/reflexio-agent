@@ -171,6 +171,9 @@ def test_checkout_runtime_is_used_without_downloading(tmp_path, monkeypatch):
 @pytest.mark.unit
 def test_linux_download_without_executable_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    # Use a checkout without Electron, so the archive path runs where Electron is installed.
+    checkout = tmp_path / "checkout/src/reflexio_agent/interfaces/desktop.py"
+    monkeypatch.setattr(desktop, "__file__", str(checkout))
     monkeypatch.setattr(desktop.sys, "platform", "linux")
     monkeypatch.setattr(desktop.platform, "machine", lambda: "aarch64")
     payload = b"archive"

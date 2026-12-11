@@ -378,7 +378,12 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     )
     assert rows[-1]["data"] == "Approved https://store.example"
 
-    assert host.post("/send", json={"id": session, "text": "app Notes"}).is_success
+    # The previous turn may still hold its run lock briefly after its reply appears.
+    sent = wait_for(
+        lambda: host.post("/send", json={"id": session, "text": "app Notes"}),
+        lambda response: response.status_code != 409,
+    )
+    assert sent.is_success
     request = pending()
     blocked = host.post(
         "/access-rules", json={"group": "apps", "target": "Notes", "decision": "block"}
@@ -530,10 +535,15 @@ def test_shared_listener_sheds_connections_beyond_its_worker_limit(shared_host):
     finally:
         for connection in idle:
             connection.close()
-    wait_for(
-        lambda: shared_host.remote.get("/sessions").status_code,
-        lambda status: status == 200,
-    )
+
+    def status():
+        # Until the closed sockets free their worker slots, new connections are dropped.
+        try:
+            return shared_host.remote.get("/sessions").status_code
+        except httpx.TransportError:
+            return None
+
+    wait_for(status, lambda status: status == 200)
 
 
 def refused_start(*args, **kwargs):
