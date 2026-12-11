@@ -101,16 +101,14 @@ class Catalog:
                         key = (kind, name)
                         # Prefer the original query's excerpt for shared matches.
                         if index == 1 or key not in matches:
-                            matches[key] = snippet
+                            matches[key] = snippet[:600]
         ranked = [(kind, name, snippet) for (kind, name), snippet in matches.items()]
         unicode_rank = unicode_matches(entries, query + " " + expansion)
         if unicode_rank:
             ranked = fuse(ranked, unicode_rank)
         if semantic:
             ranked = fuse(ranked, semantic)
-        return "\n".join(f"{kind}/{name}: {snippet[:1400]}" for kind, name, snippet in ranked[:20])[
-            :6000
-        ]
+        return "\n".join(f"{kind}/{name}: {snippet}" for kind, name, snippet in ranked[:20])[:6000]
 
     def _keyword_matches(self, terms):
         # Some system Python builds omit the optional SQLite FTS5 extension.

@@ -1,83 +1,43 @@
+import re
 import unicodedata
-from bisect import bisect_left
-from collections import Counter
+from itertools import groupby
+
+EXCERPT_SIZE = 800
+EXCERPT_STEP = 200
 
 
 def _normalize(text):
     return unicodedata.normalize("NFKC", text).casefold()
 
 
+def _latin_or_ascii(char):
+    return char.isascii() or unicodedata.name(char, "").startswith("LATIN ")
+
+
 def _runs(text):
-    start = 0
-    script = None
-    for index, char in enumerate(text):
-        folded = char if char.isascii() else _normalize(char)
-        first = folded[0]
-        if len(folded) > 1 and not first.isalnum():
-            first = next((item for item in folded if item.isalnum()), first)
-        if unicodedata.category(first).startswith("M"):
-            continue
-        next_script = (
-            first.isascii() or unicodedata.name(first, "").startswith("LATIN ")
-            if first.isalnum()
-            else None
-        )
-        if next_script != script:
-            if script is not None:
-                yield script, start, text[start:index]
-            start, script = index, next_script
-    if script is not None:
-        yield script, start, text[start:]
+    for token in re.findall(r"[^\W_]+", _normalize(text)):
+        for latin, chars in groupby(token, _latin_or_ascii):
+            yield latin, "".join(chars)
 
 
-def _positions(text, words, grams):
-    for latin, offset, source in _runs(text):
-        run = _normalize(source)
+def _coverage(text, words, grams):
+    hits = set()
+    for latin, run in _runs(text):
         if latin:
             if run in words:
-                yield offset, offset + len(source), run
+                hits.add(run)
         else:
-            for gram in grams:
-                index = run.find(gram)
-                while index >= 0:
-                    start, end = index, index + len(gram)
-                    if source != run:
-
-                        def length(pos, source=source):
-                            return len(_normalize(source[:pos]))
-
-                        start = bisect_left(range(len(source) + 1), start, key=length)
-                        end = bisect_left(range(len(source) + 1), end, key=length)
-                    yield offset + start, offset + end, gram
-                    index = run.find(gram, index + 1)
-
-
-def _excerpt(body, positions):
-    hits = sorted((hit for hit in positions if hit[1] - hit[0] <= 600), key=lambda hit: hit[1])
-    counts = Counter()
-    left, best, offset = 0, 0, 0
-    for start, end, term in hits:
-        counts[term] += 1
-        while end - hits[left][0] > 600:
-            old = hits[left][2]
-            counts[old] -= 1
-            if not counts[old]:
-                del counts[old]
-            left += 1
-        if len(counts) > best:
-            best = len(counts)
-            offset = max(0, end - 600, min(start, hits[left][0]) - 80)
-    return body[offset : offset + 600]
+            hits.update(gram for gram in grams if gram in run)
+    return hits
 
 
 def unicode_matches(entries, query):
-    """Use the OSS Unicode coverage approach for unsegmented and mixed-script text."""
+    """Use OSS Unicode coverage for unsegmented and mixed-script text."""
     if not any(char.isalnum() and not char.isascii() for char in query):
         return []
     grams = {}
     words = {}
-    for latin, _, original in _runs(query[:4000]):
-        run = _normalize(original)
+    for latin, run in _runs(query[:4000]):
         if latin:
             words[run] = None
         else:
@@ -85,14 +45,22 @@ def unicode_matches(entries, query):
             grams.update(dict.fromkeys(terms))
     grams = tuple(grams)[:16]
     words = set(list(words)[: 16 - len(grams)])
+    term_count = len(words) + len(grams)
     matches = []
     for (kind, name), body in entries.items():
-        positions = list(_positions(body, words, grams))
-        score = len(
-            {hit[2] for hit in positions} | {hit[2] for hit in _positions(name, words, grams)}
-        )
+        title_hits = _coverage(name, words, grams)
+        score, best = 0, ""
+        # Score overlapping slices of the original text. A group of hits spanning
+        # up to 600 source characters fits in at least one 800-character slice.
+        for offset in range(0, max(1, len(body) - (EXCERPT_SIZE - EXCERPT_STEP)), EXCERPT_STEP):
+            excerpt = body[offset : offset + EXCERPT_SIZE]
+            coverage = len(title_hits | _coverage(excerpt, words, grams))
+            if coverage > score:
+                score, best = coverage, excerpt
+            if score == term_count:
+                break
         if score:
-            matches.append((-score, kind, name, _excerpt(body, positions)))
+            matches.append((-score, kind, name, best))
     return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
 
 
