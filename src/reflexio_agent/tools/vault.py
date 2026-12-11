@@ -16,6 +16,8 @@ from reflexio_agent.configuration.setup import write_config
 MAX_NOTE_BYTES = 256_000
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+UNSUPPORTED_MODE = {errno.ENOTSUP, errno.ENOSYS, errno.EPERM}
+UNSUPPORTED_LINK = UNSUPPORTED_MODE | {errno.EXDEV}
 
 
 def selected() -> Path | None:
@@ -138,6 +140,11 @@ def write_exclusive(fd, name, content, mode):
         try:
             stream.write(content)
             stream.flush()
+            try:
+                os.fchmod(stream.fileno(), permissions)
+            except OSError as exc:
+                if exc.errno not in UNSUPPORTED_MODE:
+                    raise
         except OSError:
             with suppress(FileNotFoundError):
                 current = os.stat(name, dir_fd=fd, follow_symlinks=False)
@@ -146,55 +153,85 @@ def write_exclusive(fd, name, content, mode):
             raise
 
 
-def write_note(fd, name, content, mode):
+@contextmanager
+def stage_note(fd, content, mode):
     temporary = f".reflexio-{uuid4().hex}.tmp"
+    write_exclusive(fd, temporary, content, mode)
     try:
-        write_exclusive(fd, temporary, content, mode)
-        try:
-            os.link(temporary, name, src_dir_fd=fd, dst_dir_fd=fd)
-        except OSError as exc:
-            if exc.errno not in {errno.ENOTSUP, errno.ENOSYS, errno.EPERM, errno.EXDEV}:
-                raise
-            write_exclusive(fd, name, content, mode)
+        yield temporary
     finally:
-        with suppress(FileNotFoundError):
-            os.unlink(temporary, dir_fd=fd)
+        os.unlink(temporary, dir_fd=fd)
 
 
-def move_revision(root, fd, name, expected, new_content):
-    # Keep the displaced inode in the vault trash so writes through an existing
-    # file handle remain recoverable, including writes made by another editor.
+def publish_note(source, staged, fd, name, content, mode):
+    try:
+        os.link(staged, name, src_dir_fd=source, dst_dir_fd=fd)
+    except OSError as exc:
+        if exc.errno not in UNSUPPORTED_LINK:
+            raise
+        write_exclusive(fd, name, content, mode)
+        return False
+    return True
+
+
+def write_note(fd, name, content, mode):
+    with stage_note(fd, content, mode) as staged:
+        publish_note(fd, staged, fd, name, content, mode)
+
+
+def move_revision(root, parents, fd, name, expected, replacement=None):
+    try:
+        return move_to_trash(root, (".trash",), fd, name, expected, replacement)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV or not parents:
+            raise
+        return move_to_trash(root, (*parents, ".trash"), fd, name, expected, replacement)
+
+
+def move_to_trash(root, trash_path, fd, name, expected, replacement):
+    # Keep the displaced inode so writes through another editor's open handle
+    # remain recoverable even if they arrive after the move.
     destination = uuid4().hex
-    recovery = f".trash/{destination}/{name}"
-    with directory(root, (".trash",), create=True) as trash:
+    recovery = "/".join((*trash_path, destination, name))
+    with directory(root, trash_path, create=True) as trash:
         os.mkdir(destination, mode=0o700, dir_fd=trash)
         try:
-            target = os.open(destination, DIRECTORY, dir_fd=trash)
-            try:
+            with directory(root, (*trash_path, destination)) as target:
                 current, _ = read_note(fd, name)
                 if revision(current) != expected:
                     raise ValueError("The note changed. Read it again before editing or deleting.")
                 os.rename(name, name, src_dir_fd=fd, dst_dir_fd=target)
                 try:
                     moved, mode = read_note(target, name)
-                    changed = revision(moved) != expected
-                    if changed or new_content is not None:
-                        write_note(fd, name, moved if changed else new_content, mode)
                 except (OSError, ValueError) as exc:
+                    raise ValueError(f"Recover the moved note at {recovery}.") from exc
+                try:
+                    if revision(moved) != expected:
+                        write_note(fd, name, moved, mode)
+                        raise ValueError(
+                            "The note changed. The newer version was restored. "
+                            f"A recovery copy is at {recovery}."
+                        )
+                    if replacement is not None:
+                        staged, content = replacement
+                        try:
+                            publish_note(fd, staged, fd, name, content, mode)
+                        except OSError as exc:
+                            with suppress(OSError):
+                                if publish_note(target, name, fd, name, moved, mode):
+                                    os.unlink(name, dir_fd=target)
+                            raise ValueError(
+                                f"Could not publish the edit. If the original is unavailable, "
+                                f"recover it at {recovery}."
+                            ) from exc
+                except OSError as exc:
                     raise ValueError(
                         f"Could not finish the change. Recover the note at {recovery}."
                     ) from exc
-                if changed:
-                    raise ValueError(
-                        f"The note changed before the operation. The newer version was restored. "
-                        f"A recovery copy is at {recovery}."
-                    )
-            finally:
-                os.close(target)
-        except (OSError, ValueError):
+        finally:
+            # A successful move leaves a recoverable file here.
             with suppress(OSError):
                 os.rmdir(destination, dir_fd=trash)
-            raise
     return recovery
 
 
@@ -226,13 +263,15 @@ def operate(root: Path, args: dict) -> dict:
         if op == "create":
             write_note(fd, name, new, 0o600)
             return {"created": path, "revision": revision(new)}
-        previous, _ = read_note(fd, name)
+        previous, mode = read_note(fd, name)
         version = revision(previous)
         if op == "read":
             return {"path": path, "content": previous.decode("utf-8"), "revision": version}
         if args.get("revision") != version:
             raise ValueError("The note changed. Read it again before editing or deleting.")
-        recovery = move_revision(root, fd, name, version, new if op == "update" else None)
         if op == "update":
+            with stage_note(fd, new, mode) as staged:
+                recovery = move_revision(root, parents, fd, name, version, (staged, new))
             return {"updated": path, "revision": revision(new), "previous_version": recovery}
+        recovery = move_revision(root, parents, fd, name, version)
         return {"trashed": path, "destination": recovery}

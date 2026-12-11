@@ -235,3 +235,64 @@ def test_create_without_hard_link_support(tmp_path, monkeypatch):
         vault.execute(root, {**operation, "content": "Replacement"})
     assert (root / "Note.md").read_text(encoding="utf-8") == "Original"
     assert [p.name for p in root.iterdir()] == ["Note.md"]
+
+
+def test_update_preserves_file_permissions_and_recovers_from_publish_failure(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    note = root / "Note.md"
+    note.write_text("Original", encoding="utf-8")
+    note.chmod(0o644)
+    current = vault.execute(root, {"op": "read", "path": note.name})
+    update = {
+        "op": "update",
+        "path": note.name,
+        "content": "Edited",
+        "revision": current["revision"],
+    }
+    publish = vault.publish_note
+
+    def fail_edit(source, staged, fd, name, content, mode):
+        if content == b"Edited":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return publish(source, staged, fd, name, content, mode)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "publish_note", fail_edit)
+        with pytest.raises(ValueError, match="Could not publish"):
+            vault.execute(root, update)
+        assert note.read_text(encoding="utf-8") == "Original"
+
+    previous_umask = os.umask(0o077)
+    try:
+        vault.execute(root, update)
+    finally:
+        os.umask(previous_umask)
+    assert note.read_text(encoding="utf-8") == "Edited"
+    assert note.stat().st_mode & 0o777 == 0o644
+
+
+def test_update_uses_a_recovery_folder_on_the_notes_own_volume(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    path = "Mounted/Note.md"
+    current = vault.execute(root, {"op": "create", "path": path, "content": "Original"})
+    rename = os.rename
+    moves = []
+
+    def reject_cross_device(source, destination, **kwargs):
+        moves.append(source)
+        if len(moves) == 1:
+            raise OSError(errno.EXDEV, "Cross-device link")
+        rename(source, destination, **kwargs)
+
+    monkeypatch.setattr(os, "rename", reject_cross_device)
+    result = vault.execute(
+        root, {"op": "update", "path": path, "content": "Edited", "revision": current["revision"]}
+    )
+    recovery = result["previous_version"]
+    assert recovery.startswith("Mounted/.trash/")
+    assert (root / recovery).read_text(encoding="utf-8") == "Original"
+    assert (root / path).read_text(encoding="utf-8") == "Edited"
