@@ -16,6 +16,7 @@
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg> Search</button>
+      <button id="openTodos" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> To-dos</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
@@ -245,6 +246,24 @@
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
+  <dialog id="todos" class="popup" aria-labelledby="todosTitle">
+    <header><h2 id="todosTitle">To-dos</h2>
+      <button id="refreshTodos">Refresh</button>
+      <button id="closeTodos" aria-label="Close" autofocus>×</button>
+    </header>
+    <p id="todoStatus" role="status"></p>
+    <div id="todoGroups"></div>
+    <button id="setupTodos" class="primary" hidden>Choose Reminders list</button>
+    <form id="todoForm" hidden>
+      <label for="todoList">Apple Reminders</label>
+      <select id="todoList" required></select>
+      <button class="primary" id="connectTodos">Connect</button>
+    </form>
+    <details id="todoManage" hidden>
+      <summary>Apple Reminders</summary>
+      <button id="disconnectTodos">Disconnect</button>
+    </details>
+  </dialog>
   <dialog id="vaultDialog" class="popup" aria-labelledby="vaultDialogHeading">
     <h2 id="vaultDialogHeading">Set up notes folder</h2>
     <button type="button" id="vaultBrowse" hidden>Browse folders…</button>
@@ -1747,6 +1766,98 @@
           toggle.disabled = false;
         }
       };
+    }
+    const todos = el("#todos"), openTodos = el("#openTodos"), setupTodos = el("#setupTodos");
+    const todoForm = el("#todoForm"), todoList = el("#todoList"), refreshTodos = el("#refreshTodos");
+    const todoManage = el("#todoManage");
+    openTodos.hidden = "{{computer_use}}" !== "true";
+    openTodos.onclick = () => {
+      todos.showModal();
+      if (!refreshTodos.disabled) void loadTodos();
+    };
+    el("#closeTodos").onclick = () => todos.close();
+    setupTodos.onclick = () => loadTodos("lists");
+    refreshTodos.onclick = () => loadTodos();
+    todoForm.onsubmit = event => {
+      event.preventDefault();
+      void loadTodos("connect", todoList.value);
+    };
+    el("#disconnectTodos").onclick = () => loadTodos("connect", "");
+    async function loadTodos(action = "read", listId = "") {
+      const status = el("#todoStatus"), body = el("#todoGroups");
+      refreshTodos.disabled = true;
+      todoManage.open = false;
+      setupTodos.hidden = todoForm.hidden = todoManage.hidden = true;
+      body.replaceChildren();
+      status.textContent = localize("Loading…");
+      try {
+        const response = await api("/todos", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({action, list_id: listId}),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          todoManage.hidden = !data.connected;
+          setupTodos.hidden = Boolean(data.connected);
+          throw Error();
+        }
+        if (data.lists?.length === 0) {
+          status.textContent = localize("Create a list in Apple Reminders, then try again.");
+          setupTodos.hidden = false;
+          return;
+        }
+        if (data.lists) {
+          todoList.replaceChildren(new Option(localize("Choose Reminders list"), ""));
+          for (const list of data.lists) todoList.add(new Option(list.account + " · " + list.name, list.id));
+          todoForm.hidden = false;
+          status.textContent = localize("Chat can read and change this list. Your AI provider may receive task titles.");
+          todoList.focus();
+          return;
+        }
+        if (!data.items) {
+          status.textContent = localize("Connect a list from Apple Reminders to manage to-dos in chat.");
+          setupTodos.hidden = false;
+          return;
+        }
+        const done = data.items.filter(item => item.done);
+        status.textContent = data.name + " · " + (data.items.length
+          ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
+          : localize("Ask in chat to add a to-do."));
+        const open = data.items.filter(item => !item.done);
+        const dated = open.filter(item => item.due).sort((a, b) => a.due.localeCompare(b.due));
+        const sections = [
+          [localize("Overdue"), dated.filter(item => item.due < data.today)],
+          [localize("Today"), dated.filter(item => item.due === data.today)],
+          [localize("Upcoming"), dated.filter(item => item.due > data.today)],
+          [localize("No date"), open.filter(item => !item.due)],
+        ];
+        for (const [heading, items] of sections) {
+          if (!items.length) continue;
+          const list = node("ul", "");
+          for (const item of items) {
+            const row = node("li", "");
+            row.append(node("span", item.title));
+            if (item.due && item.due !== data.today) {
+              const date = new Date(item.due + "T12:00:00");
+              row.append(node("time", date.toLocaleDateString(document.documentElement.lang || undefined, {dateStyle: "medium"})));
+            }
+            list.append(row);
+          }
+          body.append(node("h3", heading), list);
+        }
+        if (done.length) {
+          const finished = node("details", "");
+          const completed = node("ul", "");
+          for (const item of done) completed.append(node("li", item.title));
+          finished.append(node("summary", localize("Completed") + " (" + done.length + ")"), completed);
+          body.append(finished);
+        }
+        todoManage.hidden = false;
+      } catch {
+        status.textContent = localize("Check Automation access to Reminders and refresh.");
+      } finally {
+        refreshTodos.disabled = false;
+      }
     }
     el("#vaultNav").hidden = !local;
     el("#vaultNav").onclick = () => {

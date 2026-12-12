@@ -84,6 +84,20 @@ session notes up to date** to let the selected AI provider review existing
 linked notes alongside new completed turns. Reflexio appends meaningful
 changes to the same file and preserves your edits.
 
+## To-dos on Mac
+
+Open **To-dos** under Search on the Mac running the service. Choose an Apple
+Reminders list and connect it. Allow macOS Automation access when prompted.
+For a separate list, create one in Reminders before connecting. The selected
+list stays in Reminders and follows its account’s sync settings.
+
+Ask in chat to add tasks, rename them, mark them complete, reopen or delete
+them. Try “Track my move with three next steps.” Reopen **To-dos** or click
+**Refresh** after changes. Under **Apple Reminders**, disconnect to stop
+sharing the list or switch lists. Your AI provider may receive task titles.
+Tracking a goal does not schedule background work. This feature requires
+host commands enabled and a chat on the Mac itself.
+
 ## Connect from a phone, iPad, or another computer
 
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)

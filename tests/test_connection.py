@@ -120,6 +120,8 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     (client / "service.url").write_text((tmp_path / "host/service.url").read_text())
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
+                    # The chat markup can appear before the Agent details listener loads.
+                    page.wait_for_load_state("domcontentloaded")
                     (client / "last-agent.url").write_text("http://127.0.0.1:1")
                     page.get_by_role("button", name="Agent details").click()
                     expect(page.locator("#machineStatus")).to_have_text("Connected")

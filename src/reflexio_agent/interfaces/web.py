@@ -58,7 +58,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
-from reflexio_agent.tools import vault
+from reflexio_agent.tools import reminders, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 
@@ -75,6 +75,7 @@ HOST_ONLY_POSTS = frozenset(
         "/chrome",
         "/access-rules",
         "/vault",
+        "/todos",
     }
 )
 
@@ -83,6 +84,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/todos": {"action": str, "list_id?": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
     "/settings": {
@@ -710,6 +712,7 @@ def serve(
                 else None,
                 review_host=self.local() and terminal_mode == "review",
                 app_access=self.local() and mac_apps,
+                reminders_list=reminders.selected() if self.local() and mac_apps else None,
                 vault_access=self.local(),
             )
 
@@ -902,6 +905,14 @@ def serve(
                         ipad=args.get("ipad") is True,
                     )
                     return self.reply(200, {})
+                if self.path == "/todos":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    try:
+                        result = reminders.sidebar(args["action"], args.get("list_id", ""))
+                    except (ValueError, OSError):
+                        return self.reply(409, {"connected": bool(reminders.selected())})
+                    return self.reply(200, result)
                 if self.path == "/vault":
                     return self.change_vault(args)
                 if self.path == "/access-rules":

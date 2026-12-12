@@ -29,6 +29,7 @@ class Capabilities:
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
+    reminders_list: str | None = None
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -37,7 +38,9 @@ class Capabilities:
         (origin prompts and paired Chrome) and the notes folder. It loses host commands,
         host review and app launching, whose approvals belong to the top-level turn.
         """
-        return replace(self, host_prompt=None, review_host=False, app_access=False)
+        return replace(
+            self, host_prompt=None, review_host=False, app_access=False, reminders_list=None
+        )
 
 
 # The default for callers that grant nothing beyond the isolated workspace.
