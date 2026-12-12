@@ -649,6 +649,7 @@ def test_deleted_conversation_keeps_an_in_flight_draft(chat_page: Page, tmp_path
     draft.fill("Prior message")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    expect(page.locator("#runActivity")).to_be_hidden()
     session = page.evaluate("localStorage.session")
 
     sends = []
@@ -2904,7 +2905,9 @@ def test_chat_reads_a_pdf_attachment_and_reports_unreadable_files(chat_page, sam
         {"name": "report.pdf", "mimeType": "application/pdf", "buffer": b"Invalid"}
     )
     draft.fill("Explain this report")
-    draft.press("Enter")
+    with chat_page.expect_response(lambda response: response.url.endswith("/send")) as rejected:
+        draft.press("Enter")
+    assert rejected.value.status == 400
     dialog = chat_page.get_by_role("dialog", name="Message")
     expect(dialog).to_contain_text("Choose a valid PDF or Word file.")
     dialog.get_by_role("button", name="Close").click()
@@ -2913,7 +2916,9 @@ def test_chat_reads_a_pdf_attachment_and_reports_unreadable_files(chat_page, sam
         {"name": "report.pdf", "mimeType": "application/pdf", "buffer": sample_report}
     )
     expect(chat_page.locator("#attachmentInfo")).to_contain_text("Document")
-    draft.press("Enter")
+    with chat_page.expect_response(lambda response: response.url.endswith("/send")) as accepted:
+        draft.press("Enter")
+    assert accepted.value.ok
     reply = chat_page.get_by_role("region", name="Assistant reply")
     expect(reply).to_contain_text("[Page 1] Workshop report")
     expect(reply).to_contain_text("Bike repairs increased by 20 percent.")
@@ -2931,4 +2936,4 @@ def test_chat_pastes_image_data_as_an_attachment(chat_page):
     }""")
     expect(chat_page.locator("#attachmentPreview")).to_be_visible()
     chat_page.get_by_role("button", name="Send", exact=True).click()
-    expect(chat_page.get_by_alt_text("Attached image")).to_be_visible()
+    expect(chat_page.get_by_alt_text("Attached image", exact=True)).to_be_visible()
