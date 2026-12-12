@@ -17,7 +17,6 @@ DEFAULTS = dict(
     enabled=True,
     brief=True,
     checks=True,
-    limit=2,
     tasks=True,
     reminders=True,
     quiet=True,
@@ -36,6 +35,10 @@ def store():
         original = path.read_text() if path.exists() else "{}"
         state = json.loads(original)
         state["prefs"] = DEFAULTS | state.get("prefs", {})
+        if state["prefs"].pop("limit", None) is not None:
+            # The old daily quota stored only IDs and a three-hour cooldown.
+            state["checked"] = dict.fromkeys(state.get("checked", []))
+            state["retry"] = ""
         for key in ("jobs", "recent", "pending"):
             state.setdefault(key, [])
         yield state
@@ -52,8 +55,6 @@ def update(prefs, changes):
             raise ValueError("Unknown preference")
         if key in ("start", "end") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):
             raise ValueError("Invalid time")
-        if key == "limit" and value not in (1, 2):
-            raise ValueError("Invalid limit")
         prefs[key] = value
     if prefs["start"] == prefs["end"]:
         raise ValueError("Choose different times")
@@ -157,54 +158,59 @@ def refresh_watch(job, now):
             live["seen"] = current
 
 
+def deadline(item):
+    return item["due"] + "T" + (item.get("time") or "00:00")
+
+
 def daily(state, now, mac_apps):
     prefs = state["prefs"]
     today = now.date().isoformat()
     if state.get("date") != today:
-        state.update(date=today, briefed=False, checked=[], retry="")
+        state.update(date=today, briefed=False, retry="")
     if quiet(prefs, now) or not mac_apps or now.isoformat() < state["retry"]:
         return
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
-    check = (
-        prefs["checks"]
-        and len(state["checked"]) < prefs["limit"]
-        and (not prefs["brief"] or state["briefed"])
-    )
-    if not (brief or check):
+    if not (brief or prefs["checks"]):
         return
+
+    # Batch new items on the regular scan, but wake sooner for known deadlines.
     state["retry"] = (now + timedelta(minutes=30)).isoformat()
+    if prefs["brief"] and not state["briefed"] and not brief:
+        state["retry"] = min(state["retry"], today + "T" + prefs["end"])
     try:
         items = reminders.sidebar("read").get("items", [])
     except (ValueError, OSError):
         return
-    due = sorted(
+    tasks = sorted(
         (
-            i
-            for i in items
-            if i.get("owner") != "reflexio" and not i["done"] and i["due"] and i["due"] <= today
+            item
+            for item in items
+            if item.get("owner") != "reflexio"
+            and not item["done"]
+            and item["due"]
+            and item["due"] <= today
         ),
-        key=lambda i: i["due"],
+        key=deadline,
     )
-    if not due:
-        if brief:
-            state["briefed"] = True
-        return
+    current = now.isoformat()
+    due = [item for item in tasks if deadline(item) <= current]
+    if len(due) < len(tasks) and prefs["checks"]:
+        state["retry"] = min(state["retry"], deadline(tasks[len(due)]))
+
+    # A brief covers deadlines already reached. Upcoming timed tasks still
+    # deserve an alert when they become due. Forget completed or moved deadlines.
+    previous = state.get("checked", {})
+    state["checked"] = {item["id"]: deadline(item) for item in due}
     if brief:
-        record(
-            state,
-            "brief",
-            f"{len(due)} due or overdue · " + " · ".join(i["title"] for i in due[:5]),
-            now,
-        )
         state["briefed"] = True
-        state["retry"] = (now + timedelta(hours=3)).isoformat()
-    elif check:
-        for item in due:
-            if item["id"] not in state["checked"]:
-                record(state, "check", item["due"] + " · " + item["title"], now)
-                state["checked"].append(item["id"])
-                state["retry"] = (now + timedelta(hours=3)).isoformat()
-                break
+        group = tasks
+    else:
+        group = [item for item in due if previous.get(item["id"], "") not in (None, deadline(item))]
+    if group:
+        titles = " · ".join(item["title"] for item in group[:5])
+        if len(group) > 5:
+            titles += f" · +{len(group) - 5}"
+        record(state, "brief" if brief else "check", f"{len(group)} due or overdue · {titles}", now)
 
 
 def tick(now, mac_apps):
@@ -247,6 +253,8 @@ def handle(args, mac_apps, pending_decision=None):
         prefs = state["prefs"]
         if action == "save":
             update(prefs, args["changes"])
+            if args["changes"].keys() & {"enabled", "checks", "brief", "quiet", "start", "end"}:
+                state["retry"] = ""
         elif action in ("toggle", "remove"):
             job = next((j for j in state["jobs"] if j["id"] == args["id"]), None)
             if not job:

@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
     const notifications = new Set();
     const messages = new Map([
       ["brief", ["Morning brief", "Open Reflexio Agent for today's plan."]],
-      ["check", ["Check-in", "A to-do needs your attention."]],
+      ["check", ["Check-in", "Open Tasks to review your deadlines."]],
       ["reminder", ["Reminder", "Open Reflexio Agent for details."]],
       ["watch", ["Watch update", "Open Reflexio Agent for details."]],
       ["update", ["Reflexio Agent", "Open Reflexio Agent for details."]],

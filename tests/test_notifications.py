@@ -37,7 +37,7 @@ def test_alert_policy(clock):
     assert not call("read")["recent"]
     assert not call("task", **task)["alerts"]
     assert call("read")["recent"][0]["body"] == ""
-    for change in ({"limit": 3}, {"start": "25:00"}, {"enabled": 1}, {"start": "08:00"}):
+    for change in ({"limit": 1}, {"start": "25:00"}, {"enabled": 1}, {"start": "08:00"}):
         with pytest.raises(ValueError):
             call("save", changes=change)
     clock.current += timedelta(hours=10)
@@ -90,27 +90,73 @@ def test_schedules(clock):
 
 
 @pytest.mark.unit
-def test_brief_and_check_in_limit(clock, monkeypatch):
+def test_brief_covers_current_deadlines_but_not_future_times(clock, monkeypatch):
     items = [dict(id=str(i), title=f"Task {i}", done=False, due="2027-01-06") for i in range(4)]
     items.append(dict(items[0], id="delegated", owner="reflexio"))
+    items[1]["time"] = "08:05"
+    items[2]["time"] = "08:05"
+    items[3]["time"] = "08:10"
     monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
     assert not call()["alerts"]
     clock.current += timedelta(hours=10)
     assert "4 due" in call()["alerts"][0]["body"]
-    items[0]["done"] = True
-    for i in (1, 2, 3):
-        clock.current += timedelta(hours=3)
-        result = call()["alerts"]
-        if i < 3:
-            assert result[0]["body"].endswith(f"Task {i}")
-        else:
-            assert not result
+    clock.current += timedelta(minutes=5)
+    result = call()["alerts"]
+    assert len(result) == 1 and result[0]["kind"] == "check"
+    assert result[0]["body"] == "2 due or overdue · Task 1 · Task 2"
+    items[3]["done"] = True
+    clock.current += timedelta(minutes=5)
+    assert not call()["alerts"]
     clock.current += timedelta(days=1)
 
     def offline(_):
         raise ValueError
 
     monkeypatch.setattr(alerts.reminders, "sidebar", offline)
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_check_ins_follow_deadlines_without_quota(clock, monkeypatch):
+    with alerts.store() as state:
+        state["prefs"].update(brief=False, limit=1)
+        state.update(date="2027-01-06", checked=["old"], retry="2027-01-06T11:00")
+    items = [dict(id="old", title="Already sent", done=False, due="2027-01-05")]
+    monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
+    assert "limit" not in call("read")["prefs"]
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    for i in range(5):
+        items.append(dict(id=str(i), title=f"New {i}", done=False, due="2027-01-06"))
+        notices = call()["alerts"]
+        assert len(notices) == 1 and notices[0]["body"] == f"1 due or overdue · New {i}"
+        clock.current += timedelta(minutes=30)
+    assert not call()["alerts"]
+    items[-1]["time"] = "10:50"
+    clock.current += timedelta(minutes=30)
+    assert call()["alerts"][0]["body"].endswith("New 4")
+    call("save", changes={"checks": False})
+    items.append(dict(id="later", title="Later", done=False, due="2027-01-06"))
+    clock.current += timedelta(hours=1)
+    assert not call()["alerts"]
+    call("save", changes={"checks": True})
+    assert call()["alerts"][0]["body"].endswith("Later")
+    clock.current += timedelta(days=1)
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_large_group_shows_total_and_rechecks_after_quiet_hours(clock, monkeypatch):
+    items = [dict(id=str(i), title=f"Job {i}", done=False, due="2027-01-05") for i in range(8)]
+    monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
+    call("save", changes={"brief": False})
+    assert not call()["alerts"]
+    items[0]["done"] = True
+    clock.current += timedelta(hours=10)
+    group = call()["alerts"]
+    assert len(group) == 1 and group[0]["body"].startswith("7 due")
+    assert group[0]["body"].endswith("+2") and "Job 0" not in group[0]["body"]
+    clock.current += timedelta(minutes=30)
     assert not call()["alerts"]
 
 
@@ -160,8 +206,9 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     expect(p.locator("#alert-sound")).to_be_enabled()
     p.locator("#alertTest").click()
     assert p.evaluate("window.notice") == ["", "test", {"sound": False}]
-    p.locator("#alert-limit").select_option("1")
-    expect(p.locator("#alert-limit")).to_be_enabled()
+    expect(p.get_by_text("Maximum per day")).to_have_count(0)
+    p.locator("#alert-checks").uncheck()
+    expect(p.locator("#alert-checks")).to_be_enabled()
     p.locator("#alert-start").fill("21:00")
     p.locator("#alert-start").blur()
     expect(p.locator("#alert-start")).to_be_enabled()
@@ -173,7 +220,7 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     expect(p.locator("#alertJobs")).to_contain_text("Nothing here")
     p.evaluate("window.openAlerts('')")
     expect(p.locator("#alert-sound")).not_to_be_checked()
-    assert call("read")["prefs"]["limit"] == 1
+    assert not call("read")["prefs"]["checks"]
     assert call("read")["prefs"]["start"] == "21:00"
 
 
