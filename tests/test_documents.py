@@ -11,14 +11,12 @@ from reflexio_agent.interfaces.terminal import read_attachment
 pytestmark = pytest.mark.unit
 
 
-def word_document(body):
+def word_document(body, namespace="http://schemas.openxmlformats.org/wordprocessingml/2006/main"):
     output = BytesIO()
     with ZipFile(output, "w") as archive:
         archive.writestr(
             "word/document.xml",
-            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-            + body
-            + "</w:document>",
+            f'<w:document xmlns:w="{namespace}">' + body + "</w:document>",
         )
     return output.getvalue()
 
@@ -86,3 +84,32 @@ def test_document_timeout_and_concurrent_request(sample_report, monkeypatch):
     monkeypatch.setattr(documents.subprocess, "run", timeout)
     with pytest.raises(ValueError, match="too long"):
         documents.extract_text(sample_report, ".pdf")
+
+
+def test_strict_word_document_preserves_tabs_and_manual_line_breaks():
+    document = word_document(
+        "<w:p><w:r><w:t>Amount</w:t><w:tab/><w:t>Due</w:t><w:br/>"
+        "<w:t>Monday</w:t><w:cr/><w:t>Updated</w:t></w:r></w:p>",
+        namespace="http://purl.oclc.org/ooxml/wordprocessingml/main",
+    )
+    assert documents.extract_text(document, ".docx") == "Amount\tDue\nMonday\nUpdated"
+
+
+def test_earlier_document_returns_bounded_excerpt_from_completed_turns():
+    long_prompt = "Explain the report. " * 1000
+    report = "Report evidence. " * 3000
+    history = [
+        {
+            "kind": "user",
+            "run": "original",
+            "data": long_prompt + "\n\nAttached document: report.pdf\n\n" + report,
+        },
+        {"kind": "document_attachment", "run": "original", "data": {"name": "report.pdf"}},
+        {"kind": "finished", "run": "original", "data": "complete"},
+        {"kind": "user", "run": "failed", "data": "Failed\n\nAttached document: other.pdf\n\nTest"},
+        {"kind": "document_attachment", "run": "failed", "data": {"name": "other.pdf"}},
+        {"kind": "finished", "run": "failed", "data": "interrupted"},
+    ]
+    run, prompt, excerpt = documents.earlier_document(history, history)
+    assert (run, prompt) == ("original", long_prompt)
+    assert excerpt == "report.pdf\n\n" + report[: documents.MAX_DOCUMENT_TEXT + 100]

@@ -712,10 +712,16 @@ def serve(
                 if self.path == "/device-presence" and size > 64:
                     return self.reply(413, {})
                 args = decode_body(self.path, self.rfile.read(size))
-                if size >= 1_500_000 and "document_data" not in args:
-                    return self.reply(413, {})
                 if self.path == "/send" and "document_data" in args:
+                    if size >= 1_500_000:
+                        fields = {
+                            key: value for key, value in args.items() if key != "document_data"
+                        }
+                        if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+                            return self.reply(413, {"error": "Shorten the message before sending."})
                     self.upload_document(args)
+                elif size >= 1_500_000:
+                    return self.reply(413, {})
                 if self.path == "/device-presence":
                     devices.observe(
                         args.get("id"),

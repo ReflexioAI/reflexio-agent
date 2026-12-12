@@ -123,8 +123,10 @@ def test_review_scans_recent_sessions_and_skips_archived(workspace, monkeypatch)
     assert visited == [workspace.id]
 
 
-@pytest.mark.parametrize("plan", [True, False])
-def test_summary_provider_payload_uses_document_context_and_image(workspace, monkeypatch, plan):
+@pytest.mark.parametrize(("plan", "existing_note"), [(True, None), (False, "Original schedule.")])
+def test_summary_provider_payload_uses_document_context_and_image(
+    workspace, monkeypatch, plan, existing_note
+):
     image = b"\x89PNG\r\n\x1a\n" + b"pixels"
     monkeypatch.setattr(workspace, "recent_attachment", lambda rows, runs: image)
     provider = "chatgpt" if plan else "openai"
@@ -146,13 +148,24 @@ def test_summary_provider_payload_uses_document_context_and_image(workspace, mon
             assert '"save":false' in messages[0]["content"]
             text, image = messages[1]["content"]
             assert "release schedule is attached" in text["text"]
+            if existing_note:
+                assert existing_note in text["text"]
             assert image["image_url"]["url"].startswith("data:image/png;base64,")
             return {"save": True, "title": "Release", "content": "Keep the key out."}
 
         secret = "key"
 
     monkeypatch.setattr(notes, "Requests", Model)
-    result = notes.ask_summary(workspace, rows, media, "", config, lambda: None, automatic=True)
+    result = notes.ask_summary(
+        workspace,
+        rows,
+        media,
+        "",
+        config,
+        lambda: None,
+        automatic=True,
+        existing_note=existing_note,
+    )
     assert result["content"] == "Keep the [redacted] out."
     with pytest.raises(ValueError, match="Provider changed"):
         notes.ask_summary(
@@ -383,7 +396,8 @@ def test_followups_update_only_existing_notes_and_preserve_manual_edits(workspac
     assert "Reminder from Obsidian: contact the reviewer." in path.read_text()
 
 
-def test_automatic_update_retries_after_note_edited_during_review(workspace, monkeypatch):
+@pytest.mark.parametrize("save", [True, False])
+def test_automatic_update_retries_after_note_edited_during_review(workspace, monkeypatch, save):
     root = vault.configure("create")
     assert root is not None
     vault.set_automation("auto_update", True)
@@ -393,11 +407,54 @@ def test_automatic_update_retries_after_note_edited_during_review(workspace, mon
 
     def edit_then_return(*args, **kwargs):
         path.write_text(path.read_text() + "\nHandwritten edit.\n")
-        return {"save": True, "title": "Schedule", "content": "Moved to Monday."}
+        return {"save": save, "title": "Schedule", "content": "Moved to Monday."}
 
     monkeypatch.setattr(notes, "ask_summary", edit_then_return)
     with pytest.raises(ValueError, match="linked note changed"):
         notes.capture(workspace, root, 0, "", lambda: None)
-    assert not (workspace.path / "notes-reviewed").exists()
+    assert not (workspace.path / "notes-updated").exists()
     assert "Handwritten edit." in path.read_text()
     assert "Moved to Monday." not in path.read_text()
+
+
+def test_capture_does_not_mark_unreviewed_followups_as_covered(workspace, monkeypatch):
+    root = vault.configure("create")
+    vault.set_auto_capture(True)
+    vault.set_automation("auto_update", True)
+    for index in range(6):
+        workspace.add(str(index), "user", f"Message {index}.")
+        if index in {0, 2}:
+            workspace.add(str(index), "document_attachment", {"name": "report.pdf"})
+        workspace.add(str(index), "assistant", f"Response {index}.")
+        workspace.add(str(index), "finished", "complete")
+    reviewed = []
+
+    def review(session, rows, media, *args, existing_note=None, **kwargs):
+        reviewed.append({row["run"] for row in rows})
+        if existing_note is None:
+            return {"save": True, "title": "Report", "content": "Initial summary."}
+        return {"save": False}
+
+    monkeypatch.setattr(notes, "ask_summary", review)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert "1" in set.union(*reviewed)
+    assert "1" in reviewed[-1]
+
+
+def test_update_cursor_retains_attachments_beyond_the_model_batch(workspace, monkeypatch):
+    root = vault.configure("create")
+    vault.set_automation("auto_update", True)
+    notes.save(workspace, root, "Report", "Initial notes.")
+    for name in ("one.pdf", "two.docx", "three.pdf"):
+        turn(workspace, attachment=name)
+    batches = []
+
+    def review(session, rows, media, *args, **kwargs):
+        batches.append([row["data"]["name"] for row in media])
+        return {"save": False}
+
+    monkeypatch.setattr(notes, "ask_summary", review)
+    for _ in range(3):
+        notes.capture(workspace, root, 0, "", lambda: None)
+    assert batches == [["one.pdf", "two.docx"], ["three.pdf"]]

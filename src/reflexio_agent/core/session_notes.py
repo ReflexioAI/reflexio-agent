@@ -228,28 +228,48 @@ def review_media(rows, after, reviewed):
     return completed, media
 
 
+def completed_turns(rows, after, reviewed=0):
+    user_runs = {row["run"] for row in rows if row["kind"] == "user"}
+    return [
+        row
+        for row in rows
+        if row["seq"] > reviewed
+        and row["time"] >= after
+        and row["run"] in user_runs
+        and run_completed(row)
+    ]
+
+
+def covered_through(rows, context, after):
+    """Find the last completed turn in the uninterrupted prefix covered by a new note."""
+    included = {row["run"] for row in context if row["kind"] == "user"}
+    reviewed = 0
+    for finished in completed_turns(rows, after):
+        if finished["run"] not in included:
+            break
+        reviewed = finished["seq"]
+    return reviewed
+
+
 def review_inputs(rows, after, reviewed, updating):
     if updating:
-        user_runs = {row["run"] for row in rows if row["kind"] == "user"}
-        finished = [
-            row
-            for row in rows
-            if row["seq"] > reviewed
-            and row["time"] >= after
-            and row["run"] in user_runs
-            and run_completed(row)
-        ][:8]
+        finished = completed_turns(rows, after, reviewed)[:8]
         if not finished:
             return None
         runs = {row["run"] for row in finished}
-        context = [
-            row for row in rows if row["run"] in runs and row["kind"] in {"user", "assistant"}
-        ]
         media = [
             row
             for row in rows
             if row["run"] in runs and row["kind"] in {"attachment", "document_attachment"}
-        ][:2]
+        ]
+        if len(media) > 2:
+            # Stop before a turn whose attachment would otherwise be dropped.
+            finished = [row for row in finished if row["seq"] < media[2]["seq"]] or finished[:1]
+            runs = {row["run"] for row in finished}
+            media = [row for row in media[:2] if row["run"] in runs]
+        context = [
+            row for row in rows if row["run"] in runs and row["kind"] in {"user", "assistant"}
+        ]
         return context, media, finished[-1]["seq"]
 
     completed, media = review_media(rows, after, reviewed)
@@ -270,7 +290,8 @@ def capture(session, root, after, secret, check):
     if not vault.automation_enabled(setting, root):
         return
     vault_id = hashlib.sha256(str(root).encode()).hexdigest()
-    marker = session.path / "notes-reviewed"
+    update_marker = session.path / "notes-updated"
+    marker = update_marker if existing is not None else session.path / "notes-reviewed"
     reviewed = 0
     with suppress(FileNotFoundError):
         saved_vault, _, cursor = marker.read_text().partition(":")
@@ -311,16 +332,19 @@ def capture(session, root, after, secret, check):
             expected_revision=existing["revision"] if existing is not None else None,
             check=check_review,
         )
-        if existing is None:
-            # These source turns already contributed to the newly created note.
-            runs = {row["run"] for row in media}
-            cursor = max(row["seq"] for row in rows if row["run"] in runs and run_completed(row))
     elif result.get("save") is not False:
         raise ValueError("The model returned no note decision.")
     with session.learning_commit():
         check_review()
-        if not (session.path / "archived").exists():
-            marker.write_text(f"{vault_id}:{cursor}")
+        if (session.path / "archived").exists():
+            return
+        if result["save"] is False and existing is not None:
+            latest = linked_note(session, root)
+            if latest is None or latest["revision"] != existing["revision"]:
+                raise ValueError("The linked note changed during review.")
+        if result["save"] is True and existing is None:
+            update_marker.write_text(f"{vault_id}:{covered_through(rows, context, after)}")
+        marker.write_text(f"{vault_id}:{cursor}")
 
 
 def review_recent(secret, stop):

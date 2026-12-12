@@ -764,3 +764,16 @@ def test_device_presence_requires_authentication_and_returns_brief_details(host)
         "active": True,
         "current": True,
     }
+
+
+def test_document_upload_preserves_original_message_limit(host):
+    response = host.post(
+        "/send",
+        json={
+            "text": "x" * 1_500_000,
+            "document": "report.pdf",
+            "document_data": "YQ==",
+        },
+    )
+    assert response.status_code == 413
+    assert "Shorten the message" in response.json()["error"]

@@ -4,8 +4,11 @@ import json
 import subprocess
 import sys
 from io import BytesIO
+from pathlib import Path
 from threading import BoundedSemaphore
 from zipfile import ZipFile
+
+from reflexio_agent.core.sessions import run_completed
 
 BINARY_DOCUMENT_SUFFIXES = {".pdf", ".docx"}
 DOCUMENT_SUFFIXES = BINARY_DOCUMENT_SUFFIXES | {
@@ -25,6 +28,28 @@ _extract_slot = BoundedSemaphore(1)
 
 class DocumentError(ValueError):
     """A user-facing extraction failure."""
+
+
+def earlier_document(history, recent):
+    """Return the prompt and bounded source text for the latest completed report."""
+    completed = {row["run"] for row in history if run_completed(row)}
+    prompts = {
+        row["run"]: row["data"]
+        for row in recent
+        if row["kind"] == "user" and row["run"] in completed
+    }
+    for row in reversed(history):
+        if row["kind"] != "document_attachment" or row["run"] not in prompts:
+            continue
+        name = row["data"]["name"]
+        if Path(name).suffix.lower() not in BINARY_DOCUMENT_SUFFIXES:
+            continue
+        prompt, marker, excerpt = prompts[row["run"]].rpartition(
+            f"\n\nAttached document: {name}\n\n"
+        )
+        if marker:
+            return row["run"], prompt, f"{name}\n\n{excerpt[: MAX_DOCUMENT_TEXT + 100]}"
+    return None, "", ""
 
 
 def extract_text(data: bytes, suffix: str) -> str:
@@ -100,9 +125,13 @@ def docx_text(data):
     if len(payload) > 4_000_000:
         raise DocumentError("The Word document is too complex. Try a smaller excerpt.")
     root = fromstring(payload)
-    word = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    word = root.tag.split("}", 1)[0] + "}"
+    separators = {word + "tab": "\t", word + "br": "\n", word + "cr": "\n"}
     text = "\n".join(
-        "".join(node.text or "" for node in paragraph.iter(word + "t"))
+        "".join(
+            (node.text or "") if node.tag == word + "t" else separators.get(node.tag, "")
+            for node in paragraph.iter()
+        )
         for paragraph in root.iter(word + "p")
     ).strip()
     if not text:
