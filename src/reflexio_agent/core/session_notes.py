@@ -154,6 +154,8 @@ def ask_summary(
             ' Return {"save":false} unless the attached material has clear future reference '
             'value to this user. If it does, return "save":true with title and content. '
             "Capture what makes the material reusable and identify the relevant attachments. "
+            "Include related decisions and standing rules from nearby turns, even if they "
+            "precede the upload. Omit unrelated conversation. "
             "Skip incidental screenshots, transient diagnostics and sensitive material."
         )
     evidence: dict = {"conversation": turns, "attachments": [row["data"] for row in media]}
@@ -289,8 +291,14 @@ def review_inputs(rows, after, reviewed, updating):
     messages = [
         row for row in rows if row["run"] in completed and row["kind"] in {"user", "assistant"}
     ]
+    # The user may explain the material before uploading it in a separate turn.
+    runs = [row["run"] for row in messages if row["kind"] == "user" and row["seq"] > reviewed]
+    related = sources.copy()
+    for index, run in enumerate(runs):
+        if run in sources:
+            related.update(runs[max(0, index - 2) : index])
     followups = {row["id"] for row in messages[-6:] if row["seq"] > media[0]["seq"]}
-    context = [row for row in messages if row["run"] in sources or row["id"] in followups]
+    context = [row for row in messages if row["run"] in related or row["id"] in followups]
     return context, media, media[-1]["seq"]
 
 
