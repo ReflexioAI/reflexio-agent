@@ -150,12 +150,18 @@ def test_chat_followup_preserves_document_context_without_resending_large_prompt
     assert "x" * 12_001 not in contexts[-1]
 
 
-def test_word_text_box_is_read_once():
+@pytest.mark.parametrize("readable_choice", [True, False])
+def test_word_text_box_uses_one_readable_branch(readable_choice):
+    box = "<w:p><w:r><w:t>Box text</w:t></w:r></w:p>"
+    drawing = "<w:drawing/>"
+    choices = f"<mc:Choice>{box if readable_choice else drawing}</mc:Choice>"
+    if readable_choice:
+        choices += f"<mc:Choice>{box}</mc:Choice>"
     docx = word_document(
         "<w:p><w:hyperlink><w:r><w:t>Link text</w:t></w:r></w:hyperlink><w:r><w:drawing>"
         '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
-        "<mc:Choice><w:p><w:r><w:t>Box text</w:t></w:r></w:p></mc:Choice>"
-        "<mc:Fallback><w:p><w:r><w:t>Box text</w:t></w:r></w:p></mc:Fallback>"
-        "</mc:AlternateContent></w:drawing></w:r></w:p>"
+        + choices
+        + f"<mc:Fallback>{box}</mc:Fallback>"
+        + "</mc:AlternateContent></w:drawing></w:r></w:p>"
     )
     assert documents.extract_text(docx, ".docx") == "Link text\nBox text"

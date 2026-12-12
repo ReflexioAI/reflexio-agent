@@ -144,13 +144,29 @@ def docx_text(data):
     if len(payload) > 4_000_000:
         raise DocumentError("The Word document is too complex. Try a smaller excerpt.")
     root = fromstring(payload)
-    # A fallback may repeat the same text box already present in the preferred markup.
-    compatibility = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
-    for alternative in root.iter(compatibility + "AlternateContent"):
-        if alternative.find(compatibility + "Choice") is not None:
-            for fallback in list(alternative.findall(compatibility + "Fallback")):
-                alternative.remove(fallback)
     word = root.tag.split("}", 1)[0] + "}"
+    compatibility = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+    for alternative in reversed(list(root.iter(compatibility + "AlternateContent"))):
+        # Word can store the same drawing in multiple representations. Keep one
+        # readable version, using fallback text if none of the choices has any.
+        branches = alternative.findall(compatibility + "Choice") + alternative.findall(
+            compatibility + "Fallback"
+        )
+        chosen = next(
+            (
+                branch
+                for branch in branches
+                if any(
+                    node.text and node.text.strip()
+                    for run in branch.iter(word + "r")
+                    for node in run.findall(word + "t")
+                )
+            ),
+            None,
+        )
+        for branch in branches:
+            if branch is not chosen:
+                alternative.remove(branch)
     separators = {word + "tab": "\t", word + "br": "\n", word + "cr": "\n"}
     text = "\n".join(
         "".join(
