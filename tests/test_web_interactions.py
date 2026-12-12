@@ -2642,6 +2642,12 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
     language.select_option("fr")
     terminal = page.locator("#terminalMode")
     terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
+    for field in ("interfaceLanguage", "terminalMode"):
+        label_box = page.locator(f'label[for="{field}"]').bounding_box()
+        select_box = page.locator(f"#{field}").bounding_box()
+        assert label_box and select_box
+        assert label_box["y"] + label_box["height"] <= select_box["y"]
+        assert label_box["x"] == select_box["x"]
     assert terminal.evaluate("""select => {
       const style = getComputedStyle(select);
       const measure = document.createElement('canvas').getContext('2d');

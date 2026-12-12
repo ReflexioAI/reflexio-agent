@@ -429,7 +429,8 @@ footer { position: relative; }
 .settings-choices .settings-choice { margin: 0; overflow-wrap: anywhere; }
 .settings-page .settings-choice > select { width: auto; min-width: 0; justify-self: stretch; }
 @container (max-width: 28rem) {
-  #sitePermissionsCard { grid-template-columns: minmax(0, 1fr); }
+  /* Short CJK labels can still sit beside the General selectors on phones. */
+  .settings-choices:not(:lang(zh), :lang(ja), :lang(ko)), #sitePermissionsCard { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 22rem) {
   .settings-choices { grid-template-columns: minmax(0, 1fr); }
