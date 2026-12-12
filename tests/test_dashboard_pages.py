@@ -46,6 +46,12 @@ def write_session(home, *, hours_ago, title=None, messages=1, tools=0, model="gp
     return identity
 
 
+def choose_delete(page: Page, menu):
+    """Open a chat's menu (a row's ⋯ or the drawer's Manage chat) and choose Delete."""
+    menu.click()
+    page.locator("#sessionOptions").get_by_role("button", name="Delete").click()
+
+
 def confirm(page: Page, text: str):
     dialog = page.get_by_role("dialog", name="Confirm action")
     expect(dialog).to_contain_text(text)
@@ -231,6 +237,91 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(page.locator("#chat article")).to_contain_text("Chat 01 question 1")
 
 
+def test_older_sessions_can_be_pinned_renamed_archived_and_unarchived(chat_page: Page, tmp_path):
+    page = chat_page
+    old = write_session(tmp_path, hours_ago=48, title="Old notes")
+    for index in range(10):
+        write_session(tmp_path, hours_ago=index + 1, title=f"Recent {index}")
+    page.reload()
+    sidebar = page.locator("#history")
+    expect(sidebar).not_to_contain_text("Old notes")  # Outside the ten most recent chats.
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Sessions"
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(11)
+    menu = page.get_by_role("button", name="More options for Old notes")
+
+    menu.click()
+    page.locator("#sessionOptions").get_by_role("button", name="Pin").click()
+    expect(sidebar).to_contain_text("Old notes")
+    assert (tmp_path / "pins" / old).exists()
+
+    menu.click()
+    page.locator("#sessionOptions").get_by_role("button", name="Rename").click()
+    rename = page.get_by_role("dialog", name="Rename chat")
+    rename.get_by_label("Chat name").fill("Trip notes")
+    rename.get_by_role("button", name="Save").click()
+    expect(rows.filter(has_text="Trip notes")).to_have_count(1)
+    expect(sidebar).to_contain_text("Trip notes")
+
+    # The drawer offers the same actions and follows the chat's state.
+    rows.filter(has_text="Trip notes").click()
+    drawer = page.locator("#dashboardDrawer")
+    expect(drawer.get_by_role("heading", name="Trip notes")).to_be_visible()
+    expect(drawer).to_contain_text("Pinned")
+    options = page.locator("#sessionOptions")
+    drawer.get_by_role("button", name="Manage chat").click()
+    options.get_by_role("button", name="Unpin").click()
+    expect(drawer).to_contain_text("Active")
+    assert not (tmp_path / "pins" / old).exists()
+    drawer.get_by_role("button", name="Manage chat").click()
+    expect(options.get_by_role("button", name="Pin")).to_be_visible()
+    options.get_by_role("button", name="Archive").click()
+    # Archived chats leave the active list, so the drawer closes.
+    expect(drawer).to_be_hidden()
+    expect(rows).to_have_count(10)
+    assert (tmp_path / "sessions" / old / "archived").exists()
+
+    page.locator("#dashboardMoreFilters").click()
+    page.locator("#dashboardShow").select_option("archived")
+    expect(rows).to_have_count(1)
+    menu = page.get_by_role("button", name="More options for Trip notes")
+    menu.click()
+    expect(options.get_by_role("button", name="Pin")).to_be_hidden()
+    options.get_by_role("button", name="Unarchive").click()
+    expect(page.locator("#dashboardStatus")).to_have_text("No matching items.")
+    assert not (tmp_path / "sessions" / old / "archived").exists()
+    page.locator("#dashboardShow").select_option("active")
+    expect(rows).to_have_count(11)
+
+    # Deleting from the menu goes through the dashboard's confirmation.
+    choose_delete(page, page.get_by_role("button", name="More options for Trip notes"))
+    confirm(page, "Trip notes")
+    expect(rows).to_have_count(10)
+
+
+def test_load_more_waits_for_results_of_changed_filters(chat_page: Page, tmp_path):
+    page = chat_page
+    for index in range(55):
+        write_session(tmp_path, hours_ago=index + 1, title=f"Chat {index:02}")
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Sessions"
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(50)
+    load_more = page.get_by_role("button", name="Load more")
+    expect(load_more).to_be_enabled()
+    # The next page would continue the old result, so it waits for the new one.
+    page.get_by_role("searchbox", name="Search").fill("Chat 07")
+    expect(load_more).to_be_disabled()
+    page.evaluate("document.getElementById('dashboardLoadMore').click()")
+    expect(rows).to_have_count(1)
+    expect(page.locator("#dashboardStatus")).to_have_text("Showing 1 of 1")
+
+
 def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: Page, tmp_path):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")
@@ -247,10 +338,10 @@ def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: 
     rows = page.locator("#dashboardTable tbody tr")
     expect(rows).to_have_count(5)
 
-    page.get_by_role("button", name="Delete Taxes").click()
+    choose_delete(page, page.get_by_role("button", name="More options for Taxes"))
     page.get_by_role("dialog", name="Confirm action").get_by_role("button", name="Cancel").click()
     expect(rows).to_have_count(5)
-    page.get_by_role("button", name="Delete Taxes").click()
+    choose_delete(page, page.get_by_role("button", name="More options for Taxes"))
     confirm(page, "“Taxes”, with attachments and workspace files")
     expect(rows).to_have_count(4)
     expect(page.locator("#dashboardStatus")).to_have_text("Deleted 1 item.")
@@ -272,7 +363,7 @@ def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: 
 
     rows.first.click()
     drawer = page.get_by_role("dialog", name="Keep me open")
-    drawer.get_by_role("button", name="Delete").click()
+    choose_delete(page, drawer.get_by_role("button", name="Manage chat"))
     confirm(page, "Keep me open")
     expect(drawer).to_be_hidden()
     expect(page.locator("#dashboardEmpty")).to_contain_text("No saved sessions yet.")
@@ -485,7 +576,7 @@ def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):
         "**/dashboard-delete",
         lambda route: route.fulfill(status=409, json={"error": "Busy right now."}),
     )
-    page.get_by_role("button", name="Delete Fragile").click()
+    choose_delete(page, page.get_by_role("button", name="More options for Fragile"))
     confirm(page, "Fragile")
     expect(page.locator("#dashboardStatus")).to_have_text("Busy right now.")
     page.unroute("**/dashboard-delete")
@@ -493,7 +584,9 @@ def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):
         "**/dashboard-delete", lambda route: route.fulfill(json={"deleted": [], "skipped": ["x"]})
     )
     rows.first.click()
-    page.get_by_role("dialog", name="Fragile").get_by_role("button", name="Delete").click()
+    choose_delete(
+        page, page.get_by_role("dialog", name="Fragile").get_by_role("button", name="Manage chat")
+    )
     confirm(page, "Fragile")
     expect(page.locator("#dashboardStatus")).to_have_text(
         "Deleted 0 items. 1 item is in use and was kept."

@@ -365,6 +365,8 @@ def change_session(identity, action, title=None):
         elif action == "archive":
             (folder / "archived").touch()
             pin_session(identity, False)
+        elif action == "unarchive":
+            (folder / "archived").unlink(missing_ok=True)
         elif action == "delete":
             workspaces = home() / "workspaces"
             items = (workspaces / identity, workspaces / (identity + ".previous"))
