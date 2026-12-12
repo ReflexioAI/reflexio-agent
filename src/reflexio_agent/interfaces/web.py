@@ -29,6 +29,12 @@ from reflexio_agent.context import Catalog
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.documents import (
+    BINARY_DOCUMENT_SUFFIXES,
+    DOCUMENT_SUFFIXES,
+    MAX_DOCUMENT_BYTES,
+    extract_text,
+)
 from reflexio_agent.core.sessions import (
     TITLE_REVISION_FILE,
     Session,
@@ -92,7 +98,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
     "/host-decision": SESSION_ID,
-    "/send": {**SESSION_ID, "text": str, "document?": str},
+    "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
     "/retry": {**SESSION_ID, "reply": str},
     "/stop": SESSION_ID,
     "/new": SESSION_ID,
@@ -552,8 +558,8 @@ def serve(
 
         def change_vault(self, args):
             try:
-                if args["action"] == "auto_capture":
-                    vault.set_auto_capture(args["enabled"])
+                if args["action"] in {"auto_capture", "auto_update"}:
+                    vault.set_automation(args["action"], args["enabled"])
                     folder = vault.selected()
                 else:
                     folder = vault.configure(
@@ -577,8 +583,24 @@ def serve(
                     "path": str(folder or ""),
                     "is_default": folder == home() / "notes",
                     "auto_capture": vault.auto_capture(folder),
+                    "auto_update": vault.automation_enabled("auto_update", folder),
                 },
             )
+
+        def upload_document(self, args):
+            name = args.get("document", "")
+            suffix = Path(name).suffix.lower()
+            if len(name) > 255 or Path(name).name != name or not name.isprintable():
+                raise BadRequest("Choose a document with a valid filename.")
+            if suffix not in BINARY_DOCUMENT_SUFFIXES or args.get("image") or args.get("png"):
+                raise BadRequest("Attach one PDF or Word (.docx) document.")
+            try:
+                content = extract_text(
+                    base64.b64decode(args["document_data"], validate=True), suffix
+                )
+            except ValueError as exc:
+                raise BadRequest(str(exc)) from exc
+            args["text"] += f"\n\nAttached document: {name}\n\n{content}"
 
         def do_POST(self):
             nonlocal shutdown_action
@@ -682,11 +704,18 @@ def serve(
                             },
                         )
                     return self.reply(200, {"text": transcript})
-                if not 0 < size < 1500000:
+                limit = (
+                    (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000) if self.path == "/send" else 1_500_000
+                )
+                if not 0 < size < limit:
                     return self.reply(413, {})
                 if self.path == "/device-presence" and size > 64:
                     return self.reply(413, {})
                 args = decode_body(self.path, self.rfile.read(size))
+                if size >= 1_500_000 and "document_data" not in args:
+                    return self.reply(413, {})
+                if self.path == "/send" and "document_data" in args:
+                    self.upload_document(args)
                 if self.path == "/device-presence":
                     devices.observe(
                         args.get("id"),
@@ -910,7 +939,7 @@ def serve(
                         if (name := args.get("document")) and (
                             len(name) <= 255
                             and Path(name).name == name
-                            and Path(name).suffix.lower() in session_notes.DOCUMENT_SUFFIXES
+                            and Path(name).suffix.lower() in DOCUMENT_SUFFIXES
                         ):
                             document = name
                         attachment = args.get("image") or args.get("png")

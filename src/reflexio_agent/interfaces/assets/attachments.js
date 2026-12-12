@@ -9,7 +9,7 @@ function createAttachments() {
   const info = document.querySelector("#attachmentInfo"), doc = document.querySelector("#attachmentDocument");
   let staged = null, previewUrl = null;
 
-  const uploadLimit = 1000000;
+  const uploadLimit = 1000000, documentLimit = 10000000;
   let preparing = null, lastPreparation = Promise.resolve();
 
   // Inspect encoded dimensions before asking the browser to allocate decoded pixels.
@@ -100,11 +100,16 @@ function createAttachments() {
     let file = original;
     const isImage = ["image/png", "image/jpeg", "image/webp"].includes(file.type)
       || /\.(png|jpe?g|webp)$/i.test(file.name);
+    const isDocument = /\.(pdf|docx)$/i.test(file.name);
     if (isImage && !file.size) {
       status.textContent = localize("Choose a non-empty image.");
       return;
     }
-    if (file.size > (isImage ? 20000000 : 16000)) {
+    if (isDocument && file.size > documentLimit) {
+      status.textContent = localize("Choose a PDF or Word document up to 10 MB.");
+      return;
+    }
+    if (!isDocument && file.size > (isImage ? 20000000 : 16000)) {
       status.textContent = isImage ? localize("Choose an image up to 20 MB.") : localize("Choose text up to 16 KB.");
       return;
     }
@@ -124,9 +129,9 @@ function createAttachments() {
         if (preparing === task) preparing = null;
       }
     }
-    staged = {file, isImage};
+    staged = {file, isImage, isDocument};
     status.textContent = original.name || (isImage ? localize("Pasted image") : localize("Attached file"));
-    info.textContent = (isImage ? "Image" : "Text file") + " · " +
+    info.textContent = localize(isImage ? "Image" : isDocument ? "Document" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
     doc.toggleAttribute("hidden", isImage);
     if (isImage) {
@@ -176,15 +181,17 @@ function createAttachments() {
     }
     if (!staged && !chip.hidden) throw Error(status.textContent);
     if (!staged) return {text};
-    const {file, isImage} = staged;
-    if (isImage) {
-      const image = await new Promise((resolve, reject) => {
+    const {file, isImage, isDocument} = staged;
+    if (isImage || isDocument) {
+      const encoded = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result.split(",")[1]);
-        reader.onerror = () => reject(Error("Could not read the image."));
+        reader.onerror = () => reject(Error(localize(isImage ? "Could not read the image." : "Could not read the document.")));
         reader.readAsDataURL(file);
       });
-      return {text: text.trim() ? text : "Review the attached image.", image};
+      return isImage
+        ? {text: text.trim() ? text : "Review the attached image.", image: encoded}
+        : {text: text.trim() ? text : "Explain the attached document.", document: file.name, document_data: encoded};
     }
     let content;
     try {

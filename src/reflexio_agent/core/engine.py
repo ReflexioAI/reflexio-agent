@@ -4,6 +4,7 @@ import logging
 import time
 from contextlib import nullcontext, suppress
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -20,6 +21,7 @@ from reflexio_agent.conversation_learning import InvalidLearningResponse, extrac
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
+from reflexio_agent.core.documents import BINARY_DOCUMENT_SUFFIXES
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -520,6 +522,23 @@ def run(
                         event("document_attachment", {"name": document})
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
+                    document_run = next(
+                        (
+                            row["run"]
+                            for row in reversed(history)
+                            if row["kind"] == "document_attachment"
+                            and Path(row["data"]["name"]).suffix.lower() in BINARY_DOCUMENT_SUFFIXES
+                        ),
+                        None,
+                    )
+                    prior_document = next(
+                        (
+                            row["data"]
+                            for row in recent
+                            if row["kind"] == "user" and row["run"] == document_run
+                        ),
+                        "",
+                    )
                     learning_context = [(e["kind"], e["data"][-700:]) for e in recent[-2:]]
                     attachment = None
                     if image:
@@ -561,7 +580,18 @@ def run(
                         env,
                         message,
                         "Conversation history: "
-                        + json.dumps([(e["kind"], e["data"]) for e in recent])[-12000:]
+                        + json.dumps(
+                            [
+                                (e["kind"], e["data"])
+                                for e in recent
+                                if e["run"] != document_run or e["kind"] != "user"
+                            ]
+                        )[-12000:]
+                        + (
+                            "\nEarlier attached document:\n" + prior_document
+                            if prior_document
+                            else ""
+                        )
                         + "\nCatalog:\n"
                         + search_catalog(
                             catalog,

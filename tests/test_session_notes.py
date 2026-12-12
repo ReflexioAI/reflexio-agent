@@ -331,3 +331,73 @@ def test_failed_summary_provider_request_leaves_no_note(workspace, monkeypatch):
     assert notes.linked_note(workspace, root) is None
     with workspace.run_lock():
         pass
+
+
+def test_followups_update_only_existing_notes_and_preserve_manual_edits(workspace, monkeypatch):
+    root = vault.configure("create")
+    assert root is not None
+    initial = workspace.add("initial", "user", "Review Friday release checklist")
+    workspace.add(initial["run"], "finished", "complete")
+    notes.save(workspace, root, "Release checklist", "Review is on Friday.")
+    path = root / notes.note_path(workspace)
+    path.write_text(path.read_text() + "\nReminder from Obsidian: contact the reviewer.\n")
+    workspace.add("followup", "user", "The reviewer moved the release review to Monday.")
+    workspace.add("followup", "assistant", "The new review date is Monday.")
+    workspace.add("followup", "finished", "complete")
+
+    reviewed_turns = []
+
+    def review(session, rows, media, secret, config, check, *, automatic, existing_note):
+        check()
+        assert session == workspace and automatic and not media
+        assert "contact the reviewer" in existing_note
+        reviewed_turns.append(rows[-1]["run"])
+        if rows[-1]["run"] == "acknowledgement":
+            return {"save": False}
+        return {
+            "save": True,
+            "title": "Release checklist",
+            "content": "The Monday review replaces the Friday date.",
+        }
+
+    monkeypatch.setattr(notes, "ask_summary", review)
+    vault.set_auto_capture(True)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert not reviewed_turns
+    vault.set_auto_capture(False)
+    vault.set_automation("auto_update", True)
+
+    unlinked = Session(str(uuid4()))
+    turn(unlinked, attachment="reference.pdf")
+    notes.capture(unlinked, root, 0, "", lambda: None)
+    assert notes.linked_note(unlinked, root) is None
+
+    notes.capture(workspace, root, 0, "", lambda: None)
+    workspace.add("acknowledgement", "user", "Thanks!")
+    workspace.add("acknowledgement", "finished", "complete")
+    notes.capture(workspace, root, 0, "", lambda: None)
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert reviewed_turns == ["followup", "acknowledgement"]
+    assert path.read_text().count("## Summary update") == 1
+    assert "The Monday review replaces the Friday date." in path.read_text()
+    assert "Reminder from Obsidian: contact the reviewer." in path.read_text()
+
+
+def test_automatic_update_retries_after_note_edited_during_review(workspace, monkeypatch):
+    root = vault.configure("create")
+    assert root is not None
+    vault.set_automation("auto_update", True)
+    notes.save(workspace, root, "Schedule", "Friday review.")
+    turn(workspace)
+    path = root / notes.note_path(workspace)
+
+    def edit_then_return(*args, **kwargs):
+        path.write_text(path.read_text() + "\nHandwritten edit.\n")
+        return {"save": True, "title": "Schedule", "content": "Moved to Monday."}
+
+    monkeypatch.setattr(notes, "ask_summary", edit_then_return)
+    with pytest.raises(ValueError, match="linked note changed"):
+        notes.capture(workspace, root, 0, "", lambda: None)
+    assert not (workspace.path / "notes-reviewed").exists()
+    assert "Handwritten edit." in path.read_text()
+    assert "Moved to Monday." not in path.read_text()
