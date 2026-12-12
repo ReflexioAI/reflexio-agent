@@ -1013,7 +1013,6 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #alertsPage input[type=time] { width: auto; color-scheme: light dark; }
 #alertsPage .settings-group > p { padding: 10px 14px; color: var(--subtle); }
 #alertsPage .settings-row p { margin: 3px 0 0; font-size: 13px; color: var(--subtle); }
-#alertsPage #alert-limit { width: 7em; }
 #alertsPage h2.settings-group-heading { margin: 0; }
 #alertPanel { display: contents; }
 #alertRecover { justify-self: start; }

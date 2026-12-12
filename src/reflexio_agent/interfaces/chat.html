@@ -246,12 +246,8 @@
             <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
-            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">A nudge for deadlines that still need you.</p></div>
+            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">Get one alert for tasks that become due together. Unchanged deadlines stay silent.</p></div>
             <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
-          </div>
-          <div class="settings-row settings-action-row">
-            <div><label for="alert-limit">Maximum per day</label></div>
-            <select id="alert-limit"><option>1</option><option>2</option></select>
           </div>
           <div class="settings-row">
             <div><label for="alert-tasks">Your tasks</label><p class="settings-hint" id="alert-tasks-hint">When work finishes, stops or needs a decision.</p></div>
@@ -2309,7 +2305,7 @@
     el("#alertTestRow").hidden = !desktopNotifications;
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
-    const alertControls = [...alertPanel.querySelectorAll("input, select")];
+    const alertControls = [...alertPanel.querySelectorAll("input")];
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
       alertRecover.hidden = false;
@@ -2369,6 +2365,10 @@
             manage.append(node("summary", localize("Manage schedule")), remove);
             info.append(manage);
             row.append(toggle);
+          } else if (!openTasks.hidden && (entry.kind === "brief" || entry.kind === "check")) {
+            const open = node("button", localize("Tasks"));
+            open.onclick = openTaskPage;
+            row.append(open);
           } else if (entry.session) {
             const open = node("button", localize("Open chat"));
             open.onclick = () => select(entry.session);
@@ -2409,7 +2409,7 @@
     el("#alertRefresh").onclick = () => changeAlerts();
     for (const input of alertControls) input.onchange = () => {
       const key = input.id.slice(6);
-      const value = input.type === "checkbox" ? input.checked : key === "limit" ? Number(input.value) : input.value;
+      const value = input.type === "checkbox" ? input.checked : input.value;
       void changeAlerts({action: "save", changes: {[key]: value}});
     };
     el("#vaultNav").hidden = !local;
