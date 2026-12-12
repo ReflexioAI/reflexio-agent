@@ -48,6 +48,11 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
     unregister: key => registeredKeys.delete(key),
   };
   const contextBridge = { exposeInMainWorld: mock.fn() };
+  let microphone = "not-determined";
+  const systemPreferences = {
+    getMediaAccessStatus: mock.fn(() => microphone),
+    askForMediaAccess: mock.fn(async () => { microphone = "granted"; return true; }),
+  };
   class Notification extends EventEmitter {
     static isSupported() { return true; }
     constructor(options) {
@@ -102,7 +107,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       views.push(this);
     }
   }
-  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell };
+  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const mainProcess = { stdin: Readable.from([url]), platform };
   function load(filename) {
     function importModule(id) {
@@ -116,7 +121,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   }
   load(path.join(root, "src/reflexio_agent/interfaces/desktop_window.cjs"));
   await startup;
-  return { app, dialog, shell, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
+  return { app, dialog, shell, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -134,7 +139,7 @@ test("a private launch link opens a sandboxed macOS window and closes with the a
     sandbox: true, contextIsolation: true, nodeIntegration: false,
     preload: path.join(root, "src/reflexio_agent/interfaces/desktop_preload.cjs"),
     backgroundThrottling: false,
-    additionalArguments: ["--reflexio-notifications"],
+    additionalArguments: ["--reflexio-notifications", "--reflexio-privacy"],
   });
   assert.equal(win.webContents.getURL(), launch);
   win.emit("ready-to-show");
@@ -214,6 +219,40 @@ test("the local desktop chat can choose one folder or cancel", async () => {
   assert.equal(await bridge.chooseFolder(), null);
   win.emit("closed");
   assert.equal(handlers.has(channel), false);
+});
+
+test("the macOS chat reads its microphone access and asks only before a decision", async () => {
+  const { windows: [win], handlers, systemPreferences, contextBridge, ipcRenderer, load } =
+    await start(launch, { platform: "darwin" });
+  const chat = win.webContents;
+  const event = { sender: chat, senderFrame: chat.mainFrame };
+  const channel = "reflexio:microphone-access";
+  const access = handlers.get(channel);
+  assert.equal(await access({ ...event, sender: {} }, true), "unsupported");
+  await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.equal(await access(event, true), "unsupported");
+  assert.equal(systemPreferences.askForMediaAccess.mock.callCount(), 0);
+
+  await chat.loadURL(target);
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioPrivacy");
+  ipcRenderer.invoke.mock.mockImplementation((name, request) => handlers.get(name)(event, request));
+  assert.equal(await bridge.microphone(), "not-determined");
+  assert.equal(systemPreferences.askForMediaAccess.mock.callCount(), 0);
+  assert.equal(await bridge.requestMicrophone(), "granted");
+  assert.equal(await bridge.requestMicrophone(), "granted");
+  assert.equal(systemPreferences.askForMediaAccess.mock.callCount(), 1);
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
+});
+
+test("other platforms expose no microphone access bridge", async () => {
+  const { windows: [win], handlers, contextBridge, load } = await start(launch);
+  const chat = win.webContents;
+  assert.equal(await handlers.get("reflexio:microphone-access")({ sender: chat, senderFrame: chat.mainFrame }, true), "unsupported");
+  load(win.options.webPreferences.preload);
+  assert.ok(!contextBridge.exposeInMainWorld.mock.calls.some(call => call.arguments[0] === "reflexioPrivacy"));
 });
 
 test("desktop dictation registers recorded keys and brings the chat forward", async () => {

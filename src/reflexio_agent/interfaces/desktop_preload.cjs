@@ -20,3 +20,10 @@ contextBridge.exposeInMainWorld("reflexioShortcuts", {
 contextBridge.exposeInMainWorld("reflexioNotes", {
   chooseFolder: () => ipcRenderer.invoke("reflexio:choose-notes-folder"),
 });
+
+if (process.argv.includes("--reflexio-privacy")) {
+  contextBridge.exposeInMainWorld("reflexioPrivacy", {
+    microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),
+    requestMicrophone: () => ipcRenderer.invoke("reflexio:microphone-access", true),
+  });
+}

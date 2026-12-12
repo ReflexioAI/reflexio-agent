@@ -6,6 +6,7 @@ import re
 import secrets
 import socket
 import ssl
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -47,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import dashboard
+from reflexio_agent.interfaces import dashboard, mac_privacy
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import DevicePresence
@@ -78,6 +79,7 @@ HOST_ONLY_POSTS = frozenset(
         "/vault",
         "/notifications",
         "/tasks",
+        "/mac-permissions",
     }
 )
 
@@ -96,6 +98,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/tasks": {"action": str, "list_id?": str, "title?": str, "item_id?": str, "fields?": dict},
+    "/mac-permissions": {"action": str, "kind": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
     "/settings": {
@@ -244,7 +247,8 @@ def serve(
     root = preference.parent
     chrome = Chrome(root)
     permissions = PermissionRules(root)
-    mac_apps = host_commands and operating_system() == "macOS"
+    mac_host = operating_system() == "macOS"
+    mac_apps = host_commands and mac_host
     star_seen = root / "github-star-seen"
     prompt_after = 0
     assets = {
@@ -382,12 +386,19 @@ def serve(
                     .replace(b"{{host_commands}}", str(host_commands).lower().encode())
                     .replace(b"{{mac_host}}", str(operating_system() == "macOS").lower().encode())
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
+                    .replace(
+                        b"{{mac_permissions}}", str(self.local() and mac_host).lower().encode()
+                    )
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
                     .replace(b"{{repository}}", REPOSITORY_URL.encode()),
                     "text/html; charset=utf-8",
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/mac-permissions":
+                if not self.local() or not mac_host:
+                    return self.reply(403, {})
+                return self.reply(200, mac_privacy.status(reminders=mac_apps))
             if path == "/devices":
                 if not self.local():
                     return self.reply(403, {})
@@ -977,6 +988,25 @@ def serve(
                     return self.change_vault(args)
                 if self.path == "/access-rules":
                     return self.change_access_rules(args)
+                if self.path == "/mac-permissions":
+                    if not mac_host:
+                        return self.reply(403, {})
+                    action, kind = args["action"], args["kind"]
+                    if action not in {"request", "open"}:
+                        raise ValueError()
+                    try:
+                        if action == "request":
+                            opened = mac_privacy.request(kind, reminders=mac_apps)
+                        else:
+                            mac_privacy.open_settings(kind)
+                            opened = True
+                    except mac_privacy.RequestFailed as exc:
+                        return self.reply(503, {"error": str(exc)})
+                    except (OSError, subprocess.SubprocessError):
+                        return self.reply(503, {"error": "Could not reach macOS settings."})
+                    return self.reply(
+                        200, {**mac_privacy.status(reminders=mac_apps), "opened": opened}
+                    )
                 if self.path == "/chrome":
                     return self.change_chrome(args)
                 if self.path == "/speech":

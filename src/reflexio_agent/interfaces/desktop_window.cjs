@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, shell, systemPreferences } = require("electron");
 const { join } = require("node:path");
 const icon = join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
@@ -24,7 +24,10 @@ app.whenReady().then(async () => {
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       preload: join(__dirname, "desktop_preload.cjs"),
       ...(notificationsSupported && { backgroundThrottling: false }),
-      additionalArguments: notificationsSupported ? ["--reflexio-notifications"] : [],
+      additionalArguments: [
+        ...(notificationsSupported ? ["--reflexio-notifications"] : []),
+        ...(mac ? ["--reflexio-privacy"] : []),
+      ],
     }
   });
   const initial = new URL(url);
@@ -101,7 +104,17 @@ app.whenReady().then(async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
+  // Dictation records in this window, so macOS checks this app's microphone access.
+  ipcMain.handle("reflexio:microphone-access", async (event, request) => {
+    if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url)) return "unsupported";
+    if (request === true && systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {
+      await systemPreferences.askForMediaAccess("microphone");
+    }
+    return systemPreferences.getMediaAccessStatus("microphone");
+  });
   win.once("closed", () => {
+    ipcMain.removeHandler("reflexio:microphone-access");
     ipcMain.removeHandler("reflexio:dictation-shortcut");
     ipcMain.removeHandler("reflexio:choose-notes-folder");
     clearDictationShortcut();

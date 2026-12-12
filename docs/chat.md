@@ -40,6 +40,22 @@ reminders bypass quiet hours. Other alerts wait and multiple updates are grouped
 Missed repeats collapse to one when you reopen the app. Paired desktops retain
 generic task alerts. Closing the app pauses checks and delivery.
 
+### macOS permissions
+
+macOS grants privacy access to the app that started a process, not to Reflexio itself. When you run `reflexio-agent service start` in Terminal, Wave or another terminal app, the service and its host commands use that app’s access. The desktop app uses the access of the terminal that ran `reflexio-agent desktop`. Reflexio asks only when a feature needs access.
+
+Open **Settings → macOS permissions** on the host to see which app macOS checks and to review each access in one place:
+
+| Access | Used for | Status | Action |
+| --- | --- | --- | --- |
+| Microphone (desktop app only) | Dictation | Reported by macOS | **Request**, or **Open settings** after a decision |
+| Automation for Reminders | Tasks and reminders | Reported while Reminders is open | **Request** shows the prompt. After a denial it opens System Settings |
+| Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask |
+| Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Open settings** |
+| Notifications (desktop app only) | Task alerts | Not reported | **Open settings** |
+
+Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices and on Linux.
+
 ### Open the same agent on a phone or another laptop
 
 Connect both devices to the same trusted Wi-Fi. On the host laptop, run:

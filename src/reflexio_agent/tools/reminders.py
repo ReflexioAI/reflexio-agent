@@ -126,6 +126,11 @@ def _request(check=None, **data):
     return result
 
 
+def authorize():
+    """Send the smallest Apple Event, so macOS asks for Automation access to Reminders."""
+    _request(op="authorize")
+
+
 def selected():
     return read_config().get("reminders_list", DEFAULT)
 

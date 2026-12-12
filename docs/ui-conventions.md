@@ -20,6 +20,7 @@ and description on the left and its control or action on the right.
 | Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
 | Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |
 | Icons and status | Use icons to identify destinations, communicate a meaningful status, or represent a familiar compact action. Keep decorative icons out of the accessible name. Give icon-only buttons a visible tooltip and accessible name. Put help beside its setting and use `.settings-status` for feedback. |
+| Status | Use `.status-badge` for a state that the host reports. It is green when the state is ready. Add `.attention` for a state that blocks a task, such as a denied permission. Add `.neutral` for a state that is unknown or not yet requested. |
 | Lists and forms | Align repeated accounts, devices, permissions, and shortcuts in rows. Stack labels above long fields and place the save or connection button after them. Keep required setup steps visible in reading order. |
 
 Use Reflexio’s theme tokens for surfaces, text, borders, and focus. Leave 12 px

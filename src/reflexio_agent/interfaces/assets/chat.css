@@ -920,6 +920,23 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .status-card .icon { margin-top: 2px; color: var(--subtle); }
 .status-card h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .9375rem; }
 .status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.status-badge.neutral { border-color: var(--line); background: transparent; color: var(--subtle); }
+.status-badge.attention { border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 12%, transparent); color: light-dark(#b91c1c, #f87171); }
+.status-card > div { flex: 1; min-width: 0; }
+.status-card > button { flex: none; }
+/* Rows stack by the pane's own width, which a wide settings sidebar can narrow. */
+#macPermissionList { display: grid; list-style: none; padding: 0 14px; margin: 0; container-type: inline-size; }
+#macPermissionList:empty { display: none; }
+.permission-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+.permission-row + .permission-row { border-top: 1px solid var(--line); }
+.permission-row > div:first-child { min-width: 0; }
+.permission-row .settings-hint { margin: 2px 0 0; }
+.permission-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.permission-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@container (max-width: 600px) {
+  .permission-row { flex-direction: column; align-items: stretch; }
+  .permission-actions { justify-content: flex-start; }
+}
 .settings-page .app-rule > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .settings-page .app-rule small { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
 .segmented { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
