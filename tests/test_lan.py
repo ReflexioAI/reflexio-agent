@@ -194,8 +194,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 assert page.locator("#composerStatus").inner_text() == ""
                 page.get_by_role("button", name="Send", exact=True).click()
                 page.get_by_text("Offline demo: Hello from Wi-Fi", exact=True).wait_for()
-                page.get_by_role("button", name="Account menu").click()
-                page.get_by_role("button", name="Settings", exact=True).click()
+                page.get_by_role("button", name="Show sidebar").click()
+                page.get_by_role("button", name="Open settings").click()
                 expect(page.locator("#feedback")).to_have_text(
                     "Open Settings on the agent host to manage saved accounts."
                 )

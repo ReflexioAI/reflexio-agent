@@ -147,8 +147,7 @@ serve(0, True, '')
                 mode = page.get_by_role("combobox", name="Terminal permissions")
 
                 def open_general():
-                    page.get_by_role("button", name="Account menu").click()
-                    page.get_by_role("button", name="Settings", exact=True).click()
+                    page.get_by_role("button", name="Open settings").click()
                     page.get_by_role("button", name="General", exact=True).click()
 
                 expect(mode).to_be_hidden()

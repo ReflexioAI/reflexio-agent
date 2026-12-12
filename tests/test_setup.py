@@ -211,8 +211,7 @@ serve(0, True, "")
                 page.locator(".sidebar-account img").wait_for()
                 assert account.get_attribute("title") == "Sam Rivera"
                 assert page.locator("#greeting").inner_text() == "Hey Sam, what’s on your mind?"
-                account.click()
-                page.get_by_role("button", name="Settings", exact=True).click()
+                page.get_by_role("button", name="Open settings").click()
                 page.get_by_role("button", name="Profile", exact=True).click()
                 assert page.get_by_label("About you").input_value() == "I prefer short replies."
                 page.get_by_role("button", name="Remove", exact=True).click()
@@ -220,8 +219,7 @@ serve(0, True, "")
                 page.get_by_text("Profile saved.", exact=True).wait_for()
                 assert page.locator(".sidebar-account .avatar").inner_text() == "SR"
                 page.get_by_role("button", name="Back to chat").click()
-                account.click()
-                page.get_by_role("button", name="Settings", exact=True).click()
+                page.get_by_role("button", name="Open settings").click()
                 claude.get_by_role("button", name="System default Saved").click()
                 assert page.get_by_role("button", name="Use this account").is_visible()
                 assert page.get_by_label("New API key").is_hidden()

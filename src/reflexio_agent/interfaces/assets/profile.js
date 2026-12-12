@@ -7,6 +7,17 @@ function setupProfile(el, api, post, showProfile) {
   const save = el("#profileForm button[type=submit]");
   let saved, avatar = "", loading = 0, busy = false;
 
+  menu.addEventListener("beforetoggle", event => {
+    if (event.newState !== "open") return;
+    const now = new Date();
+    const names = ["longGeneric", "shortOffset"].map(timeZoneName =>
+      new Intl.DateTimeFormat(document.documentElement.lang, {timeZoneName})
+        .formatToParts(now).find(part => part.type === "timeZoneName")?.value
+    ).filter(Boolean);
+    el("#deviceZone").textContent = [...new Set(names)].join(" · ");
+    el(".device-zone").hidden = !names.length;
+  });
+
   function paintAvatar(badge, name, photo) {
     badge.replaceChildren();
     if (photo) {

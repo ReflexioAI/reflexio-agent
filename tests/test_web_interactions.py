@@ -1038,8 +1038,7 @@ def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: 
         route.fulfill(json=status)
 
     page.route("**/settings", show_saved_account, times=1)
-    page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Add Claude API key account").click()
     save = page.get_by_role("button", name="Save key and use")
     save.click()
@@ -1187,6 +1186,8 @@ def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page)
     expect(header_account).to_be_hidden()
     sidebar_account.click()
     expect(menu).to_be_visible()
+    expect(menu.get_by_role("button", name="Settings")).to_have_count(0)
+    expect(menu.locator("#deviceZone")).to_contain_text("GMT")
     # The menu opens upward, beside the footer button that opened it.
     footer, popup = sidebar_account.bounding_box(), menu.bounding_box()
     assert footer and popup
@@ -1243,8 +1244,7 @@ def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
 def test_settings_reports_load_errors_without_repository_link(chat_page: Page):
     page = chat_page
     page.route("**/settings", lambda r: r.fulfill(status=503, json={}), times=1)
-    page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Open settings").click()
     expect(page.locator("#feedback")).to_have_text("Could not load settings.")
     expect(
         page.locator('#settingsSidebar a[href="https://github.com/ReflexioAI/reflexio-agent"]')
@@ -2450,8 +2450,7 @@ def test_browser_permission_then_handoff_in_chat(chat_page):
 
 def test_pair_host_chrome(chat_page: Page):
     page = chat_page
-    page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Browser", exact=True).click()
     browser = page.get_by_role("main", name="Browser", exact=True)
     expect(browser.locator(":scope > header")).to_have_count(0)
@@ -2503,8 +2502,7 @@ def test_pair_host_chrome(chat_page: Page):
 
 def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     page = chat_page
-    page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Open settings").click()
     tabs = page.get_by_role("navigation", name="Settings pages")
     preferences = tabs.get_by_role("group", name="Preferences")
     connections = tabs.get_by_role("group", name="Connections & storage")
@@ -2558,7 +2556,7 @@ def test_sidebar_settings_button_opens_settings_and_restores_focus(chat_page: Pa
     page.get_by_role("button", name="Back to chat").click()
     expect(gear).to_be_focused()
     page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.locator("#editProfile").click()
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Account menu")).to_be_focused()
 
@@ -2699,8 +2697,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     default = tmp_path / "notes"
 
     def open_vault():
-        chat_page.get_by_role("button", name="Account menu").click()
-        chat_page.get_by_role("button", name="Settings", exact=True).click()
+        chat_page.get_by_role("button", name="Open settings").click()
         chat_page.get_by_role("button", name="Notes", exact=True).click()
 
     page = chat_page.locator("#vaultPage")
@@ -2826,8 +2823,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
 
 def test_notes_dialog_can_close_while_saving(chat_page):
     page = chat_page
-    page.get_by_role("button", name="Account menu").click()
-    page.get_by_role("button", name="Settings", exact=True).click()
+    page.get_by_role("button", name="Open settings").click()
     notes = page.get_by_role("button", name="Notes", exact=True)
     notes.click()
     page.get_by_role("button", name="Choose folder", exact=True).click()
@@ -2849,8 +2845,7 @@ def test_notes_dialog_can_close_while_saving(chat_page):
 
 
 def test_settings_displays_recent_devices(chat_page):
-    chat_page.get_by_role("button", name="Account menu").click()
-    chat_page.get_by_role("button", name="Settings", exact=True).click()
+    chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="Devices", exact=True).click()
     page = chat_page.get_by_role("main", name="Devices")
     rows = page.get_by_role("listitem")
@@ -2929,8 +2924,7 @@ def test_type_to_chat_respects_search_settings_and_focused_controls(chat_page):
     expect(draft).to_have_value("")
     chat_page.keyboard.press("Escape")
 
-    chat_page.get_by_role("button", name="Account menu").click()
-    chat_page.get_by_role("button", name="Settings", exact=True).click()
+    chat_page.get_by_role("button", name="Open settings").click()
     chat_page.get_by_role("button", name="General", exact=True).click()
     chat_page.keyboard.press("h")
     expect(draft).to_have_value("")

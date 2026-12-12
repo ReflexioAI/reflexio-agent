@@ -843,7 +843,10 @@
   <!-- Shared by the sidebar and header account buttons, so it must sit outside both views. -->
   <div id="accountMenu" class="popup" popover>
     <button class="account-card" id="editProfile"><span class="avatar"></span><span><strong>Your profile</strong><small>Edit profile</small></span></button>
-    <button id="settings"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+    <div class="device-zone" hidden>
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+      <div><small>Device time zone</small><div id="deviceZone"></div></div>
+    </div>
     <div class="theme-row">Theme <div aria-label="Appearance" role="group">
       <button data-theme="dark" title="Dark" aria-label="Dark">☾</button>
       <button data-theme="light" title="Light" aria-label="Light">☼</button>
@@ -2658,7 +2661,7 @@
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
-    el("#settings").onclick = el("#connectionNav").onclick = async () => {
+    el("#connectionNav").onclick = async () => {
       if (!el("#preferences").hidden) return;
       showSettingsPage(el("#preferences"));
       if (busy) return;
@@ -2679,7 +2682,7 @@
       toggle.addEventListener("click", () => { el("#accountMenu").dataset.from = toggle.dataset.menuFrom; });
     }
     el("#sidebarSettings").onclick = () => {
-      el("#settings").click();
+      el("#connectionNav").click();
       settingsOpener = el("#sidebarSettings");
     };
     el("#back").onclick = () => {
@@ -3814,7 +3817,7 @@
         ]),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: () => openDashboard("sessions")},
-        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#settings").click()},
+        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
         ...["dark", "light", "system"].map(theme => ({
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
