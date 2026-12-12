@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import html from "eslint-plugin-html";
 import globals from "globals";
 
-const browserFunctions = ["createReplyActions", "copyChatText", "renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer", "createSearchPalette", "createChatFind", "createDashboard", "setupLanguage", "localize"];
+const browserFunctions = ["createReplyActions", "copyChatText", "renderForecast", "showMessagePopup", "setupProfile", "createAttachments", "createComposer", "createSearchPalette", "createChatFind", "createDashboard", "setupLanguage", "localize", "isInterfaceLanguage", "interfaceLanguageNames"];
 
 export default [
   { ignores: ["**/node_modules/**", ".venv/**", ".orca/**", "dist/**", "test-results/**", "coverage/**"] },

@@ -1,6 +1,8 @@
 # Reflexio Agent
 
 Read README.md and docs/design.md before making changes.
+For interface changes, use [UI conventions](docs/ui-conventions.md) as the shared
+reference and update it when an improvement changes a reusable pattern.
 
 ## Developing the agent
 

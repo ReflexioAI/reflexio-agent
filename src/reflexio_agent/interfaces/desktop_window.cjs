@@ -172,14 +172,15 @@ app.whenReady().then(async () => {
       const next = new URL(event.url);
       if (next.origin === picker && next.pathname === "/dismiss") closeOverlay();
       else if (isChatTarget(next) && new URL(view.webContents.getURL()).origin === picker) {
-        if (["system", "en", "es"].includes(language)) next.searchParams.set("language", language);
+        // The receiving page validates the preference against its locale catalogs.
+        if (language) next.searchParams.set("language", language);
         closeOverlay();
         void win.loadURL(next.href);
       }
     });
     try {
       const preferences = new URLSearchParams({theme});
-      if (language === "en" || language === "es") preferences.set("language", language);
+      if (language && language !== "system") preferences.set("language", language);
       await view.webContents.loadURL(picker + "/?overlay&" + preferences + "#" + pickerKey);
       if (view === overlay) view.webContents.focus();
     } catch {

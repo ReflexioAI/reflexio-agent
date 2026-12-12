@@ -22,6 +22,12 @@ Each provider icon shows its reported quota usage and time until reset. The bar 
 
 ## Personal settings
 
+Use **Settings → General → Language** to set the desktop or browser interface to
+English, Simplified Chinese, Traditional Chinese, Korean, Japanese, Spanish, or
+French. **System** follows your device’s language preferences. Your manual choice
+is saved in the client and applies to the interface. Chat replies can use the
+language of the conversation independently.
+
 The data directory defaults to `~/.reflexio-agent/`. Override it with the process variable `REFLEXIO_HOME`. Put preferences in `config.yaml` there. For example:
 
 ```yaml

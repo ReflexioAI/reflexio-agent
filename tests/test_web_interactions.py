@@ -347,6 +347,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
 
 def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_page: Page):
     page = chat_page
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.route(
         "**/speech",
         lambda route: route.fulfill(status=503, json={"error": "Speech unavailable for preview."}),
@@ -381,6 +382,13 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
 
     page.get_by_role("button", name="Preview voice").click()
     expect(page.locator("#previewStatus")).to_have_text("Speech unavailable for preview.")
+    for field in ("microphoneInput", "speechEngine"):
+        label = page.locator(f'label[for="{field}"]').bounding_box()
+        control = page.locator(f"#{field}").bounding_box()
+        assert label and control and label["x"] + label["width"] < control["x"]
+    page.set_viewport_size({"width": 390, "height": 780})
+    expect(page.get_by_role("button", name="Preview voice")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
@@ -2517,7 +2525,7 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     page.locator("#sidebarSettings").click()
     page.get_by_role("button", name="General", exact=True).click()
     page.evaluate("""() => {
-        Object.defineProperty(navigator, 'language', {value: 'fr-CA', configurable: true});
+        Object.defineProperty(navigator, 'language', {value: 'de-DE', configurable: true});
         window.dispatchEvent(new Event('languagechange'));
     }""")
     expect(page.locator("html")).to_have_attribute("lang", "es")
@@ -2528,11 +2536,74 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
 
 def test_desktop_agent_switch_applies_language_preference(chat_page: Page):
     page = chat_page
-    page.goto(page.url.split("?", 1)[0] + "?client=desktop&language=es")
-    expect(page.get_by_role("textbox", name="Mensaje", exact=True)).to_be_visible()
+    page.goto(page.url.split("?", 1)[0] + "?client=desktop&language=zh-Hant")
+    expect(page.get_by_role("textbox", name="訊息", exact=True)).to_be_visible()
     assert "language=" not in page.url
     page.reload()
-    expect(page.locator("html")).to_have_attribute("lang", "es")
+    expect(page.locator("html")).to_have_attribute("lang", "zh-Hant")
+
+
+def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
+    page = chat_page
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    language = page.locator("#interfaceLanguage")
+    for tag, label in [
+        ("system", "System"),
+        ("en", "English"),
+        ("es", "Español"),
+        ("fr", "Français"),
+        ("ja", "日本語"),
+        ("ko", "한국어"),
+        ("zh-Hans", "中文（简体）"),
+        ("zh-Hant", "繁體中文（台灣）"),
+    ]:
+        expect(language.locator(f'option[value="{tag}"]')).to_have_text(label)
+    for locale, tag, label, terminal in [
+        ("zh-CN", "zh-Hans", "语言", "终端权限"),
+        ("zh-HK", "zh-Hant", "語言", "終端機權限"),
+        ("ja-JP", "ja", "言語", "ターミナルの権限"),
+        ("ko-KR", "ko", "언어", "터미널 권한"),
+        ("fr-CA", "fr", "Langue", "Autorisations du terminal"),
+    ]:
+        page.evaluate(
+            """locale => {
+              Object.defineProperty(navigator, 'language', {value: locale, configurable: true});
+              window.dispatchEvent(new Event('languagechange'));
+            }""",
+            locale,
+        )
+        expect(page.locator("html")).to_have_attribute("lang", tag)
+        expect(page.get_by_role("combobox", name=label, exact=True)).to_be_visible()
+        expect(page.get_by_role("combobox", name=terminal, exact=True)).to_be_visible()
+    for field in ("interfaceLanguage", "terminalMode"):
+        label_box = page.locator(f'label[for="{field}"]').bounding_box()
+        select_box = page.locator(f"#{field}").bounding_box()
+        assert label_box and select_box
+        assert label_box["x"] + label_box["width"] < select_box["x"]
+        assert abs(label_box["y"] - select_box["y"]) < select_box["height"]
+
+    language.select_option("zh-Hans")
+    page.set_viewport_size({"width": 390, "height": 780})
+    expect(page.get_by_role("combobox", name="语言", exact=True)).to_be_visible()
+    for field in ("interfaceLanguage", "terminalMode"):
+        box = page.locator(f"#{field}").bounding_box()
+        label_box = page.locator(f'label[for="{field}"]').bounding_box()
+        assert box and 0 <= box["x"] < box["x"] + box["width"] <= 390
+        assert label_box and label_box["x"] + label_box["width"] < box["x"]
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    language.select_option("fr")
+    terminal = page.locator("#terminalMode")
+    terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
+    assert terminal.evaluate("""select => {
+      const style = getComputedStyle(select);
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = style.fontSize + ' ' + style.fontFamily;
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const width = select.clientWidth - padding;
+      return width >= measure.measureText(select.querySelector('option[value=review]').text).width;
+    }""")
 
 
 def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):

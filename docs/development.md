@@ -52,3 +52,16 @@ The Python gate uses pytest-cov and coverage.py to measure statements and branch
 The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/`, including files with zero hits. Each executable file or inline script must exceed 90% statement and line coverage. JavaScript and TypeScript each retain a 91% aggregate minimum for both metrics. The report is written to `coverage-js/coverage-final.json`.
 
 [Back to the quickstart](../README.md)
+
+## Interface locales
+
+Add a UTF-8 JSON catalog in `src/reflexio_agent/interfaces/assets/locales/` with
+a canonical BCP 47 filename such as `fr.json` or `zh-Hant.json`. Set `label`
+to the language's native name and copy the message keys from `es.json`. Use
+the original English strings as keys and preserve named placeholders such as
+`{title}`. Both the chat and desktop connection screens build their locale
+lists from these files. Missing messages fall back to the English source text.
+
+Use `localize(englishMessage)` for labels created in JavaScript. Static labels
+and accessibility attributes are bound before conversation content is loaded.
+For layout and interaction patterns, see [UI conventions](ui-conventions.md).

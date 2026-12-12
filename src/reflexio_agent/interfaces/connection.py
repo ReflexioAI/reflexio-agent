@@ -17,6 +17,7 @@ import httpx
 from reflexio_agent.configuration import home
 from reflexio_agent.interfaces import desktop
 from reflexio_agent.interfaces.discovery import find_agents
+from reflexio_agent.interfaces.locales import locale_script
 from reflexio_agent.interfaces.pairing import pair_desktop
 
 
@@ -109,6 +110,8 @@ def open_client():
             path = urlsplit(self.path).path
             ui = Path(__file__).parent
             asset = path.removeprefix("/assets/")
+            if path == "/assets/locales.js":
+                return self.reply(200, locale_script(), "text/javascript")
             if path.startswith("/assets/") and asset in assets:
                 return self.reply(200, (ui / "assets" / asset).read_bytes(), assets[asset])
             if path != "/":
