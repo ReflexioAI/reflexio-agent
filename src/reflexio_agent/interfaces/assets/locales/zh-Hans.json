@@ -1,6 +1,12 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Add a task": "添加任务",
+    "Add": "添加",
+    "Open in Reminders": "在提醒事项中打开",
+    "Use Reflexio list": "使用 Reflexio 列表",
+    "Export for Todoist": "导出到 Todoist",
+    "Add a task here or ask in chat.": "在这里添加任务，或在聊天中让助手添加。",
     "Create a list in Apple Reminders, then try again.": "请在 Apple 提醒事项中创建列表，然后重试。",
     "To-dos": "待办事项",
     "Choose Reminders list": "选择提醒事项列表",

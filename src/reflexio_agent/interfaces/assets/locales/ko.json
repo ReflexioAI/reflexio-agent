@@ -1,6 +1,12 @@
 {
   "label": "한국어",
   "messages": {
+    "Add a task": "할 일 추가",
+    "Add": "추가",
+    "Open in Reminders": "미리 알림에서 열기",
+    "Use Reflexio list": "Reflexio 목록 사용",
+    "Export for Todoist": "Todoist용으로 내보내기",
+    "Add a task here or ask in chat.": "여기에서 할 일을 추가하거나 채팅에서 요청하세요.",
     "Create a list in Apple Reminders, then try again.": "미리 알림에서 목록을 만든 후 다시 시도하세요.",
     "To-dos": "할 일",
     "Choose Reminders list": "미리 알림 목록 선택",
