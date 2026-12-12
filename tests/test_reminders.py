@@ -156,9 +156,11 @@ def test_todos_review(chat_page, launch_link):
     page.locator("#todoTitle").fill('Buy "apples", pears')
     page.locator("#todoTitle").press("Enter")
     expect(page.locator("#todoTitle")).to_be_focused()
-    page.locator("#todoGroups input").check()
+    page.locator("#todoGroups input").press("Space")
+    expect(page.locator("#todoGroups summary")).to_be_focused()
     page.locator("#todoGroups summary").click()
-    page.locator("#todoGroups input").uncheck()
+    page.locator("#todoGroups input").press("Space")
+    expect(page.locator("#todoGroups input")).to_be_focused()
     expect(page.locator("#todoStatus")).to_contain_text("0 of 1")
     page.locator("#todoManage summary").click()
     with page.expect_download() as download:

@@ -1838,7 +1838,16 @@
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.checked = item.done;
-      checkbox.onchange = () => loadTodos(item.done ? "reopen" : "complete", todoSource, {item_id: item.id});
+      checkbox.value = item.id;
+      checkbox.onchange = async () => {
+        const inputs = [...el("#todoGroups").querySelectorAll("input")];
+        const position = inputs.indexOf(checkbox);
+        await loadTodos(item.done ? "reopen" : "complete", todoSource, {item_id: item.id});
+        if (todos.hidden || document.activeElement !== document.body) return;
+        const open = [...el("#todoGroups").querySelectorAll("input:not(:checked)")];
+        const next = item.done ? open.find(input => input.value === item.id) : open[position];
+        (next || el("#todoGroups summary") || refreshTodos).focus();
+      };
       label.append(checkbox, node("span", item.title));
       row.append(label);
       return row;
