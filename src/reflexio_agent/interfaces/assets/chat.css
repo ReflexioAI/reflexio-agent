@@ -524,6 +524,10 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
 :is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
 :is(#settingsSidebar, #dashboardSidebar) h2 { margin: 0 10px 7px; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 600; color: var(--subtle); }
 #settingsSidebar { gap: 12px; padding-inline: 10px; }
+/* The native window can be dragged above the Settings navigation. */
+.mac-window #settingsSidebar::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 40px; -webkit-app-region: drag;
+}
 #settingsSidebar #back { flex: none; color: var(--subtle); }
 #settingsSidebar nav { min-height: 0; align-content: start; gap: 16px; overflow-y: auto; padding: 3px; }
 .settings-nav-group { display: grid; gap: 2px; }
