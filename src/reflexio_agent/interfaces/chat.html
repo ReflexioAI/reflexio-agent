@@ -255,11 +255,11 @@
           <input id="alert-quiet" class="settings-switch" type="checkbox" role="switch">
         </div>
         <div class="settings-row">
-          <div><label for="alert-start">From</label></div>
+          <div><label for="alert-start">Quiet hours start</label></div>
           <input id="alert-start" type="time" required>
         </div>
         <div class="settings-row">
-          <div><label for="alert-end">Until</label><p class="settings-hint">Also sets the morning brief time.</p></div>
+          <div><label for="alert-end">Quiet hours end</label><p class="settings-hint">Also sets the morning brief time.</p></div>
           <input id="alert-end" type="time" required>
         </div>
       </section>
@@ -2078,7 +2078,11 @@
             remove.onclick = async () => {
               if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: entry.id});
             };
-            row.append(toggle, remove);
+            const manage = node("details");
+            manage.className = "settings-disclosure";
+            manage.append(node("summary", localize("Manage schedule")), remove);
+            info.append(manage);
+            row.append(toggle);
           } else if (entry.session) {
             const open = node("button", localize("Open chat"));
             open.onclick = () => select(entry.session);

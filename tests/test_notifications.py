@@ -164,12 +164,31 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     p.locator("#alert-start").fill("21:00")
     p.locator("#alert-start").blur()
     expect(p.locator("#alert-start")).to_be_enabled()
-    p.locator("#alertJobs button").first.click()
+    p.locator("#alertJobs > .settings-row > button").first.click()
     expect(p.locator("#alertJobs")).to_contain_text("Pause")
-    p.locator("#alertJobs button").last.click()
+    p.locator("#alertJobs summary").click()
+    p.locator("#alertJobs details button").click()
     p.get_by_role("dialog").get_by_text("Remove", exact=True).click()
     expect(p.locator("#alertJobs")).to_contain_text("Nothing here")
     p.evaluate("window.openAlerts('')")
     expect(p.locator("#alert-sound")).not_to_be_checked()
     assert call("read")["prefs"]["limit"] == 1
     assert call("read")["prefs"]["start"] == "21:00"
+
+
+@pytest.mark.unit
+def test_quiet_attention_is_superseded_and_empty_brief_is_skipped(clock):
+    sid = str(uuid4())
+    call("task", kind="attention", id=sid)
+    call("task", kind="finished", id=sid)
+    clock.current += timedelta(hours=10)
+    assert [a["kind"] for a in call()["alerts"]] == ["finished"]
+    assert not call()["alerts"]
+    with alerts.store() as state:
+        assert state["briefed"]
+    call("save", changes={"start": "09:00", "end": "10:00"})
+    clock.current += timedelta(hours=1)
+    alerts.execute(sid, {"op": "send", "message": "Only after ten"})
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=1)
+    assert call()["alerts"][0]["body"] == "Only after ten"
