@@ -370,7 +370,7 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
         evidence = json.loads(data.split("\nCurrent catalog:\n")[0])
         if not any(row["data"] == address for row in evidence):
             return {"changes": []}
-        assert "durable explicit user facts" in prompt
+        assert "Extract durable explicit user facts" in prompt
         assert "Home location for local weather" in prompt
         context = data.split("from the evidence above, not from this context:\n")[1]
         assert json.loads(context) == [["user", question], ["assistant", clarification[-700:]]]
@@ -554,6 +554,7 @@ def test_tool_instructions_reflect_client_capabilities(origins, field, value, co
             instructions="",
             requests=SimpleNamespace(ask=ask, image=None),
             browser=SimpleNamespace(origins=origins),
+            catalog=Catalog({}, {}),
             capabilities=capabilities,
             attachment=None,
         )

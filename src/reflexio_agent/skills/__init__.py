@@ -18,6 +18,17 @@ def metadata(name, body):
     return description
 
 
+def is_rule(body):
+    """Whether a skill declares itself a standing behavior rule."""
+    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", body, re.S)
+    try:
+        meta = yaml.safe_load(match[1]) if match else None
+    except yaml.YAMLError:
+        return False
+    extra = meta.get("metadata") if isinstance(meta, dict) else None
+    return isinstance(extra, dict) and extra.get("type") == "rule"
+
+
 def resource(entry: Path, relative: str):
     path = (entry.parent / relative).resolve()
     if not path.is_relative_to(entry.parent) or not path.is_file() or path.stat().st_size > 65536:

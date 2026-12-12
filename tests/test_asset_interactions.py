@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
@@ -115,7 +117,10 @@ def test_replacing_an_image_during_preparation_keeps_the_new_attachment(chat_pag
     draft.fill("Use")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Your message")).to_have_text(
-        "Use replacement.txt new attachment"
+        re.compile(
+            r"Use\s+\[Attached file ([0-9a-f]{16}): replacement\.txt\]\s+new attachment\s+"
+            r"\[End of attached file \1\]"
+        )
     )
     expect(page.locator("article img")).to_have_count(0)
 

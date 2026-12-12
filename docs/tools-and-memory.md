@@ -26,7 +26,7 @@ Both interfaces accept the following commands:
 | `/library` | List installed personal components |
 | `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
 | `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
-| `/extract` | Look for durable facts, preferences, and reusable procedures in the current conversation on demand |
+| `/extract` | Look for durable facts, behavior rules, and reusable procedures in the current conversation on demand |
 | `/tune` | Refine existing memories and propose skill revisions using feedback in the current conversation |
 
 Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
@@ -35,14 +35,16 @@ Type `/` in desktop or web chat to browse commands and installed skills. Hover o
 
 Reflexio can remember durable facts you share in a follow-up. For example, when you provide a home address in response to a weather question, it can save the city or postal code for future weather chats.
 
-Desktop, web and interactive terminal chat queue automatic extraction after a successful reply when request budget remains. You can send another message while the worker processes the previous turn. Jobs run in order within each process and drain on graceful shutdown. An abrupt process exit can interrupt pending work. Use `/extract` to process the conversation explicitly. One-shot `ask` waits for extraction before exiting. Automatic extraction failures are recorded in the session journal and service log. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are staged for review. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+Memory and skills have separate jobs. Memory records what is true about you and your world, such as your home city, your work or your food preferences. Skills record what the agent should do: procedures you teach and behavior rules from your corrections or lasting instructions, such as “always give me the answer before the explanation”. A learning is saved in one place, never both.
 
-Teach a repeatable procedure explicitly to create a skill. Use `/candidates`
-and `/show ID` to review it, then `/apply ID` to install it. Invoke the installed
-skill in the same chat and give feedback in a later message. Run `/tune` to
-review that feedback. A skill revision stays pending until applied. A memory
-correction updates the installed Markdown directly. If another edit changes
-the target revision before a proposed skill is applied, applying it fails.
+Desktop, web and interactive terminal chat queue automatic extraction after a successful reply when request budget remains. You can send another message while the worker processes the previous turn. Jobs run in order within each process and drain on graceful shutdown. An abrupt process exit can interrupt pending work. Use `/extract` to process the conversation explicitly. One-shot `ask` waits for extraction before exiting. Automatic extraction failures are recorded in the session journal and service log. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are installed directly under `skills/<name>/SKILL.md`. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+
+Teach a repeatable procedure, or tell the agent how it should behave from now on, to create a skill. Every model call, including delegated steps, receives your standing rules, so a rule such as “answer first” applies without you invoking it. Tell the agent to change or stop following a rule to replace or remove it.
+Learned skills install immediately, like memories. The chat shows each saved or
+removed skill with its change ID; use `/show ID` to read the change and
+`/undo ID` to restore the previous version. Invoke an installed skill and give
+feedback in a later message, then run `/tune` to revise it from that feedback.
+A change is skipped if the skill was edited while the agent was learning.
 
 ### Multilingual memory search
 

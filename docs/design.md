@@ -4,7 +4,7 @@ The implementation plan follows four vertical slices.
 
 1. Persist ordered conversation events. Both interfaces use the same session ID and a cross-process run lock.
 2. Run personal chat, Docker coding workspaces and browser actions through the agent’s own model and tool loop. Charge every provider attempt to the run budget. Delegated steps share the budget and cancellation token.
-3. Discover local skills and profile notes. Online extraction and manual consolidation save memory directly as Markdown and stage skills for review. Installation compares the file hash before replacing it. A user can undo changes and exchange component bundles.
+3. Discover local skills and memory notes. Memory holds facts about the user and their world, like Reflexio profiles. Skills hold procedures and behavior rules, like Reflexio playbooks. Online extraction and manual consolidation save memory as Markdown and install skills directly, with undo. Installation compares the file hash before replacing it. A user can undo changes and exchange component bundles.
 4. Instrument operations and exercise the complete path across clients. Trace export is optional. Conversation contents and tool outputs belong to the local journal.
 
 ## Feature code and user files
