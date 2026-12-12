@@ -627,7 +627,6 @@
     "Session note": "Note de session",
     "Open source chat": "Ouvrir la conversation d’origine",
     "Save notes for useful attachments": "Enregistrer des notes sur les pièces jointes utiles",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "Votre fournisseur d’IA examine les images, les fichiers texte pris en charge et les messages associés des échanges terminés au cours de la dernière heure pour décider quoi enregistrer.",
     "View session note ↗": "Voir la note de session ↗",
     "Could not load the session note.": "Impossible de charger la note de session.",
     "ChatGPT subscription": "Abonnement ChatGPT",
@@ -652,6 +651,15 @@
     "Sign in again and use": "Se reconnecter et utiliser ce compte",
     "Sign in again": "Se reconnecter",
     "Updating connection…": "Mise à jour de la connexion…",
-    "Use this account": "Utiliser ce compte"
+    "Use this account": "Utiliser ce compte",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "Votre fournisseur d’IA examine les images, les documents pris en charge et les messages associés aux échanges terminés au cours de la dernière heure pour décider quoi conserver.",
+    "Keep session notes up to date": "Tenir les notes de session à jour",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "Votre fournisseur d’IA examine la note liée et les échanges récents. Reflexio ajoute les changements pertinents à la note.",
+    "Choose a PDF or Word document up to 10 MB.": "Choisissez un document PDF ou Word de 10 Mo maximum.",
+    "Could not read the document.": "Impossible de lire le document.",
+    "Explain the attached document.": "Explique le document joint.",
+    "Document": "Document",
+    "Image": "Image",
+    "Text file": "Fichier texte"
   }
 }

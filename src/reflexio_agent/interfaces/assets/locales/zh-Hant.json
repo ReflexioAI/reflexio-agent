@@ -627,7 +627,6 @@
     "Session note": "工作階段筆記",
     "Open source chat": "開啟原聊天",
     "Save notes for useful attachments": "為有用的附件儲存筆記",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "AI 提供商會檢查過去一小時內已完成輪次中的圖片、支援的文本檔案和相關訊息，以確定要儲存的內容。",
     "View session note ↗": "檢視工作階段筆記 ↗",
     "Could not load the session note.": "無法載入工作階段筆記。",
     "ChatGPT subscription": "ChatGPT 訂閱",
@@ -652,6 +651,15 @@
     "Sign in again and use": "重新登入並使用",
     "Sign in again": "重新登入",
     "Updating connection…": "正在更新連線…",
-    "Use this account": "使用此帳戶"
+    "Use this account": "使用此帳戶",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "你的 AI 供應商會查看過去一小時內已完成對話輪次中的圖片、支援的文件及相關訊息，以判斷值得儲存的內容。",
+    "Keep session notes up to date": "自動更新工作階段筆記",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "你的 AI 供應商會查看連結的筆記和最近的後續對話。Reflexio 會將有價值的新資訊附加到筆記中。",
+    "Choose a PDF or Word document up to 10 MB.": "請選擇不超過 10 MB 的 PDF 或 Word 文件。",
+    "Could not read the document.": "無法讀取文件。",
+    "Explain the attached document.": "請解釋附件中的文件。",
+    "Document": "文件",
+    "Image": "圖片",
+    "Text file": "文字檔"
   }
 }

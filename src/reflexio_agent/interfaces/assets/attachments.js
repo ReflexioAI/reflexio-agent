@@ -191,7 +191,7 @@ function createAttachments() {
       });
       return isImage
         ? {text: text.trim() ? text : "Review the attached image.", image: encoded}
-        : {text: text.trim() ? text : "Explain the attached document.", document: file.name, document_data: encoded};
+        : {text: text.trim() ? text : localize("Explain the attached document."), document: file.name, document_data: encoded};
     }
     let content;
     try {
