@@ -704,6 +704,17 @@
     "Created {date}": "Créée le {date}",
     "Clear an existing date in Apple Reminders, then refresh.": "Effacez la date dans Rappels, puis actualisez.",
     "Choose a date for this time.": "Choisissez une date pour cette heure.",
-    "Could not save this task. Check the details and try again.": "Échec de l’enregistrement. Vérifiez les détails et réessayez."
+    "Could not save this task. Check the details and try again.": "Échec de l’enregistrement. Vérifiez les détails et réessayez.",
+    "Owner": "Responsable",
+    "Priority": "Priorité",
+    "Flag": "Drapeau",
+    "None": "Aucune",
+    "Start time": "Heure de début",
+    "Leave blank to start immediately in a separate workspace.": "Laissez vide pour démarrer immédiatement dans un espace de travail distinct.",
+    "Queued": "En attente",
+    "Running": "En cours",
+    "Blocked": "Bloquée",
+    "View run": "Voir l’exécution",
+    "This task changed. Refresh Tasks.": "Cette tâche a changé. Actualisez les tâches."
   }
 }

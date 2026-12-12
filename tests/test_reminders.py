@@ -246,7 +246,19 @@ def test_task_routines_and_session_links(tmp_path, monkeypatch):
     assert item["due"] == row["due"] and item["time"] == "00:00"
     reminders.execute("work", {"op": "edit", "id": "one", "repeat": "tuesday"})
     assert "session" not in reminders.execute("work", {"op": "list"}, lambda: None)["items"][0]
-    reminders.sidebar("complete", "work", item_id="one", fields={"expected": row["due"]})
+    original_save = reminders._save
+
+    def interrupt(path, store):
+        if "pending" not in store["work"]["one"]:
+            raise OSError("save interrupted")
+        original_save(path, store)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reminders, "_save", interrupt)
+        with pytest.raises(OSError):
+            reminders.sidebar("complete", "work", item_id="one", fields={"expected": row["due"]})
+    with pytest.raises(ValueError, match="Clear an existing date"):
+        reminders.execute("work", {"op": "edit", "id": "one", "due": ""})
     next_row = reminders.sidebar("read")["items"][0]
     assert (date.fromisoformat(next_row["due"]) - date.fromisoformat(row["due"])).days == 7
     assert next_row["subtasks"] == [{"title": "Pack", "done": False}]
@@ -317,6 +329,11 @@ def test_task_editor_and_links(chat_page, launch_link):
     page.locator("#taskDetails").click()
     page.locator("#taskName").fill("Plan")
     page.locator("#taskContent").fill("Preview text")
+    expect(page.locator("#taskOwner")).to_have_value("me")
+    page.locator("#taskOwner").select_option("reflexio")
+    page.locator("#taskStart").fill("2099-01-01T09:15")
+    page.locator("#taskPriority").select_option("1")
+    page.locator("#taskFlag").check()
     page.locator("#taskTags").fill("home, #garden")
     page.locator("#taskTime").fill("09:00")
     page.locator("#taskFields .primary").click()
@@ -328,6 +345,8 @@ def test_task_editor_and_links(chat_page, launch_link):
     page.locator("#taskFields .primary").click()
     row = page.locator(".task-body").filter(has_text="Preview text")
     expect(row).to_contain_text("#garden")
+    expect(row).to_contain_text("High")
+    expect(row).to_contain_text("Reflexio")
     expect(row).to_contain_text("Every Tuesday")
     row.click()
     page.locator("#taskDue").fill("")
@@ -358,3 +377,96 @@ def test_task_list_reassembles_native_pages(monkeypatch):
 
     monkeypatch.setattr(reminders, "_native", native)
     assert reminders._request(op="list") == {"items": [{"id": "first"}, {"id": "second"}]}
+
+
+@pytest.mark.unit
+def test_delegated_occurrences(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(reminders, "selected", lambda: "list")
+    row = {"id": "one", "done": False, "content": "", "title": "Calculate", "due": "2028-01-05"}
+
+    def native(op, **args):
+        if op == "create":
+            return {"created": "one"}
+        if op == "inspect":
+            return row.copy()
+        if op == "list":
+            return {"items": [row.copy()]}
+        if op == "complete":
+            row["done"] = True
+        if op == "schedule":
+            row["due"] = args["due"]
+        return {}
+
+    monkeypatch.setattr(reminders, "_request", native)
+
+    def state():
+        return reminders.execute("list", {"op": "list"})["items"][0].get("state")
+
+    def edit(**fields):
+        reminders.execute("list", {"op": "edit", "id": "one", **fields})
+
+    def finish(identity, item):
+        assert state() == "Running"
+        with pytest.raises(ValueError):
+            edit(title="Change")
+        return True
+
+    reminders.work_once(finish)
+    reminders.execute(
+        "list", {"op": "create", "title": "Calculate", "priority": 1, "flagged": True}
+    )
+    for invalid in (
+        {"owner": "everyone"},
+        {"start": "wrong"},
+        {"start": "2028-01-01T00:00Z"},
+        {"priority": True},
+        {"flagged": "yes"},
+        {"start": "2032-01-01T12:00"},
+    ):
+        with pytest.raises(ValueError):
+            edit(**invalid)
+    edit(owner="reflexio", start="2099-01-01T09:00")
+    reminders.work_once(finish)
+    assert state() == "Queued"
+    edit(owner="me")
+    reminders.work_once(finish)
+    assert not state()
+    edit(owner="reflexio", start="")
+    row["content"] = "External edit"
+    reminders.work_once(finish)
+    assert state() == "Blocked"
+    edit(owner="reflexio")
+    reminders.work_once(lambda *_: False)
+    assert state() == "Blocked"
+    edit(owner="reflexio")
+    reminders.work_once(finish)
+    assert state() == "Completed" and row["done"]
+    row["done"] = False
+    edit(owner="reflexio", repeat="daily", start="2020-01-01T08:00")
+    reminders.work_once(finish)
+    assert state() == "Queued" and not row["done"]
+    reminders.execute("list", {"op": "create", "title": "Calculate", "owner": "reflexio"})
+    edit(title="Updated")
+    reminders.sidebar("reveal", "list", item_id="one")
+
+
+@pytest.mark.unit
+def test_task_outcome_requires_success(monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from reflexio_agent.interfaces import web
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for answer, status, expected in [
+        ("Blocked", "complete", False),
+        ("Result\nTASK_COMPLETED", "failed", False),
+        ("Result\nTASK_COMPLETED", "complete", True),
+    ]:
+
+        def send(session, text, secret, answer=answer, status=status):
+            session.add("test", "assistant", answer)
+            session.add("test", "finished", status)
+
+        monkeypatch.setattr(web, "send", send)
+        assert web.perform_task(str(uuid4()), {"title": "Test"}, "") == expected

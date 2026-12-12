@@ -704,6 +704,17 @@
     "Created {date}": "作成日 {date}",
     "Clear an existing date in Apple Reminders, then refresh.": "リマインダーで日付を消してから更新してください。",
     "Choose a date for this time.": "日付を選択してください。",
-    "Could not save this task. Check the details and try again.": "保存できません。内容を確認して再試行してください。"
+    "Could not save this task. Check the details and try again.": "保存できません。内容を確認して再試行してください。",
+    "Owner": "担当者",
+    "Priority": "優先度",
+    "Flag": "フラグ",
+    "None": "なし",
+    "Start time": "開始日時",
+    "Leave blank to start immediately in a separate workspace.": "空欄の場合は別のワークスペースですぐに開始します。",
+    "Queued": "待機中",
+    "Running": "実行中",
+    "Blocked": "保留中",
+    "View run": "実行内容を表示",
+    "This task changed. Refresh Tasks.": "タスクが変更されました。更新してください。"
   }
 }

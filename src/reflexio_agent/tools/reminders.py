@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -49,8 +49,10 @@ function run(argv) {
         const rows = list.reminders;
         const ids = rows.id(), titles = rows.name();
         const dates = rows.dueDate(), done = rows.completed();
+        const flags = rows.flagged(), priorities = rows.priority();
         const notes = rows.body(), created = rows.creationDate();
-        if ([titles, dates, done, notes, created].some(values => values.length !== ids.length) ||
+        if ([titles, dates, done, notes, created, flags, priorities]
+            .some(values => values.length !== ids.length) ||
             JSON.stringify(ids) !== JSON.stringify(rows.id())) throw Error("List changed");
         const offset = args.offset || 0;
         if (offset && ids[offset - 1] !== args.previous) throw Error("List changed");
@@ -58,13 +60,16 @@ function run(argv) {
         let size = 0;
         for (let i = offset; i < ids.length && size < 300000; i++) {
             const item = Object.assign(schedule(dates[i]), {id: ids[i], title: titles[i],
-                done: done[i], content: notes[i] || "", created: schedule(created[i]).due});
+                flagged: flags[i], priority: priorities[i], done: done[i],
+                content: notes[i] || "", created: schedule(created[i]).due});
             items.push(item);
             size += JSON.stringify(item).length;
         }
         return JSON.stringify({name: list.name(), items, more: offset + items.length < ids.length});
     }
     const fields = {};
+    if (args.flagged !== undefined) fields.flagged = args.flagged;
+    if (args.priority !== undefined) fields.priority = args.priority;
     if (args.title) fields.name = args.title;
     if (args.content !== undefined) fields.body = args.content;
     if (args.due) {
@@ -79,9 +84,14 @@ function run(argv) {
     const reminder = list.reminders.byId(args.id);
     if (reminder.container().id() !== args.list || reminder.id() !== args.id)
         throw Error("Reminder moved");
+    if (args.op === "reveal") {
+        app.show(reminder);
+        app.activate();
+        return "{}";
+    }
     if (args.op === "inspect")
         return JSON.stringify(Object.assign(schedule(reminder.dueDate()),
-            {done: reminder.completed()}));
+            {done: reminder.completed(), title: reminder.name(), content: reminder.body() || ""}));
     if (args.op === "delete") app.delete(reminder);
     else if (args.op === "complete" || args.op === "reopen")
         reminder.completed = args.op === "complete";
@@ -178,6 +188,19 @@ def occurrence(repeat, start):
 
 def details(args):
     extra = {}
+    if "owner" in args:
+        if args["owner"] not in ("me", "reflexio"):
+            raise ValueError("Invalid owner.")
+        extra["owner"] = args["owner"]
+    if "start" in args:
+        start = args["start"]
+        if not isinstance(start, str) or (
+            start and datetime.fromisoformat(start).isoformat(timespec="minutes") != start
+        ):
+            raise ValueError("Use local date and time.")
+        if start and len(start) != 16:
+            raise ValueError("Use local date and time.")
+        extra["start"] = start
     if "tags" in args:
         tags = args["tags"]
         if (
@@ -214,12 +237,25 @@ def details(args):
     return extra
 
 
+class StaleTask(ValueError):
+    pass
+
+
 def execute(list_id, args, check=None, session=None):
     op = args["op"]
     if op not in {"list", "create", "edit", "rename", "schedule", "complete", "reopen", "delete"}:
         raise ValueError("Unknown task action.")
     data = {}
     extra = details(args) if op in {"create", "edit", "schedule"} else {}
+    if op in {"create", "edit"}:
+        if "flagged" in args:
+            if not isinstance(args["flagged"], bool):
+                raise ValueError("Invalid flag.")
+            data["flagged"] = args["flagged"]
+        if "priority" in args:
+            if type(args["priority"]) is not int or args["priority"] not in range(10):
+                raise ValueError("Invalid priority.")
+            data["priority"] = args["priority"]
     if op in {"create", "rename"} or (op == "edit" and "title" in args):
         title = args.get("title")
         if not isinstance(title, str) or not title.strip() or len(title) > 500:
@@ -231,6 +267,8 @@ def execute(list_id, args, check=None, session=None):
             raise ValueError("Invalid task description.")
         data["content"] = content
     if op in {"create", "edit", "schedule"}:
+        if op == "edit" and "due" in args and not args["due"]:
+            raise ValueError("Clear an existing date in Apple Reminders, then refresh.")
         if args.get("due"):
             data["due"] = date.fromisoformat(args["due"]).isoformat()
         if extra.get("repeat") and op != "edit":
@@ -292,13 +330,52 @@ def execute(list_id, args, check=None, session=None):
     return result
 
 
+def _save(path, store):
+    with NamedTemporaryFile("w", dir=home(), delete=False) as temp:
+        json.dump(store, temp)
+    Path(temp.name).replace(path)
+
+
+def _recover(path, store, target):
+    for identity, record in store.get(target, {}).items():
+        pending = record.get("pending")
+        if pending:
+            current = _request(op="inspect", list=target, id=identity)
+            if current.get("due") == pending["due"]:
+                record.update(pending["changes"])
+            del record["pending"]
+            _save(path, store)
+
+
 def _apply(target, op, data, extra, check):
     # The native scripting interface has no fields for recurrence, tags or session links.
     path = home() / "task-details.json"
     store = json.loads(path.read_text()) if path.exists() else {}
+    _recover(path, store, target)
     records = store.setdefault(target, {})
     identity = data.get("id")
     saved = records.get(identity, {})
+    if saved.get("state") == "Running" and op not in ("list", "finish"):
+        raise ValueError("Stop the task run before editing.")
+    if op == "finish":
+        op = "complete"
+    delegated = extra.get("owner", saved.get("owner")) == "reflexio"
+    if not delegated and extra.get("start"):
+        raise ValueError("Only delegated tasks have a start time.")
+    if delegated and (extra.get("owner") or "start" in extra or op == "reopen"):
+        extra.update(state="Queued", run="")
+        if op == "create":
+            extra["instruction"] = [data["title"], data.get("content", "")]
+        else:
+            current = _request(op="inspect", list=target, id=identity, check=check)
+            extra["instruction"] = [data.get(k, current[k]) for k in ("title", "content")]
+    elif not delegated and "owner" in extra:
+        extra.update(state="", start="", instruction=[], run="")
+    elif delegated and ("title" in data or "content" in data):
+        extra["instruction"] = [
+            data.get(k, old)
+            for k, old in zip(("title", "content"), saved["instruction"], strict=True)
+        ]
     advance = op == "complete" and saved.get("repeat")
     reschedule = op == "edit" and ("due" in data or "time" in data or extra.get("repeat"))
     if advance or reschedule:
@@ -314,25 +391,37 @@ def _apply(target, op, data, extra, check):
             data["due"] = due
         else:
             if item["done"]:
-                raise ValueError("Refresh Tasks.")
+                raise StaleTask("Refresh Tasks.")
             due = date.fromisoformat(item["due"]) if item.get("due") else date.today()
             if data.get("expected") and data["expected"] != item.get("due"):
-                raise ValueError("Refresh Tasks.")
+                raise StaleTask("Refresh Tasks.")
             if due == date.max:
                 raise ValueError("No next occurrence.")
             data["due"] = occurrence(saved["repeat"], max(date.today(), due) + timedelta(days=1))
+            if delegated:
+                clock = (saved.get("start") or "T" + (data.get("time") or "00:00")).split("T")[1]
+                extra.update(state="Queued", start=data["due"] + "T" + clock)
             extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
             op = "schedule"
+    if delegated and op == "complete":
+        extra["state"] = "Completed"
     data.pop("expected", None)
     if "due" in data:
         extra["time"] = "00:00" if data.get("time") == "00:00" else ""
     if check and op != "list":
         check()
+    if advance:
+        # Persist the reset before moving the native date. Recover it after an interrupted save.
+        saved["pending"] = {"due": data["due"], "changes": extra}
+        _save(path, store)
+        del saved["pending"]
     result = _request(check=check if op == "list" else None, op=op, list=target, **data)
     if op == "list":
         for item in result["items"]:
             meta = records.get(item.get("id"), {})
-            item.update({key: value for key, value in meta.items() if key != "time"})
+            item.update(
+                {key: value for key, value in meta.items() if key not in ("time", "instruction")}
+            )
             if not item.get("time") and item.get("due") and meta.get("time"):
                 item["time"] = meta["time"]
             if source := item.get("session"):
@@ -347,9 +436,7 @@ def _apply(target, op, data, extra, check):
         records[identity] = {**saved, **extra}
     else:
         return result
-    with NamedTemporaryFile("w", dir=home(), delete=False) as temp:
-        json.dump(store, temp)
-    Path(temp.name).replace(path)
+    _save(path, store)
     return result
 
 
@@ -358,6 +445,9 @@ def sidebar(action, list_id="", title="", item_id="", fields=None):
         return {"lists": _request(op="lists")}
     if action == "connect":
         configure(list_id)
+    elif action == "reveal" and item_id:
+        with FileLock(str(home() / "reminders.lock")):
+            return _request(op="reveal", list=_target(list_id), id=item_id)
     elif action == "show":
         with FileLock(str(home() / "reminders.lock")):
             return _request(op="show", list=_target(list_id, create=True))
@@ -376,3 +466,73 @@ def sidebar(action, list_id="", title="", item_id="", fields=None):
         "today": date.today().isoformat(),
         "list_id": current,
     }
+
+
+def work_once(perform):
+    with FileLock(str(home() / "task-worker.lock"), timeout=0):
+        _work_once(perform)
+
+
+def _work_once(perform):
+    """Claim one locally delegated occurrence. Never execute edits from shared lists."""
+    from uuid import uuid4
+
+    path = home() / "task-details.json"
+    if not path.exists():
+        return
+    lock = FileLock(str(home() / "reminders.lock"))
+    with lock:
+        selection = selected()
+        if not selection or not (target := _target(selection)):
+            return
+        store = json.loads(path.read_text())
+        _recover(path, store, target)
+        now = datetime.now().isoformat(timespec="minutes")
+        for identity, record in store.get(target, {}).items():
+            if record.get("owner") != "reflexio" or record.get("state") not in (
+                "Running",
+                "Queued",
+            ):
+                continue
+            if record["state"] == "Running":
+                # A previous service exited mid-run. Never replay possible side effects.
+                record["state"] = "Blocked"
+                _save(path, store)
+                continue
+            if record.get("start", "") > now:
+                continue
+            try:
+                current = _request(op="inspect", list=target, id=identity)
+            except ValueError:
+                current = None
+            if (
+                not current
+                or current["done"]
+                or record["instruction"] != [current["title"], current["content"]]
+            ):
+                record["state"] = "Blocked"
+                _save(path, store)
+                continue
+            run_id = str(uuid4())
+            record.update(state="Running", run=run_id)
+            _save(path, store)
+            break
+        else:
+            return
+    completed = False
+    try:
+        completed = perform(run_id, {**current, "subtasks": record.get("subtasks", [])})
+    finally:
+        with lock:
+            store = json.loads(path.read_text())
+            saved = store[target][identity]
+            if (
+                completed
+                and selected() == selection
+                and _target(selection) == target
+                and current == _request(op="inspect", list=target, id=identity)
+            ):
+                _apply(target, "finish", {"id": identity}, {}, None)
+            else:
+                saved["state"] = "Blocked"
+                _save(path, store)

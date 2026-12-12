@@ -704,6 +704,17 @@
     "Created {date}": "생성일 {date}",
     "Clear an existing date in Apple Reminders, then refresh.": "미리 알림에서 날짜를 지운 후 새로고침하세요.",
     "Choose a date for this time.": "날짜를 선택하세요.",
-    "Could not save this task. Check the details and try again.": "저장할 수 없습니다. 내용을 확인하고 다시 시도하세요."
+    "Could not save this task. Check the details and try again.": "저장할 수 없습니다. 내용을 확인하고 다시 시도하세요.",
+    "Owner": "담당자",
+    "Priority": "우선순위",
+    "Flag": "깃발",
+    "None": "없음",
+    "Start time": "시작 시간",
+    "Leave blank to start immediately in a separate workspace.": "비워 두면 별도 작업 공간에서 즉시 시작합니다.",
+    "Queued": "대기 중",
+    "Running": "실행 중",
+    "Blocked": "차단됨",
+    "View run": "실행 보기",
+    "This task changed. Refresh Tasks.": "작업이 변경되었습니다. 새로 고침하세요."
   }
 }

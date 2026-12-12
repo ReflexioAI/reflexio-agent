@@ -704,6 +704,17 @@
     "Created {date}": "创建于 {date}",
     "Clear an existing date in Apple Reminders, then refresh.": "请在 Apple 提醒事项中清除日期，然后刷新。",
     "Choose a date for this time.": "请为此时间选择日期。",
-    "Could not save this task. Check the details and try again.": "无法保存任务。请检查详情后重试。"
+    "Could not save this task. Check the details and try again.": "无法保存任务。请检查详情后重试。",
+    "Owner": "负责人",
+    "Priority": "优先级",
+    "Flag": "旗标",
+    "None": "无",
+    "Start time": "开始时间",
+    "Leave blank to start immediately in a separate workspace.": "留空则立即在独立工作区开始。",
+    "Queued": "排队中",
+    "Running": "执行中",
+    "Blocked": "受阻",
+    "View run": "查看执行记录",
+    "This task changed. Refresh Tasks.": "任务已更改，请刷新任务列表。"
   }
 }

@@ -116,8 +116,23 @@ Expand **Apple Reminders** for list options.
   the same Reminders list in Things’ Inbox settings. Moving a reminder into
   Things removes it from Reminders.
 
-Your AI provider may receive task details. Tracking a goal does not schedule
-background work. Tasks requires host commands enabled and a local desktop
+**Owner** defaults to **Me**, including tasks you ask Reflexio to record.
+Set a date and time for an Apple Reminders notification. Enable Reminders
+notifications on your Mac. Flags and priority sync with the native list.
+Use **Open in Reminders** in the editor for Apple-specific options.
+
+Choose **Reflexio** as owner or explicitly delegate the work in chat to start
+a separate agent run. An optional local start time delays the run independently
+of its deadline. The running Mac service checks the selected list every five
+seconds and works on one assignment at a time. Missed starts run when available.
+Include the full instructions in the title, description and subtasks. The run
+has its own workspace without terminal access to the host. Refresh Tasks and
+use **View run** to inspect the result. The agent reports success before
+completion. Review blocked or interrupted runs for partial work before retrying.
+Recurring assignments use the next occurrence date and the original start
+clock time, falling back to the due time or midnight.
+
+Your AI provider may receive task details. Tasks requires host commands enabled and a local desktop
 or web chat on the Mac running the service.
 
 ## Connect from a phone, iPad, or another computer

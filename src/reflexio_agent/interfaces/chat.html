@@ -276,6 +276,15 @@
               </select>
             </div>
           </div>
+          <div class="task-schedule">
+            <div><label for="taskOwner">Owner</label><select id="taskOwner"><option value="me">Me</option><option value="reflexio">Reflexio</option></select></div>
+            <div><label for="taskPriority">Priority</label><select id="taskPriority"><option value="0">None</option><option value="1">High</option><option value="5">Medium</option><option value="9">Low</option></select></div>
+            <div><label for="taskFlag">Flag</label><input type="checkbox" id="taskFlag"></div>
+          </div>
+          <div id="taskDelegation" hidden>
+            <label for="taskStart">Start time</label><input type="datetime-local" id="taskStart">
+            <small>Leave blank to start immediately in a separate workspace.</small>
+          </div>
           <label for="taskTags">Tags</label>
           <input id="taskTags" placeholder="Separate tags with commas">
           <h3>Subtasks</h3>
@@ -283,8 +292,10 @@
           <button type="button" id="addStep" class="text-button">+ Add subtask</button>
           <p id="taskError" class="settings-status" role="alert"></p>
           <div class="settings-actions">
+            <button type="button" id="taskReveal" class="text-button">Open in Reminders</button>
             <button type="button" id="taskCancel">Cancel</button>
             <button class="primary">Save</button>
+            <button type="submit" id="taskRetry" class="text-button">Retry</button>
           </div>
         </form>
       </dialog>
@@ -1871,6 +1882,12 @@
     const taskEditor = el("#taskEditor"), taskRepeat = el("#taskRepeat"), steps = el("#taskSteps");
     const taskLinks = el("#taskLinks"), sessionTasks = el("#sessionTasks");
     let editingTask = null, linkedRevision = "";
+    const owner = el("#taskOwner"), startTime = el("#taskStart"), priority = el("#taskPriority"), flag = el("#taskFlag");
+    owner.onchange = () => { el("#taskDelegation").hidden = owner.value !== "reflexio"; };
+    el("#taskReveal").onclick = async () => {
+      try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:editingTask.id}); }
+      catch { el("#taskError").textContent = localize("Check Automation access to Reminders and refresh."); }
+    };
     function repeatLabels() {
       const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
       const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {weekday: "long"});
@@ -1908,6 +1925,14 @@
       steps.replaceChildren();
       for (const step of item?.subtasks || []) addStep(step);
       el("#taskError").textContent = "";
+      el("#taskRetry").hidden = item?.state !== "Blocked";
+      el("#taskReveal").hidden = !item;
+      owner.value = item?.owner || "me";
+      owner.onchange();
+      startTime.value = item?.start || "";
+      priority.value = !item?.priority ? "0" : item.priority < 5 ? "1" : item.priority > 5 ? "9" : "5";
+      flag.checked = Boolean(item?.flagged);
+      for (const field of [owner, startTime, priority, flag]) field.defaultChoice = field.type === "checkbox" ? field.checked : field.value;
       taskEditor.showModal();
     }
     el("#taskDetails").onclick = () => editTask(null);
@@ -1931,8 +1956,13 @@
           title: row.children[1].value.trim(), done: row.children[0].checked,
         })).filter(step => step.title),
       };
+      if (owner.value !== owner.defaultChoice || event.submitter === el("#taskRetry")) fields.owner = owner.value;
+      if (owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
+      if (priority.value !== priority.defaultChoice) fields.priority = Number(priority.value);
+      if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
       const title = el("#taskName").value;
       if (editingTask) {
+        if (!due) delete fields.due;
         if (fields.content === editingTask.content) delete fields.content;
         if (el("#taskTags").value === (editingTask.tags || []).join(", ")) delete fields.tags;
         if (JSON.stringify(fields.subtasks) === JSON.stringify(editingTask.subtasks || [])) delete fields.subtasks;
@@ -1996,6 +2026,9 @@
       edit.append(node("strong", item.title));
       if (item.content) edit.append(node("span", item.content));
       const meta = node("small", "");
+      if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
+      if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
+      if (item.owner === "reflexio") meta.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
       if (item.due) meta.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
       if (item.repeat) meta.append(node("span", "↻ " + [...taskRepeat.options].find(o => o.value === item.repeat).text));
       if (item.subtasks?.length) meta.append(node("span", "☑ " + item.subtasks.filter(t => t.done).length + "/" + item.subtasks.length));
@@ -2003,6 +2036,12 @@
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
       if (meta.childElementCount) edit.append(meta);
       row.append(checkbox, edit);
+      if (item.run) {
+        const run = node("button", localize("View run") + " ↗");
+        run.className = "text-button";
+        run.onclick = () => select(item.run);
+        row.append(run);
+      }
       if (item.session) {
         const source = node("button", localize("Open chat") + " ↗");
         source.className = "text-button";
@@ -2086,6 +2125,14 @@
         if (taskEditor.open) {
           el("#taskError").textContent = localize("Could not save this task. Check the details and try again.");
           status.textContent = priorStatus;
+          return;
+        }
+        if (error.detail?.stale) {
+          taskAdd.hidden = false;
+          status.textContent = localize("This task changed. Refresh Tasks.");
+          for (const box of body.querySelectorAll("input")) {
+            if (box.value === fields.item_id) box.checked = false;
+          }
           return;
         }
         failed = true;
