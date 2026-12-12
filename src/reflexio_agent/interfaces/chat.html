@@ -1558,6 +1558,12 @@
       if (state.session_key) el("#feedback").textContent = localize("Restart without --session-key to manage saved connections.");
       renderConnection();
     }
+    const settingsNav = el("#settingsSidebar nav");
+    const revealSettingsDestination = item => item?.scrollIntoView({block: "nearest", inline: "nearest"});
+    new ResizeObserver(() => {
+      revealSettingsDestination(settingsNav.querySelector("button:focus") ||
+        settingsNav.querySelector('[aria-current="page"]'));
+    }).observe(settingsNav);
     function showSettingsPage(page) {
       hideTodos();
       el("#dashboardSidebar").hidden = true;
@@ -1568,14 +1574,14 @@
       el("#settingsSidebar").hidden = false;
       el("#chat").hidden = true;
       el("#key").value = "";
-      for (const item of el("#settingsSidebar nav").querySelectorAll("button[aria-controls]")) {
+      for (const item of settingsNav.querySelectorAll("button[aria-controls]")) {
         const target = el("#" + item.getAttribute("aria-controls"));
         target.hidden = target !== page;
         if (target.hidden) item.removeAttribute("aria-current");
         else {
           item.setAttribute("aria-current", "page");
           item.focus({preventScroll: true});
-          item.scrollIntoView({block: "nearest", inline: "nearest"});
+          revealSettingsDestination(item);
         }
       }
     }

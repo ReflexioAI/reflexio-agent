@@ -2509,7 +2509,11 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     providers = connections.get_by_role("button", name="AI providers")
     expect(page.get_by_role("heading", name="AI providers", exact=True)).to_be_visible()
     expect(providers).to_have_attribute("aria-current", "page")
+    expect(providers).to_be_focused()
+    # Host-only destinations increase the width of the narrow navigation strip.
+    page.locator("#alertsNav").evaluate("element => element.hidden = false")
     page.set_viewport_size({"width": 390, "height": 520})
+    expect(providers).to_be_in_viewport(ratio=1)
     voice = preferences.get_by_role("button", name="Voice")
     voice.focus()
     voice.press("Enter")
@@ -2524,6 +2528,18 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     notes.press("Enter")
     expect(notes).to_have_attribute("aria-current", "page")
     expect(notes).to_be_in_viewport(ratio=1)
+
+    page.set_viewport_size({"width": 390, "height": 330})
+    providers.click()
+    page.locator("#preferences .settings-lead strong").evaluate(
+        "element => element.textContent = 'a'.repeat(63)"
+    )
+    expect(page.locator("#preferences .settings-lead strong")).to_be_in_viewport(ratio=1)
+    usage = page.get_by_role("switch", name="Show provider usage bar")
+    usage.scroll_into_view_if_needed()
+    expect(usage).to_be_in_viewport(ratio=1)
+    assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
+
     page.get_by_role("button", name="Back to chat").click()
     expect(page.locator(".settings-page:visible")).to_have_count(0)
     expect(page.get_by_role("textbox", name="Message")).to_be_visible()
