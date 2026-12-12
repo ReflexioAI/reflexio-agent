@@ -65,6 +65,23 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
         session.add("fixture", "assistant", "Approved " + target)
 web.send = scripted_turn
 """
+    elif getattr(request, "param", None) == "privacy":
+        setup = """
+web.operating_system = lambda: "macOS"
+from reflexio_agent.interfaces import mac_privacy
+state = {"app": "Wave", "automation": "not-determined", "files": "denied",
+         "local_network": "unknown"}
+mac_privacy.status = lambda reminders=True: dict(state)
+def privacy_request(kind, reminders=True):
+    if kind == "automation":
+        state["automation"] = "granted"
+    return False
+def privacy_settings(kind):
+    if kind == "local_network":
+        raise OSError("open failed")
+mac_privacy.request = privacy_request
+mac_privacy.open_settings = privacy_settings
+"""
     with subprocess.Popen(
         [
             sys.executable,

@@ -69,6 +69,7 @@
         <h2 id="settingsAccess">Connections &amp; storage</h2>
         <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
         <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
+        <button id="macPermissionsNav" aria-controls="macPermissionsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>macOS permissions</button>
         <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
         <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
         <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
@@ -493,6 +494,20 @@
         <div id="sitePermissions"></div>
         <p id="sitePermissionsStatus" class="settings-status" role="status"></p>
       </section>
+    </div>
+  </main>
+  <main id="macPermissionsPage" class="settings-page settings-pane" aria-labelledby="macPermissionsNav" hidden>
+    <div class="settings-content">
+      <section class="settings-card status-card" aria-labelledby="macAccessHeading">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <div>
+          <h2 id="macAccessHeading">Reflexio uses the macOS access of the app that started it.</h2>
+          <p class="settings-hint">macOS grants access to the app that started the agent service, such as your terminal. Reflexio asks only when you use a feature or choose an action here.</p>
+        </div>
+        <button type="button" id="refreshMacPermissions">Refresh</button>
+      </section>
+      <p id="macPermissionsStatus" class="settings-status" role="status"></p>
+      <ul id="macPermissionList" class="settings-card" aria-label="macOS permissions"></ul>
     </div>
   </main>
   <main id="computerUsePage" class="settings-page settings-pane" aria-labelledby="computerUseNav" hidden>
@@ -1763,6 +1778,166 @@
       void chromeSetting("status");
       if (local) void showAccessRules("sites");
     };
+    const macPermissionsPage = el("#macPermissionsPage"), macPermissionsStatus = el("#macPermissionsStatus");
+    const microphoneAccess = desktopClient && window.reflexioPrivacy;
+    const badgeLabels = {
+      granted: "Granted", denied: "Denied", "not-determined": "Not requested",
+      restricted: "Restricted", unknown: "Check manually",
+    };
+    let macPermissionsLoad = 0, macPermissionsApp = "", macPermissionBusy = false;
+    function macPermissionRows(state) {
+      const opens = (label = "Open settings") => ({label, action: "open"});
+      const rows = [];
+      if (microphoneAccess) {
+        rows.push({kind: "microphone", label: "Microphone", status: state.microphone,
+          hint: "Dictation in the desktop app.",
+          actions: [state.microphone === "not-determined" ? {label: "Request", action: "request"} : opens()]});
+      }
+      if (state.automation !== "unsupported") {
+        rows.push({kind: "automation", label: "Automation for Reminders", status: state.automation,
+          hint: "Tasks and reminders you ask for control the Reminders app.",
+          actions: [["granted", "denied"].includes(state.automation) ? opens() : {label: "Request", action: "request"}]});
+      }
+      if (state.local_network !== "unsupported") {
+        rows.push({kind: "local_network", label: "Local network", status: state.local_network,
+          hint: "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status.",
+          actions: [{label: "Request access", action: "request"}, opens()]});
+      }
+      rows.push({kind: "files", label: "Full Disk Access", status: state.files,
+        hint: "Lets host commands and notes folders read protected locations without asking for each folder. After you grant it, quit and reopen the app, then restart the service.",
+        actions: [opens()]});
+      if (desktopClient && desktopNotifications) {
+        rows.push({kind: "notifications", label: "Notifications", status: "unknown",
+          hint: "Alerts when a task finishes, stops or needs your attention.", actions: [opens()]});
+      }
+      return rows;
+    }
+    function renderMacPermissions(state, focus) {
+      macPermissionsApp = state.app || "";
+      el("#macAccessHeading").textContent = state.app
+        ? localize("Reflexio uses the macOS access of {app}.").replace("{app}", state.app)
+        : localize("Reflexio uses the macOS access of the app that started it.");
+      const list = el("#macPermissionList");
+      const focused = document.activeElement?.closest?.("#macPermissionList [data-kind]");
+      focus ||= focused && {kind: focused.dataset.kind, action: focused.dataset.action};
+      list.replaceChildren(...macPermissionRows(state).map(row => {
+        const item = node("li", "");
+        item.className = "permission-row";
+        const text = node("div", "");
+        const title = node("div", "");
+        title.className = "permission-title";
+        const badge = node("span", localize(row.kind === "local_network" && row.status === "unknown"
+          ? "Managed by macOS" : badgeLabels[row.status] || "Check manually"));
+        badge.className = "status-badge" + (row.status === "granted" ? ""
+          : ["denied", "restricted"].includes(row.status) ? " attention" : " neutral");
+        title.append(node("strong", localize(row.label)), badge);
+        const hint = node("p", localize(row.hint));
+        hint.className = "settings-hint";
+        text.append(title, hint);
+        const actions = node("div", "");
+        actions.className = "permission-actions";
+        for (const [index, action] of row.actions.entries()) {
+          const button = node("button", localize(action.label));
+          button.type = "button";
+          if (index === 0 && action.action === "request") button.className = "primary";
+          button.dataset.kind = row.kind;
+          button.dataset.action = action.action;
+          button.setAttribute("aria-label", localize(action.label) + " · " + localize(row.label));
+          // A refresh during a request keeps every action blocked until it finishes.
+          button.disabled = macPermissionBusy;
+          button.onclick = () => void changeMacPermission(row, action.action);
+          actions.append(button);
+        }
+        item.append(text, actions);
+        return item;
+      }));
+      if (focus) focusMacPermission(focus);
+    }
+    // Keep focus on the row; its action can change once macOS records a decision.
+    function focusMacPermission(focus) {
+      const buttons = [...el("#macPermissionList").querySelectorAll("button")]
+        .filter(button => button.dataset.kind === focus.kind);
+      (buttons.find(button => button.dataset.action === focus.action) || buttons[0])?.focus();
+    }
+    async function loadMacPermissions(focus) {
+      const load = ++macPermissionsLoad;
+      try {
+        const response = await api("/mac-permissions");
+        if (!response.ok) throw Error();
+        const state = await response.json();
+        if (microphoneAccess) state.microphone = await microphoneAccess.microphone();
+        // A newer reading or leaving the page supersedes this one; it is not an error.
+        if (load !== macPermissionsLoad || macPermissionsPage.hidden) return undefined;
+        renderMacPermissions(state, focus);
+        return state;
+      } catch {
+        if (load !== macPermissionsLoad || macPermissionsPage.hidden) return undefined;
+        // Without a fresh reading, old badges and actions could be wrong, so hide them.
+        el("#macPermissionList").replaceChildren();
+        macPermissionsStatus.textContent = localize("Could not load macOS permissions.");
+        return null;
+      }
+    }
+    async function changeMacPermission(row, action) {
+      if (macPermissionBusy) return;
+      macPermissionBusy = true;
+      el("#refreshMacPermissions").disabled = true;
+      for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = true;
+      macPermissionsStatus.textContent = localize("Working…");
+      let message = "";
+      try {
+        if (row.kind === "microphone" && action === "request") {
+          const status = await microphoneAccess.requestMicrophone();
+          if (status !== "granted") action = "open";
+          else message = "Access granted.";
+        }
+        if (row.kind !== "microphone" || action === "open") {
+          const result = await post("/mac-permissions", {action, kind: row.kind});
+          // The desktop app can start from a different terminal than the service.
+          if (result.opened && row.kind === "microphone") {
+            message = "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.";
+          } else if (result.opened) message = "Opened System Settings. Allow {app} there, then return here.";
+          else if (row.kind === "local_network") message = "If macOS shows a prompt, choose Allow.";
+          else if (result[row.kind] === "granted") message = "Access granted.";
+          else message = "Request sent. Check for a macOS prompt.";
+        }
+      } catch (error) {
+        message = error.message || "Could not reach macOS settings.";
+      }
+      // Stay busy through the reading after the change, so a focus refresh cannot replace it.
+      const state = await loadMacPermissions({kind: row.kind, action});
+      macPermissionBusy = false;
+      el("#refreshMacPermissions").disabled = false;
+      // Whichever reading rendered the list, its actions were blocked only for this request.
+      for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = false;
+      // Keep the load error visible instead of reporting success over a stale list.
+      if (state === null) return;
+      focusMacPermission({kind: row.kind, action});
+      // Notifications belong to the desktop app itself, not the app that started the service.
+      const app = row.kind === "notifications" ? "Reflexio Agent"
+        : state?.app || macPermissionsApp || localize("the app that started Reflexio");
+      macPermissionsStatus.textContent = localize(message).replace("{app}", app);
+    }
+    el("#macPermissionsNav").hidden = "{{mac_permissions}}" !== "true";
+    el("#macPermissionsNav").onclick = () => {
+      showSettingsPage(macPermissionsPage);
+      // A pending request reloads the page itself when it finishes.
+      if (macPermissionBusy) return;
+      macPermissionsStatus.textContent = "";
+      void loadMacPermissions();
+    };
+    el("#refreshMacPermissions").onclick = async () => {
+      macPermissionsStatus.textContent = "";
+      if (await loadMacPermissions()) macPermissionsStatus.textContent = localize("Permissions updated.");
+    };
+    // Show changes made in System Settings without polling macOS in the background.
+    window.addEventListener("focus", () => {
+      if (macPermissionsPage.hidden || macPermissionBusy) return;
+      // A fresh reading replaces messages about an earlier one.
+      void loadMacPermissions().then(state => {
+        if (state && !macPermissionBusy) macPermissionsStatus.textContent = "";
+      });
+    });
     const devicesPage = el("#devicesPage"), devicesStatus = el("#devicesStatus"), deviceList = el("#deviceList");
     let deviceId = localStorage.reflexioDeviceId;
     if (!/^[a-f0-9]{32}$/.test(deviceId || "")) {

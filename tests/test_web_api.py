@@ -17,7 +17,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def host(tmp_path, request):
-    if getattr(request, "param", None) in {"workers", "prompts"}:
+    if getattr(request, "param", None) in {"workers", "prompts", "privacy"}:
         (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
@@ -73,6 +73,29 @@ if (home() / "test-prompts").exists():
         else:
             session.add("fixture", "assistant", "Approved " + target)
     web.send = scripted_turn
+if (home() / "test-privacy").exists():
+    from reflexio_agent.interfaces import mac_privacy
+    web.operating_system = lambda: "macOS"
+    calls = []
+    def privacy_status(reminders=True):
+        return {"app": "Wave", "automation": "granted" if calls else "not-determined",
+                "files": "denied", "local_network": "unknown", "calls": list(calls)}
+    def privacy_request(kind, reminders=True):
+        if kind == "local_network":
+            raise mac_privacy.RequestFailed("Could not reach Reminders.")
+        if kind not in {"automation", "local_network"}:
+            raise ValueError("Choose a macOS permission.")
+        calls.append(["request", kind])
+        return False
+    def privacy_settings(kind):
+        if kind == "notifications":
+            raise OSError("open failed")
+        if kind not in mac_privacy.PANES:
+            raise ValueError("Choose a macOS permission.")
+        calls.append(["open", kind])
+    mac_privacy.status = privacy_status
+    mac_privacy.request = privacy_request
+    mac_privacy.open_settings = privacy_settings
 web.serve(0, True, "")
 """
     with subprocess.Popen(
@@ -401,6 +424,7 @@ JSON_POSTS = [
     "/vault",
     "/tasks",
     "/access-rules",
+    "/mac-permissions",
     "/chrome",
     "/speech",
     "/star-prompt",
@@ -785,3 +809,32 @@ def test_document_upload_preserves_original_message_limit(host):
     )
     assert response.status_code == 413
     assert "Shorten the message" in response.json()["error"]
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
+    page = host.get("/").text
+    assert 'el("#macPermissionsNav").hidden = "true" !== "true"' in page
+    state = host.get("/mac-permissions").json()
+    assert state["app"] == "Wave" and state["automation"] == "not-determined"
+    requested = host.post("/mac-permissions", json={"action": "request", "kind": "automation"})
+    assert requested.json()["opened"] is False
+    assert requested.json()["automation"] == "granted"
+    opened = host.post("/mac-permissions", json={"action": "open", "kind": "files"}).json()
+    assert opened["opened"] is True
+    assert opened["calls"] == [["request", "automation"], ["open", "files"]]
+    for body in (
+        {"action": "erase", "kind": "files"},
+        {"action": "request", "kind": "files"},
+        {"action": "open", "kind": "camera"},
+        {"action": "open"},
+    ):
+        assert host.post("/mac-permissions", json=body).status_code == 400
+    unreachable = host.post("/mac-permissions", json={"action": "request", "kind": "local_network"})
+    assert unreachable.status_code == 503
+    assert unreachable.json() == {"error": "Could not reach Reminders."}
+    failed = host.post("/mac-permissions", json={"action": "open", "kind": "notifications"})
+    assert failed.status_code == 503
+    assert failed.json() == {"error": "Could not reach macOS settings."}
+    anonymous = httpx.get(str(host.base_url) + "/mac-permissions", trust_env=False)
+    assert anonymous.status_code == 403

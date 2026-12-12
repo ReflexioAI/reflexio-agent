@@ -138,6 +138,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             assert client.get(local + "/settings", headers=headers).status_code == 403
             assert client.get(lan + "/settings", headers=headers).status_code == 403
             assert client.get(lan + "/devices", headers=headers).status_code == 403
+            # macOS permissions belong to the host, so paired devices never see the page.
+            assert client.get(lan + "/mac-permissions", headers=headers).status_code == 403
             presence = client.post(
                 lan + "/device-presence",
                 json={"id": "a" * 32},
@@ -197,6 +199,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 expect(page.locator("#feedback")).to_have_text(
                     "Open Settings on the agent host to manage saved accounts."
                 )
+                expect(page.locator("#macPermissionsNav")).to_be_hidden()
                 expect(page.locator("#accountCards")).to_contain_text("Host connection")
                 expect(page.locator("#accountCards button")).to_have_count(0)
                 browser.close()

@@ -50,13 +50,14 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({
     show: false,
     webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2],
-                     additionalArguments: ["--reflexio-notifications"]},
+                     additionalArguments: ["--reflexio-notifications", "--reflexio-privacy"]},
   });
   await win.loadURL("data:text/html,Reflexio");
   const bridge = await win.webContents.executeJavaScript(
-    "typeof window.reflexioNotifications.show"
+    "typeof window.reflexioNotifications.show + typeof window.reflexioPrivacy.requestMicrophone"
   );
-  app.exit(bridge === "function" && Notification.isSupported() && !app.dock.isVisible() ? 0 : 1);
+  const ready = Notification.isSupported() && !app.dock.isVisible();
+  app.exit(bridge === "functionfunction" && ready ? 0 : 1);
 }).catch(error => { console.error(error); app.exit(1); });
 """)
     preload = Path(desktop.__file__).with_name("desktop_preload.cjs")
