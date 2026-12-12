@@ -519,6 +519,49 @@
           <p class="settings-hint">Reflexio asks before it opens an app unless you change it below.</p>
         </div>
       </section>
+      <section id="personalPermissions" class="settings-card settings-group" aria-labelledby="personalHeading">
+        <div class="settings-group-heading">
+          <h2 id="personalHeading">Personal data</h2>
+          <p class="settings-hint" id="personalHint">Choose what Reflexio can request. Each use asks for approval and shares the result with your AI provider. Location, health and finance require Apple Shortcuts.</p>
+        </div>
+        <div class="settings-row">
+          <label for="personal-read-region">Mac region and units</label>
+          <input id="personal-read-region" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:region" disabled>
+        </div>
+        <div class="settings-row">
+          <label for="personal-read-location">Current location</label>
+          <input id="personal-read-location" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:location" disabled>
+        </div>
+        <div class="settings-row">
+          <label for="personal-read-health">Read health summary</label>
+          <input id="personal-read-health" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:health" disabled>
+        </div>
+        <div class="settings-row">
+          <label for="personal-update-health">Update health data</label>
+          <input id="personal-update-health" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="update:health" disabled>
+        </div>
+        <div class="settings-row">
+          <label for="personal-read-finance">Read financial summary</label>
+          <input id="personal-read-finance" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:finance" disabled>
+        </div>
+        <div class="settings-row">
+          <label for="personal-update-finance">Update financial data</label>
+          <input id="personal-update-finance" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="update:finance" disabled>
+        </div>
+        <p id="personalStatus" class="settings-status" role="status"></p>
+        <details class="personal-shortcuts">
+          <summary>Connect Apple Shortcuts</summary>
+          <p class="settings-hint">Create only the shortcuts you trust with these exact names. Return a short text summary for reads. For updates, accept a text file and return a receipt.</p>
+          <ul translate="no">
+            <li>Reflexio Read Location</li>
+            <li>Reflexio Read Health</li>
+            <li>Reflexio Update Health</li>
+            <li>Reflexio Read Finance</li>
+            <li>Reflexio Update Finance</li>
+          </ul>
+          <p class="settings-hint">Use a synced summary or a compatible app. This Mac cannot edit Apple Health or bank transactions directly.</p>
+        </details>
+      </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
         <h2 id="appPermissionsHeading">Desktop apps</h2>
         <p class="settings-hint">Approvals cover launching an app, not what happens inside it.</p>
@@ -1779,9 +1822,33 @@
         field.focus();
       }
     };
+    const personalInputs = Array.from(document.querySelectorAll("[data-personal]"));
+    let personalSaving = false;
+    async function personalRules(input) {
+      if (personalSaving) return;
+      personalSaving = true;
+      const status = el("#personalStatus");
+      const change = input ? {target: input.dataset.personal, decision: input.checked ? "ask" : "block"} : {};
+      for (const item of personalInputs) item.disabled = true;
+      try {
+        const {rules} = await post("/access-rules", {group: "personal", ...change});
+        for (const item of personalInputs) item.checked = rules[item.dataset.personal] === "ask";
+        status.textContent = input ? localize("Permission saved.") : "";
+      } catch (error) {
+        if (input) input.checked = !input.checked;
+        status.textContent = error.message;
+        if (!input) return;
+      } finally {
+        personalSaving = false;
+      }
+      for (const item of personalInputs) item.disabled = false;
+      if (input && document.activeElement === document.body) input.focus();
+    }
+    for (const item of personalInputs) item.onchange = () => personalRules(item);
     el("#computerUseNav").hidden = "{{computer_use}}" !== "true";
     el("#computerUseNav").onclick = () => {
       showSettingsPage(el("#computerUsePage"));
+      void personalRules();
       void showAccessRules("apps");
     };
     el("#browserNav").onclick = () => {
@@ -3321,14 +3388,22 @@
         if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
-          const prompt = handoff ? "Complete the step in the browser on the agent host."
+          const personal = e.data.action === "personal";
+          const target = e.data.site;
+          const prompt = personal ? (target.name === "region"
+            ? "Share Mac region, currency, units and time zone with your AI provider?"
+            : "Run “{site}” and share its result with your AI provider?")
+            : handoff ? "Complete the step in the browser on the agent host."
             : app ? "Allow Reflexio to open {site} on this Mac?"
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
-          s.append(node("p", localize(prompt).replace("{site}", () => e.data.site)));
+          s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
+          if (personal && target.text) {
+            s.append(node("strong", localize("Send this update")), node("pre", target.text));
+          }
           if (e.local) {
             const choices = [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app ? "Allow once" : "Allow", allow: true},
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
               ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
               {label: "Decline", allow: false}

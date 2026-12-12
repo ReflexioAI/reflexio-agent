@@ -35,7 +35,7 @@ class BrowserRequests:
         item = {"request": request, "signal": signal, "answer": None}
         with self.lock:
             self.pending[session] = item
-        kind = {"app": "Desktop app"}.get(
+        kind = {"app": "Desktop app", "personal": "Personal data"}.get(
             details.get("action"), "Browser" if "site" in details else "Command"
         )
         try:

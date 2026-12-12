@@ -8,7 +8,15 @@ from urllib.parse import urlsplit
 from filelock import FileLock
 
 SUPPORTED_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
-RULE_GROUPS = {"sites", "apps"}
+PERSONAL = {
+    "read:region": "region",
+    "read:location": "Reflexio Read Location",
+    "read:health": "Reflexio Read Health",
+    "read:finance": "Reflexio Read Finance",
+    "update:health": "Reflexio Update Health",
+    "update:finance": "Reflexio Update Finance",
+}
+RULE_GROUPS = {"sites", "apps", "personal"}
 BROWSER_DEFAULTS = {"ask", "allow", "block"}
 
 
@@ -52,9 +60,9 @@ class PermissionRules:
 
     def read(self):
         try:
-            return {"browser_default": "ask", **json.loads(self.path.read_text())}
+            return {"personal": {}, "browser_default": "ask", **json.loads(self.path.read_text())}
         except FileNotFoundError:
-            return {"sites": {}, "apps": {}, "browser_default": "ask"}
+            return {"sites": {}, "apps": {}, "personal": {}, "browser_default": "ask"}
 
     def website_decision(self, site):
         rules = self.read()
@@ -80,6 +88,9 @@ class PermissionRules:
             raise ValueError("Choose Allow, Block or Ask.")
         if group == "sites":
             target = website_origin(target)
+        elif group == "personal":
+            if target not in PERSONAL or decision not in {"block", "ask"}:
+                raise ValueError("Choose an available personal permission.")
         elif target not in SUPPORTED_APPS:
             raise ValueError("Choose a supported desktop app.")
         with self.lock:
@@ -87,7 +98,8 @@ class PermissionRules:
             fallback = rules["browser_default"] if group == "sites" else "ask"
             if from_prompt and rules[group].get(target, fallback) == "block":
                 raise ValueError("Change the blocked permission in Settings first.")
-            if decision == ("default" if group == "sites" else "ask"):
+            default = {"sites": "default", "personal": "block", "apps": "ask"}
+            if decision == default[group]:
                 rules[group].pop(target, None)
             else:
                 rules[group][target] = decision

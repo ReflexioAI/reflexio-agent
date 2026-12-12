@@ -589,7 +589,9 @@ def serve(
                                     "needsKey": not self.local(),
                                 }
                             )
-                        if pending := browser_requests.current(s.id):
+                        if (pending := browser_requests.current(s.id)) and (
+                            pending["action"] != "personal" or self.local()
+                        ):
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
                             )
@@ -823,7 +825,7 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
-            if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
+            if group not in RULE_GROUPS or (group != "sites" and not mac_apps):
                 raise ValueError()
             if "browser_default" in args:
                 if group != "sites" or "decision" in args:

@@ -805,6 +805,20 @@
     "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.": "Réglages Système est ouvert. Autorisez l’app utilisée pour ouvrir Reflexio Desktop, puis revenez ici.",
     "Could not send the network request. Try again.": "Impossible d’envoyer la requête réseau. Réessayez.",
     "Connect to a network, then try again.": "Connectez-vous à un réseau, puis réessayez.",
-    "Could not reach Reminders. Open Reminders, then try again.": "Impossible d’accéder à Rappels. Ouvrez Rappels, puis réessayez."
+    "Could not reach Reminders. Open Reminders, then try again.": "Impossible d’accéder à Rappels. Ouvrez Rappels, puis réessayez.",
+    "Personal data": "Données personnelles",
+    "Connect Apple Shortcuts": "Connecter Raccourcis d’Apple",
+    "Create only the shortcuts you trust with these exact names. Return a short text summary for reads. For updates, accept a text file and return a receipt.": "Utilisez ces noms exacts pour des raccourcis fiables. Pour lire, renvoyez un bref résumé. Pour modifier, acceptez un fichier texte et renvoyez une confirmation.",
+    "Use a synced summary or a compatible app. This Mac cannot edit Apple Health or bank transactions directly.": "Utilisez un résumé synchronisé ou une app compatible. Ce Mac ne peut pas modifier directement les données de Santé ou les opérations bancaires.",
+    "Share Mac region, currency, units and time zone with your AI provider?": "Partager la région, la devise, les unités et le fuseau horaire du Mac avec votre fournisseur d’IA ?",
+    "Run “{site}” and share its result with your AI provider?": "Exécuter « {site} » et partager le résultat avec votre fournisseur d’IA ?",
+    "Send this update": "Envoyer cette modification",
+    "Choose what Reflexio can request. Each use asks for approval and shares the result with your AI provider. Location, health and finance require Apple Shortcuts.": "Choisissez ce que Reflexio peut demander. Chaque utilisation nécessite votre accord et partage le résultat avec votre fournisseur d’IA. La localisation, la santé et les finances nécessitent Raccourcis d’Apple.",
+    "Mac region and units": "Région et unités du Mac",
+    "Current location": "Position actuelle",
+    "Read health summary": "Lire le résumé de santé",
+    "Update health data": "Modifier les données de santé",
+    "Read financial summary": "Lire le résumé financier",
+    "Update financial data": "Modifier les données financières"
   }
 }

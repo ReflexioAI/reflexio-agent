@@ -31,7 +31,15 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import desktop_apps, host, notifications, reminders, reusable, vault
+from reflexio_agent.tools import (
+    desktop_apps,
+    host,
+    notifications,
+    personal,
+    reminders,
+    reusable,
+    vault,
+)
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
@@ -97,6 +105,8 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
+        if tool == "personal":
+            journal = {"status": "error" if "error" in value else "completed"}
         if tool == "tasks" and "items" in value:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
@@ -158,6 +168,8 @@ class Environment:
             return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
+        if tool == "personal" and self.capabilities.app_access and self.browser.prompt:
+            return personal.execute(args, self.browser.prompt, self.requests.check)
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
