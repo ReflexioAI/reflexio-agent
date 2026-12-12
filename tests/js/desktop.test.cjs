@@ -28,11 +28,12 @@ after(() => {
 
 // Load the actual CommonJS entry with a private stdin and an in-memory Electron app.
 // Keeping these boundaries local allows each test to start with a fresh main process.
-async function start(url, { platform = "linux", failWindow = false, failPicker = false } = {}) {
+async function start(url, { platform = "linux", failWindow = false, failPicker = false, notify = true } = {}) {
   const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
+    commandLine: { appendSwitch: mock.fn() },
     whenReady: () => ({ then: callback => { startup = callback(); } }),
   });
   const dialog = { showErrorBox: mock.fn(), showOpenDialog: mock.fn() };
@@ -54,7 +55,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
     askForMediaAccess: mock.fn(async () => { microphone = "granted"; return true; }),
   };
   class Notification extends EventEmitter {
-    static isSupported() { return true; }
+    static isSupported() { return notify; }
     constructor(options) {
       super();
       this.options = options;
@@ -247,6 +248,24 @@ test("the macOS chat reads its microphone access and asks only before a decision
   assert.equal(handlers.has(channel), false);
 });
 
+test("Linux turns on device voices, portal shortcuts and desktop notifications", async () => {
+  const { windows: [win], app, notifications, ipcMain } = await start(launch);
+  assert.deepEqual(app.commandLine.appendSwitch.mock.calls.map(call => call.arguments),
+    [["enable-speech-dispatcher"], ["enable-features", "GlobalShortcutsPortal"]]);
+  assert.equal(win.options.titleBarStyle, undefined);
+  assert.deepEqual(win.options.webPreferences.additionalArguments, ["--reflexio-notifications"]);
+  assert.equal(win.options.webPreferences.backgroundThrottling, false);
+  ipcMain.emit("reflexio:notify", { sender: win.webContents, senderFrame: win.webContents.mainFrame }, "", "test");
+  assert.equal(notifications[0].options.title, "Reflexio Agent");
+  assert.equal(notifications[0].show.mock.callCount(), 1);
+
+  // Without a notification service the chat hides Notifications instead of offering silent alerts.
+  const quiet = await start(launch, { notify: false });
+  assert.deepEqual(quiet.windows[0].options.webPreferences.additionalArguments, []);
+  const mac = await start(launch, { platform: "darwin" });
+  assert.equal(mac.app.commandLine.appendSwitch.mock.callCount(), 0);
+});
+
 test("other platforms expose no microphone access bridge", async () => {
   const { windows: [win], handlers, contextBridge, load } = await start(launch);
   const chat = win.webContents;
@@ -272,8 +291,8 @@ test("desktop dictation registers recorded keys and brings the chat forward", as
     assert.equal(change(event, key), false, String(key));
   }
   load(win.options.webPreferences.preload);
-  const [[name, bridge]] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments);
-  assert.equal(name, "reflexioShortcuts");
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioShortcuts");
   ipcRenderer.invoke.mock.mockImplementation((channel, key) => handlers.get(channel)(event, key));
   assert.equal(await bridge.setDictation(primary), true);
   assert.equal(change(event, primary), true);

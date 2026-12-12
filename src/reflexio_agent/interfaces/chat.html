@@ -224,7 +224,7 @@
       <div id="alertPanel" hidden>
         <section class="settings-card settings-group">
           <div class="settings-row">
-            <div><label for="alert-enabled">Allow notifications</label><p id="alert-enabled-hint" class="settings-hint">Keep the Mac desktop app open or minimized to receive alerts.</p></div>
+            <div><label for="alert-enabled">Allow notifications</label><p id="alert-enabled-hint" class="settings-hint">Keep Reflexio Desktop open or minimized to receive alerts.</p></div>
             <input id="alert-enabled" aria-describedby="alert-enabled-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
@@ -532,6 +532,7 @@
     <div class="settings-content">
       <p id="activeConnection" class="settings-card settings-summary"></p>
       <div id="accountCards"></div>
+      <p id="keyringHint" class="settings-hint" hidden></p>
       <p class="settings-hint">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
@@ -828,6 +829,7 @@
   <script src="/assets/dashboard.js"></script>
   <script>
     const local = "{{loopback}}" === "true";
+    const hostOS = "{{host_os}}";
     let launchExchange;
     async function exchangeLocalCode(code) {
       const response = await fetch("/local-start", {
@@ -1497,7 +1499,9 @@
           const actionable = editable && status !== "Keychain unavailable";
           const row = node(actionable ? "button" : "p", empty
             ? localize(id === "chatgpt" ? "Connect ChatGPT" : "Set up API key") : name);
-          if (!empty && status) row.append(node("small", localize(active ? "Active" : status)));
+          // Linux and Windows keep secrets in a keyring or credential store, not a Keychain.
+          const label = status === "Keychain unavailable" && hostOS !== "macOS" ? "Keyring unavailable" : status;
+          if (!empty && status) row.append(node("small", localize(active ? "Active" : label)));
           if (actionable) {
             row.disabled = busy;
             row.setAttribute("aria-expanded", String(id === provider && key === slot && !adding));
@@ -1513,6 +1517,13 @@
         cards.append(card);
         if (id === provider) card.append(editor);
       }
+      const locked = local && !state?.session_key && Object.values(state?.statuses || {})
+        .some(slots => Object.values(slots).includes("Keychain unavailable"));
+      el("#keyringHint").hidden = !locked;
+      el("#keyringHint").textContent = locked ? localize({
+        macOS: "Unlock your login keychain, then reopen this page. To use a key without saving it, restart the service with --session-key.",
+        Linux: "Reflexio saves keys in a Secret Service keyring, such as GNOME Keyring or KWallet. Install or unlock one, then restart the service. On a computer without a keyring, restart the service with --session-key.",
+      }[hostOS] || "Unlock the system credential store, then restart the service. To use a key without saving it, restart the service with --session-key.") : "";
       editor.hidden = !local || !provider || !state || state.session_key;
       const status = connectionStatus(provider, slot);
       const saved = !adding && status === "Saved";
@@ -2420,12 +2431,15 @@
       }
     }
     const alertsNav = el("#alertsNav");
-    alertsNav.hidden = !local || (!desktopNotifications && "{{mac_host}}" !== "true");
+    alertsNav.hidden = !local || (!desktopNotifications && "{{alert_host}}" !== "true");
     const alertTest = el("#alertTest");
     el("#alertTestRow").hidden = !desktopNotifications;
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input")];
+    // Morning briefs and check-ins read due tasks from Apple Reminders, which only a Mac host offers.
+    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = openTasks.hidden;
+    el("#alert-end-hint").hidden = openTasks.hidden;
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
       alertRecover.hidden = false;
@@ -2722,14 +2736,28 @@
     const speechEngine = el("#speechEngine");
     speechEngine.value = localStorage.speechEngine || "local";
     if (!speechEngine.value) speechEngine.value = "local";
+    const deviceVoice = speechEngine.querySelector('option[value="system"]');
+    // Voices load asynchronously, and a device without any may never announce them.
+    let deviceVoices = true;
     function speechHint() {
+      deviceVoice.textContent = localize(deviceVoices ? "Device voice" : "Device voice · none installed");
+      deviceVoice.disabled = !deviceVoices && speechEngine.value !== "system";
       el("#speechHint").textContent = {
         local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
-        system: localize("Use voices available on this device."),
+        system: localize(deviceVoices ? "Use voices available on this device."
+          : navigator.platform.startsWith("Linux")
+            ? "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio."
+            : "No voices are installed on this device. Add a voice in your system settings."),
         elevenlabs: localize("Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply.")
       }[speechEngine.value];
     }
+    function checkDeviceVoices() {
+      deviceVoices = Boolean(window.speechSynthesis?.getVoices?.().length);
+      speechHint();
+    }
     speechHint();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", checkDeviceVoices);
+    setTimeout(checkDeviceVoices, 1500);
     document.addEventListener("interface-language-change", speechHint);
     speechEngine.onchange = () => {
       replyActions.stop();
@@ -3833,7 +3861,8 @@
     const macKeys = navigator.platform.startsWith("Mac");
     const keyLabels = macKeys
       ? {CommandOrControl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘"}
-      : {CommandOrControl: "Ctrl", Control: "Ctrl", Alt: "Alt", Shift: "Shift", Super: "Win"};
+      : {CommandOrControl: "Ctrl", Control: "Ctrl", Alt: "Alt", Shift: "Shift",
+        Super: navigator.platform.startsWith("Win") ? "Win" : "Super"};
     function showKeys(target, accelerator) {
       target.replaceChildren(...accelerator.split("+").map(key => {
         const cap = node("kbd", keyLabels[key] || {Up: "↑", Down: "↓", Left: "←", Right: "→", Plus: "+"}[key] || key);
@@ -3910,7 +3939,8 @@
         if (["Meta", "Control", "Alt", "Shift", "CapsLock", "Fn"].includes(event.key)) return;
         const key = acceleratorFor(event);
         if (!key) {
-          feedback.textContent = localize("Include a modifier key such as Command, Control or Alt.");
+          feedback.textContent = localize(macKeys ? "Include a modifier key such as Command, Control or Alt."
+            : "Include a modifier key such as Ctrl or Alt.");
           return;
         }
         void stopRecording(key);

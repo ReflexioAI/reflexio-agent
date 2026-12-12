@@ -38,7 +38,7 @@ browser_origins:
   - https://example.org
 ```
 
-Copy the repository's `.env.example` to the data directory as `.env` for nonsecret overrides. Process variables take precedence. Keep provider credentials in the keychain. OTLP export is off by default. To enable it, set `REFLEXIO_OTLP_ENDPOINT` to an OTLP/HTTP traces endpoint. Local history works independently of the exporter.
+Copy the repository's `.env.example` to the data directory as `.env` for nonsecret overrides. Process variables take precedence. Keep provider credentials in the OS credential store: the Keychain on macOS, or a Secret Service keyring such as GNOME Keyring or KWallet on Linux. On a Linux server without a keyring, **Settings → AI providers** shows **Keyring unavailable**. Start the service with `--session-key` to use a key that is not saved. OTLP export is off by default. To enable it, set `REFLEXIO_OTLP_ENDPOINT` to an OTLP/HTTP traces endpoint. Local history works independently of the exporter.
 
 ## Personal instructions
 
