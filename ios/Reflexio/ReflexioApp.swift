@@ -55,7 +55,6 @@ struct Session: View {
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
     @State private var importing = false
-    @State private var confirm = false
 
     var body: some View {
         Group {
@@ -78,7 +77,7 @@ struct Session: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { confirm = true } label: { Label("Disconnect", systemImage: "xmark") }
+                Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
                 Label(connection.server.url.host ?? "Reflexio",
@@ -111,7 +110,7 @@ struct Session: View {
             Text(connection.notice ?? "")
         }
         .sheet(isPresented: $importing) { ImportSheet(connection: connection) }
-        .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $confirm,
+        .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {
             Button("Disconnect", role: .destructive, action: disconnect)
         }

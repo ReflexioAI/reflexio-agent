@@ -34,6 +34,7 @@ struct Server: Equatable {
 final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let server: Server
     let browser: WKWebView
+    @Published var confirmDisconnect = false
     @Published var notice: String?
     @Published var ready = false
     @Published var loading = true
@@ -48,6 +49,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             const style = document.createElement("style");
             style.textContent = '#exportTasks, [data-code="download"] { display: none !important; }';
             document.head.append(style);
+            document.querySelector('#switchAgent')?.addEventListener('click', event => {
+                event.stopImmediatePropagation();
+                location.href = 'reflexio-client://switch';
+            }, true);
             """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
@@ -71,7 +76,9 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         guard action.targetFrame != nil, let url = action.request.url, server.permits(url) else {
             decisionHandler(.cancel)
-            if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+            if action.sourceFrame.isMainFrame, action.request.url?.absoluteString == "reflexio-client://switch" {
+                confirmDisconnect = true
+            } else if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
                let target = action.request.url, ["https", "http"].contains(target.scheme ?? "") {
                 UIApplication.shared.open(target)
             } else if action.targetFrame?.isMainFrame == true {
