@@ -51,6 +51,7 @@ identifier in project.yml before generating. The generated project is ignored.
 - Device info includes model family, OS version, locale and time zone.
   The camera produces a resized JPEG. The ordinary web file picker remains
   separate from the native import menu.
+- Tap a web reference in a reply to open the system browser. Use desktop or web chat for snippet and task downloads.
 - All native imports are initiated on the phone. There is no background
   polling or agent-initiated access to phone records.
 

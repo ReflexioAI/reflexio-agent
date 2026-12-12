@@ -93,6 +93,14 @@ struct Session: View {
                 }
             }
         }
+        .alert("Reflexio", isPresented: Binding(
+            get: { connection.notice != nil },
+            set: { if !$0 { connection.notice = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(connection.notice ?? "")
+        }
         .sheet(isPresented: $importing) { ImportSheet(connection: connection) }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $confirm,
                             titleVisibility: .visible) {

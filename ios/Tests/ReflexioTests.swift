@@ -21,6 +21,29 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testWebKitAttachment() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        _ = try await browser.evaluateJavaScript("""
+            document.body.innerHTML = `<div id="chat"><textarea>draft</textarea>
+                <input id="attach" type="file"><div id="attachment" hidden></div></div>`;
+            document.querySelector('#attach').onchange = () => {
+                document.querySelector('#attachment').hidden = false;
+            };
+            true
+            """)
+        let content = "Morning • 09:00"
+        try await Connection.stage(Data(content.utf8), photo: false, in: browser)
+        do {
+            try await Connection.stage(Data("replacement".utf8), photo: false, in: browser)
+            XCTFail("Should preserve the first attachment")
+        } catch ImportError.busy {}
+        let result = try await browser.callAsyncJavaScript("""
+            const file = document.querySelector('#attach').files[0];
+            return [file.name, await file.text(), document.querySelector('textarea').value];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? [String], ["iPhone.txt", content, "draft"])
+    }
+
     func testBoundedImport() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }

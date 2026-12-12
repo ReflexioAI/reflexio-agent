@@ -30,6 +30,7 @@ struct Server: Equatable {
 final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let server: Server
     let browser: WKWebView
+    @Published var notice: String?
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
@@ -38,6 +39,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         self.server = server
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // Blob downloads need a Files destination, which this client lacks.
+        config.userContentController.addUserScript(WKUserScript(source: """
+            const style = document.createElement("style");
+            style.textContent = '#exportTasks, [data-code="download"] { display: none !important; }';
+            document.head.append(style);
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
         browser.navigationDelegate = self
@@ -60,9 +67,21 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         guard action.targetFrame != nil, let url = action.request.url, server.permits(url) else {
             decisionHandler(.cancel)
+            if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+               let target = action.request.url, ["https", "http"].contains(target.scheme ?? "") {
+                UIApplication.shared.open(target)
+            } else if action.targetFrame?.isMainFrame == true {
+                notice = String(localized: "To change servers, disconnect using × and enter the new address.")
+            }
             return
         }
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        if frame.isMainFrame { notice = message }
+        completionHandler()
     }
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -103,6 +122,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard ready, server.secure, let url = browser.url, server.permits(url) else {
             throw ImportError.unavailable
         }
+        try await Self.stage(data, photo: photo, in: browser)
+    }
+
+    static func stage(_ data: Data, photo: Bool, in browser: WKWebView) async throws {
         let result = try await browser.callAsyncJavaScript("""
             const input = document.querySelector('#attach');
             if (!input || !document.querySelector('#attachment')?.hidden ||
