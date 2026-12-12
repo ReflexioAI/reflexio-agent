@@ -128,7 +128,12 @@ serve(0, True, "")
                 assert detail.is_visible()
                 detail.get_by_role("button", name="Close provider details").click()
                 panel.get_by_role("button", name="Manage accounts").click()
-                assert page.get_by_role("heading", name="AI providers").is_visible()
+                assert page.get_by_role("main", name="AI providers", exact=True).is_visible()
+                assert page.locator("#settingsSidebar").evaluate("""sidebar => {
+                  const drag = getComputedStyle(sidebar, "::before");
+                  return drag.content !== "none" && drag.webkitAppRegion === "drag" &&
+                    parseFloat(drag.height) <= sidebar.querySelector("#back").offsetTop;
+                }""")
                 usage_switch = page.get_by_role("switch", name="Show provider usage bar")
                 assert usage_switch.evaluate("el => el.offsetWidth") == 34
                 for width in (390, 1280):
