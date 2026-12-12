@@ -97,7 +97,7 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
-        if tool == "todos" and "items" in value:
+        if tool == "tasks" and "items" in value:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
@@ -139,8 +139,10 @@ class Environment:
         )
 
     def dispatch(self, tool, args, source):
-        if tool == "todos" and self.capabilities.reminders_list:
-            return reminders.execute(self.capabilities.reminders_list, args, self.requests.check)
+        if tool == "tasks" and self.capabilities.reminders_list:
+            return reminders.execute(
+                self.capabilities.reminders_list, args, self.requests.check, self.session.id
+            )
         if tool == "vault" and self.vault_root is not None:
             if args.get("op") == "save_session":
                 return session_notes.save(

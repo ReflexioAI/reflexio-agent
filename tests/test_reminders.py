@@ -52,7 +52,7 @@ def test_list_scope_and_actions(tmp_path, monkeypatch):
 
 
 @pytest.mark.unit
-def test_todo_pages_detect_changes_and_keep_full_titles(monkeypatch, tmp_path):
+def test_task_pages_detect_changes_and_keep_full_titles(monkeypatch, tmp_path):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     items = [{"title": str(i) * 600, "done": False} for i in range(26)]
     monkeypatch.setattr(reminders, "selected", lambda: "test")
@@ -125,7 +125,7 @@ def test_cancel_after_list_creation_preserves_identity(tmp_path, monkeypatch):
 @pytest.mark.e2e
 @pytest.mark.browser
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
-def test_todos_review(chat_page, launch_link):
+def test_tasks_review(chat_page, launch_link):
     page = chat_page
     items = []
     selected = "reflexio"
@@ -148,37 +148,37 @@ def test_todos_review(chat_page, launch_link):
         data = {"list_id": selected, "name": "Test", "items": items, "today": "2027-01-02"}
         route.fulfill(json=data if selected else {})
 
-    page.route("**/todos", handle)
+    page.route("**/tasks", handle)
     page.locator("#chat textarea").fill("draft")
-    page.locator("#openTodos").click()
+    page.locator("#openTasks").click()
     expect(page.locator("#chat")).to_be_hidden()
-    expect(page.locator("main#todos")).to_be_visible()
-    page.locator("#todoTitle").fill('Buy "apples", pears')
-    page.locator("#todoTitle").press("Enter")
-    expect(page.locator("#todoTitle")).to_be_focused()
-    page.locator("#todoGroups input").press("Space")
-    expect(page.locator("#todoGroups summary")).to_be_focused()
-    page.locator("#todoGroups summary").click()
-    page.locator("#todoGroups input").press("Space")
-    expect(page.locator("#todoGroups input")).to_be_focused()
-    expect(page.locator("#todoStatus")).to_contain_text("0 of 1")
-    page.locator("#todoManage summary").click()
+    expect(page.locator("main#tasks")).to_be_visible()
+    page.locator("#taskTitle").fill('Buy "apples", pears')
+    page.locator("#taskTitle").press("Enter")
+    expect(page.locator("#taskTitle")).to_be_focused()
+    page.locator("#taskGroups input").press("Space")
+    expect(page.locator("#taskGroups summary")).to_be_focused()
+    page.locator("#taskGroups summary").click()
+    page.locator("#taskGroups input").press("Space")
+    expect(page.locator("#taskGroups input")).to_be_focused()
+    expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
+    page.locator("#taskManage summary").click()
     with page.expect_download() as download:
-        page.locator("#exportTodos").click()
+        page.locator("#exportTasks").click()
     assert '"Buy ""apples"", pears"' in download.value.path().read_text()
-    page.locator("#showTodos").click()
-    expect(page.locator("#todoStatus")).to_contain_text("0 of 1")
-    page.locator("#todoManage summary").click()
-    page.route("**/todos", lambda route: route.fulfill(json={"lists": []}), times=1)
-    page.locator("#setupTodos").click()
-    expect(page.locator("#todoStatus")).to_contain_text("Create a list")
-    page.locator("#setupTodos").click()
-    expect(page.locator("#todoAdd")).to_be_visible()
-    page.locator("#todoTitle").fill("Private draft")
-    page.locator("#todoList").select_option("one")
-    page.locator("#connectTodos").click()
-    expect(page.locator("#todoTitle")).to_have_value("")
-    expect(page.locator("#todoStatus")).to_contain_text("0 of 1")
+    page.locator("#showTasks").click()
+    expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
+    page.locator("#taskManage summary").click()
+    page.route("**/tasks", lambda route: route.fulfill(json={"lists": []}), times=1)
+    page.locator("#setupTasks").click()
+    expect(page.locator("#taskStatus")).to_contain_text("Create a list")
+    page.locator("#setupTasks").click()
+    expect(page.locator("#taskAdd")).to_be_visible()
+    page.locator("#taskTitle").fill("Private draft")
+    page.locator("#taskList").select_option("one")
+    page.locator("#connectTasks").click()
+    expect(page.locator("#taskTitle")).to_have_value("")
+    expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
     items.extend(
         [
             {"title": "Late", "due": "2027-01-01"},
@@ -188,20 +188,148 @@ def test_todos_review(chat_page, launch_link):
             {"title": "Finished", "done": True},
         ]
     )
-    page.locator("#refreshTodos").click()
-    expect(page.locator("#todoGroups h3")).to_have_text(["Overdue", "Today", "Upcoming", "No date"])
-    expect(page.locator("#todoGroups img")).to_have_count(0)
-    page.locator("#todoGroups summary").click()
+    page.locator("#refreshTasks").click()
+    expect(page.locator("#taskGroups h3")).to_have_text(["Inbox", "Overdue", "Today", "Upcoming"])
+    expect(page.locator("#taskGroups img")).to_have_count(0)
+    page.locator("#taskGroups summary").click()
     expect(page.get_by_text("Finished", exact=True)).to_be_visible()
-    page.locator("#todoManage summary").click()
-    page.locator("#disconnectTodos").click()
-    expect(page.locator("#defaultTodos")).to_be_visible()
-    page.locator("#defaultTodos").click()
-    expect(page.locator("#todoGroups")).to_contain_text("Late")
-    page.route("**/todos", lambda route: route.fulfill(status=409, json={"connected": True}))
-    page.locator("#refreshTodos").click()
-    expect(page.locator("#todoStatus")).to_contain_text("Automation")
-    expect(page.locator("#disconnectTodos")).to_be_visible()
-    expect(page.locator("#defaultTodos")).to_be_visible()
-    page.locator("#closeTodos").click()
+    page.locator("#taskManage summary").click()
+    page.locator("#disconnectTasks").click()
+    expect(page.locator("#defaultTasks")).to_be_visible()
+    page.locator("#defaultTasks").click()
+    expect(page.locator("#taskGroups")).to_contain_text("Late")
+    page.route("**/tasks", lambda route: route.fulfill(status=409, json={"connected": True}))
+    page.locator("#refreshTasks").click()
+    expect(page.locator("#taskStatus")).to_contain_text("Automation")
+    expect(page.locator("#disconnectTasks")).to_be_visible()
+    expect(page.locator("#defaultTasks")).to_be_visible()
+    page.locator("#closeTasks").click()
     expect(page.locator("#chat textarea")).to_have_value("draft")
+
+
+@pytest.mark.unit
+def test_task_routines_and_session_links(tmp_path, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(reminders, "selected", lambda: "work")
+    folder = tmp_path / "sessions" / "chat"
+    folder.mkdir(parents=True)
+    item = {"id": "one", "done": False}
+
+    def request(op, **data):
+        if op == "list":
+            return {"items": [item.copy()]}
+        item.update(data)
+        return {"created": "one"}
+
+    monkeypatch.setattr(reminders, "_request", request)
+    args = {
+        "op": "create",
+        "title": "Plan",
+        "content": "Bring lunch",
+        "tags": ["garden", "garden"],
+        "subtasks": [{"title": "Pack", "done": True}],
+        "repeat": "tuesday",
+        "due": "2099-02-01",
+        "time": "00:00",
+    }
+    reminders.execute("work", args, session="chat")
+    item["time"] = ""
+    row = reminders.sidebar("read")["items"][0]
+    assert row["time"] == "00:00" and row["tags"] == ["garden"]
+    assert row["session"] == "chat" and row["content"] == "Bring lunch"
+    assert date.fromisoformat(row["due"]).weekday() == 1
+    assert "session" not in reminders.execute("work", {"op": "list"}, lambda: None)["items"][0]
+    reminders.sidebar("complete", "work", item_id="one", fields={"expected": row["due"]})
+    next_row = reminders.sidebar("read")["items"][0]
+    assert (date.fromisoformat(next_row["due"]) - date.fromisoformat(row["due"])).days == 7
+    assert next_row["subtasks"] == [{"title": "Pack", "done": False}]
+    with pytest.raises(ValueError, match="Refresh"):
+        reminders.sidebar("complete", "work", item_id="one", fields={"expected": row["due"]})
+    item["done"] = True
+    with pytest.raises(ValueError, match="Refresh"):
+        reminders.sidebar("complete", "work", item_id="one")
+    (folder / "deleted").touch()
+    assert "session" not in reminders.sidebar("read")["items"][0]
+    reminders.sidebar("edit", "work", item_id="one", fields={"repeat": "", "tags": []})
+    assert not reminders.sidebar("read")["items"][0]["tags"]
+    reminders.execute("work", {"op": "delete", "id": "one"})
+    assert json.loads((tmp_path / "task-details.json").read_text())["work"] == {}
+    saturday = date(2027, 1, 2)
+    assert reminders.occurrence("weekdays", saturday) == "2027-01-04"
+    assert reminders.occurrence("weekends", saturday) == "2027-01-02"
+    assert reminders.occurrence("daily", saturday) == "2027-01-02"
+    for bad in (
+        {"tags": [""]},
+        {"subtasks": [1]},
+        {"repeat": 1},
+        {"repeat": "bad"},
+        {"time": "25:01"},
+        {"time": "morning"},
+        {"content": 3},
+        {"due": "9999-12-31", "repeat": "monday"},
+    ):
+        with pytest.raises(ValueError):
+            reminders.execute("work", {**args, **bad})
+    with pytest.raises(ValueError):
+        reminders.execute("work", {"op": "schedule", "id": "one"})
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_task_editor_and_links(chat_page, launch_link):
+    page = chat_page
+    page.locator("#chat textarea").fill("hello")
+    page.locator("#chat textarea").press("Enter")
+    page.wait_for_function("localStorage.session")
+    session = page.evaluate("localStorage.session")
+    items = [
+        {"id": str(n), "title": f"Linked {n}", "session": session, "done": n == 2} for n in range(3)
+    ]
+
+    def handle(route):
+        request = route.request.post_data_json
+        if request["action"] == "create":
+            items.append({"id": "manual", "title": request["title"], **request["fields"]})
+        if request["action"] == "edit":
+            items[-1].update(request["fields"])
+        route.fulfill(
+            json={"list_id": "work", "items": items, "today": "2027-01-02", "name": "Work"}
+        )
+
+    page.route("**/tasks", handle)
+    page.locator("#openTasks").click()
+    page.locator("#taskDetails").click()
+    page.locator("#taskName").fill("Plan")
+    page.locator("#taskContent").fill("Preview text")
+    page.locator("#taskTags").fill("home, #garden")
+    page.locator("#taskTime").fill("09:00")
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("Choose a date")
+    page.locator("#taskDue").fill("2027-01-05")
+    page.locator("#taskRepeat").select_option("tuesday")
+    page.locator("#addStep").click()
+    page.locator("#taskSteps input").last.fill("Pack")
+    page.locator("#taskFields .primary").click()
+    row = page.locator(".task-body").filter(has_text="Preview text")
+    expect(row).to_contain_text("#garden")
+    expect(row).to_contain_text("Every Tuesday")
+    row.click()
+    page.locator("#taskDue").fill("")
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("Apple Reminders")
+    page.locator("#taskDue").fill("2027-01-05")
+    page.locator("#taskSteps input").first.check()
+    page.locator("#taskFields .primary").click()
+    expect(row).to_contain_text("1/1")
+    page.locator("#closeTasks").click()
+    expect(page.locator("#sessionTasks")).to_contain_text("(2)")
+    page.locator("#sessionTasks").click()
+    expect(page.locator("#taskLinks button")).to_have_count(2)
+    page.locator("#taskLinks button").last.click()
+    expect(page.locator("#taskName")).to_have_value("Linked 1")
+    page.locator("#taskCancel").click()
+    page.locator("#taskGroups .text-button").first.click()
+    expect(page.locator("#chat")).to_be_visible()

@@ -75,7 +75,7 @@ HOST_ONLY_POSTS = frozenset(
         "/chrome",
         "/access-rules",
         "/vault",
-        "/todos",
+        "/tasks",
     }
 )
 
@@ -84,7 +84,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
-    "/todos": {"action": str, "list_id?": str, "title?": str, "item_id?": str},
+    "/tasks": {"action": str, "list_id?": str, "title?": str, "item_id?": str, "fields?": dict},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
     "/settings": {
@@ -905,7 +905,7 @@ def serve(
                         ipad=args.get("ipad") is True,
                     )
                     return self.reply(200, {})
-                if self.path == "/todos":
+                if self.path == "/tasks":
                     if not mac_apps:
                         return self.reply(403, {})
                     try:
@@ -914,8 +914,9 @@ def serve(
                             args.get("list_id", ""),
                             args.get("title", ""),
                             args.get("item_id", ""),
+                            args.get("fields"),
                         )
-                    except (ValueError, OSError):
+                    except (ValueError, TypeError, OSError):
                         return self.reply(409, {"connected": bool(reminders.selected())})
                     return self.reply(200, result)
                 if self.path == "/vault":

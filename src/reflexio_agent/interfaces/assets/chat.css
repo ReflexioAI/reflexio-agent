@@ -284,7 +284,15 @@ article > section[data-kind=activity] { margin-block: 10px; }
 section small { font-size: .8rem; font-weight: 600; color: var(--subtle); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; margin: 4px 0 0; }
 article img { max-width: 100%; }
-#sessionNoteLink { align-self: center; margin: -12px 0 12px; }
+#sessionLinks:has(button:not([hidden])) { display: flex; flex-wrap: wrap; align-self: center; gap: 12px; margin: -8px 0 10px; }
+#sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
+#sessionLinks button:hover { color: var(--ink); text-decoration: underline; }
+#sessionTasks { anchor-name: --task-links; }
+#taskLinks { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px #0003; position: fixed; inset: auto auto 50px 50%; transform: translateX(-50%); margin: 0; width: min(360px, 90vw); max-height: 42dvh; overflow: auto; }
+@supports (bottom: anchor(top)) {
+  #taskLinks { position-anchor: --task-links; bottom: calc(anchor(top) + 6px); }
+}
+#taskLinks button { display: block; width: 100%; text-align: left; border: none; overflow-wrap: anywhere; }
 #sessionNoteBody { margin-block: 1.5rem; }
 #chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
@@ -918,28 +926,49 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   .shortcut-row, .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
 }
 
-#openTodos[aria-current] { background: var(--accent); font-weight: 600; }
-#todos { overflow-wrap: anywhere; }
-#todos .settings-content { grid-template-columns: minmax(0, 1fr); }
-body:has(#sidebar[hidden]) #todos .settings-content { margin-top: 52px; }
-.todo-toolbar, .todo-options, #todoAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
-.todo-toolbar { justify-content: space-between; }
-.todo-toolbar button { color: var(--subtle); background: transparent; border: none; }
-.todo-toolbar button:first-child { padding-left: 0; }
-.todo-toolbar button:first-child::before { content: "← "; }
-.todo-options { flex-wrap: wrap; }
-#todoStatus, #todos details { color: var(--subtle); }
-#todoStatus { margin: -6px 0 8px; font-size: .875rem; }
-#todos summary { cursor: pointer; margin: 14px 0; }
-#todoForm:not([hidden]) { display: grid; gap: 10px; }
-#todoList, #todoTitle { min-width: 0; width: 100%; }
-#todoAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
-#todoManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
-#todoGroups ul { margin: 0; padding: 0; list-style: none; }
-#todoGroups li { display: flex; gap: 10px; align-items: center; }
-#todoGroups li + li { border-top: 1px solid var(--line); }
-#todoGroups label { display: flex; align-items: center; gap: 12px; cursor: pointer; flex: 1; padding: 12px 0; margin: 0; font-size: 1rem; font-weight: 400; }
-#todoGroups input { margin: 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--primary); }
-#todoGroups input:checked + span { text-decoration: line-through; }
-#todoGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
-#todoGroups time { color: var(--subtle); font-size: .8rem; flex-shrink: 0; }
+#openTasks[aria-current] { background: var(--accent); font-weight: 600; }
+#tasks { overflow-wrap: anywhere; }
+#tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
+body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
+.task-toolbar, .task-options, #taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
+.task-toolbar { justify-content: space-between; }
+.task-toolbar button { color: var(--subtle); background: transparent; border: none; }
+.task-toolbar button:first-child { padding-left: 0; }
+.task-toolbar button:first-child::before { content: "← "; }
+.task-options { flex-wrap: wrap; }
+#taskStatus, #tasks details { color: var(--subtle); }
+#taskStatus { margin: -6px 0 8px; font-size: .875rem; }
+#tasks summary { cursor: pointer; margin: 14px 0; }
+#taskForm:not([hidden]) { display: grid; gap: 10px; }
+#taskList, #taskTitle { min-width: 0; width: 100%; }
+#taskAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
+#taskManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
+#taskGroups ul { margin: 0; padding: 0; list-style: none; }
+#taskGroups li { display: flex; gap: 10px; align-items: flex-start; padding-block: 12px; }
+#taskGroups li + li { border-top: 1px solid var(--line); }
+#taskGroups input { margin: 3px 0 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--primary); }
+#taskGroups input:checked + button strong { text-decoration: line-through; color: var(--subtle); }
+.task-body { flex: 1; min-width: 0; text-align: left; border: none; background: transparent; padding: 0; color: var(--ink); overflow-wrap: anywhere; }
+.task-body strong { font-size: 1rem; font-weight: 500; }
+.task-body:hover strong { text-decoration: underline; }
+.task-body > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--subtle); margin-top: 3px; }
+.task-body small { display: flex; gap: 4px 12px; flex-wrap: wrap; color: var(--subtle); margin-top: 5px; font-size: .78rem; }
+#taskEditor { background: var(--page); color: var(--ink); width: min(540px, 94vw); max-height: 88dvh; padding: 20px; border-radius: 16px; border: 1px solid var(--line); }
+#taskEditor::backdrop { background: #0006; }
+#taskEditor h2 { margin: 0; font-size: 1.15rem; }
+#taskEditor h3 { margin: 14px 0 4px; font-size: .875rem; }
+#taskEditor .settings-actions { justify-content: flex-end; }
+.task-schedule { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.task-schedule > div { flex: 1 1 135px; min-width: 0; }
+.task-schedule > div:last-child { flex-basis: 170px; }
+#taskSteps > div { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#taskSteps input[type=checkbox] { flex: none; accent-color: var(--primary); }
+#taskSteps button { border: none; background: transparent; }
+@media (max-width: 480px) {
+  #taskAdd button { padding-inline: 9px; }
+  #taskAdd { flex-wrap: wrap; }
+  #taskAdd #taskTitle { flex: 1 1 120px; }
+}
+#taskGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
+#taskGroups h3::after { content: attr(data-count); margin-inline-start: 8px; color: var(--subtle); font-size: .8rem; font-weight: 400; }
+#taskGroups time { color: var(--ink); font-variant-numeric: tabular-nums; }
