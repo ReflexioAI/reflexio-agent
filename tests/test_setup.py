@@ -146,7 +146,7 @@ serve(0, True, "")
                         [...root.querySelectorAll(".provider-card")].every(card => {
                           const row = card.querySelector(":scope > button");
                           const add = card.querySelector("header button");
-                          return rect(card.querySelector("h3")).left === left &&
+                          return rect(card.querySelector("header h2")).left === left &&
                             rect(row).left === left && rect(row).right === right &&
                             (!add || rect(add).right === right);
                         });

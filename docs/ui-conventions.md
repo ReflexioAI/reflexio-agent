@@ -1,60 +1,47 @@
 # Reflexio UI conventions
 
 Use this document and the shared rules in [chat.css](../src/reflexio_agent/interfaces/assets/chat.css)
-when adding or improving an interface. Propose changes to a shared pattern
-here alongside the shared CSS or markup that implements it. A pull request
-with a desktop and narrow screenshot gives reviewers a concrete example to
-evaluate. Apply the updated pattern wherever it fits the same interaction.
+when adding or improving an interface. Change the convention alongside the
+shared CSS or markup that implements it. Apply the updated pattern wherever it
+fits the same interaction.
 
 ## Settings
 
-The Orca Voice reference illustrates a compact settings hierarchy. A short
-page introduction leads into groups of related controls. Labels and brief
-descriptions align on the left. Controls and actions align on the right.
-A single outline groups the rows, and light dividers distinguish settings
-within the group. Long forms and lists get the space their content needs.
+Organize destinations by what the user wants to change. Keep the current
+destination visible and give each page a stable title. Use one reading column
+for the settings. Give related items a shared card, with the setting's name
+and description on the left and its control or action on the right.
 
 | Element | Reflexio pattern |
 | --- | --- |
-| Page | Use `.settings-content` for a single column with a page title, an optional short lead, and groups in reading order. The shared column is up to 720 px wide. |
-| Group | Use `.settings-card` for an outline and `.settings-group` for divided rows. Add a `.settings-group-heading` when the group needs a title or an explanation. |
-| Choice | Use `.settings-choice` with the label and hint on the left and a native select on the right. Put a select and its action, such as voice preview, together in `.settings-inline`. Give them room to reflow on narrow screens. |
-| Toggle | Use `.settings-row` and `.settings-switch` for a setting that turns on or off immediately. Place its description with its label. |
-| List | Use a common group outline with a divider between repeated accounts, devices, permissions, or shortcuts. Align each row’s name and status or action. |
-| Form | Stack labels over controls when editing long text, paths, or several related fields. Put the save or connection action after those fields. |
-| Feedback | Keep help beside the setting it explains and use `.settings-status` for a save, error, or progress message. Use an accessible live status where the content updates in place. |
+| Navigation | Group destinations under short, sentence-case labels. Use one small line icon and a text label per destination. Mark the active destination with a filled background and `aria-current="page"`. Keep **Back to chat** above the destinations. On narrow screens, use a horizontally scrollable strip in the same order. |
+| Page | Use `.settings-pane` with a `.settings-header` for the page title and an optional one- or two-sentence lead. Align the header with the `.settings-content` column, up to 720 px wide. The body scrolls below the header. In short windows, let the header scroll with the rest of the page so controls have enough room. |
+| Card | Use `.settings-card` for one group of related content on a slightly raised surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
+| Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
+| Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |
+| Icons and status | Use icons to identify destinations, communicate a meaningful status, or represent a familiar compact action. Keep decorative icons out of the accessible name. Give icon-only buttons a visible tooltip and accessible name. Put help beside its setting and use `.settings-status` for feedback. |
+| Lists and forms | Align repeated accounts, devices, permissions, and shortcuts in rows. Stack labels above long fields and place the save or connection button after them. Keep required setup steps visible in reading order. |
 
-Use the existing theme tokens for surfaces, text, borders, and focus. The
-compact defaults use 12 px between groups, 14 px of horizontal panel padding,
-and 10 px of vertical row padding. Use plain secondary text for descriptions.
-Keep notices and larger actions for states that require attention.
-
-Align page titles and leads with the outside of the groups. Use one
-`.settings-card` inset for group headings, summaries, row labels and hints.
-Align trailing actions with the right edge of the rows. Scope toolbar spacing
-to the page header so nested headers keep the same inset as their rows,
-including with a collapsed sidebar and on narrow screens.
-
-Use `.settings-choices` on a group of related selectors. Its rows share a
-column sized for the widest option, including rows added after page load.
-Give control values regular weight even inside a heavier label. Check both
-edges, height, font and padding across rows. Stack the group together when
-the remaining label column would split names or URLs into short fragments.
+Use Reflexio’s theme tokens for surfaces, text, borders, and focus. Leave 12 px
+between cards and use the shared card padding and row dividers. Reserve the
+strongest text for the page title, use medium weight for item names, and use
+smaller secondary text for descriptions.
 
 ## Interaction and verification
 
 - Associate every input with a visible label. Link meaningful hints with
-  `aria-describedby` and preserve keyboard focus when a setting changes.
-- Preserve the control semantics when changing a page’s layout. Use a select
-  for a single choice, a switch for an immediate on/off preference, and a
-  button for an action.
-- Keep labels and controls on one line when space allows. Allow text to wrap
-  and multi-control groups to stack before controls clip or overflow.
+  `aria-describedby` and give feedback an accessible live status when it
+  changes in place.
+- Preserve keyboard focus when a setting changes. Keep focus visible within
+  scrollable navigation and content. Returning to chat restores focus to the
+  control that opened Settings.
+- Let labels wrap and multi-control groups stack before controls clip or
+  overflow. Keep desktop-only destinations out of navigation when unavailable.
 - Use [locale catalogs](development.md#interface-locales) for app copy.
   Check long translated labels and the Chinese, Japanese, and Korean fonts.
 - Verify at a desktop width and around 390 px. Check keyboard navigation,
   focus visibility, light and dark themes, and any pending or disabled state
-  the change touches.
+  the change touches. Include desktop and narrow screenshots in the review.
 
 ## Task lists and conversation links
 
