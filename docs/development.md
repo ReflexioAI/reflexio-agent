@@ -72,6 +72,36 @@ agent loop, and user interactions.
    and pass or fail status. Omit secrets and private data. If a case is
    blocked, state what prevented it and what remains unverified before merge.
 
+## Platform settings
+
+Settings pages depend on the host and the client. `tests/test_linux_settings.py`
+runs the chat with a Linux host and a Linux client that has no device voices.
+Use the `linux` or `privacy` (macOS) value of the `launch_link` fixture to pin
+the host. `tests/js/desktop.test.cjs` covers Linux Electron switches and alerts.
+
+| Page | macOS host | Linux host |
+| --- | --- | --- |
+| Notifications | Desktop alerts, morning brief and check-ins | Desktop alerts. Morning brief and check-ins are hidden because they read Apple Reminders |
+| Keyboard shortcuts (desktop) | ⌘ ⌃ ⌥ ⇧ key names | Ctrl, Alt, Shift and Super key names |
+| AI providers | Keychain | Secret Service keyring, with a fix when none is available |
+| Voice | System voices | Device voice is marked not installed without speech-dispatcher voices |
+| Computer Use, macOS permissions, Tasks | Shown | Hidden |
+
+Before a release, run these checks on a Linux desktop. Automated tests cannot
+exercise them:
+
+1. Start the service, then open `reflexio-agent desktop` on GNOME (Wayland) and
+   on an X11 session. Send a test notification from **Settings → Notifications**
+   and click it to return to the chat.
+2. Set a dictation shortcut, switch to another app and press it. On Wayland,
+   approve the desktop's shortcut prompt first.
+3. With speech-dispatcher and espeak-ng installed, choose **Device voice** and
+   select **Preview voice**. Remove them and confirm the option is marked not installed.
+4. Lock GNOME Keyring, open **AI providers** and follow the hint. On a server
+   without a keyring, confirm `service start --session-key` works.
+5. Choose a notes folder with the native folder dialog, and dictate with a
+   USB or Bluetooth microphone.
+
 [Back to the quickstart](../README.md)
 
 ## Interface locales

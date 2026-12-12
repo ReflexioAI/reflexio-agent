@@ -249,6 +249,8 @@ def serve(
     permissions = PermissionRules(root)
     mac_host = operating_system() == "macOS"
     mac_apps = host_commands and mac_host
+    # Reflexio Desktop delivers alerts through Notification Center or a freedesktop daemon.
+    alert_host = operating_system() in {"macOS", "Linux"}
     star_seen = root / "github-star-seen"
     prompt_after = 0
     assets = {
@@ -384,7 +386,8 @@ def serve(
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
                     .replace(b"{{host_commands}}", str(host_commands).lower().encode())
-                    .replace(b"{{mac_host}}", str(operating_system() == "macOS").lower().encode())
+                    .replace(b"{{host_os}}", html.escape(operating_system()).encode())
+                    .replace(b"{{alert_host}}", str(alert_host).lower().encode())
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(
                         b"{{mac_permissions}}", str(self.local() and mac_host).lower().encode()
@@ -772,7 +775,7 @@ def serve(
                 else None,
                 review_host=self.local() and terminal_mode == "review",
                 app_access=self.local() and mac_apps,
-                notifications=self.local() and operating_system() == "macOS",
+                notifications=self.local() and alert_host,
                 reminders_list=reminders.selected() if self.local() and mac_apps else None,
                 vault_access=self.local(),
             )

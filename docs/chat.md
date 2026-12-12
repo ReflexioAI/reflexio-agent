@@ -12,17 +12,18 @@ Then open `reflexio-agent desktop` in another terminal. The desktop client conne
 
 On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
 
-### macOS notifications
+### Desktop notifications
 
-Allow notifications in **System Settings → Notifications → Reflexio Agent**.
-Keep the Mac desktop app open or minimized and connected to the service.
-On the local Mac, use **Settings → Notifications** to test delivery, change
+On macOS, allow notifications in **System Settings → Notifications → Reflexio Agent**.
+On Linux, the desktop's notification service shows them, as in GNOME or KDE
+Plasma. Keep Reflexio Desktop open or minimized and connected to the service.
+On the host computer, use **Settings → Notifications** to test delivery, change
 sound and previews, and review the last 30 alerts. Previews are off by default.
 Enabling them can show task results and reminders on the lock screen.
 
-- **Morning brief** summarizes due and overdue items from your connected
+- **Morning brief** (macOS) summarizes due and overdue items from your connected
   Apple Reminders list when quiet hours end. Empty days stay silent.
-- **Check-ins** group newly due tasks into one alert per scan, with no daily
+- **Check-ins** (macOS) group newly due tasks into one alert per scan, with no daily
   maximum. The desktop checks the list every 30 minutes and sooner for known
   deadlines. A morning brief covers tasks already due. Tasks due later can
   still alert at their scheduled time. An unchanged deadline does not trigger
@@ -35,7 +36,7 @@ Enabling them can show task results and reminders on the lock screen.
   successful read sets a baseline. Subsequent checks compare the 30 most
   recently updated open PRs. Pause or remove schedules here.
 
-Quiet hours run from 10 PM to 8 AM in Mac local time by default. Scheduled
+Quiet hours run from 10 PM to 8 AM in the host's local time by default. Scheduled
 reminders bypass quiet hours. Other alerts wait and multiple updates are grouped.
 Missed repeats collapse to one when you reopen the app. Paired desktops retain
 generic task alerts. Closing the app pauses checks and delivery.
@@ -104,7 +105,7 @@ In desktop or web chat, choose a model for the active connection beside the mess
 
 Click the microphone icon, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
 
-When Reflexio Desktop is connected to the agent on this computer, open **Settings → Keyboard shortcuts** and choose a key combination for **Dictate to Reflexio**. Press it while the app is open to bring the current chat forward and start recording, even from another app. Press it again or choose **Stop and send** to send the transcription. If you have an existing draft, an attachment, or an active reply, the transcript stays in the composer for review. If a recording reaches the two-minute limit, review and send the transcript from the composer.
+When Reflexio Desktop is connected to the agent on this computer, open **Settings → Keyboard shortcuts** and choose a key combination for **Dictate to Reflexio**. Press it while the app is open to bring the current chat forward and start recording, even from another app. Press it again or choose **Stop and send** to send the transcription. On Linux the recorder names the Windows logo key **Super**, and a Wayland desktop may ask you to allow the shortcut. If you have an existing draft, an attachment, or an active reply, the transcript stays in the composer for review. If a recording reaches the two-minute limit, review and send the transcript from the composer.
 
 ## Search
 
@@ -124,7 +125,7 @@ Use **Retry** on a stopped turn to run its original prompt and attachment in a n
 
 Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.
 
-Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
+Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. On Linux it needs speech-dispatcher and a voice such as espeak-ng. Without them, Settings marks **Device voice** as not installed. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 
 ## Visual answers
 

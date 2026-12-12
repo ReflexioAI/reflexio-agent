@@ -187,6 +187,8 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+# Check-ins read Apple Reminders, so they appear only for a Mac host.
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     p = chat_page

@@ -334,7 +334,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     recorder.click()
     expect(recorder).to_have_text("Press keys…")
     recorder.press("Shift+A")
-    expect(status).to_have_text("Include a modifier key such as Command, Control or Alt.")
+    expect(status).to_have_text("Include a modifier key such as Ctrl or Alt.")
     expect(recorder).to_have_text("Press keys…")
     recorder.press("Control+Alt+Shift+KeyD")
     expect(status).to_contain_text("unavailable")

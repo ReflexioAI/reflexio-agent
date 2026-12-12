@@ -2,6 +2,12 @@ const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcu
 const { join } = require("node:path");
 const icon = join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
+if (process.platform === "linux") {
+  // Chromium leaves speech-dispatcher off unless asked, so device voices never load without it.
+  app.commandLine.appendSwitch("enable-speech-dispatcher");
+  // Wayland desktops grant system-wide shortcuts through the desktop portal.
+  app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortal");
+}
 
 app.whenReady().then(async () => {
   // The launcher passes the private connection-screen URL via stdin.
@@ -15,7 +21,8 @@ app.whenReady().then(async () => {
   }
   const mac = process.platform === "darwin";
   if (mac) app.dock.setIcon(icon);
-  const notificationsSupported = mac && Notification.isSupported();
+  // Linux delivers through the desktop's freedesktop notification service.
+  const notificationsSupported = (mac || process.platform === "linux") && Notification.isSupported();
   const win = new BrowserWindow({
     icon,
     ...(mac && { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 17 } }),
@@ -164,7 +171,7 @@ app.whenReady().then(async () => {
       notification.once("close", () => notifications.delete(notification));
       notification.once("failed", () => {
         notifications.delete(notification);
-        console.error("macOS could not deliver a Reflexio Agent notification.");
+        console.error("The system could not deliver a Reflexio Agent notification.");
       });
       notification.show();
     };
