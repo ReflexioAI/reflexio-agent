@@ -215,6 +215,7 @@
     "Delegated task": "委任されたタスク",
     "Delete": "削除",
     "Desktop apps": "デスクトップアプリ",
+    "Device time zone": "デバイスのタイムゾーン",
     "Device voice": "デバイスの音声",
     "Device voice · none installed": "デバイスの音声 · インストールされていません",
     "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio.": "このデバイスには音声がインストールされていません。espeak-ng などの音声と speech-dispatcher をインストールしてから、Reflexio を再起動してください。",
