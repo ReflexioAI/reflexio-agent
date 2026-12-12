@@ -45,7 +45,7 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     )
     smoke = tmp_path / "smoke.cjs"
     smoke.write_text("""
-const {app, BrowserWindow, Notification} = require("electron");
+const {app, BrowserWindow, Notification, systemPreferences} = require("electron");
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     show: false,
@@ -54,10 +54,13 @@ app.whenReady().then(async () => {
   });
   await win.loadURL("data:text/html,Reflexio");
   const bridge = await win.webContents.executeJavaScript(
-    "typeof window.reflexioNotifications.show + typeof window.reflexioPrivacy.requestMicrophone"
+    "typeof window.reflexioNotifications.show + typeof window.reflexioPrivacy.requestMicrophone " +
+    "+ typeof window.reflexioPrivacy.timeZoneCity"
   );
   const ready = Notification.isSupported() && !app.dock.isVisible();
-  app.exit(bridge === "functionfunction" && ready ? 0 : 1);
+  // Exercise the optional OS preference without logging user information.
+  systemPreferences.getUserDefault("com.apple.TimeZonePref.Last_Selected_City", "array");
+  app.exit(bridge === "functionfunctionfunction" && ready ? 0 : 1);
 }).catch(error => { console.error(error); app.exit(1); });
 """)
     preload = Path(desktop.__file__).with_name("desktop_preload.cjs")

@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld("reflexioNotes", {
 
 if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioPrivacy", {
+    timeZoneCity: () => ipcRenderer.invoke("reflexio:time-zone-city"),
     microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),
     requestMicrophone: () => ipcRenderer.invoke("reflexio:microphone-access", true),
   });

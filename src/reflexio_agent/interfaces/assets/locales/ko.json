@@ -215,7 +215,7 @@
     "Delegated task": "위임된 작업",
     "Delete": "삭제",
     "Desktop apps": "데스크톱 앱",
-    "Device time zone": "기기 시간대",
+    "Time zone city": "시간대 도시",
     "Device voice": "기기 음성",
     "Device voice · none installed": "기기 음성 · 설치된 음성 없음",
     "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio.": "이 기기에 설치된 음성이 없습니다. espeak-ng 같은 음성과 함께 speech-dispatcher를 설치한 후 Reflexio를 다시 시작하세요.",
