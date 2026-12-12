@@ -420,9 +420,10 @@ footer { position: relative; }
 .settings-choice { display: grid; align-items: center; gap: 8px 16px; }
 .settings-choice > div { min-width: 0; }
 .settings-choice :is(h2, label) { margin: 0; }
-.settings-choice:has(> select) { grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 14rem)); }
+.settings-choice:has(> select) { display: flex; flex-wrap: wrap; }
+.settings-choice:has(> select) > div { flex: 1 1 min-content; }
 .settings-choice:has(> .settings-inline) { grid-template-columns: minmax(0, 1fr) minmax(0, min(57%, 22rem)); }
-.settings-choice > select { min-width: 0; }
+.settings-page .settings-choice > select { width: auto; min-width: min(100%, 12rem); max-width: 100%; margin-inline-start: auto; }
 .settings-choice > .settings-inline { flex-wrap: wrap; justify-content: flex-end; }
 .settings-choice > .settings-inline select { flex-basis: 10rem; }
 @media (max-width: 560px) {

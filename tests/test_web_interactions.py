@@ -2539,6 +2539,16 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
         assert box and 0 <= box["x"] < box["x"] + box["width"] <= 390
         assert label_box and label_box["x"] + label_box["width"] < box["x"]
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    language.select_option("fr")
+    terminal = page.locator("#terminalMode")
+    terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
+    assert terminal.evaluate("""select => {
+      const style = getComputedStyle(select);
+      const measure = document.createElement('canvas').getContext('2d');
+      measure.font = style.fontSize + ' ' + style.fontFamily;
+      const width = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return width >= measure.measureText(select.querySelector('option[value=review]').text).width;
+    }""")
 
 
 def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
