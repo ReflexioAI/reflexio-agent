@@ -153,12 +153,42 @@ function createComposer(api, canSendDictation) {
     return menu && { provider: menu.provider, endpoint: menu.endpoint, account: menu.account, model, effort };
   }
 
+  // Open the level meter before recording starts: attaching a second audio graph to a live
+  // microphone can restart the input device and drop the first seconds of the recording.
+  function openMeter(job) {
+    try {
+      job.context = new AudioContext();
+      const analyser = job.context.createAnalyser();
+      analyser.fftSize = 1024;
+      job.source = job.context.createMediaStreamSource(job.stream);
+      job.source.connect(analyser);
+      job.analyser = analyser;
+      job.context.resume().catch(() => {});
+    } catch {
+      // The recorder can keep capturing audio without a level meter.
+      release(job, {keepStream: true});
+    }
+  }
+
+  // A microphone that is still waking up (Bluetooth headsets, macOS voice processing) delivers
+  // exact digital silence, while a live one always has some noise. Wait for that before telling
+  // the user to speak. Without a running meter, or if the input stays silent, stop waiting.
+  function whenLive(job, ready) {
+    const started = performance.now();
+    const samples = job.analyser && new Float32Array(job.analyser.fftSize);
+    function probe() {
+      if (active !== job || job.recorder.state !== "recording") return;
+      const running = job.context?.state === "running";
+      if (running) job.analyser.getFloatTimeDomainData(samples);
+      const waited = performance.now() - started;
+      if ((running && samples.some(value => value !== 0)) || waited >= (running ? 3000 : 500)) ready();
+      else job.probe = setTimeout(probe, 20);
+    }
+    probe();
+  }
+
   function showWave(job) {
-    job.context = new AudioContext();
-    const analyser = job.context.createAnalyser();
-    analyser.fftSize = 1024;
-    job.source = job.context.createMediaStreamSource(job.stream);
-    job.source.connect(analyser);
+    const analyser = job.analyser;
     const samples = new Float32Array(analyser.fftSize);
     const levels = [];
     const pen = wave.getContext("2d");
@@ -188,15 +218,18 @@ function createComposer(api, canSendDictation) {
     job.frame = requestAnimationFrame(draw);
   }
 
-  function release(job) {
-    clearTimeout(job.timer);
-    cancelAnimationFrame(job.frame);
+  function release(job, {keepStream = false} = {}) {
+    if (!keepStream) {
+      clearTimeout(job.timer);
+      clearTimeout(job.probe);
+      cancelAnimationFrame(job.frame);
+    }
     if (job.context && job.context.state !== "closed") {
       job.source?.disconnect();
       void job.context.close();
-      job.context = null;
     }
-    job.stream?.getTracks().forEach(track => track.stop());
+    job.context = job.analyser = null;
+    if (!keepStream) job.stream?.getTracks().forEach(track => track.stop());
   }
 
   function discard() {
@@ -300,6 +333,7 @@ function createComposer(api, canSendDictation) {
         return;
       }
       job.stream = stream;
+      openMeter(job);
       const recorder = job.recorder = new MediaRecorder(stream);
       const chunks = [];
       recorder.ondataavailable = e => chunks.push(e.data);
@@ -307,28 +341,20 @@ function createComposer(api, canSendDictation) {
       recorder.onerror = () => {
         if (active === job) { discard(); status.textContent = localize("Microphone recording failed."); }
       };
-      recorder.onstart = () => {
-        if (active !== job || recorder.state !== "recording") return;
+      // Capture starts now so nothing is lost; the controls say "Recording" once sound arrives.
+      recorder.onstart = () => whenLive(job, () => {
         delete draft.form.dataset.startingMic;
         draft.form.dataset.listening = "";
         finishButton.disabled = false;
         finishButton.focus();
         voiceHint.textContent = localize("Recording…");
         status.textContent = localize("Recording from your default microphone…");
-        // Let the recording controls paint before opening the optional waveform renderer.
-        job.frame = requestAnimationFrame(() => {
-          job.frame = requestAnimationFrame(() => {
-            if (active !== job || recorder.state !== "recording") return;
-            try {
-              showWave(job);
-              wave.hidden = false;
-              voiceHint.hidden = true;
-            } catch {
-              // The recorder can keep capturing audio without a waveform.
-            }
-          });
-        });
-      };
+        if (job.analyser) {
+          showWave(job);
+          wave.hidden = false;
+          voiceHint.hidden = true;
+        }
+      });
       recorder.start();
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
     } catch (err) {

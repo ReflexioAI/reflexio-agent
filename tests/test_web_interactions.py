@@ -207,6 +207,60 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     assert len(pcm_lengths) == 2
 
 
+def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_page: Page):
+    page = chat_page
+    # A waking microphone sends exact silence before real input; this one wakes on wakeMic().
+    page.evaluate("""() => {
+        navigator.mediaDevices.getUserMedia = async () => {
+            const context = new AudioContext();
+            const tone = context.createOscillator(), gain = context.createGain();
+            gain.gain.value = 0;
+            window.wakeMic = () => {
+                window.wokeAfter = performance.now() - window.recordingSince;
+                gain.gain.value = 1;
+            };
+            const output = context.createMediaStreamDestination();
+            tone.connect(gain).connect(output);
+            tone.start();
+            return output.stream;
+        };
+        const start = MediaRecorder.prototype.start;
+        MediaRecorder.prototype.start = function(...args) {
+            window.recorder = this;
+            window.recordingSince = performance.now();
+            new MutationObserver((_, observer) => {
+                const form = document.getElementById("dictate").closest("form");
+                if (!form.hasAttribute("data-listening")) return;
+                window.listeningAfter = performance.now() - window.recordingSince;
+                observer.disconnect();
+            }).observe(document.body, {subtree: true, attributes: true});
+            return start.apply(this, args);
+        };
+    }""")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Hello"}))
+    page.get_by_role("button", name="Start recording").click()
+    finish = page.get_by_role("button", name="Stop and transcribe")
+    page.wait_for_function("window.recorder?.state === 'recording'")
+    # Capture is running, but the controls still say the microphone is starting.
+    expect(page.locator("#voiceHint")).to_have_text("Starting microphone…")
+    expect(finish).to_be_disabled()
+    page.evaluate("window.wakeMic()")
+    expect(finish).to_be_enabled()
+    expect(page.locator("#composerStatus")).to_contain_text("Recording from")
+    expect(page.locator("#voiceWave")).to_be_visible()
+    woke, listening = page.evaluate("[window.wokeAfter, window.listeningAfter]")
+    assert woke <= listening < 3000
+    finish.click()
+    expect(page.get_by_role("textbox", name="Message")).to_have_value("Hello")
+
+    # A microphone that stays silent still lets the user record after a short wait.
+    page.evaluate("window.listeningAfter = undefined")
+    page.get_by_role("button", name="Start recording").click()
+    expect(finish).to_be_enabled(timeout=6000)
+    assert page.evaluate("window.listeningAfter") >= 2900
+    page.get_by_role("button", name="Cancel dictation").click()
+
+
 def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_page: Page):
     page = chat_page
     expect(page.get_by_role("button", name="Keyboard shortcuts")).to_have_count(0)
