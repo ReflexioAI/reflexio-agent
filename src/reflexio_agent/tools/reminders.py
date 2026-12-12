@@ -1,5 +1,6 @@
 """A single user-selected Apple Reminders list, shared with the Mac app."""
 
+import hashlib
 import json
 from datetime import date
 
@@ -108,14 +109,23 @@ def execute(list_id, args, check=None):
             check()
         result = _request(check=check, op=op, list=list_id, **data)
     if op == "list" and check:
-        offset = args.get("offset", 0)
-        if type(offset) is not int or offset < 0:
-            raise ValueError("Provide a nonnegative offset.")
         items = sorted(result["items"], key=lambda item: item["done"])
-        page = items[offset : offset + 25]
-        for item in page:
-            item["title"] = item["title"][:500]
-        return {"items": page, "next_offset": offset + 25 if offset + 25 < len(items) else None}
+        revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
+        offset = 0
+        if cursor := args.get("cursor"):
+            version, _, position = str(cursor).partition(":")
+            if version != revision or not position.isdecimal():
+                raise ValueError("The list changed. Read it again from the first page.")
+            offset = int(position)
+        page = []
+        length = 0
+        for item in items[offset : offset + 25]:
+            length += len(item["title"])
+            if length > 12000 and page:
+                break
+            page.append(item)
+        end = offset + len(page)
+        return {"items": page, "next_cursor": f"{revision}:{end}" if end < len(items) else None}
     return result
 
 

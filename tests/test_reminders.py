@@ -30,7 +30,7 @@ def test_list_scope_and_actions(tmp_path, monkeypatch):
     with pytest.raises(InterruptedError):
         reminders.execute("work", {"op": "create", "title": "Cancelled"}, cancel)
     assert calls[-1]["op"] == "list"
-    assert reminders.execute("work", {"op": "list"}, lambda: None)["next_offset"] is None
+    assert reminders.execute("work", {"op": "list"}, lambda: None)["next_cursor"] is None
     reminders.execute("work", {"op": "create", "title": " Test ", "list": "other"})
     assert calls[-1] == {"op": "create", "title": "Test", "list": "work"}
     reminders.execute("work", {"op": "schedule", "id": "one", "due": "2027-02-03"})
@@ -46,6 +46,21 @@ def test_list_scope_and_actions(tmp_path, monkeypatch):
     monkeypatch.setattr(reminders, "command", lambda *a, **kw: {"returncode": 1})
     with pytest.raises(ValueError, match="access"):
         reminders.sidebar("lists")
+
+
+@pytest.mark.unit
+def test_todo_pages_detect_changes_and_keep_full_titles(monkeypatch, tmp_path):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    items = [{"title": str(i) * 600, "done": False} for i in range(26)]
+    monkeypatch.setattr(reminders, "selected", lambda: "test")
+    monkeypatch.setattr(reminders, "_request", lambda **kwargs: {"items": items})
+    first = reminders.execute("test", {"op": "list"}, lambda: None)
+    assert first["items"][0]["title"] == "0" * 600
+    more = {"op": "list", "cursor": first["next_cursor"]}
+    assert reminders.execute("test", more, lambda: None)["items"][0] == items[len(first["items"])]
+    items[0]["done"] = True
+    with pytest.raises(ValueError, match="changed"):
+        reminders.execute("test", more, lambda: None)
 
 
 @pytest.mark.e2e
