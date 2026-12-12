@@ -203,3 +203,45 @@ def test_quiet_attention_is_superseded_and_empty_brief_is_skipped(clock):
     assert not call()["alerts"]
     clock.current += timedelta(hours=1)
     assert call()["alerts"][0]["body"] == "Only after ten"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_notification_settings_recover_after_disconnect(chat_page):
+    page = chat_page
+    page.add_init_script("""window.reflexioNotifications = {
+      onOpen: () => {}, onMinimized: () => {}, show: () => {}
+    }""")
+    page.evaluate("history.replaceState(null, '', '/?client=desktop&picker=12345')")
+    page.reload()
+    page.get_by_role("button", name="Open settings").click()
+    page.route("**/notifications", lambda r: r.fulfill(status=403, json={}))
+    page.locator("#alertsNav").click()
+    master = page.locator("#alert-enabled")
+    expect(page.locator("#alertStatus")).to_contain_text("Reconnect")
+    expect(master).to_be_hidden()
+    page.evaluate(
+        "document.querySelector('#switchAgent').onclick = () => window.openedPicker = true"
+    )
+    page.get_by_role("button", name="Reconnect", exact=True).click()
+    assert page.evaluate("window.openedPicker")
+    page.unroute("**/notifications")
+    page.route("**/notifications", lambda r: r.abort(), times=1)
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alertRecover")).to_have_text("Refresh")
+    expect(master).to_be_hidden()
+    page.locator("#alertRecover").click()
+    expect(master).to_be_checked()
+    sound = page.locator("#alert-sound")
+    master.uncheck()
+    expect(master).to_be_enabled()
+    expect(sound).to_be_disabled()
+    master.check()
+    expect(sound).to_be_enabled()
+    page.route("**/notifications", lambda r: r.fulfill(status=400, json={}), times=1)
+    sound.uncheck()
+    expect(sound).to_be_checked()
+    expect(sound).to_be_enabled()
+    page.locator("#alertRefresh").click()
+    expect(master).to_be_enabled()
+    expect(master).to_be_checked()

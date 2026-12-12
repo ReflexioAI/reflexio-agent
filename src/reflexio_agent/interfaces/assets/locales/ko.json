@@ -763,6 +763,10 @@
     "Task stopped": "작업 중단",
     "Task needs your attention": "작업 확인 필요",
     "Quiet hours start": "방해 금지 시작",
-    "Quiet hours end": "방해 금지 종료"
+    "Quiet hours end": "방해 금지 종료",
+    "Reconnect": "다시 연결",
+    "Reconnect to the local agent to load notification settings.": "알림 설정을 불러오려면 로컬 에이전트에 다시 연결하세요.",
+    "Open the latest local link from the service terminal to reconnect.": "서비스 터미널의 최신 로컬 링크를 열어 다시 연결하세요.",
+    "Could not load notification settings. Check that the service is running.": "알림 설정을 불러올 수 없습니다. 서비스가 실행 중인지 확인하세요."
   }
 }
