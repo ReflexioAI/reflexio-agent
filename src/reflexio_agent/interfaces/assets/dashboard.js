@@ -336,7 +336,16 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
         const response = await api("/dashboard?" + query);
         const data = await response.json();
         if (!response.ok) throw Error(data.error);
-        content.replaceChildren(node("h3", localize("Contents")), node("pre", data.body));
+        const source = node("pre", data.body);
+        if (typeof data.body_html === "string") {
+          source.className = "tool-source";
+          source.tabIndex = 0;
+          const code = node("code");
+          if (data.body.includes("\0")) code.textContent = data.body;
+          else code.innerHTML = data.body_html; // The backend returns escaped Pygments tokens.
+          source.replaceChildren(code);
+        }
+        content.replaceChildren(node("h3", localize("Contents")), source);
       }
       status.textContent = "";
     } catch (error) {

@@ -54,8 +54,12 @@ def confirm(page: Page, text: str):
 
 def test_overview_cards_and_charts_summarize_recent_activity(chat_page: Page, tmp_path):
     page = chat_page
+    now = datetime.now().astimezone()
+    page.clock.set_fixed_time(now)
+    noon = now.replace(hour=12, minute=0, second=0, microsecond=0, tzinfo=None)
     for day in range(3):
-        write_session(tmp_path, hours_ago=24 * day + 1, messages=2, tools=1)
+        end = (noon - timedelta(days=day)).timestamp()
+        write_session(tmp_path, hours_ago=(time.time() - end) / HOUR, messages=2, tools=1)
     write_session(tmp_path, hours_ago=24 * 40, messages=1)  # Counts toward the previous period.
     (tmp_path / "skills" / "weekly").mkdir(parents=True)
     (tmp_path / "skills" / "weekly" / "SKILL.md").write_text("Review the week.")
@@ -95,7 +99,10 @@ def test_overview_cards_and_charts_summarize_recent_activity(chat_page: Page, tm
     expect(chart.locator(".chart-table tbody tr")).to_have_count(12)
     chart.get_by_role("radio", name="Monthly").check()
     expect(chart.locator(".chart-table tbody tr")).to_have_count(12)
-    expect(chart.locator(".chart-table tbody tr").last.locator("td").last).to_have_text("6")
+    current_month_messages = min(now.day, 3) * 2
+    expect(chart.locator(".chart-table tbody tr").last.locator("td").last).to_have_text(
+        str(current_month_messages)
+    )
 
     write_session(tmp_path, hours_ago=0.5)
     page.locator("#dashboardRefresh").click()
@@ -165,8 +172,9 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text("Budget review")
     page.get_by_label("To", exact=True).fill("")
-    page.get_by_label("From", exact=True).fill(datetime.now().strftime("%Y-%m-%d"))
-    expect(page.locator("#dashboardStatus")).to_have_text(re.compile(r"^Showing \d+ of \d+$"))
+    recent_start = (datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d")
+    page.get_by_label("From", exact=True).fill(recent_start)
+    expect(status).to_have_text("Showing 50 of 56")
 
     page.get_by_role("button", name="More filters").click()
     page.get_by_role("button", name="Clear filters").click()
@@ -320,7 +328,8 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
         if title == "Tools":
             expect(rows.first.locator(".dashboard-tag")).to_have_text("Generated tool")
         rows.first.click()
-        expect(page.locator("#drawerBody pre")).to_have_text(body)
+        displayed = json.dumps(json.loads(body), indent=2) if title == "Tools" else body
+        expect(page.locator("#drawerBody pre")).to_have_text(displayed)
         page.get_by_role("button", name="Close details").click()
 
     installed = tmp_path / "tools" / "lookup" / "tool.sh"
@@ -378,6 +387,81 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.get_by_role("button", name="Show sidebar")).to_be_focused()
+
+
+def test_tool_drawer_highlights_source_with_the_chat_theme(chat_page: Page, tmp_path):
+    page = chat_page
+    folder = tmp_path / "tools"
+    installed = folder / "lookup"
+    installed.mkdir(parents=True)
+    definition = {
+        "parameters": ["latitude", "longitude"],
+        "endpoint": "https://example.org/" + "x" * 100,
+        "literal": "<img src=x onerror=alert(1)>",
+    }
+    (folder / "weather.json").write_text(json.dumps(definition, separators=(",", ":")))
+    incomplete = '{"parameters": ["latitude"'
+    (folder / "incomplete.json").write_text(incomplete)
+    script = '#!/bin/bash\nif true; then\n  printf "%s" "<b>text</b>"\nfi\n'
+    (installed / "tool.sh").write_text(script)
+    windows = folder / "windows"
+    windows.mkdir()
+    crlf = "#!/bin/bash\r\nprintf '%s' 'A\rB'\r\n"
+    (windows / "tool.sh").write_bytes(crlf.encode())
+    binary = folder / "with-null"
+    binary.mkdir()
+    with_null = "printf 'A\0B'"
+    (binary / "tool.sh").write_bytes(with_null.encode())
+    page.get_by_role("button", name="Open dashboard").click()
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "button", name="Tools", exact=True
+    ).click()
+    rows = page.locator("#dashboardTable tbody tr")
+    rows.filter(has_text="weather").click()
+    source = page.locator("#drawerBody .tool-source")
+    expect(source.locator("code .nt").first).to_have_text('"parameters"')
+    assert source.text_content() == json.dumps(definition, indent=2)
+    expect(source.locator("img")).to_have_count(0)
+    expect(source).to_have_css("white-space", "pre")
+    colors = {}
+    for theme in ("light", "dark"):
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        colors[theme] = source.evaluate(
+            """pre => ['.nt', '.s2'].map(selector => {
+              const span = pre.querySelector(selector);
+              return getComputedStyle(span).color;
+            })"""
+        )
+        assert len(set(colors[theme])) == 2
+    assert colors["light"] != colors["dark"]
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert source.evaluate("pre => pre.scrollWidth > pre.clientWidth")
+    assert page.locator("#drawerBody").evaluate("body => body.scrollWidth === body.clientWidth")
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="lookup").click()
+    expect(source.locator(".k").first).to_have_text("if")
+    assert source.text_content() == script
+    expect(source.locator("b")).to_have_count(0)
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="windows").click()
+    expect(source.locator("code")).to_be_visible()
+    selected_text = source.evaluate(
+        """pre => {
+          const range = new Range();
+          range.selectNodeContents(pre);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          return window.getSelection().getRangeAt(0).toString();
+        }"""
+    )
+    assert selected_text == crlf
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="with-null").click()
+    expect(source.locator("code")).to_be_visible()
+    assert source.text_content() == with_null
+    page.get_by_role("button", name="Close details").click()
+    rows.filter(has_text="incomplete").click()
+    expect(source).to_have_text(incomplete)
 
 
 def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):

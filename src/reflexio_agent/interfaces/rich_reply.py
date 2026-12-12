@@ -1,5 +1,6 @@
-"""Render ordinary Markdown plus opt-in, passive HTML fragments in assistant replies."""
+"""Render chat replies, passive HTML fragments, and tool source."""
 
+import json
 import re
 from functools import lru_cache
 from html import escape, unescape
@@ -10,7 +11,10 @@ from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
 from pygments import highlight
 from pygments.formatters.html import HtmlFormatter
+from pygments.lexer import inherit
 from pygments.lexers import get_lexer_by_name
+from pygments.lexers.shell import BashLexer
+from pygments.token import String
 
 # Use source-language lexers only. Some Pygments aliases decode token dumps or archives.
 _languages = frozenset(
@@ -18,6 +22,8 @@ _languages = frozenset(
     "bash sh shell zsh powershell yaml yml toml ini md markdown sql rs rust go "
     "c cpp c++ csharp cs java kotlin swift ruby rb php diff dockerfile".split()
 )
+_code_limit = 32_000
+_json_tokens = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}:,]|[^\[\]{}:," \t\r\n]+')
 _tags = set(
     "section div span p strong b em i small mark h1 h2 h3 h4 ul ol li dl dt dd table "
     "caption thead tbody tr th td figure figcaption progress meter details summary br hr".split()
@@ -82,6 +88,73 @@ def _fragment(token):
     return _cleaner.clean(token.content.encode("utf-8", "replace").decode())
 
 
+class _ShellLexer(BashLexer):
+    # Match both complete and unfinished ANSI-C quotes without backtracking.
+    # Other Bash rules still determine whether a quote starts at this position.
+    tokens = {"data": [(r"\$'(?:\\[\s\S]|[^'\\])*+(?:'|\\?\Z)", String.Single), inherit]}
+
+
+def _highlight_code(source: str, language: str) -> tuple[str, str]:
+    label = language or "Code"
+    if language in _languages and len(source) <= _code_limit:
+        try:
+            alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
+            if alias in {"bash", "sh", "shell", "zsh"}:
+                lexer = _ShellLexer(stripnl=False, ensurenl=False)
+            else:
+                lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
+            label = lexer.name
+            styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
+            if not source.endswith("\n"):
+                styled = styled.removesuffix("\n")
+            # Keep the visible and copied source exact if a lexer normalizes whitespace.
+            if unescape(re.sub(r"<[^>]+>", "", styled)) == source:
+                return label, styled
+        except RecursionError:
+            pass
+    return label, escape(source)
+
+
+def _indent_json(source: str) -> str:
+    try:
+        json.loads(source, parse_int=str, parse_float=str)
+    except (ValueError, RecursionError):
+        return source
+
+    # Keep the original tokens, including duplicate keys and exact number literals.
+    parts = []
+    previous = ""
+    depth = length = 0
+    for match in _json_tokens.finditer(source):
+        token = match[0]
+        closing = token in {"]", "}"}
+        after_open = previous in {"[", "{"}
+        if closing:
+            depth -= 1
+        if not (after_open and closing) and (after_open or closing or previous == ","):
+            token_text = "\n" + "  " * depth + token
+        elif previous == ":":
+            token_text = " " + token
+        else:
+            token_text = token
+        length += len(token_text)
+        if length > _code_limit:
+            return source
+        parts.append(token_text)
+        if token in {"[", "{"}:
+            depth += 1
+        previous = token
+    return "".join(parts)
+
+
+def render_tool_source(source: str, *, generated: bool) -> str:
+    if generated and len(source) <= _code_limit:
+        source = _indent_json(source)
+    code = _highlight_code(source, "json" if generated else "bash")[1]
+    # HTML parsing normalizes literal carriage returns, even inside <pre>.
+    return code.replace("\r", "&#13;")
+
+
 class ReplyRenderer(RendererHTML):
     def fence(self, tokens, idx, options, env):
         token = tokens[idx]
@@ -93,20 +166,8 @@ class ReplyRenderer(RendererHTML):
             return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
         if document:
             language = "html"
-        label = language or "Code"
         source = token.content
-        code = escape(source)
-        if language in _languages and len(source) <= 32000:
-            try:
-                alias = {"htm": "html", "svg": "xml", "yml": "yaml"}.get(language, language)
-                lexer = get_lexer_by_name(alias, stripnl=False, ensurenl=False)
-                label = lexer.name
-                styled = highlight(source, lexer, HtmlFormatter(nowrap=True))
-                # Keep the visible and copied source exact if a lexer normalizes whitespace.
-                if unescape(re.sub(r"<[^>]+>", "", styled)) == source:
-                    code = styled
-            except RecursionError:
-                pass
+        label, code = _highlight_code(source, language)
         preview = ""
         if document:
             preview = '<template class="rendered-code document-preview"></template>'

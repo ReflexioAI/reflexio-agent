@@ -1,6 +1,35 @@
+import re
+from html import unescape
+
 import pytest
 
 from reflexio_agent.interfaces import dashboard
+from reflexio_agent.interfaces.rich_reply import render_tool_source
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            r'{"endpoint":"first", "endpoint":[1e-1000,{},[],"\u003c\" [ ] { }"]}',
+            '{\n  "endpoint": "first",\n  "endpoint": [\n    1e-1000,\n    {},\n    [],\n'
+            r'    "\u003c\" [ ] { }"' + "\n  ]\n}",
+        ),
+        ("[" * 150 + "0" + "]" * 150, "[" * 150 + "0" + "]" * 150),
+    ],
+)
+def test_tool_source_preserves_tokens_and_limits_indentation(source, expected):
+    highlighted = render_tool_source(source, generated=True)
+    assert unescape(re.sub(r"<[^>]+>", "", highlighted)) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("source", ["printf $'\\1\\7\\", r"printf $'\1\7'", "grep 'done$' file"])
+def test_tool_source_highlights_partial_and_complete_shell_quotes(source):
+    highlighted = render_tool_source(source, generated=False)
+    assert 'class="s1"' in highlighted
+    assert unescape(re.sub(r"<[^>]+>", "", highlighted)) == source
 
 
 @pytest.mark.unit
