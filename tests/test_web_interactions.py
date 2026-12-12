@@ -293,6 +293,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
 
 def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_page: Page):
     page = chat_page
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.route(
         "**/speech",
         lambda route: route.fulfill(status=503, json={"error": "Speech unavailable for preview."}),
@@ -327,6 +328,13 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
 
     page.get_by_role("button", name="Preview voice").click()
     expect(page.locator("#previewStatus")).to_have_text("Speech unavailable for preview.")
+    for field in ("microphoneInput", "speechEngine"):
+        label = page.locator(f'label[for="{field}"]').bounding_box()
+        control = page.locator(f"#{field}").bounding_box()
+        assert label and control and label["x"] + label["width"] < control["x"]
+    page.set_viewport_size({"width": 390, "height": 780})
+    expect(page.get_by_role("button", name="Preview voice")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
 
 def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):

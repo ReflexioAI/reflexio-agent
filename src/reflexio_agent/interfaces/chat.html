@@ -208,7 +208,7 @@
       <h1 id="devicesHeading">Devices</h1>
       <p class="settings-lead">See which devices have used this Reflexio server since it started.</p>
       <p id="devicesStatus" class="settings-status" role="status"></p>
-      <ul id="deviceList" aria-label="Devices"></ul>
+      <ul id="deviceList" class="settings-card" aria-label="Devices"></ul>
     </section>
   </main>
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
@@ -216,22 +216,24 @@
     <section class="settings-content">
       <h1 id="vaultHeading" tabindex="-1">Notes</h1>
       <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
-      <section class="settings-card" aria-labelledby="vaultFolderHeading">
-        <h2 id="vaultFolderHeading">Notes folder</h2>
-        <p id="vaultCurrent" class="vault-path" hidden></p>
-        <p id="vaultEmpty" hidden>No folder connected</p>
-        <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
-        <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
-        <p id="vaultStatus" class="settings-status" role="status"></p>
-      </section>
-      <div class="settings-row" id="vaultCaptureRow" hidden>
-        <div>
-          <label for="vaultCapture">Save notes for useful attachments</label>
-          <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.</p>
-          <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
+      <section class="settings-card settings-group" aria-labelledby="vaultFolderHeading">
+        <div class="settings-group-heading">
+          <h2 id="vaultFolderHeading">Notes folder</h2>
+          <p id="vaultCurrent" class="vault-path" hidden></p>
+          <p id="vaultEmpty" hidden>No folder connected</p>
+          <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
+          <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
+          <p id="vaultStatus" class="settings-status" role="status"></p>
         </div>
-        <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
-      </div>
+        <div class="settings-row" id="vaultCaptureRow" hidden>
+          <div>
+            <label for="vaultCapture">Save notes for useful attachments</label>
+            <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.</p>
+            <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
+        </div>
+      </section>
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
@@ -303,14 +305,16 @@
       <section id="sitePermissionsCard" class="settings-card" aria-labelledby="sitePermissionsHeading" hidden>
         <h2 id="sitePermissionsHeading">Website permissions</h2>
         <div class="settings-choice">
-          <label for="browserDefault">Default browsing policy</label>
+          <div>
+            <label for="browserDefault">Default browsing policy</label>
+            <p id="browserDefaultHint" class="settings-hint">Applies to sites without a rule in your signed-in Chrome profile. Each rule covers one origin, including its protocol and port.</p>
+          </div>
           <select id="browserDefault" aria-describedby="browserDefaultHint" disabled>
             <option value="ask">Ask for approval</option>
             <option value="allow">Always allow</option>
             <option value="block">Block</option>
           </select>
         </div>
-        <p id="browserDefaultHint" class="settings-hint">Applies to sites without a rule in your signed-in Chrome profile. Each rule covers one origin, including its protocol and port.</p>
         <form id="addSiteRule" class="site-rule-form">
           <label for="siteOrigin">Website</label>
           <input id="siteOrigin" type="url" placeholder="https://example.com" required>
@@ -393,12 +397,17 @@
     <div class="settings-content">
       <h1 id="voiceHeading">Voice</h1>
       <p class="settings-lead">Talk to Reflexio and have replies read aloud.</p>
-      <section id="dictationCard" class="settings-card" aria-labelledby="dictationHeading" hidden>
-        <h2 id="dictationHeading">Dictation</h2>
-        <p id="dictationUsage" class="settings-summary"></p>
-        <p class="settings-hint">Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.</p>
+      <section id="dictationCard" class="settings-card settings-group" aria-labelledby="dictationHeading" hidden>
+        <div class="settings-group-heading">
+          <h2 id="dictationHeading">Dictation</h2>
+          <p id="dictationUsage" class="settings-hint"></p>
+          <p class="settings-hint">Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.</p>
+        </div>
         <div class="settings-choice">
-          <label for="microphoneInput">Microphone</label>
+          <div>
+            <label for="microphoneInput">Microphone</label>
+            <p id="microphoneHint" class="settings-hint"></p>
+          </div>
           <div class="settings-inline">
             <select id="microphoneInput" aria-describedby="microphoneHint">
               <option value="">System default</option>
@@ -406,14 +415,17 @@
             <button type="button" id="allowMicrophone" hidden>Allow access</button>
           </div>
         </div>
-        <p id="microphoneHint" class="settings-hint"></p>
       </section>
-      <section class="settings-card" aria-labelledby="readAloudHeading">
-        <h2 id="readAloudHeading">Read aloud</h2>
+      <section class="settings-card settings-group" aria-labelledby="readAloudHeading">
+        <div class="settings-group-heading"><h2 id="readAloudHeading">Read aloud</h2></div>
         <div class="settings-choice">
-          <label for="speechEngine">Playback voice</label>
+          <div>
+            <label for="speechEngine">Playback voice</label>
+            <p id="speechHint" class="settings-hint"></p>
+            <p id="previewStatus" class="settings-status" role="status"></p>
+          </div>
           <div class="settings-inline">
-            <select id="speechEngine">
+            <select id="speechEngine" aria-describedby="speechHint">
               <option value="local">Local neural voice · Kokoro</option>
               <option value="system">Device voice</option>
               <option value="elevenlabs">ElevenLabs · cloud voice</option>
@@ -421,8 +433,6 @@
             <button type="button" id="previewVoice">Preview voice</button>
           </div>
         </div>
-        <p id="speechHint" class="settings-hint"></p>
-        <p id="previewStatus" class="settings-status" role="status"></p>
       </section>
     </div>
   </main>
@@ -541,26 +551,27 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">General</span></header>
     <div class="settings-content">
       <h1 id="generalHeading">General</h1>
-      <section class="settings-card" aria-labelledby="languageHeading">
+      <section class="settings-card settings-group" aria-labelledby="generalHeading">
         <div class="settings-choice">
-          <h2 id="languageHeading"><label for="interfaceLanguage">Language</label></h2>
+          <div>
+            <label for="interfaceLanguage">Language</label>
+            <p id="languageStatus" class="settings-status" role="status"></p>
+          </div>
           <select id="interfaceLanguage" aria-describedby="languageStatus">
             <option value="system">System</option>
           </select>
         </div>
-        <p id="languageStatus" class="settings-status" role="status"></p>
-      </section>
-      <section class="settings-card" aria-labelledby="terminalHeading">
-        <h2 id="terminalHeading">Terminal</h2>
         <div class="settings-choice">
-          <label for="terminalMode">Terminal permissions</label>
+          <div>
+            <label for="terminalMode">Terminal permissions</label>
+            <p id="terminalHint" class="settings-hint"></p>
+          </div>
           <select id="terminalMode" aria-describedby="terminalHint">
             <option value="ask">Ask for approval</option>
             <option value="review" id="reviewTerminalMode">Review commands with AI</option>
             <option value="workspace">Workspace only</option>
           </select>
         </div>
-        <p id="terminalHint" class="settings-hint"></p>
       </section>
     </div>
   </main>
@@ -1574,7 +1585,6 @@
       const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
       const rows = devices.map(device => {
         const row = node("li", "");
-        row.className = "settings-card";
         const title = node("div", "");
         title.className = "device-title";
         title.append(node("strong", [localize(device.client), device.platform].filter(Boolean).join(" · ")),

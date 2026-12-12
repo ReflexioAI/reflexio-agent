@@ -64,5 +64,4 @@ lists from these files. Missing messages fall back to the English source text.
 
 Use `localize(englishMessage)` for labels created in JavaScript. Static labels
 and accessibility attributes are bound before conversation content is loaded.
-Reuse the `settings-choice` class for single-choice settings with a label and
-a control, and keep linked hints outside the row so they can wrap naturally.
+For layout and interaction patterns, see [UI conventions](ui-conventions.md).
