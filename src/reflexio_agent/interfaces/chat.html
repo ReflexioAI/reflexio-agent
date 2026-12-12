@@ -219,77 +219,80 @@
   <main id="alertsPage" class="settings-page settings-pane" aria-labelledby="alertsNav" hidden>
     <div class="settings-content">
       <p id="alertStatus" class="settings-status" role="status"></p>
-      <section class="settings-card settings-group">
-        <div class="settings-row">
-          <div><label for="alert-enabled">Allow notifications</label><p id="alert-enabled-hint" class="settings-hint">Keep the Mac desktop app open or minimized to receive alerts.</p></div>
-          <input id="alert-enabled" aria-describedby="alert-enabled-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
-      </section>
-      <section class="settings-card settings-group">
-        <h2 class="settings-group-heading">What you receive</h2>
-        <div class="settings-row">
-          <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
-          <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row">
-          <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">A nudge for deadlines that still need you.</p></div>
-          <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row settings-action-row">
-          <div><label for="alert-limit">Maximum per day</label></div>
-          <select id="alert-limit"><option>1</option><option>2</option></select>
-        </div>
-        <div class="settings-row">
-          <div><label for="alert-tasks">Your tasks</label><p class="settings-hint" id="alert-tasks-hint">When work finishes, stops or needs a decision.</p></div>
-          <input id="alert-tasks" aria-describedby="alert-tasks-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row">
-          <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint" id="alert-reminders-hint">Scheduled reminders and changes to watched pull requests.</p></div>
-          <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-      </section>
-      <section class="settings-card settings-group">
-        <h2 class="settings-group-heading">Quiet hours</h2>
-        <div class="settings-row">
-          <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint" id="alert-quiet-hint">Scheduled reminders still arrive on time.</p></div>
-          <input id="alert-quiet" aria-describedby="alert-quiet-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row settings-action-row">
-          <div><label for="alert-start">Quiet hours start</label></div>
-          <input id="alert-start" type="time" required>
-        </div>
-        <div class="settings-row settings-action-row">
-          <div><label for="alert-end">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
-          <input id="alert-end" aria-describedby="alert-end-hint" type="time" required>
-        </div>
-      </section>
-      <section class="settings-card settings-group">
-        <h2 class="settings-group-heading">Preferences</h2>
-        <div class="settings-row">
-          <div><label for="alert-sound">Play sound</label></div>
-          <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row">
-          <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
-          <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
-        </div>
-        <div class="settings-row">
-          <div><label for="alert-active">Notify while viewing the conversation</label></div>
-          <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
-        </div>
-      </section>
-      <section class="settings-card settings-group">
-        <div class="settings-group-heading">
-          <h2>Reminders and watches</h2>
-          <p class="settings-hint">Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
-        </div>
-        <div id="alertJobs" class="settings-group"></div>
-      </section>
-      <section class="settings-card settings-group">
-        <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh">Refresh</button></div>
-        <div id="alertRecent" class="settings-group"></div>
-      </section>
+      <button id="alertRecover" hidden></button>
+      <div id="alertPanel" hidden>
+        <section class="settings-card settings-group">
+          <div class="settings-row">
+            <div><label for="alert-enabled">Allow notifications</label><p id="alert-enabled-hint" class="settings-hint">Keep the Mac desktop app open or minimized to receive alerts.</p></div>
+            <input id="alert-enabled" aria-describedby="alert-enabled-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">What you receive</h2>
+          <div class="settings-row">
+            <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
+            <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">A nudge for deadlines that still need you.</p></div>
+            <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-limit">Maximum per day</label></div>
+            <select id="alert-limit"><option>1</option><option>2</option></select>
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-tasks">Your tasks</label><p class="settings-hint" id="alert-tasks-hint">When work finishes, stops or needs a decision.</p></div>
+            <input id="alert-tasks" aria-describedby="alert-tasks-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint" id="alert-reminders-hint">Scheduled reminders and changes to watched pull requests.</p></div>
+            <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">Quiet hours</h2>
+          <div class="settings-row">
+            <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint" id="alert-quiet-hint">Scheduled reminders still arrive on time.</p></div>
+            <input id="alert-quiet" aria-describedby="alert-quiet-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-start">Quiet hours start</label></div>
+            <input id="alert-start" type="time" required>
+          </div>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-end">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
+            <input id="alert-end" aria-describedby="alert-end-hint" type="time" required>
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">Preferences</h2>
+          <div class="settings-row">
+            <div><label for="alert-sound">Play sound</label></div>
+            <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
+            <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-active">Notify while viewing the conversation</label></div>
+            <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <div class="settings-group-heading">
+            <h2>Reminders and watches</h2>
+            <p class="settings-hint">Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
+          </div>
+          <div id="alertJobs" class="settings-group"></div>
+        </section>
+        <section class="settings-card settings-group">
+          <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh">Refresh</button></div>
+          <div id="alertRecent" class="settings-group"></div>
+        </section>
+      </div>
     </div>
   </main>
   <main id="vaultPage" class="settings-page settings-pane" aria-labelledby="vaultNav" hidden>
@@ -2247,7 +2250,20 @@
     const alertTest = el("#alertTest");
     el("#alertTestRow").hidden = !desktopNotifications;
     const alertStatus = el("#alertStatus");
-    const alertControls = [...el("#alertsPage").querySelectorAll("input, select")];
+    const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
+    const alertControls = [...alertPanel.querySelectorAll("input, select")];
+    function alertsUnavailable(error) {
+      alertPanel.hidden = true;
+      alertRecover.hidden = false;
+      const expired = error.status === 403;
+      const picker = desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
+      alertStatus.textContent = localize(expired
+        ? picker ? "Reconnect to the local agent to load notification settings."
+          : "Open the latest local link from the service terminal to reconnect."
+        : "Could not load notification settings. Check that the service is running.");
+      alertRecover.textContent = localize(expired && picker ? "Reconnect" : "Refresh");
+      alertRecover.onclick = expired && picker ? () => el("#switchAgent").click() : () => changeAlerts();
+    }
     async function deliverAlerts(request) {
       const {alerts, prefs} = await post("/notifications", request);
       for (const item of alerts) {
@@ -2257,7 +2273,9 @@
       }
     }
     if (local && desktopClient && desktopNotifications) {
-      const poll = () => deliverAlerts({action: "poll"}).catch(() => {}).finally(() => setTimeout(poll, 15000));
+      const poll = () => deliverAlerts({action: "poll"}).catch(error => {
+        if (error.status === 403 && !el("#alertsPage").hidden) alertsUnavailable(error);
+      }).finally(() => setTimeout(poll, 15000));
       void poll();
     }
     function renderAlerts({prefs, jobs, recent}) {
@@ -2303,19 +2321,27 @@
       }
     }
     async function changeAlerts(request = {action: "read"}) {
-      alertStatus.textContent = "";
+      alertRecover.hidden = true;
+      if (request.action === "read") alertPanel.hidden = true;
+      alertStatus.textContent = alertPanel.hidden ? localize("Loading…") : "";
       for (const input of alertControls) input.disabled = true;
-      for (const button of el("#alertsPage").querySelectorAll("button")) button.disabled = true;
+      for (const button of alertPanel.querySelectorAll("button")) button.disabled = true;
       try {
-        renderAlerts(await post("/notifications", request));
-      } catch {
-        alertStatus.textContent = localize("Check your settings and try again.");
-        if (request.action === "save") {
-          const previous = await post("/notifications", {action: "read"}).catch(() => null);
-          if (previous) renderAlerts(previous);
+        let data;
+        try {
+          data = await post("/notifications", request);
+          alertStatus.textContent = "";
+        } catch (error) {
+          if (request.action === "read" || error.status === 403) throw error;
+          // Restore the saved values without replaying a failed write.
+          data = await post("/notifications", {action: "read"});
+          alertStatus.textContent = localize("Check your settings and try again.");
         }
-      } finally {
+        renderAlerts(data);
+        alertPanel.hidden = false;
         el("#alertRefresh").disabled = false;
+      } catch (error) {
+        alertsUnavailable(error);
       }
     }
     alertsNav.onclick = () => {

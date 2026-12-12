@@ -763,6 +763,10 @@
     "Task stopped": "任务已停止",
     "Task needs your attention": "任务需要你处理",
     "Quiet hours start": "免打扰开始时间",
-    "Quiet hours end": "免打扰结束时间"
+    "Quiet hours end": "免打扰结束时间",
+    "Reconnect": "重新连接",
+    "Reconnect to the local agent to load notification settings.": "请重新连接本地智能体以加载通知设置。",
+    "Open the latest local link from the service terminal to reconnect.": "请打开服务终端中最新的本地链接以重新连接。",
+    "Could not load notification settings. Check that the service is running.": "无法加载通知设置。请检查服务是否正在运行。"
   }
 }
