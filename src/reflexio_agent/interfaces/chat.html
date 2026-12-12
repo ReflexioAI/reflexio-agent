@@ -1604,11 +1604,15 @@
       renderConnection();
     }
     const settingsNav = el("#settingsSidebar nav");
-    const revealSettingsDestination = item => item?.scrollIntoView({block: "nearest", inline: "nearest"});
+    const revealSettingsControl = item => item?.scrollIntoView({block: "nearest", inline: "nearest"});
     new ResizeObserver(() => {
-      revealSettingsDestination(settingsNav.querySelector("button:focus") ||
+      revealSettingsControl(settingsNav.querySelector("button:focus") ||
         settingsNav.querySelector('[aria-current="page"]'));
     }).observe(settingsNav);
+    matchMedia("(max-height: 380px)").addEventListener("change", () => {
+      const focused = document.activeElement;
+      if (focused?.closest(".settings-pane .settings-content")) revealSettingsControl(focused);
+    });
     function showSettingsPage(page) {
       hideTasks();
       el("#dashboardSidebar").hidden = true;
@@ -1626,7 +1630,7 @@
         else {
           item.setAttribute("aria-current", "page");
           item.focus({preventScroll: true});
-          revealSettingsDestination(item);
+          revealSettingsControl(item);
         }
       }
     }

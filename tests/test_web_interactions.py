@@ -2536,9 +2536,12 @@ def test_settings_tabs_switch_pages_and_return_to_chat(chat_page: Page):
     )
     expect(page.locator("#preferences .settings-lead strong")).to_be_in_viewport(ratio=1)
     usage = page.get_by_role("switch", name="Show provider usage bar")
-    usage.scroll_into_view_if_needed()
+    usage.focus()
     expect(usage).to_be_in_viewport(ratio=1)
     assert page.locator("#preferences").evaluate("element => element.scrollTop > 0")
+    page.set_viewport_size({"width": 390, "height": 381})
+    expect(usage).to_be_focused()
+    expect(usage).to_be_in_viewport(ratio=1)
 
     page.get_by_role("button", name="Back to chat").click()
     expect(page.locator(".settings-page:visible")).to_have_count(0)
