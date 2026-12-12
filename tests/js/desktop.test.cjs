@@ -381,3 +381,14 @@ test("macOS reports minimizing to the chat and forgets notifications that close 
   notifications[4].emit("click");
   assert.equal(win.show.mock.callCount(), 2);
 });
+
+test("local scheduled alerts support private or silent previews and open history", async () => {
+  const { windows: [win], notifications, ipcMain } = await start(launch, { platform: "darwin" });
+  const event = { sender: win.webContents, senderFrame: win.webContents.mainFrame };
+  ipcMain.emit("reflexio:notify", event, "", "brief", { sound: false, preview: "One deadline" });
+  assert.deepEqual(notifications[0].options, { title: "Morning brief", body: "One deadline", silent: true });
+  notifications[0].emit("click");
+  assert.deepEqual(win.webContents.send.mock.calls[0].arguments, ["reflexio:open-chat", ""]);
+  ipcMain.emit("reflexio:notify", event, randomUUID(), "reminder", {preview: ""});
+  assert.equal(notifications[1].options.body, "Open Reflexio Agent for details.");
+});

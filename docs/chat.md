@@ -14,7 +14,28 @@ On macOS and Linux, the desktop client downloads and verifies Electron on first 
 
 ### macOS notifications
 
-Reflexio Agent can show a banner and play the system notification sound when a task finishes, stops, or needs your input. Allow notifications when macOS asks. Use **System Settings → Notifications → Reflexio Agent** to control banners and sounds. Click an alert to return to its conversation on the connected agent. Keep the desktop app open or minimized to receive updates for tasks you started there. Notification previews contain the task status and keep conversation text inside the app.
+Allow notifications in **System Settings → Notifications → Reflexio Agent**.
+Keep the Mac desktop app open or minimized and connected to the service.
+On the local Mac, use **Settings → Notifications** to test delivery, change
+sound and previews, and review the last 30 alerts. Previews are off by default.
+Enabling them can show task results and reminders on the lock screen.
+
+- **Morning brief** summarizes due and overdue items from your connected
+  Apple Reminders list when quiet hours end. Empty days stay silent.
+- **Check-ins** highlight up to two distinct unfinished deadlines per day,
+  at least three hours apart. Both features use the local To-dos integration.
+- **Your tasks** alerts you when a desktop chat finishes, stops or needs approval.
+  By default these stay silent while you are viewing that conversation.
+- **Reminders and watches** lets you ask in local chat, “Remind me to stretch
+  every day at 3 PM” or “Watch public pull requests in owner/repo hourly.”
+  Enable the proposed watch in Settings to start contacting GitHub. The first
+  successful read sets a baseline. Subsequent checks compare the 30 most
+  recently updated open PRs. Pause or remove schedules here.
+
+Quiet hours run from 10 PM to 8 AM in Mac local time by default. Scheduled
+reminders bypass quiet hours. Other alerts wait and multiple updates are grouped.
+Missed repeats collapse to one when you reopen the app. Paired desktops retain
+generic task alerts. Closing the app pauses checks and delivery.
 
 ### Open the same agent on a phone or another laptop
 

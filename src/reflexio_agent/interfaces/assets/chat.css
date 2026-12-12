@@ -943,3 +943,11 @@ body:has(#sidebar[hidden]) #todos .settings-content { margin-top: 52px; }
 #todoGroups input:checked + span { text-decoration: line-through; }
 #todoGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
 #todoGroups time { color: var(--subtle); font-size: .8rem; flex-shrink: 0; }
+
+#alertsPage .settings-row { flex-wrap: wrap; gap: 8px; }
+#alertsPage .settings-row > div { flex: 1 1 155px; min-width: 0; overflow-wrap: anywhere; }
+#alertsPage input[type=time] { width: auto; color-scheme: light dark; }
+#alertsPage .settings-group > p { padding: 10px 14px; color: var(--subtle); }
+#alertsPage .settings-row p { margin: 3px 0 0; font-size: 13px; color: var(--subtle); }
+#alertsPage #alert-limit { width: 7em; }
+#alertsPage h2.settings-group-heading { margin: 0; }
