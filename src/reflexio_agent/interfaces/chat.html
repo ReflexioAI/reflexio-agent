@@ -1934,6 +1934,8 @@
       const title = el("#taskName").value;
       if (editingTask) {
         if (fields.content === editingTask.content) delete fields.content;
+        if (el("#taskTags").value === (editingTask.tags || []).join(", ")) delete fields.tags;
+        if (JSON.stringify(fields.subtasks) === JSON.stringify(editingTask.subtasks || [])) delete fields.subtasks;
         if (due === (editingTask.due || "") && time === (editingTask.time || "") &&
             fields.repeat === (editingTask.repeat || "")) {
           delete fields.due;
@@ -2016,7 +2018,8 @@
       let connected = Boolean(taskSource), failed = false;
       taskManage.open = action === "lists";
       taskForm.hidden = true;
-      if (action !== "lists") taskAdd.hidden = true;
+      const priorStatus = status.textContent;
+      if (action !== "lists" && !taskEditor.open) taskAdd.hidden = true;
       taskEditor.inert = taskAdd.inert = true;
       for (const button of taskManage.querySelectorAll("button")) button.disabled = true;
       body.inert = true;
@@ -2082,7 +2085,7 @@
       } catch (error) {
         if (taskEditor.open) {
           el("#taskError").textContent = localize("Could not save this task. Check the details and try again.");
-          status.textContent = "";
+          status.textContent = priorStatus;
           return;
         }
         failed = true;

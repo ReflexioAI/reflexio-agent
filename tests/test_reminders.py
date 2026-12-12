@@ -220,6 +220,8 @@ def test_task_routines_and_session_links(tmp_path, monkeypatch):
     def request(op, **data):
         if op == "list":
             return {"items": [item.copy()]}
+        if op == "inspect":
+            return item.copy()
         item.update(data)
         return {"created": "one"}
 
@@ -240,6 +242,9 @@ def test_task_routines_and_session_links(tmp_path, monkeypatch):
     assert row["time"] == "00:00" and row["tags"] == ["garden"]
     assert row["session"] == "chat" and row["content"] == "Bring lunch"
     assert date.fromisoformat(row["due"]).weekday() == 1
+    reminders.execute("work", {"op": "edit", "id": "one", "repeat": "daily"})
+    assert item["due"] == row["due"] and item["time"] == "00:00"
+    reminders.execute("work", {"op": "edit", "id": "one", "repeat": "tuesday"})
     assert "session" not in reminders.execute("work", {"op": "list"}, lambda: None)["items"][0]
     reminders.sidebar("complete", "work", item_id="one", fields={"expected": row["due"]})
     next_row = reminders.sidebar("read")["items"][0]
@@ -294,6 +299,7 @@ def test_task_editor_and_links(chat_page, launch_link):
         if request["action"] == "create":
             items.append({"id": "manual", "title": request["title"], **request["fields"]})
         if request["action"] == "edit":
+            assert set(request["fields"]) == {"subtasks"}
             items[-1].update(request["fields"])
         route.fulfill(
             json={"list_id": "work", "items": items, "today": "2027-01-02", "name": "Work"}
@@ -301,6 +307,13 @@ def test_task_editor_and_links(chat_page, launch_link):
 
     page.route("**/tasks", handle)
     page.locator("#openTasks").click()
+    page.locator("#taskDetails").click()
+    page.locator("#taskName").fill("Plan")
+    page.route("**/tasks", lambda route: route.fulfill(status=409, json={}), times=1)
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("Could not save")
+    expect(page.locator("#taskName")).to_have_value("Plan")
+    page.locator("#taskCancel").click()
     page.locator("#taskDetails").click()
     page.locator("#taskName").fill("Plan")
     page.locator("#taskContent").fill("Preview text")
@@ -333,3 +346,15 @@ def test_task_editor_and_links(chat_page, launch_link):
     page.locator("#taskCancel").click()
     page.locator("#taskGroups .text-button").first.click()
     expect(page.locator("#chat")).to_be_visible()
+
+
+@pytest.mark.unit
+def test_task_list_reassembles_native_pages(monkeypatch):
+    def native(check, **data):
+        if "offset" not in data:
+            return {"items": [{"id": "first"}], "more": True}
+        assert data["offset"] == 1 and data["previous"] == "first"
+        return {"items": [{"id": "second"}], "more": False}
+
+    monkeypatch.setattr(reminders, "_native", native)
+    assert reminders._request(op="list") == {"items": [{"id": "first"}, {"id": "second"}]}

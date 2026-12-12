@@ -39,6 +39,12 @@ function run(argv) {
         app.activate();
         return "{}";
     }
+    function schedule(due) {
+        const stamp = due && new Date(due - due.getTimezoneOffset() * 60000).toISOString();
+        const clock = stamp && stamp.slice(11, 16);
+        return {due: stamp ? stamp.slice(0, 10) : null,
+            time: clock && clock !== "00:00" ? clock : ""};
+    }
     if (args.op === "list") {
         const rows = list.reminders;
         const ids = rows.id(), titles = rows.name();
@@ -46,16 +52,17 @@ function run(argv) {
         const notes = rows.body(), created = rows.creationDate();
         if ([titles, dates, done, notes, created].some(values => values.length !== ids.length) ||
             JSON.stringify(ids) !== JSON.stringify(rows.id())) throw Error("List changed");
-        const items = ids.map((id, i) => {
-            const due = dates[i];
-            const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString();
-            const clock = due && local(due).slice(11, 16);
-            return {id, title: titles[i], done: done[i], content: notes[i] || "",
-                created: created[i] && local(created[i]).slice(0, 10),
-                time: clock && clock !== "00:00" ? clock : "",
-                due: due ? local(due).slice(0, 10) : null};
-        });
-        return JSON.stringify({name: list.name(), items});
+        const offset = args.offset || 0;
+        if (offset && ids[offset - 1] !== args.previous) throw Error("List changed");
+        const items = [];
+        let size = 0;
+        for (let i = offset; i < ids.length && size < 300000; i++) {
+            const item = Object.assign(schedule(dates[i]), {id: ids[i], title: titles[i],
+                done: done[i], content: notes[i] || "", created: schedule(created[i]).due});
+            items.push(item);
+            size += JSON.stringify(item).length;
+        }
+        return JSON.stringify({name: list.name(), items, more: offset + items.length < ids.length});
     }
     const fields = {};
     if (args.title) fields.name = args.title;
@@ -72,6 +79,9 @@ function run(argv) {
     const reminder = list.reminders.byId(args.id);
     if (reminder.container().id() !== args.list || reminder.id() !== args.id)
         throw Error("Reminder moved");
+    if (args.op === "inspect")
+        return JSON.stringify(Object.assign(schedule(reminder.dueDate()),
+            {done: reminder.completed()}));
     if (args.op === "delete") app.delete(reminder);
     else if (args.op === "complete" || args.op === "reopen")
         reminder.completed = args.op === "complete";
@@ -81,7 +91,7 @@ function run(argv) {
 """
 
 
-def _request(check=None, **data):
+def _native(check=None, **data):
     result = command(
         ["/usr/bin/osascript", "-l", "JavaScript", "-", json.dumps(data)],
         stdin=_SCRIPT,
@@ -92,6 +102,17 @@ def _request(check=None, **data):
     if result["returncode"]:
         raise ValueError("Check Apple Reminders access and refresh before retrying.")
     return json.loads(result["output"])
+
+
+def _request(check=None, **data):
+    result = _native(check, **data)
+    if data["op"] == "list":
+        items = result["items"]
+        while result.pop("more", False):
+            page = _native(check, **data, offset=len(items), previous=items[-1]["id"])
+            items.extend(page["items"])
+            result["more"] = page["more"]
+    return result
 
 
 def selected():
@@ -212,7 +233,7 @@ def execute(list_id, args, check=None, session=None):
     if op in {"create", "edit", "schedule"}:
         if args.get("due"):
             data["due"] = date.fromisoformat(args["due"]).isoformat()
-        if extra.get("repeat"):
+        if extra.get("repeat") and op != "edit":
             start = date.fromisoformat(data["due"]) if "due" in data else date.today()
             data["due"] = occurrence(extra["repeat"], start)
         if args.get("time"):
@@ -221,10 +242,12 @@ def execute(list_id, args, check=None, session=None):
                 not isinstance(clock, str)
                 or len(clock) != 5
                 or clock[2] != ":"
-                or not data.get("due")
+                or (op != "edit" and not data.get("due"))
             ):
                 raise ValueError("Provide a date and HH:MM time.")
             data["time"] = time.fromisoformat(clock).strftime("%H:%M")
+        elif "time" in args:
+            data["time"] = ""
         if op == "schedule" and "due" not in data:
             raise ValueError("Provide a due date.")
     if op not in {"list", "create"}:
@@ -276,20 +299,30 @@ def _apply(target, op, data, extra, check):
     records = store.setdefault(target, {})
     identity = data.get("id")
     saved = records.get(identity, {})
-    if op == "complete" and saved.get("repeat"):
-        rows = _request(op="list", list=target, check=check)["items"]
-        item = next((row for row in rows if row["id"] == identity), None)
-        if not item or item["done"]:
-            raise ValueError("Refresh Tasks.")
-        due = date.fromisoformat(item["due"]) if item.get("due") else date.today()
-        if data.get("expected") and data["expected"] != item.get("due"):
-            raise ValueError("Refresh Tasks.")
-        if due == date.max:
-            raise ValueError("No next occurrence.")
-        data["due"] = occurrence(saved["repeat"], max(date.today(), due) + timedelta(days=1))
-        data["time"] = item.get("time") or saved.get("time", "")
-        extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
-        op = "schedule"
+    advance = op == "complete" and saved.get("repeat")
+    reschedule = op == "edit" and ("due" in data or "time" in data or extra.get("repeat"))
+    if advance or reschedule:
+        item = _request(op="inspect", list=target, id=identity, check=check)
+        data.setdefault("time", item.get("time") or saved.get("time", ""))
+        if reschedule:
+            due = data.get("due") or item.get("due")
+            if extra.get("repeat"):
+                start = date.fromisoformat(due) if due else date.today()
+                due = occurrence(extra["repeat"], start)
+            if not due:
+                raise ValueError("Provide a due date.")
+            data["due"] = due
+        else:
+            if item["done"]:
+                raise ValueError("Refresh Tasks.")
+            due = date.fromisoformat(item["due"]) if item.get("due") else date.today()
+            if data.get("expected") and data["expected"] != item.get("due"):
+                raise ValueError("Refresh Tasks.")
+            if due == date.max:
+                raise ValueError("No next occurrence.")
+            data["due"] = occurrence(saved["repeat"], max(date.today(), due) + timedelta(days=1))
+            extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
+            op = "schedule"
     data.pop("expected", None)
     if "due" in data:
         extra["time"] = "00:00" if data.get("time") == "00:00" else ""
