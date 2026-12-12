@@ -972,3 +972,11 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
 #taskGroups h3::after { content: attr(data-count); margin-inline-start: 8px; color: var(--subtle); font-size: .8rem; font-weight: 400; }
 #taskGroups time { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+#alertsPage .settings-row { flex-wrap: wrap; gap: 8px; }
+#alertsPage .settings-row > div { flex: 1 1 155px; min-width: 0; overflow-wrap: anywhere; }
+#alertsPage input[type=time] { width: auto; color-scheme: light dark; }
+#alertsPage .settings-group > p { padding: 10px 14px; color: var(--subtle); }
+#alertsPage .settings-row p { margin: 3px 0 0; font-size: 13px; color: var(--subtle); }
+#alertsPage #alert-limit { width: 7em; }
+#alertsPage h2.settings-group-heading { margin: 0; }

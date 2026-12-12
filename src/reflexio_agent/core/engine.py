@@ -31,7 +31,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import desktop_apps, host, reminders, reusable, vault
+from reflexio_agent.tools import desktop_apps, host, notifications, reminders, reusable, vault
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
@@ -139,6 +139,9 @@ class Environment:
         )
 
     def dispatch(self, tool, args, source):
+        if tool == "notify" and self.capabilities.notifications:
+            self.requests.check()
+            return notifications.execute(self.session.id, args)
         if tool == "tasks" and self.capabilities.reminders_list:
             return reminders.execute(
                 self.capabilities.reminders_list, args, self.requests.check, self.session.id
