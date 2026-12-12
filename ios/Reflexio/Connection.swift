@@ -19,9 +19,13 @@ struct Server: Equatable {
         self.url = url
     }
 
+    func matchesPort(_ port: Int?) -> Bool {
+        (port ?? (secure ? 443 : 80)) == url.port
+    }
+
     func permits(_ destination: URL) -> Bool {
         destination.scheme == url.scheme && destination.host == url.host &&
-            destination.port == url.port && destination.user == nil && destination.password == nil &&
+            matchesPort(destination.port) && destination.user == nil && destination.password == nil &&
             ["/pair", "/", ""].contains(destination.path)
     }
 }
@@ -88,13 +92,31 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let trusted = ready && server.secure && frame.isMainFrame && origin.protocol == "https"
-            && origin.host == server.url.host && origin.port == server.url.port
+            && origin.host == server.url.host && server.matchesPort(origin.port == 0 ? nil : origin.port)
         decisionHandler(trusted && type == .microphone ? .prompt : .deny)
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         ready = false
         loading = true
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard response.isForMainFrame else {
+            decisionHandler(.allow)
+            return
+        }
+        guard let http = response.response as? HTTPURLResponse,
+              let url = http.url, server.permits(url), (200...299).contains(http.statusCode),
+              http.mimeType == "text/html" else {
+            ready = false
+            loading = false
+            failure = String(localized: "The server did not return a Reflexio page. Check the address.")
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

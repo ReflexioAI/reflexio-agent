@@ -6,6 +6,10 @@ final class ReflexioTests: XCTestCase {
     func testServerAddress() throws {
         let host = try XCTUnwrap(Server(" https://192.168.1.4:8766/ "))
         XCTAssertTrue(host.secure)
+        let standard = try XCTUnwrap(Server("https://192.168.1.4:443"))
+        let normalized = try XCTUnwrap(URL(string: "https://192.168.1.4/"))
+        XCTAssertTrue(standard.permits(normalized))
+        XCTAssertFalse(host.permits(normalized))
         XCTAssertTrue(host.permits(URL(string: "https://192.168.1.4:8766/pair")!))
         XCTAssertTrue(host.permits(URL(string: "https://192.168.1.4:8766/")!))
         for other in ["http://192.168.1.4:8766/", "https://192.168.1.4:8765/",

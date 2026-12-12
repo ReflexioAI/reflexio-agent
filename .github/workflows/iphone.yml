@@ -15,4 +15,5 @@ jobs:
         run: |
           xcodegen generate
           device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -scheme Reflexio -destination "platform=iOS Simulator,id=$device" CODE_SIGNING_ALLOWED=NO
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild test -parallel-testing-enabled NO -scheme Reflexio -destination "platform=iOS Simulator,id=$device"
