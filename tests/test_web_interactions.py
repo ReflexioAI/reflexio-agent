@@ -84,14 +84,17 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     site.select_option("default")
     expect(site).to_have_count(0)
     page.get_by_label("Website", exact=True).fill("https://example.com")
-    page.get_by_role("button", name="Block website").click()
+    permission = page.get_by_label("Permission", exact=True)
+    permission.select_option("block")
+    page.get_by_role("button", name="Add rule").click()
     expect(site).to_have_value("block")
     default = page.get_by_role("combobox", name="Default browsing policy")
     expect(default).to_have_value("ask")
     default.select_option("allow")
     expect(default).to_have_value("allow")
     page.get_by_label("Website", exact=True).fill("https://ask.example")
-    page.get_by_role("button", name="Ask for this website").click()
+    expect(permission).to_have_value("ask")
+    page.get_by_role("button", name="Add rule").click()
     expect(page.get_by_role("combobox", name="https://ask.example permission")).to_have_value("ask")
     page.get_by_role("button", name="Back to chat").click()
     ask("app Calculator")
@@ -512,6 +515,8 @@ def test_profile_save_and_photo_errors_are_retryable(chat_page: Page):
     page.locator("#editProfile").click()
     name = page.get_by_role("textbox", name="Name", exact=True)
     expect(name).to_be_enabled()
+    save = page.get_by_role("button", name="Save profile")
+    expect(save).to_be_hidden()
     page.get_by_label("Upload photo").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"Hello"}
     )
@@ -523,6 +528,7 @@ def test_profile_save_and_photo_errors_are_retryable(chat_page: Page):
     expect(status).to_have_text("Could not save profile. Please try again.")
     page.get_by_role("button", name="Save profile").click()
     expect(status).to_have_text("Profile saved.")
+    expect(save).to_be_hidden()
 
 
 @pytest.mark.parametrize("follow_up", [False, True])
@@ -921,6 +927,13 @@ def test_search_palette_rows_keys_and_empty_states(chat_page: Page):
 
 def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: Page):
     page = chat_page
+
+    def show_saved_account(route):
+        status = route.fetch().json()
+        status["statuses"]["anthropic"][""] = "Saved"
+        route.fulfill(json=status)
+
+    page.route("**/settings", show_saved_account, times=1)
     page.get_by_role("button", name="Account menu").click()
     page.get_by_role("button", name="Settings", exact=True).click()
     page.get_by_role("button", name="Add Claude API key account").click()
@@ -932,7 +945,7 @@ def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: 
     save.click()
     key = page.get_by_label("New API key")
     expect(key).to_be_focused()
-    expect(page.locator("#feedback")).to_have_text("Enter your API key.")
+    expect(page.locator("#accountFeedback")).to_have_text("Enter your API key.")
     page.route(
         "**/settings",
         lambda route: route.fulfill(status=409, json={"error": "Keychain locked."}),
@@ -940,7 +953,7 @@ def test_accounts_requires_name_and_key_and_recovers_from_save_error(chat_page: 
     )
     key.fill("not-a-real-key")
     save.click()
-    expect(page.locator("#feedback")).to_have_text("Keychain locked.")
+    expect(page.locator("#accountFeedback")).to_have_text("Keychain locked.")
     expect(key).to_have_value("")
     expect(name).to_have_value("Testing")
     expect(save).to_be_enabled()
@@ -2346,15 +2359,19 @@ def test_pair_host_chrome(chat_page: Page):
         "Token ending in ••••ab12 · Profile: Automatic"
     )
     expect(token).to_be_hidden()
+    manage = page.get_by_text("Manage connection", exact=True)
     change = page.get_by_role("button", name="Change token or profile")
+    expect(change).to_be_hidden()
+    manage.click()
     change.click()
     expect(token).to_be_focused()
     expect(token).to_have_attribute("placeholder", "Leave blank to keep the saved token")
     page.get_by_label("Profile folder (optional)").fill("Profile 3")
     page.get_by_role("button", name="Cancel", exact=True).click()
     expect(token).to_be_hidden()
-    expect(change).to_be_focused()
+    expect(manage).to_be_focused()
     expect(page.locator("#chromeProfile")).to_have_value("")
+    manage.click()
     change.click()
     page.route("**/chrome", lambda r: r.fulfill(json={**paired, "profile": "Profile 1"}), times=1)
     page.get_by_role("button", name="Save changes").click()
@@ -2364,7 +2381,10 @@ def test_pair_host_chrome(chat_page: Page):
     expect(page.locator("#chromeSummary")).to_have_text(
         "Token hint unavailable · Profile: Automatic"
     )
-    page.get_by_role("button", name="Disconnect Chrome").click()
+    disconnect = page.get_by_role("button", name="Disconnect Chrome")
+    expect(disconnect).to_be_hidden()
+    manage.click()
+    disconnect.click()
     expect(page.locator("#chromeStatus")).to_contain_text("isolated")
     page.get_by_role("button", name="Back to chat").click()
     expect(page.locator("#browserPage")).to_be_hidden()
@@ -2539,6 +2559,8 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(dialog).to_have_accessible_name("Manage notes folder")
     expect(browse).to_be_focused()
     expect(field).to_be_hidden()
+    dialog.get_by_text("Folder options", exact=True).click()
+    expect(dialog.get_by_role("button", name="Use default folder")).to_be_hidden()
     browse.click()
     expect(dialog.get_by_text("Could not open the folder picker.")).to_be_visible()
     chat_page.evaluate("window.folderChoice = null")
@@ -2573,6 +2595,8 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     expect(dialog).to_be_hidden()
     expect(current).to_have_text(str(manual.resolve()))
     manage.click()
+    expect(dialog.get_by_role("button", name="Disconnect folder")).to_be_hidden()
+    dialog.get_by_text("Folder options", exact=True).click()
     dialog.get_by_role("button", name="Disconnect folder").click()
     expect(dialog).to_be_hidden()
     expect(current).to_be_hidden()

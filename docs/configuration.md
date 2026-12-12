@@ -2,7 +2,7 @@
 
 ## Choose how to pay for the model
 
-In desktop or web chat on the host, open **Settings → AI providers** to add named logins, switch the active account, or disconnect an account. Existing credentials appear under **System default**. Paired devices can view the host’s current connections.
+In desktop or web chat on the host, open **Settings → AI providers**. Choose **Connect ChatGPT** or **Set up API key** to connect a provider for the first time. Use **Add account** to connect another login. Select a saved login and choose **Use this account** to switch. Open **Manage account** to change credentials or disconnect. Credentials set up through the CLI appear under **System default**. Paired devices can view the host’s current connections.
 
 Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider: chatgpt`, `provider: openai` or `provider: anthropic` in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
 

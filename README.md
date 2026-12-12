@@ -48,7 +48,7 @@ On the agent host, choose **Review commands with AI** in **Settings → General 
 
 On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.
 
-In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Approve websites on the host for the turn or the conversation, or save a rule. Choose the default for sites without a rule in **Settings → Browser → Website permissions**. Reflexio selects a dedicated task tab when it starts browsing. Continue in the same conversation to use that tab. Keep it selected and its window open while Reflexio clicks or types, including when you direct it from a paired phone. Restarting the service starts a fresh task tab on the next browser request. **Disconnect Chrome** in Settings returns new turns to the isolated browser.
+In desktop or web chat, try “Open example.com in Chrome and tell me the page heading.” Approve websites on the host for the turn or the conversation, or save a rule. Choose the default for sites without a rule in **Settings → Browser → Website permissions**. Reflexio selects a dedicated task tab when it starts browsing. Continue in the same conversation to use that tab. Keep it selected and its window open while Reflexio clicks or types, including when you direct it from a paired phone. Restarting the service starts a fresh task tab on the next browser request. **Manage connection → Disconnect Chrome** in Settings returns new turns to the isolated browser.
 
 ## Work with your notes
 
@@ -56,7 +56,7 @@ On the agent host, open **Settings → Notes → Choose folder**. Browse to a fo
 of Markdown notes in the desktop app or enter its path in the browser. Choose
 **Use default folder** to use `~/.reflexio-agent/notes` (`REFLEXIO_HOME/notes`
 if you changed the data directory). After connecting, use **Manage folder** to
-switch folders or disconnect. To edit the same files in Obsidian, choose **Open
+switch folders. Disconnect under **Folder options**. To edit the same files in Obsidian, choose **Open
 folder as vault** there.
 
 In chat on the host, ask Reflexio to create, read, update, or remove a Markdown

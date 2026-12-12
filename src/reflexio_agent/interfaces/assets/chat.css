@@ -396,6 +396,7 @@ footer { position: relative; }
 .settings-card code { padding: 1px 5px; border-radius: 5px; background: var(--accent); font-size: .85em; overflow-wrap: anywhere; }
 .settings-disclosure { margin-top: 14px; }
 .settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
+#vaultOptions .vault-actions { margin: 10px 0; }
 .settings-connected { margin-bottom: 4px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
@@ -667,7 +668,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
   overflow: auto; padding: 12px; background: var(--card); color: var(--ink);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 32px #0003;
 }
-.usage-heading, #manageAccounts, .provider-card h3, .provider-card > button {
+.usage-heading, #manageAccounts, .provider-card header, .provider-card > button {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
 #providerDetail { width: min(360px, calc(100vw - 12px)); max-height: 80dvh; overflow-y: auto; }
@@ -689,16 +690,19 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #manageAccounts { width: 100%; margin-top: 6px; background: transparent; border: 0; }
 #accountCards { display: grid; gap: 12px; }
 .provider-card { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: transparent; }
-.provider-card h3 { margin: 0 0 4px; font-size: .9375rem; }
-.provider-card h3 button { padding: 5px 10px; font-size: .8125rem; font-weight: 400; }
+.provider-card header { flex-wrap: wrap; margin-bottom: 4px; }
+.provider-card h3 { margin: 0; font-size: .9375rem; }
+.provider-card header button { padding: 5px 10px; font-size: .8125rem; font-weight: 400; }
 .provider-card > :is(button, p) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0;
   padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; text-align: left; font-size: .875rem;
 }
 .provider-card > :is(button, p) small { text-align: right; }
+.provider-card > button[aria-expanded=true] { background: var(--accent); }
 #accountEditor { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 #editingAccount { margin: 0; font-size: .875rem; font-weight: 600; }
 #accountEditor .settings-actions { margin-top: 14px; }
+#accountFeedback:not(:empty) { margin-top: 10px; }
 
 #viewRecents, #returnToChat, #toggleRecentSearch { background: transparent; border: 0; color: var(--subtle); }
 #viewRecents { width: 100%; text-align: left; }

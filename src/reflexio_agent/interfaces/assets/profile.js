@@ -4,6 +4,7 @@ function setupProfile(el, api, post, showProfile) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
+  const save = el("#profileForm button[type=submit]");
   let saved, avatar = "", loading = 0, busy = false;
 
   function paintAvatar(badge, name, photo) {
@@ -43,10 +44,16 @@ function setupProfile(el, api, post, showProfile) {
   function preview() {
     paintAvatar(el(".avatar-editor .avatar"), el("#profileName").value, avatar);
     el("#removeAvatar").hidden = !avatar;
+    save.hidden = !Object.keys(profileChanges()).length;
+  }
+  function profileChanges() {
+    const values = {name: el("#profileName").value, email: el("#profileEmail").value, about: el("#profileAbout").value, avatar};
+    return Object.fromEntries(Object.entries(values).filter(([key, value]) => saved?.[key] !== value));
   }
   async function load() {
     const request = ++loading;
     fields.disabled = true;
+    save.hidden = true;
     try {
       const response = await api("/profile");
       if (!response.ok) throw Error("Could not load profile.");
@@ -68,7 +75,7 @@ function setupProfile(el, api, post, showProfile) {
     }
   }
   el("#editProfile").onclick = el("#profileNav").onclick = open;
-  el("#profileName").oninput = preview;
+  fields.oninput = () => { status.textContent = ""; preview(); };
   el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
   el("#avatarFile").onchange = async event => {
     const file = event.target.files[0];
@@ -100,8 +107,8 @@ function setupProfile(el, api, post, showProfile) {
   el("#profileForm").onsubmit = async event => {
     event.preventDefault();
     if (fields.disabled) return;
-    const values = {name: el("#profileName").value, email: el("#profileEmail").value, about: el("#profileAbout").value, avatar};
-    const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => saved[key] !== value));
+    const changes = profileChanges();
+    if (!Object.keys(changes).length) return;
     busy = fields.disabled = true;
     try {
       saved = await post("/profile", changes);

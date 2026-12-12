@@ -247,9 +247,14 @@
       </form>
     </details>
     <p id="vaultDialogStatus" class="settings-status" role="status"></p>
+    <details id="vaultOptions" class="settings-disclosure" hidden>
+      <summary>Folder options</summary>
+      <div class="vault-actions">
+        <button type="button" id="vaultDisconnect">Disconnect folder</button>
+      </div>
+    </details>
     <div class="vault-actions">
       <button type="button" id="vaultCreate">Use default folder</button>
-      <button type="button" id="vaultDisconnect" hidden>Disconnect folder</button>
       <button type="button" id="vaultCancel">Cancel</button>
     </div>
   </dialog>
@@ -265,9 +270,14 @@
           <p id="chromeSummary"></p>
           <div class="settings-actions">
             <button id="chromeTest">Test connection</button>
-            <button id="chromeChange" aria-controls="chromeSetup" aria-expanded="false">Change token or profile</button>
-            <button id="chromeDisconnect">Disconnect Chrome</button>
           </div>
+          <details id="chromeManage" class="settings-disclosure">
+            <summary>Manage connection</summary>
+            <div class="settings-actions">
+              <button id="chromeChange" aria-controls="chromeSetup">Change token or profile</button>
+              <button id="chromeDisconnect">Disconnect Chrome</button>
+            </div>
+          </details>
         </div>
         <div id="chromeSetup">
         <ol class="settings-steps">
@@ -302,10 +312,14 @@
         <form id="addSiteRule" class="site-rule-form">
           <label for="siteOrigin">Website</label>
           <input id="siteOrigin" type="url" placeholder="https://example.com" required>
+          <label for="siteDecision">Permission</label>
+          <select id="siteDecision">
+            <option value="ask">Ask for approval</option>
+            <option value="allow">Always allow</option>
+            <option value="block">Block</option>
+          </select>
           <div class="settings-actions">
-            <button type="submit" value="allow">Allow website</button>
-            <button type="submit" value="block">Block website</button>
-            <button type="submit" value="ask">Ask for this website</button>
+            <button type="submit">Add rule</button>
           </div>
         </form>
         <div id="sitePermissions"></div>
@@ -338,22 +352,29 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI providers</span></header>
     <div class="settings-content">
       <h1 id="providersHeading">AI providers</h1>
-      <p class="settings-lead">Accounts on <strong translate="no">{{host_name}}</strong>. Choose an account to make it active for new messages.</p>
+      <p class="settings-lead">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
       <p id="activeConnection" class="settings-summary"></p>
       <div id="accountCards"></div>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
-      <p id="connectionState" class="settings-hint"></p>
       <div id="keyField">
         <label for="key">New API key</label>
         <input id="key" type="password" autocomplete="off" spellcheck="false" />
       </div>
-      <div class="settings-actions">
+      <div id="connectionActions" class="settings-actions">
         <button id="applyConnection" class="primary"></button>
-        <button id="selectConnection" hidden>Use saved connection</button>
-        <button id="disconnect" hidden>Disconnect</button>
+        <button id="selectConnection" class="primary" hidden>Use this account</button>
+        <button id="cancelConnection" class="text-button" hidden>Cancel</button>
       </div>
+      <details id="manageConnection" class="settings-disclosure">
+        <summary>Manage account</summary>
+        <div class="settings-actions">
+          <button id="updateConnection"></button>
+          <button id="disconnect" hidden>Disconnect</button>
+        </div>
+      </details>
+      <p id="accountFeedback" class="settings-status" role="status"></p>
       </div>
       <p id="feedback" class="settings-status" role="status" aria-live="polite"></p>
       <div class="settings-row">
@@ -546,7 +567,7 @@
           <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
           <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
           <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
-          <div class="settings-actions"><button type="submit" class="primary">Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
+          <div class="settings-actions"><button type="submit" class="primary" hidden>Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
         </fieldset>
       </form>
     </div>
@@ -1218,61 +1239,100 @@
       showChat();
       (compact.matches ? navToggle : el("#sidebarDashboard")).focus();
     };
-    let provider = "", slot = "", adding = false;
-    function chooseAccount(next, id, add) {
-      provider = next; slot = id; adding = add;
-      el("#key").value = el("#accountName").value = el("#feedback").textContent = "";
-      renderConnection();
-      el(adding ? "#accountName" : "#editingAccount").focus();
+    let provider = "", slot = "", adding = false, replacing = false;
+    const editor = el("#accountEditor"), manageConnection = el("#manageConnection");
+    const accountFeedback = el("#accountFeedback");
+    function connectionStatus(id, key) {
+      return state?.statuses?.[id]?.[key] || state?.connections[id] || "";
     }
-    function renderConnection() {
+    function chooseAccount(next, id, add = false) {
+      const closing = provider === next && slot === id && adding === add;
+      provider = closing ? "" : next;
+      slot = id;
+      adding = !closing && add;
+      replacing = manageConnection.open = false;
+      el("#key").value = el("#accountName").value = accountFeedback.textContent = el("#feedback").textContent = "";
+      const trigger = renderConnection(next, add);
+      if (closing) trigger?.focus();
+      else el(add ? "#accountName" : "#editingAccount").focus();
+    }
+    function renderConnection(focusProvider = provider, focusAdd = adding) {
       const cards = el("#accountCards");
-      const editor = el("#accountEditor");
       cards.after(editor);
       cards.replaceChildren();
+      let trigger;
       for (const [id, title] of Object.entries(labels)) {
-        const card = node("div", ""), heading = node("h3", title);
+        const card = node("section", ""), header = node("header", ""), heading = node("h3", title);
+        heading.id = "account-heading-" + id;
+        card.setAttribute("aria-labelledby", heading.id);
         card.className = "provider-card";
-        card.append(heading);
-        const selected = state?.selected_accounts?.[id] || "";
-        if (local && state && !state.session_key && !state.connections[id]?.startsWith("CLI-managed")) {
+        header.append(heading);
+        card.append(header);
+        const accounts = Object.entries(state?.accounts?.[id] || {});
+        const defaultStatus = connectionStatus(id, "");
+        const editable = local && state && !state.session_key && !defaultStatus.startsWith("CLI-managed");
+        if (editable && (accounts.length || defaultStatus === "Saved")) {
           const add = node("button", localize("+ Add account"));
           add.disabled = busy;
-          add.setAttribute("aria-label", "Add " + title + " account");
+          add.setAttribute("aria-label", localize("Add {provider} account").replace("{provider}", title));
+          add.setAttribute("aria-expanded", String(id === provider && adding));
+          add.setAttribute("aria-controls", editor.id);
           add.onclick = () => chooseAccount(id, "", true);
-          heading.append(add);
+          header.append(add);
+          if (id === focusProvider && focusAdd) trigger = add;
         }
-        for (const [key, name] of Object.entries({"": state?.remoteNames?.[id] || (local ? localize("System default") : localize("Host connection")), ...state?.accounts?.[id]})) {
-          const active = !state?.temporary_key && state?.provider === id && selected === key;
-          const row = node(local ? "button" : "p", name);
-          const status = state?.statuses?.[id]?.[key] || state?.connections[id] || (state ? "No reading" : "");
-          row.append(node("small", localize(active && status === "Saved" ? "Active" : status)));
-          if (local) {
-            row.disabled = busy || !state || state.session_key;
-            row.onclick = () => chooseAccount(id, key, false);
+        const systemName = state?.remoteNames?.[id] || localize(local ? "System default" : "Host connection");
+        if (!accounts.length || defaultStatus !== "Not set up") accounts.unshift(["", systemName]);
+        for (const [key, name] of accounts) {
+          const status = connectionStatus(id, key);
+          const empty = editable && !key && status === "Not set up";
+          const active = !state?.temporary_key && state?.provider === id &&
+            (state?.selected_accounts?.[id] || "") === key && status === "Saved";
+          const actionable = editable && status !== "Keychain unavailable";
+          const row = node(actionable ? "button" : "p", empty
+            ? localize(id === "chatgpt" ? "Connect ChatGPT" : "Set up API key") : name);
+          if (!empty && status) row.append(node("small", localize(active ? "Active" : status)));
+          if (actionable) {
+            row.disabled = busy;
+            row.setAttribute("aria-expanded", String(id === provider && key === slot && !adding));
+            row.setAttribute("aria-controls", editor.id);
+            row.onclick = () => {
+              chooseAccount(id, key);
+              if (empty && id === "chatgpt" && provider === id) void changeConnection("connect");
+            };
+            if (id === focusProvider && key === slot && !focusAdd) trigger = row;
           }
           card.append(row);
         }
         cards.append(card);
         if (id === provider) card.append(editor);
       }
-      el("#accountEditor").hidden = !local || !provider || !state || state.session_key;
-      el("#nameField").hidden = !adding;
-      el("#editingAccount").textContent = (labels[provider] || "") + " · " + (adding ? localize("Add account") : state?.accounts?.[provider]?.[slot] || localize("System default"));
+      editor.hidden = !local || !provider || !state || state.session_key;
+      const status = connectionStatus(provider, slot);
+      const saved = !adding && status === "Saved";
+      const active = !state?.temporary_key && state?.provider === provider && slot === (state?.selected_accounts?.[provider] || "");
       const plan = provider === "chatgpt";
-      const status = state?.statuses?.[provider]?.[slot] || state?.connections[provider];
-      const saved = status === "Saved";
-      el("#activeConnection").textContent = state
+      const connecting = adding || replacing || status === "Not set up";
+      el("#editingAccount").textContent = adding ? localize("Add account")
+        : state?.accounts?.[provider]?.[slot] || localize(status === "Not set up" ? "Set up connection" : "System default");
+      el("#nameField").hidden = !adding;
+      el("#keyField").hidden = plan || !connecting;
+      el("#applyConnection").hidden = !connecting;
+      el("#applyConnection").textContent = localize(plan
+        ? replacing ? "Sign in again and use" : "Continue with ChatGPT" : "Save key and use");
+      el("#selectConnection").hidden = !saved || active || replacing;
+      el("#cancelConnection").hidden = !connecting;
+      el("#connectionActions").hidden = !connecting && el("#selectConnection").hidden;
+      manageConnection.hidden = adding || replacing || (!saved && !slot);
+      el("#updateConnection").hidden = !saved;
+      el("#updateConnection").textContent = localize(plan ? "Sign in again" : "Replace API key");
+      el("#disconnect").hidden = manageConnection.hidden;
+      el("#disconnect").textContent = localize(saved ? "Disconnect" : "Remove account");
+      for (const control of editor.querySelectorAll("button, input")) control.disabled = busy || editor.hidden;
+      el("#activeConnection").textContent = state && (state.temporary_key ||
+        state.connections[state.provider] === "Saved" || state.connections[state.provider]?.startsWith("CLI-managed"))
         ? [localize("Active: ") + labels[state.provider], state.temporary_key ? localize("Temporary session key") : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
-      const managed = status?.startsWith("CLI-managed");
-      el("#keyField").hidden = plan || managed;
-      el("#applyConnection").hidden = managed;
-      el("#connectionState").textContent = adding ? "" : localize(status || "");
-      el("#applyConnection").textContent = plan ? localize("Continue with ChatGPT") : localize("Save key and use");
-      el("#selectConnection").hidden = adding || !saved || (provider === state?.provider && slot === (state?.selected_accounts?.[provider] || ""));
-      el("#disconnect").hidden = adding || managed || (!saved && !slot);
-      for (const selector of ["#accountName", "#key", "#applyConnection", "#selectConnection", "#disconnect"])
-        el(selector).disabled = busy || !state || state.session_key;
+      return trigger;
     }
     async function loadSettings(initial) {
       if (!local) {
@@ -1290,7 +1350,7 @@
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
       if (initial) { provider = ""; slot = ""; adding = false; }
-      else if (adding || (slot && !state.accounts?.[provider]?.[slot])) {
+      else if (adding) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
       }
       if (state.session_key) el("#feedback").textContent = localize("Restart without --session-key to manage saved connections.");
@@ -1340,16 +1400,15 @@
     // token or switching profiles; a blank token keeps the saved one.
     let chromePaired = false, chromeProfile = "";
     function showChromeSetup(open) {
-      el("#chromePaired").hidden = !chromePaired;
+      el("#chromePaired").hidden = !chromePaired || open;
       el("#chromeSetup").hidden = !open;
-      el("#chromeChange").hidden = open;
-      el("#chromeChange").setAttribute("aria-expanded", String(open));
       el("#chromeCancel").hidden = !(open && chromePaired);
       el("#chromeConnect").textContent = chromePaired ? localize("Save changes") : localize("Connect Chrome");
       el("#chromeToken").placeholder = chromePaired ? localize("Leave blank to keep the saved token") : "";
     }
     el("#chromeChange").onclick = () => {
       showChromeSetup(true);
+      el("#chromeManage").open = false;
       el("#chromeSetup details").open = true;
       el("#chromeToken").focus();
     };
@@ -1357,7 +1416,7 @@
       el("#chromeToken").value = "";
       el("#chromeProfile").value = chromeProfile;
       showChromeSetup(false);
-      el("#chromeChange").focus();
+      el("#chromeManage summary").focus();
     };
     el("#browserNav").hidden = !local;
     async function showAccessRules(group, change = {}) {
@@ -1473,8 +1532,10 @@
     el("#addSiteRule").onsubmit = async event => {
       event.preventDefault();
       const field = el("#siteOrigin");
-      if (await showAccessRules("sites", {target: field.value, decision: event.submitter.value})) {
+      if (await showAccessRules("sites", {target: field.value, decision: el("#siteDecision").value})) {
         field.value = "";
+        el("#siteDecision").value = "ask";
+        field.focus();
       }
     };
     el("#computerUseNav").hidden = "{{computer_use}}" !== "true";
@@ -1540,9 +1601,10 @@
     const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
     const vaultDialogStatus = el("#vaultDialogStatus"), vaultCancel = el("#vaultCancel");
     const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse"), vaultManual = el("#vaultManual");
+    const vaultCreate = el("#vaultCreate"), vaultOptions = el("#vaultOptions");
     const vaultPicker = local && desktopClient && window.reflexioNotes;
     const vaultControls = vaultDialog.querySelectorAll("button:not(#vaultCancel), input");
-    let vaultFolder = null, vaultBusy = false;
+    let vaultFolder = null, vaultIsDefault = false, vaultBusy = false;
     function setVaultBusy(busy) {
       vaultBusy = busy;
       vaultManage.disabled = busy;
@@ -1553,7 +1615,10 @@
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
       el("#vaultCaptureRow").hidden = !vaultFolder;
-      current.hidden = el("#vaultDisconnect").hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
+      vaultCreate.classList.toggle("primary", !vaultFolder);
+      vaultCreate.hidden = vaultIsDefault;
       el("#vaultEmpty").hidden = vaultFolder !== "";
       vaultManage.classList.toggle("primary", vaultFolder === "");
       vaultManage.setAttribute("aria-haspopup", vaultFolder === null ? "false" : "dialog");
@@ -1570,9 +1635,11 @@
         if (!response.ok) throw Error();
         const result = await response.json();
         vaultFolder = result.path;
+        vaultIsDefault = result.is_default;
         el("#vaultCapture").checked = result.auto_capture === true;
       } catch {
         vaultFolder = null;
+        vaultIsDefault = false;
         vaultStatus.textContent = localize("Could not load the notes folder.");
       } finally {
         renderVault();
@@ -1598,6 +1665,7 @@
           ? {action, path, exact_path: browse}
           : {action});
         vaultFolder = result.path;
+        vaultIsDefault = result.is_default;
         el("#vaultCapture").checked = result.auto_capture === true;
         renderVault();
         vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
@@ -1641,6 +1709,7 @@
       }
       vaultPath.value = "";
       vaultDialogStatus.textContent = "";
+      vaultOptions.open = false;
       vaultBrowse.hidden = !vaultPicker;
       vaultManual.open = !vaultPicker;
       vaultManual.querySelector("summary").hidden = !vaultPicker;
@@ -1652,7 +1721,7 @@
     };
     vaultCancel.onclick = () => vaultDialog.close();
     vaultBrowse.onclick = () => changeVault("connect", vaultBrowse, true);
-    el("#vaultCreate").onclick = event => changeVault("create", event.currentTarget);
+    vaultCreate.onclick = () => changeVault("create", vaultCreate);
     el("#vaultDisconnect").onclick = event => changeVault("disconnect", event.currentTarget);
     el("#vaultForm").onsubmit = event => {
       event.preventDefault();
@@ -1677,7 +1746,8 @@
       showSettingsPage(el("#preferences"));
       if (busy) return;
       el("#key").value = "";
-      el("#feedback").textContent = "";
+      el("#feedback").textContent = accountFeedback.textContent = "";
+      replacing = manageConnection.open = false;
       state = null;
       renderConnection();
       try { await loadSettings(true); }
@@ -1702,11 +1772,12 @@
       (opener && !opener.closest("[hidden]") ? opener : visibleAccountToggle()).focus();
     };
     async function changeConnection(action) {
+      if (busy || editor.hidden) return;
       const name = el("#accountName").value.trim();
       if (adding && !name) { el("#accountName").focus(); return; }
       const value = el("#key").value;
       if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
-        el("#feedback").textContent = localize("Enter your API key.");
+        accountFeedback.textContent = localize("Enter your API key.");
         el("#key").focus();
         return;
       }
@@ -1714,24 +1785,44 @@
       busy = true;
       renderConnection();
       el("#key").value = "";
-      el("#feedback").textContent = action === "connect" && provider === "chatgpt"
-        ? "Complete sign-in in your system browser, then return here." : "Updating connection…";
+      accountFeedback.textContent = localize(action === "connect" && provider === "chatgpt"
+        ? "Complete sign-in in your system browser, then return here." : "Updating connection…");
       try {
-        const response = await api("/settings", { method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({provider, account_id: slot, name, action: adding ? "add" : action, value: action === "connect" ? value : ""}) });
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Could not update connection.");
+        const data = await post("/settings", {
+          provider, account_id: slot, name, action: adding ? "add" : action, value: action === "connect" ? value : ""
+        });
         await loadSettings(false);
+        if (action === "remove") provider = "";
+        replacing = manageConnection.open = false;
+        (action === "remove" ? el("#feedback") : accountFeedback).textContent =
+          data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
         await composer.loadModels();
         refreshUsage();
-        el("#feedback").textContent = data.warning || (action === "remove" ? localize("Disconnected.") : localize("Ready for your next message."));
-      } catch (err) { el("#feedback").textContent = err.message; }
-      finally { busy = false; renderConnection(); }
+      } catch (err) { accountFeedback.textContent = err.message; }
+      finally {
+        busy = false;
+        renderConnection();
+        if (!el("#preferences").hidden) el(provider ? "#editingAccount" : "#connectionNav").focus();
+      }
     }
     el("#applyConnection").onclick = () => changeConnection("connect");
     el("#selectConnection").onclick = () => changeConnection("activate");
     el("#disconnect").onclick = () => changeConnection("remove");
+    el("#updateConnection").onclick = () => {
+      replacing = true;
+      manageConnection.open = false;
+      accountFeedback.textContent = "";
+      renderConnection();
+      el(provider === "chatgpt" ? "#applyConnection" : "#key").focus();
+    };
+    el("#cancelConnection").onclick = () => {
+      if (replacing) {
+        replacing = false;
+        el("#key").value = accountFeedback.textContent = "";
+        renderConnection();
+        manageConnection.querySelector("summary").focus();
+      } else chooseAccount(provider, slot, adding);
+    };
     setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")));
     el("article").addEventListener("click", async event => {
       const button = event.target.closest("button[data-code]");

@@ -376,9 +376,7 @@ def serve(
             if path == "/vault":
                 if not self.local():
                     return self.reply(403, {})
-                return self.reply(
-                    200, {"path": str(vault.selected() or ""), "auto_capture": vault.auto_capture()}
-                )
+                return self.reply_vault(vault.selected())
             if path == "/session-note":
                 if not self.local():
                     return self.reply(403, {})
@@ -563,8 +561,16 @@ def serve(
                     else "Could not open or save that notes folder."
                 )
                 return self.reply(400, {"error": message})
+            return self.reply_vault(folder)
+
+        def reply_vault(self, folder):
             return self.reply(
-                200, {"path": str(folder or ""), "auto_capture": vault.auto_capture()}
+                200,
+                {
+                    "path": str(folder or ""),
+                    "is_default": folder == home() / "notes",
+                    "auto_capture": vault.auto_capture(folder),
+                },
             )
 
         def do_POST(self):
