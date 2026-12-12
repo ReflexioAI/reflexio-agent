@@ -2455,8 +2455,6 @@ def test_pair_host_chrome(chat_page: Page):
     page.get_by_role("button", name="Browser", exact=True).click()
     browser = page.get_by_role("main", name="Browser", exact=True)
     expect(browser.locator(":scope > header")).to_have_count(0)
-    isolated_hint = browser.get_by_text("Chats use an isolated browser by default.", exact=True)
-    expect(isolated_hint).to_be_visible()
     expect(page.locator("#chromeStatus")).to_have_text("Using the isolated browser.")
     token = page.get_by_label("Extension token")
     token.fill("invalid")
@@ -2471,7 +2469,6 @@ def test_pair_host_chrome(chat_page: Page):
     expect(page.locator("#chromeSummary")).to_have_text(
         "Token ending in ••••ab12 · Profile: Automatic"
     )
-    expect(isolated_hint).to_be_hidden()
     expect(token).to_be_hidden()
     manage = page.get_by_text("Manage connection", exact=True)
     change = page.get_by_role("button", name="Change token or profile")

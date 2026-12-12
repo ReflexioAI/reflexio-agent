@@ -411,7 +411,7 @@ footer { position: relative; }
 .settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
 #vaultOptions .vault-actions { margin: 10px 0; }
 .settings-connected { margin-bottom: 4px; }
-#chromeHeading + .settings-hint, #chromeSetup > .settings-hint + .settings-steps, #profilePrivacy { margin-block-end: 12px; }
+#chromeHeading + .settings-hint, #profilePrivacy { margin-block-end: 12px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
 .settings-connected + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
