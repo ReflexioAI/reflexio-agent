@@ -86,17 +86,27 @@ changes to the same file and preserves your edits.
 
 ## To-dos on Mac
 
-Open **To-dos** under Search on the Mac running the service. Choose an Apple
-Reminders list and connect it. Allow macOS Automation access when prompted.
-For a separate list, create one in Reminders before connecting. The selected
-list stays in Reminders and follows its account’s sync settings.
+Ask in chat to add your first task or open **To-dos** under Search and type
+one directly. Reflexio creates a dedicated **Reflexio** list in Apple Reminders
+on first use. Allow macOS Automation access when prompted. The page groups
+open tasks by due date. Check an item to finish it or reopen it under
+**Completed**. You can also ask in chat to rename, reschedule or delete tasks.
 
-Ask in chat to add tasks, rename them, mark them complete, reopen or delete
-them. Try “Track my move with three next steps.” Reopen **To-dos** or click
-**Refresh** after changes. Under **Apple Reminders**, disconnect to stop
-sharing the list or switch lists. Your AI provider may receive task titles.
-Tracking a goal does not schedule background work. This feature requires
-host commands enabled and a chat on the Mac itself.
+Expand **Apple Reminders** for list options.
+
+- **Open in Reminders** opens the active list for editing or moving tasks.
+  Refresh To-dos after external edits. Reminders manages account sync.
+- **Choose Reminders list** switches which list Reflexio reads and changes.
+  Tasks stay in their original lists. **Use Reflexio list** returns to the
+  default. **Disconnect** turns off chat access until you connect again.
+- **Export for Todoist** downloads open titles and dates as a project CSV.
+  Import it in Todoist to make a separate copy. Things users can select
+  the same Reminders list in Things’ Inbox settings. Moving a reminder into
+  Things removes it from Reminders.
+
+Your AI provider may receive task titles. Tracking a goal does not schedule
+background work. To-dos requires host commands enabled and a local desktop
+or web chat on the Mac running the service.
 
 ## Connect from a phone, iPad, or another computer
 

@@ -1,6 +1,12 @@
 {
   "label": "Français",
   "messages": {
+    "Add a task": "Ajouter une tâche",
+    "Add": "Ajouter",
+    "Open in Reminders": "Ouvrir dans Rappels",
+    "Use Reflexio list": "Utiliser la liste Reflexio",
+    "Export for Todoist": "Exporter pour Todoist",
+    "Add a task here or ask in chat.": "Ajoutez une tâche ici ou via le chat.",
     "Create a list in Apple Reminders, then try again.": "Créez une liste dans Rappels, puis réessayez.",
     "To-dos": "Tâches",
     "Choose Reminders list": "Choisir une liste de Rappels",

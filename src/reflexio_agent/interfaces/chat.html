@@ -16,7 +16,7 @@
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg> Search</button>
-      <button id="openTodos" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> To-dos</button>
+      <button id="openTodos" aria-controls="todos" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> To-dos</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
@@ -246,24 +246,36 @@
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
-  <dialog id="todos" class="popup" aria-labelledby="todosTitle">
-    <header><h2 id="todosTitle">To-dos</h2>
-      <button id="refreshTodos">Refresh</button>
-      <button id="closeTodos" aria-label="Close" autofocus>×</button>
-    </header>
-    <p id="todoStatus" role="status"></p>
-    <div id="todoGroups"></div>
-    <button id="setupTodos" class="primary" hidden>Choose Reminders list</button>
-    <form id="todoForm" hidden>
-      <label for="todoList">Apple Reminders</label>
-      <select id="todoList" required></select>
-      <button class="primary" id="connectTodos">Connect</button>
-    </form>
-    <details id="todoManage" hidden>
-      <summary>Apple Reminders</summary>
-      <button id="disconnectTodos">Disconnect</button>
-    </details>
-  </dialog>
+  <main id="todos" class="settings-page" aria-labelledby="todosTitle" hidden>
+    <div class="settings-content">
+      <div class="todo-toolbar">
+        <button id="closeTodos">Back to chat</button>
+        <button id="refreshTodos">Refresh</button>
+      </div>
+      <h1 id="todosTitle" tabindex="-1">To-dos</h1>
+      <p id="todoStatus" role="status"></p>
+      <form id="todoAdd" hidden>
+        <input id="todoTitle" aria-label="Add a task" placeholder="Add a task" required maxlength="500" pattern=".*\S.*">
+        <button class="primary">Add</button>
+      </form>
+      <div id="todoGroups"></div>
+      <details id="todoManage">
+        <summary>Apple Reminders</summary>
+        <div class="todo-options">
+          <button id="showTodos">Open in Reminders</button>
+          <button id="setupTodos">Choose Reminders list</button>
+          <button id="defaultTodos">Use Reflexio list</button>
+          <button id="exportTodos">Export for Todoist</button>
+          <button id="disconnectTodos">Disconnect</button>
+        </div>
+        <form id="todoForm" hidden>
+          <label for="todoList">Apple Reminders</label>
+          <select id="todoList" required></select>
+          <button class="primary" id="connectTodos">Connect</button>
+        </form>
+      </details>
+    </div>
+  </main>
   <dialog id="vaultDialog" class="popup" aria-labelledby="vaultDialogHeading">
     <h2 id="vaultDialogHeading">Set up notes folder</h2>
     <button type="button" id="vaultBrowse" hidden>Browse folders…</button>
@@ -848,7 +860,10 @@
         },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw Object.assign(Error((await r.json()).error || "Request failed: " + r.status), {status: r.status});
+      if (!r.ok) {
+        const detail = await r.json();
+        throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
+      }
       const result = await r.json();
       const after = r.headers.get("X-Reflexio-Task-After");
       onAccepted?.(after === null ? null : Number(after));
@@ -1221,7 +1236,12 @@
         navToggle.focus();
       }
     });
+    function hideTodos() {
+      el("#todos").hidden = true;
+      el("#openTodos").removeAttribute("aria-current");
+    }
     function showChat() {
+      hideTodos();
       const drawer = el("#dashboardDrawer");
       if (drawer.open) drawer.close();
       if (compact.matches) toggleNavigation(false);
@@ -1409,6 +1429,7 @@
       renderConnection();
     }
     function showSettingsPage(page) {
+      hideTodos();
       el("#dashboardSidebar").hidden = true;
       el("#dashboardPage").hidden = el("#sessionNotePage").hidden = true;
       el("#accountMenu").hidePopover();
@@ -1771,39 +1792,75 @@
     const todoForm = el("#todoForm"), todoList = el("#todoList"), refreshTodos = el("#refreshTodos");
     const todoManage = el("#todoManage");
     openTodos.hidden = "{{computer_use}}" !== "true";
+    const todoAdd = el("#todoAdd"), todoTitle = el("#todoTitle"), exportTodos = el("#exportTodos");
+    let todoSource = "", todoItems = [];
     openTodos.onclick = () => {
-      todos.showModal();
+      showChat();
+      chatFind.close();
+      el("#chat").hidden = true;
+      todos.hidden = false;
+      openTodos.setAttribute("aria-current", "page");
+      el("#todosTitle").focus();
       if (!refreshTodos.disabled) void loadTodos();
     };
-    el("#closeTodos").onclick = () => todos.close();
+    el("#closeTodos").onclick = () => {
+      showChat();
+      draft.focus();
+    };
     setupTodos.onclick = () => loadTodos("lists");
     refreshTodos.onclick = () => loadTodos();
     todoForm.onsubmit = event => {
       event.preventDefault();
       void loadTodos("connect", todoList.value);
     };
+    todoAdd.onsubmit = event => {
+      event.preventDefault();
+      void loadTodos("create", todoSource, {title: todoTitle.value});
+    };
+    el("#showTodos").onclick = () => loadTodos("show", todoSource);
+    el("#defaultTodos").onclick = () => loadTodos("connect", "reflexio");
     el("#disconnectTodos").onclick = () => loadTodos("connect", "");
-    async function loadTodos(action = "read", listId = "") {
+    exportTodos.onclick = () => {
+      const lines = ["TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG"];
+      for (const item of todoItems) {
+        if (item.done) continue;
+        const title = item.title.replaceAll('"', '""');
+        lines.push('task,"' + title + '",,4,1,,,' + (item.due || "") + ",en");
+      }
+      const link = node("a", "");
+      link.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
+      link.download = "Todos.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    function todoRow(item) {
+      const row = node("li", ""), label = node("label", "");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = item.done;
+      checkbox.onchange = () => loadTodos(item.done ? "reopen" : "complete", todoSource, {item_id: item.id});
+      label.append(checkbox, node("span", item.title));
+      row.append(label);
+      return row;
+    }
+    async function loadTodos(action = "read", listId = "", fields = {}) {
+      if (refreshTodos.disabled) return;
       const status = el("#todoStatus"), body = el("#todoGroups");
       refreshTodos.disabled = true;
-      todoManage.open = false;
-      setupTodos.hidden = todoForm.hidden = todoManage.hidden = true;
-      body.replaceChildren();
+      let connected = Boolean(todoSource), failed = false;
+      todoManage.open = action === "lists";
+      todoAdd.hidden = todoForm.hidden = true;
+      for (const button of todoManage.querySelectorAll("button")) button.disabled = true;
+      body.inert = true;
       status.textContent = localize("Loading…");
       try {
-        const response = await api("/todos", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({action, list_id: listId}),
-        });
-        const data = await response.json();
-        if (!response.ok) {
-          todoManage.hidden = !data.connected;
-          setupTodos.hidden = Boolean(data.connected);
-          throw Error();
+        let data = await post("/todos", {action, list_id: listId, ...fields});
+        if (action === "create") todoTitle.value = "";
+        if (["create", "complete", "reopen", "show"].includes(action)) {
+          data = await post("/todos", {action: "read"});
         }
         if (data.lists?.length === 0) {
           status.textContent = localize("Create a list in Apple Reminders, then try again.");
-          setupTodos.hidden = false;
           return;
         }
         if (data.lists) {
@@ -1814,15 +1871,21 @@
           todoList.focus();
           return;
         }
+        body.replaceChildren();
+        todoSource = data.list_id || "";
+        connected = Boolean(todoSource);
+        todoItems = data.items || [];
         if (!data.items) {
+          todoManage.open = true;
           status.textContent = localize("Connect a list from Apple Reminders to manage to-dos in chat.");
-          setupTodos.hidden = false;
           return;
         }
+        todoAdd.hidden = false;
+        if (action === "create" && !todos.hidden) todoTitle.focus();
         const done = data.items.filter(item => item.done);
         status.textContent = data.name + " · " + (data.items.length
           ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
-          : localize("Ask in chat to add a to-do."));
+          : localize("Add a task here or ask in chat."));
         const open = data.items.filter(item => !item.done);
         const dated = open.filter(item => item.due).sort((a, b) => a.due.localeCompare(b.due));
         const sections = [
@@ -1835,8 +1898,7 @@
           if (!items.length) continue;
           const list = node("ul", "");
           for (const item of items) {
-            const row = node("li", "");
-            row.append(node("span", item.title));
+            const row = todoRow(item);
             if (item.due && item.due !== data.today) {
               const date = new Date(item.due + "T12:00:00");
               row.append(node("time", date.toLocaleDateString(document.documentElement.lang || undefined, {dateStyle: "medium"})));
@@ -1848,14 +1910,24 @@
         if (done.length) {
           const finished = node("details", "");
           const completed = node("ul", "");
-          for (const item of done) completed.append(node("li", item.title));
+          for (const item of done) completed.append(todoRow(item));
           finished.append(node("summary", localize("Completed") + " (" + done.length + ")"), completed);
           body.append(finished);
         }
-        todoManage.hidden = false;
-      } catch {
+      } catch (error) {
+        failed = true;
+        connected = error.detail?.connected ?? connected;
         status.textContent = localize("Check Automation access to Reminders and refresh.");
+        body.replaceChildren();
+        todoItems = [];
+        todoManage.open = true;
       } finally {
+        body.inert = false;
+        for (const button of todoManage.querySelectorAll("button")) button.disabled = false;
+        el("#showTodos").hidden = failed || !todoSource;
+        el("#defaultTodos").hidden = !failed && todoSource === "reflexio";
+        el("#disconnectTodos").hidden = !connected;
+        exportTodos.hidden = !todoItems.some(item => !item.done);
         refreshTodos.disabled = false;
       }
     }

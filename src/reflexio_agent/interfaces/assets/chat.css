@@ -918,21 +918,28 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   .shortcut-row, .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
 }
 
-#todos { width: 32rem; padding: 20px; overflow-wrap: anywhere; }
-#todos header { display: flex; align-items: center; gap: 8px; }
-#todos h2 { margin: 0 auto 0 0; font-size: 1.25rem; }
-#closeTodos { border: none; background: transparent; font-size: 1.4rem; padding: 2px 8px; }
+#openTodos[aria-current] { background: var(--accent); font-weight: 600; }
+#todos { overflow-wrap: anywhere; }
+#todos .settings-content { grid-template-columns: minmax(0, 1fr); }
+body:has(#sidebar[hidden]) #todos .settings-content { margin-top: 52px; }
+.todo-toolbar, .todo-options, #todoAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
+.todo-toolbar { justify-content: space-between; }
+.todo-toolbar button { color: var(--subtle); background: transparent; border: none; }
+.todo-toolbar button:first-child { padding-left: 0; }
+.todo-toolbar button:first-child::before { content: "← "; }
+.todo-options { flex-wrap: wrap; }
 #todoStatus, #todos details { color: var(--subtle); }
-#todoStatus { margin: 8px 0 12px; font-size: .875rem; }
-#todos summary { cursor: pointer; margin: 12px 0; }
+#todoStatus { margin: -6px 0 8px; font-size: .875rem; }
+#todos summary { cursor: pointer; margin: 14px 0; }
 #todoForm:not([hidden]) { display: grid; gap: 10px; }
-#todoList { min-width: 0; width: 100%; }
+#todoList, #todoTitle { min-width: 0; width: 100%; }
+#todoAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
 #todoManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
 #todoGroups ul { margin: 0; padding: 0; list-style: none; }
-#todoGroups li { display: flex; gap: 10px; align-items: baseline; padding: 9px 0; }
+#todoGroups li { display: flex; gap: 10px; align-items: center; }
 #todoGroups li + li { border-top: 1px solid var(--line); }
-#todoGroups li::before { content: "○"; color: var(--subtle); }
-#todoGroups details li::before { content: "✓"; color: var(--ink); }
+#todoGroups label { display: flex; align-items: center; gap: 12px; cursor: pointer; flex: 1; padding: 12px 0; margin: 0; font-size: 1rem; font-weight: 400; }
+#todoGroups input { margin: 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--primary); }
+#todoGroups input:checked + span { text-decoration: line-through; }
 #todoGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
-#todoGroups time { margin-left: auto; color: var(--subtle); font-size: .8rem; flex-shrink: 0; }
-#todoGroups li span { min-width: 0; }
+#todoGroups time { color: var(--subtle); font-size: .8rem; flex-shrink: 0; }

@@ -1,4 +1,4 @@
-"""A single user-selected Apple Reminders list, shared with the Mac app."""
+"""A single Apple Reminders list, shared with the Mac app."""
 
 import hashlib
 import json
@@ -9,6 +9,8 @@ from filelock import FileLock
 from reflexio_agent.configuration import home, read_config
 from reflexio_agent.configuration.setup import write_config
 from reflexio_agent.tools.shell import command
+
+DEFAULT = "reflexio"
 
 # All input is JSON data, passed separately from the fixed automation script.
 _SCRIPT = """
@@ -21,8 +23,19 @@ function run(argv) {
                 id: list.id(), name: list.name(), account: account.name()
             }))));
     }
+    if (args.op === "exists") return JSON.stringify(app.lists.id().includes(args.list));
+    if (args.op === "initialize") {
+        const created = app.List({name: "Reflexio"});
+        app.lists.push(created);
+        return JSON.stringify(created.id());
+    }
     const list = app.lists.byId(args.list);
     if (list.id() !== args.list) throw Error("Missing list");
+    if (args.op === "show") {
+        app.show(list);
+        app.activate();
+        return "{}";
+    }
     if (args.op === "list") {
         const rows = list.reminders;
         const ids = rows.id(), titles = rows.name();
@@ -70,19 +83,41 @@ def _request(check=None, **data):
 
 
 def selected():
-    return read_config().get("reminders_list")
+    return read_config().get("reminders_list", DEFAULT)
 
 
 def configure(list_id):
-    if list_id and not any(row["id"] == list_id for row in _request(op="lists")):
+    if (
+        list_id
+        and list_id != DEFAULT
+        and not any(row["id"] == list_id for row in _request(op="lists"))
+    ):
         raise ValueError("Choose an available list.")
-    with FileLock(str(home() / "reminders.lock")), FileLock(str(home() / "config.lock")):
-        config = read_config()
-        if list_id:
-            config["reminders_list"] = list_id
-        else:
-            config.pop("reminders_list", None)
-        write_config(config)
+    with FileLock(str(home() / "reminders.lock")):
+        default_id = read_config().get("reminders_default")
+        missing = list_id == DEFAULT and default_id and not _request(op="exists", list=default_id)
+        with FileLock(str(home() / "config.lock")):
+            config = read_config()
+            if missing:
+                config.pop("reminders_default", None)
+            config["reminders_list"] = list_id or None
+            write_config(config)
+
+
+def _target(list_id, create=False):
+    # Called under reminders.lock. Keep the logical selection stable across a multi-step turn.
+    if not list_id or list_id != selected():
+        raise ValueError("The Reminders list changed. Start a new turn.")
+    if list_id != DEFAULT:
+        return list_id
+    identity = read_config().get("reminders_default")
+    if not identity and create:
+        identity = _request(op="initialize")
+        with FileLock(str(home() / "config.lock")):
+            config = read_config()
+            config["reminders_default"] = identity
+            write_config(config)
+    return identity
 
 
 def execute(list_id, args, check=None):
@@ -103,11 +138,17 @@ def execute(list_id, args, check=None):
             raise ValueError("Provide the reminder ID from list.")
         data["id"] = identity
     with FileLock(str(home() / "reminders.lock")):
-        if not list_id or list_id != selected():
-            raise ValueError("The Reminders list changed. Start a new turn.")
         if check:
             check()
-        result = _request(check=check, op=op, list=list_id, **data)
+        target = _target(list_id, create=op == "create")
+        if target:
+            if check:
+                check()
+            result = _request(check=check, op=op, list=target, **data)
+        elif op == "list":
+            result = {"name": "Reflexio", "items": []}
+        else:
+            raise ValueError("No reminders yet.")
     if op == "list" and check:
         items = sorted(result["items"], key=lambda item: item["done"])
         revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
@@ -129,14 +170,23 @@ def execute(list_id, args, check=None):
     return result
 
 
-def sidebar(action, list_id=""):
+def sidebar(action, list_id="", title="", item_id=""):
     if action == "lists":
         return {"lists": _request(op="lists")}
     if action == "connect":
         configure(list_id)
+    elif action == "show":
+        with FileLock(str(home() / "reminders.lock")):
+            return _request(op="show", list=_target(list_id, create=True))
+    elif action in {"create", "complete", "reopen"}:
+        return execute(list_id, {"op": action, "title": title, "id": item_id})
     elif action != "read":
         raise ValueError("Unknown list action.")
     current = selected()
     if not current:
         return {}
-    return {**execute(current, {"op": "list"}), "today": date.today().isoformat()}
+    return {
+        **execute(current, {"op": "list"}),
+        "today": date.today().isoformat(),
+        "list_id": current,
+    }

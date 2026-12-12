@@ -1,6 +1,12 @@
 {
   "label": "日本語",
   "messages": {
+    "Add a task": "タスクを追加",
+    "Add": "追加",
+    "Open in Reminders": "リマインダーで開く",
+    "Use Reflexio list": "Reflexio リストを使う",
+    "Export for Todoist": "Todoist 用に書き出す",
+    "Add a task here or ask in chat.": "ここでタスクを追加するか、チャットで依頼してください。",
     "Create a list in Apple Reminders, then try again.": "リマインダーでリストを作成し、もう一度お試しください。",
     "To-dos": "タスク",
     "Choose Reminders list": "リマインダーのリストを選択",
