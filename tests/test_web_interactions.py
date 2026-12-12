@@ -2546,7 +2546,8 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
       const style = getComputedStyle(select);
       const measure = document.createElement('canvas').getContext('2d');
       measure.font = style.fontSize + ' ' + style.fontFamily;
-      const width = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const width = select.clientWidth - padding;
       return width >= measure.measureText(select.querySelector('option[value=review]').text).width;
     }""")
 
