@@ -1,6 +1,7 @@
 {
   "label": "한국어",
   "messages": {
+    "Create a list in Apple Reminders, then try again.": "미리 알림에서 목록을 만든 후 다시 시도하세요.",
     "To-dos": "할 일",
     "Choose Reminders list": "미리 알림 목록 선택",
     "Apple Reminders": "Apple 미리 알림",

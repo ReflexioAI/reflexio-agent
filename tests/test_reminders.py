@@ -23,6 +23,14 @@ def test_list_scope_and_actions(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         reminders.sidebar("connect", "missing")
     assert reminders.sidebar("connect", "work")["items"] == []
+
+    def cancel():
+        raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        reminders.execute("work", {"op": "create", "title": "Cancelled"}, cancel)
+    assert calls[-1]["op"] == "list"
+    assert reminders.execute("work", {"op": "list"}, lambda: None)["next_offset"] is None
     reminders.execute("work", {"op": "create", "title": " Test ", "list": "other"})
     assert calls[-1] == {"op": "create", "title": "Test", "list": "work"}
     reminders.execute("work", {"op": "schedule", "id": "one", "due": "2027-02-03"})
@@ -47,6 +55,7 @@ def test_todos_review(chat_page, launch_link):
     page = chat_page
     results = [
         {},
+        {"lists": []},
         {"lists": [{"name": "Test", "account": "Local", "id": "one"}]},
         {"name": "Test", "items": []},
         {
@@ -65,6 +74,8 @@ def test_todos_review(chat_page, launch_link):
     page.route("**/todos", lambda route: route.fulfill(json=results.pop(0)))
     page.locator("#chat textarea").fill("draft")
     page.locator("#openTodos").click()
+    page.locator("#setupTodos").click()
+    expect(page.locator("#todoStatus")).to_contain_text("Create a list")
     page.locator("#setupTodos").click()
     page.locator("#todoList").select_option("one")
     page.locator("#connectTodos").click()

@@ -1775,7 +1775,21 @@
       body.replaceChildren();
       status.textContent = localize("Loading…");
       try {
-        const data = await post("/todos", {action, list_id: listId});
+        const response = await api("/todos", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({action, list_id: listId}),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          todoManage.hidden = !data.connected;
+          setupTodos.hidden = Boolean(data.connected);
+          throw Error();
+        }
+        if (data.lists?.length === 0) {
+          status.textContent = localize("Create a list in Apple Reminders, then try again.");
+          setupTodos.hidden = false;
+          return;
+        }
         if (data.lists) {
           todoList.replaceChildren(new Option(localize("Choose Reminders list"), ""));
           for (const list of data.lists) todoList.add(new Option(list.account + " · " + list.name, list.id));
@@ -1825,7 +1839,6 @@
         todoManage.hidden = false;
       } catch {
         status.textContent = localize("Check Automation access to Reminders and refresh.");
-        todoManage.hidden = false;
       } finally {
         refreshTodos.disabled = false;
       }

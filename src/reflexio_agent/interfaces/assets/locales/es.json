@@ -1,6 +1,7 @@
 {
   "label": "Español",
   "messages": {
+    "Create a list in Apple Reminders, then try again.": "Crea una lista en Recordatorios y vuelve a intentarlo.",
     "To-dos": "Tareas",
     "Choose Reminders list": "Elegir lista de Recordatorios",
     "Apple Reminders": "Recordatorios de Apple",

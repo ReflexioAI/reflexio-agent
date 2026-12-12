@@ -1,6 +1,7 @@
 {
   "label": "日本語",
   "messages": {
+    "Create a list in Apple Reminders, then try again.": "リマインダーでリストを作成し、もう一度お試しください。",
     "To-dos": "タスク",
     "Choose Reminders list": "リマインダーのリストを選択",
     "Apple Reminders": "Appleリマインダー",

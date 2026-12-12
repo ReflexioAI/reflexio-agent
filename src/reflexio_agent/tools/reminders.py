@@ -23,9 +23,14 @@ function run(argv) {
     const list = app.lists.byId(args.list);
     if (list.id() !== args.list) throw Error("Missing list");
     if (args.op === "list") {
-        const items = list.reminders().map(item => {
-            const due = item.dueDate();
-            return {id: item.id(), title: item.name(), done: item.completed(),
+        const rows = list.reminders;
+        const ids = rows.id(), titles = rows.name();
+        const dates = rows.dueDate(), done = rows.completed();
+        if ([titles, dates, done].some(values => values.length !== ids.length) ||
+            JSON.stringify(ids) !== JSON.stringify(rows.id())) throw Error("List changed");
+        const items = ids.map((id, i) => {
+            const due = dates[i];
+            return {id, title: titles[i], done: done[i],
                 due: due ? new Date(due - due.getTimezoneOffset() * 60000)
                     .toISOString().slice(0, 10) : null};
         });
@@ -50,11 +55,12 @@ function run(argv) {
 """
 
 
-def _request(**data):
+def _request(check=None, **data):
     result = command(
         ["/usr/bin/osascript", "-l", "JavaScript", "-", json.dumps(data)],
         stdin=_SCRIPT,
         timeout=30,
+        check=check,
         limit=2 << 20,
     )
     if result["returncode"]:
@@ -78,7 +84,7 @@ def configure(list_id):
         write_config(config)
 
 
-def execute(list_id, args):
+def execute(list_id, args, check=None):
     op = args["op"]
     if op not in {"list", "create", "rename", "schedule", "complete", "reopen", "delete"}:
         raise ValueError("Unknown to-do action.")
@@ -98,7 +104,19 @@ def execute(list_id, args):
     with FileLock(str(home() / "reminders.lock")):
         if not list_id or list_id != selected():
             raise ValueError("The Reminders list changed. Start a new turn.")
-        return _request(op=op, list=list_id, **data)
+        if check:
+            check()
+        result = _request(check=check, op=op, list=list_id, **data)
+    if op == "list" and check:
+        offset = args.get("offset", 0)
+        if type(offset) is not int or offset < 0:
+            raise ValueError("Provide a nonnegative offset.")
+        items = sorted(result["items"], key=lambda item: item["done"])
+        page = items[offset : offset + 25]
+        for item in page:
+            item["title"] = item["title"][:500]
+        return {"items": page, "next_offset": offset + 25 if offset + 25 < len(items) else None}
+    return result
 
 
 def sidebar(action, list_id=""):

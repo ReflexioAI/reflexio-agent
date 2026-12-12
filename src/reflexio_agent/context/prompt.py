@@ -20,7 +20,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     if capabilities.reminders_list:
         tools += (
             "\n\nThe To-dos sidebar uses one connected Apple Reminders list. Use "
-            '{"tool":"todos","args":{"op":"list"}} for personal tasks. Use op=create with '
+            '{"tool":"todos","args":{"op":"list"}} for personal tasks. '
+            "Pass next_offset as offset for further pages. Use op=create with "
             f"title and optional due (YYYY-MM-DD, today is {date.today()}) for a new task. "
             "For existing tasks list first, then pass its exact id and "
             "op=rename (also title), schedule (also due, replaces time with an all-day date), "

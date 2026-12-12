@@ -1,6 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Create a list in Apple Reminders, then try again.": "请在 Apple 提醒事项中创建列表，然后重试。",
     "To-dos": "待办事项",
     "Choose Reminders list": "选择提醒事项列表",
     "Apple Reminders": "Apple 提醒事项",

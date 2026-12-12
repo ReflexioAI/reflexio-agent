@@ -703,7 +703,7 @@ def serve(
                     try:
                         result = reminders.sidebar(args["action"], args.get("list_id", ""))
                     except (ValueError, OSError):
-                        return self.reply(409, {})
+                        return self.reply(409, {"connected": bool(reminders.selected())})
                     return self.reply(200, result)
                 if self.path == "/vault":
                     return self.change_vault(args)

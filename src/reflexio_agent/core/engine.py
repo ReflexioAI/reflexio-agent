@@ -139,7 +139,7 @@ class Environment:
 
     def dispatch(self, tool, args, source):
         if tool == "todos" and self.capabilities.reminders_list:
-            return reminders.execute(self.capabilities.reminders_list, args)
+            return reminders.execute(self.capabilities.reminders_list, args, self.requests.check)
         if tool == "vault" and self.vault_root is not None:
             if args.get("op") == "save_session":
                 return session_notes.save(
