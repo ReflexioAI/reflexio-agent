@@ -409,6 +409,11 @@ footer { position: relative; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px; border-block: 1px solid var(--line); }
 .settings-row label { margin: 0; font-size: .9375rem; }
 .settings-row .settings-status:empty { display: block; }
+.settings-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.settings-choice :is(h2, label) { margin: 0; }
+.settings-choice:has(> select) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, min(56%, 14rem)); }
+.settings-choice > select { min-width: 0; }
+.settings-choice > .settings-inline { min-width: 0; max-width: 100%; }
 .settings-switch { appearance: none; flex: none; width: 34px; height: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent); padding: 2px; margin: 0; cursor: pointer; }
 .settings-switch::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--subtle); }
 .settings-switch:checked { border-color: var(--ink); background: var(--ink); }

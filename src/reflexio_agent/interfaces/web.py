@@ -44,6 +44,7 @@ from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
+from reflexio_agent.interfaces.locales import locale_script
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -302,6 +303,8 @@ def serve(
                 return self.reply(
                     200, (ui / (path[1:] + ".gz")).read_bytes(), "text/javascript", encoding="gzip"
                 )
+            if path == "/assets/locales.js":
+                return self.reply(200, locale_script(), "text/javascript")
             if path in assets:
                 return self.reply(200, (ui / path[1:]).read_bytes(), assets[path])
             if path == "/local-start" and self.local():
