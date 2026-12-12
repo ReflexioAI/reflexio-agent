@@ -23,6 +23,7 @@ function run(argv) {
                 id: list.id(), name: list.name(), account: account.name()
             }))));
     }
+    if (args.op === "authorize") return JSON.stringify(app.lists.length);
     if (args.op === "exists") return JSON.stringify(app.lists.id().includes(args.list));
     if (args.op === "initialize") {
         const created = app.List({name: "Reflexio"});
@@ -112,7 +113,12 @@ def _target(list_id, create=False, check=None):
         return list_id
     identity = read_config().get("reminders_default")
     if not identity and create:
-        identity = _request(op="initialize", check=check)
+        if check:
+            # Allow Stop during the macOS permission prompt. Once the native write
+            # starts, save its ID before honoring cancellation of the task itself.
+            _request(op="authorize", check=check)
+            check()
+        identity = _request(op="initialize")
         with FileLock(str(home() / "config.lock")):
             config = read_config()
             config["reminders_default"] = identity

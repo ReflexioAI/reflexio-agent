@@ -1884,7 +1884,6 @@
           return;
         }
         todoAdd.hidden = false;
-        if (action === "create" && !todos.hidden) todoTitle.focus();
         const done = data.items.filter(item => item.done);
         status.textContent = data.name + " · " + (data.items.length
           ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
@@ -1926,6 +1925,7 @@
         todoManage.open = true;
       } finally {
         todoAdd.inert = body.inert = false;
+        if (action === "create" && !failed && !todos.hidden) todoTitle.focus();
         for (const button of todoManage.querySelectorAll("button")) button.disabled = false;
         el("#showTodos").hidden = failed || !todoSource;
         el("#defaultTodos").hidden = !failed && todoSource === "reflexio";

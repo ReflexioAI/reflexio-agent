@@ -86,7 +86,7 @@ def test_default_list_is_created_once_and_can_be_restored(tmp_path, monkeypatch)
         pass
 
     reminders.execute(source, {"op": "create", "title": "first"}, check)
-    assert calls[0]["check"] is check
+    assert calls.pop(0) == {"op": "authorize", "check": check}
     reminders.sidebar("create", source, title="second")
     reminders.sidebar("complete", source, item_id="one")
     reminders.sidebar("reopen", source, item_id="one")
@@ -100,6 +100,26 @@ def test_default_list_is_created_once_and_can_be_restored(tmp_path, monkeypatch)
     monkeypatch.setattr(reminders, "_request", lambda **kwargs: False)
     assert reminders.sidebar("connect", source)["items"] == []
     assert "reminders_default" not in reminders.read_config()
+
+
+@pytest.mark.unit
+def test_cancel_after_list_creation_preserves_identity(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    calls = []
+
+    def request(**args):
+        calls.append(args["op"])
+        return "native"
+
+    def check():
+        if "initialize" in calls:
+            raise InterruptedError
+
+    monkeypatch.setattr(reminders, "_request", request)
+    with pytest.raises(InterruptedError):
+        reminders.execute(reminders.DEFAULT, {"op": "create", "title": "cancelled"}, check)
+    assert calls == ["authorize", "initialize"]
+    assert reminders.read_config()["reminders_default"] == "native"
 
 
 @pytest.mark.e2e
@@ -135,6 +155,7 @@ def test_todos_review(chat_page, launch_link):
     expect(page.locator("main#todos")).to_be_visible()
     page.locator("#todoTitle").fill('Buy "apples", pears')
     page.locator("#todoTitle").press("Enter")
+    expect(page.locator("#todoTitle")).to_be_focused()
     page.locator("#todoGroups input").check()
     page.locator("#todoGroups summary").click()
     page.locator("#todoGroups input").uncheck()
