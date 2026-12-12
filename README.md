@@ -70,11 +70,19 @@ to summarize the conversation into a note. Open **View session note** beneath
 the composer to read it in the Dashboard and return to its source chat.
 Summarizing again appends to the same Markdown file so edits are preserved.
 
+In desktop or browser chat, attach a PDF or Word document with the file picker
+or drag and drop it into the composer. Ask a question such as “Explain this
+report and point me to the relevant pages.” Reflexio extracts text locally
+from uploads up to 10 MB and sends the extracted text to the selected AI
+provider. The reader extracts the text layer, including existing OCR text,
+and marks excerpts when a document exceeds the reading budget.
+
 In **Settings → Notes**, enable **Save notes for useful attachments** to let
-Reflexio review recent completed turns with images or supported UTF-8 text
-documents. The selected AI provider receives the attachments and accompanying
-messages. It saves a note when it identifies material worth revisiting.
-Automatic review leaves an existing linked note alone.
+Reflexio review recent completed turns with images or supported documents. It
+saves a note when it identifies material worth revisiting. Enable **Keep
+session notes up to date** to let the selected AI provider review existing
+linked notes alongside new completed turns. Reflexio appends meaningful
+changes to the same file and preserves your edits.
 
 ## To-dos on Mac
 

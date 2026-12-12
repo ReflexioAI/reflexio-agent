@@ -172,14 +172,14 @@ class Session:
         rows = self.events()
         target = next((row for row in rows if row["id"] == event_id), None)
         if target is None:
-            return None
+            return {}
         return next(
             (
-                row["data"]["name"]
+                row["data"]
                 for row in rows
                 if row["run"] == target["run"] and row["kind"] == "document_attachment"
             ),
-            None,
+            {},
         )
 
     def retry_branch(self, event_id):
