@@ -1,4 +1,5 @@
 import json
+import secrets
 import select
 import shlex
 import sys
@@ -11,6 +12,7 @@ from uuid import uuid4
 from prompt_toolkit import prompt
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.keys import Keys
+from prompt_toolkit.patch_stdout import patch_stdout
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.table import Table
@@ -123,7 +125,12 @@ def read_attachment(path: Path) -> tuple[str, bytes | None]:
             raise
         if len(data) > 16_000 or b"\x00" in data:
             raise ValueError("Choose UTF-8 text up to 16 KB, or an image up to 1 MB.") from None
-        return f"\n{path.name}\n{data.decode('utf-8')}", None
+        # Learning treats the tagged block as attached material, not the user's own words.
+        # The random tag keeps file content from closing the block early.
+        tag = secrets.token_hex(8)
+        name = " ".join(path.name.splitlines())
+        content = data.decode("utf-8")
+        return f"\n\n[Attached file {tag}: {name}]\n{content}\n[End of attached file {tag}]", None
     if len(data) > MAX_IMAGE_BYTES:
         raise ValueError("Choose an image up to 1 MB.")
     return "", data
@@ -157,20 +164,78 @@ def terminal_host_prompt():
     return approve
 
 
+# Notices include learning warnings, such as rules that no longer fit the prompt.
+LEARNING_UPDATES = {"memory_updated", "skill_updated", "learning_warning", "notice"}
+
+
+class LearningNotices:
+    """Print each background memory or skill update once, including while the prompt is open.
+
+    Every chat opened in this terminal stays watched, so a job that finishes after the user
+    switches chats still reports its change.
+    """
+
+    def __init__(self, console):
+        self.console = console
+        self.lock = threading.Lock()
+        self.printed: set[str] = set()
+        self.watched: dict[str, list] = {}  # session id -> [session, since, journal stamp]
+
+    def watch(self, session, since):
+        with self.lock:
+            self.watched.setdefault(session.id, [session, since, None])
+
+    def flush(self):
+        with self.lock:
+            for state in self.watched.values():
+                session, since, stamp = state
+                # Parse a journal only after it changes; idle prompts stay cheap.
+                try:
+                    info = session.log.stat()
+                    if stamp == (info.st_size, info.st_mtime_ns):
+                        continue
+                    state[2] = (info.st_size, info.st_mtime_ns)
+                    events = session.events()
+                except FileNotFoundError:
+                    continue  # The chat was deleted.
+                for e in events[since:]:
+                    if e["kind"] in LEARNING_UPDATES and e["id"] not in self.printed:
+                        self.printed.add(e["id"])
+                        data = e["data"]
+                        self.console.print(
+                            e["kind"],
+                            display_text(data) if isinstance(data, str) else data,
+                            markup=False,
+                        )
+
+
 def chat(identity, demo, secret):
-    with (
-        ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker,
-        ThreadPoolExecutor(max_workers=1, thread_name_prefix="title") as title_worker,
-    ):
-        _chat(identity, demo, secret, learning_worker, title_worker)
+    notices = LearningNotices(Console())
+    stopped = threading.Event()
+
+    def poll():
+        while not stopped.wait(0.5):
+            notices.flush()
+
+    threading.Thread(target=poll, daemon=True).start()
+    try:
+        with (
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker,
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="title") as title_worker,
+        ):
+            _chat(identity, demo, secret, learning_worker, title_worker, notices)
+    finally:
+        stopped.set()
+    # Report work the learning worker finished while draining on exit.
+    notices.flush()
 
 
-def _chat(identity, demo, secret, learning_worker, title_worker):
-    console = Console()
+def _chat(identity, demo, secret, learning_worker, title_worker, notices):
+    console = notices.console
     host_prompt = terminal_host_prompt()
     s = Session(identity or str(uuid4()))
 
-    def render(events):
+    def render(events, live=True):
         for e in events:
             if e["kind"] == "assistant":
                 console.print(Markdown(display_text(terminal_reply(str(e["data"])))))
@@ -181,12 +246,16 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
                     console.print(table)
                 elif isinstance(result, dict) and isinstance(result.get("artifact"), str):
                     console.print("Artifact:", display_text(result["artifact"]), markup=False)
+            elif live and e["kind"] in LEARNING_UPDATES:
+                # Live updates go through the notices so each prints exactly once.
+                notices.flush()
             elif e["kind"] not in {
                 "request",
                 "usage",
                 "tool_started",
                 "learning_error",
                 "skill_used",
+                "rules_used",
             }:
                 data = e["data"]
                 console.print(
@@ -229,14 +298,18 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
             f"Attached: {attachment_name}  ·  /detach" if attachment else ""
         )
 
-    render(s.events())
+    history = s.events()
+    render(history, live=False)
+    notices.watch(s, len(history))
     while True:
         try:
-            text = prompt(
-                "You › ",
-                key_bindings=bindings,
-                bottom_toolbar=toolbar,
-            ).strip()
+            # Background learning notices print above the open prompt.
+            with patch_stdout(raw=True):
+                text = prompt(
+                    "You › ",
+                    key_bindings=bindings,
+                    bottom_toolbar=toolbar,
+                ).strip()
         except (EOFError, KeyboardInterrupt):
             return
         attachment_error = ""
@@ -256,7 +329,9 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
             host_prompt = terminal_host_prompt()
             s = Session(str(uuid4()) if text == "/new" else text.split()[1])
             console.print(s.id)
-            render(s.events())
+            history = s.events()
+            render(history, live=False)
+            notices.watch(s, len(history))
             continue
         if text == "/attach":
             console.print("Use /attach PATH to stage a file.")

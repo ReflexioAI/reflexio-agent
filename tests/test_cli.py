@@ -57,3 +57,40 @@ def test_removed_aliases_and_misplaced_options_are_rejected(args, monkeypatch):
     with pytest.raises(SystemExit) as error:
         cli.agent_main()
     assert error.value.code == 2
+
+
+@pytest.mark.integration
+def test_plain_ask_reports_learning_changes_on_stderr(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def send(session, message, *args, **kwargs):
+        session.add("r", "assistant", "Done.")
+        session.add(
+            "r", "skill_updated", {"skill": "answer-first", "removed": False, "change": "c1"}
+        )
+        session.add("r", "memory_updated", {"memory": "home", "removed": True})
+        session.add("r", "finished", "complete")
+
+    monkeypatch.setattr(cli, "send", send)
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Hi", "--demo"])
+    cli.agent_main()
+    output = capsys.readouterr()
+    assert output.out.strip() == "Done."
+    assert "Saved skill answer-first · /undo c1" in output.err
+    assert "Removed memory home" in output.err
+
+
+@pytest.mark.integration
+def test_plain_ask_sends_learning_warnings_to_stderr(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def send(session, message, *args, **kwargs):
+        session.add("r", "assistant", "Done.")
+        session.add("r", "learning_warning", "These standing rules no longer fit: x")
+        session.add("r", "finished", "complete")
+
+    monkeypatch.setattr(cli, "send", send)
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Hi", "--demo"])
+    cli.agent_main()
+    output = capsys.readouterr()
+    assert output.out.strip() == "Done." and "no longer fit" in output.err

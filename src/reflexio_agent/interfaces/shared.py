@@ -1,4 +1,5 @@
 import json
+from itertools import islice
 from uuid import uuid4
 
 from reflexio_agent.components import apply, show, undo
@@ -21,6 +22,13 @@ def sessions():
         and not (p / "deleted").exists()
         and not (p / "archived").exists()
     ]
+
+
+def _record(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None  # Skip unreadable records so valid proposals stay listed.
 
 
 def candidates():
@@ -64,11 +72,15 @@ def send(
         )
     elif cmd in {"/candidates", "/show", "/apply", "/undo", "/library"}:
         if cmd == "/candidates":
-            value = "\n".join(
-                f"{p.name}  {i['kind']}/{i['name']}"
-                for p in candidates()[:50]
-                if (i := json.loads(p.read_text()))
+            # Learned skills install directly; their records stay available to /show and /undo.
+            pending = (
+                (p, i)
+                for p in candidates()
+                if isinstance(i := _record(p), dict)
+                and {"kind", "name"} <= i.keys()
+                and not i.get("installed")
             )
+            value = "\n".join(f"{p.name}  {i['kind']}/{i['name']}" for p, i in islice(pending, 50))
         elif cmd == "/show":
             try:
                 value = show(arg.strip())

@@ -38,7 +38,9 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest() if value is not None else None
 
 
-def propose(kind, name, body, evidence, *, expected: str | None = "current"):
+def propose(
+    kind, name, body, evidence, *, expected: str | None = "current", installed=False, turn=None
+):
     path = target(kind, name)
     if body is not None:
         if not isinstance(body, str) or not 0 < len(body) <= 50000:
@@ -58,39 +60,104 @@ def propose(kind, name, body, evidence, *, expected: str | None = "current"):
         previous=old,
         base=digest(old) if expected == "current" else expected,
         evidence=evidence,
+        installed=installed,
     )
+    if turn is not None:
+        record["turn"] = turn
     _replace_text(folder / identity, json.dumps(record))
     return identity
 
 
-def stage_learned_skill(name, body, evidence, expected):
+def learned_revision(name, revision, before=None):
+    """Whether the latest change to a skill was an automatic install that left `revision`.
+
+    A later /undo or manual edit is not a learned revision, so queued learning cannot
+    overwrite it. Deletions count: a learned revocation leaves the revision None. The
+    install must come from a turn that started `before` the turn now learning.
+    """
+    folder = home() / "learning" / "candidates"
+    latest = None
+    for path in folder.iterdir() if folder.is_dir() else ():
+        try:
+            record = json.loads(path.read_text())
+            stamp = path.stat().st_mtime_ns
+        except (OSError, ValueError):
+            continue
+        # Only applied changes count; a pending proposal has not changed the skill.
+        if (
+            isinstance(record, dict)
+            and record.get("installed")
+            and record.get("kind") == "skills"
+            and record.get("name") == name
+            and (latest is None or stamp > latest[0])
+        ):
+            latest = (stamp, record)
+    if latest is None:
+        return False
+    record = latest[1]
+    evidence = record.get("evidence")
+    undone = isinstance(evidence, list) and evidence[:1] == ["undo"]
+    body = record.get("body")
+    turn = record.get("turn")
+    return (
+        bool(record.get("installed"))
+        and not undone
+        and isinstance(turn, (int, float))
+        and before is not None
+        and turn < before
+        # The install happened after this turn started, so it is not an older restored state.
+        and latest[0] / 1e9 > before
+        and (body is None or isinstance(body, str))
+        and digest(body) == revision
+    )
+
+
+def undone_since(name, since):
+    """Whether the user undid an automatic change to this skill after `since`."""
+    folder = home() / "learning" / "candidates"
+    for path in folder.iterdir() if folder.is_dir() else ():
+        try:
+            record = json.loads(path.read_text())
+            stamp = path.stat().st_mtime
+        except (OSError, ValueError):
+            continue
+        evidence = record.get("evidence") if isinstance(record, dict) else None
+        if (
+            isinstance(evidence, list)
+            and evidence[:1] == ["undo"]
+            and record.get("installed")
+            and record.get("kind") == "skills"
+            and record.get("name") == name
+            and stamp > since
+        ):
+            return True
+    return False
+
+
+def install_learned_skill(name, body, evidence, expected, turn=None, guard=None):
+    """Install a learned skill now and keep its change record for /show and /undo.
+
+    `turn` is the source turn's start time, so a later job can tell which turn came first.
+    """
     with FileLock(str(home() / "changes.lock")):
         path = target("skills", name)
         old = path.read_text() if path.exists() else None
+        if guard is not None:
+            guard(digest(old))  # Under the same lock as the write.
         if digest(old) != expected:
             raise ValueError("Component changed during learning")
-        folder = home() / "learning" / "candidates"
-        if _has_matching_proposal(folder, name, body, expected):
+        if old == body:
             return None
-        return propose("skills", name, body, evidence, expected=expected)
-
-
-def _has_matching_proposal(folder, name, body, expected):
-    for path in folder.iterdir() if folder.is_dir() else ():
+        identity = propose(
+            "skills", name, body, evidence, expected=expected, installed=True, turn=turn
+        )
         try:
-            if str(UUID(path.name)) != path.name or path.is_symlink():
-                continue
-            record = json.loads(path.read_text())
-        except (OSError, ValueError):
-            continue
-        if isinstance(record, dict) and (
-            record.get("kind"),
-            record.get("name"),
-            record.get("body"),
-            record.get("base"),
-        ) == ("skills", name, body, expected):
-            return True
-    return False
+            _write("skills", name, body, expected)
+        except Exception:
+            # The skill did not change, so its record must not count as installed.
+            (home() / "learning" / "candidates" / identity).unlink(missing_ok=True)
+            raise
+        return identity
 
 
 def apply(identity):
@@ -131,15 +198,21 @@ def undo(identity):
             return {"kind": "memory", "name": name}
 
     item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
-    return apply(
-        propose(
-            item["kind"],
-            item["name"],
-            item["previous"],
-            ["undo", identity],
-            expected=digest(item["body"]),
-        )
+    reverse = propose(
+        item["kind"],
+        item["name"],
+        item["previous"],
+        ["undo", identity],
+        expected=digest(item["body"]),
+        # Undoing an automatic install is itself applied, so it is not a pending proposal.
+        installed=bool(item.get("installed")),
     )
+    try:
+        return apply(reverse)
+    except Exception:
+        # A failed undo leaves no record, so it cannot affect later revision checks.
+        (home() / "learning" / "candidates" / reverse).unlink(missing_ok=True)
+        raise
 
 
 def _write(kind, name, body, expected, *, backup=False):

@@ -1,6 +1,7 @@
 import base64
 import json
 import logging
+import re
 import time
 from contextlib import nullcontext, suppress
 from dataclasses import replace
@@ -16,7 +17,11 @@ from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.search import search_catalog
-from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
+from reflexio_agent.conversation_learning import (
+    InvalidLearningResponse,
+    extract,
+    prior_context,
+)
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
@@ -24,7 +29,7 @@ from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
-from reflexio_agent.skills import resource
+from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools import desktop_apps, host, reusable, vault
 from reflexio_agent.tools.browser import Browser
@@ -246,6 +251,9 @@ class Environment:
 
 
 def invoke(env, task, context):
+    # Standing rules reach every invocation, including delegated agents and workflow steps.
+    if rules := standing_rules(env.catalog):
+        context = "Standing rules from installed skills:\n" + rules + "\n\n" + context
     if env.instructions:
         context = (
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
@@ -292,6 +300,68 @@ def invoke(env, task, context):
         messages.append(
             {"role": "user", "content": "Tool observation: " + json.dumps([observation])}
         )
+
+
+def _rules(catalog):
+    return [
+        name
+        for kind, name in catalog.entries
+        if kind == "skills" and is_rule(catalog.entries[kind, name])
+    ]
+
+
+def select_rules(catalog, budget=12000):
+    """Rule skills that fit the shared budget, as (name, entry text) pairs.
+
+    Every rule first gets its one-line description, then bodies are added in order while
+    room remains, so one long rule cannot keep later rules out of the prompt.
+    """
+    rules = []
+    for name in _rules(catalog):
+        body = re.sub(
+            r"\A---\r?\n.*?\r?\n---\r?\n?", "", catalog.entries["skills", name], flags=re.S
+        )
+        description = " ".join(catalog.descriptions["skills", name].split())
+        rules.append((name, f"skills/{name}: {description}", body.strip()))
+    selected, used = [], 0
+    for name, line, _ in rules:
+        if used + len(line) + 1 <= budget:
+            selected.append(name)
+            used += len(line) + 1
+    entries = {name: line for name, line, _ in rules if name in selected}
+    for name, line, body in rules:
+        if name in entries and body and used + len(body) + 1 <= budget:
+            entries[name] = line + "\n" + body
+            used += len(body) + 1
+    return [(name, entries[name]) for name in selected]
+
+
+def standing_rules(catalog, budget=12000):
+    """Rule skills with their instruction bodies; the model receives exactly these."""
+    selected = select_rules(catalog, budget)
+    lines = [entry for _, entry in selected]
+    if omitted := len(_rules(catalog)) - len(selected):
+        lines.append(f"{omitted} more standing rules; use search to find them.")
+    return "\n".join(lines)
+
+
+def installed_skills(catalog, budget=8000):
+    """List procedure skills on whole lines within the budget; rules come via invoke()."""
+    rules = set(_rules(catalog))
+    lines = [
+        f"skills/{name}: {' '.join(catalog.descriptions[kind, name].split())[:300]}"
+        for kind, name in catalog.entries
+        if kind == "skills" and name not in rules
+    ]
+    listed = []
+    for line in lines:
+        if sum(len(entry) + 1 for entry in listed) + len(line) > budget:
+            listed.append(
+                f"{len(lines) - len(listed)} more installed skills; use search to find them."
+            )
+            break
+        listed.append(line)
+    return "\n".join(listed)
 
 
 def run(
@@ -392,6 +462,7 @@ def run(
         }
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
+        turn_started = time.time()
         event("started", started)
         try:
             if not demo and config["provider"] == "chatgpt":
@@ -420,14 +491,20 @@ def run(
             )
 
             def record_learning(changes):
-                proposals = []
                 for change in changes:
-                    if isinstance(change, dict):
-                        event("memory_updated", change)
-                    else:
-                        proposals.append(change)
-                if proposals or not changes:
-                    event("candidates", proposals)
+                    event("memory_updated" if "memory" in change else "skill_updated", change)
+                if not changes:
+                    event("candidates", [])
+                elif any("skill" in change for change in changes):
+                    # Tell the user when the rule budget leaves an installed rule unsent.
+                    current = Catalog.load(("skills",))
+                    sent = {name for name, _ in select_rules(current)}
+                    if left := [name for name in _rules(current) if name not in sent]:
+                        event(
+                            "learning_warning",
+                            "These standing rules no longer fit the prompt and will not apply: "
+                            + ", ".join(left),
+                        )
 
             def report_learning_error(reason):
                 logging.getLogger("reflexio_agent.conversation_learning").info(
@@ -445,7 +522,15 @@ def run(
                 try:
                     evidence = [e for e in session.events() if e["run"] == identity]
                     if learning_worker is None:
-                        ids = extract(evidence, requests, catalog, prior_turns=learning_context)
+                        ids = extract(
+                            evidence,
+                            requests,
+                            catalog,
+                            prior_turns=learning_context,
+                            on_write_error=report_learning_error,
+                            turn_versions=started["components"],
+                            turn_started=turn_started,
+                        )
                     else:
                         ids = extract(
                             evidence,
@@ -453,6 +538,9 @@ def run(
                             Catalog.load(),
                             commit=session.learning_commit,
                             prior_turns=learning_context,
+                            on_write_error=report_learning_error,
+                            turn_versions=started["components"],
+                            turn_started=turn_started,
                         )
                     if ids:
                         record_learning(ids)
@@ -517,7 +605,16 @@ def run(
                 if operation.is_recording():
                     event("trace", format(operation.get_span_context().trace_id, "032x"))
                 if tune or extract_only:
-                    record_learning(extract(history, requests, catalog, offline=tune))
+                    record_learning(
+                        extract(
+                            history,
+                            requests,
+                            catalog,
+                            offline=tune,
+                            # A manual command shows a failed write next to its other results.
+                            on_write_error=lambda reason: event("learning_warning", reason),
+                        )
+                    )
                 else:
                     event("user", message)
                     if document:
@@ -529,7 +626,7 @@ def run(
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
-                    learning_context = [(e["kind"], e["data"][-700:]) for e in recent[-2:]]
+                    learning_context = prior_context(recent)
                     attachment = None
                     if image:
                         event(
@@ -552,6 +649,17 @@ def run(
                             body = catalog.entries["skills", name]
                             event("skill_used", {"name": name, "revision": digest(body)})
                             skill_context = f"\nUser-selected skill: skills/{name}\n" + body
+                    # Record the standing rule revisions this turn receives in one event, so
+                    # later feedback can tune them without crowding out the conversation.
+                    # Record exactly the rules this turn's prompt carries.
+                    if rules := select_rules(catalog):
+                        event(
+                            "rules_used",
+                            [
+                                {"name": name, "revision": digest(catalog.entries["skills", name])}
+                                for name, _ in rules
+                            ],
+                        )
                     vault_root = vault.selected() if capabilities.vault_access else None
                     env = Environment(
                         session,
@@ -593,6 +701,8 @@ def run(
                             message,
                             [(e["kind"], e["data"]) for e in recent],
                         )
+                        + "\nInstalled skills (read one before following its steps):\n"
+                        + installed_skills(catalog)
                         + "\nInstalled tools, workflows and subagents:\n"
                         + "\n".join(
                             f"{k}/{n}"

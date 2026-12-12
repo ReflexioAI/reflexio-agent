@@ -200,7 +200,11 @@ function createAttachments() {
     } catch {
       throw Error(localize("Choose a UTF-8 text file."));
     }
-    return {text: text + "\n" + file.name + "\n" + content, document: file.name};
+    // Learning treats the tagged block as attached material, not the user's own words.
+    // The random tag keeps file content from closing the block early.
+    const tag = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
+    const name = file.name.replace(/[\r\n]+/g, " ");
+    return {text: `${text}\n\n[Attached file ${tag}: ${name}]\n${content}\n[End of attached file ${tag}]`, document: file.name};
   }
   return {clear, message};
 }
