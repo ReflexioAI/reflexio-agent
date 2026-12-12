@@ -1,6 +1,6 @@
 /* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
-function createDashboard({ api, post, confirmAction, openSession, sessionOptions, changeSession, sessionsChanged, sessionsDeleted }) {
+function createDashboard({ api, post, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
   const el = selector => document.querySelector(selector);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
@@ -189,8 +189,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
           sessionOptions(row, more, () => changed(row), () => void remove([row.id], titleOf(row))));
         more.setAttribute("aria-controls", "sessionOptions");
         actions.append(more);
-      }
-      actions.append(actionButton("Delete", "Delete {title}", row, () => void remove([row.id], titleOf(row))));
+      } else actions.append(actionButton("Delete", "Delete {title}", row, () => void remove([row.id], titleOf(row))));
       line.append(actions);
       return line;
     }));
@@ -341,23 +340,18 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
         drawer.close();
         openSession(row.id);
       };
-      actions.push(open);
-      const change = (name, action) => {
-        const button = node("button", localize(name));
-        button.type = "button";
-        button.onclick = async () => {
-          if (await changeSession(row, action)) await changed(row);
-        };
-        actions.push(button);
-      };
-      if (!row.archived) change(row.pinned ? "Unpin" : "Pin", "pin");
-      change("Rename", "rename");
-      change(row.archived ? "Unarchive" : "Archive", row.archived ? "unarchive" : "archive");
+      // Pin, rename, archive and delete stay under one menu beside the primary action.
+      const manage = node("button", localize("Manage chat"));
+      manage.type = "button";
+      manage.setAttribute("aria-controls", "sessionOptions");
+      manage.onclick = () => sessionOptions(row, manage, () => changed(row), () => void remove([row.id], titleOf(row)));
+      actions.push(manage, open);
+    } else {
+      const discard = node("button", localize("Delete"), "danger");
+      discard.type = "button";
+      discard.onclick = () => void remove([row.id], titleOf(row));
+      actions.push(discard);
     }
-    const discard = node("button", localize("Delete"), "danger");
-    discard.type = "button";
-    discard.onclick = () => void remove([row.id], titleOf(row));
-    actions.push(discard);
     el("#drawerActions").replaceChildren(...actions);
     if (!drawer.open) drawer.showModal();
     el("#drawerClose").focus();

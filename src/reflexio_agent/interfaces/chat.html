@@ -1212,7 +1212,6 @@
         el("#chat textarea").focus();
       },
       sessionOptions: (session, anchor, done, remove) => showSessionOptions(session, anchor, done, {remove, stay: true}),
-      changeSession: (session, action) => changeSession(session, action, {stay: true}),
       sessionsChanged: () => list(),
       // Deleting the open chat clears it without leaving the dashboard.
       sessionsDeleted: deleted => deleted.includes(id) ? resetDeletedConversation({stay: true}) : list(),
@@ -2749,6 +2748,9 @@
       pin.querySelector("span").textContent = localize(session.pinned ? "Unpin" : "Pin");
       archive.dataset.action = session.archived ? "unarchive" : "archive";
       archive.querySelector("span").textContent = localize(session.archived ? "Unarchive" : "Archive");
+      // Inside a modal dialog, only the dialog's own content can be clicked.
+      const host = anchor.closest("dialog[open]") || document.body;
+      if (options.parentElement !== host) host.append(options);
       options.showPopover({ source: anchor });
       options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
       options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
