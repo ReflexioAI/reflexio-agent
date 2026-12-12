@@ -16,7 +16,7 @@
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
       <button id="openSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg> Search</button>
-      <button id="openTodos" aria-controls="todos" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> To-dos</button>
+      <button id="openTasks" aria-controls="tasks" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> Tasks</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
@@ -240,7 +240,7 @@
       <section class="settings-card settings-group">
         <h2 class="settings-group-heading">What you receive</h2>
         <div class="settings-row">
-          <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue to-dos when quiet hours end.</p></div>
+          <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
           <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
         </div>
         <div class="settings-row">
@@ -345,32 +345,73 @@
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
-  <main id="todos" class="settings-page" aria-labelledby="todosTitle" hidden>
+  <main id="tasks" class="settings-page" aria-labelledby="tasksTitle" hidden>
     <div class="settings-content">
-      <div class="todo-toolbar">
-        <button id="closeTodos">Back to chat</button>
-        <button id="refreshTodos">Refresh</button>
+      <div class="task-toolbar">
+        <button id="closeTasks">Back to chat</button>
+        <button id="refreshTasks">Refresh</button>
       </div>
-      <h1 id="todosTitle" tabindex="-1">To-dos</h1>
-      <p id="todoStatus" role="status"></p>
-      <form id="todoAdd" hidden>
-        <input id="todoTitle" aria-label="Add a task" placeholder="Add a task" required maxlength="500" pattern=".*\S.*">
+      <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
+      <p id="taskStatus" role="status"></p>
+      <form id="taskAdd" hidden>
+        <input id="taskTitle" aria-label="Add a task" placeholder="Add a task" required maxlength="500" pattern=".*\S.*">
+        <button type="button" id="taskDetails">Details</button>
         <button class="primary">Add</button>
       </form>
-      <div id="todoGroups"></div>
-      <details id="todoManage">
+      <dialog id="taskEditor" aria-labelledby="taskEditorHeading">
+        <form id="taskFields">
+          <h2 id="taskEditorHeading">Task details</h2>
+          <label for="taskName">Title</label>
+          <input id="taskName" maxlength="500" required pattern=".*\S.*">
+          <label for="taskContent">Description</label>
+          <textarea id="taskContent" rows="3" maxlength="8000"></textarea>
+          <div class="task-schedule">
+            <div><label for="taskDue">Due date</label><input type="date" id="taskDue"></div>
+            <div><label for="taskTime">Time</label><input type="time" id="taskTime"></div>
+            <div><label for="taskRepeat">Repeat</label>
+              <select id="taskRepeat">
+                <option value="">Never</option><option value="daily">Daily</option>
+                <option value="weekdays">Weekdays</option><option value="weekends">Weekends</option>
+              </select>
+            </div>
+          </div>
+          <div class="task-schedule">
+            <div><label for="taskOwner">Owner</label><select id="taskOwner"><option value="me">Me</option><option value="reflexio">Reflexio</option></select></div>
+            <div><label for="taskPriority">Priority</label><select id="taskPriority"><option value="0">None</option><option value="1">High</option><option value="5">Medium</option><option value="9">Low</option></select></div>
+            <div><label for="taskFlag">Flag</label><input type="checkbox" id="taskFlag"></div>
+          </div>
+          <div id="taskDelegation" hidden>
+            <label for="taskStart">Start time</label><input type="datetime-local" id="taskStart">
+            <small>Leave blank to start immediately in a separate workspace.</small>
+          </div>
+          <label for="taskTags">Tags</label>
+          <input id="taskTags" placeholder="Separate tags with commas">
+          <h3>Subtasks</h3>
+          <div id="taskSteps"></div>
+          <button type="button" id="addStep" class="text-button">+ Add subtask</button>
+          <p id="taskError" class="settings-status" role="alert"></p>
+          <div class="settings-actions">
+            <button type="button" id="taskReveal" class="text-button">Open in Reminders</button>
+            <button type="button" id="taskCancel">Cancel</button>
+            <button class="primary">Save</button>
+            <button type="submit" id="taskRetry" class="text-button">Retry</button>
+          </div>
+        </form>
+      </dialog>
+      <div id="taskGroups"></div>
+      <details id="taskManage">
         <summary>Apple Reminders</summary>
-        <div class="todo-options">
-          <button id="showTodos">Open in Reminders</button>
-          <button id="setupTodos">Choose Reminders list</button>
-          <button id="defaultTodos">Use Reflexio list</button>
-          <button id="exportTodos">Export for Todoist</button>
-          <button id="disconnectTodos">Disconnect</button>
+        <div class="task-options">
+          <button id="showTasks">Open in Reminders</button>
+          <button id="setupTasks">Choose Reminders list</button>
+          <button id="defaultTasks">Use Reflexio list</button>
+          <button id="exportTasks">Export for Todoist</button>
+          <button id="disconnectTasks">Disconnect</button>
         </div>
-        <form id="todoForm" hidden>
-          <label for="todoList">Apple Reminders</label>
-          <select id="todoList" required></select>
-          <button class="primary" id="connectTodos">Connect</button>
+        <form id="taskForm" hidden>
+          <label for="taskList">Apple Reminders</label>
+          <select id="taskList" required></select>
+          <button class="primary" id="connectTasks">Connect</button>
         </form>
       </details>
     </div>
@@ -696,7 +737,11 @@
         </div>
       </footer>
     </form>
-    <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
+    <div id="sessionLinks">
+      <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
+      <button id="sessionTasks" type="button" popovertarget="taskLinks" hidden></button>
+    </div>
+    <div id="taskLinks" popover class="popup"></div>
     <div id="starPrompt" hidden role="region" aria-label="Support Reflexio Agent">
       <strong>Like Reflexio Agent?</strong>
       <a class="repository" href="{{repository}}" target="_blank" rel="noopener noreferrer">Give it a star on GitHub ↗</a>
@@ -1366,12 +1411,12 @@
         navToggle.focus();
       }
     });
-    function hideTodos() {
-      el("#todos").hidden = true;
-      el("#openTodos").removeAttribute("aria-current");
+    function hideTasks() {
+      el("#tasks").hidden = true;
+      el("#openTasks").removeAttribute("aria-current");
     }
     function showChat() {
-      hideTodos();
+      hideTasks();
       const drawer = el("#dashboardDrawer");
       if (drawer.open) drawer.close();
       if (compact.matches) toggleNavigation(false);
@@ -1565,7 +1610,7 @@
         settingsNav.querySelector('[aria-current="page"]'));
     }).observe(settingsNav);
     function showSettingsPage(page) {
-      hideTodos();
+      hideTasks();
       el("#dashboardSidebar").hidden = true;
       el("#dashboardPage").hidden = el("#sessionNotePage").hidden = true;
       el("#accountMenu").hidePopover();
@@ -1925,159 +1970,330 @@
         }
       };
     }
-    const todos = el("#todos"), openTodos = el("#openTodos"), setupTodos = el("#setupTodos");
-    const todoForm = el("#todoForm"), todoList = el("#todoList"), refreshTodos = el("#refreshTodos");
-    const todoManage = el("#todoManage");
-    openTodos.hidden = "{{computer_use}}" !== "true";
-    const todoAdd = el("#todoAdd"), todoTitle = el("#todoTitle"), exportTodos = el("#exportTodos");
-    let todoSource = "", todoItems = [];
-    openTodos.onclick = () => {
+    const tasks = el("#tasks"), openTasks = el("#openTasks"), setupTasks = el("#setupTasks");
+    const taskForm = el("#taskForm"), taskList = el("#taskList"), refreshTasks = el("#refreshTasks");
+    const taskManage = el("#taskManage");
+    openTasks.hidden = "{{computer_use}}" !== "true";
+    const taskAdd = el("#taskAdd"), taskTitle = el("#taskTitle"), exportTasks = el("#exportTasks");
+    let taskSource = "", taskItems = [];
+    openTasks.onclick = () => openTaskPage();
+    async function openTaskPage() {
       showChat();
       chatFind.close();
       el("#chat").hidden = true;
-      todos.hidden = false;
-      openTodos.setAttribute("aria-current", "page");
-      el("#todosTitle").focus();
-      if (!refreshTodos.disabled) void loadTodos();
-    };
-    el("#closeTodos").onclick = () => {
+      tasks.hidden = false;
+      openTasks.setAttribute("aria-current", "page");
+      el("#tasksTitle").focus();
+      if (!refreshTasks.disabled) await loadTasks();
+    }
+    el("#closeTasks").onclick = () => {
       showChat();
       draft.focus();
     };
-    setupTodos.onclick = () => loadTodos("lists");
-    refreshTodos.onclick = () => loadTodos();
-    todoForm.onsubmit = event => {
+    setupTasks.onclick = () => loadTasks("lists");
+    refreshTasks.onclick = () => loadTasks();
+    taskForm.onsubmit = event => {
       event.preventDefault();
-      void loadTodos("connect", todoList.value);
+      void loadTasks("connect", taskList.value);
     };
-    todoAdd.onsubmit = event => {
+    taskAdd.onsubmit = event => {
       event.preventDefault();
-      void loadTodos("create", todoSource, {title: todoTitle.value});
+      void loadTasks("create", taskSource, {title: taskTitle.value});
     };
-    el("#showTodos").onclick = () => loadTodos("show", todoSource);
-    el("#defaultTodos").onclick = () => loadTodos("connect", "reflexio");
-    el("#disconnectTodos").onclick = () => loadTodos("connect", "");
-    exportTodos.onclick = () => {
+    el("#showTasks").onclick = () => loadTasks("show", taskSource);
+    el("#defaultTasks").onclick = () => loadTasks("connect", "reflexio");
+    el("#disconnectTasks").onclick = () => loadTasks("connect", "");
+    exportTasks.onclick = () => {
       const lines = ["TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG"];
-      for (const item of todoItems) {
+      for (const item of taskItems) {
         if (item.done) continue;
         const title = item.title.replaceAll('"', '""');
         lines.push('task,"' + title + '",,4,1,,,' + (item.due || "") + ",en");
       }
       const link = node("a", "");
       link.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
-      link.download = "Todos.csv";
+      link.download = "Tasks.csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
-    function todoRow(item) {
-      const row = node("li", ""), label = node("label", "");
-      const checkbox = document.createElement("input");
+    const taskEditor = el("#taskEditor"), taskRepeat = el("#taskRepeat"), steps = el("#taskSteps");
+    const taskLinks = el("#taskLinks"), sessionTasks = el("#sessionTasks");
+    let editingTask = null, linkedRevision = "";
+    const owner = el("#taskOwner"), startTime = el("#taskStart"), priority = el("#taskPriority"), flag = el("#taskFlag");
+    owner.onchange = () => {
+      el("#taskDelegation").hidden = owner.value !== "reflexio";
+      el("#taskRetry").hidden = editingTask?.state !== "Blocked" || owner.value !== "reflexio";
+    };
+    el("#taskReveal").onclick = async () => {
+      try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:editingTask.id}); }
+      catch { el("#taskError").textContent = localize("Check Automation access to Reminders and refresh."); }
+    };
+    function repeatLabels() {
+      const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+      const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {weekday: "long"});
+      taskRepeat.options.length = 4;
+      days.forEach((day, index) => taskRepeat.add(new Option(
+        localize("Every {day}").replace("{day}", formatter.format(new Date(2024, 0, index + 1))), day)));
+    }
+    repeatLabels();
+    document.addEventListener("interface-language-change", repeatLabels);
+    function addStep(step = {}) {
+      const row = node("div", ""), check = node("input", ""), title = node("input", "");
+      check.type = "checkbox";
+      check.checked = Boolean(step.done);
+      check.setAttribute("aria-label", localize("Completed"));
+      title.value = step.title || "";
+      title.maxLength = 500;
+      title.setAttribute("aria-label", localize("Subtask"));
+      const remove = node("button", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", localize("Remove subtask"));
+      remove.onclick = () => row.remove();
+      row.append(check, title, remove);
+      steps.append(row);
+      return title;
+    }
+    el("#addStep").onclick = () => addStep().focus();
+    function editTask(item) {
+      editingTask = item;
+      el("#taskName").value = item?.title ?? taskTitle.value;
+      el("#taskContent").value = item?.content || "";
+      el("#taskDue").value = item?.due || "";
+      el("#taskTime").value = item?.time || "";
+      taskRepeat.value = item?.repeat || "";
+      el("#taskTags").value = (item?.tags || []).join(", ");
+      steps.replaceChildren();
+      for (const step of item?.subtasks || []) addStep(step);
+      el("#taskError").textContent = "";
+      el("#taskReveal").hidden = !item;
+      owner.value = item?.owner || "me";
+      owner.onchange();
+      startTime.value = item?.start || "";
+      priority.value = !item?.priority ? "0" : item.priority < 5 ? "1" : item.priority > 5 ? "9" : "5";
+      flag.checked = Boolean(item?.flagged);
+      for (const field of [owner, startTime, priority, flag]) field.defaultChoice = field.type === "checkbox" ? field.checked : field.value;
+      taskEditor.showModal();
+    }
+    el("#taskDetails").onclick = () => editTask(null);
+    el("#taskCancel").onclick = () => taskEditor.close();
+    taskEditor.oncancel = event => { if (refreshTasks.disabled) event.preventDefault(); };
+    el("#taskFields").onsubmit = async event => {
+      event.preventDefault();
+      const due = el("#taskDue").value, time = el("#taskTime").value;
+      if (!due && editingTask?.due) {
+        el("#taskError").textContent = localize("Clear an existing date in Apple Reminders, then refresh.");
+        return;
+      }
+      if (time && !due && !taskRepeat.value) {
+        el("#taskError").textContent = localize("Choose a date for this time.");
+        return;
+      }
+      const fields = {
+        content: el("#taskContent").value, due, time, repeat: taskRepeat.value,
+        tags: el("#taskTags").value.split(/[,，]/).map(tag => tag.trim().replace(/^#/, "")).filter(Boolean),
+        subtasks: [...steps.children].map(row => ({
+          title: row.children[1].value.trim(), done: row.children[0].checked,
+        })).filter(step => step.title),
+      };
+      if (owner.value !== owner.defaultChoice) fields.owner = owner.value;
+      if (event.submitter === el("#taskRetry")) fields.retry_run = editingTask.run;
+      if (owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
+      if (priority.value !== priority.defaultChoice) fields.priority = Number(priority.value);
+      if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
+      const title = el("#taskName").value;
+      if (editingTask) {
+        if (!due) delete fields.due;
+        if (fields.content === editingTask.content) delete fields.content;
+        if (el("#taskTags").value === (editingTask.tags || []).join(", ")) delete fields.tags;
+        if (JSON.stringify(fields.subtasks) === JSON.stringify(editingTask.subtasks || [])) delete fields.subtasks;
+        if (due === (editingTask.due || "") && time === (editingTask.time || "") &&
+            fields.repeat === (editingTask.repeat || "")) {
+          delete fields.due;
+          delete fields.time;
+          delete fields.repeat;
+        }
+      }
+      await loadTasks(editingTask ? "edit" : "create", taskSource,
+        {item_id: editingTask?.id, title: title === editingTask?.title ? undefined : title, fields});
+    };
+    function renderTaskLinks(items) {
+      const linked = items.filter(item => item.session === id && !item.done);
+      if (!linked.length) taskLinks.hidePopover();
+      sessionTasks.hidden = !linked.length;
+      sessionTasks.textContent = "☑ " + localize("Tasks") + " (" + linked.length + ")";
+      taskLinks.replaceChildren();
+      for (const item of linked) {
+        const button = node("button", item.title);
+        button.onclick = async () => {
+          taskLinks.hidePopover();
+          await openTaskPage();
+          const current = taskItems.find(task => task.id === item.id && !task.done);
+          if (current && !tasks.hidden) editTask(current);
+        };
+        taskLinks.append(button);
+      }
+    }
+    async function refreshTaskLinks(active, view, revision) {
+      try {
+        const data = await post("/tasks", {action: "read"});
+        if (active === id && view === chatView && revision === linkedRevision && tasks.hidden) renderTaskLinks(data.items || []);
+      } catch {
+        if (active === id && view === chatView && revision === linkedRevision) sessionTasks.hidden = true;
+      }
+    }
+    function taskDate(value) {
+      return new Date(value + "T12:00:00").toLocaleDateString(document.documentElement.lang, {dateStyle: "medium"});
+    }
+    function taskRow(item) {
+      const row = node("li", ""), checkbox = node("input", "");
       checkbox.type = "checkbox";
       checkbox.checked = item.done;
       checkbox.value = item.id;
+      checkbox.setAttribute("aria-label", item.title);
       checkbox.onchange = async () => {
-        const inputs = [...el("#todoGroups").querySelectorAll("input")];
+        const inputs = [...el("#taskGroups").querySelectorAll("input")];
         const position = inputs.indexOf(checkbox);
-        await loadTodos(item.done ? "reopen" : "complete", todoSource, {item_id: item.id});
-        if (todos.hidden || document.activeElement !== document.body) return;
-        const open = [...el("#todoGroups").querySelectorAll("input:not(:checked)")];
+        await loadTasks(item.done ? "reopen" : "complete", taskSource,
+          {item_id: item.id, fields: {expected: item.due}});
+        if (tasks.hidden || document.activeElement !== document.body) return;
+        const open = [...el("#taskGroups").querySelectorAll("input:not(:checked)")];
         const next = item.done ? open.find(input => input.value === item.id) : open[position];
-        (next || el("#todoGroups summary") || refreshTodos).focus();
+        (next || el("#taskGroups summary") || refreshTasks).focus();
       };
-      label.append(checkbox, node("span", item.title));
-      row.append(label);
+      const edit = node("button", "");
+      edit.className = "task-body";
+      if (item.state === "Running") {
+        edit.disabled = checkbox.disabled = true;
+        edit.title = checkbox.title = localize("Running");
+      }
+      edit.onclick = () => editTask(item);
+      edit.append(node("strong", item.title));
+      if (item.content) edit.append(node("span", item.content));
+      const meta = node("small", "");
+      if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
+      if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
+      if (item.owner === "reflexio") meta.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
+      if (item.due) meta.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
+      if (item.repeat) meta.append(node("span", "↻ " + [...taskRepeat.options].find(o => o.value === item.repeat).text));
+      if (item.subtasks?.length) meta.append(node("span", "☑ " + item.subtasks.filter(t => t.done).length + "/" + item.subtasks.length));
+      for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
+      if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
+      if (meta.childElementCount) edit.append(meta);
+      row.append(checkbox, edit);
+      if (item.run) {
+        const run = node("button", localize("View run") + " ↗");
+        run.className = "text-button";
+        run.onclick = () => select(item.run);
+        row.append(run);
+      }
+      if (item.session) {
+        const source = node("button", localize("Open chat") + " ↗");
+        source.className = "text-button";
+        source.onclick = () => select(item.session);
+        row.append(source);
+      }
       return row;
     }
-    async function loadTodos(action = "read", listId = "", fields = {}) {
-      if (refreshTodos.disabled) return;
-      const status = el("#todoStatus"), body = el("#todoGroups");
-      refreshTodos.disabled = true;
-      let connected = Boolean(todoSource), failed = false;
-      todoManage.open = action === "lists";
-      todoForm.hidden = true;
-      if (action !== "lists") todoAdd.hidden = true;
-      todoAdd.inert = true;
-      for (const button of todoManage.querySelectorAll("button")) button.disabled = true;
+    async function loadTasks(action = "read", listId = "", fields = {}) {
+      if (refreshTasks.disabled) return;
+      const status = el("#taskStatus"), body = el("#taskGroups");
+      refreshTasks.disabled = true;
+      let connected = Boolean(taskSource), failed = false;
+      taskManage.open = action === "lists";
+      taskForm.hidden = true;
+      const priorStatus = status.textContent;
+      if (action !== "lists" && !taskEditor.open) taskAdd.hidden = true;
+      taskEditor.inert = taskAdd.inert = true;
+      for (const button of taskManage.querySelectorAll("button")) button.disabled = true;
       body.inert = true;
       status.textContent = localize("Loading…");
       try {
-        let data = await post("/todos", {action, list_id: listId, ...fields});
-        if (action === "create") todoTitle.value = "";
-        if (["create", "complete", "reopen", "show"].includes(action)) {
-          data = await post("/todos", {action: "read"});
+        let data = await post("/tasks", {action, list_id: listId, ...fields});
+        if (taskEditor.open) taskEditor.close();
+        if (action === "create") taskTitle.value = "";
+        if (["create", "edit", "complete", "reopen", "show"].includes(action)) {
+          data = await post("/tasks", {action: "read"});
         }
         if (data.lists?.length === 0) {
           status.textContent = localize("Create a list in Apple Reminders, then try again.");
           return;
         }
         if (data.lists) {
-          todoList.replaceChildren(new Option(localize("Choose Reminders list"), ""));
-          for (const list of data.lists) todoList.add(new Option(list.account + " · " + list.name, list.id));
-          todoForm.hidden = false;
-          status.textContent = localize("Chat can read and change this list. Your AI provider may receive task titles.");
-          todoList.focus();
+          taskList.replaceChildren(new Option(localize("Choose Reminders list"), ""));
+          for (const list of data.lists) taskList.add(new Option(list.account + " · " + list.name, list.id));
+          taskForm.hidden = false;
+          status.textContent = localize("Chat can read and change this list. Your AI provider may receive task details.");
+          taskList.focus();
           return;
         }
         body.replaceChildren();
-        if (todoSource !== data.list_id) todoTitle.value = "";
-        todoSource = data.list_id || "";
-        connected = Boolean(todoSource);
-        todoItems = data.items || [];
+        if (taskSource !== data.list_id) taskTitle.value = "";
+        taskSource = data.list_id || "";
+        connected = Boolean(taskSource);
+        taskItems = data.items || [];
+        renderTaskLinks(taskItems);
         if (!data.items) {
-          todoManage.open = true;
-          status.textContent = localize("Connect a list from Apple Reminders to manage to-dos in chat.");
+          taskManage.open = true;
+          status.textContent = localize("Connect a list from Apple Reminders to manage tasks in chat.");
           return;
         }
-        todoAdd.hidden = false;
+        taskAdd.hidden = false;
         const done = data.items.filter(item => item.done);
         status.textContent = data.name + " · " + (data.items.length
           ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
           : localize("Add a task here or ask in chat."));
         const open = data.items.filter(item => !item.done);
-        const dated = open.filter(item => item.due).sort((a, b) => a.due.localeCompare(b.due));
+        const dated = open.filter(item => item.due).sort((a, b) => (a.due + (a.time || "")).localeCompare(b.due + (b.time || "")));
         const sections = [
+          [localize("Inbox"), open.filter(item => !item.due)],
           [localize("Overdue"), dated.filter(item => item.due < data.today)],
           [localize("Today"), dated.filter(item => item.due === data.today)],
           [localize("Upcoming"), dated.filter(item => item.due > data.today)],
-          [localize("No date"), open.filter(item => !item.due)],
         ];
         for (const [heading, items] of sections) {
           if (!items.length) continue;
           const list = node("ul", "");
-          for (const item of items) {
-            const row = todoRow(item);
-            if (item.due && item.due !== data.today) {
-              const date = new Date(item.due + "T12:00:00");
-              row.append(node("time", date.toLocaleDateString(document.documentElement.lang || undefined, {dateStyle: "medium"})));
-            }
-            list.append(row);
-          }
-          body.append(node("h3", heading), list);
+          for (const item of items) list.append(taskRow(item));
+          const groupTitle = node("h3", heading);
+          groupTitle.dataset.count = items.length;
+          body.append(groupTitle, list);
         }
         if (done.length) {
           const finished = node("details", "");
           const completed = node("ul", "");
-          for (const item of done) completed.append(todoRow(item));
+          for (const item of done) completed.append(taskRow(item));
           finished.append(node("summary", localize("Completed") + " (" + done.length + ")"), completed);
           body.append(finished);
         }
       } catch (error) {
+        if (taskEditor.open) {
+          el("#taskError").textContent = localize(error.detail?.stale ? "This task changed. Refresh Tasks." : "Could not save this task. Check the details and try again.");
+          status.textContent = priorStatus;
+          return;
+        }
+        if (error.detail?.stale) {
+          taskAdd.hidden = false;
+          status.textContent = localize("This task changed. Refresh Tasks.");
+          for (const box of body.querySelectorAll("input")) {
+            if (box.value === fields.item_id) box.checked = false;
+          }
+          return;
+        }
         failed = true;
         connected = error.detail?.connected ?? connected;
         status.textContent = localize("Check Automation access to Reminders and refresh.");
         body.replaceChildren();
-        todoItems = [];
-        todoManage.open = true;
+        taskItems = [];
+        taskManage.open = true;
       } finally {
-        todoAdd.inert = body.inert = false;
-        if (action === "create" && !failed && !todos.hidden) todoTitle.focus();
-        for (const button of todoManage.querySelectorAll("button")) button.disabled = false;
-        el("#showTodos").hidden = failed || !todoSource;
-        el("#defaultTodos").hidden = !failed && todoSource === "reflexio";
-        el("#disconnectTodos").hidden = !connected;
-        exportTodos.hidden = !todoItems.some(item => !item.done);
-        refreshTodos.disabled = false;
+        taskEditor.inert = taskAdd.inert = body.inert = false;
+        if (action === "create" && !failed && !tasks.hidden) taskTitle.focus();
+        for (const button of taskManage.querySelectorAll("button")) button.disabled = false;
+        el("#showTasks").hidden = failed || !taskSource;
+        el("#defaultTasks").hidden = !failed && taskSource === "reflexio";
+        el("#disconnectTasks").hidden = !connected;
+        exportTasks.hidden = !taskItems.some(item => !item.done);
+        refreshTasks.disabled = false;
       }
     }
     const alertsNav = el("#alertsNav");
@@ -2553,7 +2769,8 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
-        sessionNoteLink.hidden = true;
+        sessionNoteLink.hidden = sessionTasks.hidden = true;
+        taskLinks.hidePopover();
         followLatest = true;
         chatFind.close();
         jumpToLatest.hidden = true;
@@ -2562,6 +2779,7 @@
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
       chatView++;
+      linkedRevision = "";
       retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;
       closeCommands();
@@ -2875,6 +3093,13 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (sameTranscript) return;
+      if (!openTasks.hidden) {
+        const lastTask = rows.findLast(row => row.kind === "tool_result" && row.data?.tool === "tasks");
+        if (lastTask && lastTask.id !== linkedRevision) {
+          linkedRevision = lastTask.id;
+          void refreshTaskLinks(active, view, lastTask.id);
+        }
+      }
       if (previous && lastRun?.kind === "finished") refreshUsage();
       previous = key;
       const a = el("article");

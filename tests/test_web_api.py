@@ -399,7 +399,7 @@ def test_decisions_and_sends_validate_their_arguments(host):
 JSON_POSTS = [
     "/device-presence",
     "/vault",
-    "/todos",
+    "/tasks",
     "/access-rules",
     "/chrome",
     "/speech",
@@ -433,7 +433,7 @@ def test_malformed_post_bodies_are_client_errors(host):
     # A missing or mistyped field is a 400 even where the route maps its own failures to 409.
     required = {
         "/vault": {"action": "create"},
-        "/todos": {"action": "read"},
+        "/tasks": {"action": "read"},
         "/chrome": {"action": "disconnect"},
         "/settings": {"provider": "openai", "action": "activate"},
         "/session-action": {"id": session, "action": "archive"},
@@ -622,7 +622,7 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
     assert saved.json() == {"error": "Restart without --session-key to manage saved connections."}
     assert local.post("/visit-repository", json={}).json() is True
     for client in (remote, phone):
-        assert client.post("/todos", json={"action": "read"}).status_code == 403
+        assert client.post("/tasks", json={"action": "read"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403
         assert response.json() == {"error": "Manage these settings on the host laptop."}

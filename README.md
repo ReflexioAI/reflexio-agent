@@ -84,18 +84,30 @@ session notes up to date** to let the selected AI provider review existing
 linked notes alongside new completed turns. Reflexio appends meaningful
 changes to the same file and preserves your edits.
 
-## To-dos on Mac
+## Tasks on Mac
 
-Ask in chat to add your first task or open **To-dos** under Search and type
+Ask in chat to add your first task or open **Tasks** under Search and type
 one directly. Reflexio creates a dedicated **Reflexio** list in Apple Reminders
-on first use. Allow macOS Automation access when prompted. The page groups
-open tasks by due date. Check an item to finish it or reopen it under
-**Completed**. You can also ask in chat to rename, reschedule or delete tasks.
+on first use. Allow macOS Automation access when prompted. Undated tasks go to **Inbox**. Dated tasks appear in **Overdue**, **Today**
+or **Upcoming**. Choose **Details** when adding a task or click a task title
+to edit its description, tags, checklist, date, time and repeat schedule.
+Clear an existing date in Apple Reminders and refresh Tasks.
+
+Check an item to finish it or reopen it under **Completed**. Checking a
+repeating task in Reflexio moves it to the next matching day after its due
+date or today, whichever is later, and resets its subtasks. Weekends means
+Saturday and Sunday. The repeat rule runs when you check the task in Reflexio.
+Apple Reminders stores the title, notes and deadline. Tags, checklists,
+repeat rules and source chat links stay on the agent host.
+
+For tasks created in chat, **Open chat** returns to the conversation. Click
+**Tasks** below the message box to open any active task from that chat.
+You can also ask in chat to rename, reschedule or delete tasks.
 
 Expand **Apple Reminders** for list options.
 
 - **Open in Reminders** opens the active list for editing or moving tasks.
-  Refresh To-dos after external edits. Reminders manages account sync.
+  Refresh Tasks after external edits. Reminders manages account sync.
 - **Choose Reminders list** switches which list Reflexio reads and changes.
   Tasks stay in their original lists. **Use Reflexio list** returns to the
   default. **Disconnect** turns off chat access until you connect again.
@@ -104,8 +116,23 @@ Expand **Apple Reminders** for list options.
   the same Reminders list in Things’ Inbox settings. Moving a reminder into
   Things removes it from Reminders.
 
-Your AI provider may receive task titles. Tracking a goal does not schedule
-background work. To-dos requires host commands enabled and a local desktop
+**Owner** defaults to **Me**, including tasks you ask Reflexio to record.
+Set a date and time for an Apple Reminders notification. Enable Reminders
+notifications on your Mac. Flags and priority sync with the native list.
+Use **Open in Reminders** in the editor for Apple-specific options.
+
+Choose **Reflexio** as owner or explicitly delegate the work in chat to start
+a separate agent run. An optional local start time delays the run independently
+of its deadline. The running Mac service checks the selected list every five
+seconds and works on one assignment at a time. Missed starts run when available.
+Include the full instructions in the title, description and subtasks. The run
+has its own workspace without terminal access to the host. Refresh Tasks and
+use **View run** to inspect the result. The agent reports success before
+completion. Review blocked or interrupted runs for partial work before retrying.
+Recurring assignments use the next occurrence date and the original start
+clock time, falling back to the due time or midnight.
+
+Your AI provider may receive task details. Tasks requires host commands enabled and a local desktop
 or web chat on the Mac running the service.
 
 ## Connect from a phone, iPad, or another computer

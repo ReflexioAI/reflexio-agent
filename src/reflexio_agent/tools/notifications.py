@@ -178,7 +178,11 @@ def daily(state, now, mac_apps):
     except (ValueError, OSError):
         return
     due = sorted(
-        (i for i in items if not i["done"] and i["due"] and i["due"] <= today),
+        (
+            i
+            for i in items
+            if i.get("owner") != "reflexio" and not i["done"] and i["due"] and i["due"] <= today
+        ),
         key=lambda i: i["due"],
     )
     if not due:
