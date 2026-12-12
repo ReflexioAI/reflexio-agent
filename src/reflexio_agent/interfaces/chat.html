@@ -594,7 +594,7 @@
   <div id="sessionOptions" popover aria-label="Conversation options">
     <button data-action="pin"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 3 6 6-3 1-3 5 1 2-2 2-4-4-6 6 6-6-4-4 2-2 2 1 5-3z"/></svg><span>Pin</span></button>
     <button data-action="rename"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 1-5L16 4a2 2 0 0 1 4 4L9 19zM14 6l4 4"/></svg><span>Rename</span></button>
-    <button data-action="archive"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Archive</span></button>
+    <button data-action="archive" data-archive><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Archive</span></button>
     <button data-action="delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Delete</span></button>
   </div>
   <dialog id="webSwitch" class="popup" aria-label="Switch agent" closedby="any">
@@ -1211,6 +1211,8 @@
         void select(sessionId);
         el("#chat textarea").focus();
       },
+      sessionOptions: (session, anchor, done, remove) => showSessionOptions(session, anchor, done, {remove, stay: true}),
+      sessionsChanged: () => list(),
       // Deleting the open chat clears it without leaving the dashboard.
       sessionsDeleted: deleted => deleted.includes(id) ? resetDeletedConversation({stay: true}) : list(),
     });
@@ -2712,47 +2714,63 @@
     let recentSessions = [];
     const sessionTitles = new Map();
     const options = el("#sessionOptions"), rename = el("#renameChat");
+    // Pin, rename, archive, unarchive or delete a chat. Resolves true once it changed.
+    // From the dashboard, archiving the open chat leaves it open there.
+    async function changeSession(session, action, {stay = false} = {}) {
+      try {
+        let title;
+        if (action === "rename") {
+          const input = rename.querySelector("input");
+          input.value = session.title;
+          rename.returnValue = "";
+          rename.showModal();
+          input.select();
+          await new Promise(resolve => rename.addEventListener("close", resolve, {once: true}));
+          if (rename.returnValue !== "save") return false;
+          title = input.value.trim();
+        }
+        if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}”, its attachments, and its workspace files?").replace("{title}", () => session.title), localize("Delete"))) return false;
+        if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
+        else await post("/session-action", {id: session.id, action, title});
+        if (action === "delete") saveDraft(session.id, "");
+        if (id === session.id && (action === "delete" || (action === "archive" && !stay))) el("#newChat").click();
+        return true;
+      } catch (err) {
+        void showMessagePopup(err.message);
+        return false;
+      }
+    }
+    // The ⋯ menu of a chat. `done` refreshes whatever listed it; `remove` replaces Delete.
+    function showSessionOptions(session, anchor, done, {remove = null, stay = false} = {}) {
+      const rect = anchor.getBoundingClientRect();
+      const pin = options.querySelector("[data-action=pin]"), archive = options.querySelector("[data-archive]");
+      pin.hidden = Boolean(session.archived);
+      pin.querySelector("span").textContent = localize(session.pinned ? "Unpin" : "Pin");
+      archive.dataset.action = session.archived ? "unarchive" : "archive";
+      archive.querySelector("span").textContent = localize(session.archived ? "Unarchive" : "Archive");
+      // Inside a modal dialog, only the dialog's own content can be clicked.
+      const host = anchor.closest("dialog[open]") || document.body;
+      if (options.parentElement !== host) host.append(options);
+      options.showPopover({ source: anchor });
+      options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
+      options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
+      options.querySelector("button:not([hidden])").focus();
+      options.onclick = async event => {
+        const action = event.target.closest("button")?.dataset.action;
+        if (!action) return;
+        options.hidePopover();
+        anchor.focus();
+        if (action === "delete" && remove) return void remove();
+        if (await changeSession(session, action, {stay})) await done();
+      };
+    }
     function moreAction(session) {
       const more = node("button", "⋯");
       more.className = "pin-action";
       more.title = localize("More options for {title}").replace("{title}", () => session.title);
       more.setAttribute("aria-label", more.title);
       more.setAttribute("aria-controls", options.id);
-      more.onclick = () => {
-        const rect = more.getBoundingClientRect();
-        options.querySelector("[data-action=pin] span").textContent = session.pinned ? localize("Unpin") : localize("Pin");
-        options.showPopover({ source: more });
-        options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
-        options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
-        options.firstElementChild.focus();
-        options.onclick = async event => {
-          const action = event.target.closest("button")?.dataset.action;
-          if (!action) return;
-          options.hidePopover();
-          more.focus();
-          try {
-            let title;
-            if (action === "rename") {
-              const input = rename.querySelector("input");
-              input.value = session.title;
-              rename.returnValue = "";
-              rename.showModal();
-              input.select();
-              await new Promise(resolve => rename.addEventListener("close", resolve, {once: true}));
-              if (rename.returnValue !== "save") return;
-              title = input.value.trim();
-            }
-            if (action === "delete" && !await showMessagePopup(localize("Permanently delete “{title}”, its attachments, and its workspace files?").replace("{title}", () => session.title), localize("Delete"))) return;
-            if (action === "pin") await post("/pin", {id: session.id, pinned: !session.pinned});
-            else await post("/session-action", {id: session.id, action, title});
-            if (action === "delete") saveDraft(session.id, "");
-            if (id === session.id && (action === "archive" || action === "delete")) el("#newChat").click();
-            await list(session.id);
-          } catch (err) {
-            void showMessagePopup(err.message);
-          }
-        };
-      };
+      more.onclick = () => showSessionOptions(session, more, () => list(session.id));
       return more;
     }
     function pinAction(session) {

@@ -369,6 +369,11 @@ def test_session_actions_report_busy_missing_and_invalid_sessions(host, tmp_path
     assert missing.json() == {"error": "Conversation not found."}
     renamed = host.post("/session-action", json={"id": session, "action": "rename", "title": " "})
     assert renamed.status_code == 400
+    archived = tmp_path / "sessions" / session / "archived"
+    assert host.post("/session-action", json={"id": session, "action": "archive"}).json() is True
+    assert archived.exists()
+    assert host.post("/session-action", json={"id": session, "action": "unarchive"}).json() is True
+    assert not archived.exists()
 
 
 def test_decisions_and_sends_validate_their_arguments(host):
