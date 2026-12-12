@@ -172,6 +172,7 @@
     "Could not prepare this image.": "No se pudo preparar la imagen.",
     "Could not prepare this image. Try another file.": "No se pudo preparar la imagen. Prueba con otro archivo.",
     "Could not read photo.": "No se pudo leer la foto.",
+    "Could not reset access for {apps}.": "No se pudo restablecer el acceso de {apps}.",
     "Could not save profile. Please try again.": "No se pudo guardar el perfil. Inténtalo de nuevo.",
     "Could not search chats.": "No se pudo buscar en los chats.",
     "Could not transcribe recording.": "No se pudo transcribir la grabación.",

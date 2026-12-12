@@ -78,6 +78,31 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(app.get_by_role("radio", name="Block")).to_be_checked()
     expect(app.get_by_role("radio", name="Block")).to_be_focused()
     expect(page.get_by_text("Never opens")).to_be_visible()
+
+    # Resets save one app at a time: when one fails, the list shows what the host kept.
+    calendar = page.get_by_role("radiogroup", name="Calendar permission")
+    calendar.get_by_role("radio", name="Allow").check()
+    expect(calendar.get_by_role("radio", name="Allow")).to_be_checked()
+
+    def fail_calendar_reset(route):
+        if route.request.post_data_json.get("target") == "Calendar":
+            route.fulfill(status=503, json={"error": "Host unavailable."})
+        else:
+            route.continue_()
+
+    page.route("**/access-rules", fail_calendar_reset)
+    reset.click()
+    expect(page.locator("#appPermissionsStatus")).to_have_text(
+        "Could not reset access for Calendar. Host unavailable."
+    )
+    expect(app.get_by_role("radio", name="Ask")).to_be_checked()
+    expect(calendar.get_by_role("radio", name="Allow")).to_be_checked()
+    expect(reset).to_be_visible()
+    page.unroute("**/access-rules", fail_calendar_reset)
+    app.get_by_role("radio", name="Block").check()
+    expect(app.get_by_role("radio", name="Block")).to_be_checked()
+    calendar.get_by_role("radio", name="Ask").check()
+    expect(calendar.get_by_role("radio", name="Ask")).to_be_checked()
     page.get_by_role("button", name="Browser", exact=True).click()
     site = page.get_by_role("combobox", name="https://example.com permission")
     expect(site).to_have_value("allow")

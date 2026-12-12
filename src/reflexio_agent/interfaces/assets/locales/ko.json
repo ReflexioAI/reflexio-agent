@@ -172,6 +172,7 @@
     "Could not prepare this image.": "이 이미지를 준비할 수 없습니다.",
     "Could not prepare this image. Try another file.": "이 이미지를 준비할 수 없습니다. 다른 파일을 사용해 보세요.",
     "Could not read photo.": "사진을 읽을 수 없습니다.",
+    "Could not reset access for {apps}.": "{apps}의 액세스를 재설정할 수 없습니다.",
     "Could not save profile. Please try again.": "프로필을 저장할 수 없습니다. 다시 시도해 주세요.",
     "Could not search chats.": "채팅을 검색할 수 없습니다.",
     "Could not transcribe recording.": "녹음 내용을 텍스트로 변환할 수 없습니다.",
