@@ -146,3 +146,52 @@ On a host with a graphical display the agent uses a dedicated browser window. If
 ## Change the interface language
 
 Open **Settings → General → Language** in desktop or web chat. **Follow system language** is the default. It uses Spanish when the app or browser reports Spanish and English for other languages. Choose **English** or **Español** to override that choice for this client.
+
+## Personal data on Mac
+
+Open **Settings → Computer Use → Personal data** in a local chat on the Mac
+running the service. Host commands must be enabled. All six switches start
+off. Turning one on lets Reflexio ask for access when relevant. It does
+not fetch data at launch. Choose **Allow once** or **Decline** in chat.
+Turning a switch off also blocks a request still waiting for approval.
+It cannot undo changes already made. macOS and the apps can ask for
+additional permissions.
+
+**Mac region and units** reads locale, currency, metric preference and
+time zone from macOS. These preferences do not establish your location.
+
+### Connect Apple Shortcuts
+
+Use [Shortcuts on Mac](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac)
+to create only the shortcuts you need. Use the exact names below, even if
+your Mac uses another language. Run each in Shortcuts first and review its
+actions. Any shortcut can have side effects, including one named Read.
+Choose a trusted shortcut that returns only the text you want to share.
+
+| Switch | Shortcut name | Example actions |
+| --- | --- | --- |
+| Current location | Reflexio Read Location | Get Current Location, then Get Details of Locations → City. Return the city as Text. |
+| Read health summary | Reflexio Read Health | Read a dated activity summary from iCloud Drive and return its text. |
+| Update health data | Reflexio Update Health | Get Text from Shortcut Input, append to a wellness log and return a short confirmation. |
+| Read financial summary | Reflexio Read Finance | Return this month’s dated budget totals from your budgeting app. |
+| Update financial data | Reflexio Update Finance | Accept a correction to a budget note and return the confirmed result. |
+
+Read shortcuts receive no input. For updates, review the exact text in chat.
+The shortcut receives a temporary UTF-8 text file of up to 1,000 characters.
+Use **Get Text from Input** to read the file as data. Return plain text up
+to 8 KiB. If a shortcut times out after 60 seconds or returns no confirmation,
+check the destination before trying again.
+
+For Apple Health, an iPhone shortcut can periodically save a small dated
+summary to iCloud Drive. Mac Shortcuts can read that file. Updating the file
+does not change Health records. [HealthKit on macOS](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable())
+does not provide record access. Reflexio has no direct [FinanceKit](https://developer.apple.com/documentation/financekit)
+integration. Keep financial updates to personal records such as budgets.
+For local-only summaries, use **Settings → Notes** and ask to create or
+correct a dated Markdown note instead.
+
+The selected AI provider receives the result. Reflexio records only status
+for this tool in Activity and removes its temporary files. Chat messages,
+replies and information learned from them may persist and be available to
+paired clients. These switches govern the personal data tool. Notes, Tasks,
+terminal commands, browser access and app launching have separate controls.

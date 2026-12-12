@@ -84,6 +84,14 @@ session notes up to date** to let the selected AI provider review existing
 linked notes alongside new completed turns. Reflexio appends meaningful
 changes to the same file and preserves your edits.
 
+## Personal data on Mac
+
+On the Mac running the service, open **Settings → Computer Use → Personal data**.
+Turn on just the requests you want. Try “Use my Mac’s regional settings to
+suggest units for this recipe.” Each request needs one-time approval. For
+location, health or financial summaries, [connect Apple Shortcuts](docs/chat.md#personal-data-on-mac).
+Updates have separate switches and show the proposed text before you approve.
+
 ## Tasks on Mac
 
 Ask in chat to add your first task or open **Tasks** under Search and type

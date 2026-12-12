@@ -805,6 +805,20 @@
     "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.": "Se abrió Ajustes del Sistema. Permite la app que usaste para abrir Reflexio Desktop y vuelve aquí.",
     "Could not send the network request. Try again.": "No se pudo enviar la solicitud de red. Inténtalo de nuevo.",
     "Connect to a network, then try again.": "Conéctate a una red e inténtalo de nuevo.",
-    "Could not reach Reminders. Open Reminders, then try again.": "No se pudo acceder a Recordatorios. Abre Recordatorios e inténtalo de nuevo."
+    "Could not reach Reminders. Open Reminders, then try again.": "No se pudo acceder a Recordatorios. Abre Recordatorios e inténtalo de nuevo.",
+    "Personal data": "Datos personales",
+    "Connect Apple Shortcuts": "Conectar Atajos de Apple",
+    "Create only the shortcuts you trust with these exact names. Return a short text summary for reads. For updates, accept a text file and return a receipt.": "Usa estos nombres exactos solo para atajos de confianza. Para leer, devuelve un resumen breve en texto. Para actualizar, acepta un archivo de texto y devuelve una confirmación.",
+    "Use a synced summary or a compatible app. This Mac cannot edit Apple Health or bank transactions directly.": "Usa un resumen sincronizado o una app compatible. Este Mac no puede editar directamente datos de Salud ni transacciones bancarias.",
+    "Share Mac region, currency, units and time zone with your AI provider?": "¿Compartir región, moneda, unidades y zona horaria del Mac con tu proveedor de IA?",
+    "Run “{site}” and share its result with your AI provider?": "¿Ejecutar «{site}» y compartir el resultado con tu proveedor de IA?",
+    "Send this update": "Enviar esta actualización",
+    "Choose what Reflexio can request. Each use asks for approval and shares the result with your AI provider. Location, health and finance require Apple Shortcuts.": "Elige qué puede solicitar Reflexio. Cada uso requiere aprobación y comparte el resultado con tu proveedor de IA. La ubicación, la salud y las finanzas requieren Atajos de Apple.",
+    "Mac region and units": "Región y unidades del Mac",
+    "Current location": "Ubicación actual",
+    "Read health summary": "Leer resumen de salud",
+    "Update health data": "Actualizar datos de salud",
+    "Read financial summary": "Leer resumen financiero",
+    "Update financial data": "Actualizar datos financieros"
   }
 }
