@@ -113,21 +113,30 @@ app.whenReady().then(async () => {
     win.webContents.on("did-finish-load", reportMinimized);
     const notifications = new Set();
     const messages = new Map([
+      ["brief", ["Morning brief", "Open Reflexio Agent for today's plan."]],
+      ["check", ["Check-in", "A to-do needs your attention."]],
+      ["reminder", ["Reminder", "Open Reflexio Agent for details."]],
+      ["watch", ["Watch update", "Open Reflexio Agent for details."]],
+      ["update", ["Reflexio Agent", "Open Reflexio Agent for details."]],
+      ["digest", ["Reflexio Agent", "Open Notifications to review your updates."]],
+      ["test", ["Reflexio Agent", "Test notification"]],
       ["finished", ["Task finished", "Open Reflexio Agent to see the result."]],
       ["stopped", ["Task stopped", "Open Reflexio Agent to see what happened."]],
       ["notice", ["Reflexio Agent update", "Open Reflexio Agent to see the update."]],
       ["attention", ["Task needs your attention", "Open Reflexio Agent to respond."]],
     ]);
-    const notify = (event, session, kind) => {
+    const notify = (event, session, kind, options) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) return;
       const page = new URL(event.senderFrame.url);
       if (page.protocol !== "http:" || page.pathname !== "/" ||
           page.searchParams.get("client") !== "desktop" ||
           typeof session !== "string" ||
-          !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(session) ||
+          (session !== "" && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(session)) ||
           !messages.has(kind)) return;
       const [title, body] = messages.get(kind);
-      const notification = new Notification({ title, body, silent: false });
+      const local = page.hostname === "127.0.0.1";
+      const preview = local && typeof options?.preview === "string" && options.preview.slice(0, 300);
+      const notification = new Notification({ title, body: preview || body, silent: local && options?.sound === false });
       notifications.add(notification);
       notification.once("click", () => {
         notifications.delete(notification);

@@ -66,6 +66,7 @@
       <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
       <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
       <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
+      <button id="alertsNav" aria-controls="alertsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0"/></svg>Notifications</button>
       <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
     </nav>
   </aside>
@@ -211,6 +212,85 @@
       <p id="devicesStatus" class="settings-status" role="status"></p>
       <ul id="deviceList" class="settings-card" aria-label="Devices"></ul>
     </section>
+  </main>
+  <main id="alertsPage" class="settings-page" aria-labelledby="alertsHeading" hidden>
+    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notifications</span></header>
+    <div class="settings-content">
+      <h1 id="alertsHeading">Notifications</h1>
+      <p class="settings-hint">Keep the Mac desktop app open or minimized to receive alerts.</p>
+      <p id="alertStatus" class="settings-status" role="status"></p>
+      <section class="settings-card settings-group">
+        <div class="settings-row">
+          <div><label for="alert-enabled">Allow notifications</label></div>
+          <input id="alert-enabled" class="settings-switch" type="checkbox" role="switch">
+        </div>
+      </section>
+      <section class="settings-card settings-group">
+        <h2 class="settings-group-heading">What you receive</h2>
+        <div class="settings-row">
+          <div><label for="alert-brief">Morning brief</label><p class="settings-hint">Due and overdue to-dos when quiet hours end.</p></div>
+          <input id="alert-brief" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-checks">Check-ins</label><p class="settings-hint">A nudge for deadlines that still need you.</p></div>
+          <input id="alert-checks" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-limit">Maximum per day</label></div>
+          <select id="alert-limit"><option>1</option><option>2</option></select>
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-tasks">Your tasks</label><p class="settings-hint">When work finishes, stops or needs a decision.</p></div>
+          <input id="alert-tasks" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint">Scheduled reminders and changes to watched pull requests.</p></div>
+          <input id="alert-reminders" class="settings-switch" type="checkbox" role="switch">
+        </div>
+      </section>
+      <section class="settings-card settings-group">
+        <h2 class="settings-group-heading">Quiet hours</h2>
+        <div class="settings-row">
+          <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint">Scheduled reminders still arrive on time.</p></div>
+          <input id="alert-quiet" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-start">From</label></div>
+          <input id="alert-start" type="time" required>
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-end">Until</label><p class="settings-hint">Also sets the morning brief time.</p></div>
+          <input id="alert-end" type="time" required>
+        </div>
+      </section>
+      <section class="settings-card settings-group">
+        <h2 class="settings-group-heading">Preferences</h2>
+        <div class="settings-row">
+          <div><label for="alert-sound">Play sound</label></div>
+          <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-previews">Show message previews</label><p class="settings-hint">Task results and reminders may appear on your lock screen.</p></div>
+          <input id="alert-previews" class="settings-switch" type="checkbox" role="switch">
+        </div>
+        <div class="settings-row">
+          <div><label for="alert-active">Notify while viewing the conversation</label></div>
+          <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
+        </div>
+      </section>
+      <button id="alertTest">Send test notification</button>
+      <section class="settings-card settings-group">
+        <div class="settings-group-heading">
+          <h2>Reminders and watches</h2>
+          <p class="settings-hint">Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
+        </div>
+        <div id="alertJobs" class="settings-group"></div>
+      </section>
+      <section class="settings-card settings-group">
+        <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh">Refresh</button></div>
+        <div id="alertRecent" class="settings-group"></div>
+      </section>
+    </div>
   </main>
   <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notes</span></header>
@@ -809,15 +889,17 @@
           saveWatchedTasks();
         }
         if (!response.ok) return;
-        const {kind, token} = await response.json();
-        if (kind === "attention") {
-          if (task.token === token) return;
-          task.token = token;
-        } else if (kind) watchedTasks.delete(task);
-        if (kind) {
-          saveWatchedTasks();
-          desktopNotifications.show(task.session, kind);
+        const {kind, token, preview} = await response.json();
+        if (!kind || (kind === "attention" && task.token === token)) return;
+        if (kind !== "already_sent") {
+          if (local && desktopClient) {
+            const active = !desktopMinimized && document.hasFocus() && !el("#chat").hidden && task.session === id;
+            await deliverAlerts({action: "task", id: task.session, kind, active, body: preview || ""});
+          } else desktopNotifications.show(task.session, kind);
         }
+        if (kind === "attention") task.token = token;
+        else watchedTasks.delete(task);
+        saveWatchedTasks();
       } catch {
         // Keep watching across a temporary connection loss.
       } finally {
@@ -826,6 +908,13 @@
     }
     if (desktopNotifications) {
       desktopNotifications.onOpen(async session => {
+        if (!session) {
+          if (!el("#attachment").hidden || !el("#voiceBar").hidden) {
+            if (!await showMessagePopup("Switch chats and discard the current attachment or recording?", "Switch chats")) return;
+          }
+          el("#alertsNav").click();
+          return;
+        }
         if (session === id) {
           showChat();
           await update();
@@ -1943,6 +2032,88 @@
         refreshTodos.disabled = false;
       }
     }
+    const alertsNav = el("#alertsNav");
+    alertsNav.hidden = !local || (!desktopNotifications && "{{mac_host}}" !== "true");
+    const alertTest = el("#alertTest");
+    alertTest.hidden = !desktopNotifications;
+    const alertStatus = el("#alertStatus");
+    const alertControls = [...el("#alertsPage").querySelectorAll("input, select")];
+    async function deliverAlerts(request) {
+      const {alerts, prefs} = await post("/notifications", request);
+      for (const item of alerts) {
+        desktopNotifications.show(item.session, item.kind, {
+          preview: prefs.previews ? item.body : "", sound: prefs.sound,
+        });
+      }
+    }
+    if (local && desktopClient && desktopNotifications) {
+      const poll = () => deliverAlerts({action: "poll"}).catch(() => {}).finally(() => setTimeout(poll, 15000));
+      void poll();
+    }
+    function renderAlerts({prefs, jobs, recent}) {
+      for (const input of alertControls) {
+        const key = input.id.slice(6);
+        input[input.type === "checkbox" ? "checked" : "value"] = prefs[key];
+        input.disabled = key !== "enabled" && !prefs.enabled;
+      }
+      alertTest.disabled = !prefs.enabled;
+      alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
+      const names = {brief: "Morning brief", check: "Check-ins", watch: "Watch update", reminder: "Reminder",
+        finished: "Task finished", stopped: "Task stopped", attention: "Task needs your attention", notice: "Update", update: "Update"};
+      for (const [list, rows] of [[el("#alertJobs"), jobs], [el("#alertRecent"), recent]]) {
+        list.replaceChildren();
+        if (!rows.length) list.append(node("p", localize("Nothing here yet.")));
+        for (const entry of rows) {
+          const row = node("div"), info = node("div");
+          row.className = "settings-row";
+          const title = entry.repo || entry.message || localize(names[entry.kind]);
+          const detail = entry.id ? [localize(entry.repeat || "hourly"), entry.failed ? localize("Check failed") :
+            entry.enabled ? new Date(entry.next).toLocaleString() : localize("Paused")] : [new Date(entry.time).toLocaleString(), entry.body];
+          info.append(node("strong", title), node("p", detail.filter(Boolean).join(" · ")));
+          row.append(info);
+          if (entry.id) {
+            const toggle = node("button", localize(entry.enabled ? "Pause" : "Enable"));
+            toggle.onclick = () => changeAlerts({action: "toggle", id: entry.id});
+            const remove = node("button", localize("Remove"));
+            remove.onclick = async () => {
+              if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: entry.id});
+            };
+            row.append(toggle, remove);
+          } else if (entry.session) {
+            const open = node("button", localize("Open chat"));
+            open.onclick = () => select(entry.session);
+            row.append(open);
+          }
+          list.append(row);
+        }
+      }
+    }
+    async function changeAlerts(request = {action: "read"}) {
+      alertStatus.textContent = "";
+      for (const input of alertControls) input.disabled = true;
+      for (const button of el("#alertsPage").querySelectorAll("button")) button.disabled = true;
+      try {
+        renderAlerts(await post("/notifications", request));
+      } catch {
+        alertStatus.textContent = localize("Check your settings and try again.");
+        if (request.action === "save") {
+          const previous = await post("/notifications", {action: "read"}).catch(() => null);
+          if (previous) renderAlerts(previous);
+        }
+      } finally {
+        el("#alertRefresh").disabled = false;
+      }
+    }
+    alertsNav.onclick = () => {
+      showSettingsPage(el("#alertsPage"));
+      void changeAlerts();
+    };
+    el("#alertRefresh").onclick = () => changeAlerts();
+    for (const input of alertControls) input.onchange = () => {
+      const key = input.id.slice(6);
+      const value = input.type === "checkbox" ? input.checked : key === "limit" ? Number(input.value) : input.value;
+      void changeAlerts({action: "save", changes: {[key]: value}});
+    };
     el("#vaultNav").hidden = !local;
     el("#vaultNav").onclick = () => {
       showSettingsPage(el("#vaultPage"));

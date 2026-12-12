@@ -58,7 +58,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
-from reflexio_agent.tools import reminders, vault
+from reflexio_agent.tools import notifications, reminders, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 
@@ -75,6 +75,7 @@ HOST_ONLY_POSTS = frozenset(
         "/chrome",
         "/access-rules",
         "/vault",
+        "/notifications",
         "/todos",
     }
 )
@@ -84,6 +85,14 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/notifications": {
+        "action": str,
+        "changes?": dict,
+        "id?": str,
+        "kind?": str,
+        "body?": str,
+        "active?": bool,
+    },
     "/todos": {"action": str, "list_id?": str, "title?": str, "item_id?": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
@@ -346,6 +355,7 @@ def serve(
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
                     .replace(b"{{host_commands}}", str(host_commands).lower().encode())
+                    .replace(b"{{mac_host}}", str(operating_system() == "macOS").lower().encode())
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(b"{{star_prompt}}", str(prompt_after if desktop else 0).encode())
                     .replace(b"{{repository}}", REPOSITORY_URL.encode()),
@@ -490,13 +500,27 @@ def serve(
                     if cursor := self.headers.get("X-Reflexio-Task-After"):
                         if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 16:
                             return self.reply(400, {})
+                        alerted = False
+                        preview = ""
                         run_id = None
                         for row in rows[int(cursor) :]:
                             if row["kind"] == "started":
                                 run_id = row["run"]
+                                preview = ""
+                                alerted = False
+                            if row["kind"] == "tool_result" and row["run"] == run_id:
+                                data = row["data"]
+                                if data.get("tool") == "notify" and data.get("result") == {
+                                    "queued": True
+                                }:
+                                    alerted = True
+                            if row["kind"] == "assistant" and self.local():
+                                preview = str(row["data"])[:200]
                             if row["kind"] == "finished" and row["run"] == run_id:
                                 kind = "finished" if run_completed(row) else "stopped"
-                                return self.reply(200, {"kind": kind})
+                                if alerted and kind == "finished":
+                                    return self.reply(200, {"kind": "already_sent"})
+                                return self.reply(200, {"kind": kind, "preview": preview})
                             if row["kind"] == "notice":
                                 return self.reply(200, {"kind": "notice"})
                         pending = host_requests.current(s.id) or browser_requests.current(s.id)
@@ -712,6 +736,7 @@ def serve(
                 else None,
                 review_host=self.local() and terminal_mode == "review",
                 app_access=self.local() and mac_apps,
+                notifications=self.local() and operating_system() == "macOS",
                 reminders_list=reminders.selected() if self.local() and mac_apps else None,
                 vault_access=self.local(),
             )
@@ -905,6 +930,8 @@ def serve(
                         ipad=args.get("ipad") is True,
                     )
                     return self.reply(200, {})
+                if self.path == "/notifications":
+                    return self.reply(200, notifications.handle(args, mac_apps))
                 if self.path == "/todos":
                     if not mac_apps:
                         return self.reply(403, {})

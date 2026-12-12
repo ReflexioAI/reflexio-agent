@@ -1,0 +1,288 @@
+"""Local Mac alerts. The desktop polls while running, including when minimized."""
+
+import json
+import re
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+import httpx
+from filelock import FileLock
+
+from reflexio_agent.configuration import home
+from reflexio_agent.tools import reminders
+
+DEFAULTS = dict(
+    enabled=True,
+    brief=True,
+    checks=True,
+    limit=2,
+    tasks=True,
+    reminders=True,
+    quiet=True,
+    start="22:00",
+    end="08:00",
+    sound=True,
+    previews=False,
+    active=False,
+)
+
+
+@contextmanager
+def store():
+    path = home() / "notifications.json"
+    with FileLock(str(path.with_suffix(".lock"))):
+        original = path.read_text() if path.exists() else "{}"
+        state = json.loads(original)
+        state["prefs"] = DEFAULTS | state.get("prefs", {})
+        for key in ("jobs", "recent", "pending"):
+            state.setdefault(key, [])
+        yield state
+        result = json.dumps(state, ensure_ascii=False)
+        if original != result:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(result)
+            tmp.replace(path)
+
+
+def update(prefs, changes):
+    for key, value in changes.items():
+        if key not in DEFAULTS or type(value) is not type(DEFAULTS[key]):
+            raise ValueError("Unknown preference")
+        if key in ("start", "end") and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):
+            raise ValueError("Invalid time")
+        if key == "limit" and value not in (1, 2):
+            raise ValueError("Invalid limit")
+        prefs[key] = value
+    if prefs["start"] == prefs["end"]:
+        raise ValueError("Choose different times")
+
+
+def quiet(prefs, now):
+    start, end, current = prefs["start"], prefs["end"], now.strftime("%H:%M")
+    inside = start <= current < end if start < end else current >= start or current < end
+    return prefs["quiet"] and inside
+
+
+def record(state, kind, body, now, session="", interrupt=False):
+    item = dict(
+        kind=kind,
+        body=body[:400],
+        session=session,
+        time=now.isoformat(timespec="minutes"),
+        interrupt=interrupt,
+    )
+    state["recent"] = [item, *state["recent"][:29]]
+    state["pending"] = [*state["pending"][-29:], item]
+
+
+def execute(session, args):
+    now = datetime.now()
+    op = args["op"]
+    with store() as state:
+        jobs = state["jobs"]
+        if op == "list":
+            return {"jobs": [job for job in jobs if job["session"] == session]}
+        if op == "cancel":
+            job = next((j for j in jobs if j["session"] == session and j["id"] == args["id"]), None)
+            if not job:
+                raise ValueError("Unknown schedule in this conversation")
+            jobs.remove(job)
+            return {"cancelled": job["id"]}
+        prefs = state["prefs"]
+        if not prefs["enabled"] or not prefs["tasks" if op == "send" else "reminders"]:
+            raise ValueError("Disabled in Settings → Notifications")
+        if op == "watch":
+            repo = args.get("repo", "")
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}", repo) or repo.split(
+                "/"
+            )[1] in (".", ".."):
+                raise ValueError("Provide a public GitHub owner/repository")
+            fields = dict(repo=repo, enabled=False, next=now.isoformat(timespec="minutes"))
+        else:
+            text = args["message"]
+            if not isinstance(text, str) or not text.strip() or len(text) > 300:
+                raise ValueError("Provide a short message")
+            if op == "send":
+                record(state, "update", text, now, session)
+                return {"queued": True}
+            repeat = args.get("repeat", "once")
+            if op != "schedule" or repeat not in ("once", "hourly", "daily", "weekly"):
+                raise ValueError("Unknown notification operation or frequency")
+            when = datetime.strptime(args["at"], "%Y-%m-%dT%H:%M")
+            if when <= now:
+                raise ValueError("Choose a future local time")
+            fields = dict(
+                message=text, repeat=repeat, next=when.isoformat(timespec="minutes"), enabled=True
+            )
+        if len(jobs) >= 50:
+            raise ValueError("Remove an existing schedule first")
+        job = dict(id=str(uuid4()), session=session, **fields)
+        jobs.append(job)
+        return job
+
+
+def pulls(repo):
+    response = httpx.get(
+        f"https://api.github.com/repos/{repo}/pulls",
+        params={"state": "open", "sort": "updated", "per_page": 30},
+        timeout=6,
+    )
+    response.raise_for_status()
+    return {str(p["number"]): p["updated_at"] for p in response.json()}
+
+
+def refresh_watch(job, now):
+    try:
+        current = pulls(job["repo"])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        current = None
+    with store() as state:
+        if (
+            job not in state["jobs"]
+            or not state["prefs"]["enabled"]
+            or not state["prefs"]["reminders"]
+        ):
+            return
+        live = state["jobs"][state["jobs"].index(job)]
+        live["failed"] = current is None
+        if current is not None:
+            previous = job.get("seen", current)
+            changed = [f"#{n}" for n, t in current.items() if previous.get(n) != t]
+            if changed:
+                record(
+                    state, "watch", job["repo"] + " · " + ", ".join(changed), now, job["session"]
+                )
+            live["seen"] = current
+
+
+def daily(state, now, mac_apps):
+    prefs = state["prefs"]
+    today = now.date().isoformat()
+    if state.get("date") != today:
+        state.update(date=today, briefed=False, checked=[], retry="")
+    if quiet(prefs, now) or not mac_apps or now.isoformat() < state["retry"]:
+        return
+    brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
+    check = (
+        prefs["checks"]
+        and len(state["checked"]) < prefs["limit"]
+        and (not prefs["brief"] or state["briefed"])
+    )
+    if not (brief or check):
+        return
+    state["retry"] = (now + timedelta(minutes=30)).isoformat()
+    try:
+        items = reminders.sidebar("read").get("items", [])
+    except (ValueError, OSError):
+        return
+    due = sorted(
+        (i for i in items if not i["done"] and i["due"] and i["due"] <= today),
+        key=lambda i: i["due"],
+    )
+    if not due:
+        if brief:
+            state["briefed"] = True
+        return
+    if brief:
+        record(
+            state,
+            "brief",
+            f"{len(due)} due or overdue · " + " · ".join(i["title"] for i in due[:5]),
+            now,
+        )
+        state["briefed"] = True
+        state["retry"] = (now + timedelta(hours=3)).isoformat()
+    elif check:
+        for item in due:
+            if item["id"] not in state["checked"]:
+                record(state, "check", item["due"] + " · " + item["title"], now)
+                state["checked"].append(item["id"])
+                state["retry"] = (now + timedelta(hours=3)).isoformat()
+                break
+
+
+def tick(now, mac_apps):
+    watch = None
+    with store() as state:
+        prefs = state["prefs"]
+        if not prefs["enabled"]:
+            return
+        daily(state, now, mac_apps)
+        for job in list(state["jobs"]):
+            at = datetime.fromisoformat(job["next"])
+            if not prefs["reminders"] or not job["enabled"] or at > now:
+                continue
+            if "repo" in job:
+                if watch:
+                    continue
+                job["next"] = (now + timedelta(hours=1)).isoformat(timespec="minutes")
+                watch = job
+                continue
+            record(state, "reminder", job["message"], now, job["session"], interrupt=True)
+            if job["repeat"] == "once":
+                state["jobs"].remove(job)
+            else:
+                step = timedelta(hours={"hourly": 1, "daily": 24, "weekly": 168}[job["repeat"]])
+                job["next"] = (at + step * ((now - at) // step + 1)).isoformat(timespec="minutes")
+    if watch:
+        refresh_watch(watch, now)
+
+
+def handle(args, mac_apps):
+    action = args["action"]
+    now = datetime.now()
+    if action == "poll":
+        tick(now, mac_apps)
+    with store() as state:
+        prefs = state["prefs"]
+        if action == "save":
+            update(prefs, args["changes"])
+        elif action in ("toggle", "remove"):
+            job = next((j for j in state["jobs"] if j["id"] == args["id"]), None)
+            if not job:
+                raise ValueError("Unknown schedule")
+            if action == "remove":
+                state["jobs"].remove(job)
+            else:
+                job["enabled"] = not job["enabled"]
+        elif action == "task":
+            kind = args["kind"]
+            if kind not in ("finished", "attention", "stopped", "notice"):
+                raise ValueError("Unknown task status")
+            # A resolved approval should not wake the user after quiet hours.
+            if kind != "attention":
+                state["pending"] = [
+                    item
+                    for item in state["pending"]
+                    if item["session"] != args["id"] or item["kind"] != "attention"
+                ]
+            if prefs["enabled"] and prefs["tasks"] and (prefs["active"] or not args.get("active")):
+                record(
+                    state,
+                    kind,
+                    args.get("body", "") if prefs["previews"] else "",
+                    now,
+                    str(UUID(args["id"])),
+                )
+        elif action not in ("poll", "read"):
+            raise ValueError("Unknown action")
+        category = {
+            "brief": "brief",
+            "check": "checks",
+            "reminder": "reminders",
+            "watch": "reminders",
+        }
+        pending = [
+            item
+            for item in state["pending"]
+            if prefs["enabled"] and prefs[category.get(item["kind"], "tasks")]
+        ]
+        state["pending"] = pending
+        if action in ("poll", "task"):
+            ready = [item for item in pending if item["interrupt"] or not quiet(prefs, now)]
+            state["pending"] = [item for item in pending if item not in ready]
+            if len(ready) > 1:
+                ready = [dict(kind="digest", body=f"{len(ready)} updates", session="")]
+            return dict(alerts=ready, prefs=prefs)
+        return dict(prefs=prefs, jobs=state["jobs"], recent=state["recent"])

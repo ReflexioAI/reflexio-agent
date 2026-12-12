@@ -29,6 +29,7 @@ class Capabilities:
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
+    notifications: bool = False
     reminders_list: str | None = None
 
     def delegated(self) -> "Capabilities":
@@ -39,7 +40,12 @@ class Capabilities:
         host review and app launching, whose approvals belong to the top-level turn.
         """
         return replace(
-            self, host_prompt=None, review_host=False, app_access=False, reminders_list=None
+            self,
+            host_prompt=None,
+            review_host=False,
+            app_access=False,
+            notifications=False,
+            reminders_list=None,
         )
 
 

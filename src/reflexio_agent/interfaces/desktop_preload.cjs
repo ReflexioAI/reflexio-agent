@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 if (process.argv.includes("--reflexio-notifications")) {
   contextBridge.exposeInMainWorld("reflexioNotifications", {
-    show: (session, kind) => ipcRenderer.send("reflexio:notify", session, kind),
+    show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),
     onOpen: callback => {
       ipcRenderer.on("reflexio:open-chat", (_event, session) => callback(session));
     },
