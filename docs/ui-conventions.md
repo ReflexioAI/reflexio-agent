@@ -29,6 +29,18 @@ compact defaults use 12 px between groups, 14 px of horizontal panel padding,
 and 10 px of vertical row padding. Use plain secondary text for descriptions.
 Keep notices and larger actions for states that require attention.
 
+Align page titles and leads with the outside of the groups. Use one
+`.settings-card` inset for group headings, summaries, row labels and hints.
+Align trailing actions with the right edge of the rows. Scope toolbar spacing
+to the page header so nested headers keep the same inset as their rows,
+including with a collapsed sidebar and on narrow screens.
+
+Use `.settings-choices` on a group of related selectors. Its rows share a
+column sized for the widest option, including rows added after page load.
+Give control values regular weight even inside a heavier label. Check both
+edges, height, font and padding across rows. Stack the group together when
+the remaining label column would split names or URLs into short fragments.
+
 ## Interaction and verification
 
 - Associate every input with a visible label. Link meaningful hints with

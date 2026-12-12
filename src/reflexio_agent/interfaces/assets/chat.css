@@ -66,7 +66,7 @@ button:not(:disabled):active { opacity: .78; }
 .sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
 .sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
 .sidebar-toolbar button:hover { background: var(--accent); }
-body:has(#sidebar[hidden]) header:not(.settings-path) { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
+body:has(#sidebar[hidden]) #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
 /* Electron handles title-bar drags before DOM clicks. Keep drag regions on
    the labels so they never cover the sidebar toggle in either layout. */
 .mac-window :is(.sidebar-toolbar span, #chatTitle, .settings-path) { -webkit-app-region: drag; }
@@ -191,7 +191,7 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 }
 #settings { width: 100%; gap: 10px; padding: 8px; font-size: .875rem; }
 main { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-header { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
+:where(main > header) { min-height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding-inline: 18px; color: var(--ink); }
 h1 { margin: 0; font-size: .9rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .empty { display: none; }
 #chat:has(article:empty) { overflow: auto; }
@@ -381,14 +381,14 @@ footer { position: relative; }
 .settings-card h2 { margin: 0 0 8px; font-size: .9375rem; font-weight: 600; }
 .settings-page label { display: block; margin: 12px 0 4px; font-size: .875rem; font-weight: 500; }
 .settings-page :is(input:not([type=checkbox], [type=file]), select, textarea) {
-  width: 100%; min-height: 34px; padding-block: 6px; border: 1px solid var(--input); border-radius: 7px; background-color: var(--card); font-size: .875rem;
+  width: 100%; min-height: 34px; padding-block: 6px; border: 1px solid var(--input); border-radius: 7px; background-color: var(--card); font-size: .875rem; font-weight: 400;
 }
 .settings-page :is(input:not([type=checkbox], [type=file]), textarea) { padding-inline: 10px; }
 .settings-page textarea { resize: vertical; }
 .settings-hint { margin: 4px 0 0; color: var(--subtle); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
 .settings-status { margin: 0; color: var(--subtle); font-size: .875rem; }
 .settings-actions + .settings-status { margin-top: 12px; }
-.settings-summary { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--accent); font-size: .875rem; overflow-wrap: anywhere; }
+.settings-summary { padding-block: 10px; border-color: transparent; background: var(--accent); font-size: .875rem; overflow-wrap: anywhere; }
 :is(.settings-hint, .settings-status, .settings-summary):empty { display: none; }
 .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .settings-page button.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
@@ -409,21 +409,33 @@ footer { position: relative; }
   background: light-dark(hsl(140 40% 88%), hsl(140 30% 18%)); color: light-dark(hsl(140 50% 22%), hsl(140 45% 72%)); font-size: .8125rem; font-weight: 500;
 }
 .settings-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; border-block: 1px solid var(--line); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
 .settings-row label { margin: 0; }
 .settings-row .settings-status:empty { display: block; }
 .settings-group { padding-block: 0; }
 .settings-group > :is(.settings-group-heading, .settings-choice, .settings-row) { padding-block: 10px; }
-.settings-group > .settings-row { border-block: 0; }
 .settings-group > :not([hidden]) ~ :is(.settings-choice, .settings-row) { border-block-start: 1px solid var(--line); }
 .settings-group-heading h2 { margin: 0; }
 .settings-choice { display: grid; align-items: center; gap: 8px 16px; }
 .settings-choice > div { min-width: 0; }
 .settings-choice :is(h2, label) { margin: 0; }
-.settings-choice:has(> select) { display: flex; flex-wrap: wrap; }
-.settings-choice:has(> select) > div { flex: 1 1 min-content; }
+/* A single column sized by the widest choice, including rows inside forms and lists. */
+.settings-content:has(.settings-choices) { container-type: inline-size; }
+.settings-choices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, max-content); column-gap: 16px; }
+.settings-choices > *, .settings-choices form > * { grid-column: 1 / -1; }
+.settings-choices :is(.settings-choice, .site-rule-form, #sitePermissions) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0;
+}
+.settings-choices .settings-choice { margin: 0; overflow-wrap: anywhere; }
+.settings-page .settings-choice > select { width: auto; min-width: 0; justify-self: stretch; }
+@container (max-width: 28rem) {
+  /* Short CJK labels can still sit beside the General selectors on phones. */
+  .settings-choices:not(:lang(zh), :lang(ja), :lang(ko)), #sitePermissionsCard { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 22rem) {
+  .settings-choices { grid-template-columns: minmax(0, 1fr); }
+}
 .settings-choice:has(> .settings-inline) { grid-template-columns: minmax(0, 1fr) minmax(0, min(57%, 22rem)); }
-.settings-page .settings-choice > select { width: auto; min-width: min(100%, 12rem); max-width: 100%; margin-inline-start: auto; }
 .settings-choice > .settings-inline { flex-wrap: wrap; justify-content: flex-end; }
 .settings-choice > .settings-inline select { flex-basis: 10rem; }
 @media (max-width: 560px) {
@@ -449,7 +461,7 @@ footer { position: relative; }
   }
   main { isolation: isolate; }
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
-  header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + var(--toolbar-button-width) + 8px); }
+  #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + var(--toolbar-button-width) + 8px); }
   article > section, #chat form, #hostApproval { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }
@@ -506,7 +518,8 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
   :is(#settingsSidebar, #dashboardSidebar) nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   :is(#settingsSidebar, #dashboardSidebar) h2 { display: none; }
   :is(#settingsSidebar, #dashboardSidebar) button { flex: none; width: auto; white-space: nowrap; }
-  body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) main header { padding-left: 20px; }
+  .settings-page > .settings-path { padding-inline: 16px; }
+  .settings-path:has(+ .dashboard-content) { padding-inline: 20px; }
 }
 
 
@@ -604,7 +617,7 @@ button.stat-card:not(:disabled):hover { background: color-mix(in srgb, var(--ink
 #dashboardDrawer[open] { animation: drawer-in .18s ease-out; }
 #dashboardSidebar nav h2:not(:first-child) { margin-top: 18px; }
 @keyframes drawer-in { from { translate: 24px 0; opacity: 0; } }
-#dashboardDrawer > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
+#dashboardDrawer > header { flex-shrink: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; border-bottom: 1px solid var(--line); }
 #drawerTitle { margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
 #drawerSubtitle { margin: 4px 0 0; color: var(--subtle); font-size: .8125rem; }
 #drawerClose { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; }
@@ -711,10 +724,10 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #detailBody small, #usageRows small, .provider-card small { color: var(--subtle); }
 #manageAccounts { width: 100%; margin-top: 6px; background: transparent; border: 0; }
 #accountCards { display: grid; gap: 10px; }
-.provider-card { display: grid; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
-.provider-card header { flex-wrap: wrap; margin-bottom: 4px; }
+.provider-card { display: grid; padding-block: 8px; overflow-wrap: anywhere; }
+.provider-card header { flex-wrap: wrap; padding-block: 2px 10px; }
 .provider-card h3 { margin: 0; padding-block: 3px; font-size: .9375rem; }
-.provider-card header button { padding: 5px 10px; font-size: .8125rem; font-weight: 400; }
+.provider-card header button { margin-inline-start: auto; padding: 5px 10px; font-size: .8125rem; font-weight: 400; }
 .provider-card > :is(button, p) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin: 0;
   padding: 7px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; text-align: left; font-size: .875rem;
@@ -865,7 +878,8 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 
 .settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .access-rule span { min-width: 0; overflow-wrap: anywhere; }
-.settings-page .access-rule select { width: auto; max-width: 55%; }
+.site-rule-form .settings-choice { margin-top: 12px; }
+#sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--line); }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
 /* Status first, like a health check: icon, one-line state with a badge, then what it means. */
 .status-card { display: flex; align-items: flex-start; gap: 12px; }

@@ -302,7 +302,7 @@
         </div>
         <p id="chromeStatus" class="settings-status" role="status"></p>
       </section>
-      <section id="sitePermissionsCard" class="settings-card" aria-labelledby="sitePermissionsHeading" hidden>
+      <section id="sitePermissionsCard" class="settings-card settings-choices" aria-labelledby="sitePermissionsHeading" hidden>
         <h2 id="sitePermissionsHeading">Website permissions</h2>
         <div class="settings-choice">
           <div>
@@ -318,12 +318,14 @@
         <form id="addSiteRule" class="site-rule-form">
           <label for="siteOrigin">Website</label>
           <input id="siteOrigin" type="url" placeholder="https://example.com" required>
-          <label for="siteDecision">Permission</label>
-          <select id="siteDecision">
-            <option value="ask">Ask for approval</option>
-            <option value="allow">Always allow</option>
-            <option value="block">Block</option>
-          </select>
+          <div class="settings-choice">
+            <label for="siteDecision">Permission</label>
+            <select id="siteDecision">
+              <option value="ask">Ask for approval</option>
+              <option value="allow">Always allow</option>
+              <option value="block">Block</option>
+            </select>
+          </div>
           <div class="settings-actions">
             <button type="submit">Add rule</button>
           </div>
@@ -359,7 +361,7 @@
     <div class="settings-content">
       <h1 id="providersHeading">AI providers</h1>
       <p class="settings-lead">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
-      <p id="activeConnection" class="settings-summary"></p>
+      <p id="activeConnection" class="settings-card settings-summary"></p>
       <div id="accountCards"></div>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
@@ -383,7 +385,7 @@
       <p id="accountFeedback" class="settings-status" role="status"></p>
       </div>
       <p id="feedback" class="settings-status" role="status" aria-live="polite"></p>
-      <div class="settings-row">
+      <div class="settings-card settings-row">
         <div>
           <label for="showUsageBar">Show provider usage bar</label>
           <p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p>
@@ -551,7 +553,7 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">General</span></header>
     <div class="settings-content">
       <h1 id="generalHeading">General</h1>
-      <section class="settings-card settings-group" aria-labelledby="generalHeading">
+      <section class="settings-card settings-group settings-choices" aria-labelledby="generalHeading">
         <div class="settings-choice">
           <div>
             <label for="interfaceLanguage">Language</label>
@@ -1288,7 +1290,7 @@
         const card = node("section", ""), header = node("header", ""), heading = node("h3", providerLabel);
         heading.id = "account-heading-" + id;
         card.setAttribute("aria-labelledby", heading.id);
-        card.className = "provider-card";
+        card.className = "settings-card provider-card";
         header.append(heading);
         card.append(header);
         const accounts = Object.entries(state?.accounts?.[id] || {});
@@ -1464,7 +1466,7 @@
         }
         for (const target of Object.keys(rules).sort()) {
           const row = node("label", "");
-          row.className = "access-rule";
+          row.className = "settings-choice";
           const choice = node("select", "");
           const options = [["ask", localize("Ask")], ["allow", localize("Always allow")], ["block", localize("Block")]];
           if (site) options.push(["default", "Use default"]);

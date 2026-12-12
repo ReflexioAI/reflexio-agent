@@ -106,6 +106,19 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     page.get_by_role("button", name="Browser", exact=True).click()
     site = page.get_by_role("combobox", name="https://example.com permission")
     expect(site).to_have_value("allow")
+    for width in (390, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        assert page.locator("#sitePermissionsCard select").evaluate_all("""controls => {
+          const styles = controls.map(control => {
+            const box = control.getBoundingClientRect();
+            const style = getComputedStyle(control);
+            return [box.left, box.width, box.height, style.font, style.borderRadius,
+              style.padding, style.border];
+          });
+          const unique = new Set(styles.map(row => JSON.stringify(row)));
+          return styles.length === 3 && unique.size === 1 &&
+            controls.every(control => getComputedStyle(control).fontWeight === "400");
+        }""")
     site.select_option("default")
     expect(site).to_have_count(0)
     page.get_by_label("Website", exact=True).fill("https://example.com")
@@ -2629,6 +2642,12 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
     language.select_option("fr")
     terminal = page.locator("#terminalMode")
     terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
+    for field in ("interfaceLanguage", "terminalMode"):
+        label_box = page.locator(f'label[for="{field}"]').bounding_box()
+        select_box = page.locator(f"#{field}").bounding_box()
+        assert label_box and select_box
+        assert label_box["y"] + label_box["height"] <= select_box["y"]
+        assert label_box["x"] == select_box["x"]
     assert terminal.evaluate("""select => {
       const style = getComputedStyle(select);
       const measure = document.createElement('canvas').getContext('2d');
