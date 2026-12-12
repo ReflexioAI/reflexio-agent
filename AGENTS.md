@@ -20,6 +20,20 @@ general mechanism to the core only when a local component needs it to work.
   particular use of it. For example, sandboxed HTML preview belongs in the
   renderer. A recurring evening planner belongs in the user's local components.
 
+## Desktop and web UI
+
+- Before adding or changing a button, identify the states that affect the task
+  and the action available in each. Consider empty, configured, loading, and
+  error states, along with permissions and unsaved changes where relevant.
+- Give the current task one clear primary action with a label that says what
+  happens next. Hide actions that do not apply. Disable a visible action when
+  it is temporarily blocked, and show the reason if it is unclear. Keep
+  infrequent or destructive actions under a labeled menu or disclosure.
+- Follow the shared desktop and web patterns. For example, provider settings
+  offer setup for an empty provider and activation for a saved inactive
+  account. Reconnect and disconnect live under **Manage account**. Verify
+  that the actions update when the user moves between states.
+
 ## Repository workflow
 
 Start feature branches from an up-to-date `origin/main`. Open pull requests with
