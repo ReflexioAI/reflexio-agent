@@ -201,6 +201,13 @@ class Bridge:
         if result.get("isError"):
             detail = " ".join(item.get("text", "") for item in result["content"])
             if "Playwright Extension not found" in detail:
+                searched = re.search(r'not found in "([^"]+)"', detail)
+                if searched and not Path(searched[1]).parent.is_dir():
+                    # Chrome creates its profile folder on first launch.
+                    raise ExtensionNotFound(
+                        "Google Chrome is not set up on the service host. Install Chrome "
+                        "there, open it once, add the Playwright extension, then connect again."
+                    )
                 raise ExtensionNotFound(
                     "Playwright could not find the extension in the Chrome profile. "
                     "Open chrome://version in Chrome. Enter the last folder of Profile Path "

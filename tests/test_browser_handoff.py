@@ -153,20 +153,25 @@ def test_browser_launch_retries_only_for_missing_runtime(monkeypatch):
 
 
 @pytest.mark.unit
-def test_failed_browser_launch_releases_driver(monkeypatch):
+@pytest.mark.parametrize("stage", ["launch", "page"])
+def test_failed_browser_start_releases_driver(monkeypatch, stage):
     from unittest.mock import Mock
 
     from reflexio_agent.tools import browser as module
 
     playwright = Mock()
+    launched = Mock()
+    launched.new_context.return_value.new_page.side_effect = RuntimeError("unavailable")
+    launch = Mock(side_effect=RuntimeError("unavailable")) if stage == "launch" else Mock()
+    launch.return_value = launched
     monkeypatch.setattr(module, "sync_playwright", lambda: playwright)
-    monkeypatch.setattr(module, "launch_browser", Mock(side_effect=RuntimeError("unavailable")))
+    monkeypatch.setattr(module, "launch_browser", launch)
     browser = Browser(["https://example.test"])
     try:
         with pytest.raises(RuntimeError, match="unavailable"):
             browser.act({"op": "open", "url": "https://example.test"})
         playwright.start.return_value.stop.assert_called_once()
-        assert browser.driver is None
+        assert browser.driver is None and browser.page is None
     finally:
         browser.close()
 
@@ -235,3 +240,32 @@ def test_page_cannot_load_resources_from_other_origins():
         browser.close()
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "platform,display,available",
+    [("linux", None, False), ("linux", ":0", True), ("darwin", None, True)],
+)
+def test_handoff_is_offered_only_when_the_host_can_show_a_window(
+    monkeypatch, platform, display, available
+):
+    from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.tools import browser as module
+
+    monkeypatch.setattr(module.sys, "platform", platform)
+    if display:
+        monkeypatch.setenv("DISPLAY", display)
+    else:
+        monkeypatch.delenv("DISPLAY", raising=False)
+    assert module.display_available() is available
+    browser = Browser([], prompt=lambda *args: None)
+    try:
+        assert browser.visible is available
+    finally:
+        browser.close()
+    prompt = build_system_prompt([], Capabilities(browser_prompt=lambda *args: None))
+    assert ("op=handoff" in prompt) is available
+    assert ("no graphical display" in prompt) is not available
+    assert "handoff" not in build_system_prompt(["https://example.org"], Capabilities())

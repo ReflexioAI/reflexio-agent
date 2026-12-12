@@ -67,6 +67,17 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     result = execute("browser")
     assert isinstance(result, dict) and result["page"] == "Example page"
     assert requests.image == b"screen"
+    # A failed navigation or click reaches the model as an observation, not a failed turn.
+    from playwright.sync_api import Error as PlaywrightError
+
+    browser.act.side_effect = PlaywrightError(
+        "Page.goto: net::ERR_FAILED at http://127.0.0.1:1/\nCall log:\n  - navigating"
+    )
+    assert execute("browser") == {
+        "error": "Browser action failed: Page.goto: net::ERR_FAILED at http://127.0.0.1:1/. "
+        "Inspect the page before retrying."
+    }
+    browser.act.side_effect = None
     shell = Mock(return_value={"returncode": 0})
     monkeypatch.setattr(engine, "shell", shell)
     assert execute("run_tool", name="count") == {"returncode": 0}
