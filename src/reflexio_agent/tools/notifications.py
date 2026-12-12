@@ -1,5 +1,6 @@
 """Local Mac alerts. The desktop polls while running, including when minimized."""
 
+import hashlib
 import json
 import re
 from contextlib import contextmanager
@@ -229,7 +230,11 @@ def tick(now, mac_apps):
         refresh_watch(watch, now)
 
 
-def handle(args, mac_apps):
+def decision_id(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def handle(args, mac_apps, pending_decision=None):
     action = args["action"]
     now = datetime.now()
     if action == "poll":
@@ -250,13 +255,6 @@ def handle(args, mac_apps):
             kind = args["kind"]
             if kind not in ("finished", "attention", "stopped", "notice"):
                 raise ValueError("Unknown task status")
-            # A resolved approval should not wake the user after quiet hours.
-            if kind != "attention":
-                state["pending"] = [
-                    item
-                    for item in state["pending"]
-                    if item["session"] != args["id"] or item["kind"] != "attention"
-                ]
             if prefs["enabled"] and prefs["tasks"] and (prefs["active"] or not args.get("active")):
                 record(
                     state,
@@ -265,6 +263,10 @@ def handle(args, mac_apps):
                     now,
                     str(UUID(args["id"])),
                 )
+                if kind == "attention":
+                    state["pending"][-1] = dict(
+                        state["pending"][-1], decision=decision_id(args["token"])
+                    )
         elif action not in ("poll", "read"):
             raise ValueError("Unknown action")
         category = {
@@ -280,6 +282,18 @@ def handle(args, mac_apps):
         ]
         state["pending"] = pending
         if action in ("poll", "task"):
+            # An approval can be answered while the task is still running, or replaced
+            # by a new request in the same chat. Never deliver the old one on wake.
+            pending = [
+                item
+                for item in pending
+                if item["kind"] != "attention"
+                or (
+                    pending_decision
+                    and (current := pending_decision(item["session"]))
+                    and decision_id(current["token"]) == item.get("decision")
+                )
+            ]
             ready = [item for item in pending if item["interrupt"] or not quiet(prefs, now)]
             state["pending"] = [item for item in pending if item not in ready]
             if len(ready) > 1:

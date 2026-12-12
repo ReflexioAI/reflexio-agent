@@ -90,6 +90,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "changes?": dict,
         "id?": str,
         "kind?": str,
+        "token?": str,
         "body?": str,
         "active?": bool,
     },
@@ -209,6 +210,10 @@ def serve(
     host_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
+
+    def pending_decision(session):
+        return host_requests.current(session) or browser_requests.current(session)
+
     activity_lock = threading.Lock()
     shutdown_action = ""
     lan_token = secrets.token_urlsafe(32)
@@ -523,7 +528,7 @@ def serve(
                                 return self.reply(200, {"kind": kind, "preview": preview})
                             if row["kind"] == "notice":
                                 return self.reply(200, {"kind": "notice"})
-                        pending = host_requests.current(s.id) or browser_requests.current(s.id)
+                        pending = pending_decision(s.id)
                         return self.reply(
                             200, {"kind": "attention", "token": pending["token"]} if pending else {}
                         )
@@ -931,7 +936,7 @@ def serve(
                     )
                     return self.reply(200, {})
                 if self.path == "/notifications":
-                    return self.reply(200, notifications.handle(args, mac_apps))
+                    return self.reply(200, notifications.handle(args, mac_apps, pending_decision))
                 if self.path == "/todos":
                     if not mac_apps:
                         return self.reply(403, {})

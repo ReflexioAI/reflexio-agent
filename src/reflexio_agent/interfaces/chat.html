@@ -894,7 +894,7 @@
         if (kind !== "already_sent") {
           if (local && desktopClient) {
             const active = !desktopMinimized && document.hasFocus() && !el("#chat").hidden && task.session === id;
-            await deliverAlerts({action: "task", id: task.session, kind, active, body: preview || ""});
+            await deliverAlerts({action: "task", id: task.session, kind, token, active, body: preview || ""});
           } else desktopNotifications.show(task.session, kind);
         }
         if (kind === "attention") task.token = token;

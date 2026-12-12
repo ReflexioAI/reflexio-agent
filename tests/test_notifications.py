@@ -179,10 +179,20 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
 @pytest.mark.unit
 def test_quiet_attention_is_superseded_and_empty_brief_is_skipped(clock):
     sid = str(uuid4())
-    call("task", kind="attention", id=sid)
-    call("task", kind="finished", id=sid)
+    decision = {"token": "pending"}
+
+    def notify(action, **kwargs):
+        return alerts.handle(dict(action=action, **kwargs), True, lambda session: decision)
+
+    notify("task", kind="attention", id=sid, token="pending")
+    with alerts.store() as state:
+        assert len(state["pending"]) == 1
+    decision.clear()
     clock.current += timedelta(hours=10)
-    assert [a["kind"] for a in call()["alerts"]] == ["finished"]
+    assert not notify("poll")["alerts"]
+    decision.update(token="new")
+    assert not notify("task", kind="attention", id=sid, token="pending")["alerts"]
+    assert notify("task", kind="attention", id=sid, token="new")["alerts"][0]["kind"] == "attention"
     assert not call()["alerts"]
     with alerts.store() as state:
         assert state["briefed"]
