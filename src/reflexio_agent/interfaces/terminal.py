@@ -281,6 +281,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
             console.print(display_text(str(exc)), markup=False)
             continue
         image = document = None
+        document_size = 0
         if attachment and text.partition(" ")[0] not in {
             "/library",
             "/tune",
@@ -294,11 +295,13 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
             body, image = attachment
             if Path(attachment_name).suffix.lower() in DOCUMENT_SUFFIXES:
                 document = attachment_name
+                if Path(document).suffix.lower() in BINARY_DOCUMENT_SUFFIXES:
+                    document_size = len(body)
             text = (text or "Review the attached file.") + body
             attachment = None
         offset = len(s.events())
 
-        def work(s: Session, text: str, image: bytes | None, document, host_prompt):
+        def work(s: Session, text: str, image: bytes | None, document, document_size, host_prompt):
             try:
                 send(
                     s,
@@ -307,6 +310,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
                     secret,
                     image=image,
                     document=document,
+                    document_size=document_size,
                     learning_worker=learning_worker,
                     title_worker=title_worker,
                     capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
@@ -314,7 +318,9 @@ def _chat(identity, demo, secret, learning_worker, title_worker):
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 
-        thread = threading.Thread(target=work, args=(s, text, image, document, host_prompt))
+        thread = threading.Thread(
+            target=work, args=(s, text, image, document, document_size, host_prompt)
+        )
         thread.start()
         displayed = ""
         while thread.is_alive():

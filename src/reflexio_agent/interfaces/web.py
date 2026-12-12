@@ -109,6 +109,10 @@ class BadRequest(ValueError):
     """A POST body that does not match its route's fields."""
 
 
+class RequestTooLarge(ValueError):
+    """A request that exceeds its route's size limit."""
+
+
 def decode_body(path: str, body: bytes) -> dict:
     """Return a POST route's JSON object, raising BadRequest before any route code runs."""
     args = json.loads(body)
@@ -600,7 +604,191 @@ def serve(
                 )
             except ValueError as exc:
                 raise BadRequest(str(exc)) from exc
-            args["text"] += f"\n\nAttached document: {name}\n\n{content}"
+            section = f"\n\nAttached document: {name}\n\n{content}"
+            args["text"] += section
+            return len(section)
+
+        def read_post_body(self, size: int) -> tuple[dict, int]:
+            limit = (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000) if self.path == "/send" else 1_500_000
+            if not 0 < size < limit:
+                raise RequestTooLarge()
+            if self.path == "/device-presence" and size > 64:
+                raise RequestTooLarge()
+            args = decode_body(self.path, self.rfile.read(size))
+            document_size = 0
+            if self.path == "/send" and "document_data" in args:
+                if size >= 1_500_000:
+                    fields = {key: value for key, value in args.items() if key != "document_data"}
+                    if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+                        raise RequestTooLarge("Shorten the message before sending.")
+                document_size = self.upload_document(args)
+            elif size >= 1_500_000:
+                raise RequestTooLarge()
+            return args, document_size
+
+        def chat_input(self, session, args, document_size):
+            if self.path == "/retry":
+                attachment = session.retry_document(args["reply"])
+                branch, text, image = session.retry_branch(args["reply"])
+                return (
+                    branch,
+                    text,
+                    image,
+                    attachment.get("name"),
+                    attachment.get("section_size", 0),
+                )
+            text = args["text"]
+            if not text.strip():
+                raise ValueError()
+            document = None
+            if (name := args.get("document")) and (
+                len(name) <= 255
+                and Path(name).name == name
+                and Path(name).suffix.lower() in DOCUMENT_SUFFIXES
+            ):
+                document = name
+            image = None
+            if attachment := args.get("image") or args.get("png"):
+                image = base64.b64decode(attachment, validate=True)
+                if len(image) > MAX_IMAGE_BYTES:
+                    raise RequestTooLarge("Choose an image up to 1 MB.")
+                try:
+                    image_suffix(image)
+                except ValueError as exc:
+                    raise BadRequest(str(exc)) from exc
+            return session, text, image, document, document_size
+
+        def start_chat(self, s, args, document_size):
+            task_after = None
+            terminal_mode = args.get("terminal_mode", "ask")
+            if terminal_mode not in ("ask", "trusted", "review", "workspace"):
+                raise ValueError()
+            try:
+                config = for_turn(settings(), args.get("selection"))
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
+            s, text, image, document, document_size = self.chat_input(s, args, document_size)
+
+            try:
+                reservation = s.reserve_run()
+            except Timeout:
+                return self.reply(409, {"error": "Conversation is busy"})
+
+            def request_host(details, check):
+                host_requests.request(s.id, details, check)
+
+            def request_access(action, target, check, pump, *, pairing=None):
+                if action == "chrome":
+
+                    def check_website():
+                        check()
+                        chrome.check_website_request(target, pairing)
+
+                    return browser_requests.request(
+                        s.id,
+                        {"action": action, "site": target, "pairing": pairing},
+                        check_website,
+                        pump,
+                    )
+                if action == "app":
+                    decision = permissions.read()["apps"].get(target)
+                    if decision == "block":
+                        raise ValueError(f"{target} is blocked in Computer Use settings.")
+                    if decision == "allow":
+                        return
+                browser_requests.ask(s.id, action, target, check, pump)
+                if action == "app" and permissions.read()["apps"].get(target) == "block":
+                    raise ValueError(f"{target} is blocked in Computer Use settings.")
+
+            capabilities = Capabilities(
+                html_preview=True,
+                browser_prompt=request_access,
+                paired_chrome=chrome,
+                host_prompt=request_host
+                if host_commands and terminal_mode != "workspace"
+                else None,
+                review_host=self.local() and terminal_mode == "review",
+                app_access=self.local() and mac_apps,
+                vault_access=self.local(),
+            )
+
+            def work():
+                try:
+                    send(
+                        s,
+                        text,
+                        demo,
+                        secret,
+                        image,
+                        reservation,
+                        config,
+                        learning_worker=learning_worker,
+                        title_worker=title_worker,
+                        document=document,
+                        document_size=document_size,
+                        capabilities=capabilities,
+                    )
+                except Exception as exc:
+                    s.add(str(uuid4()), "notice", type(exc).__name__)
+                finally:
+                    with activity_lock:
+                        active_chats.discard(s.id)
+                    reservation.release()
+
+            with activity_lock:
+                stopping = bool(shutdown_action)
+                if not stopping:
+                    active_chats.add(s.id)
+            if stopping:
+                reservation.release()
+                return self.reply(503, {"error": "The service is shutting down."})
+            try:
+                if self.headers.get("X-Reflexio-Watch-Task") == "1":
+                    task_after = len(s.events())
+                threading.Thread(target=work, daemon=True).start()
+            except (RuntimeError, OSError):
+                with activity_lock:
+                    active_chats.discard(s.id)
+                reservation.release()
+                return self.reply(503, {"error": "Could not start the chat worker."})
+            return self.reply(200, s.id, task_after=task_after)
+
+        def change_access_rules(self, args):
+            group = args.get("group")
+            if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
+                raise ValueError()
+            if "browser_default" in args:
+                if group != "sites" or "decision" in args:
+                    raise ValueError()
+                permissions.set_browser_default(args["browser_default"])
+            if "decision" in args:
+                permissions.set(group, args["target"], args["decision"])
+            rules = permissions.read()
+            return self.reply(
+                200,
+                {
+                    "rules": rules[group],
+                    "apps": list(SUPPORTED_APPS) if group == "apps" else [],
+                    "browser_default": rules["browser_default"],
+                },
+            )
+
+        def change_chrome(self, args):
+            try:
+                return self.reply(
+                    200,
+                    {
+                        "paired": chrome.configure(
+                            args["action"], args.get("token", ""), args.get("profile")
+                        ),
+                        "profile": chrome.enabled.read_text() if chrome.enabled.exists() else "",
+                        "token_hint": chrome.token_hint(),
+                    },
+                )
+            except ValueError as exc:
+                return self.reply(400, {"error": str(exc)})
+            except (RuntimeError, KeyringError):
+                return self.reply(503, {"error": "Unlock the host keychain and try again."})
 
         def do_POST(self):
             nonlocal shutdown_action
@@ -704,24 +892,7 @@ def serve(
                             },
                         )
                     return self.reply(200, {"text": transcript})
-                limit = (
-                    (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000) if self.path == "/send" else 1_500_000
-                )
-                if not 0 < size < limit:
-                    return self.reply(413, {})
-                if self.path == "/device-presence" and size > 64:
-                    return self.reply(413, {})
-                args = decode_body(self.path, self.rfile.read(size))
-                if self.path == "/send" and "document_data" in args:
-                    if size >= 1_500_000:
-                        fields = {
-                            key: value for key, value in args.items() if key != "document_data"
-                        }
-                        if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
-                            return self.reply(413, {"error": "Shorten the message before sending."})
-                    self.upload_document(args)
-                elif size >= 1_500_000:
-                    return self.reply(413, {})
+                args, document_size = self.read_post_body(size)
                 if self.path == "/device-presence":
                     devices.observe(
                         args.get("id"),
@@ -733,42 +904,9 @@ def serve(
                 if self.path == "/vault":
                     return self.change_vault(args)
                 if self.path == "/access-rules":
-                    group = args.get("group")
-                    if group not in RULE_GROUPS or (group == "apps" and not mac_apps):
-                        raise ValueError()
-                    if "browser_default" in args:
-                        if group != "sites" or "decision" in args:
-                            raise ValueError()
-                        permissions.set_browser_default(args["browser_default"])
-                    if "decision" in args:
-                        permissions.set(group, args["target"], args["decision"])
-                    rules = permissions.read()
-                    return self.reply(
-                        200,
-                        {
-                            "rules": rules[group],
-                            "apps": list(SUPPORTED_APPS) if group == "apps" else [],
-                            "browser_default": rules["browser_default"],
-                        },
-                    )
+                    return self.change_access_rules(args)
                 if self.path == "/chrome":
-                    try:
-                        return self.reply(
-                            200,
-                            {
-                                "paired": chrome.configure(
-                                    args["action"], args.get("token", ""), args.get("profile")
-                                ),
-                                "profile": chrome.enabled.read_text()
-                                if chrome.enabled.exists()
-                                else "",
-                                "token_hint": chrome.token_hint(),
-                            },
-                        )
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    except (RuntimeError, KeyringError):
-                        return self.reply(503, {"error": "Unlock the host keychain and try again."})
+                    return self.change_chrome(args)
                 if self.path == "/speech":
                     from reflexio_agent.interfaces.speech import synthesize
 
@@ -922,128 +1060,15 @@ def serve(
                     if not answered:
                         return self.reply(409, {"error": "This browser request has ended."})
                     return self.reply(200, {})
-                task_after = None
                 if self.path == "/stop":
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
-                    terminal_mode = args.get("terminal_mode", "ask")
-                    if terminal_mode not in ("ask", "trusted", "review", "workspace"):
-                        raise ValueError()
-                    try:
-                        config = for_turn(settings(), args.get("selection"))
-                    except ValueError as exc:
-                        return self.reply(400, {"error": str(exc)})
-                    document = None
-                    if self.path == "/retry":
-                        document = s.retry_document(args["reply"])
-                        s, text, image = s.retry_branch(args["reply"])
-                    else:
-                        text = args["text"]
-                        if not isinstance(text, str) or not text.strip():
-                            raise ValueError()
-
-                        if (name := args.get("document")) and (
-                            len(name) <= 255
-                            and Path(name).name == name
-                            and Path(name).suffix.lower() in DOCUMENT_SUFFIXES
-                        ):
-                            document = name
-                        attachment = args.get("image") or args.get("png")
-                        if attachment:
-                            image = base64.b64decode(attachment, validate=True)
-                            if len(image) > MAX_IMAGE_BYTES:
-                                return self.reply(413, {"error": "Choose an image up to 1 MB."})
-                            try:
-                                image_suffix(image)
-                            except ValueError as exc:
-                                return self.reply(400, {"error": str(exc)})
-                        else:
-                            image = None
-
-                    try:
-                        reservation = s.reserve_run()
-                    except Timeout:
-                        return self.reply(409, {"error": "Conversation is busy"})
-
-                    def request_host(details, check):
-                        host_requests.request(s.id, details, check)
-
-                    def request_access(action, target, check, pump, *, pairing=None):
-                        if action == "chrome":
-
-                            def check_website():
-                                check()
-                                chrome.check_website_request(target, pairing)
-
-                            return browser_requests.request(
-                                s.id,
-                                {"action": action, "site": target, "pairing": pairing},
-                                check_website,
-                                pump,
-                            )
-                        if action == "app":
-                            decision = permissions.read()["apps"].get(target)
-                            if decision == "block":
-                                raise ValueError(f"{target} is blocked in Computer Use settings.")
-                            if decision == "allow":
-                                return
-                        browser_requests.ask(s.id, action, target, check, pump)
-                        if action == "app" and permissions.read()["apps"].get(target) == "block":
-                            raise ValueError(f"{target} is blocked in Computer Use settings.")
-
-                    capabilities = Capabilities(
-                        html_preview=True,
-                        browser_prompt=request_access,
-                        paired_chrome=chrome,
-                        host_prompt=request_host
-                        if host_commands and terminal_mode != "workspace"
-                        else None,
-                        review_host=self.local() and terminal_mode == "review",
-                        app_access=self.local() and mac_apps,
-                        vault_access=self.local(),
-                    )
-
-                    def work():
-                        try:
-                            send(
-                                s,
-                                text,
-                                demo,
-                                secret,
-                                image,
-                                reservation,
-                                config,
-                                learning_worker=learning_worker,
-                                title_worker=title_worker,
-                                document=document,
-                                capabilities=capabilities,
-                            )
-                        except Exception as exc:
-                            s.add(str(uuid4()), "notice", type(exc).__name__)
-                        finally:
-                            with activity_lock:
-                                active_chats.discard(s.id)
-                            reservation.release()
-
-                    with activity_lock:
-                        stopping = bool(shutdown_action)
-                        if not stopping:
-                            active_chats.add(s.id)
-                    if stopping:
-                        reservation.release()
-                        return self.reply(503, {"error": "The service is shutting down."})
-                    try:
-                        if self.headers.get("X-Reflexio-Watch-Task") == "1":
-                            task_after = len(s.events())
-                        threading.Thread(target=work, daemon=True).start()
-                    except (RuntimeError, OSError):
-                        with activity_lock:
-                            active_chats.discard(s.id)
-                        reservation.release()
-                        return self.reply(503, {"error": "Could not start the chat worker."})
+                    return self.start_chat(s, args, document_size)
                 elif self.path != "/new":
                     return self.reply(404, {})
-                self.reply(200, s.id, task_after=task_after)
+                self.reply(200, s.id)
+            except RequestTooLarge as exc:
+                self.reply(413, {"error": str(exc)} if str(exc) else {})
             except FileNotFoundError:
                 self.reply(404, {"error": "Conversation not found."})
             except (ValueError, KeyError, TypeError) as exc:

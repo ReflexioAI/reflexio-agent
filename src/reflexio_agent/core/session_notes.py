@@ -240,9 +240,15 @@ def completed_turns(rows, after, reviewed=0):
     ]
 
 
-def covered_through(rows, context, after):
+def covered_through(rows, context, media, after):
     """Find the last completed turn in the uninterrupted prefix covered by a new note."""
     included = {row["run"] for row in context if row["kind"] == "user"}
+    covered_media = {row["id"] for row in media}
+    included.difference_update(
+        row["run"]
+        for row in rows
+        if row["kind"] in {"attachment", "document_attachment"} and row["id"] not in covered_media
+    )
     reviewed = 0
     for finished in completed_turns(rows, after):
         if finished["run"] not in included:
@@ -343,7 +349,7 @@ def capture(session, root, after, secret, check):
             if latest is None or latest["revision"] != existing["revision"]:
                 raise ValueError("The linked note changed during review.")
         if result["save"] is True and existing is None:
-            update_marker.write_text(f"{vault_id}:{covered_through(rows, context, after)}")
+            update_marker.write_text(f"{vault_id}:{covered_through(rows, context, media, after)}")
         marker.write_text(f"{vault_id}:{cursor}")
 
 

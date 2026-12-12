@@ -458,3 +458,21 @@ def test_update_cursor_retains_attachments_beyond_the_model_batch(workspace, mon
     for _ in range(3):
         notes.capture(workspace, root, 0, "", lambda: None)
     assert batches == [["one.pdf", "two.docx"], ["three.pdf"]]
+
+
+def test_initial_note_leaves_unseen_media_for_update(workspace, monkeypatch):
+    root = vault.configure("create")
+    vault.set_auto_capture(True)
+    vault.set_automation("auto_update", True)
+    for name in ("first.pdf", "second.docx", "third.pdf"):
+        turn(workspace, attachment=name)
+    batches = []
+
+    def review(session, rows, media, *args, existing_note=None, **kwargs):
+        batches.append([row["data"]["name"] for row in media])
+        return {"save": existing_note is None, "title": "Reports", "content": "Initial note."}
+
+    monkeypatch.setattr(notes, "ask_summary", review)
+    for _ in range(3):
+        notes.capture(workspace, root, 0, "", lambda: None)
+    assert batches == [["first.pdf", "second.docx"], ["third.pdf"]]

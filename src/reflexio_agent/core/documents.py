@@ -4,7 +4,6 @@ import json
 import subprocess
 import sys
 from io import BytesIO
-from pathlib import Path
 from threading import BoundedSemaphore
 from zipfile import ZipFile
 
@@ -41,14 +40,11 @@ def earlier_document(history, recent):
     for row in reversed(history):
         if row["kind"] != "document_attachment" or row["run"] not in prompts:
             continue
-        name = row["data"]["name"]
-        if Path(name).suffix.lower() not in BINARY_DOCUMENT_SUFFIXES:
-            continue
-        prompt, marker, excerpt = prompts[row["run"]].rpartition(
-            f"\n\nAttached document: {name}\n\n"
-        )
-        if marker:
-            return row["run"], prompt, f"{name}\n\n{excerpt[: MAX_DOCUMENT_TEXT + 100]}"
+        size = row["data"].get("section_size", 0)
+        message = prompts[row["run"]]
+        if 0 < size <= len(message):
+            excerpt = message[-size:][: MAX_DOCUMENT_TEXT + 500]
+            return row["run"], message[:-size], excerpt
     return None, "", ""
 
 
@@ -130,7 +126,8 @@ def docx_text(data):
     text = "\n".join(
         "".join(
             (node.text or "") if node.tag == word + "t" else separators.get(node.tag, "")
-            for node in paragraph.iter()
+            for run in paragraph.iter(word + "r")
+            for node in run
         )
         for paragraph in root.iter(word + "p")
     ).strip()

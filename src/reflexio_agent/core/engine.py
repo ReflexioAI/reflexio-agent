@@ -307,6 +307,7 @@ def run(
     learning_worker=None,
     title_worker=None,
     document=None,
+    document_size=0,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
@@ -404,6 +405,8 @@ def run(
                 )
                 if not secret:
                     raise ValueError("Set the provider key using reflexio-agent key set.")
+            if document_size:
+                document_size = len(clean(message[-document_size:]))
             message = clean(message)
             requests = Requests(
                 config,
@@ -518,7 +521,11 @@ def run(
                 else:
                     event("user", message)
                     if document:
-                        event("document_attachment", {"name": document})
+                        metadata: dict = {"name": document}
+                        if document_size:
+                            # The journal applies credential redaction once more.
+                            metadata["section_size"] = len(clean(message[-document_size:]))
+                        event("document_attachment", metadata)
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)

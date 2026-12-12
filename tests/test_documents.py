@@ -88,7 +88,8 @@ def test_document_timeout_and_concurrent_request(sample_report, monkeypatch):
 
 def test_strict_word_document_preserves_tabs_and_manual_line_breaks():
     document = word_document(
-        "<w:p><w:r><w:t>Amount</w:t><w:tab/><w:t>Due</w:t><w:br/>"
+        '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr>'
+        "<w:r><w:t>Amount</w:t><w:tab/><w:t>Due</w:t><w:br/>"
         "<w:t>Monday</w:t><w:cr/><w:t>Updated</w:t></w:r></w:p>",
         namespace="http://purl.oclc.org/ooxml/wordprocessingml/main",
     )
@@ -97,19 +98,50 @@ def test_strict_word_document_preserves_tabs_and_manual_line_breaks():
 
 def test_earlier_document_returns_bounded_excerpt_from_completed_turns():
     long_prompt = "Explain the report. " * 1000
-    report = "Report evidence. " * 3000
+    marker = "\n\nAttached document: report.pdf\n\n"
+    report = marker + "Opening facts." + marker + "Report evidence. " * 3000
     history = [
+        {"kind": "user", "run": "original", "data": long_prompt + report},
         {
-            "kind": "user",
+            "kind": "document_attachment",
             "run": "original",
-            "data": long_prompt + "\n\nAttached document: report.pdf\n\n" + report,
+            "data": {"name": "report.pdf", "section_size": len(report)},
         },
-        {"kind": "document_attachment", "run": "original", "data": {"name": "report.pdf"}},
         {"kind": "finished", "run": "original", "data": "complete"},
-        {"kind": "user", "run": "failed", "data": "Failed\n\nAttached document: other.pdf\n\nTest"},
+        {"kind": "user", "run": "failed", "data": "Failed"},
         {"kind": "document_attachment", "run": "failed", "data": {"name": "other.pdf"}},
         {"kind": "finished", "run": "failed", "data": "interrupted"},
     ]
     run, prompt, excerpt = documents.earlier_document(history, history)
     assert (run, prompt) == ("original", long_prompt)
-    assert excerpt == "report.pdf\n\n" + report[: documents.MAX_DOCUMENT_TEXT + 100]
+    assert excerpt == report[: documents.MAX_DOCUMENT_TEXT + 500]
+
+
+def test_chat_followup_preserves_document_context_without_resending_large_prompt(
+    sample_report, tmp_path, monkeypatch
+):
+    from uuid import uuid4
+
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    contexts = []
+    monkeypatch.setattr(
+        engine, "invoke", lambda env, task, context: contexts.append(context) or "OK"
+    )
+    section = "\n\nAttached document: report.pdf\n\n" + documents.extract_text(
+        sample_report, ".pdf"
+    )
+    engine.run(
+        session,
+        "x" * 60_000 + section,
+        demo=True,
+        document="report.pdf",
+        document_size=len(section),
+    )
+    engine.run(session, "Which page has the conclusion?", demo=True)
+    assert "Earlier attached document" in contexts[-1]
+    assert "[Page 2]\nBike repairs increased by 20 percent." in contexts[-1]
+    assert "x" * 12_001 not in contexts[-1]
