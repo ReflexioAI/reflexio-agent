@@ -30,7 +30,7 @@ from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
-from reflexio_agent.tools import desktop_apps, host, reusable, vault
+from reflexio_agent.tools import desktop_apps, host, reminders, reusable, vault
 from reflexio_agent.tools.browser import Browser
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
@@ -96,6 +96,8 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
+        if tool == "todos" and "items" in value:
+            journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
         if tool in {"shell", "run_tool", "host_command"}:
@@ -136,6 +138,8 @@ class Environment:
         )
 
     def dispatch(self, tool, args, source):
+        if tool == "todos" and self.capabilities.reminders_list:
+            return reminders.execute(self.capabilities.reminders_list, args)
         if tool == "vault" and self.vault_root is not None:
             if args.get("op") == "save_session":
                 return session_notes.save(

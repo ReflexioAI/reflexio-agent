@@ -1,0 +1,84 @@
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.tools import reminders
+
+
+@pytest.mark.unit
+def test_list_scope_and_actions(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    calls = []
+
+    def run(argv, **kwargs):
+        args = json.loads(argv[-1])
+        calls.append(args)
+        response = [{"id": "work"}] if args["op"] == "lists" else {"items": []}
+        return {"returncode": 0, "output": json.dumps(response)}
+
+    monkeypatch.setattr(reminders, "command", run)
+    assert reminders.sidebar("read") == {}
+    assert reminders.sidebar("lists") == {"lists": [{"id": "work"}]}
+    with pytest.raises(ValueError):
+        reminders.sidebar("connect", "missing")
+    assert reminders.sidebar("connect", "work")["items"] == []
+    reminders.execute("work", {"op": "create", "title": " Test ", "list": "other"})
+    assert calls[-1] == {"op": "create", "title": "Test", "list": "work"}
+    reminders.execute("work", {"op": "schedule", "id": "one", "due": "2027-02-03"})
+    assert calls[-1]["due"] == "2027-02-03"
+    for args in [{"op": "create"}, {"op": "delete"}, {"op": "lists"}]:
+        with pytest.raises(ValueError):
+            reminders.execute("work", args)
+    with pytest.raises(ValueError):
+        reminders.sidebar("bad")
+    assert reminders.sidebar("connect", "") == {}
+    with pytest.raises(ValueError, match="changed"):
+        reminders.execute("work", {"op": "delete", "id": "one"})
+    monkeypatch.setattr(reminders, "command", lambda *a, **kw: {"returncode": 1})
+    with pytest.raises(ValueError, match="access"):
+        reminders.sidebar("lists")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_todos_review(chat_page, launch_link):
+    page = chat_page
+    results = [
+        {},
+        {"lists": [{"name": "Test", "account": "Local", "id": "one"}]},
+        {"name": "Test", "items": []},
+        {
+            "name": "Test",
+            "today": "2027-01-02",
+            "items": [
+                {"title": "Late", "due": "2027-01-01"},
+                {"title": "Now", "due": "2027-01-02"},
+                {"title": "Later", "due": "2027-01-03"},
+                {"title": "<img>"},
+                {"title": "Finished", "done": True},
+            ],
+        },
+        {},
+    ]
+    page.route("**/todos", lambda route: route.fulfill(json=results.pop(0)))
+    page.locator("#chat textarea").fill("draft")
+    page.locator("#openTodos").click()
+    page.locator("#setupTodos").click()
+    page.locator("#todoList").select_option("one")
+    page.locator("#connectTodos").click()
+    expect(page.locator("#todoStatus")).to_contain_text("Ask in chat")
+    page.locator("#refreshTodos").click()
+    expect(page.locator("#todoGroups h3")).to_have_text(["Overdue", "Today", "Upcoming", "No date"])
+    expect(page.locator("#todoGroups img")).to_have_count(0)
+    page.locator("#todoGroups summary").click()
+    expect(page.get_by_text("Finished", exact=True)).to_be_visible()
+    page.locator("#todoManage summary").click()
+    page.locator("#disconnectTodos").click()
+    expect(page.locator("#setupTodos")).to_be_visible()
+    page.route("**/todos", lambda route: route.fulfill(status=409, json={}))
+    page.locator("#refreshTodos").click()
+    expect(page.locator("#todoStatus")).to_contain_text("Automation")
+    page.locator("#closeTodos").click()
+    expect(page.locator("#chat textarea")).to_have_value("draft")
