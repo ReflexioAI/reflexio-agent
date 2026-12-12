@@ -12,7 +12,7 @@ export function chatDocument(script) {
   const catalogs = Object.fromEntries(readdirSync(directory).map(file => [
     file.slice(0, -5), JSON.parse(readFileSync(new URL(file, directory), "utf8")),
   ]));
-  dom.window.eval("const interfaceLocales = " + JSON.stringify(catalogs));
+  dom.window.interfaceLocales = catalogs;
   dom.window.eval(readFileSync(new URL("assets/language.js", interfaces), "utf8"));
   dom.window.eval(readFileSync(new URL("assets/" + script, interfaces), "utf8"));
   return dom;
