@@ -57,17 +57,22 @@
   <aside id="settingsSidebar" hidden aria-label="Settings">
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
-      <h2>Settings</h2>
-      <button id="generalNav" aria-controls="generalPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>General</button>
-      <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
-      <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
-      <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
-      <button id="shortcutsNav" aria-controls="shortcutsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.33 0h.01m3.33 0h.01M17 10h.01M7 14h.01m3 0h4m3 0h.01"/></svg>Keyboard shortcuts</button>
-      <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
-      <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
-      <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
-      <button id="alertsNav" aria-controls="alertsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0"/></svg>Notifications</button>
-      <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
+      <div class="settings-nav-group" role="group" aria-labelledby="settingsPreferences">
+        <h2 id="settingsPreferences">Preferences</h2>
+        <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
+        <button id="generalNav" aria-controls="generalPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>General</button>
+        <button id="alertsNav" aria-controls="alertsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0"/></svg>Notifications</button>
+        <button id="voiceNav" aria-controls="voicePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10zm12-1a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11"/></svg>Voice</button>
+        <button id="shortcutsNav" aria-controls="shortcutsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.33 0h.01m3.33 0h.01M17 10h.01M7 14h.01m3 0h4m3 0h.01"/></svg>Keyboard shortcuts</button>
+      </div>
+      <div class="settings-nav-group" role="group" aria-labelledby="settingsAccess">
+        <h2 id="settingsAccess">Connections &amp; storage</h2>
+        <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
+        <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
+        <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
+        <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
+        <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
+      </div>
     </nav>
   </aside>
   <template id="chatRowIcon"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 1-8 8H8l-5 2 1.5-5A8 8 0 1 1 20 11z"/></svg></template>
@@ -204,20 +209,26 @@
     <div id="drawerBody"></div>
     <footer id="drawerActions"></footer>
   </dialog>
-  <main id="devicesPage" class="settings-page" aria-labelledby="devicesHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Devices</span></header>
+  <main id="devicesPage" class="settings-page settings-pane" aria-labelledby="devicesHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="devicesHeading">Devices</h1>
+        <p class="settings-lead">See which devices have used this Reflexio server since it started.</p>
+      </div>
+    </header>
     <section class="settings-content">
-      <h1 id="devicesHeading">Devices</h1>
-      <p class="settings-lead">See which devices have used this Reflexio server since it started.</p>
       <p id="devicesStatus" class="settings-status" role="status"></p>
       <ul id="deviceList" class="settings-card" aria-label="Devices"></ul>
     </section>
   </main>
-  <main id="alertsPage" class="settings-page" aria-labelledby="alertsHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notifications</span></header>
+  <main id="alertsPage" class="settings-page settings-pane" aria-labelledby="alertsHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="alertsHeading">Notifications</h1>
+        <p class="settings-lead">Keep the Mac desktop app open or minimized to receive alerts.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="alertsHeading">Notifications</h1>
-      <p class="settings-hint">Keep the Mac desktop app open or minimized to receive alerts.</p>
       <p id="alertStatus" class="settings-status" role="status"></p>
       <button id="alertRecover" hidden></button>
       <div id="alertPanel" hidden>
@@ -226,43 +237,44 @@
             <div><label for="alert-enabled">Allow notifications</label></div>
             <input id="alert-enabled" class="settings-switch" type="checkbox" role="switch">
           </div>
+          <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
         </section>
         <section class="settings-card settings-group">
           <h2 class="settings-group-heading">What you receive</h2>
           <div class="settings-row">
-            <div><label for="alert-brief">Morning brief</label><p class="settings-hint">Due and overdue tasks when quiet hours end.</p></div>
-            <input id="alert-brief" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
+            <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
-            <div><label for="alert-checks">Check-ins</label><p class="settings-hint">A nudge for deadlines that still need you.</p></div>
-            <input id="alert-checks" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">A nudge for deadlines that still need you.</p></div>
+            <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
-          <div class="settings-row">
+          <div class="settings-row settings-action-row">
             <div><label for="alert-limit">Maximum per day</label></div>
             <select id="alert-limit"><option>1</option><option>2</option></select>
           </div>
           <div class="settings-row">
-            <div><label for="alert-tasks">Your tasks</label><p class="settings-hint">When work finishes, stops or needs a decision.</p></div>
-            <input id="alert-tasks" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-tasks">Your tasks</label><p class="settings-hint" id="alert-tasks-hint">When work finishes, stops or needs a decision.</p></div>
+            <input id="alert-tasks" aria-describedby="alert-tasks-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
-            <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint">Scheduled reminders and changes to watched pull requests.</p></div>
-            <input id="alert-reminders" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint" id="alert-reminders-hint">Scheduled reminders and changes to watched pull requests.</p></div>
+            <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
         </section>
         <section class="settings-card settings-group">
           <h2 class="settings-group-heading">Quiet hours</h2>
           <div class="settings-row">
-            <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint">Scheduled reminders still arrive on time.</p></div>
-            <input id="alert-quiet" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint" id="alert-quiet-hint">Scheduled reminders still arrive on time.</p></div>
+            <input id="alert-quiet" aria-describedby="alert-quiet-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
-          <div class="settings-row">
+          <div class="settings-row settings-action-row">
             <div><label for="alert-start">Quiet hours start</label></div>
             <input id="alert-start" type="time" required>
           </div>
-          <div class="settings-row">
-            <div><label for="alert-end">Quiet hours end</label><p class="settings-hint">Also sets the morning brief time.</p></div>
-            <input id="alert-end" type="time" required>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-end">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
+            <input id="alert-end" aria-describedby="alert-end-hint" type="time" required>
           </div>
         </section>
         <section class="settings-card settings-group">
@@ -272,15 +284,14 @@
             <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
-            <div><label for="alert-previews">Show message previews</label><p class="settings-hint">Task results and reminders may appear on your lock screen.</p></div>
-            <input id="alert-previews" class="settings-switch" type="checkbox" role="switch">
+            <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
+            <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
             <div><label for="alert-active">Notify while viewing the conversation</label></div>
             <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
           </div>
         </section>
-        <button id="alertTest">Send test notification</button>
         <section class="settings-card settings-group">
           <div class="settings-group-heading">
             <h2>Reminders and watches</h2>
@@ -295,21 +306,29 @@
       </div>
     </div>
   </main>
-  <main id="vaultPage" class="settings-page" aria-labelledby="vaultHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Notes</span></header>
+  <main id="vaultPage" class="settings-page settings-pane" aria-labelledby="vaultHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="vaultHeading" tabindex="-1">Notes</h1>
+        <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
+      </div>
+    </header>
     <section class="settings-content">
-      <h1 id="vaultHeading" tabindex="-1">Notes</h1>
-      <p class="settings-lead">Choose a folder where Reflexio can read and write your Markdown notes.</p>
       <section class="settings-card settings-group" aria-labelledby="vaultFolderHeading">
-        <div class="settings-group-heading">
-          <h2 id="vaultFolderHeading">Notes folder</h2>
-          <p id="vaultCurrent" class="vault-path" hidden></p>
-          <p id="vaultEmpty" hidden>No folder connected</p>
-          <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
+        <div class="settings-row settings-action-row">
+          <div>
+            <h2 id="vaultFolderHeading">Notes folder</h2>
+            <p id="vaultCurrent" class="settings-hint vault-path" hidden></p>
+            <p id="vaultEmpty" class="settings-hint" hidden>No folder connected</p>
+            <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
+            <p id="vaultStatus" class="settings-status" role="status"></p>
+          </div>
           <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
-          <p id="vaultStatus" class="settings-status" role="status"></p>
         </div>
-        <div class="settings-row" id="vaultCaptureRow" hidden>
+      </section>
+      <section id="vaultAutomation" class="settings-card settings-group" aria-labelledby="vaultAutomationHeading" hidden>
+        <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Automatic session notes</h2></div>
+        <div class="settings-row">
           <div>
             <label for="vaultCapture">Save notes for useful attachments</label>
             <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
@@ -317,7 +336,7 @@
           </div>
           <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
         </div>
-        <div class="settings-row" id="vaultUpdateRow" hidden>
+        <div class="settings-row">
           <div>
             <label for="vaultUpdate">Keep session notes up to date</label>
             <p id="vaultUpdateHint" class="settings-hint">Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.</p>
@@ -423,13 +442,17 @@
       <button type="button" id="vaultCancel">Cancel</button>
     </div>
   </dialog>
-  <main id="browserPage" class="settings-page" aria-labelledby="browserHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Browser</span></header>
+  <main id="browserPage" class="settings-page settings-pane" aria-labelledby="browserHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="browserHeading">Browser</h1>
+        <p class="settings-lead">Chats use an isolated browser by default.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="browserHeading">Browser</h1>
-      <p class="settings-lead">Chats use an isolated browser by default. Connect Chrome to let chats on this host and its paired devices use a task tab in your signed-in profile. Keep the task tab selected while Reflexio clicks or types.</p>
       <section class="settings-card" aria-labelledby="chromeHeading">
         <h2 id="chromeHeading">Connect Chrome</h2>
+        <p class="settings-hint">Connect Chrome to let chats on this host and its paired devices use a task tab in your signed-in profile. Keep the task tab selected while Reflexio clicks or types.</p>
         <div id="chromePaired" class="settings-connected" hidden>
           <span class="settings-badge">Connected</span>
           <p id="chromeSummary"></p>
@@ -498,11 +521,14 @@
       </section>
     </div>
   </main>
-  <main id="computerUsePage" class="settings-page" aria-labelledby="computerUseHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Computer Use</span></header>
+  <main id="computerUsePage" class="settings-page settings-pane" aria-labelledby="computerUseHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="computerUseHeading">Computer Use</h1>
+        <p class="settings-lead">Let Reflexio open Mac apps on this computer when you ask.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="computerUseHeading">Computer Use</h1>
-      <p class="settings-lead">Let Reflexio open Mac apps on this computer when you ask.</p>
       <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
         <div>
@@ -519,11 +545,14 @@
       </section>
     </div>
   </main>
-  <main id="preferences" class="settings-page" aria-labelledby="providersHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">AI providers</span></header>
+  <main id="preferences" class="settings-page settings-pane" aria-labelledby="providersHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="providersHeading">AI providers</h1>
+        <p class="settings-lead">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="providersHeading">AI providers</h1>
-      <p class="settings-lead">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
       <p id="activeConnection" class="settings-card settings-summary"></p>
       <div id="accountCards"></div>
       <div id="accountEditor" hidden>
@@ -557,11 +586,14 @@
       </div>
     </div>
   </main>
-  <main id="voicePage" class="settings-page" aria-labelledby="voiceHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Voice</span></header>
+  <main id="voicePage" class="settings-page settings-pane" aria-labelledby="voiceHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="voiceHeading">Voice</h1>
+        <p class="settings-lead">Talk to Reflexio and have replies read aloud.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="voiceHeading">Voice</h1>
-      <p class="settings-lead">Talk to Reflexio and have replies read aloud.</p>
       <section id="dictationCard" class="settings-card settings-group" aria-labelledby="dictationHeading" hidden>
         <div class="settings-group-heading">
           <h2 id="dictationHeading">Dictation</h2>
@@ -601,13 +633,16 @@
       </section>
     </div>
   </main>
-  <main id="shortcutsPage" class="settings-page" aria-labelledby="shortcutsHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Keyboard shortcuts</span></header>
+  <main id="shortcutsPage" class="settings-page settings-pane" aria-labelledby="shortcutsHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="shortcutsHeading">Keyboard shortcuts</h1>
+        <p class="settings-lead">Shortcuts are always on. Record a new combination, or clear one you don't use.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="shortcutsHeading">Keyboard shortcuts</h1>
-      <p class="settings-lead">Shortcuts are always on. Record a new combination, or clear one you don't use.</p>
-      <section class="settings-card shortcut-list" aria-labelledby="shortcutsHeading">
-        <div class="shortcut-row">
+      <section class="settings-card settings-group shortcut-list" aria-labelledby="shortcutsHeading">
+        <div class="settings-row shortcut-row">
           <div>
             <h2 id="dictationShortcutHeading">Dictate to Reflexio</h2>
             <p id="dictationShortcutHint" class="settings-hint">Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review.</p>
@@ -619,7 +654,7 @@
           </div>
         </div>
         <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
-        <div class="shortcut-row">
+        <div class="settings-row shortcut-row">
           <div>
             <h2 id="searchShortcutHeading">Open search</h2>
             <p class="settings-hint">Find chats, settings and actions while Reflexio is in front.</p>
@@ -716,10 +751,13 @@
       <button id="dismissStar" type="button" aria-label="Dismiss star invitation">×</button>
     </div>
   </main>
-  <main id="generalPage" class="settings-page" aria-labelledby="generalHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">General</span></header>
+  <main id="generalPage" class="settings-page settings-pane" aria-labelledby="generalHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="generalHeading">General</h1>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="generalHeading">General</h1>
       <section class="settings-card settings-group settings-choices" aria-labelledby="generalHeading">
         <div class="settings-choice">
           <div>
@@ -744,11 +782,14 @@
       </section>
     </div>
   </main>
-  <main id="profilePage" class="settings-page" aria-labelledby="profileHeading" hidden>
-    <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">Profile</span></header>
+  <main id="profilePage" class="settings-page settings-pane" aria-labelledby="profileHeading" hidden>
+    <header class="settings-header">
+      <div>
+        <h1 id="profileHeading">Profile</h1>
+        <p class="settings-lead">Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
+      </div>
+    </header>
     <div class="settings-content">
-      <h1 id="profileHeading">Profile</h1>
-      <p class="settings-lead">Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
       <form id="profileForm" class="settings-card">
         <fieldset id="profileFields" disabled>
           <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
@@ -1471,7 +1512,7 @@
       let trigger;
       for (const [id, title] of Object.entries(labels)) {
         const providerLabel = localize(title);
-        const card = node("section", ""), header = node("header", ""), heading = node("h3", providerLabel);
+        const card = node("section", ""), header = node("header", ""), heading = node("h2", providerLabel);
         heading.id = "account-heading-" + id;
         card.setAttribute("aria-labelledby", heading.id);
         card.className = "settings-card provider-card";
@@ -1565,6 +1606,16 @@
       if (state.session_key) el("#feedback").textContent = localize("Restart without --session-key to manage saved connections.");
       renderConnection();
     }
+    const settingsNav = el("#settingsSidebar nav");
+    const revealSettingsControl = item => item?.scrollIntoView({block: "nearest", inline: "nearest"});
+    new ResizeObserver(() => {
+      revealSettingsControl(settingsNav.querySelector("button:focus") ||
+        settingsNav.querySelector('[aria-current="page"]'));
+    }).observe(settingsNav);
+    matchMedia("(max-height: 380px)").addEventListener("change", () => {
+      const focused = document.activeElement;
+      if (focused?.closest(".settings-pane .settings-content")) revealSettingsControl(focused);
+    });
     function showSettingsPage(page) {
       hideTasks();
       el("#dashboardSidebar").hidden = true;
@@ -1575,13 +1626,14 @@
       el("#settingsSidebar").hidden = false;
       el("#chat").hidden = true;
       el("#key").value = "";
-      for (const item of el("#settingsSidebar nav").querySelectorAll("button[aria-controls]")) {
+      for (const item of settingsNav.querySelectorAll("button[aria-controls]")) {
         const target = el("#" + item.getAttribute("aria-controls"));
         target.hidden = target !== page;
         if (target.hidden) item.removeAttribute("aria-current");
         else {
           item.setAttribute("aria-current", "page");
-          item.focus();
+          item.focus({preventScroll: true});
+          revealSettingsControl(item);
         }
       }
     }
@@ -1835,7 +1887,7 @@
     function renderVault() {
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
-      el("#vaultCaptureRow").hidden = el("#vaultUpdateRow").hidden = !vaultFolder;
+      el("#vaultAutomation").hidden = !vaultFolder;
       current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
       (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
       vaultCreate.classList.toggle("primary", !vaultFolder);
@@ -2254,7 +2306,7 @@
     const alertsNav = el("#alertsNav");
     alertsNav.hidden = !local || (!desktopNotifications && "{{mac_host}}" !== "true");
     const alertTest = el("#alertTest");
-    alertTest.hidden = !desktopNotifications;
+    el("#alertTestRow").hidden = !desktopNotifications;
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input, select")];
