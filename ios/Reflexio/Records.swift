@@ -22,6 +22,16 @@ struct Records {
     static func csv(_ url: URL) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var failure: NSError?
+        var result: Result<String, Error> = .failure(ImportError.invalidFile)
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { local in
+            result = Result { try readCSV(local) }
+        }
+        if let failure { throw failure }
+        return try result.get()
+    }
+
+    private static func readCSV(_ url: URL) throws -> String {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         guard let data = try file.read(upToCount: limit + 1), data.count <= limit,

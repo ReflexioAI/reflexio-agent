@@ -87,7 +87,10 @@ struct ImportSheet: View {
         }
         .interactiveDismissDisabled(working)
         .fileImporter(isPresented: $files, allowedContentTypes: [.commaSeparatedText]) { result in
-            preview { try Records.csv(result.get()) }
+            preview {
+                let url = try result.get()
+                return try await Task.detached(priority: .userInitiated) { try Records.csv(url) }.value
+            }
         }
         .fullScreenCover(isPresented: $camera) {
             Camera { image in
