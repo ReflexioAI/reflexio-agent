@@ -23,7 +23,7 @@ are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
 | Workflows | `workflows/` validates workflow steps. `core/` runs them. | `workflows/<name>/workflow.json` |
 | Tools | `tools/` implements built-in tools and runs temporary and saved tool definitions. | Installed scripts in `tools/<name>/tool.sh` and explicitly saved generated definitions in `tools/<name>.json`. |
 | Notifications | The local Mac desktop polls the service for due alerts. Only local top-level chat can use the notify tool. | Preferences, schedules, watch baselines and the last 30 alerts in `notifications.json`. |
-| To-dos | `tools/reminders.py` manages one native list on macOS. | Apple Reminders stores tasks. Reflexio saves the default and selected list IDs in `config.yaml`. |
+| Tasks | `tools/reminders.py` manages one native list on macOS. | Apple Reminders stores titles, descriptions, creation dates, deadlines, flags, priority and completion. `task-details.json` maps native list and reminder IDs to local tags, subtasks, repeat rules, originating sessions, ownership, start times and run state. The Mac service claims a delegated occurrence before starting a workspace run. Interrupted runs require explicit retry. `config.yaml` selects the list. |
 | Notes | `tools/vault.py` reads and writes Markdown in the selected folder. | The connected folder, or `notes/` under the agent home if created in Reflexio. |
 
 The [capability pipeline plan](capability-pipelines.md) defines the proposed

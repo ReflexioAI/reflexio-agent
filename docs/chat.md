@@ -23,7 +23,7 @@ Enabling them can show task results and reminders on the lock screen.
 - **Morning brief** summarizes due and overdue items from your connected
   Apple Reminders list when quiet hours end. Empty days stay silent.
 - **Check-ins** highlight up to two distinct unfinished deadlines per day,
-  at least three hours apart. Both features use the local To-dos integration.
+  at least three hours apart. Both features use the local Tasks integration and skip assignments owned by Reflexio.
 - **Your tasks** alerts you when a desktop chat finishes, stops or needs approval.
   By default these stay silent while you are viewing that conversation.
 - **Reminders and watches** lets you ask in local chat, “Remind me to stretch

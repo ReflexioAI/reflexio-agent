@@ -55,3 +55,14 @@ the remaining label column would split names or URLs into short fragments.
 - Verify at a desktop width and around 390 px. Check keyboard navigation,
   focus visibility, light and dark themes, and any pending or disabled state
   the change touches.
+
+## Task lists and conversation links
+
+Give each task a leading completion checkbox and a separate title button
+that opens its editor. Keep the description to two lines in lists and show
+the complete text in the editor. Wrap dates, repeat rules, progress and
+tags below the preview. Keep the source chat action separate from editing.
+
+For several related links beneath the composer, use one labeled button with
+a count and a keyboard-accessible popover. Hide it when no active items
+remain and reset its contents when switching conversations.

@@ -92,6 +92,7 @@ def test_schedules(clock):
 @pytest.mark.unit
 def test_brief_and_check_in_limit(clock, monkeypatch):
     items = [dict(id=str(i), title=f"Task {i}", done=False, due="2027-01-06") for i in range(4)]
+    items.append(dict(items[0], id="delegated", owner="reflexio"))
     monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
     assert not call()["alerts"]
     clock.current += timedelta(hours=10)
