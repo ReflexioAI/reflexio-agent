@@ -288,7 +288,26 @@ def execute(root: Path, args: dict) -> dict:
     with FileLock(str(home() / "config.lock")):
         if selected() != root:
             raise ValueError("The notes folder changed. Start a new turn.")
-        return operate(root, args)
+        # The model reads these messages, so say what to do next instead of quoting errno text.
+        try:
+            return operate(root, args)
+        except FileExistsError:
+            raise FileExistsError(
+                "A note already exists at that path. Read it, then use update to change it."
+            ) from None
+        except FileNotFoundError:
+            raise FileNotFoundError(
+                "No note or folder exists at that path. List the folder to check its name."
+                if root.is_dir()
+                else "The notes folder is missing. Choose it again in Settings → Notes."
+            ) from None
+        except OSError as exc:
+            if exc.errno not in (errno.ELOOP, errno.ENOTDIR):
+                raise
+            raise ValueError(
+                "Use a regular note inside the notes folder. Links and files used as "
+                "folders are not followed."
+            ) from None
 
 
 def operate(root: Path, args: dict) -> dict:
