@@ -5,6 +5,7 @@ import subprocess
 import sys
 from io import BytesIO
 from threading import BoundedSemaphore
+from uuid import uuid4
 from zipfile import ZipFile
 
 from reflexio_agent.core.sessions import run_completed
@@ -29,6 +30,20 @@ class DocumentError(ValueError):
     """A user-facing extraction failure."""
 
 
+def document_section(name: str, content: str) -> str:
+    """Use the same authored-text boundary as the chat's other file attachments."""
+    tag = uuid4().hex[:16]
+    safe_name = " ".join(name.split())
+    return f"\n\n[Attached file {tag}: {safe_name}]\n{content}\n[End of attached file {tag}]"
+
+
+def split_document_turn(message: str, metadata: dict) -> tuple[str, str]:
+    size = metadata.get("section_size", 0)
+    if 0 < size <= len(message):
+        return message[:-size], message[-size:][: MAX_DOCUMENT_TEXT + 500]
+    return message, ""
+
+
 def earlier_document(history, recent):
     """Return the prompt and bounded source text for the latest completed report."""
     completed = {row["run"] for row in history if run_completed(row)}
@@ -40,11 +55,9 @@ def earlier_document(history, recent):
     for row in reversed(history):
         if row["kind"] != "document_attachment" or row["run"] not in prompts:
             continue
-        size = row["data"].get("section_size", 0)
-        message = prompts[row["run"]]
-        if 0 < size <= len(message):
-            excerpt = message[-size:][: MAX_DOCUMENT_TEXT + 500]
-            return row["run"], message[:-size], excerpt
+        prompt, excerpt = split_document_turn(prompts[row["run"]], row["data"])
+        if excerpt:
+            return row["run"], prompt, excerpt
     return None, "", ""
 
 
@@ -113,6 +126,16 @@ def pdf_text(data):
         return "\n\n".join(pages), remaining <= 0 or len(pdf.pages) > MAX_PDF_PAGES
 
 
+def paragraph_runs(paragraph, word):
+    pending = list(reversed(list(paragraph)))
+    while pending:
+        node = pending.pop()
+        if node.tag == word + "r":
+            yield node
+        elif node.tag != word + "p":
+            pending.extend(reversed(list(node)))
+
+
 def docx_text(data):
     from defusedxml.ElementTree import fromstring
 
@@ -121,12 +144,18 @@ def docx_text(data):
     if len(payload) > 4_000_000:
         raise DocumentError("The Word document is too complex. Try a smaller excerpt.")
     root = fromstring(payload)
+    # A fallback may repeat the same text box already present in the preferred markup.
+    compatibility = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+    for alternative in root.iter(compatibility + "AlternateContent"):
+        if alternative.find(compatibility + "Choice") is not None:
+            for fallback in list(alternative.findall(compatibility + "Fallback")):
+                alternative.remove(fallback)
     word = root.tag.split("}", 1)[0] + "}"
     separators = {word + "tab": "\t", word + "br": "\n", word + "cr": "\n"}
     text = "\n".join(
         "".join(
             (node.text or "") if node.tag == word + "t" else separators.get(node.tag, "")
-            for run in paragraph.iter(word + "r")
+            for run in paragraph_runs(paragraph, word)
             for node in run
         )
         for paragraph in root.iter(word + "p")

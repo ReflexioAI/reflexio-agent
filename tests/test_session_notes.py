@@ -416,6 +416,15 @@ def test_automatic_update_retries_after_note_edited_during_review(workspace, mon
     assert "Handwritten edit." in path.read_text()
     assert "Moved to Monday." not in path.read_text()
 
+    monkeypatch.setattr(
+        notes,
+        "ask_summary",
+        lambda *args, **kwargs: {"save": True, "title": "Schedule", "content": "Moved to Monday."},
+    )
+    notes.capture(workspace, root, 0, "", lambda: None)
+    assert "Handwritten edit." in path.read_text()
+    assert "Moved to Monday." in path.read_text()
+
 
 def test_capture_does_not_mark_unreviewed_followups_as_covered(workspace, monkeypatch):
     root = vault.configure("create")
@@ -476,3 +485,39 @@ def test_initial_note_leaves_unseen_media_for_update(workspace, monkeypatch):
     for _ in range(3):
         notes.capture(workspace, root, 0, "", lambda: None)
     assert batches == [["first.pdf", "second.docx"], ["third.pdf"]]
+
+
+def test_automatic_summary_budgets_document_separately_from_prompt(workspace, monkeypatch):
+    from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, document_section
+
+    excerpt = "A" * (MAX_DOCUMENT_TEXT - 20) + "Final deadline"
+    section = document_section("long.pdf", excerpt)
+    rows = [{"kind": "user", "run": "turn", "data": "Explain this report " * 1000 + section}]
+    media = [
+        {
+            "kind": "document_attachment",
+            "run": "turn",
+            "data": {"name": "long.pdf", "section_size": len(section)},
+        }
+    ]
+
+    class Model:
+        secret = ""
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def ask(self, messages, purpose):
+            import json
+
+            text = json.loads(messages[1]["content"])["conversation"][0]["text"]
+            assert text.endswith(section)
+            assert "Final deadline" in text
+            assert len(text) == len(section) + 3000
+            return {"save": False}
+
+    monkeypatch.setattr(notes, "Requests", Model)
+    config = {"provider": "openai", "base_url": "https://example.invalid"}
+    assert notes.ask_summary(
+        workspace, rows, media, "fixture-key", config, lambda: None, automatic=True
+    ) == {"save": False}

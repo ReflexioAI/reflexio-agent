@@ -24,6 +24,7 @@ from reflexio_agent.core.documents import (
     BINARY_DOCUMENT_SUFFIXES,
     DOCUMENT_SUFFIXES,
     MAX_DOCUMENT_BYTES,
+    document_section,
     extract_text,
 )
 from reflexio_agent.core.sessions import Session
@@ -116,7 +117,7 @@ def read_attachment(path: Path) -> tuple[str, bytes | None]:
     with path.open("rb") as stream:
         if suffix in BINARY_DOCUMENT_SUFFIXES:
             content = extract_text(stream.read(MAX_DOCUMENT_BYTES + 1), suffix)
-            return f"\n\nAttached document: {path.name}\n\n{content}", None
+            return document_section(display_text(path.name), content), None
         data = stream.read(1_000_001)
     try:
         image_suffix(data)

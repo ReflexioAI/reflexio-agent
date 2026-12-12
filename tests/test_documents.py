@@ -26,10 +26,13 @@ def test_extract_pdf_and_read_in_terminal(sample_report, tmp_path):
     path.write_bytes(sample_report)
     text, image = read_attachment(path)
     assert image is None
-    assert text == (
-        "\n\nAttached document: Results.PDF\n\n"
-        "[Page 1]\nWorkshop report\n\n[Page 2]\nBike repairs increased by 20 percent."
-    )
+    assert ": Results.PDF]\n" in text
+    assert "[Page 1]\nWorkshop report\n\n[Page 2]\nBike repairs increased by 20 percent." in text
+    from reflexio_agent.conversation_learning import authored
+
+    authored_turn = authored({"kind": "user", "data": "Explain this report." + text})
+    assert "Explain this report." in authored_turn["data"]
+    assert "Bike repairs" not in authored_turn["data"]
 
 
 def test_pdf_requires_extractable_text_and_no_password(sample_report):
@@ -145,3 +148,14 @@ def test_chat_followup_preserves_document_context_without_resending_large_prompt
     assert "Earlier attached document" in contexts[-1]
     assert "[Page 2]\nBike repairs increased by 20 percent." in contexts[-1]
     assert "x" * 12_001 not in contexts[-1]
+
+
+def test_word_text_box_is_read_once():
+    docx = word_document(
+        "<w:p><w:hyperlink><w:r><w:t>Link text</w:t></w:r></w:hyperlink><w:r><w:drawing>"
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        "<mc:Choice><w:p><w:r><w:t>Box text</w:t></w:r></w:p></mc:Choice>"
+        "<mc:Fallback><w:p><w:r><w:t>Box text</w:t></w:r></w:p></mc:Fallback>"
+        "</mc:AlternateContent></w:drawing></w:r></w:p>"
+    )
+    assert documents.extract_text(docx, ".docx") == "Link text\nBox text"

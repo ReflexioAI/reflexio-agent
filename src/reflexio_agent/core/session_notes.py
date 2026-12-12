@@ -13,7 +13,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
-from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT
+from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, split_document_turn
 from reflexio_agent.core.sessions import RUN_COMPLETE, Session, run_completed
 from reflexio_agent.models import Requests
 from reflexio_agent.secrets import chatgpt, credential
@@ -107,15 +107,19 @@ def ask_summary(
         if endpoint != config["base_url"]:
             raise ValueError("Provider changed. Restart to enter its key.")
     identity = account = None
-    source_runs = {row["run"] for row in media}
-    turns = [
-        {
-            "role": row["kind"],
-            "text": row["data"][: (MAX_DOCUMENT_TEXT + 500 if row["run"] in source_runs else 3000)],
-        }
-        for row in rows
-        if row["kind"] in {"user", "assistant"}
-    ]
+    sources = {row["run"]: row["data"] for row in media}
+    turns = []
+    for row in rows:
+        role = row["kind"]
+        if role not in {"user", "assistant"}:
+            continue
+        data = row["data"]
+        if role == "user" and row["run"] in sources:
+            prompt, excerpt = split_document_turn(data, sources[row["run"]])
+            text = prompt[:3000] + excerpt if excerpt else data[: MAX_DOCUMENT_TEXT + 500]
+        else:
+            text = data[:3000]
+        turns.append({"role": role, "text": text})
     if not turns:
         raise ValueError("Send a message before summarizing this conversation.")
     if len(turns) > 20:

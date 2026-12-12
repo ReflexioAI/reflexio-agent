@@ -33,6 +33,7 @@ from reflexio_agent.core.documents import (
     BINARY_DOCUMENT_SUFFIXES,
     DOCUMENT_SUFFIXES,
     MAX_DOCUMENT_BYTES,
+    document_section,
     extract_text,
 )
 from reflexio_agent.core.sessions import (
@@ -604,7 +605,7 @@ def serve(
                 )
             except ValueError as exc:
                 raise BadRequest(str(exc)) from exc
-            section = f"\n\nAttached document: {name}\n\n{content}"
+            section = document_section(name, content)
             args["text"] += section
             return len(section)
 

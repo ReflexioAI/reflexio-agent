@@ -661,7 +661,6 @@
     "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "你的 AI 供應商會查看連結的筆記和最近的後續對話。Reflexio 會將有價值的新資訊附加到筆記中。",
     "Choose a PDF or Word document up to 10 MB.": "請選擇不超過 10 MB 的 PDF 或 Word 文件。",
     "Could not read the document.": "無法讀取文件。",
-    "Explain the attached document.": "請解釋附件中的文件。",
     "Document": "文件",
     "Image": "圖片",
     "Text file": "文字檔"

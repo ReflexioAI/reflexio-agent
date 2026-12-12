@@ -661,7 +661,6 @@
     "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "Votre fournisseur d’IA examine la note liée et les échanges récents. Reflexio ajoute les changements pertinents à la note.",
     "Choose a PDF or Word document up to 10 MB.": "Choisissez un document PDF ou Word de 10 Mo maximum.",
     "Could not read the document.": "Impossible de lire le document.",
-    "Explain the attached document.": "Explique le document joint.",
     "Document": "Document",
     "Image": "Image",
     "Text file": "Fichier texte"

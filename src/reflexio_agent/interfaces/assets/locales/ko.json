@@ -661,7 +661,6 @@
     "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "AI 제공업체가 연결된 노트와 최근 후속 대화를 검토합니다. Reflexio는 중요한 변경 사항을 노트에 추가합니다.",
     "Choose a PDF or Word document up to 10 MB.": "10MB 이하의 PDF 또는 Word 문서를 선택하세요.",
     "Could not read the document.": "문서를 읽을 수 없습니다.",
-    "Explain the attached document.": "첨부한 문서를 설명해 주세요.",
     "Document": "문서",
     "Image": "이미지",
     "Text file": "텍스트 파일"
