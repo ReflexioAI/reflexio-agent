@@ -82,6 +82,7 @@ function run(argv) {
         return JSON.stringify({created: reminder.id()});
     }
     const reminder = list.reminders.byId(args.id);
+    if (args.op === "inspect" && !reminder.exists()) return "{}";
     if (reminder.container().id() !== args.list || reminder.id() !== args.id)
         throw Error("Reminder moved");
     if (args.op === "reveal") {
@@ -293,6 +294,8 @@ def execute(list_id, args, check=None, session=None):
         if not isinstance(identity, str) or not identity or len(identity) > 500:
             raise ValueError("Provide the reminder ID from list.")
         data["id"] = identity
+    if op == "edit" and "retry_run" in args:
+        data["retry_run"] = args["retry_run"]
     if op == "complete" and args.get("expected"):
         data["expected"] = args["expected"]
     if op == "create" and session:
@@ -340,7 +343,10 @@ def _recover(path, store, target):
     for identity, record in store.get(target, {}).items():
         pending = record.get("pending")
         if pending:
-            current = _request(op="inspect", list=target, id=identity)
+            try:
+                current = _request(op="inspect", list=target, id=identity)
+            except ValueError:
+                continue
             if current.get("due") == pending["due"]:
                 record.update(pending["changes"])
             del record["pending"]
@@ -355,19 +361,27 @@ def _apply(target, op, data, extra, check):
     records = store.setdefault(target, {})
     identity = data.get("id")
     saved = records.get(identity, {})
+    if saved.get("pending"):
+        raise StaleTask("Refresh Tasks.")
     if saved.get("state") == "Running" and op not in ("list", "finish"):
-        raise ValueError("Stop the task run before editing.")
+        raise StaleTask("Stop the task run before editing.")
     if op == "finish":
         op = "complete"
     delegated = extra.get("owner", saved.get("owner")) == "reflexio"
     if not delegated and extra.get("start"):
         raise ValueError("Only delegated tasks have a start time.")
-    if delegated and (extra.get("owner") or "start" in extra or op == "reopen"):
+    retry = "retry_run" in data
+    blocked = saved.get("state") == "Blocked"
+    if retry and (not blocked or not delegated or data.pop("retry_run") != saved.get("run")):
+        raise StaleTask("Refresh Tasks.")
+    if delegated and (retry or (not blocked and (extra.get("owner") or op == "reopen"))):
         extra.update(state="Queued", run="")
         if op == "create":
             extra["instruction"] = [data["title"], data.get("content", "")]
         else:
             current = _request(op="inspect", list=target, id=identity, check=check)
+            if not current or (current["done"] and op != "reopen"):
+                raise StaleTask("Refresh Tasks.")
             extra["instruction"] = [data.get(k, current[k]) for k in ("title", "content")]
     elif not delegated and "owner" in extra:
         extra.update(state="", start="", instruction=[], run="")
@@ -380,6 +394,8 @@ def _apply(target, op, data, extra, check):
     reschedule = op == "edit" and ("due" in data or "time" in data or extra.get("repeat"))
     if advance or reschedule:
         item = _request(op="inspect", list=target, id=identity, check=check)
+        if not item:
+            raise StaleTask("Refresh Tasks.")
         data.setdefault("time", item.get("time") or saved.get("time", ""))
         if reschedule:
             due = data.get("due") or item.get("due")
@@ -420,7 +436,11 @@ def _apply(target, op, data, extra, check):
         for item in result["items"]:
             meta = records.get(item.get("id"), {})
             item.update(
-                {key: value for key, value in meta.items() if key not in ("time", "instruction")}
+                {
+                    key: value
+                    for key, value in meta.items()
+                    if key not in ("time", "instruction", "pending")
+                }
             )
             if not item.get("time") and item.get("due") and meta.get("time"):
                 item["time"] = meta["time"]
@@ -489,6 +509,8 @@ def _work_once(perform):
         _recover(path, store, target)
         now = datetime.now().isoformat(timespec="minutes")
         for identity, record in store.get(target, {}).items():
+            if record.get("pending"):
+                continue
             if record.get("owner") != "reflexio" or record.get("state") not in (
                 "Running",
                 "Queued",
@@ -504,7 +526,7 @@ def _work_once(perform):
             try:
                 current = _request(op="inspect", list=target, id=identity)
             except ValueError:
-                current = None
+                continue
             if (
                 not current
                 or current["done"]

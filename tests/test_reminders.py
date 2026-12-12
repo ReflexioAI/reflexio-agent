@@ -436,10 +436,23 @@ def test_delegated_occurrences(tmp_path, monkeypatch):
     row["content"] = "External edit"
     reminders.work_once(finish)
     assert state() == "Blocked"
-    edit(owner="reflexio")
+    edit(start="2020-01-01T10:00")
+    assert state() == "Blocked"
+    edit(retry_run="")
+    with pytest.raises(reminders.StaleTask):
+        edit(retry_run="")
     reminders.work_once(lambda *_: False)
     assert state() == "Blocked"
-    edit(owner="reflexio")
+    blocked_run = reminders.sidebar("read")["items"][0]["run"]
+    edit(retry_run=blocked_run)
+    with monkeypatch.context() as patch:
+
+        def unavailable(**kwargs):
+            raise ValueError("Temporary failure")
+
+        patch.setattr(reminders, "_request", unavailable)
+        reminders.work_once(finish)
+    assert state() == "Queued"
     reminders.work_once(finish)
     assert state() == "Completed" and row["done"]
     row["done"] = False

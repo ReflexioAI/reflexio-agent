@@ -1883,7 +1883,10 @@
     const taskLinks = el("#taskLinks"), sessionTasks = el("#sessionTasks");
     let editingTask = null, linkedRevision = "";
     const owner = el("#taskOwner"), startTime = el("#taskStart"), priority = el("#taskPriority"), flag = el("#taskFlag");
-    owner.onchange = () => { el("#taskDelegation").hidden = owner.value !== "reflexio"; };
+    owner.onchange = () => {
+      el("#taskDelegation").hidden = owner.value !== "reflexio";
+      el("#taskRetry").hidden = editingTask?.state !== "Blocked" || owner.value !== "reflexio";
+    };
     el("#taskReveal").onclick = async () => {
       try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:editingTask.id}); }
       catch { el("#taskError").textContent = localize("Check Automation access to Reminders and refresh."); }
@@ -1925,7 +1928,6 @@
       steps.replaceChildren();
       for (const step of item?.subtasks || []) addStep(step);
       el("#taskError").textContent = "";
-      el("#taskRetry").hidden = item?.state !== "Blocked";
       el("#taskReveal").hidden = !item;
       owner.value = item?.owner || "me";
       owner.onchange();
@@ -1956,7 +1958,8 @@
           title: row.children[1].value.trim(), done: row.children[0].checked,
         })).filter(step => step.title),
       };
-      if (owner.value !== owner.defaultChoice || event.submitter === el("#taskRetry")) fields.owner = owner.value;
+      if (owner.value !== owner.defaultChoice) fields.owner = owner.value;
+      if (event.submitter === el("#taskRetry")) fields.retry_run = editingTask.run;
       if (owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
       if (priority.value !== priority.defaultChoice) fields.priority = Number(priority.value);
       if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
@@ -2022,6 +2025,10 @@
       };
       const edit = node("button", "");
       edit.className = "task-body";
+      if (item.state === "Running") {
+        edit.disabled = checkbox.disabled = true;
+        edit.title = checkbox.title = localize("Running");
+      }
       edit.onclick = () => editTask(item);
       edit.append(node("strong", item.title));
       if (item.content) edit.append(node("span", item.content));
@@ -2123,7 +2130,7 @@
         }
       } catch (error) {
         if (taskEditor.open) {
-          el("#taskError").textContent = localize("Could not save this task. Check the details and try again.");
+          el("#taskError").textContent = localize(error.detail?.stale ? "This task changed. Refresh Tasks." : "Could not save this task. Check the details and try again.");
           status.textContent = priorStatus;
           return;
         }
