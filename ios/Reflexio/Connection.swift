@@ -151,7 +151,9 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let result = try await browser.callAsyncJavaScript("""
             const input = document.querySelector('#attach');
             if (!input || !document.querySelector('#runActivity')?.hidden ||
-                document.querySelector('dialog[open]') || !document.querySelector('#attachment')?.hidden ||
+                document.querySelector('dialog[open], :popover-open, #modelPicker[open], #voiceBar:not([hidden])') ||
+                (matchMedia('(max-width: 700px)').matches && document.querySelector('#sidebar:not([hidden])')) ||
+                !document.querySelector('#attachment')?.hidden ||
                 !document.querySelector('#chat textarea')?.getClientRects().length) return false;
             if (!encoded) return true;
             const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
