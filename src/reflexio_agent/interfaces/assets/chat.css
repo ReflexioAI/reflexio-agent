@@ -381,7 +381,7 @@ footer { position: relative; }
 .settings-card h2 { margin: 0 0 8px; font-size: .9375rem; font-weight: 600; }
 .settings-page label { display: block; margin: 12px 0 4px; font-size: .875rem; font-weight: 500; }
 .settings-page :is(input:not([type=checkbox], [type=file]), select, textarea) {
-  width: 100%; min-height: 34px; padding-block: 6px; border: 1px solid var(--input); border-radius: 7px; background-color: var(--card); font-size: .875rem;
+  width: 100%; min-height: 34px; padding-block: 6px; border: 1px solid var(--input); border-radius: 7px; background-color: var(--card); font-size: .875rem; font-weight: 400;
 }
 .settings-page :is(input:not([type=checkbox], [type=file]), textarea) { padding-inline: 10px; }
 .settings-page textarea { resize: vertical; }
@@ -419,10 +419,22 @@ footer { position: relative; }
 .settings-choice { display: grid; align-items: center; gap: 8px 16px; }
 .settings-choice > div { min-width: 0; }
 .settings-choice :is(h2, label) { margin: 0; }
-.settings-choice:has(> select) { display: flex; flex-wrap: wrap; }
-.settings-choice:has(> select) > div { flex: 1 1 min-content; }
+/* A single column sized by the widest choice, including rows inside forms and lists. */
+.settings-content:has(.settings-choices) { container-type: inline-size; }
+.settings-choices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, max-content); column-gap: 16px; }
+.settings-choices > *, .settings-choices form > * { grid-column: 1 / -1; }
+.settings-choices :is(.settings-choice, .site-rule-form, #sitePermissions) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0;
+}
+.settings-choices .settings-choice { margin: 0; overflow-wrap: anywhere; }
+.settings-page .settings-choice > select { width: auto; min-width: 0; justify-self: stretch; }
+@container (max-width: 28rem) {
+  #sitePermissionsCard { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 22rem) {
+  .settings-choices { grid-template-columns: minmax(0, 1fr); }
+}
 .settings-choice:has(> .settings-inline) { grid-template-columns: minmax(0, 1fr) minmax(0, min(57%, 22rem)); }
-.settings-page .settings-choice > select { width: auto; min-width: min(100%, 12rem); max-width: 100%; margin-inline-start: auto; }
 .settings-choice > .settings-inline { flex-wrap: wrap; justify-content: flex-end; }
 .settings-choice > .settings-inline select { flex-basis: 10rem; }
 @media (max-width: 560px) {
@@ -865,7 +877,8 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 
 .settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .access-rule span { min-width: 0; overflow-wrap: anywhere; }
-.settings-page .access-rule select { width: auto; max-width: 55%; }
+.site-rule-form .settings-choice { margin-top: 12px; }
+#sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--line); }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
 /* Status first, like a health check: icon, one-line state with a badge, then what it means. */
 .status-card { display: flex; align-items: flex-start; gap: 12px; }

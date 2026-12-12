@@ -302,7 +302,7 @@
         </div>
         <p id="chromeStatus" class="settings-status" role="status"></p>
       </section>
-      <section id="sitePermissionsCard" class="settings-card" aria-labelledby="sitePermissionsHeading" hidden>
+      <section id="sitePermissionsCard" class="settings-card settings-choices" aria-labelledby="sitePermissionsHeading" hidden>
         <h2 id="sitePermissionsHeading">Website permissions</h2>
         <div class="settings-choice">
           <div>
@@ -318,12 +318,14 @@
         <form id="addSiteRule" class="site-rule-form">
           <label for="siteOrigin">Website</label>
           <input id="siteOrigin" type="url" placeholder="https://example.com" required>
-          <label for="siteDecision">Permission</label>
-          <select id="siteDecision">
-            <option value="ask">Ask for approval</option>
-            <option value="allow">Always allow</option>
-            <option value="block">Block</option>
-          </select>
+          <div class="settings-choice">
+            <label for="siteDecision">Permission</label>
+            <select id="siteDecision">
+              <option value="ask">Ask for approval</option>
+              <option value="allow">Always allow</option>
+              <option value="block">Block</option>
+            </select>
+          </div>
           <div class="settings-actions">
             <button type="submit">Add rule</button>
           </div>
@@ -551,7 +553,7 @@
     <header class="settings-path"><span>Settings</span><span aria-hidden="true">/</span><span aria-current="page">General</span></header>
     <div class="settings-content">
       <h1 id="generalHeading">General</h1>
-      <section class="settings-card settings-group" aria-labelledby="generalHeading">
+      <section class="settings-card settings-group settings-choices" aria-labelledby="generalHeading">
         <div class="settings-choice">
           <div>
             <label for="interfaceLanguage">Language</label>
@@ -1462,7 +1464,7 @@
         }
         for (const target of Object.keys(rules).sort()) {
           const row = node("label", "");
-          row.className = "access-rule";
+          row.className = "settings-choice";
           const choice = node("select", "");
           const options = [["ask", localize("Ask")], ["allow", localize("Always allow")], ["block", localize("Block")]];
           if (site) options.push(["default", "Use default"]);
