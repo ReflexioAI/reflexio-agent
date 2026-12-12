@@ -36,7 +36,7 @@ struct ImportSheet: View {
                     }
                     Button("Attach to draft") {
                         run {
-                            try await connection.attach(data, photo: photo != nil)
+                            try await connection.prepareAttachment(data, photo: photo != nil)
                             dismiss()
                         }
                     }

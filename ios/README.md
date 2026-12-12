@@ -42,9 +42,9 @@ identifier in project.yml before generating. The generated project is ignored.
 
 - HealthKit reads today's cumulative steps. No readable samples can mean
   either missing data or restricted access.
-- EventKit requests full access for reading. The app only reads up to 30
-  event titles and start times for today or 30 incomplete reminder titles
-  for preview. It does not change records or synchronize with host Tasks.
+- EventKit requests full access to read today’s events or all incomplete
+  reminders. The preview includes at most 30 titles and, for events, start
+  times. It does not change records or synchronize with host Tasks.
 - Export transactions from your financial app to Files and choose a UTF-8
   CSV up to 16,000 bytes. Direct Wallet queries require a separate
   [FinanceKit entitlement](https://developer.apple.com/financekit/).

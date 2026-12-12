@@ -140,25 +140,27 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     // One way only. No handlers callable by page scripts. Stage through the
     // shared attachment input so size limits and the normal Send step apply.
-    func attach(_ data: Data, photo: Bool) async throws {
+    func prepareAttachment(_ data: Data? = nil, photo: Bool = false) async throws {
         guard ready, server.secure, let url = browser.url, server.permits(url) else {
             throw ImportError.unavailable
         }
         try await Self.stage(data, photo: photo, in: browser)
     }
 
-    static func stage(_ data: Data, photo: Bool, in browser: WKWebView) async throws {
+    static func stage(_ data: Data?, photo: Bool, in browser: WKWebView) async throws {
         let result = try await browser.callAsyncJavaScript("""
             const input = document.querySelector('#attach');
-            if (!input || !document.querySelector('#attachment')?.hidden ||
+            if (!input || !document.querySelector('#runActivity')?.hidden ||
+                document.querySelector('dialog[open]') || !document.querySelector('#attachment')?.hidden ||
                 !document.querySelector('#chat textarea')?.getClientRects().length) return false;
+            if (!encoded) return true;
             const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
             const transfer = new DataTransfer();
             transfer.items.add(new File([bytes], name, {type: mime}));
             input.files = transfer.files;
             input.dispatchEvent(new Event('change', {bubbles: true}));
             return !document.querySelector("#attachment").hidden;
-            """, arguments: ["encoded": data.base64EncodedString(),
+            """, arguments: ["encoded": data?.base64EncodedString() ?? "",
                              "name": photo ? "Camera.jpg" : "iPhone.txt",
                              "mime": photo ? "image/jpeg" : "text/plain"],
             in: nil, contentWorld: .defaultClient)

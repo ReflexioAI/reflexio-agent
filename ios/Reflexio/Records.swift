@@ -10,7 +10,7 @@ enum ImportError: LocalizedError {
         case .denied: return String(localized: "Access is off. Check Reflexio permissions in Settings.")
         case .unavailable: return String(localized: "This source is unavailable on this device or connection.")
         case .empty: return String(localized: "No readable records. Check the source app and its permissions.")
-        case .busy: return String(localized: "Open chat and remove any existing attachment first.")
+        case .busy: return String(localized: "Open chat, wait for any reply to finish and remove any existing attachment first.")
         case .invalidFile: return String(localized: "Choose a UTF-8 CSV up to 16 KB.")
         }
     }

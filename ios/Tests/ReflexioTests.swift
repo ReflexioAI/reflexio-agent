@@ -28,13 +28,19 @@ final class ReflexioTests: XCTestCase {
     @MainActor func testWebKitAttachment() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         _ = try await browser.evaluateJavaScript("""
-            document.body.innerHTML = `<div id="chat"><textarea>draft</textarea>
+            document.body.innerHTML = `<div id="chat"><textarea>draft</textarea><div id="runActivity"></div>
                 <input id="attach" type="file"><div id="attachment" hidden></div></div>`;
             document.querySelector('#attach').onchange = () => {
                 document.querySelector('#attachment').hidden = false;
             };
             true
             """)
+        do {
+            try await Connection.stage(nil, photo: false, in: browser)
+            XCTFail("Should block imports while sending")
+        } catch ImportError.busy {}
+        _ = try await browser.evaluateJavaScript("document.querySelector('#runActivity').hidden = true")
+        try await Connection.stage(nil, photo: false, in: browser)
         let content = "Morning • 09:00"
         try await Connection.stage(Data(content.utf8), photo: false, in: browser)
         do {

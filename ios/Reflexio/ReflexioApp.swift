@@ -87,7 +87,16 @@ struct Session: View {
             }
             if connection.ready && connection.server.secure && connection.failure == nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { importing = true } label: {
+                    Button {
+                        Task {
+                            do {
+                                try await connection.prepareAttachment()
+                                importing = true
+                            } catch {
+                                connection.notice = error.localizedDescription
+                            }
+                        }
+                    } label: {
                         Label("From iPhone", systemImage: "plus.circle")
                     }
                 }
