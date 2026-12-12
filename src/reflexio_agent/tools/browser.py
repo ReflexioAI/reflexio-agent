@@ -22,6 +22,17 @@ def origin(url):
 FETCH_TIMEOUT = 8
 
 
+def display_available():
+    """Whether the agent host can show a browser window for manual interaction."""
+    return sys.platform in {"darwin", "win32"} or bool(os.getenv("DISPLAY"))
+
+
+def failure(exc):
+    """Describe a failed page action for the model, without Playwright's call log."""
+    reason = " ".join(str(exc).split("Call log:")[0].split())[:300].rstrip(". ")
+    return f"Browser action failed: {reason}. Inspect the page before retrying."
+
+
 async def fetch_resource(method, url, headers, content, *, timeout: float = FETCH_TIMEOUT):
     async with asyncio.timeout(timeout), httpx.AsyncClient(trust_env=False) as client:
         async with client.stream(method, url, headers=headers, content=content) as response:
@@ -72,9 +83,7 @@ class Browser:
         self.paired: Callable | None = None
         self.prompt = prompt
         self.state_file = state_file
-        self.visible = bool(
-            prompt and (sys.platform in {"darwin", "win32"} or os.getenv("DISPLAY"))
-        )
+        self.visible = bool(prompt and display_available())
         self.driver = None
         self.page = None
 

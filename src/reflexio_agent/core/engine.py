@@ -32,7 +32,7 @@ from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools import desktop_apps, host, notifications, reminders, reusable, vault
-from reflexio_agent.tools.browser import Browser
+from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
 from reflexio_agent.workflows import steps as workflow_steps
@@ -180,7 +180,11 @@ class Environment:
                 scratch_root=self.scratch_root,
             )
         if tool == "browser":
-            text, image = self.browser.act(args)
+            try:
+                text, image = self.browser.act(args)
+            except PlaywrightError as exc:
+                # A failed navigation or click is an observation; the page stays usable.
+                raise ValueError(failure(exc)) from exc
             self.requests.image = image
             if image is None:
                 return {"page": text}

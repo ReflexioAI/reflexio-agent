@@ -48,6 +48,11 @@ for line in sys.stdin:
         if profile == "Profile 2":
             result["content"][0]["text"] = "Playwright Extension not found /private"
             result["isError"] = True
+        if profile == "Profile 3":
+            result["content"][0]["text"] = (
+                'Playwright Extension not found in "' + os.environ["HOME"]
+                + '/missing-chrome/Profile 3". Install it.')
+            result["isError"] = True
     print(json.dumps({"id":req["id"],"result":result}),flush=True)
 """)
     monkeypatch.setattr(pc, "compute_driver_executable", lambda: (sys.executable, str(driver)))
@@ -80,6 +85,13 @@ for line in sys.stdin:
     assert chrome.configure("test", profile="Profile 1")
     with pytest.raises(ValueError, match="could not find"):
         chrome.configure("connect", "b" * 36, "Profile 2")
+    # Chrome creates its profile folder on first launch, so a missing one means no Chrome.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    with pytest.raises(ValueError, match="Google Chrome is not set up"):
+        chrome.configure("connect", "b" * 36, "Profile 3")
+    (tmp_path / "missing-chrome").mkdir()
+    with pytest.raises(ValueError, match="could not find"):
+        chrome.configure("connect", "b" * 36, "Profile 3")
     assert chrome.enabled.read_text() == "Profile 1"
     assert keys["playwright-extension"] == token
     assert chrome.token_hint() == "aaaa"

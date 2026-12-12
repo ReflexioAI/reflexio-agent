@@ -235,3 +235,32 @@ def test_page_cannot_load_resources_from_other_origins():
         browser.close()
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "platform,display,available",
+    [("linux", None, False), ("linux", ":0", True), ("darwin", None, True)],
+)
+def test_handoff_is_offered_only_when_the_host_can_show_a_window(
+    monkeypatch, platform, display, available
+):
+    from reflexio_agent.context.prompt import build_system_prompt
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.tools import browser as module
+
+    monkeypatch.setattr(module.sys, "platform", platform)
+    if display:
+        monkeypatch.setenv("DISPLAY", display)
+    else:
+        monkeypatch.delenv("DISPLAY", raising=False)
+    assert module.display_available() is available
+    browser = Browser([], prompt=lambda *args: None)
+    try:
+        assert browser.visible is available
+    finally:
+        browser.close()
+    prompt = build_system_prompt([], Capabilities(browser_prompt=lambda *args: None))
+    assert ("op=handoff" in prompt) is available
+    assert ("no graphical display" in prompt) is not available
+    assert "handoff" not in build_system_prompt(["https://example.org"], Capabilities())

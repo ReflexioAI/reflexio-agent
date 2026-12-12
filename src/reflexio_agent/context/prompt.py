@@ -3,6 +3,7 @@ from importlib.resources import files
 
 from reflexio_agent.configuration.permissions import SUPPORTED_APPS
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.tools.browser import display_available
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
@@ -89,9 +90,11 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "page snapshot. New sites may need approval. Inspect results before reporting success."
         )
     elif interactive_browser:
-        browser += (
-            " Open a URL to request host permission for a new origin. "
+        browser += " Open a URL to request host permission for a new origin. " + (
             "Use op=handoff when the user needs to interact privately on the agent host."
+            if display_available()
+            else "The agent host has no graphical display, so the user cannot take over "
+            "the browser for sign-in or other private steps."
         )
     connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
         ", ".join(sorted(PUBLIC_ENDPOINTS))
