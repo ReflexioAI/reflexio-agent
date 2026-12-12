@@ -131,6 +131,26 @@ serve(0, True, "")
                 assert page.get_by_role("heading", name="AI providers").is_visible()
                 usage_switch = page.get_by_role("switch", name="Show provider usage bar")
                 assert usage_switch.evaluate("el => el.offsetWidth") == 34
+                for width in (390, 1280):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.locator(".provider-card > header button").first.wait_for()
+                    page.locator("#activeConnection").wait_for()
+                    assert page.locator("#preferences").evaluate("""root => {
+                      const rect = el => el.getBoundingClientRect();
+                      const label = root.querySelector('label[for="showUsageBar"]');
+                      const left = rect(label).left;
+                      const right = rect(root.querySelector("#showUsageBar")).right;
+                      const summary = document.createRange();
+                      summary.selectNodeContents(root.querySelector("#activeConnection"));
+                      return summary.getBoundingClientRect().left === left &&
+                        [...root.querySelectorAll(".provider-card")].every(card => {
+                          const row = card.querySelector(":scope > button");
+                          const add = card.querySelector("header button");
+                          return rect(card.querySelector("h3")).left === left &&
+                            rect(row).left === left && rect(row).right === right &&
+                            (!add || rect(add).right === right);
+                        });
+                    }""")
                 usage_switch.uncheck()
                 assert bar.is_hidden()
                 assert page.evaluate("localStorage.showUsageBar") == "false"

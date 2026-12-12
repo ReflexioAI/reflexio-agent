@@ -359,7 +359,7 @@
     <div class="settings-content">
       <h1 id="providersHeading">AI providers</h1>
       <p class="settings-lead">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
-      <p id="activeConnection" class="settings-summary"></p>
+      <p id="activeConnection" class="settings-card settings-summary"></p>
       <div id="accountCards"></div>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
@@ -383,7 +383,7 @@
       <p id="accountFeedback" class="settings-status" role="status"></p>
       </div>
       <p id="feedback" class="settings-status" role="status" aria-live="polite"></p>
-      <div class="settings-row">
+      <div class="settings-card settings-row">
         <div>
           <label for="showUsageBar">Show provider usage bar</label>
           <p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p>
@@ -1286,7 +1286,7 @@
         const card = node("section", ""), header = node("header", ""), heading = node("h3", providerLabel);
         heading.id = "account-heading-" + id;
         card.setAttribute("aria-labelledby", heading.id);
-        card.className = "provider-card";
+        card.className = "settings-card provider-card";
         header.append(heading);
         card.append(header);
         const accounts = Object.entries(state?.accounts?.[id] || {});
