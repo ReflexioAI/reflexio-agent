@@ -153,20 +153,25 @@ def test_browser_launch_retries_only_for_missing_runtime(monkeypatch):
 
 
 @pytest.mark.unit
-def test_failed_browser_launch_releases_driver(monkeypatch):
+@pytest.mark.parametrize("stage", ["launch", "page"])
+def test_failed_browser_start_releases_driver(monkeypatch, stage):
     from unittest.mock import Mock
 
     from reflexio_agent.tools import browser as module
 
     playwright = Mock()
+    launched = Mock()
+    launched.new_context.return_value.new_page.side_effect = RuntimeError("unavailable")
+    launch = Mock(side_effect=RuntimeError("unavailable")) if stage == "launch" else Mock()
+    launch.return_value = launched
     monkeypatch.setattr(module, "sync_playwright", lambda: playwright)
-    monkeypatch.setattr(module, "launch_browser", Mock(side_effect=RuntimeError("unavailable")))
+    monkeypatch.setattr(module, "launch_browser", launch)
     browser = Browser(["https://example.test"])
     try:
         with pytest.raises(RuntimeError, match="unavailable"):
             browser.act({"op": "open", "url": "https://example.test"})
         playwright.start.return_value.stop.assert_called_once()
-        assert browser.driver is None
+        assert browser.driver is None and browser.page is None
     finally:
         browser.close()
 

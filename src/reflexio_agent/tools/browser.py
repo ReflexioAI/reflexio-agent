@@ -106,39 +106,41 @@ class Browser:
             self.driver = sync_playwright().start()
             try:
                 browser = launch_browser(self.driver.chromium, visible=self.visible)
+                state = (
+                    json.loads(self.state_file.read_text())
+                    if self.state_file and self.state_file.exists()
+                    else None
+                )
+                ctx = browser.new_context(
+                    service_workers="block", accept_downloads=False, storage_state=state
+                )
+
+                def route(request):
+                    if origin(request.request.url) not in self.allowed:
+                        return request.abort()
+                    req = request.request
+                    headers = req.all_headers()
+                    headers["accept-encoding"] = "identity"
+                    try:
+                        future = self.transport.submit(
+                            asyncio.run,
+                            fetch_resource(req.method, req.url, headers, req.post_data_buffer),
+                        )
+                        status, forwarded, body = future.result(timeout=FETCH_TIMEOUT + 1)
+                        return request.fulfill(status=status, headers=forwarded, body=body)
+                    except (httpx.HTTPError, TimeoutError, ValueError):
+                        return request.abort()
+
+                ctx.route("**/*", route)
+                ctx.route_web_socket("**/*", lambda ws: ws.close())
+                page = ctx.new_page()
+                page.set_default_timeout(8000)
             except Exception:
+                # A half-started browser cannot be reused, so the next action starts over.
                 self.driver.stop()
                 self.driver = None
                 raise
-            state = (
-                json.loads(self.state_file.read_text())
-                if self.state_file and self.state_file.exists()
-                else None
-            )
-            ctx = browser.new_context(
-                service_workers="block", accept_downloads=False, storage_state=state
-            )
-
-            def route(request):
-                if origin(request.request.url) not in self.allowed:
-                    return request.abort()
-                req = request.request
-                headers = req.all_headers()
-                headers["accept-encoding"] = "identity"
-                try:
-                    future = self.transport.submit(
-                        asyncio.run,
-                        fetch_resource(req.method, req.url, headers, req.post_data_buffer),
-                    )
-                    status, forwarded, body = future.result(timeout=FETCH_TIMEOUT + 1)
-                    return request.fulfill(status=status, headers=forwarded, body=body)
-                except (httpx.HTTPError, TimeoutError, ValueError):
-                    return request.abort()
-
-            ctx.route("**/*", route)
-            ctx.route_web_socket("**/*", lambda ws: ws.close())
-            self.page = ctx.new_page()
-            self.page.set_default_timeout(8000)
+            self.page = page
         page = self.page
         if op == "open":
             page.goto(args["url"], wait_until="domcontentloaded")

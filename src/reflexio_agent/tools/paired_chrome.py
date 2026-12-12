@@ -204,7 +204,7 @@ class Bridge:
                 searched = re.search(r'not found in "([^"]+)"', detail)
                 if searched and not Path(searched[1]).parent.is_dir():
                     # Chrome creates its profile folder on first launch.
-                    raise ValueError(
+                    raise ExtensionNotFound(
                         "Google Chrome is not set up on the service host. Install Chrome "
                         "there, open it once, add the Playwright extension, then connect again."
                     )

@@ -87,7 +87,8 @@ for line in sys.stdin:
         chrome.configure("connect", "b" * 36, "Profile 2")
     # Chrome creates its profile folder on first launch, so a missing one means no Chrome.
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(ValueError, match="Google Chrome is not set up"):
+    # The error keeps the type that lets macOS retry the Default profile.
+    with pytest.raises(pc.ExtensionNotFound, match="Google Chrome is not set up"):
         chrome.configure("connect", "b" * 36, "Profile 3")
     (tmp_path / "missing-chrome").mkdir()
     with pytest.raises(ValueError, match="could not find"):
