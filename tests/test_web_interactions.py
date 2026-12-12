@@ -687,6 +687,7 @@ def test_deleted_conversation_keeps_an_in_flight_draft(chat_page: Page, tmp_path
     draft.fill("Prior message")
     draft.press("Enter")
     expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    expect(page.locator("#runActivity")).to_be_hidden()
     session = page.evaluate("localStorage.session")
 
     sends = []
@@ -2719,6 +2720,13 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     ):
         auto_capture.check()
     expect(auto_capture).to_be_checked()
+    auto_update = page.get_by_role("switch", name="Keep session notes up to date")
+    expect(auto_update).not_to_be_checked()
+    with chat_page.expect_response(
+        lambda response: response.url.endswith("/vault") and response.ok
+    ):
+        auto_update.check()
+    expect(auto_update).to_be_checked()
 
     chat_page.add_init_script("""window.reflexioNotes = {
       chooseFolder: async () => {
@@ -2730,6 +2738,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     open_vault()
     expect(current).to_have_text(str(default))
     expect(auto_capture).to_be_checked()
+    expect(auto_update).to_be_checked()
     expect(page.get_by_role("button")).to_have_count(1)
     expect(field).to_be_hidden()
     manage.click()
@@ -2760,6 +2769,7 @@ def test_vault_settings_create_connect_and_disconnect(chat_page, tmp_path):
     open_vault()
     expect(current).to_have_text(str(existing.resolve()))
     expect(auto_capture).not_to_be_checked()
+    expect(auto_update).not_to_be_checked()
 
     manage.click()
     dialog.get_by_text("Enter path manually", exact=True).click()
@@ -2930,3 +2940,44 @@ def test_session_note_link_opens_dashboard_and_returns_to_source(chat_page, tmp_
     page.locator("#dashboardBack").click()
     page.locator("#newChat").click()
     expect(link).to_be_hidden()
+
+
+def test_chat_reads_a_pdf_attachment_and_reports_unreadable_files(chat_page, sample_report):
+    picker = chat_page.get_by_label("Attach file")
+    draft = chat_page.get_by_role("textbox", name="Message")
+    picker.set_input_files(
+        {"name": "report.pdf", "mimeType": "application/pdf", "buffer": b"Invalid"}
+    )
+    draft.fill("Explain this report")
+    with chat_page.expect_response(lambda response: response.url.endswith("/send")) as rejected:
+        draft.press("Enter")
+    assert rejected.value.status == 400
+    dialog = chat_page.get_by_role("dialog", name="Message")
+    expect(dialog).to_contain_text("Choose a valid PDF or Word file.")
+    dialog.get_by_role("button", name="Close").click()
+
+    picker.set_input_files(
+        {"name": "report.pdf", "mimeType": "application/pdf", "buffer": sample_report}
+    )
+    expect(chat_page.locator("#attachmentInfo")).to_contain_text("Document")
+    with chat_page.expect_response(lambda response: response.url.endswith("/send")) as accepted:
+        draft.press("Enter")
+    assert accepted.value.ok
+    reply = chat_page.get_by_role("region", name="Assistant reply")
+    expect(reply).to_contain_text("[Page 1] Workshop report")
+    expect(reply).to_contain_text("Bike repairs increased by 20 percent.")
+
+
+def test_chat_pastes_image_data_as_an_attachment(chat_page):
+    chat_page.evaluate("""async () => {
+      const canvas = document.createElement("canvas");
+      const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      const data = new DataTransfer();
+      data.items.add(new File([png], "image.png", {type: "image/png"}));
+      document.querySelector("#chat textarea").dispatchEvent(new ClipboardEvent(
+        "paste", {clipboardData: data, bubbles: true, cancelable: true}
+      ));
+    }""")
+    expect(chat_page.locator("#attachmentPreview")).to_be_visible()
+    chat_page.get_by_role("button", name="Send", exact=True).click()
+    expect(chat_page.get_by_alt_text("Attached image", exact=True)).to_be_visible()

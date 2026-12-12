@@ -628,7 +628,6 @@
     "Session note": "Nota de sesión",
     "Open source chat": "Abrir el chat de origen",
     "Save notes for useful attachments": "Guardar notas de archivos adjuntos útiles",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "Tu proveedor de IA revisa las imágenes, los archivos de texto compatibles y los mensajes relacionados de los turnos completados durante la última hora para decidir qué guardar.",
     "View session note ↗": "Ver nota de sesión ↗",
     "Could not load the session note.": "No se pudo cargar la nota de sesión.",
     "ChatGPT subscription": "Suscripción de ChatGPT",
@@ -656,6 +655,14 @@
     "Use this account": "Usar esta cuenta",
     "Manage chat": "Gestionar chat",
     "More options": "Más opciones",
-    "Unarchive": "Desarchivar"
+    "Unarchive": "Desarchivar",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "Tu proveedor de IA revisa las imágenes, los documentos compatibles y los mensajes relacionados de los turnos completados durante la última hora para decidir qué guardar.",
+    "Keep session notes up to date": "Mantener al día las notas de sesión",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "Tu proveedor de IA revisa la nota vinculada y los mensajes recientes. Reflexio añade a la nota los cambios relevantes.",
+    "Choose a PDF or Word document up to 10 MB.": "Elige un documento PDF o Word de hasta 10 MB.",
+    "Could not read the document.": "No se pudo leer el documento.",
+    "Document": "Documento",
+    "Image": "Imagen",
+    "Text file": "Archivo de texto"
   }
 }

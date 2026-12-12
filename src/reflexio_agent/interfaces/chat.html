@@ -228,10 +228,18 @@
         <div class="settings-row" id="vaultCaptureRow" hidden>
           <div>
             <label for="vaultCapture">Save notes for useful attachments</label>
-            <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.</p>
+            <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
             <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
           </div>
           <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
+        </div>
+        <div class="settings-row" id="vaultUpdateRow" hidden>
+          <div>
+            <label for="vaultUpdate">Keep session notes up to date</label>
+            <p id="vaultUpdateHint" class="settings-hint">Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.</p>
+            <p id="vaultUpdateStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultUpdate" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultUpdateHint">
         </div>
       </section>
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
@@ -516,7 +524,7 @@
           <button type="button" id="finishRecording" aria-label="Stop and transcribe" title="Stop and transcribe" disabled>■</button>
         </div>
         <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
-          <input type="file" id="attach" accept="text/*,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
+          <input type="file" id="attach" accept="text/*,.pdf,.docx,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
         </label>
         <div class="composer-options">
           <details id="modelPicker" class="popup-disclosure">
@@ -1650,7 +1658,7 @@
     function renderVault() {
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
-      el("#vaultCaptureRow").hidden = !vaultFolder;
+      el("#vaultCaptureRow").hidden = el("#vaultUpdateRow").hidden = !vaultFolder;
       current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
       (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
       vaultCreate.classList.toggle("primary", !vaultFolder);
@@ -1672,7 +1680,7 @@
         const result = await response.json();
         vaultFolder = result.path;
         vaultIsDefault = result.is_default;
-        el("#vaultCapture").checked = result.auto_capture === true;
+        renderVaultAutomation(result);
       } catch {
         vaultFolder = null;
         vaultIsDefault = false;
@@ -1702,7 +1710,7 @@
           : {action});
         vaultFolder = result.path;
         vaultIsDefault = result.is_default;
-        el("#vaultCapture").checked = result.auto_capture === true;
+        renderVaultAutomation(result);
         renderVault();
         vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
         vaultDialog.close();
@@ -1716,22 +1724,30 @@
       }
     }
     document.addEventListener("interface-language-change", renderVault);
-    const vaultCapture = el("#vaultCapture");
-    vaultCapture.onchange = async () => {
-      const enabled = vaultCapture.checked;
-      const status = el("#vaultCaptureStatus");
-      vaultCapture.disabled = true;
-      status.textContent = "";
-      try {
-        const result = await post("/vault", {action: "auto_capture", enabled});
-        vaultCapture.checked = result.auto_capture === true;
-      } catch (error) {
-        vaultCapture.checked = !enabled;
-        status.textContent = error.message;
-      } finally {
-        vaultCapture.disabled = false;
+    const vaultAutomation = {auto_capture: "vaultCapture", auto_update: "vaultUpdate"};
+    function renderVaultAutomation(result) {
+      for (const [setting, control] of Object.entries(vaultAutomation)) {
+        el("#" + control).checked = result[setting] === true;
       }
-    };
+    }
+    for (const [setting, control] of Object.entries(vaultAutomation)) {
+      const toggle = el("#" + control);
+      toggle.onchange = async () => {
+        const enabled = toggle.checked;
+        const status = el("#" + control + "Status");
+        toggle.disabled = true;
+        status.textContent = "";
+        try {
+          const result = await post("/vault", {action: setting, enabled});
+          toggle.checked = result[setting] === true;
+        } catch (error) {
+          toggle.checked = !enabled;
+          status.textContent = error.message;
+        } finally {
+          toggle.disabled = false;
+        }
+      };
+    }
     el("#vaultNav").hidden = !local;
     el("#vaultNav").onclick = () => {
       showSettingsPage(el("#vaultPage"));

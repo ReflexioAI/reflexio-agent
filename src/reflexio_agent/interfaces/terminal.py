@@ -20,6 +20,13 @@ from rich.text import Text
 
 from reflexio_agent.core.attachments import MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.documents import (
+    BINARY_DOCUMENT_SUFFIXES,
+    DOCUMENT_SUFFIXES,
+    MAX_DOCUMENT_BYTES,
+    document_section,
+    extract_text,
+)
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -106,7 +113,11 @@ def dropped_path(text: str) -> Path | None:
 def read_attachment(path: Path) -> tuple[str, bytes | None]:
     if not path.is_file():
         raise ValueError("Choose a regular file.")
+    suffix = path.suffix.lower()
     with path.open("rb") as stream:
+        if suffix in BINARY_DOCUMENT_SUFFIXES:
+            content = extract_text(stream.read(MAX_DOCUMENT_BYTES + 1), suffix)
+            return document_section(display_text(path.name), content), None
         data = stream.read(1_000_001)
     try:
         image_suffix(data)
@@ -345,22 +356,28 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
             attachment = None
             console.print(display_text(str(exc)), markup=False)
             continue
-        image = None
+        image = document = None
+        document_size = 0
         if attachment and text.partition(" ")[0] not in {
             "/library",
             "/tune",
             "/extract",
+            "/summarize",
             "/show",
             "/apply",
             "/undo",
             "/candidates",
         }:
             body, image = attachment
+            if Path(attachment_name).suffix.lower() in DOCUMENT_SUFFIXES:
+                document = attachment_name
+                if Path(document).suffix.lower() in BINARY_DOCUMENT_SUFFIXES:
+                    document_size = len(body)
             text = (text or "Review the attached file.") + body
             attachment = None
         offset = len(s.events())
 
-        def work(s: Session, text: str, image: bytes | None, host_prompt):
+        def work(s: Session, text: str, image: bytes | None, document, document_size, host_prompt):
             try:
                 send(
                     s,
@@ -368,6 +385,8 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
                     demo,
                     secret,
                     image=image,
+                    document=document,
+                    document_size=document_size,
                     learning_worker=learning_worker,
                     title_worker=title_worker,
                     capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
@@ -375,7 +394,9 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)
 
-        thread = threading.Thread(target=work, args=(s, text, image, host_prompt))
+        thread = threading.Thread(
+            target=work, args=(s, text, image, document, document_size, host_prompt)
+        )
         thread.start()
         displayed = ""
         while thread.is_alive():

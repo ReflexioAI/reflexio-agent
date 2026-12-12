@@ -100,3 +100,37 @@ def chat_page(launch_link):
             yield page
         finally:
             browser.close()
+
+
+@pytest.fixture
+def sample_report():
+    """A two-page PDF with an extractable text layer."""
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    report = PdfWriter()
+    for text in (b"Workshop report", b"Bike repairs increased by 20 percent."):
+        page = report.add_blank_page(width=200, height=200)
+        page[NameObject("/Resources")] = DictionaryObject(
+            {
+                NameObject("/Font"): DictionaryObject(
+                    {
+                        NameObject("/F1"): DictionaryObject(
+                            {
+                                NameObject("/Type"): NameObject("/Font"),
+                                NameObject("/Subtype"): NameObject("/Type1"),
+                                NameObject("/BaseFont"): NameObject("/Helvetica"),
+                            }
+                        )
+                    }
+                )
+            }
+        )
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT /F1 12 Tf 20 100 Td (" + text + b") Tj ET")
+        page[NameObject("/Contents")] = stream
+    output = BytesIO()
+    report.write(output)
+    return output.getvalue()

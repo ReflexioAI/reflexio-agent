@@ -628,7 +628,6 @@
     "Session note": "セッションノート",
     "Open source chat": "元のチャットを開く",
     "Save notes for useful attachments": "役立つ添付ファイルのノートを保存",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "AIプロバイダーは、過去1時間に完了したやり取りに含まれる画像、対応形式のテキストファイル、関連メッセージを確認し、何を保存するか判断します。",
     "View session note ↗": "セッションノートを表示 ↗",
     "Could not load the session note.": "セッションノートを読み込めませんでした。",
     "ChatGPT subscription": "ChatGPT サブスクリプション",
@@ -656,6 +655,14 @@
     "Use this account": "このアカウントを使う",
     "Manage chat": "チャットを管理",
     "More options": "その他のオプション",
-    "Unarchive": "アーカイブを解除"
+    "Unarchive": "アーカイブを解除",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "AI プロバイダーが、過去 1 時間に完了したやり取りの画像、対応する文書、関連メッセージを確認し、何を保存するか判断します。",
+    "Keep session notes up to date": "セッションノートを最新の状態に保つ",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "AI プロバイダーがリンクされたノートと最近のやり取りを確認します。Reflexio は重要な更新をノートに追記します。",
+    "Choose a PDF or Word document up to 10 MB.": "10 MB 以下の PDF または Word 文書を選んでください。",
+    "Could not read the document.": "文書を読み込めませんでした。",
+    "Document": "文書",
+    "Image": "画像",
+    "Text file": "テキストファイル"
   }
 }

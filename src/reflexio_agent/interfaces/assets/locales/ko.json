@@ -628,7 +628,6 @@
     "Session note": "세션 노트",
     "Open source chat": "원본 채팅 열기",
     "Save notes for useful attachments": "유용한 첨부 파일의 노트 저장",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "AI 제공업체가 지난 1시간 동안 완료된 대화에서 이미지, 지원되는 텍스트 파일, 관련 메시지를 검토해 저장할 내용을 결정합니다.",
     "View session note ↗": "세션 노트 보기 ↗",
     "Could not load the session note.": "세션 노트를 불러오지 못했습니다.",
     "ChatGPT subscription": "ChatGPT 구독",
@@ -656,6 +655,14 @@
     "Use this account": "이 계정 사용",
     "Manage chat": "채팅 관리",
     "More options": "추가 옵션",
-    "Unarchive": "보관 해제"
+    "Unarchive": "보관 해제",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "AI 제공업체가 지난 한 시간 동안 완료된 대화의 이미지, 지원되는 문서, 관련 메시지를 검토해 무엇을 저장할지 판단합니다.",
+    "Keep session notes up to date": "세션 노트를 최신 상태로 유지",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "AI 제공업체가 연결된 노트와 최근 후속 대화를 검토합니다. Reflexio는 중요한 변경 사항을 노트에 추가합니다.",
+    "Choose a PDF or Word document up to 10 MB.": "10MB 이하의 PDF 또는 Word 문서를 선택하세요.",
+    "Could not read the document.": "문서를 읽을 수 없습니다.",
+    "Document": "문서",
+    "Image": "이미지",
+    "Text file": "텍스트 파일"
   }
 }

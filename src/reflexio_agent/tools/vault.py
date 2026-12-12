@@ -25,20 +25,28 @@ def selected() -> Path | None:
     return Path(path) if isinstance(path, str) and path else None
 
 
-def auto_capture(root: Path | None = None) -> bool:
+def automation_enabled(setting: str, root: Path | None = None) -> bool:
     config = read_config()
-    return config.get("notes_auto_capture") is True and (
+    return config.get(f"notes_{setting}") is True and (
         root is None or config.get("vault_path") == str(root)
     )
 
 
-def set_auto_capture(enabled: bool):
+def auto_capture(root: Path | None = None) -> bool:
+    return automation_enabled("auto_capture", root)
+
+
+def set_automation(setting: str, enabled: bool):
     with FileLock(str(home() / "config.lock")):
         if selected() is None:
             raise ValueError("Choose a notes folder first.")
         config = read_config()
-        config["notes_auto_capture"] = enabled
+        config[f"notes_{setting}"] = enabled
         write_config(config)
+
+
+def set_auto_capture(enabled: bool):
+    set_automation("auto_capture", enabled)
 
 
 def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path | None:
@@ -49,6 +57,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         if action == "disconnect":
             config.pop("vault_path", None)
             config.pop("notes_auto_capture", None)
+            config.pop("notes_auto_update", None)
             write_config(config)
             return None
         if action == "create":
@@ -83,6 +92,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
             pass
         if config.get("vault_path") != str(root):
             config.pop("notes_auto_capture", None)
+            config.pop("notes_auto_update", None)
         config["vault_path"] = str(root)
         write_config(config)
         return root

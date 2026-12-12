@@ -25,6 +25,7 @@ from reflexio_agent.conversation_learning import (
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
+from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -376,6 +377,7 @@ def run(
     learning_worker=None,
     title_worker=None,
     document=None,
+    document_size=0,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
@@ -474,6 +476,8 @@ def run(
                 )
                 if not secret:
                     raise ValueError("Set the provider key using reflexio-agent key set.")
+            if document_size:
+                document_size = len(clean(message[-document_size:]))
             message = clean(message)
             requests = Requests(
                 config,
@@ -614,9 +618,14 @@ def run(
                 else:
                     event("user", message)
                     if document:
-                        event("document_attachment", {"name": document})
+                        metadata: dict = {"name": document}
+                        if document_size:
+                            # The journal applies credential redaction once more.
+                            metadata["section_size"] = len(clean(message[-document_size:]))
+                        event("document_attachment", metadata)
                     prior = [e for e in history if e["kind"] in {"user", "assistant"}]
                     recent = prior[-16:]
+                    document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
                     attachment = None
                     if image:
@@ -669,7 +678,22 @@ def run(
                         env,
                         message,
                         "Conversation history: "
-                        + json.dumps([(e["kind"], e["data"]) for e in recent])[-12000:]
+                        + json.dumps(
+                            [
+                                (
+                                    e["kind"],
+                                    prior_question
+                                    if e["run"] == document_run and e["kind"] == "user"
+                                    else e["data"],
+                                )
+                                for e in recent
+                            ]
+                        )[-12000:]
+                        + (
+                            "\nEarlier attached document:\n" + prior_document
+                            if prior_document
+                            else ""
+                        )
                         + "\nCatalog:\n"
                         + search_catalog(
                             catalog,

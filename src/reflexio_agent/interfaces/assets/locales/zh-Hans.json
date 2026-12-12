@@ -628,7 +628,6 @@
     "Session note": "会话笔记",
     "Open source chat": "打开原聊天",
     "Save notes for useful attachments": "为有用的附件保存笔记",
-    "Your AI provider reviews images, supported text files, and related messages from completed turns in the past hour to decide what to save.": "AI 提供商会检查过去一小时内已完成轮次中的图片、支持的文本文件和相关消息，以确定要保存的内容。",
     "View session note ↗": "查看会话笔记 ↗",
     "Could not load the session note.": "无法加载会话笔记。",
     "ChatGPT subscription": "ChatGPT 订阅",
@@ -656,6 +655,14 @@
     "Use this account": "使用此账户",
     "Manage chat": "管理聊天",
     "More options": "更多选项",
-    "Unarchive": "取消归档"
+    "Unarchive": "取消归档",
+    "Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.": "你的 AI 提供商会查看过去一小时内已完成对话轮次中的图片、受支持的文档及相关消息，以确定值得保存的内容。",
+    "Keep session notes up to date": "自动更新会话笔记",
+    "Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.": "你的 AI 提供商会查看关联笔记和最近的后续对话。Reflexio 会将有价值的新信息追加到笔记中。",
+    "Choose a PDF or Word document up to 10 MB.": "请选择不超过 10 MB 的 PDF 或 Word 文档。",
+    "Could not read the document.": "无法读取文档。",
+    "Document": "文档",
+    "Image": "图片",
+    "Text file": "文本文件"
   }
 }
