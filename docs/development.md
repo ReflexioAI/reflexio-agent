@@ -51,6 +51,27 @@ The Python gate uses pytest-cov and coverage.py to measure statements and branch
 
 The JavaScript gate uses Node 24 and Istanbul. It runs the browser suite against a temporary instrumented copy of the application and exercises the Electron entry point with a simulated Electron API. Mark new Playwright tests that exercise the application UI with `pytest.mark.browser` so they contribute to this report. It measures standalone and inline scripts under `src/`, including files with zero hits. Each executable file or inline script must exceed 90% statement and line coverage. JavaScript and TypeScript each retain a 91% aggregate minimum for both metrics. The report is written to `coverage-js/coverage-final.json`.
 
+## Live testing
+
+Every coding agent must live-test behavior changes in addition to running
+the automated checks above. This includes changes to prompts, tools, the
+agent loop, and user interactions.
+
+1. Draft cases before testing. Write down the starting state, the exact prompt
+   or steps, and an observable expected result. Cover the intended flow and
+   a relevant edge or failure case. For fixes, include the reported scenario.
+2. Launch the changed checkout locally through the affected entry point.
+   For example, use `uv run --locked reflexio-agent service start` and open
+   the web or desktop client against that service. Use disposable test data.
+   When behavior depends on a model or tool, exercise the real provider or
+   tool. Mocked responses and offline evaluations alone cannot verify it.
+3. Check the outcome directly. For example, if the agent creates a note,
+   open the file and verify its contents. Fix failures and rerun affected
+   cases after changes. Clean up test data you created.
+4. In the PR, summarize the local setup, cases, expected and observed results,
+   and pass or fail status. Omit secrets and private data. If a case is
+   blocked, state what prevented it and what remains unverified before merge.
+
 [Back to the quickstart](../README.md)
 
 ## Interface locales

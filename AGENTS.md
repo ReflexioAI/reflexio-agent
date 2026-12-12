@@ -22,6 +22,15 @@ general mechanism to the core only when a local component needs it to work.
   particular use of it. For example, sandboxed HTML preview belongs in the
   renderer. A recurring evening planner belongs in the user's local components.
 
+## Live testing
+
+For every feature or fix that changes Reflexio Agent behavior, draft test
+cases with expected outcomes and run them against the changed agent locally
+through the affected user interface or CLI. Automated suites alone are
+insufficient. Follow the [live testing guide](docs/development.md#live-testing)
+and record the results in the PR. If a required case is blocked, report the
+blocker and keep the change open until verified.
+
 ## Desktop and web UI
 
 - Before adding or changing a button, identify the states that affect the task
