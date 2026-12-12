@@ -102,7 +102,7 @@ def test_replacing_an_image_during_preparation_keeps_the_new_attachment(chat_pag
         };
         const transfer = new DataTransfer();
         transfer.items.add(slow);
-        document.querySelector("textarea").dispatchEvent(new DragEvent("drop", {
+        document.querySelector("#chat textarea").dispatchEvent(new DragEvent("drop", {
           bubbles: true, dataTransfer: transfer
         }));
     }""")

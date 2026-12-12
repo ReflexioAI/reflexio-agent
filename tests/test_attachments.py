@@ -178,7 +178,7 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
               const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
               const dataTransfer = new DataTransfer();
               dataTransfer.items.add(new File([blob], "test.jpg", {type: blob.type}));
-              document.querySelector("textarea").dispatchEvent(new DragEvent("drop", {
+              document.querySelector("#chat textarea").dispatchEvent(new DragEvent("drop", {
                 bubbles: true, cancelable: true, dataTransfer
               }));
             }""")
