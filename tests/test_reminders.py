@@ -81,7 +81,12 @@ def test_default_list_is_created_once_and_can_be_restored(tmp_path, monkeypatch)
 
     monkeypatch.setattr(reminders, "_request", request)
     source = reminders.selected()
-    reminders.execute(source, {"op": "create", "title": "first"})
+
+    def check():
+        pass
+
+    reminders.execute(source, {"op": "create", "title": "first"}, check)
+    assert calls[0]["check"] is check
     reminders.sidebar("create", source, title="second")
     reminders.sidebar("complete", source, item_id="one")
     reminders.sidebar("reopen", source, item_id="one")
@@ -145,8 +150,11 @@ def test_todos_review(chat_page, launch_link):
     page.locator("#setupTodos").click()
     expect(page.locator("#todoStatus")).to_contain_text("Create a list")
     page.locator("#setupTodos").click()
+    expect(page.locator("#todoAdd")).to_be_visible()
+    page.locator("#todoTitle").fill("Private draft")
     page.locator("#todoList").select_option("one")
     page.locator("#connectTodos").click()
+    expect(page.locator("#todoTitle")).to_have_value("")
     expect(page.locator("#todoStatus")).to_contain_text("0 of 1")
     items.extend(
         [

@@ -1849,7 +1849,9 @@
       refreshTodos.disabled = true;
       let connected = Boolean(todoSource), failed = false;
       todoManage.open = action === "lists";
-      todoAdd.hidden = todoForm.hidden = true;
+      todoForm.hidden = true;
+      if (action !== "lists") todoAdd.hidden = true;
+      todoAdd.inert = true;
       for (const button of todoManage.querySelectorAll("button")) button.disabled = true;
       body.inert = true;
       status.textContent = localize("Loading…");
@@ -1872,6 +1874,7 @@
           return;
         }
         body.replaceChildren();
+        if (todoSource !== data.list_id) todoTitle.value = "";
         todoSource = data.list_id || "";
         connected = Boolean(todoSource);
         todoItems = data.items || [];
@@ -1922,7 +1925,7 @@
         todoItems = [];
         todoManage.open = true;
       } finally {
-        body.inert = false;
+        todoAdd.inert = body.inert = false;
         for (const button of todoManage.querySelectorAll("button")) button.disabled = false;
         el("#showTodos").hidden = failed || !todoSource;
         el("#defaultTodos").hidden = !failed && todoSource === "reflexio";

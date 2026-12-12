@@ -104,7 +104,7 @@ def configure(list_id):
             write_config(config)
 
 
-def _target(list_id, create=False):
+def _target(list_id, create=False, check=None):
     # Called under reminders.lock. Keep the logical selection stable across a multi-step turn.
     if not list_id or list_id != selected():
         raise ValueError("The Reminders list changed. Start a new turn.")
@@ -112,7 +112,7 @@ def _target(list_id, create=False):
         return list_id
     identity = read_config().get("reminders_default")
     if not identity and create:
-        identity = _request(op="initialize")
+        identity = _request(op="initialize", check=check)
         with FileLock(str(home() / "config.lock")):
             config = read_config()
             config["reminders_default"] = identity
@@ -140,7 +140,7 @@ def execute(list_id, args, check=None):
     with FileLock(str(home() / "reminders.lock")):
         if check:
             check()
-        target = _target(list_id, create=op == "create")
+        target = _target(list_id, create=op == "create", check=check)
         if target:
             if check:
                 check()
