@@ -1,0 +1,128 @@
+import SwiftUI
+import WebKit
+
+struct Server: Equatable {
+    let url: URL
+    var secure: Bool { url.scheme == "https" }
+
+    init?(_ input: String) {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: address),
+              let scheme = parts.scheme, ["http", "https"].contains(scheme),
+              let host = parts.host, let port = parts.port, (1...65535).contains(port),
+              address == "\(scheme)://\(host):\(port)" || address == "\(scheme)://\(host):\(port)/",
+              let url = URL(string: "\(scheme)://\(host):\(port)") else { return nil }
+        let bytes = host.components(separatedBy: ".").compactMap(UInt8.init)
+        guard bytes.count == 4, bytes.map({ String($0) }).joined(separator: ".") == host,
+              bytes[0] == 10 || (bytes[0] == 172 && (16...31).contains(bytes[1]))
+                || (bytes[0] == 192 && bytes[1] == 168) else { return nil }
+        self.url = url
+    }
+
+    func permits(_ destination: URL) -> Bool {
+        destination.scheme == url.scheme && destination.host == url.host &&
+            destination.port == url.port && destination.user == nil && destination.password == nil &&
+            ["/pair", "/", ""].contains(destination.path)
+    }
+}
+
+@MainActor
+final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    let server: Server
+    let browser: WKWebView
+    @Published var ready = false
+    @Published var loading = true
+    @Published var failure: String?
+
+    init(_ server: Server) {
+        self.server = server
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        browser = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        browser.navigationDelegate = self
+        browser.uiDelegate = self
+        connect()
+    }
+
+    func connect() {
+        failure = nil
+        loading = true
+        ready = false
+        browser.load(URLRequest(url: server.url.appendingPathComponent("pair"), timeoutInterval: 20))
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.targetFrame?.isMainFrame == false {
+            decisionHandler(.allow)
+            return
+        }
+        guard action.targetFrame != nil, let url = action.request.url, server.permits(url) else {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let trusted = ready && server.secure && frame.isMainFrame && origin.protocol == "https"
+            && origin.host == server.url.host && origin.port == server.url.port
+        decisionHandler(trusted && type == .microphone ? .prompt : .deny)
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        ready = false
+        loading = true
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loading = false
+        guard let url = webView.url, server.permits(url) else { return }
+        ready = url.path != "/pair"
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                 withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { failure = error.localizedDescription }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failure = error.localizedDescription
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        failure = String(localized: "Chat closed unexpectedly. Connect again.")
+    }
+
+    // One way only. No handlers callable by page scripts. Stage through the
+    // shared attachment input so size limits and the normal Send step apply.
+    func attach(_ data: Data, photo: Bool) async throws {
+        guard ready, server.secure, let url = browser.url, server.permits(url) else {
+            throw ImportError.unavailable
+        }
+        let result = try await browser.callAsyncJavaScript("""
+            const input = document.querySelector('#attach');
+            if (!input || !document.querySelector('#attachment')?.hidden ||
+                !document.querySelector('#chat textarea')?.getClientRects().length) return false;
+            const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([bytes], name, {type: mime}));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+            return !document.querySelector("#attachment").hidden;
+            """, arguments: ["encoded": data.base64EncodedString(),
+                             "name": photo ? "Camera.jpg" : "iPhone.txt",
+                             "mime": photo ? "image/jpeg" : "text/plain"],
+            in: nil, contentWorld: .defaultClient)
+        guard result as? Bool == true else { throw ImportError.busy }
+    }
+}
+
+struct ChatBrowser: UIViewRepresentable {
+    let connection: Connection
+    func makeUIView(context: Context) -> WKWebView { connection.browser }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}

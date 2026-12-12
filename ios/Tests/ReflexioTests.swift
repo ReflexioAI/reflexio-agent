@@ -1,0 +1,43 @@
+import XCTest
+import WebKit
+@testable import Reflexio
+
+final class ReflexioTests: XCTestCase {
+    func testServerAddress() throws {
+        let host = try XCTUnwrap(Server(" https://192.168.1.4:8766/ "))
+        XCTAssertTrue(host.secure)
+        XCTAssertTrue(host.permits(URL(string: "https://192.168.1.4:8766/pair")!))
+        XCTAssertTrue(host.permits(URL(string: "https://192.168.1.4:8766/")!))
+        for other in ["http://192.168.1.4:8766/", "https://192.168.1.4:8765/",
+                      "https://192.168.1.5:8766/", "https://192.168.1.4:8766/other"] {
+            XCTAssertFalse(host.permits(URL(string: other)!))
+        }
+        XCTAssertNotNil(Server("http://10.0.0.2:8765"))
+        XCTAssertNotNil(Server("http://172.31.0.1:8765"))
+        for bad in ["172.16.0.1", "http://10.1:80", "http://172.32.0.1:80",
+                    "http://192.168.1.1:0", "http://127.0.0.1:8765", "http://10.0.0.1:8765#secret",
+                    "http://10.0.0.1@outside.example:80", "https://10.0.0.1:8766/pair"] {
+            XCTAssertNil(Server(bad), bad)
+        }
+    }
+
+    func testBoundedImport() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("name,value\nexample,1".utf8).write(to: url)
+        XCTAssertEqual(try Records.csv(url), "name,value\nexample,1")
+        for data in [Data([0]), Data([255]), Data(repeating: 65, count: 16_001)] {
+            try data.write(to: url)
+            XCTAssertThrowsError(try Records.csv(url))
+        }
+    }
+
+    @MainActor func testCameraScalesPhoto() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 100)).image {
+            $0.fill(CGRect(x: 0, y: 0, width: 1800, height: 100))
+        }
+        let data = try XCTUnwrap(Camera.jpeg(image))
+        XCTAssertLessThanOrEqual(data.count, 1_000_000)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(UIImage(data: data)).size.width, 1600)
+    }
+}
