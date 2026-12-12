@@ -31,8 +31,12 @@ def test_default_vault_and_note_lifecycle(tmp_path, monkeypatch):
         "content": "# Plan\n",
         "revision": first["revision"],
     }
-    with pytest.raises(FileExistsError):
+    with pytest.raises(FileExistsError, match="^A note already exists at that path"):
         vault.execute(root, {"op": "create", "path": path, "content": "Overwrite"})
+    with pytest.raises(FileNotFoundError, match="^No note or folder exists at that path"):
+        vault.execute(root, {"op": "read", "path": "Projects/Missing.md"})
+    with pytest.raises(FileNotFoundError, match="^No note or folder exists at that path"):
+        vault.execute(root, {"op": "list", "path": "Missing"})
     note = root / path
     note.write_text("# Edited in Obsidian\n", encoding="utf-8")
     for op in ("update", "delete"):
@@ -98,12 +102,12 @@ def test_vault_excludes_hidden_files_and_external_links(tmp_path, monkeypatch):
         with pytest.raises(ValueError):
             vault.execute(root, {"op": "read", "path": name})
     for name in ("folder-link/Outside.md", "file-link.md"):
-        with pytest.raises(OSError):
+        with pytest.raises(ValueError, match="Links and files used as folders"):
             vault.execute(root, {"op": "read", "path": name})
     for name in ("hard-link.md", "fifo.md"):
         with pytest.raises(ValueError, match="regular Markdown"):
             vault.execute(root, {"op": "read", "path": name})
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="Links and files used as folders"):
         vault.execute(root, {"op": "create", "path": "folder-link/New.md", "content": "Denied"})
     assert exterior.read_text(encoding="utf-8") == "Outside"
     assert not (tmp_path / "New.md").exists()
@@ -132,7 +136,7 @@ def test_vault_rejects_app_storage_and_replaced_vault_root(tmp_path, monkeypatch
     target = tmp_path / "outside"
     target.mkdir()
     root.symlink_to(target, target_is_directory=True)
-    with pytest.raises(OSError):
+    with pytest.raises(ValueError, match="Links and files used as folders"):
         vault.execute(root, {"op": "list"})
     with pytest.raises(ValueError, match="dedicated"):
         vault.configure("create")
@@ -395,3 +399,32 @@ def test_does_not_report_success_when_stage_is_replaced_during_link(tmp_path, mo
         )
     (backup,) = (root / ".trash").glob("*/Note.md")
     assert backup.read_text(encoding="utf-8") == "Original"
+
+
+@pytest.mark.integration
+def test_links_and_missing_folders_explain_the_next_step(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path / "agent"))
+    root = vault.configure("create")
+    assert root is not None
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "Secret.md").write_text("private")
+    (root / "Link.md").symlink_to(outside / "Secret.md")
+    (root / "Linked").symlink_to(outside, target_is_directory=True)
+    (root / "Plain.md").write_text("note")
+    for operation in (
+        {"op": "read", "path": "Link.md"},
+        {"op": "read", "path": "Linked/Secret.md"},
+        {"op": "list", "path": "Linked"},
+        {"op": "create", "path": "Linked/New.md", "content": "x"},
+        {"op": "read", "path": "Plain.md/Inner.md"},
+    ):
+        with pytest.raises(ValueError, match="^Use a regular note inside the notes folder"):
+            vault.execute(root, operation)
+    assert [p.name for p in outside.iterdir()] == ["Secret.md"]
+    (root / "Link.md").unlink()
+    (root / "Linked").unlink()
+    (root / "Plain.md").unlink()
+    root.rmdir()
+    with pytest.raises(FileNotFoundError, match="^The notes folder is missing"):
+        vault.execute(root, {"op": "list"})
