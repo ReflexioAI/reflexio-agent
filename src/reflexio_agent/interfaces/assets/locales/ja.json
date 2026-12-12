@@ -172,6 +172,7 @@
     "Could not prepare this image.": "この画像を準備できませんでした。",
     "Could not prepare this image. Try another file.": "この画像を準備できませんでした。別のファイルをお試しください。",
     "Could not read photo.": "写真を読み込めませんでした。",
+    "Could not reset access for {apps}.": "{apps} のアクセスをリセットできませんでした。",
     "Could not save profile. Please try again.": "プロフィールを保存できませんでした。もう一度お試しください。",
     "Could not search chats.": "チャットを検索できませんでした。",
     "Could not transcribe recording.": "録音を文字起こしできませんでした。",

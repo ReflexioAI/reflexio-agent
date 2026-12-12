@@ -172,6 +172,7 @@
     "Could not prepare this image.": "无法处理此图片。",
     "Could not prepare this image. Try another file.": "无法处理此图片。请尝试其他文件。",
     "Could not read photo.": "无法读取照片。",
+    "Could not reset access for {apps}.": "无法重置 {apps} 的访问权限。",
     "Could not save profile. Please try again.": "无法保存个人资料。请重试。",
     "Could not search chats.": "无法搜索聊天。",
     "Could not transcribe recording.": "无法转录录音。",

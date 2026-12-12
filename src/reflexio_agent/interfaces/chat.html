@@ -1529,17 +1529,29 @@
       reset.hidden = !changed.length;
       reset.onclick = async () => {
         const card = list.closest("section");
+        const failed = [];
+        let reason = "";
         card.inert = true;
         try {
-          for (const target of changed) await post("/access-rules", {group: "apps", target, decision: "ask"});
-        } catch (error) {
-          el("#appPermissionsStatus").textContent = error.message;
-          return;
+          for (const target of changed) {
+            try {
+              await post("/access-rules", {group: "apps", target, decision: "ask"});
+            } catch (error) {
+              failed.push(target);
+              reason = error.message;
+            }
+          }
         } finally {
           card.inert = false;
         }
-        await showAccessRules("apps");
-        el("#appPermissionsStatus").textContent = localize("Access reset.");
+        // Each app's rule saves on its own, so show what the host kept even when some resets failed.
+        const loaded = await showAccessRules("apps");
+        if (failed.length) {
+          el("#appPermissionsStatus").textContent =
+            localize("Could not reset access for {apps}.").replace("{apps}", failed.join(", ")) + " " + reason;
+        } else if (loaded) {
+          el("#appPermissionsStatus").textContent = localize("Access reset.");
+        }
         list.querySelector("input:checked")?.focus();
       };
     }
