@@ -9,6 +9,7 @@ struct ImportSheet: View {
     @State private var photo: Data?
     @State private var reviewing = false
     @State private var working = false
+    @State private var operation: Task<Void, Never>?
     @State private var camera = false
     @State private var files = false
     @State private var failure: String?
@@ -50,6 +51,7 @@ struct ImportSheet: View {
                                     guard await AVCaptureDevice.requestAccess(for: .video) else {
                                         throw ImportError.denied
                                     }
+                                    try Task.checkCancellation()
                                     camera = true
                                 }
                             } label: { Label("Take photo", systemImage: "camera") }
@@ -81,11 +83,15 @@ struct ImportSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(working)
+                    Button("Cancel") {
+                        operation?.cancel()
+                        dismiss()
+                    }.disabled(working && reviewing)
                 }
             }
         }
-        .interactiveDismissDisabled(working)
+        .interactiveDismissDisabled(working && reviewing)
+        .onDisappear { operation?.cancel() }
         .fileImporter(isPresented: $files, allowedContentTypes: [.commaSeparatedText]) { result in
             preview {
                 let url = try result.get()
@@ -105,7 +111,9 @@ struct ImportSheet: View {
 
     private func preview(_ load: @escaping () async throws -> String) {
         run {
-            text = try await load()
+            let copy = try await load()
+            try Task.checkCancellation()
+            text = copy
             reviewing = true
         }
     }
@@ -113,10 +121,10 @@ struct ImportSheet: View {
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
         working = true
         failure = nil
-        Task { @MainActor in
+        operation = Task { @MainActor in
             defer { working = false }
             do { try await action() }
-            catch { failure = error.localizedDescription }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
 }

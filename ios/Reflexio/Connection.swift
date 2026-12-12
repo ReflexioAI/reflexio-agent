@@ -162,7 +162,14 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 (matchMedia('(max-width: 700px)').matches && document.querySelector('#sidebar:not([hidden])')) ||
                 !document.querySelector('#attachment')?.hidden ||
                 !document.querySelector('#chat textarea')?.getClientRects().length) return false;
-            if (!encoded) return true;
+            // The isolated WebKit world is discarded on navigation. The shared
+            // chat also updates session when a deleted conversation is reset.
+            const session = location.protocol === 'about:' ? '' : localStorage.session || '';
+            if (!encoded) {
+                window.reviewedSession = session;
+                return true;
+            }
+            if (window.reviewedSession !== session) return false;
             const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
             const transfer = new DataTransfer();
             transfer.items.add(new File([bytes], name, {type: mime}));
