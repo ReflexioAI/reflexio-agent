@@ -383,6 +383,7 @@ footer { position: relative; }
 :is(#vaultStatus, #vaultDialogStatus):empty { margin: 0; }
 .settings-content { width: min(calc(100% - 32px), 720px); margin: 16px auto 36px; display: grid; gap: 12px; }
 .settings-content h1 { margin: 4px 0 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+.settings-page.settings-pane { scroll-padding-block: 5px; }
 .settings-pane .settings-content { flex: none; margin-block-start: 24px; }
 .settings-card { min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
 .settings-pane .settings-card { background: var(--card); border-radius: 12px; }

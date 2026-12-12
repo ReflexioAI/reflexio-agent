@@ -1558,6 +1558,10 @@
       revealSettingsControl(settingsNav.querySelector("button:focus") ||
         settingsNav.querySelector('[aria-current="page"]'));
     }).observe(settingsNav);
+    window.addEventListener("resize", () => {
+      const focused = document.activeElement;
+      if (focused?.closest(".settings-pane .settings-content")) revealSettingsControl(focused);
+    });
     function showSettingsPage(page) {
       hideTasks();
       el("#dashboardSidebar").hidden = true;
