@@ -760,6 +760,10 @@
     "Task stopped": "タスク停止",
     "Task needs your attention": "対応が必要です",
     "Quiet hours start": "通知の停止開始",
-    "Quiet hours end": "通知の停止終了"
+    "Quiet hours end": "通知の停止終了",
+    "Reconnect": "再接続",
+    "Reconnect to the local agent to load notification settings.": "通知設定を読み込むにはローカルエージェントに再接続してください。",
+    "Open the latest local link from the service terminal to reconnect.": "再接続するにはサービスターミナルの最新のローカルリンクを開いてください。",
+    "Could not load notification settings. Check that the service is running.": "通知設定を読み込めませんでした。サービスが起動しているか確認してください。"
   }
 }

@@ -760,6 +760,10 @@
     "Task stopped": "Tarea detenida",
     "Task needs your attention": "La tarea requiere tu atención",
     "Quiet hours start": "Inicio del silencio",
-    "Quiet hours end": "Fin del silencio"
+    "Quiet hours end": "Fin del silencio",
+    "Reconnect": "Volver a conectar",
+    "Reconnect to the local agent to load notification settings.": "Vuelve a conectar el agente local para cargar los ajustes de notificaciones.",
+    "Open the latest local link from the service terminal to reconnect.": "Abre el último enlace local del terminal del servicio para volver a conectarte.",
+    "Could not load notification settings. Check that the service is running.": "No se pudo cargar la configuración de notificaciones. Comprueba que el servicio esté en ejecución."
   }
 }
