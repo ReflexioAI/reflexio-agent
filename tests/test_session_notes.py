@@ -521,3 +521,27 @@ def test_automatic_summary_budgets_document_separately_from_prompt(workspace, mo
     assert notes.ask_summary(
         workspace, rows, media, "fixture-key", config, lambda: None, automatic=True
     ) == {"save": False}
+
+
+def test_initial_capture_includes_nearby_decisions_before_each_attachment(workspace):
+    turn(workspace, attachment="skipped.pdf")
+    reviewed = workspace.events()[-1]["seq"]
+    for run in ("old", "project", "cancelled", "rule", "board", "budget", "agreement"):
+        workspace.add(run, "user", run)
+        if run in {"board", "agreement"}:
+            workspace.add(run, "document_attachment", {"name": f"{run}.pdf"})
+        workspace.add(run, "assistant", "Confirmed.")
+        workspace.add(run, "finished", "cancelled" if run == "cancelled" else "complete")
+
+    inputs = notes.review_inputs(workspace.events(), 0, reviewed, False)
+    assert inputs is not None
+    context, media, cursor = inputs
+    assert [row["data"] for row in context if row["kind"] == "user"] == [
+        "project",
+        "rule",
+        "board",
+        "budget",
+        "agreement",
+    ]
+    assert [row["run"] for row in media] == ["board", "agreement"]
+    assert cursor == media[-1]["seq"]
