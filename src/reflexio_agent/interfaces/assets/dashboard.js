@@ -1,6 +1,6 @@
 /* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
-function createDashboard({ api, post, confirmAction, openSession, sessionsDeleted }) {
+function createDashboard({ api, post, confirmAction, openSession, sessionOptions, changeSession, sessionsChanged, sessionsDeleted }) {
   const el = selector => document.querySelector(selector);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
@@ -75,8 +75,11 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
   // Whether a set of filter values narrows the page; judged on the values a result was loaded with.
   const filtered = values => Boolean(values.q || values.from || values.to || values.model ||
     (values.status && values.status !== "active") || (values.source && values.source !== "all"));
-  // A changed filter makes the shown count stale, so bulk deletion waits for the new result.
-  const filtersChanged = () => { el("#dashboardDeleteFiltered").disabled = true; };
+  // A changed filter makes the shown rows stale, so bulk deletion and paging wait for the new result.
+  const filtersChanged = () => {
+    el("#dashboardDeleteFiltered").disabled = true;
+    el("#dashboardLoadMore").disabled = true;
+  };
   function resetFilters() {
     for (const input of [search, from, to]) input.value = "";
     show.value = "active";
@@ -161,6 +164,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
     }), Object.assign(node("th", localize("Actions"), "actions"), { scope: "col" }));
     body.replaceChildren(...rows.map(row => {
       const line = node("tr");
+      if (sessions) line.dataset.id = row.id;
       line.tabIndex = 0;
       line.setAttribute("aria-label", localize("Show details for {title}").replace("{title}", () => titleOf(row)));
       line.onclick = event => {
@@ -179,7 +183,13 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
         line.append(cell);
       }
       const actions = node("td", "", "actions");
-      if (sessions) actions.append(actionButton("Open chat", "Open {title} in chat", row, () => openSession(row.id)));
+      if (sessions) {
+        actions.append(actionButton("Open chat", "Open {title} in chat", row, () => openSession(row.id)));
+        const more = actionButton("More options", "More options for {title}", row, () =>
+          sessionOptions(row, more, () => changed(row), () => void remove([row.id], titleOf(row))));
+        more.setAttribute("aria-controls", "sessionOptions");
+        actions.append(more);
+      }
       actions.append(actionButton("Delete", "Delete {title}", row, () => void remove([row.id], titleOf(row))));
       line.append(actions);
       return line;
@@ -196,6 +206,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
     el("#dashboardStatus").textContent = empty ? "" : !result.matched ? localize("No matching items.")
       : localize("Showing {shown} of {total}").replace("{shown}", count(rows.length)).replace("{total}", count(result.matched));
     el("#dashboardLoadMore").hidden = rows.length >= result.matched;
+    el("#dashboardLoadMore").disabled = false;
     const deleteFiltered = el("#dashboardDeleteFiltered");
     deleteFiltered.hidden = !filtered(result.filters) || !result.matched;
     deleteFiltered.disabled = false;
@@ -205,7 +216,8 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
   function actionButton(name, description, row, run) {
     const button = node("button", "", "row-action");
     button.type = "button";
-    button.append(glyph(name === "Delete" ? "trash" : "open").cloneNode(true));
+    if (name === "More options") button.textContent = "⋯";
+    else button.append(glyph(name === "Delete" ? "trash" : "open").cloneNode(true));
     button.title = localize(name);
     button.setAttribute("aria-label", localize(description).replace("{title}", () => titleOf(row)));
     button.onclick = run;
@@ -213,9 +225,11 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
   }
 
   async function load(append = false) {
+    // A next page continues the loaded result, so it uses that result's filters.
+    if (append && el("#dashboardLoadMore").disabled) return;
     const current = ++request;
     const params = new URLSearchParams({ kind: kind(), offset: append ? rows.length : 0, limit: PAGE });
-    const values = filters();
+    const values = append ? result.filters : filters();
     for (const [name, value] of Object.entries(values)) if (value !== "") params.set(name, value);
     page.classList.add("is-loading");
     el("#dashboardStatus").textContent = rows.length ? el("#dashboardStatus").textContent : localize("Loading…");
@@ -279,6 +293,16 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
     await load();
   };
 
+  // After a chat is pinned, renamed, archived or unarchived: refresh the table, the sidebar and
+  // the open drawer, which closes once the chat no longer matches the filters.
+  async function changed(row) {
+    await Promise.all([load(), sessionsChanged()]);
+    if (!drawer.open || opener?.dataset.id !== row.id) return;
+    const fresh = rows.find(item => item.id === row.id);
+    if (fresh) void details(fresh, table.querySelector(`tr[data-id="${CSS.escape(row.id)}"]`));
+    else drawer.close();
+  }
+
   // ---- Details drawer ------------------------------------------------------------------------
 
   function facts(pairs) {
@@ -318,6 +342,17 @@ function createDashboard({ api, post, confirmAction, openSession, sessionsDelete
         openSession(row.id);
       };
       actions.push(open);
+      const change = (name, action) => {
+        const button = node("button", localize(name));
+        button.type = "button";
+        button.onclick = async () => {
+          if (await changeSession(row, action)) await changed(row);
+        };
+        actions.push(button);
+      };
+      if (!row.archived) change(row.pinned ? "Unpin" : "Pin", "pin");
+      change("Rename", "rename");
+      change(row.archived ? "Unarchive" : "Archive", row.archived ? "unarchive" : "archive");
     }
     const discard = node("button", localize("Delete"), "danger");
     discard.type = "button";
