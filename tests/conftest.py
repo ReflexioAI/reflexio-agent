@@ -59,7 +59,8 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
             )
         else:
             if action == "personal":
-                target = {"name": "Reflexio Update Health", "text": target}
+                target = ({"name": "browser"} if target == "location" else
+                          {"name": "Reflexio Update Health", "text": target})
             browser_prompt(action, target, lambda: None, None)
     except ValueError as exc:
         session.add("fixture", "assistant", str(exc))

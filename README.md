@@ -84,13 +84,17 @@ session notes up to date** to let the selected AI provider review existing
 linked notes alongside new completed turns. Reflexio appends meaningful
 changes to the same file and preserves your edits.
 
-## Personal data on Mac
+## Personal data on Mac and Linux
 
-On the Mac running the service, open **Settings → Computer Use → Personal data**.
-Turn on just the requests you want. Try “Use my Mac’s regional settings to
-suggest units for this recipe.” Each request needs one-time approval. For
-location, health or financial summaries, [connect Apple Shortcuts](docs/chat.md#personal-data-on-mac).
-Updates have separate switches and show the proposed text before you approve.
+Open **Settings → Personal data** on the service computer. Choose which
+sources Reflexio can read or ask to change. Start with **Region and units**
+and ask “Use my regional settings to suggest units for this recipe.”
+For a location-based answer, select **Browser** under **Current location**
+and set **Read → Ask every time**.
+
+Use [local files, Apple Shortcuts or custom integrations](docs/chat.md#personal-data)
+for calendars, contacts, tasks and personal summaries. New access starts
+off. Changes always need your approval.
 
 ## Tasks on Mac
 

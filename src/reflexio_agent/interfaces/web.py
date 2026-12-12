@@ -60,7 +60,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
-from reflexio_agent.tools import notifications, reminders, vault
+from reflexio_agent.tools import notifications, personal, reminders, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 
@@ -249,6 +249,7 @@ def serve(
     permissions = PermissionRules(root)
     mac_host = operating_system() == "macOS"
     mac_apps = host_commands and mac_host
+    personal_host = host_commands and operating_system() in {"macOS", "Linux"}
     # Reflexio Desktop delivers alerts through Notification Center or a freedesktop daemon.
     alert_host = operating_system() in {"macOS", "Linux"}
     star_seen = root / "github-star-seen"
@@ -388,6 +389,9 @@ def serve(
                     .replace(b"{{host_commands}}", str(host_commands).lower().encode())
                     .replace(b"{{host_os}}", html.escape(operating_system()).encode())
                     .replace(b"{{alert_host}}", str(alert_host).lower().encode())
+                    .replace(
+                        b"{{personal_access}}", str(self.local() and personal_host).lower().encode()
+                    )
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(
                         b"{{mac_permissions}}", str(self.local() and mac_host).lower().encode()
@@ -777,6 +781,7 @@ def serve(
                 else None,
                 review_host=self.local() and terminal_mode == "review",
                 app_access=self.local() and mac_apps,
+                personal_access=self.local() and personal_host,
                 notifications=self.local() and alert_host,
                 reminders_list=reminders.selected() if self.local() and mac_apps else None,
                 vault_access=self.local(),
@@ -825,6 +830,18 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
+            if group == "personal" and personal_host:
+                if "provider" in args:
+                    source = args["source"]
+                    options = (
+                        personal.settings(mac_host)["sources"].get(source, {}).get("options", [])
+                    )
+                    if args["provider"] not in options:
+                        raise ValueError("Unavailable personal data provider.")
+                    permissions.personal_source(source, args["provider"])
+                elif "decision" in args:
+                    permissions.set(group, args["target"], args["decision"])
+                return self.reply(200, personal.settings(mac_host))
             if group not in RULE_GROUPS or (group != "sites" and not mac_apps):
                 raise ValueError()
             if "browser_default" in args:
@@ -1146,7 +1163,22 @@ def serve(
 
                     def save_access(request):
                         action = request.get("action")
-                        if action == "chrome":
+                        if action == "personal" and request["site"]["name"] == "browser":
+                            position = args.get("position")
+                            if (
+                                scope != "turn"
+                                or not isinstance(position, dict)
+                                or any(
+                                    type(position.get(k)) not in (float, int)
+                                    or not -limit <= position[k] <= limit
+                                    for k, limit in (("latitude", 90), ("longitude", 180))
+                                )
+                            ):
+                                raise ValueError("Could not get your location.")
+                            request["site"]["position"] = {
+                                k: round(position[k], 2) for k in ("latitude", "longitude")
+                            }
+                        elif action == "chrome":
                             chrome.approve_website(s.id, request["site"], request["pairing"], scope)
                         elif scope == "always" and action == "app":
                             permissions.set("apps", request["site"], "allow", from_prompt=True)

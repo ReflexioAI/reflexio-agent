@@ -85,6 +85,7 @@ the host. `tests/js/desktop.test.cjs` covers Linux Electron switches and alerts.
 | Keyboard shortcuts (desktop) | ⌘ ⌃ ⌥ ⇧ key names | Ctrl, Alt, Shift and Super key names |
 | AI providers | Keychain | Secret Service keyring, with a fix when none is available |
 | Voice | System voices | Device voice is marked not installed without speech-dispatcher voices |
+| Personal data | Regional preferences, browser location, files, integrations and Apple Shortcuts | Regional preferences, browser location, files and integrations |
 | Computer Use, macOS permissions, Tasks | Shown | Hidden |
 
 Before a release, run these checks on a Linux desktop. Automated tests cannot

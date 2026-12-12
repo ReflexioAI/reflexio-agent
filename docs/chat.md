@@ -147,28 +147,92 @@ On a host with a graphical display the agent uses a dedicated browser window. If
 
 Open **Settings → General → Language** in desktop or web chat. **Follow system language** is the default. It uses Spanish when the app or browser reports Spanish and English for other languages. Choose **English** or **Español** to override that choice for this client.
 
-## Personal data on Mac
+## Personal data
 
-Open **Settings → Computer Use → Personal data** in a local chat on the Mac
-running the service. Host commands must be enabled. All six switches start
-off. Turning one on lets Reflexio ask for access when relevant. It does
-not fetch data at launch. Choose **Allow once** or **Decline** in chat.
-Turning a switch off also blocks a request still waiting for approval.
-It cannot undo changes already made. macOS and the apps can ask for
-additional permissions.
+Open **Settings → Personal data** in a local chat on the Mac or Linux
+computer running the service. Host commands must be enabled. These controls
+apply to the personal data tool in local, top-level chats. Paired clients,
+delegated runs and background jobs cannot request this tool.
 
-**Mac region and units** reads locale, currency, metric preference and
-time zone from macOS. These preferences do not establish your location.
+New sources start off. Existing Mac permissions still apply to the same
+shortcuts. Switching sources resets both permissions for that category.
+Choose **Ask every time** to review each request, then **Allow once** or
+**Decline** in chat. Turning access off blocks requests still awaiting
+approval. It cannot undo changes already made.
+
+- **Region and units** uses the service computer’s locale and time zone.
+  **Use in every chat** includes this context at the start of local turns.
+  Linux uses locale defaults for currency and measurement where available.
+- **Current location** can ask the foreground browser for a single location.
+  Coordinates are rounded to two decimal places before sending. Browser and
+  OS permissions still apply. If your desktop runtime has no location service,
+  use the local browser link, a Mac shortcut, or type a city in chat.
+- **Allow reading** lets the agent consult local calendar, contact or task
+  files when relevant without asking again. Health, finance, location,
+  shortcuts and custom integrations require approval each time.
+- **Changes** allows requests to create, replace or remove records. Review
+  the destination and any proposed text. For edits or deletions enable
+  reading too, so the agent can get the current version first.
+
+### Local files and sync
+
+Use **Local files** in the source selector where available. Each category
+has its own folder under `~/.reflexio-agent/personal` (or `REFLEXIO_HOME/personal`).
+Ask “Create a contact for Alex in alex.vcf” or “Save my weekly exercise
+summary in health as week.md”. Files are created on demand. Use one record
+per file up to 8 KiB. An edit must match the last read revision and preserve
+the UID. Previous versions and removed files move to `personal/.trash`.
+
+| Folder | Format |
+| --- | --- |
+| calendar | One VEVENT in a .ics calendar |
+| tasks | One VTODO in a .ics calendar, separate from the Apple Reminders sidebar |
+| contacts | One .vcf vCard with a UID and formatted name |
+| health, finance | Dated .md summaries, separate from Notes and original app records |
+
+To sync with other devices, pair each calendar or contact directory with
+its own CalDAV or CardDAV collection through [vdirsyncer](https://vdirsyncer.pimutils.org/en/stable/vdir.html).
+Use its filesystem storage with the matching file extension. Configure
+credentials and run discovery and sync in vdirsyncer. Reflexio edits the
+local copy. Sync may propagate deletions. Start with an empty test collection.
+
+### Optional HTTP and MCP integrations
+
+To use an existing service, create `personal-integrations.json` in your
+Reflexio data directory. For example, if a local app exposes a summary
+endpoint and a Streamable HTTP MCP server, configure their exact URLs.
+
+```json
+{
+  "read:health": {"url": "http://127.0.0.1:8080/summary"},
+  "update:health": {"url": "http://127.0.0.1:8081/mcp", "tool": "append_entry"}
+}
+```
+
+Reopen **Personal data**, choose **Custom integration** under Health and
+enable only the operations you need. The same format works for finance,
+contacts, calendar, tasks and location (read only). Use HTTPS or loopback
+HTTP without credentials, queries or fragments. The address is shown in
+the approval. Keep authentication in the trusted local integration.
+
+HTTP reads use GET and updates POST a JSON object with a single `text`
+field. Including `tool` calls that named MCP tool instead with no arguments
+for reads or the same text argument for updates. For MCP, run
+`uv sync --locked --inexact --extra integrations` in the project folder
+and restart the service. Configure only trusted operations and verify what
+they do. Keep results to plain text up to 8 KiB. Check the destination if
+a write fails or its result is unclear.
 
 ### Connect Apple Shortcuts
 
-Use [Shortcuts on Mac](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac)
+On a Mac, select **Apple Shortcuts** as the source. Use
+[Shortcuts on Mac](https://support.apple.com/en-gb/guide/shortcuts-mac/-apd455c82f02/mac)
 to create only the shortcuts you need. Use the exact names below, even if
 your Mac uses another language. Run each in Shortcuts first and review its
 actions. Any shortcut can have side effects, including one named Read.
 Choose a trusted shortcut that returns only the text you want to share.
 
-| Switch | Shortcut name | Example actions |
+| Operation | Shortcut name | Example actions |
 | --- | --- | --- |
 | Current location | Reflexio Read Location | Get Current Location, then Get Details of Locations → City. Return the city as Text. |
 | Read health summary | Reflexio Read Health | Read a dated activity summary from iCloud Drive and return its text. |
@@ -193,5 +257,5 @@ correct a dated Markdown note instead.
 The selected AI provider receives the result. Reflexio records only status
 for this tool in Activity and removes its temporary files. Chat messages,
 replies and information learned from them may persist and be available to
-paired clients. These switches govern the personal data tool. Notes, Tasks,
+paired clients. These settings govern the personal data tool. Notes, Tasks,
 terminal commands, browser access and app launching have separate controls.

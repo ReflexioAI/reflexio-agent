@@ -8,13 +8,22 @@ from urllib.parse import urlsplit
 from filelock import FileLock
 
 SUPPORTED_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
-PERSONAL = {
-    "read:region": "region",
+SHORTCUTS = {
     "read:location": "Reflexio Read Location",
     "read:health": "Reflexio Read Health",
     "read:finance": "Reflexio Read Finance",
     "update:health": "Reflexio Update Health",
     "update:finance": "Reflexio Update Finance",
+}
+COLLECTIONS = {
+    "contacts": ".vcf",
+    "calendar": ".ics",
+    "tasks": ".ics",
+    "health": ".md",
+    "finance": ".md",
+}
+PERSONAL = {"read:region", "read:location"} | {
+    f"{op}:{source}" for source in COLLECTIONS for op in ("read", "update")
 }
 RULE_GROUPS = {"sites", "apps", "personal"}
 BROWSER_DEFAULTS = {"ask", "allow", "block"}
@@ -81,6 +90,15 @@ class PermissionRules:
             json.dump(rules, temp)
         Path(temp.name).replace(self.path)
 
+    def personal_source(self, source, provider):
+        # Never transfer a grant to a different backend.
+        with self.lock:
+            rules = self.read()
+            rules.setdefault("sources", {})[source] = provider
+            for op in ("read", "update"):
+                rules["personal"].pop(f"{op}:{source}", None)
+            self._write(rules)
+
     def set(self, group, target, decision, *, from_prompt=False):
         if group not in RULE_GROUPS or (
             decision not in BROWSER_DEFAULTS and (group != "sites" or decision != "default")
@@ -89,7 +107,10 @@ class PermissionRules:
         if group == "sites":
             target = website_origin(target)
         elif group == "personal":
-            if target not in PERSONAL or decision not in {"block", "ask"}:
+            if target not in PERSONAL or (
+                decision == "allow"
+                and target not in {"read:region", "read:calendar", "read:contacts", "read:tasks"}
+            ):
                 raise ValueError("Choose an available personal permission.")
         elif target not in SUPPORTED_APPS:
             raise ValueError("Choose a supported desktop app.")

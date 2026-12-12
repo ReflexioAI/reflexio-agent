@@ -68,6 +68,7 @@
       <div class="settings-nav-group" role="group" aria-labelledby="settingsAccess">
         <h2 id="settingsAccess">Connections &amp; storage</h2>
         <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
+        <button id="personalNav" aria-controls="personalPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M6 16c0-4 6-4 6 0m3-6h3m-3 4h3"/></svg>Personal data</button>
         <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
         <button id="macPermissionsNav" aria-controls="macPermissionsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>macOS permissions</button>
         <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
@@ -510,45 +511,18 @@
       <ul id="macPermissionList" class="settings-card" aria-label="macOS permissions"></ul>
     </div>
   </main>
-  <main id="computerUsePage" class="settings-page settings-pane" aria-labelledby="computerUseNav" hidden>
+  <main id="personalPage" class="settings-page settings-pane" aria-labelledby="personalNav" hidden>
     <div class="settings-content">
-      <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-        <div>
-          <h2 id="computerStatusHeading"><span>Computer Use is ready.</span> <span class="status-badge">Ready</span></h2>
-          <p class="settings-hint">Reflexio asks before it opens an app unless you change it below.</p>
-        </div>
-      </section>
-      <section id="personalPermissions" class="settings-card settings-group" aria-labelledby="personalHeading">
-        <div class="settings-group-heading">
-          <h2 id="personalHeading">Personal data</h2>
-          <p class="settings-hint" id="personalHint">Choose what Reflexio can request. Each use asks for approval and shares the result with your AI provider. Location, health and finance require Apple Shortcuts.</p>
-        </div>
-        <div class="settings-row">
-          <label for="personal-read-region">Mac region and units</label>
-          <input id="personal-read-region" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:region" disabled>
-        </div>
-        <div class="settings-row">
-          <label for="personal-read-location">Current location</label>
-          <input id="personal-read-location" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:location" disabled>
-        </div>
-        <div class="settings-row">
-          <label for="personal-read-health">Read health summary</label>
-          <input id="personal-read-health" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:health" disabled>
-        </div>
-        <div class="settings-row">
-          <label for="personal-update-health">Update health data</label>
-          <input id="personal-update-health" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="update:health" disabled>
-        </div>
-        <div class="settings-row">
-          <label for="personal-read-finance">Read financial summary</label>
-          <input id="personal-read-finance" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="read:finance" disabled>
-        </div>
-        <div class="settings-row">
-          <label for="personal-update-finance">Update financial data</label>
-          <input id="personal-update-finance" type="checkbox" class="settings-switch" role="switch" aria-describedby="personalHint" data-personal="update:finance" disabled>
-        </div>
+      <section class="settings-card">
+        <h2>Access from local chats</h2>
+        <p id="personalHint" class="settings-hint">Your AI provider receives the results. Reflexio asks before changes. Switching sources turns access off.</p>
         <p id="personalStatus" class="settings-status" role="status"></p>
+      </section>
+      <div id="personalPermissions"></div>
+      <section class="settings-card">
+        <h2>Local files</h2>
+        <p class="settings-hint">Use calendar and task files (.ics), contacts (.vcf) or Markdown summaries (.md). These folders are separate from the Tasks sidebar and Notes.</p>
+        <p id="personalFolder" class="settings-hint" translate="no"></p>
         <details class="personal-shortcuts">
           <summary>Connect Apple Shortcuts</summary>
           <p class="settings-hint">Create only the shortcuts you trust with these exact names. Return a short text summary for reads. For updates, accept a text file and return a receipt.</p>
@@ -561,6 +535,17 @@
           </ul>
           <p class="settings-hint">Use a synced summary or a compatible app. This Mac cannot edit Apple Health or bank transactions directly.</p>
         </details>
+      </section>
+    </div>
+  </main>
+  <main id="computerUsePage" class="settings-page settings-pane" aria-labelledby="computerUseNav" hidden>
+    <div class="settings-content">
+      <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <div>
+          <h2 id="computerStatusHeading"><span>Computer Use is ready.</span> <span class="status-badge">Ready</span></h2>
+          <p class="settings-hint">Reflexio asks before it opens an app unless you change it below.</p>
+        </div>
       </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
         <h2 id="appPermissionsHeading">Desktop apps</h2>
@@ -1825,33 +1810,82 @@
         field.focus();
       }
     };
-    const personalInputs = Array.from(document.querySelectorAll("[data-personal]"));
-    let personalSaving = false;
-    async function personalRules(input) {
-      if (personalSaving) return;
-      personalSaving = true;
-      const status = el("#personalStatus");
-      const change = input ? {target: input.dataset.personal, decision: input.checked ? "ask" : "block"} : {};
-      for (const item of personalInputs) item.disabled = true;
-      try {
-        const {rules} = await post("/access-rules", {group: "personal", ...change});
-        for (const item of personalInputs) item.checked = rules[item.dataset.personal] === "ask";
-        status.textContent = input ? localize("Permission saved.") : "";
-      } catch (error) {
-        if (input) input.checked = !input.checked;
-        status.textContent = error.message;
-        if (!input) return;
-      } finally {
-        personalSaving = false;
+    const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
+    const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
+    function renderPersonal({rules, sources, folder}) {
+      el("#personalFolder").textContent = folder;
+      const list = el("#personalPermissions");
+      list.replaceChildren();
+      for (const [source, {options, provider, operations}] of Object.entries(sources)) {
+        const card = node("section", "");
+        card.className = "settings-card settings-group settings-choices";
+        const heading = node("h2", localize(personalLabels[source]));
+        heading.className = "settings-group-heading";
+        card.setAttribute("aria-label", heading.textContent);
+        card.append(heading);
+        function choice(title, id, values, selected, change) {
+          const row = node("label", "");
+          row.className = "settings-choice";
+          const input = node("select", "");
+          input.id = id;
+          input.setAttribute("aria-describedby", "personalHint");
+          for (const [value, label] of values) input.add(new Option(localize(label), value));
+          input.value = selected;
+          input.onchange = () => {
+            const request = change(input.value);
+            input.value = selected;
+            void personalRules(request, id);
+          };
+          row.append(node("span", localize(title)), input);
+          card.append(row);
+        }
+        if (options.length > 1 || !operations.length) {
+          const values = options.map(key => [key, sourceLabels[key]]);
+          if (!operations.length) values.unshift([provider, "Unavailable"]);
+          choice("Source", "source-" + source, values, provider, value => ({source, provider: value}));
+        } else if (provider === "files") {
+          const path = node("p", folder + "/" + source);
+          path.className = "settings-hint";
+          path.translate = false;
+          card.append(path);
+        }
+        for (const op of operations) {
+          const target = op + ":" + source;
+          const values = [["block", "Off"], ["ask", "Ask every time"]];
+          if (op === "read" && (provider === "system" || (provider === "files" && !["finance", "health"].includes(source)))) {
+            values.push(["allow", source === "region" ? "Use in every chat" : "Allow reading"]);
+          }
+          choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
+            decision => ({target, decision}));
+        }
+        list.append(card);
       }
-      for (const item of personalInputs) item.disabled = false;
-      if (input && document.activeElement === document.body) input.focus();
     }
-    for (const item of personalInputs) item.onchange = () => personalRules(item);
+    async function personalRules(change = {}, id) {
+      const list = el("#personalPermissions"), status = el("#personalStatus");
+      if (list.inert) return;
+      list.inert = true;
+      status.textContent = localize("Loading…");
+      try {
+        renderPersonal(await post("/access-rules", {group: "personal", ...change}));
+        status.textContent = id ? localize("Permission saved.") : "";
+      } catch (error) {
+        status.textContent = error.message;
+        if (!id) list.replaceChildren();
+      } finally {
+        list.inert = false;
+        if (id && document.activeElement === document.body) document.getElementById(id)?.focus();
+      }
+    }
+    el("#personalNav").hidden = "{{personal_access}}" !== "true";
+    el("#personalPage details").hidden = hostOS !== "macOS";
+    el("#personalNav").onclick = () => {
+      showSettingsPage(el("#personalPage"));
+      void personalRules();
+    };
     el("#computerUseNav").hidden = "{{computer_use}}" !== "true";
     el("#computerUseNav").onclick = () => {
       showSettingsPage(el("#computerUsePage"));
-      void personalRules();
       void showAccessRules("apps");
     };
     el("#browserNav").onclick = () => {
@@ -3393,8 +3427,11 @@
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const personal = e.data.action === "personal";
           const target = e.data.site;
-          const prompt = personal ? (target.name === "region"
-            ? "Share Mac region, currency, units and time zone with your AI provider?"
+          const locate = personal && target.name === "browser";
+          const prompt = personal ? (locate ? "Share your approximate location with your AI provider?"
+            : target.files ? "Allow “{site}” and share its result with your AI provider?"
+            : target.name === "region"
+            ? "Share region, currency, units and time zone with your AI provider?"
             : "Run “{site}” and share its result with your AI provider?")
             : handoff ? "Complete the step in the browser on the agent host."
             : app ? "Allow Reflexio to open {site} on this Mac?"
@@ -3417,7 +3454,20 @@
               const button = node("button", localize(label));
               button.onclick = async () => {
                 try {
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope});
+                  let position;
+                  if (allow && locate) {
+                    button.disabled = true;
+                    try {
+                      const {coords} = await new Promise((resolve, reject) =>
+                        navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 12000}));
+                      position = {latitude: +coords.latitude.toFixed(2), longitude: +coords.longitude.toFixed(2)};
+                    } catch {
+                      await post("/browser-decision", {id: active, token: e.data.token, allow: false});
+                      await update();
+                      throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
+                    } finally { button.disabled = false; }
+                  }
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
                   await update();
                 } catch (error) { alert(error.message); }
               };
@@ -3802,6 +3852,9 @@
       localItems: () => [
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
+        ...(el("#personalNav").hidden ? [] : [
+          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
+        ]),
         settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
