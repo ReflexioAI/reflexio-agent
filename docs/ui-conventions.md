@@ -48,9 +48,15 @@ smaller secondary text for descriptions.
 ## Task lists and conversation links
 
 Give each task a leading completion checkbox and a separate title button
-that opens its editor. Keep the description to two lines in lists and show
-the complete text in the editor. Wrap dates, repeat rules, progress and
-tags below the preview. Keep the source chat action separate from editing.
+that opens its editor. Align the checkbox and vertical three-dot button
+with the first title line. Let titles wrap and clamp muted previews to
+three lines. Show deadlines and agent status below the preview. Keep
+secondary metadata and links to chats, runs and Reminders in the row
+popover. Show the complete description in the editor.
+
+Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
+Protect unsaved editor changes. Escape dismisses the topmost menu or
+dialog first and returns to chat from the list.
 
 For several related links beneath the composer, use one labeled button with
 a count and a keyboard-accessible popover. Hide it when no active items

@@ -331,10 +331,6 @@
   </main>
   <main id="tasks" class="settings-page" aria-labelledby="tasksTitle" hidden>
     <div class="settings-content">
-      <div class="task-toolbar">
-        <button id="closeTasks">Back to chat</button>
-        <button id="refreshTasks">Refresh</button>
-      </div>
       <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
       <p id="taskStatus" role="status"></p>
       <form id="taskAdd" hidden>
@@ -383,6 +379,7 @@
         </form>
       </dialog>
       <div id="taskGroups"></div>
+      <div id="taskOptions" popover></div>
       <details id="taskManage">
         <summary>Apple Reminders</summary>
         <div class="task-options">
@@ -1428,6 +1425,7 @@
       }
     });
     function hideTasks() {
+      el("#taskOptions").hidePopover();
       el("#tasks").hidden = true;
       el("#openTasks").removeAttribute("aria-current");
     }
@@ -2244,7 +2242,9 @@
       };
     }
     const tasks = el("#tasks"), openTasks = el("#openTasks"), setupTasks = el("#setupTasks");
-    const taskForm = el("#taskForm"), taskList = el("#taskList"), refreshTasks = el("#refreshTasks");
+    const taskForm = el("#taskForm"), taskList = el("#taskList");
+    const taskOptions = el("#taskOptions");
+    let tasksLoading = false;
     const taskManage = el("#taskManage");
     openTasks.hidden = "{{computer_use}}" !== "true";
     const taskAdd = el("#taskAdd"), taskTitle = el("#taskTitle"), exportTasks = el("#exportTasks");
@@ -2257,14 +2257,22 @@
       tasks.hidden = false;
       openTasks.setAttribute("aria-current", "page");
       el("#tasksTitle").focus();
-      if (!refreshTasks.disabled) await loadTasks();
+      await loadTasks();
     }
-    el("#closeTasks").onclick = () => {
-      showChat();
-      draft.focus();
-    };
+    document.addEventListener("keydown", event => {
+      if (tasks.hidden || event.defaultPrevented || event.isComposing) return;
+      if (!event.altKey && !event.shiftKey && (event.key === "F5" ||
+          ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r"))) {
+        event.preventDefault();
+        if (!taskEditor.open && !event.repeat) void loadTasks();
+      }
+      if (event.key === "Escape" && !document.querySelector("dialog[open], :popover-open") &&
+          !(compact.matches && !el("#sidebar").hidden)) {
+        showChat();
+        draft.focus();
+      }
+    }, true);
     setupTasks.onclick = () => loadTasks("lists");
-    refreshTasks.onclick = () => loadTasks();
     taskForm.onsubmit = event => {
       event.preventDefault();
       void loadTasks("connect", taskList.value);
@@ -2297,10 +2305,11 @@
       el("#taskDelegation").hidden = owner.value !== "reflexio";
       el("#taskRetry").hidden = editingTask?.state !== "Blocked" || owner.value !== "reflexio";
     };
-    el("#taskReveal").onclick = async () => {
-      try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:editingTask.id}); }
-      catch { el("#taskError").textContent = localize("Check Automation access to Reminders and refresh."); }
-    };
+    el("#taskReveal").onclick = () => revealTask(editingTask, el("#taskError"));
+    async function revealTask(item, status) {
+      try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:item.id}); }
+      catch { status.textContent = localize("Check Automation access to Reminders and refresh."); }
+    }
     function repeatLabels() {
       const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
       const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {weekday: "long"});
@@ -2349,7 +2358,7 @@
     }
     el("#taskDetails").onclick = () => editTask(null);
     el("#taskCancel").onclick = () => taskEditor.close();
-    taskEditor.oncancel = event => { if (refreshTasks.disabled) event.preventDefault(); };
+    taskEditor.oncancel = event => { if (tasksLoading) event.preventDefault(); };
     el("#taskFields").onsubmit = async event => {
       event.preventDefault();
       const due = el("#taskDue").value, time = el("#taskTime").value;
@@ -2431,7 +2440,7 @@
         if (tasks.hidden || document.activeElement !== document.body) return;
         const open = [...el("#taskGroups").querySelectorAll("input:not(:checked)")];
         const next = item.done ? open.find(input => input.value === item.id) : open[position];
-        (next || el("#taskGroups summary") || refreshTasks).focus();
+        (next || el("#taskGroups summary") || el("#tasksTitle")).focus();
       };
       const edit = node("button", "");
       edit.className = "task-body";
@@ -2442,35 +2451,49 @@
       edit.onclick = () => editTask(item);
       edit.append(node("strong", item.title));
       if (item.content) edit.append(node("span", item.content));
+      const info = node("small", "");
+      if (item.owner === "reflexio") info.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
+      if (item.due) info.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
+      if (info.childElementCount) edit.append(info);
+      const more = node("button", "⋮");
+      more.className = "task-more";
+      more.title = localize("More options for {title}").replace("{title}", () => item.title);
+      more.setAttribute("aria-label", more.title);
+      more.setAttribute("aria-controls", taskOptions.id);
+      more.onclick = () => showTaskOptions(item, more);
+      row.append(checkbox, edit, more);
+      return row;
+    }
+    function showTaskOptions(item, anchor) {
+      taskOptions.replaceChildren();
+      function action(label, run) {
+        const button = node("button", localize(label));
+        button.onclick = () => {
+          taskOptions.hidePopover();
+          anchor.focus();
+          run();
+        };
+        taskOptions.append(button);
+      }
+      if (item.state !== "Running") action("Task details", () => editTask(item));
+      if (item.run) action("View run", () => select(item.run));
+      if (item.session) action("Open chat", () => select(item.session));
+      action("Open in Reminders", () => revealTask(item, el("#taskStatus")));
       const meta = node("small", "");
       if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
       if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
-      if (item.owner === "reflexio") meta.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
-      if (item.due) meta.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
       if (item.repeat) meta.append(node("span", "↻ " + [...taskRepeat.options].find(o => o.value === item.repeat).text));
       if (item.subtasks?.length) meta.append(node("span", "☑ " + item.subtasks.filter(t => t.done).length + "/" + item.subtasks.length));
       for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
-      if (meta.childElementCount) edit.append(meta);
-      row.append(checkbox, edit);
-      if (item.run) {
-        const run = node("button", localize("View run") + " ↗");
-        run.className = "text-button";
-        run.onclick = () => select(item.run);
-        row.append(run);
-      }
-      if (item.session) {
-        const source = node("button", localize("Open chat") + " ↗");
-        source.className = "text-button";
-        source.onclick = () => select(item.session);
-        row.append(source);
-      }
-      return row;
+      if (meta.childElementCount) taskOptions.append(meta);
+      openOptions(taskOptions, anchor);
     }
     async function loadTasks(action = "read", listId = "", fields = {}) {
-      if (refreshTasks.disabled) return;
+      if (tasksLoading) return;
       const status = el("#taskStatus"), body = el("#taskGroups");
-      refreshTasks.disabled = true;
+      taskOptions.hidePopover();
+      tasksLoading = true;
       let connected = Boolean(taskSource), failed = false;
       taskManage.open = action === "lists";
       taskForm.hidden = true;
@@ -2566,7 +2589,7 @@
         el("#defaultTasks").hidden = !failed && taskSource === "reflexio";
         el("#disconnectTasks").hidden = !connected;
         exportTasks.hidden = !taskItems.some(item => !item.done);
-        refreshTasks.disabled = false;
+        tasksLoading = false;
       }
     }
     const alertsNav = el("#alertsNav");
@@ -3859,9 +3882,15 @@
         return false;
       }
     }
+    function openOptions(options, anchor) {
+      const rect = anchor.getBoundingClientRect();
+      options.showPopover({ source: anchor });
+      options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
+      options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
+      options.querySelector("button:not([hidden])").focus();
+    }
     // The ⋯ menu of a chat. `done` refreshes whatever listed it; `remove` replaces Delete.
     function showSessionOptions(session, anchor, done, {remove = null, stay = false} = {}) {
-      const rect = anchor.getBoundingClientRect();
       const pin = options.querySelector("[data-action=pin]"), archive = options.querySelector("[data-archive]");
       pin.hidden = Boolean(session.archived);
       pin.querySelector("span").textContent = localize(session.pinned ? "Unpin" : "Pin");
@@ -3870,10 +3899,7 @@
       // Inside a modal dialog, only the dialog's own content can be clicked.
       const host = anchor.closest("dialog[open]") || document.body;
       if (options.parentElement !== host) host.append(options);
-      options.showPopover({ source: anchor });
-      options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
-      options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
-      options.querySelector("button:not([hidden])").focus();
+      openOptions(options, anchor);
       options.onclick = async event => {
         const action = event.target.closest("button")?.dataset.action;
         if (!action) return;

@@ -179,10 +179,10 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
 .pin-action[aria-pressed=true] svg { fill: currentColor; }
-#sessionOptions { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
+:is(#sessionOptions, #taskOptions) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
 #sessionOptions svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-#sessionOptions button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
-#sessionOptions button:is(:hover,:focus-visible) { background: var(--accent); }
+:is(#sessionOptions, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
+:is(#sessionOptions, #taskOptions) button:is(:hover,:focus-visible) { background: var(--accent); }
 #sessionOptions [data-action=delete] { color: light-dark(#ab2626, #ff8585); }
 :is(#renameChat, #webSwitch) input { display: block; margin: 6px 0 14px; width: 100%; }
 :is(#renameChat, #webSwitch) form > div { display: flex; justify-content: flex-end; gap: 8px; }
@@ -989,11 +989,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #tasks { overflow-wrap: anywhere; }
 #tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
-.task-toolbar, .task-options, #taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
-.task-toolbar { justify-content: space-between; }
-.task-toolbar button { color: var(--subtle); background: transparent; border: none; }
-.task-toolbar button:first-child { padding-left: 0; }
-.task-toolbar button:first-child::before { content: "← "; }
+.task-options, #taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
 .task-options { flex-wrap: wrap; }
 #taskStatus, #tasks details { color: var(--subtle); }
 #taskStatus { margin: -6px 0 8px; font-size: .875rem; }
@@ -1003,15 +999,21 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
 #taskManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
 #taskGroups ul { margin: 0; padding: 0; list-style: none; }
-#taskGroups li { display: flex; gap: 10px; align-items: flex-start; padding-block: 12px; }
-#taskGroups li + li { border-top: 1px solid var(--line); }
-#taskGroups input { margin: 3px 0 0; width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--primary); }
+#taskGroups li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 32px; gap: 10px; align-items: start; padding-block: 10px; }
+#taskGroups input { margin: 1px 0 0 1px; width: 21px; height: 21px; cursor: pointer; accent-color: var(--primary); }
+#taskGroups input:not(:checked) { appearance: none; border: 2px solid light-dark(#85817b, #68686c); border-radius: 5px; background: transparent; }
+#taskGroups input:disabled { opacity: .55; cursor: default; }
 #taskGroups input:checked + button strong { text-decoration: line-through; color: var(--subtle); }
-.task-body { flex: 1; min-width: 0; text-align: left; border: none; background: transparent; padding: 0; color: var(--ink); overflow-wrap: anywhere; }
-.task-body strong { font-size: 1rem; font-weight: 500; }
+#taskGroups :is(.task-body, .task-more) { border: none; background: transparent; padding: 0; }
+.task-body { text-align: start; color: var(--ink); overflow-wrap: anywhere; }
+.task-body strong { display: block; font-size: 1.0625rem; line-height: 1.25; font-weight: 450; }
 .task-body:hover strong { text-decoration: underline; }
-.task-body > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--subtle); margin-top: 3px; }
-.task-body small { display: flex; gap: 4px 12px; flex-wrap: wrap; color: var(--subtle); margin-top: 5px; font-size: .78rem; }
+.task-body > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: light-dark(#686560, #a0a0a5); font-size: .9375rem; line-height: 1.27; margin-top: 5px; }
+.task-body small, #taskOptions small { display: flex; gap: 4px 12px; flex-wrap: wrap; color: var(--subtle); margin-top: 5px; font-size: .78rem; }
+#taskGroups .task-more { margin: -7px -6px 0 6px; height: 36px; font: 600 24px/1 system-ui; color: light-dark(#75716d, #85858a); }
+#taskGroups .task-more:hover { background: var(--accent); color: var(--ink); }
+#tasks #taskOptions { width: min(220px, 90vw); max-height: 45dvh; overflow: auto; }
+#taskOptions small { padding: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #taskEditor { background: var(--page); color: var(--ink); width: min(540px, 94vw); max-height: 88dvh; padding: 20px; border-radius: 16px; border: 1px solid var(--line); }
 #taskEditor::backdrop { background: #0006; }
 #taskEditor h2 { margin: 0; font-size: 1.15rem; }
