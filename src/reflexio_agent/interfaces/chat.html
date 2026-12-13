@@ -3539,6 +3539,9 @@
           s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
           if (computer) {
             const labels = {
+              older: "Bring chat forward, scroll up and read messages",
+              newer: "Bring chat forward, scroll down and read messages",
+              conversation: "Open chat and read visible messages",
               apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
               screenshot: "Capture window", raise: "Bring window forward", wait: "Wait for text",
               set_value: "Replace field contents", insert_text: "Insert text at selection",

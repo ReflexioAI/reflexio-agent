@@ -24,7 +24,7 @@ from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES
 from reflexio_agent.configuration import credential_slot, home, settings
-from reflexio_agent.configuration.permissions import RULE_GROUPS, SUPPORTED_APPS, PermissionRules
+from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
 from reflexio_agent.context import Catalog
@@ -935,7 +935,7 @@ def serve(
                 200,
                 {
                     "rules": rules[group],
-                    "apps": list(SUPPORTED_APPS) if group == "apps" else [],
+                    "apps": list(installed_apps()) if group == "apps" else [],
                     "browser_default": rules["browser_default"],
                 },
             )

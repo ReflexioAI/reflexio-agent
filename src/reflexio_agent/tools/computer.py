@@ -5,8 +5,8 @@ import time
 from importlib.resources import files
 from uuid import uuid4
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS
-from reflexio_agent.tools import mac_control
+from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS
+from reflexio_agent.tools import mac_control, wechat
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
 _CONTROL = threading.Lock()
@@ -113,6 +113,13 @@ class Computer:
         query = args.get("query", "")
         if not isinstance(query, str) or (op == "wait" and not query.strip()):
             raise ValueError("Provide query text.")
+        if op == "inspect" and details["app"] in WECHAT_APPS:
+            if not query.strip():
+                raise ValueError("Provide the exact WeChat conversation name as query.")
+            page = args.get("page", "")
+            if page not in ("", "older", "newer"):
+                raise ValueError("Use older or newer.")
+            details["operation"] = page or "conversation"
         if query:
             details["query"] = query
         # The local approval supplies a guard that rechecks app blocks and cancellation.
@@ -141,6 +148,18 @@ class Computer:
                 self.app, self.pid, self.window, self.title = app, pid, window, title
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
+                if app in WECHAT_APPS:
+                    result = wechat.read(
+                        mac,
+                        pid,
+                        window,
+                        query,
+                        check,
+                        args.get("page", ""),
+                        args.get("dates_only") is True,
+                    )
+                    self.validate_window(mac, check)
+                    return result
                 return self.observe(mac, check, query)
             if (
                 pid != self.pid

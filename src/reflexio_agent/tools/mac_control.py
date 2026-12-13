@@ -3,15 +3,30 @@
 import importlib
 import sys
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS
+from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS, app_path
 
 BUNDLES = {
+    **dict.fromkeys(WECHAT_APPS, "com.tencent.xinWeChat"),
     "TextEdit": "com.apple.TextEdit",
     "Notes": "com.apple.Notes",
     "Calendar": "com.apple.iCal",
     "Calculator": "com.apple.calculator",
     "Reminders": "com.apple.reminders",
 }
+
+
+def validate_bundle(name):
+    import plistlib
+
+    path = app_path(name)
+    with (path / "Contents/Info.plist").open("rb") as source:
+        metadata = plistlib.load(source)
+        if (
+            path.is_symlink()
+            or not isinstance(metadata, dict)
+            or metadata.get("CFBundleIdentifier") != BUNDLES[name]
+        ):
+            raise ValueError("Check the installed app and try again.")
 
 
 def access():
@@ -35,7 +50,7 @@ class Mac:
             for app in self.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(
                 BUNDLES[name]
             ):
-                if app.bundleURL().path() == f"/System/Applications/{name}.app":
+                if app.bundleURL().path() == str(app_path(name)):
                     apps[name] = app.processIdentifier()
         return apps
 
@@ -72,6 +87,44 @@ class Mac:
             error = self.ax.AXUIElementPerformAction(item, action)
         if error:
             raise ValueError(f"AX error {error}. Inspect before retrying. Use a supported control.")
+
+    def bring_forward(self, pid, window):
+        app = self.kit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        if not app or not app.activateWithOptions_(0):
+            raise ValueError("Bring the requested app to the front first.")
+        self.act(window, "raise", None)
+
+    def scroll_list(self, pid, item, direction, check):
+        # Some virtual lists report AXScrollUp success without moving. Send a
+        # single wheel event only when the exact approved list is under the point.
+        position = self.get(item, "Position")
+        size = self.get(item, "Size")
+        if not position or not size:
+            raise ValueError("Cannot locate the list.")
+        origin = self.ax.AXValueGetValue(position, 1, None)[1]
+        bounds = self.ax.AXValueGetValue(size, 2, None)[1]
+        point = (origin.x + bounds.width / 2, origin.y + bounds.height / 2)
+        q = self.quartz
+        pixels = max(1, int(bounds.height * 0.68))
+        event = q.CGEventCreateScrollWheelEvent(
+            None, 0, 1, pixels if direction == "older" else -pixels
+        )
+        q.CGEventSetLocation(event, point)
+        check()
+        hit = self.ax.AXUIElementCopyElementAtPosition(
+            self.ax.AXUIElementCreateSystemWide(), *point, None
+        )[1]
+        for _ in range(10):
+            if hit is None or hit == item:
+                break
+            hit = self.get(hit, "Parent")
+        if (
+            hit != item
+            or self.kit.NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
+            != pid
+        ):
+            raise ValueError("List is covered or focus changed. No scroll sent.")
+        q.CGEventPost(q.kCGHIDEventTap, event)
 
     def capture(self, pid, window):
         # Only capture an unambiguous single window owned by this application.
