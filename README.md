@@ -98,46 +98,45 @@ Use [local files, Apple Shortcuts or custom integrations](docs/chat.md#personal-
 for calendars, contacts, tasks and personal summaries. New access starts
 off. Changes always need your approval.
 
-## Tasks on Mac
+## Tasks on Mac and Linux
 
-Ask in chat to add your first task or open **Tasks** under Search and type
-one directly. Reflexio creates a dedicated **Reflexio** list in Apple Reminders
-on first use. Allow macOS Automation access when prompted. Undated tasks go to **Inbox**. Dated tasks appear in **Overdue**, **Today**
-or **Upcoming**. Choose **Details** when adding a task or click a task title
-to edit its description, tags, checklist, date, time and repeat schedule.
-Clear an existing date in Apple Reminders and refresh Tasks.
+Open **Tasks** or ask in local chat to create, edit, reschedule, complete or
+delete a task. Undated items appear in **Inbox**. Dates group tasks into
+**Overdue**, **Today** and **Upcoming**. Click a title for full notes, tags,
+checklist, flag, priority, date, time and repeat. Use the three dots for
+details and links to the originating chat or run. Active tasks from the
+current conversation also appear below the composer.
 
-Check an item to finish it or reopen it under **Completed**. Checking a
-repeating task in Reflexio moves it to the next matching day after its due
-date or today, whichever is later, and resets its subtasks. Weekends means
-Saturday and Sunday. The repeat rule runs when you check the task in Reflexio.
-Apple Reminders stores the title, notes and deadline. Tags, checklists,
-repeat rules and source chat links stay on the agent host.
+Expand **Task files** for the path on the host. Each task is one UTF-8
+iCalendar file with one VTODO and a unique UID in `~/.reflexio-agent/tasks/`.
+Choose **Download .ics** in a task’s menu to save a copy.
+Point a compatible directory reader at this folder or import individual
+`.ics` files. Importing a copy does not sync changes. Apps that need a
+CalDAV server or Markdown need a separate bridge. Use **Export for Todoist**
+for a CSV of open task titles and dates.
 
-For tasks created in chat, **Open chat** returns to the conversation. Click
-**Tasks** below the message box to open any active task from that chat.
-You can also ask in chat to rename, reschedule or delete tasks.
+Click Tasks again or press Cmd/Ctrl+R or F5 to pick up external changes.
+Keep the UID when editing. Invalid files and conflicting UIDs are skipped.
+Reflexio keeps replaced and deleted files under `~/.reflexio-agent/.trash/`.
+Chat can read and change these tasks and may send task details to your AI
+provider. Share only the tasks folder with other apps. **Personal data**
+collections retain their own permissions and directory.
 
-Expand **Apple Reminders** for list options.
+Existing Apple Reminders stay in Apple Reminders. To bring tasks across,
+export them as individual VTODO files into the folder. Reassign any work
+you want Reflexio to perform. Previous Apple assignments no longer run.
+Checklists, ownership, start time, chat links and run state stay private
+to this host in `task-state.json`. Imported tasks default to **Me**.
 
-- **Open in Reminders** opens the active list for editing or moving tasks.
-  Refresh Tasks after external edits. Reminders manages account sync.
-- **Choose Reminders list** switches which list Reflexio reads and changes.
-  Tasks stay in their original lists. **Use Reflexio list** returns to the
-  default. **Disconnect** turns off chat access until you connect again.
-- **Export for Todoist** downloads open titles and dates as a project CSV.
-  Import it in Todoist to make a separate copy. Things users can select
-  the same Reminders list in Things’ Inbox settings. Moving a reminder into
-  Things removes it from Reminders.
-
-**Owner** defaults to **Me**, including tasks you ask Reflexio to record.
-Set a date and time for an Apple Reminders notification. Enable Reminders
-notifications on your Mac. Flags and priority sync with the native list.
-Use **Open in Reminders** in the editor for Apple-specific options.
+Check a task to finish it or reopen it under **Completed**. Completing a
+routine in Reflexio advances its due date and resets the checklist. Reflexio
+supports daily, weekday, weekend and individual weekday schedules. Manage
+other recurrence rules in the originating app. Use desktop **Notifications**
+for morning briefs and check-ins.
 
 Choose **Reflexio** as owner or explicitly delegate the work in chat to start
 a separate agent run. An optional local start time delays the run independently
-of its deadline. The running Mac service checks the selected list every five
+of its deadline. The running service checks assignments every five
 seconds and works on one assignment at a time. Missed starts run when available.
 Include the full instructions in the title, description and subtasks. The run
 has its own workspace without terminal access to the host. Refresh Tasks and

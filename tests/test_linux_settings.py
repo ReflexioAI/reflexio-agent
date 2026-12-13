@@ -29,13 +29,12 @@ def test_linux_host_shows_only_the_settings_it_supports(chat_page: Page):
     for name in ("Computer Use", "macOS permissions", "Keyboard shortcuts"):
         expect(nav.get_by_role("button", name=name)).to_be_hidden()
 
-    # Alerts arrive through Reflexio Desktop; the daily task digests need Apple Reminders.
     alerts = page.locator("#alertsPage")
     expect(alerts.get_by_text("Keep Reflexio Desktop open or minimized")).to_be_visible()
     expect(alerts.get_by_label("Your tasks")).to_be_visible()
-    expect(alerts.get_by_label("Morning brief")).to_be_hidden()
-    expect(alerts.get_by_label("Check-ins")).to_be_hidden()
-    expect(alerts.get_by_text("Also sets the morning brief time.")).to_be_hidden()
+    expect(alerts.get_by_label("Morning brief")).to_be_visible()
+    expect(alerts.get_by_label("Check-ins")).to_be_visible()
+    expect(alerts.get_by_text("Also sets the morning brief time.")).to_be_visible()
 
     # Without a Secret Service keyring, the page names the store and how to recover.
     nav.get_by_role("button", name="AI providers").click()

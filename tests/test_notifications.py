@@ -96,7 +96,7 @@ def test_brief_covers_current_deadlines_but_not_future_times(clock, monkeypatch)
     items[1]["time"] = "08:05"
     items[2]["time"] = "08:05"
     items[3]["time"] = "08:10"
-    monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
     assert not call()["alerts"]
     clock.current += timedelta(hours=10)
     assert "4 due" in call()["alerts"][0]["body"]
@@ -112,7 +112,7 @@ def test_brief_covers_current_deadlines_but_not_future_times(clock, monkeypatch)
     def offline(_):
         raise ValueError
 
-    monkeypatch.setattr(alerts.reminders, "sidebar", offline)
+    monkeypatch.setattr(alerts.task_store, "sidebar", offline)
     assert not call()["alerts"]
 
 
@@ -122,7 +122,7 @@ def test_check_ins_follow_deadlines_without_quota(clock, monkeypatch):
         state["prefs"].update(brief=False, limit=1)
         state.update(date="2027-01-06", checked=["old"], retry="2027-01-06T11:00")
     items = [dict(id="old", title="Already sent", done=False, due="2027-01-05")]
-    monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
     assert "limit" not in call("read")["prefs"]
     assert not call()["alerts"]
     clock.current += timedelta(hours=10)
@@ -148,7 +148,7 @@ def test_check_ins_follow_deadlines_without_quota(clock, monkeypatch):
 @pytest.mark.unit
 def test_large_group_shows_total_and_rechecks_after_quiet_hours(clock, monkeypatch):
     items = [dict(id=str(i), title=f"Job {i}", done=False, due="2027-01-05") for i in range(8)]
-    monkeypatch.setattr(alerts.reminders, "sidebar", lambda _: {"items": items})
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
     call("save", changes={"brief": False})
     assert not call()["alerts"]
     items[0]["done"] = True
@@ -187,7 +187,6 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
 
 @pytest.mark.browser
 @pytest.mark.e2e
-# Check-ins read Apple Reminders, so they appear only for a Mac host.
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

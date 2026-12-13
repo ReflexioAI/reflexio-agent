@@ -37,8 +37,8 @@ from reflexio_agent.tools import (
     host,
     notifications,
     personal,
-    reminders,
     reusable,
+    tasks,
     vault,
 )
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
@@ -156,10 +156,8 @@ class Environment:
         if tool == "notify" and self.capabilities.notifications:
             self.requests.check()
             return notifications.execute(self.session.id, args)
-        if tool == "tasks" and self.capabilities.reminders_list:
-            return reminders.execute(
-                self.capabilities.reminders_list, args, self.requests.check, self.session.id
-            )
+        if tool == "tasks" and self.capabilities.task_access:
+            return tasks.execute(args, self.requests.check, self.session.id)
         if tool == "vault" and self.vault_root is not None:
             if args.get("op") == "save_session":
                 return session_notes.save(

@@ -112,7 +112,7 @@ def instructions():
         "last read revision for update/delete. Use a single vCard (.vcf) for contacts, "
         "VCALENDAR with one VEVENT for calendar or VTODO for tasks (.ics), always keep UID, "
         "or Markdown (.md) for health/finance. Preserve unrelated fields. These local files "
-        "are separate from Apple Reminders, Health and Wallet. For shortcuts or integration "
+        "are separate from the Tasks sidebar, Health and Wallet. For shortcuts or integration "
         "use read without parameters or update with exact confirmed text. Verify receipts. "
         "Configure access in Settings → Personal data."
     )

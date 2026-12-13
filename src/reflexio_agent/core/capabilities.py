@@ -34,7 +34,7 @@ class Capabilities:
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
     notifications: bool = False
-    reminders_list: str | None = None
+    task_access: bool = False
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -51,7 +51,7 @@ class Capabilities:
             app_access=False,
             personal_access=False,
             notifications=False,
-            reminders_list=None,
+            task_access=False,
         )
 
 

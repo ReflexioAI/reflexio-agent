@@ -3,18 +3,10 @@
   "messages": {
     "Add a task": "Ajouter une tâche",
     "Add": "Ajouter",
-    "Open in Reminders": "Ouvrir dans Rappels",
-    "Use Reflexio list": "Utiliser la liste Reflexio",
     "Export for Todoist": "Exporter pour Todoist",
     "Add a task here or ask in chat.": "Ajoutez une tâche ici ou via le chat.",
-    "Create a list in Apple Reminders, then try again.": "Créez une liste dans Rappels, puis réessayez.",
     "Tasks": "Tâches",
-    "Choose Reminders list": "Choisir une liste de Rappels",
-    "Apple Reminders": "Rappels Apple",
-    "Chat can read and change this list. Your AI provider may receive task details.": "Le chat peut lire et modifier cette liste. Votre fournisseur d’IA peut recevoir les détails des tâches.",
-    "Connect a list from Apple Reminders to manage tasks in chat.": "Connectez une liste de Rappels pour gérer vos tâches dans le chat.",
     "{done} of {total} completed": "{done} sur {total} terminées",
-    "Check Automation access to Reminders and refresh.": "Vérifiez l’accès à Rappels dans Automatisation et actualisez.",
     "Completed": "Terminées",
     "Today": "Aujourd’hui",
     "Upcoming": "À venir",
@@ -717,7 +709,6 @@
     "+ Add subtask": "+ Ajouter une sous-tâche",
     "Remove subtask": "Supprimer la sous-tâche",
     "Created {date}": "Créée le {date}",
-    "Clear an existing date in Apple Reminders, then refresh.": "Effacez la date dans Rappels, puis actualisez.",
     "Choose a date for this time.": "Choisissez une date pour cette heure.",
     "Could not save this task. Check the details and try again.": "Échec de l’enregistrement. Vérifiez les détails et réessayez.",
     "Owner": "Responsable",
@@ -791,7 +782,6 @@
     "Request access": "Demander l’accès",
     "Dictation in the desktop app.": "Dictée dans l’app de bureau.",
     "Automation for Reminders": "Automatisation de Rappels",
-    "Tasks and reminders you ask for control the Reminders app.": "Les tâches et les rappels que vous demandez contrôlent l’app Rappels.",
     "Local network": "Réseau local",
     "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status.": "Permet au service de l’agent de partager la discussion sur votre réseau et de joindre les appareils locaux, comme un hub domestique. macOS n’indique pas cet état.",
     "Full Disk Access": "Accès complet au disque",
@@ -857,6 +847,11 @@
     "Activate control": "Activer la commande",
     "Scroll up": "Défiler vers le haut",
     "Scroll down": "Défiler vers le bas",
-    "New value": "Nouvelle valeur"
+    "New value": "Nouvelle valeur",
+    "Task files": "Fichiers de tâches",
+    "Download .ics": "Télécharger le fichier .ics",
+    "Skipped invalid or duplicate files": "Fichiers non valides ou en double ignorés",
+    "Could not load task files. Check the folder and try again.": "Impossible de charger les tâches. Vérifiez le dossier et réessayez.",
+    "Optional access for Apple Reminders. Tasks uses local files.": "Accès facultatif à Rappels d’Apple. Les tâches utilisent des fichiers locaux."
   }
 }

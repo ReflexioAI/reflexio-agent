@@ -21,9 +21,9 @@ On the host computer, use **Settings → Notifications** to test delivery, chang
 sound and previews, and review the last 30 alerts. Previews are off by default.
 Enabling them can show task results and reminders on the lock screen.
 
-- **Morning brief** (macOS) summarizes due and overdue items from your connected
-  Apple Reminders list when quiet hours end. Empty days stay silent.
-- **Check-ins** (macOS) group newly due tasks into one alert per scan, with no daily
+- **Morning brief** summarizes due and overdue items from your
+  local Tasks folder when quiet hours end. Empty days stay silent.
+- **Check-ins** group newly due tasks into one alert per scan, with no daily
   maximum. The desktop checks the list every 30 minutes and sooner for known
   deadlines. A morning brief covers tasks already due. Tasks due later can
   still alert at their scheduled time. An unchanged deadline does not trigger
@@ -50,7 +50,7 @@ Open **Settings → macOS permissions** on the host to see which app macOS check
 | Access | Used for | Status | Action |
 | --- | --- | --- | --- |
 | Microphone (desktop app only) | Dictation | Reported by macOS | **Request**, or **Open settings** after a decision |
-| Automation for Reminders | Tasks and reminders | Reported while Reminders is open | **Request** shows the prompt. After a denial it opens System Settings |
+| Automation for Reminders | Optional Apple automation, independent of Tasks | Reported while Reminders is open | **Request** shows the prompt. After a denial it opens System Settings |
 | Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask |
 | Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Open settings** |
 | Notifications (desktop app only) | Task alerts | Not reported | **Open settings** |
@@ -201,7 +201,7 @@ the UID. Previous versions and removed files move to `personal/.trash`.
 | Folder | Format |
 | --- | --- |
 | calendar | One VEVENT in a .ics calendar |
-| tasks | One VTODO in a .ics calendar, separate from the Apple Reminders sidebar |
+| tasks | One VTODO in a .ics calendar, separate from the Tasks sidebar folder |
 | contacts | One .vcf vCard with a UID and formatted name |
 | health, finance | Dated .md summaries, separate from Notes and original app records |
 
