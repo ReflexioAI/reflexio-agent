@@ -30,17 +30,20 @@ final class ReflexioTests: XCTestCase {
         for secure in [false, true] {
             let result = try await browser.callAsyncJavaScript("""
                 document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
-                    <input id="code"><main id="chat"><header><div id="shortcuts"></div></header></main>`;
+                    <input id="code"><div id="attachment" hidden></div><main id="chat"><header><div id="shortcuts"></div></header></main>`;
                 const location = {protocol: scheme};
                 \(Connection.phoneLayout)
                 const address = document.querySelector('#address');
                 const hidden = !address.getClientRects().length;
                 document.querySelector('#url').readOnly = false;
-                document.querySelector('[aria-label="From iPhone"]')?.click();
+                const add = document.querySelector('[aria-label="From iPhone"]');
+                const enabled = add?.disabled === false;
+                document.querySelector('#attachment').hidden = false;
+                await Promise.resolve();
                 return [hidden, !!address.getClientRects().length, !!document.querySelector('#code').getClientRects().length,
-                        !!document.querySelector('#phoneDisconnect'), !!document.querySelector('[aria-label="From iPhone"]')];
+                        !!document.querySelector('#phoneDisconnect'), enabled, add?.disabled === true];
                 """, arguments: ["scheme": secure ? "https:" : "http:"], in: nil, contentWorld: .defaultClient)
-            XCTAssertEqual(result as? [Bool], [true, true, true, true, secure])
+            XCTAssertEqual(result as? [Bool], [true, true, true, true, secure, secure])
         }
     }
 

@@ -66,6 +66,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             .sidebar-toolbar span { display: none; }
             #chat > header { padding-right: 4px; gap: 2px; }
             #shortcuts { display: flex; align-items: center; }
+            #shortcuts .phone-action:disabled { opacity: .4; }
             #shortcuts .phone-action { width: 40px; padding: 0; border: 0; background: transparent; font-size: 24px; }
         `;
         document.head.append(style);
@@ -86,7 +87,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         if (shortcuts) {
             if (location.protocol === 'https:') {
-                action('From iPhone', '+', () => window.webkit.messageHandlers.phoneImports.postMessage(null));
+                const add = action('From iPhone', '+', () => window.webkit.messageHandlers.phoneImports.postMessage(null));
+                const blockers = document.querySelectorAll('#runActivity, #attachment, #voiceBar');
+                const update = () => { add.disabled = Array.from(blockers).some(item => !item.hidden); };
+                const observer = new MutationObserver(update);
+                for (const item of blockers) observer.observe(item, {attributeFilter: ['hidden']});
+                update();
             }
             action('Disconnect', '×', disconnect).id = 'phoneDisconnect';
         }

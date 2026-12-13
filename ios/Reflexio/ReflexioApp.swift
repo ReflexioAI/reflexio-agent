@@ -80,9 +80,12 @@ struct Session: View {
                 Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
-                Label(connection.server.url.absoluteString,
-                      systemImage: connection.server.secure ? "lock" : "lock.open")
-                    .labelStyle(.titleAndIcon).font(.subheadline).lineLimit(1)
+                Button { connection.notice = connection.server.url.absoluteString } label: {
+                    Label(connection.server.url.absoluteString,
+                          systemImage: connection.server.secure ? "lock" : "lock.open")
+                        .labelStyle(.titleAndIcon).font(.subheadline).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                .accessibilityHint("Show full server address")
             }
         }
         .alert("Reflexio", isPresented: Binding(

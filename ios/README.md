@@ -24,7 +24,8 @@ identifier in project.yml before generating. The generated project is ignored.
 1. Start the service on the computer. Follow [iPhone HTTPS setup](../docs/chat.md#iphone-dictation-over-wi-fi)
    to use a certificate trusted by the phone.
 2. Join the same Wi-Fi. Enter the **Phone dictation** URL, tap **Connect**,
-   allow Local Network access, verify the address in the title and enter the **HTTPS pair code**. Only connect
+   allow Local Network access and tap the title to verify the full address.
+   Enter the **HTTPS pair code**. Only connect
    to your own service. HTTP **Same network** links use a separate code and
    expose chat and pairing to the network. Avoid sensitive content over HTTP.
 3. Open a conversation. The **+** in the chat header on HTTPS opens **From iPhone**.
