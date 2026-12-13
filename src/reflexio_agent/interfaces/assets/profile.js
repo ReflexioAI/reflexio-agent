@@ -1,6 +1,170 @@
-/* exported setupProfile */
+/* exported setupProfile, devicePosition */
 /* global showMessagePopup */
-function setupProfile(el, api, post, showProfile) {
+function devicePosition() {
+  return new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 12000}));
+}
+
+function nearbyCity({latitude, longitude}, cities) {
+  // Approximate local distances in km, wrapping longitude at the date line.
+  const scale = Math.cos(latitude * Math.PI / 180);
+  let best = 20, result = "";
+  for (const [lat, lon, name] of cities) {
+    const delta = Math.abs(lon - longitude);
+    const distance = 111 * Math.hypot(lat - latitude, Math.min(delta, 360 - delta) * scale);
+    // The index is ordered by population. Break ties within a kilometer by size.
+    if (distance < best) {
+      best = Math.floor(distance);
+      result = {name, lat, lon};
+    }
+  }
+  return result;
+}
+
+function setupProfileWeather(el) {
+  const row = el("#deviceWeather");
+  const [current, low, icon, high] = row.querySelector(".weather-values").children;
+  let active, controller, day;
+  return async (city, opened, country) => {
+    const today = new Date().toDateString();
+    if (!city || city !== active || today !== day) {
+      controller?.abort();
+      active = null;
+      row.hidden = true;
+    }
+    if (!city || !opened || active) return;
+    active = city;
+    day = today;
+    const fahrenheit = country ? country === "USA" : city.name.endsWith(", USA");
+    const params = new URLSearchParams({
+      latitude: city.lat.toFixed(2), longitude: city.lon.toFixed(2),
+      current: "temperature_2m,weather_code,is_day", daily: "temperature_2m_max,temperature_2m_min",
+      temperature_unit: fahrenheit ? "fahrenheit" : "celsius", forecast_days: "1", timezone: "auto",
+    });
+    controller = new AbortController();
+    const {signal} = controller;
+    try {
+      const response = await fetch("https://api.open-meteo.com/v1/forecast?" + params, {
+        credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      });
+      if (!response.ok) throw Error();
+      const {current: now, daily} = await response.json();
+      if (signal.aborted) return;
+      const values = [now.temperature_2m, daily.temperature_2m_min[0], daily.temperature_2m_max[0]];
+      if (!values.every(Number.isFinite)) throw Error();
+      const [temp, min, max] = values.map(value => Math.round(value) + "°");
+      const [condition, image] = JSON.parse(row.dataset.conditions)[now.weather_code] || ["", "not-available"];
+      current.textContent = temp + (fahrenheit ? "F" : "C");
+      low.textContent = "↓" + min;
+      high.textContent = "↑" + max;
+      const night = now.is_day === 0 && image.endsWith("-day");
+      icon.src = "/assets/weather/" + (night ? "night" : image) + ".svg";
+      icon.alt = condition;
+      row.title = [condition, "Open-Meteo"].filter(Boolean).join(" · ");
+      row.hidden = false;
+    } catch {
+      if (!signal.aborted) active = null;
+    }
+  };
+}
+
+function setupProfileRegion(el, api, menu, available) {
+  const row = el("#deviceRegion"), label = row.querySelector("span");
+  const toggle = el("#profileCity"), status = el("#profileCityStatus");
+  const weather = el("#profileWeather");
+  const showWeather = setupProfileWeather(el);
+  const lifetime = 30 * 60000;
+  let country, city = "", expires = 0, timer, request = 0, opened = false;
+  let cities, pending, permission;
+
+  function draw() {
+    clearTimeout(timer);
+    const text = opened ? city.name || country || "" : "";
+    weather.disabled = !toggle.checked;
+    weather.checked = toggle.checked && localStorage.profileWeather === "true";
+    showWeather(weather.checked && city, opened && country !== undefined, country);
+    label.textContent = label.title = text;
+    row.hidden = !text;
+    if (city) timer = setTimeout(() => {
+      clear();
+      if (opened) void refresh();
+    }, Math.max(0, expires - Date.now()));
+  }
+  function clear() {
+    request++;
+    pending = null;
+    city = status.textContent = "";
+    draw();
+  }
+  async function locate(current) {
+    const {coords} = await devicePosition();
+    if (current !== request || coords.accuracy > 10000) return "";
+    if (!cities) {
+      const response = await api("/profile-cities");
+      if (!response.ok) return "";
+      cities = await response.json();
+    }
+    return nearbyCity(coords, cities);
+  }
+  async function refresh() {
+    if (!toggle.checked || pending || (city && Date.now() < expires)) return;
+    city = "";
+    draw();
+    const current = ++request;
+    status.textContent = localize("Loading…");
+    pending = locate(current).catch(() => "");
+    const result = await pending;
+    if (current !== request) return;
+    pending = null;
+    city = result;
+    expires = Date.now() + lifetime;
+    status.textContent = city.name || localize("City unavailable. Check location access on this device.");
+    draw();
+  }
+  function sync() {
+    clear();
+    toggle.checked = available && localStorage.profileCity === "true";
+    if (toggle.checked && (opened || !el("#personalPage").hidden)) void refresh();
+  }
+  if (available) {
+    toggle.checked = localStorage.profileCity === "true";
+    draw();
+    weather.onchange = () => {
+      localStorage.profileWeather = String(weather.checked);
+      draw();
+    };
+    toggle.onchange = () => {
+      if (!toggle.checked) localStorage.removeItem("profileWeather");
+      localStorage.profileCity = String(toggle.checked);
+      sync();
+    };
+    window.addEventListener("storage", event => {
+      if (event.key === "profileWeather") draw();
+      if (event.key === "profileCity" || event.key === null) sync();
+    });
+    navigator.permissions?.query({name: "geolocation"}).then(value => {
+      permission = value;
+      permission.onchange = () => {
+        if (permission.state !== "granted") clear();
+      };
+    }).catch(() => {});
+  }
+  menu.addEventListener("beforetoggle", async event => {
+    opened = event.newState === "open";
+    if (city && Date.now() >= expires) clear();
+    draw();
+    if (!opened) return;
+    void refresh();
+    try {
+      const code = window.reflexioRegion ? await window.reflexioRegion() : new Intl.Locale(navigator.language).region;
+      country = JSON.parse(row.dataset.countries)[code] || "";
+    } catch { country = ""; }
+    draw();
+  });
+}
+
+function setupProfile(el, api, post, showProfile, available) {
   const menu = el("#accountMenu");
   const fields = el("#profileFields");
   const status = el("#profileStatus");
@@ -11,36 +175,21 @@ function setupProfile(el, api, post, showProfile) {
   function updateClock() {
     const now = new Date();
     const lang = document.documentElement.lang;
-    const date = new Intl.DateTimeFormat(lang, {month: "2-digit", day: "2-digit"}).format(now);
-    const weekday = new Intl.DateTimeFormat(lang, {weekday: "short"}).format(now);
-    const time = new Intl.DateTimeFormat(lang, {
-      hour: "2-digit", minute: "2-digit", timeZoneName: "shortGeneric",
+    const date = new Intl.DateTimeFormat(lang, {weekday: "short", month: "short", day: "numeric"}).format(now);
+    const timeWithZone = timeZoneName => new Intl.DateTimeFormat(lang, {
+      hour: "numeric", minute: "2-digit", timeZoneName,
     }).format(now);
+    const compact = timeWithZone("shortGeneric");
+    const time = compact.length > 14 ? timeWithZone("shortOffset") : compact;
     const clock = el("#deviceTime");
     clock.dateTime = now.toISOString();
-    clock.textContent = `${date}-${weekday} ${time}`;
+    clock.textContent = `${date} · ${time}`;
     clockTimer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
   }
-  async function regionName() {
-    // Keep the region local to the device showing the clock. Never infer it from a language alone.
-    const code = window.reflexioRegion ? await window.reflexioRegion() : new Intl.Locale(navigator.language).region;
-    if (!code) return "";
-    return new Intl.DisplayNames(document.documentElement.lang, {type: "region", fallback: "none"}).of(code);
-  }
-  let regionRequest = 0;
-  menu.addEventListener("beforetoggle", async event => {
+  setupProfileRegion(el, api, menu, available);
+  menu.addEventListener("beforetoggle", event => {
     clearTimeout(clockTimer);
-    const request = ++regionRequest;
-    const row = el("#deviceRegion"), label = row.querySelector("span");
-    row.hidden = true;
-    label.textContent = label.title = "";
-    if (event.newState !== "open") return;
-    updateClock();
-    const region = await regionName().catch(() => "");
-    if (region && request === regionRequest) {
-      label.textContent = label.title = region;
-      row.hidden = false;
-    }
+    if (event.newState === "open") updateClock();
   });
 
   function paintAvatar(badge, name, photo) {

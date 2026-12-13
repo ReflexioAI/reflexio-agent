@@ -38,6 +38,7 @@ dependencies = [
     "tzlocal>=5",
     "pyobjc-framework-applicationservices>=13.1 ; sys_platform == 'darwin'",
     "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
+    "geonamescache>=3",
 ]
 
 [project.scripts]

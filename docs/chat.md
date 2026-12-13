@@ -167,6 +167,21 @@ approval. It cannot undo changes already made.
   Coordinates are rounded to two decimal places before sending. Browser and
   OS permissions still apply. If your desktop runtime has no location service,
   use the local browser link, a Mac shortcut, or type a city in chat.
+  **Show nearby city in profile** is a separate, per-browser or desktop
+  preference. Turn it on to request device location when enabled and when
+  opening the account menu. It grants no chat access. The device matches
+  coordinates against [GeoNames](https://www.geonames.org/) city centers
+  (via geonamescache, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+  A nearby city within 20 km may differ from your municipality.
+  The city label stays in memory for 30 minutes and refreshes while the
+  menu is open. Turning it off clears the label. If the device cannot get
+  a fix within 10 km accuracy or no city matches, the menu shows the device
+  or browser region as a three-letter country code when available.
+  **Show weather in profile** separately enables a request to
+  [Open-Meteo](https://open-meteo.com/) using the matched city center.
+  The profile rounds current, low and high temperatures to whole degrees
+  ([CC BY 4.0](https://open-meteo.com/en/licence)). Select the weather
+  line to visit the source. Weather is hidden when unavailable.
 - **Allow reading** lets the agent consult local calendar, contact or task
   files when relevant without asking again. Health, finance, location,
   shortcuts and custom integrations require approval each time.

@@ -229,6 +229,7 @@ app.whenReady().then(async () => {
   win.on("close", closeOverlay);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if ([
+      "https://open-meteo.com/",
       "https://github.com/ReflexioAI/reflexio-agent",
       "https://chatgpt.com/settings/usage",
       "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm",

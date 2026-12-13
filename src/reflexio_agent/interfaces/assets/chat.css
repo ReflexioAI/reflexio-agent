@@ -505,7 +505,12 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-detail { display: flex; align-items: center; gap: 16px; padding: 5px 18px; font-size: .875rem; overflow-wrap: anywhere; }
 #deviceRegion span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-detail:has(+ .theme-row), .profile-detail:has(+ #deviceRegion[hidden]) { margin-bottom: 6px; }
+#deviceWeather { color: var(--ink); text-decoration: none; padding-block: 1px; }
+#deviceWeather:hover { background: var(--accent); border-radius: 8px; }
+.weather-values { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.weather-values strong { margin-right: 6px; }
+.weather-values span { color: var(--subtle); }
+.profile-detail:not(:has(~ .profile-detail:not([hidden]))) { margin-bottom: 6px; }
 .profile-detail .icon { color: var(--subtle); flex: none; }
 .account-card small { color: var(--subtle); }
 .theme-row { justify-content: space-between; padding: 10px; border-top: 1px solid var(--line); font-size: .875rem; }

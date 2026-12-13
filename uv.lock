@@ -525,6 +525,18 @@ wheels = [
 ]
 
 [[package]]
+name = "geonamescache"
+version = "3.0.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/56/f7/1ca0ac4ca0b7a0f21f6628094a0e4fbfb836508370e8e835294ca125536f/geonamescache-3.0.2.tar.gz", hash = "sha256:1cc7007a7a14637f665c7bd7934dc5a04a973daf4d962d789651047aa1a00cb1", size = 33569006, upload-time = "2026-07-28T11:58:32.578Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/48/c2/52f1b29de8839b4b55cd2641dfd722a6a94953d74fa82514e26084a92318/geonamescache-3.0.2-py3-none-any.whl", hash = "sha256:b830e8942f2d58c7e68782dcf4dff2ffe8c4104a35ee881ed1ad4023cefcdba4", size = 35000667, upload-time = "2026-07-28T11:53:11.865Z" },
+]
+
+[[package]]
 name = "googleapis-common-protos"
 version = "1.76.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1789,6 +1801,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "defusedxml" },
     { name = "filelock" },
+    { name = "geonamescache" },
     { name = "httpx" },
     { name = "huggingface-hub" },
     { name = "ifaddr" },
@@ -1837,6 +1850,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=46" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "filelock", specifier = ">=3.32.7" },
+    { name = "geonamescache", specifier = ">=3" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "huggingface-hub", specifier = ">=1" },
     { name = "ifaddr", specifier = ">=0.2" },

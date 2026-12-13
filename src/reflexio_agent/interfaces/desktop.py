@@ -35,6 +35,7 @@ def prepare_mac_bundle(bundle: Path):
         CFBundleName="Reflexio Agent",
         CFBundleDisplayName="Reflexio Agent",
         CFBundleIconFile="reflexio.icns",
+        NSLocationUsageDescription="Show a nearby city or answer a location request you approve.",
     )
     info.write_bytes(plistlib.dumps(metadata))
     png = (Path(__file__).parent / "assets/app-icon.png").read_bytes()
@@ -75,7 +76,7 @@ def electron_runtime() -> Path:
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
-    release = root / f"electron-{VERSION}-{target}{'-reflexio' if mac else ''}"
+    release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
             return release / binary

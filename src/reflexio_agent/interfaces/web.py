@@ -48,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import dashboard, mac_privacy
+from reflexio_agent.interfaces import dashboard, mac_privacy, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import DevicePresence
@@ -57,7 +57,7 @@ from reflexio_agent.interfaces.locales import locale_script
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
-from reflexio_agent.interfaces.weather import connector_card
+from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import notifications, personal, reminders, vault
@@ -254,6 +254,9 @@ def serve(
     alert_host = operating_system() in {"macOS", "Linux"}
     star_seen = root / "github-star-seen"
     prompt_after = 0
+    profile_conditions = json.dumps(
+        {code: pair for codes, pair in CONDITIONS.items() for code in codes}
+    ).encode()
     assets = {
         "/assets/language.js": "text/javascript",
         "/assets/attachments.js": "text/javascript",
@@ -381,6 +384,8 @@ def serve(
                     200,
                     (ui / ("connect.html" if path == "/pair" else "chat.html"))
                     .read_bytes()
+                    .replace(b"{{conditions}}", profile_conditions)
+                    .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
                     .replace(b"{{theme}}", theme.encode())
                     .replace(b"{{pairing}}", b"browser")
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
@@ -444,6 +449,8 @@ def serve(
                         for (_, name), description in Catalog.load(("skills",)).descriptions.items()
                     ],
                 )
+            if path == "/profile-cities" and self.local() and personal_host:
+                return self.reply(200, places.city_index())
             if path == "/profile":
                 return self.reply(200, read_profile())
             if path == "/vault":

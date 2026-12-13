@@ -98,6 +98,7 @@ def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch
             metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
             assert metadata["CFBundleIdentifier"] == "ai.reflexio.agent"
             assert metadata["CFBundleExecutable"] == "Electron"
+            assert metadata["NSLocationUsageDescription"]
             assert (bundle / "Contents/Resources/reflexio.icns").read_bytes().startswith(b"icns")
         else:
             assert kwargs["input"] == "private-url"

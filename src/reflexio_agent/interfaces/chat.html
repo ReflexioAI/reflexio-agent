@@ -519,6 +519,21 @@
         <p id="personalStatus" class="settings-status" role="status"></p>
       </section>
       <div id="personalPermissions"></div>
+      <div id="profileCityRow" class="settings-row" hidden>
+        <div>
+          <label for="profileCity">Show nearby city in profile</label>
+          <p id="profileCityHint" class="settings-hint">Uses this device’s location for display only. City lookup runs locally with GeoNames data. Chat access is separate.</p>
+          <p id="profileCityStatus" class="settings-status" role="status"></p>
+        </div>
+        <input id="profileCity" class="settings-switch" type="checkbox" role="switch" aria-describedby="profileCityHint">
+      </div>
+      <div id="profileWeatherRow" class="settings-row" hidden>
+        <div>
+          <label for="profileWeather">Show weather in profile</label>
+          <p id="profileWeatherHint" class="settings-hint">Requires nearby city. Sends the city center to Open-Meteo when you open your profile.</p>
+        </div>
+        <input id="profileWeather" class="settings-switch" type="checkbox" role="switch" aria-describedby="profileWeatherHint">
+      </div>
       <section class="settings-card">
         <h2>Local files</h2>
         <p class="settings-hint">Use calendar and task files (.ics), contacts (.vcf) or Markdown summaries (.md). These folders are separate from the Tasks sidebar and Notes.</p>
@@ -832,7 +847,11 @@
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
       <time id="deviceTime"></time>
     </div>
-    <div class="profile-detail" id="deviceRegion" title="Region" hidden>
+    <a class="profile-detail" id="deviceWeather" data-conditions='{{conditions}}' href="https://open-meteo.com/" target="_blank" rel="noreferrer" hidden>
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Z"/><path d="M12 9v8"/><circle cx="12" cy="17" r="1"/></svg>
+      <span class="weather-values"><strong></strong><span></span><img alt="" width="28" height="28"><span></span></span>
+    </a>
+    <div class="profile-detail" id="deviceRegion" data-countries='{{countries}}' title="Region" hidden>
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
       <span></span>
     </div>
@@ -1816,6 +1835,7 @@
     };
     const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
     const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
+    const profileCityRow = el("#profileCityRow"), profileWeatherRow = el("#profileWeatherRow");
     function renderPersonal({rules, sources, folder}) {
       el("#personalFolder").textContent = folder;
       const list = el("#personalPermissions");
@@ -1861,6 +1881,10 @@
           }
           choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
             decision => ({target, decision}));
+        }
+        if (source === "location") {
+          card.append(profileCityRow, profileWeatherRow);
+          profileCityRow.hidden = profileWeatherRow.hidden = false;
         }
         list.append(card);
       }
@@ -2787,7 +2811,7 @@
         manageConnection.querySelector("summary").focus();
       } else chooseAccount(provider, slot, adding);
     };
-    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")));
+    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden);
     el("article").addEventListener("click", async event => {
       const button = event.target.closest("button[data-code]");
       if (!button) return;
@@ -3491,8 +3515,7 @@
                   if (allow && locate) {
                     button.disabled = true;
                     try {
-                      const {coords} = await new Promise((resolve, reject) =>
-                        navigator.geolocation.getCurrentPosition(resolve, reject, {timeout: 12000}));
+                      const {coords} = await devicePosition();
                       position = {latitude: +coords.latitude.toFixed(2), longitude: +coords.longitude.toFixed(2)};
                     } catch {
                       await post("/browser-decision", {id: active, token: e.data.token, allow: false});
