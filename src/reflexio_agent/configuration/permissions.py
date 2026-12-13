@@ -7,7 +7,20 @@ from urllib.parse import urlsplit
 
 from filelock import FileLock
 
-SUPPORTED_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
+SYSTEM_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
+WECHAT_APPS = ("WeChat", "WeChat 2")
+SUPPORTED_APPS = SYSTEM_APPS + WECHAT_APPS
+
+
+def app_path(name):
+    directory = "/System/Applications" if name in SYSTEM_APPS else "/Applications"
+    return Path(directory) / f"{name}.app"
+
+
+def installed_apps():
+    return SYSTEM_APPS + tuple(name for name in WECHAT_APPS if app_path(name).is_dir())
+
+
 SHORTCUTS = {
     "read:location": "Reflexio Read Location",
     "read:health": "Reflexio Read Health",

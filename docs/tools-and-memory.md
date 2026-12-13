@@ -109,6 +109,15 @@ Interactive `chat` and `ask` request approval in the terminal. Type `once` or `c
 
 In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Blocking an app also blocks computer control.
 
+For WeChat, name the installed copy and conversation, for example “Open
+WeChat 2 and summarize my chat with Alex over the last three days.” Reflexio
+recognizes WeChat.app and WeChat 2.app under /Applications. It reads the
+named chat in an open window or selects an exact visible match in recent
+chats. Open the conversation manually if it is missing or ambiguous.
+Opening a chat can mark it read. Each history scroll brings the window
+forward and requires approval. Coverage depends on messages loaded on this
+Mac. Voice call entries show duration only.
+
 For native UI tasks, grant Accessibility to the app that started the service
 under **Settings → macOS permissions**. Screen Recording is optional for
 single-window screenshots. Try “Read the open TextEdit document and tell me
