@@ -20,7 +20,13 @@ def controls(mac, window, check):
         if len(seen) > 300:
             raise ValueError("Cannot identify a unique WeChat conversation.")
         key = mac.get(item, "Identifier")
-        if key in {"current_chat_name_label", "chat_message_list", "session_list"}:
+        if (
+            not key
+            and mac.get(item, "Role") == "AXTextArea"
+            and mac.get(item, "Title") in {"Search", "搜索", "搜尋"}
+        ):
+            key = "search_field"
+        if key in {"search_field", "current_chat_name_label", "chat_message_list", "session_list"}:
             if key in result:
                 raise ValueError(STALE)
             result[key] = item
@@ -76,6 +82,87 @@ def positions(mac, messages, check):
     return offsets
 
 
+NO_MATCH = "Open the exact chat in WeChat first. No unique visible match."
+
+
+def search_result(mac, pid, name, check):
+    # The search popover is a separate window. History hits can share the
+    # exact title, but only conversation rows have a search_item_ identifier.
+    def children(parent):
+        for child in mac.get(parent, "Children") or []:
+            check()
+            yield child
+
+    lists = [
+        child
+        for popup in mac.windows(pid)
+        for child in children(popup)
+        if mac.get(child, "Identifier") == "search_list"
+    ]
+    if len(lists) != 1:
+        return None
+    results = lists[0]
+    matches = [
+        row for row in children(results) if mac.get(row, "Identifier") == "search_item_" + name
+    ]
+    if len(matches) > 1:
+        raise ValueError(NO_MATCH)
+    if matches and mac.get(matches[0], "Title") == name and mac.visible(results, matches[0]):
+        return matches[0]
+    return None
+
+
+def search(mac, pid, window, field, name, check):
+    def confirm():
+        check()
+        if not mac.get(field, "Focused") or mac.get(field, "Value") != name:
+            raise ValueError(STALE)
+
+    def validate(value):
+        check()
+        if (
+            controls(mac, window, check).get("search_field") != field
+            or not mac.visible(window, field)
+            or mac.get(field, "Value") != value
+            or not mac.get(field, "Focused")
+        ):
+            raise ValueError("WeChat search changed. Clear Search and try again.")
+
+    if field is None or mac.get(field, "Value") != "" or len(name) > 128 or not name.isprintable():
+        raise ValueError(NO_MATCH)
+    check()
+    mac.bring_forward(pid, window)
+    time.sleep(0.3)
+    check()
+    mac.act(field, "focus", None)
+    time.sleep(0.2)
+    validate("")
+    mac.act(field, "set_value", name)
+    try:
+        previous = None
+        for _ in range(10):
+            time.sleep(0.25)
+            validate(name)
+            row = search_result(mac, pid, name, check)
+            if row is not None and row == previous:
+
+                def verify(expected=row):
+                    if search_result(mac, pid, name, check) != expected:
+                        raise ValueError(STALE)
+                    validate(name)
+                    check()
+
+                mac.click_result(pid, row, verify, confirm)
+                time.sleep(0.3)
+                return
+            previous = row
+        raise ValueError(NO_MATCH)
+    finally:
+        check()
+        if mac.get(field, "Focused") and mac.get(field, "Value") == name:
+            mac.act(field, "set_value", "")
+
+
 def read(mac, pid, window, name, check, page="", dates_only=False):
     parts = controls(mac, window, check)
     if not selected(mac, parts, name):
@@ -88,14 +175,17 @@ def read(mac, pid, window, name, check, page="", dates_only=False):
             for item in items or []
             if mac.get(item, "Identifier") == "session_item_" + name and mac.visible(sessions, item)
         ]
-        if len(matches) != 1:
-            raise ValueError("Open the exact chat in WeChat first. No unique visible match.")
-        check()
-        if mac.get(matches[0], "Identifier") != "session_item_" + name or not mac.visible(
-            sessions, matches[0]
-        ):
-            raise ValueError(STALE)
-        mac.act(matches[0], "press", None)
+        if not matches and sessions is not None:
+            search(mac, pid, window, parts.get("search_field"), name, check)
+        elif len(matches) == 1:
+            check()
+            if mac.get(matches[0], "Identifier") != "session_item_" + name or not mac.visible(
+                sessions, matches[0]
+            ):
+                raise ValueError(STALE)
+            mac.act(matches[0], "press", None)
+        else:
+            raise ValueError(NO_MATCH)
         for _ in range(10):
             time.sleep(0.1)
             parts = controls(mac, window, check)

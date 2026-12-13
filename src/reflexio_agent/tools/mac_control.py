@@ -74,7 +74,9 @@ class Mac:
         return list(self.get(app, "Windows") or [])[:32]
 
     def act(self, item, op, value):
-        if op in ("set_value", "insert_text"):
+        if op == "focus":
+            error = self.ax.AXUIElementSetAttributeValue(item, "AXFocused", True)
+        elif op in ("set_value", "insert_text"):
             key = "AXValue" if op == "set_value" else "AXSelectedText"
             error = self.ax.AXUIElementSetAttributeValue(item, key, value)
         else:
@@ -128,6 +130,10 @@ class Mac:
         )
         q.CGEventSetLocation(event, point)
         check()
+        self.verify_hit(pid, item, point)
+        q.CGEventPost(q.kCGHIDEventTap, event)
+
+    def verify_hit(self, pid, item, point):
         hit = self.ax.AXUIElementCopyElementAtPosition(
             self.ax.AXUIElementCreateSystemWide(), *point, None
         )[1]
@@ -140,8 +146,23 @@ class Mac:
             or self.kit.NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
             != pid
         ):
-            raise ValueError("List is covered or focus changed. No scroll sent.")
-        q.CGEventPost(q.kCGHIDEventTap, event)
+            raise ValueError("Target is covered or focus changed. No input sent.")
+
+    def click_result(self, pid, item, check, confirm):
+        frame = self.frame(item)
+        if not frame:
+            raise ValueError("Cannot locate the search result.")
+        point = (frame.origin.x + frame.size.width / 2, frame.origin.y + frame.size.height / 2)
+        q = self.quartz
+        events = [
+            q.CGEventCreateMouseEvent(None, kind, point, q.kCGMouseButtonLeft)
+            for kind in (q.kCGEventLeftMouseDown, q.kCGEventLeftMouseUp)
+        ]
+        check()
+        self.verify_hit(pid, item, point)
+        confirm()
+        for event in events:
+            q.CGEventPost(q.kCGHIDEventTap, event)
 
     def capture(self, pid, window):
         # Only capture an unambiguous single window owned by this application.
