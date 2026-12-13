@@ -3136,8 +3136,9 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Permissions", exact=True).click()
-    heading = page.get_by_role("heading", name="Reflexio uses the macOS access of Wave.")
-    expect(heading).to_be_visible()
+    expect(page.locator("#macPermissionsPage .status-card")).to_have_count(0)
+    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    expect(refresh.locator("svg")).to_be_visible()
     rows = page.locator("#macPermissionList > li")
     # A browser asks for its own microphone, and only the desktop app shows notifications.
     expect(rows).to_have_count(5)

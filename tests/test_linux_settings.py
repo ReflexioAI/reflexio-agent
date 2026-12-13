@@ -102,7 +102,7 @@ def test_linux_permission_actions(chat_page: Page):
     )
     page.reload()
     open_settings(page, "Permissions")
-    expect(page.get_by_role("heading", name="Linux permissions")).to_be_visible()
+    expect(page.locator("#refreshMacPermissions svg")).to_be_visible()
     rows = page.locator("#macPermissionList > li")
     expect(rows).to_have_count(2)
     expect(rows.locator("button")).to_have_count(2)

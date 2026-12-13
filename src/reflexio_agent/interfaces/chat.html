@@ -520,15 +520,13 @@
   </main>
   <main id="macPermissionsPage" class="settings-page settings-pane" aria-labelledby="macPermissionsNav" hidden>
     <div class="settings-content">
-      <section class="settings-card status-card" aria-labelledby="macAccessHeading">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-        <div>
-          <h2 id="macAccessHeading">Reflexio uses the macOS access of the app that started it.</h2>
-          <p class="settings-hint">macOS grants access to the app that started the agent service, such as your terminal. Reflexio asks only when you use a feature or choose an action here.</p>
-        </div>
-        <button type="button" id="refreshMacPermissions">Refresh</button>
-      </section>
-      <p id="macPermissionsStatus" class="settings-status" role="status"></p>
+      <div class="permission-toolbar">
+        <p id="macPermissionsStatus" class="settings-status" role="status"></p>
+        <button type="button" id="refreshMacPermissions">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5"/></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
       <ul id="macPermissionList" class="settings-card" aria-label="Permissions"></ul>
     </div>
   </main>
@@ -2057,10 +2055,6 @@
     }
     function renderPermissions(state, focus) {
       macPermissionsApp = state.app || "";
-      el("#macAccessHeading").nextElementSibling.hidden = linuxPermissions;
-      el("#macAccessHeading").textContent = linuxPermissions ? localize("Linux permissions") : state.app
-        ? localize("Reflexio uses the macOS access of {app}.").replace("{app}", state.app)
-        : localize("Reflexio uses the macOS access of the app that started it.");
       const list = el("#macPermissionList");
       const focused = document.activeElement?.closest?.("#macPermissionList [data-kind]");
       focus ||= focused?.dataset.kind;
