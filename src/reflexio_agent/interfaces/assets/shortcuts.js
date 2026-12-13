@@ -12,16 +12,16 @@ function setupShortcuts({el, node, actions, dictation}) {
       return cap;
     }));
   }
-  // Turn a keydown into an Electron accelerator. The physical key keeps Option and Shift from
-  // changing the character, and at least one modifier other than Shift is required so a
-  // system-wide shortcut never swallows ordinary typing.
+  // Follow the keyboard layout for letters. Fall back to the physical key
+  // when Option produces a symbol or the layout uses non-Latin characters.
   const codeKeys = {Space: "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete",
     Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowUp: "Up", ArrowDown: "Down",
     ArrowLeft: "Left", ArrowRight: "Right", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
     Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`", Backslash: "\\"};
   function acceleratorFor(event) {
     const code = event.code;
-    const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5)
+    const key = /^[a-z]$/i.test(event.key) ? event.key.toUpperCase()
+      : /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5)
       : /^F(?:[1-9]|1\d|2[0-4])$/.test(code) ? code : codeKeys[code];
     if (!key) return null;
     const parts = [];
@@ -58,17 +58,20 @@ function setupShortcuts({el, node, actions, dictation}) {
     // Keep existing single dictation shortcuts and the empty (disabled) preference.
     const saved = bridge ? localStorage.getItem(storage) : null;
     const keys = saved === null ? [initial] : saved.split(" ").filter(Boolean);
-    items.push({id, group, title, hint, storage, initial, keys});
+    items.push({id, group, title, hint, storage, initial, keys, custom: saved !== null});
   }
   const voice = items.find(item => item.id === "dictation");
-  // A dictation binding saved before these app defaults existed takes precedence.
-  if (voice) {
-    for (const item of items) {
-      if (item !== voice) item.keys = item.keys.filter(key => !voice.keys.includes(key));
-    }
+  // Saved choices, including legacy dictation bindings, outrank new defaults.
+  const claimed = new Set(items.filter(item => item.custom).flatMap(item => item.keys));
+  for (const item of items) {
+    if (!item.custom && claimed.has(item.initial)) item.keys = [];
   }
   let activeVoice = [];
-  let group = "All", recording = null, saving = false;
+  let group = "All", recording = null;
+  function busy(value) {
+    list.inert = value;
+    list.setAttribute("aria-busy", String(value));
+  }
   function matches(item) {
     const text = [localize(item.title), localize(item.hint), localize(item.group), ...item.keys,
       ...item.keys.map(key => key.split("+").map(part => keyLabels[part] || part).join("+"))].join(" ");
@@ -153,7 +156,7 @@ function setupShortcuts({el, node, actions, dictation}) {
   const register = keys => bridge.setDictation(keys.length > 1 ? keys : keys[0] || "").catch(() => false);
   // At launch or after recording, one busy system shortcut should not disable the rest.
   async function restoreVoice() {
-    saving = true;
+    busy(true);
     const available = [];
     if (await register(voice.keys)) available.push(...voice.keys);
     else if (voice.keys.length > 1) {
@@ -162,35 +165,41 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
     }
     activeVoice = available;
-    saving = false;
-    const focused = voice.row.contains(document.activeElement);
+    busy(false);
     renderItem(voice);
-    if (focused) voice.row.querySelector("button").focus({preventScroll: true});
     if (available.length !== voice.keys.length) status.textContent = localize(unavailable);
   }
   async function save(item, keys, editedIndex = null) {
-    if (saving) return;
-    saving = true;
+    if (list.inert) return;
+    busy(true);
     const conflict = new Set(keys).size !== keys.length ||
       items.some(other => other !== item && keys.some(key => other.keys.includes(key)));
     // A saved, unavailable key can be removed or left alone during another edit.
     const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || activeVoice.includes(key));
     const accepted = !conflict && (item !== voice || await register(requested));
     if (accepted) {
+      try {
+        if (keys.length === 1 && keys[0] === item.initial) localStorage.removeItem(item.storage);
+        else localStorage.setItem(item.storage, keys.join(" "));
+      } catch {
+        if (voice && (item === voice || editedIndex !== null)) await restoreVoice();
+        busy(false);
+        renderItem(item);
+        status.textContent = localize("Couldn’t save. Try again.");
+        return;
+      }
       if (item === voice) activeVoice = requested;
       item.keys = keys;
-      if (keys.length === 1 && keys[0] === item.initial) localStorage.removeItem(item.storage);
-      else localStorage.setItem(item.storage, keys.join(" "));
     }
     status.textContent = localize(accepted ? "Shortcut saved." : conflict ? "Shortcut already in use." : unavailable);
     if (editedIndex !== null && voice && (item !== voice || !accepted)) await restoreVoice();
-    saving = false;
+    busy(false);
     renderItem(item);
     filter();
     (item.row.hidden ? search : item.row.querySelector("button")).focus({preventScroll: true});
   }
   function record(item, index, button) {
-    if (saving || recording) return;
+    if (list.inert || recording) return;
     // Release system bindings while listening, so even a conflicting key reaches the editor.
     if (voice) void register([]);
     recording = {item, index, button};
@@ -200,13 +209,13 @@ function setupShortcuts({el, node, actions, dictation}) {
     button.focus();
     button.onblur = cancel;
   }
-  function cancel() {
+  async function cancel() {
     if (!recording) return;
     const {item, button} = recording;
     recording = null;
     button.onblur = null;
-    if (voice) void restoreVoice();
     const focused = document.activeElement === button;
+    if (voice) await restoreVoice();
     renderItem(item);
     if (focused) item.row.querySelector("button").focus();
   }

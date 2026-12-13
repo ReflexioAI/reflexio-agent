@@ -335,6 +335,29 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     expect(page.locator("#dictationUsage kbd")).to_have_text(["⌥", "⇧", "B"])
 
 
+def test_shortcuts_saved_binding_wins_over_displaced_default(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""(() => {
+        Object.defineProperty(navigator, "platform", {value: "MacIntel"});
+        window.reflexioShortcuts = {
+          setDictation: () => new Promise(resolve => { window.readyKeys = () => resolve(true); }),
+          onDictation() {},
+        };
+    })()""")
+    page.evaluate('localStorage["shortcut.search"] = "CommandOrControl+N"')
+    page.reload()
+    page.keyboard.press("Meta+,")
+    page.locator("#shortcutsNav").click()
+    expect(page.locator("#shortcutList")).to_have_attribute("inert", "")
+    page.evaluate("readyKeys()")
+    expect(page.locator("#shortcutList")).not_to_have_attribute("inert", "")
+    expect(page.locator("#newChatShortcut")).to_have_text("Not set")
+    page.locator("#shortcutSearch").dispatch_event(
+        "keydown", {"key": "n", "code": "KeyL", "metaKey": True}
+    )
+    expect(page.locator("#searchQuery")).to_be_focused()
+
+
 def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
     page = chat_page
     page.add_init_script("""(() => {
