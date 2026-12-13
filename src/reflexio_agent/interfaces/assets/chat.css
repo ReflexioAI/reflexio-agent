@@ -893,6 +893,10 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .detail-window meter { grid-column: 1 / -1; grid-row: 2; width: 100%; }
 #detailName { margin-right: auto; }
 
+#personalPermissions { display: grid; gap: 12px; }
+#personalPermissions:empty { display: none; }
+#personalPermissions .settings-group-heading { margin: 0; }
+#personalPermissions .settings-hint { margin: 0 0 10px; }
 .personal-shortcuts { margin-top: 12px; overflow-wrap: anywhere; }
 #hostApproval {
   display: grid; flex: none; gap: .5rem;

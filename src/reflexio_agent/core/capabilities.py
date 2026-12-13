@@ -25,6 +25,8 @@ class Capabilities:
     host_prompt: Callable[..., Any] | None = None
     # A model reviewer screens host command batches before asking the user.
     review_host: bool = False
+    # The local chat can request host data through source-specific permissions.
+    personal_access: bool = False
     # The model may open supported Mac apps.
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
@@ -44,6 +46,7 @@ class Capabilities:
             host_prompt=None,
             review_host=False,
             app_access=False,
+            personal_access=False,
             notifications=False,
             reminders_list=None,
         )

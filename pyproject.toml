@@ -33,10 +33,18 @@ dependencies = [
     "sherpa-onnx",
     "pypdf>=7.3.1",
     "defusedxml>=0.7.1",
+    "vobject>=0.9.9",
+    "babel>=2.16",
+    "tzlocal>=5",
 ]
 
 [project.scripts]
 reflexio-agent = "reflexio_agent.cli:agent_main"
+
+[project.optional-dependencies]
+integrations = [
+    "mcp>=1.26,<2",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.21"]

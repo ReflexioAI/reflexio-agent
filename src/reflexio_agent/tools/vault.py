@@ -310,7 +310,7 @@ def execute(root: Path, args: dict) -> dict:
             ) from None
 
 
-def operate(root: Path, args: dict) -> dict:
+def operate(root: Path, args: dict, *, extension=".md") -> dict:
     op, path = args["op"], args.get("path", "")
     if op == "list":
         with directory(root, note_parts(path) if path != "" else ()) as fd:
@@ -318,7 +318,7 @@ def operate(root: Path, args: dict) -> dict:
     if op not in {"read", "create", "update", "delete"}:
         raise ValueError("Choose list, read, create, update, or delete.")
     *parents, name = note_parts(path)
-    if not markdown(name):
+    if not name.lower().endswith(extension):
         raise ValueError("Choose a Markdown note ending in .md.")
     new = b""
     if op in {"create", "update"}:

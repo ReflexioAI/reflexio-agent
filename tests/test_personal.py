@@ -34,7 +34,7 @@ def test_region_only_after_approval_in_local_turn(mac, tmp_path):
         browser,
         Mock(),
         workspace=tmp_path,
-        capabilities=Capabilities(app_access=True),
+        capabilities=Capabilities(personal_access=True),
     )
     mac.return_value = {"returncode": 0, "output": '{"locale":"example"}'}
     action = {"tool": "personal", "args": {"op": "read", "source": "region"}}
@@ -102,9 +102,6 @@ def test_personal_allowlist(mac):
     ]:
         with pytest.raises(ValueError):
             personal.execute(args, approve, Mock())
-    personal.sys.platform = "linux"
-    with pytest.raises(ValueError, match="Mac"):
-        personal.execute(dict(op="read", source="region"), approve, Mock())
     approve.assert_not_called()
     mac.assert_not_called()
 
@@ -115,13 +112,20 @@ def test_personal_allowlist(mac):
 def test_personal_approval(chat_page):
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
-    page.get_by_role("button", name="Computer Use").click()
-    update = page.get_by_role("switch", name="Update health data")
+    page.get_by_role("button", name="Personal data").click()
+    update = page.locator("#update-health")
     expect(update).to_be_enabled()
-    expect(update).not_to_be_checked()
-    update.check()
+    expect(update).to_have_value("block")
+    update.select_option("ask")
     expect(page.locator("#personalStatus")).to_have_text("Permission saved.")
-    expect(page.get_by_role("switch", name="Read health summary")).not_to_be_checked()
+    expect(page.locator("#read-health")).to_have_value("block")
+    expect(update).to_have_value("ask")
+    page.locator("#source-health").select_option("files")
+    expect(update).to_have_value("block")
+    page.locator("#source-health").select_option("shortcuts")
+    expect(page.locator("#source-health")).to_have_value("shortcuts")
+    update.select_option("ask")
+    expect(update).to_have_value("ask")
     page.get_by_role("button", name="Back to chat").click()
     message = page.get_by_role("textbox", name="Message")
     message.fill("personal synthetic update")
@@ -136,7 +140,7 @@ def test_personal_approval(chat_page):
 @pytest.mark.unit
 def test_revoke_during_approval(mac, tmp_path):
     rules = PermissionRules(tmp_path)
-    caps = Capabilities(app_access=True)
+    caps = Capabilities(personal_access=True)
     assert "read:health" in build_system_prompt([], caps)
     assert "read:health" not in build_system_prompt([], caps.delegated())
     with pytest.raises(ValueError):
@@ -153,3 +157,187 @@ def test_revoke_during_approval(mac, tmp_path):
         personal.execute(dict(op="read", source="health"), approve, Mock())
     approve.assert_not_called()
     mac.assert_not_called()
+
+
+@pytest.mark.unit
+def test_linux_permissions(mac, tmp_path, monkeypatch):
+    personal.sys.platform = "linux"
+    rules = PermissionRules(tmp_path)
+    rules.set("personal", "read:region", "allow")
+    monkeypatch.setattr(personal.locale, "getlocale", lambda: ("en_GB", "utf8"))
+    approve = Mock()
+    assert personal.execute(dict(op="read", source="region"), approve, Mock())["currency"] == "GBP"
+    approve.assert_not_called()
+    monkeypatch.setattr(personal.locale, "getlocale", lambda: ("xx_XX", "utf8"))
+    assert "currency" not in personal.region(Mock())
+
+    def locate(_, target, pump):
+        target["position"] = {"latitude": 12.34, "longitude": 56.78}
+
+    assert personal.execute(dict(op="read", source="location"), locate, Mock())["latitude"] == 12.34
+    assert personal.providers("other", False, {}) == []
+    with pytest.raises(ValueError):
+        personal.execute(dict(op="send", source="region"), approve, Mock())
+    assert "Host regional preferences" in personal.instructions()
+    assert "files" in personal.instructions()
+    mac.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("source", "name", "text"),
+    [
+        (
+            "calendar",
+            "one.ics",
+            "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:123\nSUMMARY:First\nDTSTART:20261010T110000Z\nEND:VEVENT\nEND:VCALENDAR",
+        ),
+        (
+            "tasks",
+            "one.ics",
+            "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VTODO\nUID:123\nSUMMARY:First\nEND:VTODO\nEND:VCALENDAR",
+        ),
+        ("contacts", "one.vcf", "BEGIN:VCARD\nVERSION:3.0\nUID:123\nFN:First\nEND:VCARD"),
+        ("health", "one.md", "First summary"),
+        ("finance", "one.md", "First budget"),
+    ],
+)
+def test_personal_files(mac, tmp_path, source, name, text):
+    personal.sys.platform = "linux"
+    approval = Mock()
+
+    def run(op, **args):
+        return personal.execute(dict(op=op, source=source, **args), approval, Mock())
+
+    assert not run("read")["ids"]
+    result = run("create", id=name, text=text)
+    assert run("read")["ids"] == [name]
+    assert run("read", id=name)["content"] == text
+    assert approval.call_count == 4
+    rev = result["revision"]
+    if source == "contacts":
+        with pytest.raises(ValueError, match="UID"):
+            run("update", id=name, revision=rev, text=text.replace("123", "other"))
+        PermissionRules(tmp_path).set("personal", "read:contacts", "allow")
+        approval.reset_mock()
+        run("read", id=name)
+        approval.assert_not_called()
+    changed = run("update", id=name, revision=rev, text=text.replace("First", "Next"))
+    assert (tmp_path / "personal" / changed["previous_version"]).read_text() == text
+    with pytest.raises(ValueError, match="changed"):
+        run("delete", id=name, revision=rev)
+    run("delete", id=name, revision=changed["revision"])
+    assert not run("read")["ids"]
+
+
+@pytest.mark.unit
+def test_bad_records(mac, tmp_path):
+    from reflexio_agent.tools import personal_files as files
+
+    personal.sys.platform = "linux"
+    for op, args in [
+        ("read", {"offset": -1}),
+        ("read", {"id": "../test.md"}),
+        ("read", {"id": "sub/test.md"}),
+        ("create", {"id": "test.md", "text": ""}),
+        ("update", {"id": "test.md", "text": "test"}),
+    ]:
+        with pytest.raises(ValueError):
+            personal.execute(dict(op=op, source="health", **args), Mock(), Mock())
+    for source, text in [
+        ("contacts", "invalid"),
+        ("contacts", "BEGIN:VCARD\nFN:\nEND:VCARD"),
+        ("contacts", "BEGIN:VCARD\nFN:Name\nUID:\nEND:VCARD"),
+        (
+            "calendar",
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nEND:VEVENT\nBEGIN:VTODO\nUID:2\nEND:VTODO\nEND:VCALENDAR",
+        ),
+    ]:
+        with pytest.raises(ValueError):
+            files.identity(source, text)
+    folder = tmp_path / "personal" / "health"
+    folder.mkdir(parents=True)
+    (folder / "big.md").write_text("a" * 8193)
+    with pytest.raises(ValueError, match="8 KiB"):
+        personal.execute(dict(op="read", source="health", id="big.md"), Mock(), Mock())
+    (folder / "linked.md").symlink_to(folder / "big.md")
+    with pytest.raises(OSError):
+        personal.execute(dict(op="read", source="health", id="linked.md"), Mock(), Mock())
+
+
+@pytest.mark.unit
+def test_connectors(mac, monkeypatch, tmp_path):
+    import json
+    from contextlib import asynccontextmanager, nullcontext
+
+    from reflexio_agent.tools import personal_connectors as connectors
+
+    path = tmp_path / "personal-integrations.json"
+    path.write_text("{")
+    assert connectors.configured() == {}
+    rules = PermissionRules(tmp_path)
+    rules.personal_source("finance", "integration")
+    rules.set("personal", "read:finance", "ask")
+    args = dict(op="read", source="finance")
+
+    def set_url(url):
+        path.write_text(json.dumps({"read:finance": {"url": url}}))
+
+    for url in ["http://example.org", "https://example.org/?key=test"]:
+        set_url(url)
+        with pytest.raises(ValueError, match="URL"):
+            personal.execute(args, Mock(), Mock())
+    set_url("https://example.org")
+    with pytest.raises(ValueError, match="changed"):
+        personal.execute(args, lambda *_: set_url("https://another.example.org"), Mock())
+    response = Mock()
+    monkeypatch.setattr(connectors.httpx, "stream", lambda *a, **kw: nullcontext(response))
+    response.iter_bytes.return_value = [b"OK"]
+    assert personal.execute(args, Mock(), Mock()) == {"output": "OK"}
+    response.iter_bytes.return_value = [b"a" * 8193]
+    with pytest.raises(ValueError, match="8 KiB"):
+        connectors.execute("http://localhost", None, "example")
+
+    @asynccontextmanager
+    async def transport(*args, **kwargs):
+        yield (None, None, None)
+
+    class Session:
+        error = False
+
+        async def initialize(self):
+            pass
+
+        async def call_tool(self, tool, inputs):
+            return SimpleNamespace(
+                content=[SimpleNamespace(type="text", text="ok")], isError=self.error
+            )
+
+    sdk = SimpleNamespace(
+        streamable_http_client=transport, ClientSession=lambda *_: nullcontext(Session())
+    )
+    monkeypatch.setattr(connectors, "import_module", lambda _: sdk)
+    assert connectors.execute("example", "get", None) == {"output": "ok"}
+    Session.error = True
+    with pytest.raises(ValueError, match="Integration failed"):
+        connectors.execute("example", "get", None)
+    monkeypatch.setattr(connectors, "import_module", Mock(side_effect=ImportError()))
+    with pytest.raises(ValueError, match="integrations extra"):
+        connectors.execute("example", "get", None)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_browser_location(chat_page):
+    page = chat_page
+    page.context.set_geolocation({"latitude": 12.346789, "longitude": -23.45678})
+    page.context.grant_permissions(["geolocation"])
+    field = page.get_by_role("textbox", name="Message")
+    field.fill("personal location")
+    field.press("Enter")
+    page.get_by_role("button", name="Allow once").click()
+    reply = page.get_by_label("Assistant reply").last
+    expect(reply).to_contain_text("12.35")
+    expect(reply).to_contain_text("-23.46")
+    expect(reply).not_to_contain_text("12.346")

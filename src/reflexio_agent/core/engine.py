@@ -168,7 +168,7 @@ class Environment:
             return vault.execute(self.vault_root, args)
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
-        if tool == "personal" and self.capabilities.app_access and self.browser.prompt:
+        if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
