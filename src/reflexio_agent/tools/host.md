@@ -10,6 +10,6 @@ host_command(commands, optional cwd) accepts an ordered list of argument lists,
 for example {"tool":"host_command","args":{"commands":[["uname","-s"]]}}.
 The working directory defaults to the host user's home. Commands stop after the
 first failure. Use the returned output and exit status to report the result.
-Each command stops when its output exceeds 8 KiB. For searches, logs and source
-reads, limit matches or read a small line range. If output is cut off, request
-a narrower range or fewer matches instead of retrying a broad read.
+Each host command has 30 seconds. A truncated result contains the last 8 KiB of
+output. Check returncode, then request a narrower range if necessary. Prefer
+structured output and non-interactive flags. Inspect --help when unsure of usage.

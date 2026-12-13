@@ -58,7 +58,7 @@ def operating_system():
     return "macOS" if name == "Darwin" else name
 
 
-def execute(args, approve, check, event):
+def prepare(args):
     cwd = Path(args.get("cwd", str(Path.home()))).expanduser().resolve(strict=True)
     if not cwd.is_dir():
         raise ValueError("Choose an existing host directory.")
@@ -88,12 +88,18 @@ def execute(args, approve, check, event):
     details = {"host": socket.gethostname(), "cwd": str(cwd), "commands": commands}
     if len(json.dumps(details)) > 8192:
         raise ValueError("Host command request exceeds the approval display limit.")
+    return details, env
+
+
+def execute(args, approve, check, event):
+    details, env = prepare(args)
+    cwd, commands = details["cwd"], details["commands"]
     approve(details, check)
     results = []
     for argv in commands:
         check()
         event("host_command", {"cwd": str(cwd), "argv": argv})
-        result = command(argv, timeout=30, cwd=cwd, env=env, check=check, limit=8192)
+        result = command(argv, timeout=30, cwd=cwd, env=env, check=check, limit=8192, tail=True)
         results.append(result)
         if result["returncode"]:
             break

@@ -71,6 +71,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     execution = resources.joinpath("tools", contract).read_text(encoding="utf-8").strip()
     if host_commands:
         execution = execution.replace("{host_os}", operating_system())
+    if host_commands and capabilities.terminals:
+        execution += "\n\n" + resources.joinpath("tools", "terminal.md").read_text(encoding="utf-8")
     if capabilities.personal_access:
         tools += personal.instructions()
     if app_access:

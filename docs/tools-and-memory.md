@@ -93,7 +93,9 @@ and ask “Is Docker ready on this computer?” Review the host, directory and e
 argument in the banner above the composer. Choose **Run once** or **Decline** for each batch. **Terminal permissions** in **Settings → General** defaults to **Ask for approval**. Select **Workspace only** to keep commands in the isolated Docker workspace. The preference is saved in this browser and applies when you send a new message or regenerate a reply.
 The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
 recorded in the conversation and sent to the configured model. Stop cancels the
-active foreground command. Each command has a 30-second limit.
+active foreground command. Each foreground host command has a 30-second limit.
+A verbose command can finish normally. Reflexio shows the last 8 KiB of host
+output or 64 KiB of workspace output and flags a shortened result.
 
 Desktop and local web chat can approve requests. On a phone use the paired
 HTTPS address described in the connection guide and enter the remote approval key printed by the host service. Plain HTTP chat can request a
@@ -123,3 +125,26 @@ and fresh observations each time.
 In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for paired Chrome. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the Chrome pairing changes. An effective block takes precedence over an earlier temporary approval.
 
 Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in Chrome before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use Chrome's normal networking.
+
+## Terminal jobs
+
+In local web, desktop or interactive terminal chat, try “Run my test suite in
+the background and report the exit code.” Use **Ask for approval** or **Review
+commands with AI** to enable host jobs. Paired devices, delegated work, and
+workspace-only turns cannot operate the terminal tool. Changing the mode affects
+future requests. Stop already running jobs separately.
+
+Expand a job above the composer to see its latest output or choose **Stop
+process**. For interactive programs, **Send line** submits one line with Enter.
+The agent also needs permission to send a line. Avoid passwords and private
+input. Programs may echo it and the provider can receive output when the agent
+reads it. In the interactive CLI, use `/jobs` for status and `/stop-job ID` to
+stop a job. Quit ends that client's jobs.
+
+Jobs run for up to 15 minutes. Reloading the browser reconnects to the service.
+Output stays in a bounded in-memory buffer, and recent status records stay in
+the conversation folder. The agent can request a best-effort 80×24 screen view
+of an interactive program. Styling and complex full-screen interactions may
+differ from a native terminal. On service shutdown, managed processes are
+stopped. After an unexpected disconnect, ask for the job's status. An unknown
+outcome needs verification before retrying.

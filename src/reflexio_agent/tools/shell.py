@@ -32,12 +32,14 @@ def command(
     timeout: int,
     stdin: str | None = None,
     limit=65536,
+    tail=False,
     cwd=None,
     env=None,
     check=None,
 ) -> dict[str, Any]:
     """Bound output and host wait time, including tools that spawn subprocesses."""
     output = bytearray()
+    truncated = False
     error = ""
     with ExitStack() as stack:
         input_file = stack.enter_context(tempfile.TemporaryFile())
@@ -85,6 +87,10 @@ def command(
                     continue
                 output.extend(chunk)
                 if len(output) > limit:
+                    if tail:
+                        del output[:-limit]
+                        truncated = True
+                        continue
                     del output[limit:]
                     error = f"Output exceeded {limit // 1024} KiB"
                     break
@@ -97,6 +103,7 @@ def command(
             process.wait()
             error = "Command timed out"
         return {
+            **({"truncated": True} if truncated else {}),
             "output": output.decode(errors="replace"),
             "returncode": -1 if error else process.returncode,
             "exception_info": error,
@@ -165,7 +172,9 @@ def shell(workspace, script):
         if imported["returncode"]:
             raise ValueError("Cannot load task workspace")
         result = command(
-            ["docker", "exec", name, "timeout", "-k", "1", "25", "bash", "-c", script], timeout=28
+            ["docker", "exec", name, "timeout", "-k", "1", "25", "bash", "-c", script],
+            timeout=28,
+            tail=True,
         )
         if result["exception_info"] or result["returncode"] in (124, 137):
             return result
