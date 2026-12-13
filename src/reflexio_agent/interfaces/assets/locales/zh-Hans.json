@@ -847,6 +847,7 @@
     "Bring window forward": "将窗口置于前台",
     "Wait for text": "等待文本出现",
     "Replace field contents": "替换字段内容",
+    "Replace selection": "替换所选内容",
     "Insert text at selection": "在选中位置插入文本",
     "Activate control": "激活控件",
     "Scroll up": "向上滚动",

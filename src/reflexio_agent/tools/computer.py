@@ -60,7 +60,9 @@ class Computer:
             if type(index) is not int or index not in self.rows:
                 raise ValueError(STALE)
             details["control"] = self.rows[index]
-            if op == "insert_text" and "selection" not in self.rows[index]:
+            if op == "insert_text" and (
+                "selection" not in self.rows[index] or "Value" not in self.rows[index]
+            ):
                 raise ValueError("Selection unavailable. Inspect a text field first.")
             if self.rows[index].get("shortened"):
                 raise ValueError(
@@ -74,7 +76,8 @@ class Computer:
         query = args.get("query", "")
         if not isinstance(query, str) or (op == "wait" and not query.strip()):
             raise ValueError("Provide query text.")
-        approve("computer", details, None)
+        # The local approval supplies a guard that rechecks app blocks and cancellation.
+        check = approve("computer", details, None) or check
         check()
         with _CONTROL:
             check()
@@ -107,6 +110,7 @@ class Computer:
                 or mac.get(self.window, "Title") != self.title
             ):
                 raise ValueError(STALE)
+            check()
             if op == "screenshot":
                 self.image = mac.capture(pid, self.window)
                 return {"captured": self.title}
@@ -157,6 +161,7 @@ class Computer:
     def observe(self, mac, check, query, diff=False):
         previous = {item: index for index, item in self.items.items()}
         items, rows = {}, {}
+        visited = set()
         pending: list[tuple[object, int | None]] = [(self.window, None)]
         deadline = time.monotonic() + 4
         size = 0
@@ -164,8 +169,11 @@ class Computer:
         while pending and len(items) < 200 and size < 20000 and time.monotonic() < deadline:
             check()
             item, parent = pending.pop()
+            if item in visited:
+                continue
+            visited.add(item)
             row = self.describe(mac, item)
-            if not row or item in items:
+            if not row:
                 continue
             index = previous.get(item)
             if index is None:
@@ -177,6 +185,7 @@ class Computer:
             children = mac.get(item, "Children") or []
             clipped |= len(children) > 200 or bool(row.get("shortened"))
             pending.extend((child, index) for child in reversed(children[:200]))
+        check()
         self.title = mac.get(self.window, "Title")
         self.created = time.monotonic()
         self.snapshot = uuid4().hex[:12]

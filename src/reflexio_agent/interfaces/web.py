@@ -770,7 +770,8 @@ def serve(
                             raise ValueError("App blocked in Computer Use settings.")
 
                     check_control()
-                    return browser_requests.ask(s.id, action, target, check_control, pump)
+                    browser_requests.ask(s.id, action, target, check_control, pump)
+                    return check_control
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
                     if decision == "block":

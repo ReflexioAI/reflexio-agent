@@ -847,6 +847,7 @@
     "Bring window forward": "창을 앞으로 가져오기",
     "Wait for text": "텍스트 대기",
     "Replace field contents": "필드 내용 교체",
+    "Replace selection": "선택 영역 교체",
     "Insert text at selection": "선택 영역에 텍스트 삽입",
     "Activate control": "컨트롤 활성화",
     "Scroll up": "위로 스크롤",

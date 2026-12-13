@@ -211,3 +211,16 @@ def test_changed_window_selection_and_clipped_field(desktop):
     with pytest.raises(ValueError, match="truncated"):
         run("set_value", element=4, value="overwrite")
     mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+def test_guard_after_approval_and_cyclic_tree(desktop):
+    run, mac, attrs, approve = desktop
+    attrs["editor"]["Children"].append("editor")
+    (window,) = run("windows", app="TextEdit")["windows"]
+    assert len(run("inspect", app="TextEdit", window=window)["elements"]) == 2
+    guard = Mock(side_effect=[None, ValueError("blocked")])
+    approve.return_value = guard
+    with pytest.raises(ValueError, match="blocked"):
+        run("set_value", element=2, value="update")
+    mac.act.assert_not_called()

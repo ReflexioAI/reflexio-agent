@@ -847,6 +847,7 @@
     "Bring window forward": "ウインドウを前面に移動",
     "Wait for text": "テキストを待機",
     "Replace field contents": "フィールドの内容を置換",
+    "Replace selection": "選択範囲を置換",
     "Insert text at selection": "選択箇所にテキストを挿入",
     "Activate control": "コントロールを操作",
     "Scroll up": "上にスクロール",

@@ -40,7 +40,10 @@ class Mac:
         return apps
 
     def get(self, item, key):
+        self.ax.AXUIElementSetMessagingTimeout(item, 0.5)
         error, value = self.ax.AXUIElementCopyAttributeValue(item, "AX" + key, None)
+        if error == -25204:  # kAXErrorCannotComplete
+            raise ValueError("App did not respond. Inspect before retrying any action.")
         return None if error else value
 
     def selection(self, item):
@@ -53,7 +56,6 @@ class Mac:
 
     def windows(self, pid):
         app = self.ax.AXUIElementCreateApplication(pid)
-        self.ax.AXUIElementSetMessagingTimeout(app, 0.5)
         return list(self.get(app, "Windows") or [])[:32]
 
     def act(self, item, op, value):
