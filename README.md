@@ -100,12 +100,21 @@ off. Changes always need your approval.
 
 ## Tasks on Mac and Linux
 
-Open **Tasks** and select **+** to create a task. You can also ask in local
-chat to create, edit, reschedule, complete or delete a task. Undated items appear in **Inbox**. Dates group tasks into
-**Overdue**, **Today** and **Upcoming**. Click a title for full notes, tags,
-checklist, flag, priority, date, time and repeat. Use the three dots for
-details and links to the originating chat or run. Active tasks from the
-current conversation also appear below the composer.
+Open **Tasks** and select **+**. Type or dictate a task and press Enter or
+**+** to save. Dictation is transcribed locally. The configured AI provider
+receives the entered text to extract a title, notes, location, tags, priority
+and schedule. Use the icons below the text to override individual fields.
+If parsing fails, review the original text and save manually. Ownership is
+always a manual choice. A due time schedules a task reminder, not a device alarm.
+
+**All** includes undated and overdue tasks. **Today** shows tasks due today
+and **Upcoming** shows later dates. Filter by owner or status, including
+**Archived**, or search task titles, descriptions, dates, locations and tags.
+Archiving pauses reminders and queued work until you unarchive the task.
+Click a title to edit its details. Use **⋯** to copy the title and description,
+delete, archive, complete or open the task, or follow links to a chat or run.
+You can also manage tasks in local chat. Active tasks from the current
+conversation appear below the composer.
 
 Open **Settings → Tasks** for the path on the host. Each task is one UTF-8
 iCalendar file with one VTODO and a unique UID in `~/.reflexio-agent/tasks/`.

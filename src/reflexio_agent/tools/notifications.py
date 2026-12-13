@@ -186,6 +186,7 @@ def daily(state, now, task_access):
             item
             for item in items
             if item.get("owner") != "reflexio"
+            and not item.get("archived")
             and not item["done"]
             and item["due"]
             and item["due"] <= today

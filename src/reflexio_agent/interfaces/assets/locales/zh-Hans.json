@@ -3,9 +3,7 @@
   "messages": {
     "Add a task": "添加任务",
     "Add": "添加",
-    "Add a task here or ask in chat.": "在这里添加任务，或在聊天中让助手添加。",
     "Tasks": "任务",
-    "{done} of {total} completed": "已完成 {done}/{total} 项",
     "Completed": "已完成",
     "Today": "今天",
     "Upcoming": "即将到期",
@@ -851,9 +849,22 @@
     "Scroll down": "向下滚动",
     "New value": "新值",
     "Task files": "任务文件",
-    "Download .ics": "下载 .ics",
     "Skipped invalid or duplicate files": "已跳过无效或重复的文件",
     "Could not load task files. Check the folder and try again.": "无法加载任务文件。请检查文件夹后重试。",
-    "Optional access for Apple Reminders. Tasks uses local files.": "可选择是否允许访问 Apple 提醒事项。任务使用本地文件。"
+    "Optional access for Apple Reminders. Tasks uses local files.": "可选择是否允许访问 Apple 提醒事项。任务使用本地文件。",
+    "Search tasks": "搜索任务",
+    "Sort by": "排序方式",
+    "Recent": "最近创建",
+    "Reset": "重置",
+    "Location": "地点",
+    "Reading task…": "正在解析任务…",
+    "Could not parse task. Review and save manually.": "无法解析任务。请检查并手动保存。",
+    "Copy": "复制",
+    "Could not copy.": "无法复制。",
+    "Delete task?": "删除任务？",
+    "Complete": "标为已完成",
+    "Reopen": "重新打开",
+    "Open task": "打开任务",
+    "No tasks": "暂无任务"
   }
 }

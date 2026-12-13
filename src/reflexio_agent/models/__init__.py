@@ -274,7 +274,7 @@ class Requests:
                 if (
                     claude
                     or responses_api
-                    or purpose in {"host_review", "search_rewrite", "session_note"}
+                    or purpose in {"host_review", "search_rewrite", "session_note", "task_parse"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")
                 if purpose in {
@@ -285,6 +285,7 @@ class Requests:
                     "host_review",
                     "search_rewrite",
                     "session_note",
+                    "task_parse",
                 }:
                     lines = content.strip().splitlines()
                     if (

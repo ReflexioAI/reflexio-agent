@@ -3,9 +3,7 @@
   "messages": {
     "Add a task": "Añadir tarea",
     "Add": "Añadir",
-    "Add a task here or ask in chat.": "Añade una tarea aquí o pídelo en el chat.",
     "Tasks": "Tareas",
-    "{done} of {total} completed": "{done} de {total} completadas",
     "Completed": "Completadas",
     "Today": "Hoy",
     "Upcoming": "Próximas",
@@ -851,9 +849,22 @@
     "Scroll down": "Desplazar hacia abajo",
     "New value": "Nuevo valor",
     "Task files": "Archivos de tareas",
-    "Download .ics": "Descargar .ics",
     "Skipped invalid or duplicate files": "Archivos no válidos o duplicados omitidos",
     "Could not load task files. Check the folder and try again.": "No se pudieron cargar las tareas. Revisa la carpeta e inténtalo de nuevo.",
-    "Optional access for Apple Reminders. Tasks uses local files.": "Acceso opcional a Recordatorios de Apple. Tareas usa archivos locales."
+    "Optional access for Apple Reminders. Tasks uses local files.": "Acceso opcional a Recordatorios de Apple. Tareas usa archivos locales.",
+    "Search tasks": "Buscar tareas",
+    "Sort by": "Ordenar por",
+    "Recent": "Recientes",
+    "Reset": "Restablecer",
+    "Location": "Ubicación",
+    "Reading task…": "Interpretando tarea…",
+    "Could not parse task. Review and save manually.": "No se pudo interpretar la tarea. Revísala y guárdala manualmente.",
+    "Copy": "Copiar",
+    "Could not copy.": "No se pudo copiar.",
+    "Delete task?": "¿Eliminar tarea?",
+    "Complete": "Completar",
+    "Reopen": "Reabrir",
+    "Open task": "Abrir tarea",
+    "No tasks": "Sin tareas"
   }
 }

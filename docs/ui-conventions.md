@@ -48,13 +48,17 @@ smaller secondary text for descriptions.
 ## Task lists and conversation links
 
 Place the accessible **+** action beside the Tasks heading. Reuse the task
-editor for creation and editing. Keep the file location in Settings → Tasks.
+editor for creation and editing. Start with a single focused text field,
+close and dictation controls, then a row of labeled icons revealing manual
+fields. Manual choices override inferred values. Use **All**, **Today** and
+**Upcoming** as mutually exclusive views with filter and scoped search
+actions on the right. Omit progress counts and repeated date headings. Keep the file location in Settings → Tasks.
 
 Give each task a leading completion checkbox and a separate title button
-that opens its editor. Align the checkbox and vertical three-dot button
+that opens its editor. Align the checkbox and horizontal three-dot button
 with the first title line. Let titles wrap and clamp muted previews to
 three lines. Show deadlines and agent status below the preview. Keep
-secondary metadata and links to chats, runs and Reminders in the row
+secondary metadata and links to chats and runs in the row
 popover. Show the complete description in the editor.
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.

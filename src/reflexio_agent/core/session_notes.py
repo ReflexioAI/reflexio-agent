@@ -98,15 +98,35 @@ def save(
     return {"linked_note": path}
 
 
-def ask_summary(
-    session, rows, media, secret, config, check, *, demo=False, automatic=False, existing_note=None
-):
+def single_request(secret, config, check):
     config = settings() if config is None else config
     if isinstance(secret, tuple):
         endpoint, secret = secret
         if endpoint != config["base_url"]:
             raise ValueError("Provider changed. Restart to enter its key.")
     identity = account = None
+    if config["provider"] == "chatgpt":
+        if secret:
+            raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider.")
+        account = chatgpt.selected_account(config)
+        identity, secret = chatgpt.grant(account=account)
+    elif not secret:
+        secret = credential("get", credential_slot(config, config["provider"], config["base_url"]))
+        if not secret:
+            raise ValueError("Connect an AI provider in Settings.")
+    return Requests(
+        {**config, "calls": 1},
+        lambda *_: None,
+        check,
+        secret=secret,
+        refresh=(lambda: chatgpt.grant(identity, account=account)[1]) if identity else None,
+        plan_identity=identity,
+    )
+
+
+def ask_summary(
+    session, rows, media, secret, config, check, *, demo=False, automatic=False, existing_note=None
+):
     sources = {row["run"]: row["data"] for row in media}
     turns = []
     for row in rows:
@@ -126,15 +146,6 @@ def ask_summary(
         turns = [*turns[:4], *turns[-16:]]
     if demo:
         return {"title": "Conversation summary", "content": turns[-1]["text"]}
-    if config["provider"] == "chatgpt":
-        if secret:
-            raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider.")
-        account = chatgpt.selected_account(config)
-        identity, secret = chatgpt.grant(account=account)
-    elif not secret:
-        secret = credential("get", credential_slot(config, config["provider"], config["base_url"]))
-        if not secret:
-            raise ValueError("Connect an AI provider in Settings.")
     instruction = (
         'Return JSON {"title":"short title","content":"Markdown summary"}. '
         "Use the conversation's language. Capture key facts, decisions and next steps. "
@@ -170,14 +181,7 @@ def ask_summary(
                 mime = IMAGE_TYPES[image_suffix(image)]
                 url = f"data:{mime};base64," + base64.b64encode(image).decode()
                 parts.append({"type": "image_url", "image_url": {"url": url}})
-    requests = Requests(
-        {**config, "calls": 1},
-        lambda *_: None,
-        check,
-        secret=secret,
-        refresh=(lambda: chatgpt.grant(identity, account=account)[1]) if identity else None,
-        plan_identity=identity,
-    )
+    requests = single_request(secret, config, check)
     result = requests.ask(
         [
             {"role": "system", "content": instruction},

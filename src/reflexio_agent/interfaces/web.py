@@ -1076,6 +1076,18 @@ def serve(
                     if not personal_host:
                         return self.reply(403, {})
                     try:
+                        if args["action"] == "parse":
+                            text = args.get("title", "")
+                            if demo:
+                                return self.reply(200, {"title": text})
+                            try:
+                                model = session_notes.single_request(
+                                    secret, settings(), lambda: None
+                                )
+                                parsed = tasks.parse_task(text, model)
+                            except Exception:
+                                return self.reply(409, {})
+                            return self.reply(200, parsed)
                         result = tasks.sidebar(
                             args["action"],
                             args.get("title", ""),
