@@ -989,13 +989,13 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #tasks { overflow-wrap: anywhere; }
 #tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
-#taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
+.tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tasks-heading #tasksTitle { margin: 0; }
+#taskAdd { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+#taskFolder { user-select: text; }
 #taskStatus, #tasks details { color: var(--subtle); }
 #taskStatus { margin: -6px 0 8px; font-size: .875rem; }
 #tasks summary { cursor: pointer; margin: 14px 0; }
-#taskTitle { min-width: 0; width: 100%; }
-#taskAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
-#taskManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
 #taskGroups ul { margin: 0; padding: 0; list-style: none; }
 #taskGroups li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 32px; gap: 10px; align-items: start; padding-block: 10px; }
 #taskGroups input { margin: 1px 0 0 1px; width: 21px; height: 21px; cursor: pointer; accent-color: var(--primary); }
@@ -1023,11 +1023,6 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskSteps > div { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #taskSteps input[type=checkbox] { flex: none; accent-color: var(--primary); }
 #taskSteps button { border: none; background: transparent; }
-@media (max-width: 480px) {
-  #taskAdd button { padding-inline: 9px; }
-  #taskAdd { flex-wrap: wrap; }
-  #taskAdd #taskTitle { flex: 1 1 120px; }
-}
 #taskGroups h3 { margin: 18px 0 2px; font-size: .92rem; }
 #taskGroups h3::after { content: attr(data-count); margin-inline-start: 8px; color: var(--subtle); font-size: .8rem; font-weight: 400; }
 #taskGroups time { color: var(--ink); font-variant-numeric: tabular-nums; }

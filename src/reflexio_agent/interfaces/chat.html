@@ -74,6 +74,7 @@
         <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
         <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
         <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
+        <button id="tasksNav" aria-controls="taskSettingsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg>Tasks</button>
       </div>
     </nav>
   </aside>
@@ -329,15 +330,24 @@
       <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
     </section>
   </main>
+  <main id="taskSettingsPage" class="settings-page settings-pane" aria-labelledby="tasksNav" hidden>
+    <div class="settings-content">
+      <h1>Tasks</h1>
+      <section class="settings-card">
+        <h2>Task files</h2>
+        <p id="taskFolder" class="settings-hint" role="status"></p>
+      </section>
+    </div>
+  </main>
   <main id="tasks" class="settings-page" aria-labelledby="tasksTitle" hidden>
     <div class="settings-content">
-      <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
+      <div class="tasks-heading">
+        <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
+        <button id="taskAdd" class="primary" title="Add a task" aria-label="Add a task" aria-haspopup="dialog" aria-controls="taskEditor">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
       <p id="taskStatus" role="status"></p>
-      <form id="taskAdd" hidden>
-        <input id="taskTitle" aria-label="Add a task" placeholder="Add a task" required maxlength="500" pattern=".*\S.*">
-        <button type="button" id="taskDetails">Details</button>
-        <button class="primary">Add</button>
-      </form>
       <dialog id="taskEditor" aria-labelledby="taskEditorHeading">
         <form id="taskFields">
           <h2 id="taskEditorHeading">Task details</h2>
@@ -379,11 +389,6 @@
       </dialog>
       <div id="taskGroups"></div>
       <div id="taskOptions" popover></div>
-      <details id="taskManage">
-        <summary>Task files</summary>
-        <p id="taskFolder"></p>
-        <button id="exportTasks">Export for Todoist</button>
-      </details>
     </div>
   </main>
   <dialog id="vaultDialog" class="popup" aria-labelledby="vaultDialogHeading">
@@ -2234,8 +2239,18 @@
     const tasks = el("#tasks"), openTasks = el("#openTasks");
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
-    openTasks.hidden = "{{personal_access}}" !== "true";
-    const taskAdd = el("#taskAdd"), taskTitle = el("#taskTitle"), exportTasks = el("#exportTasks");
+    const taskAdd = el("#taskAdd"), tasksNav = el("#tasksNav");
+    tasksNav.hidden = openTasks.hidden = "{{personal_access}}" !== "true";
+    tasksNav.onclick = async () => {
+      showSettingsPage(el("#taskSettingsPage"));
+      const folder = el("#taskFolder");
+      folder.textContent = localize("Loading…");
+      try {
+        folder.textContent = (await post("/tasks", {action: "folder"})).folder;
+      } catch {
+        folder.textContent = localize("Could not load task files. Check the folder and try again.");
+      }
+    };
     let taskItems = [];
     openTasks.onclick = () => openTaskPage();
     async function openTaskPage() {
@@ -2260,26 +2275,6 @@
         draft.focus();
       }
     }, true);
-    taskAdd.onsubmit = event => {
-      event.preventDefault();
-      void loadTasks("create", {title: taskTitle.value});
-    };
-    exportTasks.onclick = () => {
-      const lines = ["TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG"];
-      for (const item of taskItems) {
-        if (item.done) continue;
-        const title = item.title.replaceAll('"', '""');
-        lines.push('task,"' + title + '",,4,1,,,' + (item.due || "") + ",en");
-      }
-      downloadTasks(lines.join("\r\n"), "text/csv", "Tasks.csv");
-    };
-    function downloadTasks(text, type, name) {
-      const link = node("a", "");
-      link.href = URL.createObjectURL(new Blob([text], {type: type + ";charset=utf-8"}));
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    }
     const taskEditor = el("#taskEditor"), taskRepeat = el("#taskRepeat"), steps = el("#taskSteps");
     const taskLinks = el("#taskLinks"), sessionTasks = el("#sessionTasks");
     let editingTask = null, linkedRevision = "";
@@ -2316,7 +2311,9 @@
     el("#addStep").onclick = () => addStep().focus();
     function editTask(item) {
       editingTask = item;
-      el("#taskName").value = item?.title ?? taskTitle.value;
+      el("#taskEditorHeading").textContent = localize(item ? "Task details" : "Add a task");
+      el("#taskFields .primary").textContent = localize(item ? "Save" : "Add");
+      el("#taskName").value = item?.title ?? "";
       el("#taskContent").value = item?.content || "";
       el("#taskDue").value = item?.due || "";
       el("#taskTime").value = item?.time || "";
@@ -2333,7 +2330,7 @@
       for (const field of [owner, startTime, priority, flag]) field.defaultChoice = field.type === "checkbox" ? field.checked : field.value;
       taskEditor.showModal();
     }
-    el("#taskDetails").onclick = () => editTask(null);
+    taskAdd.onclick = () => editTask(null);
     el("#taskCancel").onclick = () => taskEditor.close();
     taskEditor.oncancel = event => { if (tasksLoading) event.preventDefault(); };
     el("#taskFields").onsubmit = async event => {
@@ -2454,7 +2451,11 @@
       action("Download .ics", async () => {
         try {
           const file = await post("/tasks", {action: "download", item_id: item.id});
-          downloadTasks(file.text, "text/calendar", file.name);
+          const link = node("a", "");
+          link.href = URL.createObjectURL(new Blob([file.text], {type: "text/calendar;charset=utf-8"}));
+          link.download = file.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         } catch {
           el("#taskStatus").textContent = localize("Could not load task files. Check the folder and try again.");
         }
@@ -2474,7 +2475,6 @@
       const status = el("#taskStatus"), body = el("#taskGroups");
       taskOptions.hidePopover();
       tasksLoading = true;
-      let failed = false;
       const priorStatus = status.textContent;
       taskEditor.inert = taskAdd.inert = true;
       body.inert = true;
@@ -2482,15 +2482,12 @@
       try {
         let data = await post("/tasks", {action, ...fields});
         if (taskEditor.open) taskEditor.close();
-        if (action === "create") taskTitle.value = "";
         if (action !== "read") {
           data = await post("/tasks", {action: "read"});
         }
         body.replaceChildren();
         taskItems = data.items;
         renderTaskLinks(taskItems);
-        el("#taskFolder").textContent = data.folder || "";
-        taskAdd.hidden = false;
         const done = data.items.filter(item => item.done);
         status.textContent = (data.items.length
           ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
@@ -2526,21 +2523,18 @@
           return;
         }
         if (error.detail?.stale) {
-          taskAdd.hidden = false;
           status.textContent = localize("This task changed. Refresh Tasks.");
           for (const box of body.querySelectorAll("input")) {
             if (box.value === fields.item_id) box.checked = false;
           }
           return;
         }
-        failed = true;
         status.textContent = localize("Could not load task files. Check the folder and try again.");
         body.replaceChildren();
         taskItems = [];
       } finally {
         taskEditor.inert = taskAdd.inert = body.inert = false;
-        if (action === "create" && !failed && !tasks.hidden) taskTitle.focus();
-        exportTasks.hidden = !taskItems.some(item => !item.done);
+        if (action === "create" && !taskEditor.open && !tasks.hidden) taskAdd.focus();
         tasksLoading = false;
       }
     }
@@ -3982,6 +3976,7 @@
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
+          settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),

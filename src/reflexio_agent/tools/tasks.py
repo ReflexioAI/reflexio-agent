@@ -272,15 +272,13 @@ def _apply(op, data, extra, revision, check):
     return {"action": op, "id": identity, "revision": version}
 
 
-def sidebar(action, title="", item_id="", fields=None):
+def sidebar(action, title="", item_id="", fields=None) -> dict:
     if action == "download":
         return task_files.download(item_id)
+    if action == "folder":
+        return {"folder": str(home() / "tasks")}
     if action == "read":
-        return {
-            **execute({"op": "list"}),
-            "today": date.today().isoformat(),
-            "folder": str(home() / "tasks"),
-        }
+        return {**execute({"op": "list"}), "today": date.today().isoformat()}
     if action not in {"create", "edit", "complete", "reopen"}:
         raise ValueError("Unknown task action.")
     args = {**(fields or {}), "op": action, "id": item_id}
