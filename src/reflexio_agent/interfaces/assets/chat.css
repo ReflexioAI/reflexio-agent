@@ -63,8 +63,15 @@ button:not(:disabled):active { opacity: .78; }
   position: absolute; top: 0; left: var(--toolbar-left); z-index: 4; height: 48px;
   display: flex; align-items: center; color: var(--subtle);
 }
-.sidebar-toolbar span { width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
+.sidebar-toolbar span { margin-right: auto; width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
 .sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
+body:has(#sidebar:not([hidden])) .sidebar-toolbar {
+  width: calc(var(--sidebar-width, 246px) - var(--toolbar-left) - 10px);
+}
+body:has(#sidebar[hidden]) #openSearch { display: none; }
+@media (min-width: 701px) {
+  .mac-window:has(#sidebar:not([hidden])) .sidebar-toolbar { --toolbar-button-width: 30px; }
+}
 .sidebar-toolbar button:hover { background: var(--accent); }
 body:has(#sidebar[hidden]) #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
 /* Electron handles title-bar drags before DOM clicks. Keep drag regions on
@@ -208,8 +215,6 @@ article { min-height: 0; flex: 1; overflow: auto; }
 article:empty { display: none; }
 .transcript-jump { position: relative; flex: none; height: 0; z-index: 1; }
 #jumpToLatest { position: absolute; inset-block-end: 8px; inset-inline-end: 24px; box-shadow: 0 2px 8px #0002; }
-#chat:has(article:empty) #findInChat { display: none; }
-#findInChat { padding: 4px; border: 0; background: transparent; }
 #chatFind {
   display: flex; flex: none; align-items: center; gap: 4px;
   width: min(calc(100% - 24px), 400px); margin: 0 12px 6px auto;
@@ -384,7 +389,7 @@ footer { position: relative; }
 .settings-content { width: min(calc(100% - 32px), 720px); margin: 16px auto 36px; display: grid; gap: 12px; }
 .settings-content h1 { margin: 4px 0 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
 .settings-page.settings-pane { scroll-padding-block: 5px; }
-.settings-pane .settings-content { flex: none; margin-block-start: 24px; }
+.settings-pane .settings-content { flex: none; margin-block-start: clamp(40px, 11vh, 104px); }
 .settings-card { min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
 .settings-pane .settings-card { background: var(--card); border-radius: 12px; }
 .settings-card h2 { margin: 0 0 8px; font-size: .9375rem; font-weight: 600; }
@@ -476,6 +481,7 @@ footer { position: relative; }
   }
   main { isolation: isolate; }
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
+  body:has(#sidebar:not([hidden])) .sidebar-toolbar { width: calc(min(280px, 85vw) - var(--toolbar-left) - 10px); }
   #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + var(--toolbar-button-width) + 8px); }
   article > section, #chat form, #hostApproval { width: calc(100% - 24px); }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
@@ -973,21 +979,33 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .settings-inline { display: flex; gap: 8px; align-items: center; }
 .settings-inline select { flex: 1; min-width: 0; }
 .settings-inline button { flex: none; }
-.shortcut-list { padding-block: 6px; }
-.shortcut-list > .settings-status { margin: -6px 0 10px; }
-.shortcut-list > .settings-status:empty { display: none; }
-.shortcut-row h2 { margin: 0; font-size: .9375rem; }
-.shortcut-row .settings-hint { max-width: 46ch; }
-.shortcut-controls { display: flex; flex: none; align-items: center; gap: 6px; }
-.shortcut-keys { display: inline-flex; gap: 4px; align-items: center; }
-.shortcut-keys kbd { min-width: 22px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--card); font-family: inherit; font-size: .8125rem; text-align: center; }
-.shortcut-recorder { min-width: 120px; min-height: 34px; justify-content: center; display: inline-flex; align-items: center; }
-.shortcut-recorder > .shortcut-keys > span { color: var(--subtle); font-size: .8125rem; }
-.shortcut-recorder.recording { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); }
-.settings-page button.shortcut-clear { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--subtle); }
+#shortcutsPage .settings-content { container-type: inline-size; }
+#shortcutsPage #shortcutSearch { width: 100%; border-radius: 24px; padding-inline: 36px 12px; }
+.shortcut-search { position: relative; }
+.shortcut-search .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--subtle); pointer-events: none; }
+#shortcutGroups { display: flex; flex-wrap: wrap; gap: 6px; }
+#shortcutGroups button { border-radius: 20px; padding: 5px 11px; font-size: .8125rem; }
+#shortcutGroups [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+#dictationShortcutStatus { position: sticky; top: 6px; margin: 0; background: var(--card); border-radius: 8px; padding: 6px 12px; }
+#dictationShortcutStatus:empty { display: none; }
+#shortcutList { margin-top: 12px; }
+#shortcutList[inert] .shortcut-controls { opacity: .55; }
+.shortcut-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.shortcut-row h2 { margin: 0; font-size: .875rem; font-weight: 600; }
+.shortcut-row .settings-hint { margin: 4px 0 0; }
+.shortcut-controls { display: flex; align-items: center; gap: 4px; }
+.shortcut-controls > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; min-width: 32px; padding: 4px; color: var(--subtle); border: 0; background: transparent; }
+.shortcut-controls > button:last-child:not(:first-child) { margin-left: auto; }
+.shortcut-controls button:hover, .shortcut-controls .recording { background: var(--accent); color: var(--ink); }
+.shortcut-controls .icon { width: 15px; height: 15px; }
+.shortcut-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 3px 7px; border-radius: 6px; background: var(--accent); color: var(--ink); font-size: .8125rem; }
+.shortcut-keys kbd { font-family: inherit; }
+@container (max-width: 570px) {
+  .shortcut-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
 #dictationUsage .shortcut-keys { vertical-align: middle; }
 @media (max-width: 560px) {
-  .shortcut-row, .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
+  .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
 }
 
 #openTasks[aria-current] { background: var(--accent); font-weight: 600; }

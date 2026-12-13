@@ -1,6 +1,6 @@
 /* exported createChatFind */
 function createChatFind(chat, transcript) {
-  const button = chat.querySelector("#findInChat"), bar = chat.querySelector("#chatFind");
+  const bar = chat.querySelector("#chatFind");
   const query = bar.querySelector("input"), status = bar.querySelector('[role="status"]');
   const steps = Array.from(bar.querySelectorAll("[data-find]"));
   let matches = [], current = 0;
@@ -125,7 +125,7 @@ function createChatFind(chat, transcript) {
     matches = [];
     CSS.highlights?.delete("chat-matches");
     CSS.highlights?.delete("chat-current-match");
-    if (restoreFocus) button.focus();
+    if (restoreFocus) chat.querySelector("textarea").focus();
   }
   function open() {
     bar.hidden = false;
@@ -146,13 +146,5 @@ function createChatFind(chat, transcript) {
       step(event.shiftKey ? -1 : 1);
     }
   };
-  button.onclick = open;
-  document.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.isComposing || chat.hidden || !transcript.childElementCount ||
-        document.querySelector("dialog[open], :popover-open") ||
-        !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
-    event.preventDefault();
-    open();
-  });
-  return {refresh, close};
+  return {open, refresh, close};
 }

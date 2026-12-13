@@ -9,13 +9,13 @@
   <div class="sidebar-toolbar">
     <span>Reflexio</span>
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    <button id="openSearch" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
     <button type="button" id="toolbarNewChat" aria-label="New chat" title="New chat" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg></button>
   </div>
   <aside id="sidebar">
     <button type="button" id="dismissSidebar" aria-label="Close sidebar" tabindex="-1"></button>
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
-      <button id="openSearch"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg> Search</button>
       <button id="openTasks" aria-controls="tasks" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg> Tasks</button>
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
@@ -24,7 +24,7 @@
         <div id="pinned"></div>
       </details>
       <details>
-        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Recents</summary>
+        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v4l4-3h7a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v6q0 1 1 2ZM8 2h8a5 5 0 0 1 5 5v6"/></svg>Sessions</summary>
         <div id="recents"></div>
         <button id="viewRecents" aria-controls="dashboardPage" hidden>View all</button>
       </details>
@@ -671,27 +671,18 @@
   </main>
   <main id="shortcutsPage" class="settings-page settings-pane" aria-labelledby="shortcutsNav" hidden>
     <div class="settings-content">
-      <section class="settings-card settings-group shortcut-list" aria-labelledby="shortcutsNav">
-        <div class="settings-row shortcut-row">
-          <div>
-            <h2 id="dictationShortcutHeading">Dictate to Reflexio</h2>
-            <p id="dictationShortcutHint" class="settings-hint">Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review.</p>
-          </div>
-          <div class="shortcut-controls">
-            <button type="button" id="dictationShortcut" class="shortcut-recorder" aria-labelledby="dictationShortcutHeading dictationShortcutKeys" aria-describedby="dictationShortcutStatus"><span id="dictationShortcutKeys" class="shortcut-keys"></span></button>
-            <button type="button" id="clearDictationShortcut" class="shortcut-clear" aria-label="Clear shortcut" title="Clear shortcut"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
-            <button type="button" id="resetDictationShortcut" class="text-button" hidden>Reset to default</button>
-          </div>
-        </div>
-        <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
-        <div class="settings-row shortcut-row">
-          <div>
-            <h2 id="searchShortcutHeading">Open search</h2>
-            <p class="settings-hint">Find chats, settings and actions while Reflexio is in front.</p>
-          </div>
-          <div class="shortcut-controls"><span id="searchShortcutKeys" class="shortcut-keys" role="img" aria-labelledby="searchShortcutHeading"></span></div>
-        </div>
-      </section>
+      <div class="shortcut-search">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
+        <input type="search" id="shortcutSearch" aria-label="Search shortcuts" placeholder="Search shortcuts">
+      </div>
+      <div id="shortcutGroups" role="group" aria-label="Keyboard shortcuts"></div>
+      <p id="dictationShortcutStatus" class="settings-status" role="status"></p>
+      <div id="shortcutList"></div>
+      <template id="shortcutIcons">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16 12-12 4 4-12 12-5 1zM13 7l4 4"/></svg>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+      </template>
     </div>
   </main>
   <main id="chat">
@@ -704,7 +695,6 @@
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
-        <button type="button" id="findInChat" aria-label="Find in this chat" title="Find in this chat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
         <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
       </div>
     </header>
@@ -912,6 +902,7 @@
   <script src="/assets/attachments.js"></script>
   <script src="/assets/composer.js"></script>
   <script src="/assets/palette.js"></script>
+  <script src="/assets/shortcuts.js"></script>
   <script src="/assets/chat-find.js"></script>
   <script src="/assets/dashboard.js"></script>
   <script>
@@ -3338,13 +3329,13 @@
     const microphoneInput = el("#microphoneInput"), allowMicrophone = el("#allowMicrophone");
     function describeDictation() {
       const usage = el("#dictationUsage");
-      const key = el("#shortcutsNav").hidden ? "" : localStorage.dictationShortcut ?? "CommandOrControl+Shift+Space";
+      const key = shortcuts.dictationKey();
       if (!key) {
         usage.replaceChildren(localize("Click the microphone in the message box to start, and again to send."));
       } else {
         const keys = node("span", "");
         keys.className = "shortcut-keys";
-        showKeys(keys, key);
+        shortcuts.showKeys(keys, key);
         usage.replaceChildren(localize("Click the microphone in the message box, or press"), " ", keys, " ",
           localize("from any app."));
       }
@@ -3399,6 +3390,10 @@
     });
     const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
     const chatFind = createChatFind(el("#chat"), transcriptView);
+    function openChatFind() {
+      if (compact.matches) toggleNavigation(false);
+      chatFind.open();
+    }
     let followLatest = true, viewportHeight = transcriptView.clientHeight;
     function atLatest() {
       return transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24;
@@ -4428,6 +4423,9 @@
         ]),
         settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
         ...(el("#shortcutsNav").hidden ? [] : [
+          settingsItem("shortcuts", "Keyboard shortcuts", "Search shortcuts", ["keys", "bindings"], "#shortcutsNav", "#shortcutSearch"),
+        ]),
+        ...(!el("#dictationShortcut") ? [] : [
           settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
         ]),
         ...(local ? [
@@ -4437,6 +4435,10 @@
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
+        ...(!el("#chat").hidden && el("#chat article").childElementCount ? [{
+          section: "actions", id: "action:find", title: localize("Find in this chat"), keywords: ["search", "conversation"],
+          run: openChatFind,
+        }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: () => openDashboard("sessions")},
         {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},
@@ -4463,12 +4465,6 @@
     });
     el("#openSearch").onclick = () => palette.open();
     el("#closeSearch").onclick = () => searchDialog.close();
-    document.addEventListener("keydown", event => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        if (!vaultDialog.open) palette.open();
-      }
-    });
     el("#newChat").onclick = () => {
       select("");
       el("article").replaceChildren();
@@ -4556,120 +4552,24 @@
     draft.addEventListener("input", event => {
       if (!event.detail?.restored) saveDraft(id, draft.value);
     });
-    const shortcuts = window.reflexioShortcuts;
-    const macKeys = navigator.platform.startsWith("Mac");
-    const keyLabels = macKeys
-      ? {CommandOrControl: "⌘", Control: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘"}
-      : {CommandOrControl: "Ctrl", Control: "Ctrl", Alt: "Alt", Shift: "Shift",
-        Super: navigator.platform.startsWith("Win") ? "Win" : "Super"};
-    function showKeys(target, accelerator) {
-      target.replaceChildren(...accelerator.split("+").map(key => {
-        const cap = node("kbd", keyLabels[key] || {Up: "↑", Down: "↓", Left: "←", Right: "→", Plus: "+"}[key] || key);
-        cap.title = key;
-        return cap;
-      }));
-    }
-    showKeys(el("#searchShortcutKeys"), "CommandOrControl+K");
-    // Turn a keydown into an Electron accelerator. The physical key keeps Option and Shift from
-    // changing the character, and at least one modifier other than Shift is required so a
-    // system-wide shortcut never swallows ordinary typing.
-    const codeKeys = {Space: "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete",
-      Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", ArrowUp: "Up", ArrowDown: "Down",
-      ArrowLeft: "Left", ArrowRight: "Right", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]",
-      Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/", Backquote: "`", Backslash: "\\"};
-    function acceleratorFor(event) {
-      const code = event.code;
-      const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit\d$/.test(code) ? code.slice(5)
-        : /^F(?:[1-9]|1\d|2[0-4])$/.test(code) ? code : codeKeys[code];
-      if (!key) return null;
-      const parts = [];
-      if (macKeys ? event.metaKey : event.ctrlKey) parts.push("CommandOrControl");
-      if (macKeys && event.ctrlKey) parts.push("Control");
-      if (!macKeys && event.metaKey) parts.push("Super");
-      if (event.altKey) parts.push("Alt");
-      if (!parts.length) return "";
-      if (event.shiftKey) parts.push("Shift");
-      return [...parts, key].join("+");
-    }
-    if (shortcuts && local && !el("#dictate").hidden) {
-      el("#shortcutsNav").hidden = false;
-      const recorder = el("#dictationShortcut"), keys = el("#dictationShortcutKeys"), feedback = el("#dictationShortcutStatus");
-      const clear = el("#clearDictationShortcut"), reset = el("#resetDictationShortcut");
-      const defaultKey = "CommandOrControl+Shift+Space";
-      // A missing entry follows the default; an empty one means the user cleared the shortcut.
-      const savedKey = () => localStorage.dictationShortcut ?? defaultKey;
-      let active = "", recording = false;
-      function render() {
-        recorder.classList.toggle("recording", recording);
-        if (recording) keys.replaceChildren(node("span", localize("Press keys…")));
-        else if (active) showKeys(keys, active);
-        else keys.replaceChildren(node("span", localize("Not set")));
-        clear.hidden = recording || !active;
-        reset.hidden = recording || localStorage.dictationShortcut === undefined;
-      }
-      async function apply(key, save) {
-        const registered = await shortcuts.setDictation(key).catch(() => false);
-        if (registered) {
-          active = key;
-          if (save === "default") localStorage.removeItem("dictationShortcut");
-          else if (save) localStorage.dictationShortcut = key;
-        }
-        feedback.textContent = registered ? (save ? localize("Shortcut saved.") : "")
-          : localize("This shortcut is unavailable. Choose another combination.");
-        render();
-        return registered;
-      }
-      async function stopRecording(key) {
-        if (!recording) return;
-        recording = false;
-        recorder.removeEventListener("keydown", record, true);
-        recorder.removeEventListener("blur", cancel);
-        if (key !== null && await apply(key, true)) return;
-        // Restore the previous shortcut when the new one is cancelled or refused.
-        const message = feedback.textContent;
-        await apply(savedKey(), false);
-        if (key !== null) feedback.textContent = message;
-      }
-      const cancel = () => void stopRecording(null);
-      function record(event) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.key === "Escape") return cancel();
-        if (["Meta", "Control", "Alt", "Shift", "CapsLock", "Fn"].includes(event.key)) return;
-        const key = acceleratorFor(event);
-        if (!key) {
-          feedback.textContent = localize(macKeys ? "Include a modifier key such as Command, Control or Alt."
-            : "Include a modifier key such as Ctrl or Alt.");
-          return;
-        }
-        void stopRecording(key);
-      }
-      recorder.onclick = async () => {
-        if (recording) return cancel();
-        recording = true;
-        feedback.textContent = "";
-        render();
-        // Release the current shortcut so pressing it again can be recorded.
-        await shortcuts.setDictation("").catch(() => false);
-        recorder.addEventListener("keydown", record, true);
-        recorder.addEventListener("blur", cancel);
-      };
-      clear.onclick = async () => {
-        await apply("", true);
-        recorder.focus();
-      };
-      reset.onclick = async () => {
-        await apply(defaultKey, "default");
-        recorder.focus();
-      };
-      render();
-      void apply(savedKey(), false);
-      shortcuts.onDictation(() => {
-        if (document.querySelector("dialog[open]")) return;
+    const shortcuts = setupShortcuts({
+      el, node,
+      actions: {
+        search: () => palette.open(),
+        find: openChatFind,
+        newChat: () => { showChat(); el("#newChat").click(); },
+        focus: () => { showChat(); draft.focus(); },
+        attach: () => el("#attach").click(),
+        sidebar: () => { leaveSettings(); navToggle.click(); },
+        sessions: () => openDashboard("sessions"),
+        settings: () => el("#connectionNav").click(),
+        tasks: openTasks.hidden ? null : () => openTasks.click(),
+      },
+      dictation: local && !el("#dictate").hidden ? () => {
         showChat();
         composer.toggleDictation();
-      });
-    }
+      } : null,
+    });
     const commands = [
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Consolidate existing memories and skills"],

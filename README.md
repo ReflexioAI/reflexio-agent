@@ -166,7 +166,7 @@ For the native [iPhone app](ios/README.md), build from Xcode and use the same pa
 
 1. Connect both devices to the same trusted private network, since pairing and chat use unencrypted HTTP. Keep the computer running the agent service awake.
 2. On the other device, open a browser and enter the **Same network** URL printed in the service terminal.
-3. Enter the six-digit **Pair code** from that terminal. Open **Recents** or **Pinned** to continue an existing chat.
+3. Enter the six-digit **Pair code** from that terminal. Open **Sessions** or **Pinned** to continue an existing chat.
 
 To pair another desktop app or troubleshoot a missing **Same network** link, see the [connection guide](docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop). To stop the service, press Ctrl+C in its terminal.
 

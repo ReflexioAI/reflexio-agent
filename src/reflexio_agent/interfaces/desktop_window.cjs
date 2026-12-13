@@ -75,7 +75,7 @@ app.whenReady().then(async () => {
     const modifiers = key.split("+").slice(0, -1);
     return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
   };
-  let dictationKey = "", lastPress = -Infinity;
+  let dictationKeys = [], lastPress = -Infinity;
   function toggleDictation() {
     const now = performance.now(), interval = now - lastPress;
     lastPress = now;
@@ -87,23 +87,28 @@ app.whenReady().then(async () => {
   }
   ipcMain.handle("reflexio:dictation-shortcut", (event, key) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
-        !isLocalChat(event.senderFrame.url) || (key !== "" && !validDictationKey(key))) return false;
-    if (key === dictationKey) return true;
-    if (key) {
-      // register returns false, or throws, when the OS or another app already owns the keys.
-      try {
-        if (!globalShortcut.register(key, toggleDictation)) return false;
-      } catch {
-        return false;
+        !isLocalChat(event.senderFrame.url)) return false;
+    const keys = Array.isArray(key) ? key : key === "" ? [] : [key];
+    if (!keys.every(validDictationKey) || new Set(keys).size !== keys.length) return false;
+    // Keep previous bindings intact if any new accelerator is unavailable.
+    const added = [];
+    try {
+      for (const next of keys) {
+        if (dictationKeys.includes(next)) continue;
+        if (!globalShortcut.register(next, toggleDictation)) throw Error("Shortcut unavailable");
+        added.push(next);
       }
+    } catch {
+      for (const next of added) globalShortcut.unregister(next);
+      return false;
     }
-    if (dictationKey) globalShortcut.unregister(dictationKey);
-    dictationKey = key;
+    for (const old of dictationKeys) if (!keys.includes(old)) globalShortcut.unregister(old);
+    dictationKeys = keys;
     return true;
   });
   function clearDictationShortcut() {
-    if (dictationKey) globalShortcut.unregister(dictationKey);
-    dictationKey = "";
+    for (const key of dictationKeys) globalShortcut.unregister(key);
+    dictationKeys = [];
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
