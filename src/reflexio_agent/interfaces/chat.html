@@ -3066,7 +3066,7 @@
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
       chatView++;
-      renderJobs(null, []);
+      if (s !== id) renderJobs(null, []);
       linkedRevision = "";
       retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;

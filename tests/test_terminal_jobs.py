@@ -247,3 +247,23 @@ def test_interrupt_foreground_shell_program(jobs):
     wait_for("RECOVERED\r\n")
     run("send", text="exit 0")
     assert run("wait", seconds=3)["returncode"] == 0
+
+
+def test_stop_cleans_up_separate_job_control_group(jobs, tmp_path):
+    run, _, _, _ = jobs
+    marker = tmp_path / "late"
+    child = f"import time;print('ready',flush=True);time.sleep(1);open({str(marker)!r},'w').close()"
+    parent = (
+        "import subprocess,sys,time;"
+        f"subprocess.Popen([sys.executable,'-c',{child!r}],process_group=0);time.sleep(20)"
+    )
+    run("start", command=[sys.executable, "-c", parent])
+    for _ in range(300):
+        if "ready" in run("read")["output"]:
+            break
+        time.sleep(0.01)
+    assert "ready" in run("read")["output"]
+    run("close")
+    assert run("wait")["status"] == "interrupted"
+    time.sleep(1.1)
+    assert not marker.exists()

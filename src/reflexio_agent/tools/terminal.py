@@ -41,6 +41,26 @@ def saved(path, fingerprint=None):
     return result
 
 
+def stop_session(process):
+    """The command owns a new POSIX session, including shell job-control groups."""
+    kill_command(process)
+    # A group can outlive both the session leader and its own leader. Check
+    # session membership on a live member rather than relying on parent PIDs.
+    try:
+        pids = subprocess.check_output(
+            ["/bin/ps", "-x", "-o", "pid="], timeout=2, stderr=subprocess.DEVNULL
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    for pid in pids.split():
+        if pid.isdigit():
+            with suppress(ProcessLookupError, PermissionError):
+                if os.getsid(int(pid)) == process.pid:
+                    group = os.getpgid(int(pid))
+                    if group > 1 and group != process.pid and os.getsid(int(pid)) == process.pid:
+                        os.killpg(group, signal.SIGKILL)
+
+
 class Job:
     def __init__(self, session, name, details, env, fingerprint, check):
         self.session = session
@@ -130,7 +150,7 @@ class Job:
                         with self.lock:
                             self.input_fd = None
                         # Descendants may outlive the leader after redirecting their output.
-                        kill_command(process)
+                        stop_session(process)
                         code = process.wait()
         except OSError as exc:
             self.append(str(exc))
