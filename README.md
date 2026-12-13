@@ -111,6 +111,8 @@ always a manual choice. A due time schedules a task reminder, not a device alarm
 
 **All** includes undated and overdue tasks. **Today** shows tasks due today
 and **Upcoming** shows later dates. Filter by date, priority, tag, owner or status, including **Archived**.
+Hover over or select a filter to see its choices. Turn on **Completed tasks**
+to include finished tasks, or choose **Status → Completed** to see only those.
 Select **Group by** and **Sort by** independently. Date ranges start today.
 Weeks start Monday. Search task titles, descriptions, dates, locations and tags.
 Archiving pauses reminders and queued work until you unarchive the task.

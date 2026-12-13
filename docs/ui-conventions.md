@@ -64,7 +64,11 @@ Place **⊕ Add task** before the view buttons. Open a compact dialog for
 creation. Edit an existing task in its row, with the title and description
 above a wrapping toolbar of detail controls. Commit only on Save. Cancel
 and Escape discard the draft. Keep filter categories, grouping and sorting
-on the first menu level and show checked choices on the second. Start with a single focused text field,
+on the first menu level. Pair labels with outline icons and open a second
+panel on hover, click or Right Arrow. Use a back button on narrow screens.
+Hide completed tasks by default. Match the SVG dimensions and hit areas of
+Save and Cancel. Indicate keyboard focus with a subtle fill and reserve
+focus outlines for forced-color mode. Start with a single focused text field,
 close and dictation controls, then a row of labeled icons revealing manual
 fields. Manual choices override inferred values. Use **All**, **Today** and
 **Upcoming** as mutually exclusive views with filter and scoped search
