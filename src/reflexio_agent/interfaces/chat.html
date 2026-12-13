@@ -3176,7 +3176,8 @@
       return toolActivityLabels[tool]?.[1] ||
         (tool === "step" ? "Workflow step" : tool === "trace" ? "Run trace" : "Tool action");
     }
-    function activityFailed(result) {
+    function activityFailed(result, tool) {
+      if (tool === "terminal" && Array.isArray(result)) return false;
       return result?.error || (Array.isArray(result) ? result : [result]).some(
         value => value?.exception_info || (Number.isInteger(value?.returncode) && value.returncode !== 0));
     }
@@ -3195,7 +3196,7 @@
           counts.set(label, (counts.get(label) || 0) + 1);
         }
         const labels = Array.from(counts, ([label, count]) => localize(label) + (count > 1 ? " ×" + count : ""));
-        const failed = actions.filter(({result}) => activityFailed(result)).length;
+        const failed = actions.filter(({result, tool}) => activityFailed(result, tool)).length;
         summary.append(node("span", " · " + labels.slice(0, 2).join(", ") +
           (labels.length > 2 ? " +" + (labels.length - 2) : "") +
           (failed ? " · " + localize("{count} failed").replace("{count}", failed) : "")));
@@ -3203,7 +3204,7 @@
       activity.append(summary);
       for (const step of steps) {
         const {tool, commands, result, done, artifact} = step;
-        const status = done ? (activityFailed(result) ? "Failed" : "") : unresolvedStatus;
+        const status = done ? (activityFailed(result, tool) ? "Failed" : "") : unresolvedStatus;
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;

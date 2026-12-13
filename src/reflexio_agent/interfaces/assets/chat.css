@@ -899,7 +899,8 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #personalPermissions .settings-hint { margin: 0 0 10px; }
 .personal-shortcuts { margin-top: 12px; overflow-wrap: anywhere; }
 #hostApproval {
-  display: grid; flex: none; gap: .5rem;
+  display: grid; flex: none; gap: .5rem; grid-auto-rows: max-content;
+  max-height: 32dvh; overflow: auto;
   margin: 4px auto 0; padding: .75rem 1rem; overflow-wrap: anywhere;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
 }
@@ -915,7 +916,11 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #hostApproval li { padding: .2rem 0; }
 #hostApproval li::marker { font-size: .75rem; color: var(--subtle); }
 #hostApproval code { font-size: .85rem; white-space: pre-wrap; }
-.host-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.host-actions {
+  display: flex; flex-wrap: wrap; gap: .5rem;
+  position: sticky; bottom: 0; padding-block: .25rem; background: var(--card);
+}
+#terminalJobs:has(+ #hostApproval:not([hidden])) { max-height: 14dvh; }
 .host-actions button:first-child { background: var(--primary); color: var(--on-primary); }
 
 .settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
