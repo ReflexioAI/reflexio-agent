@@ -63,21 +63,32 @@ A separate terminal CLI session does not trigger **While working**.
 
 [View the narrow window layout](images/keep-awake-narrow.png)
 
-### macOS permissions
+### Permissions
+
+Open **Settings → Permissions** on the host. Each permission has one action.
+**Request access** shows a prompt or opens the system pane for a manual grant.
+Once access is granted, **Open settings** lets you manage it.
+
+On Linux, microphone access is checked through the client. Requesting access
+briefly opens the microphone and immediately releases it. **Open settings**
+takes you to Voice for input selection or Notifications for desktop alerts.
+Browser and Linux sound settings can also block access.
+
+#### macOS permissions
 
 macOS grants privacy access to the app that started a process, not to Reflexio itself. When you run `reflexio-agent service start` in Terminal, Wave or another terminal app, the service and its host commands use that app’s access. The desktop app uses the access of the terminal that ran `reflexio-agent desktop`. Reflexio asks only when a feature needs access.
 
-Open **Settings → macOS permissions** on the host to see which app macOS checks and to review each access in one place:
+When you open a system pane, the status message identifies the app macOS checks when available.
 
 | Access | Used for | Status | Action |
 | --- | --- | --- | --- |
-| Microphone (desktop app only) | Dictation | Reported by macOS | **Request**, or **Open settings** after a decision |
-| Automation for Reminders | Optional Apple automation, independent of Tasks | Reported while Reminders is open | **Request** shows the prompt. After a denial it opens System Settings |
-| Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask |
-| Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Open settings** |
+| Microphone (desktop app only) | Dictation | Reported by macOS | **Request access** or **Open settings** |
+| Automation for Reminders | Optional Apple automation, independent of Tasks | Reported while Reminders is open | **Request access** shows the prompt. After a denial it opens System Settings |
+| Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask, then switches to **Open settings** |
+| Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Request access** opens the system pane |
 | Notifications (desktop app only) | Task alerts | Not reported | **Open settings** |
 
-Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices and on Linux.
+Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices.
 
 ### Open the same agent on a phone or another laptop
 

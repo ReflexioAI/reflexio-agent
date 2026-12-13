@@ -3135,12 +3135,20 @@ def test_chat_pastes_image_data_as_an_attachment(chat_page):
 def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page):
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
-    page.get_by_role("button", name="macOS permissions").click()
-    heading = page.get_by_role("heading", name="Reflexio uses the macOS access of Wave.")
-    expect(heading).to_be_visible()
+    page.get_by_role("button", name="Permissions", exact=True).click()
+    expect(page.locator("#macPermissionsPage .status-card")).to_have_count(0)
+    refresh = page.get_by_role("button", name="Refresh", exact=True)
+    expect(refresh.locator("svg")).to_be_visible()
     rows = page.locator("#macPermissionList > li")
     # A browser asks for its own microphone, and only the desktop app shows notifications.
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(5)
+    expect(rows.locator("button")).to_have_count(5)
+    expect(
+        rows.filter(has_text="Accessibility").get_by_role("button", name="Request access")
+    ).to_be_visible()
+    expect(
+        rows.filter(has_text="Screen Recording").get_by_role("button", name="Open settings")
+    ).to_be_visible()
     reminders = rows.filter(has_text="Automation for Reminders")
     expect(reminders.locator(".status-badge")).to_have_text("Not requested")
     files = rows.filter(has_text="Full Disk Access")
@@ -3156,7 +3164,7 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
     # Once macOS decides, only System Settings can change the answer.
     expect(reminders.get_by_role("button", name="Open settings")).to_be_focused()
 
-    files.get_by_role("button", name="Open settings").click()
+    files.get_by_role("button", name="Request access").click()
     expect(status).to_have_text("Opened System Settings. Allow Wave there, then return here.")
     network.get_by_role("button", name="Request access").click()
     expect(status).to_have_text("If macOS shows a prompt, choose Allow.")
@@ -3178,7 +3186,7 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
             route.continue_()
 
     page.route("**/mac-permissions", hold)
-    network.get_by_role("button", name="Request access").click()
+    files.get_by_role("button", name="Request access").click()
     page.wait_for_function("document.querySelector('#macPermissionList button').disabled")
     expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_disabled()
     page.evaluate("dispatchEvent(new Event('focus'))")
@@ -3189,8 +3197,8 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
     )
     assert len(pending) == 1
     pending[0].continue_()
-    expect(status).to_have_text("If macOS shows a prompt, choose Allow.")
-    expect(network.get_by_role("button", name="Request access")).to_be_enabled()
+    expect(status).to_have_text("Opened System Settings. Allow Wave there, then return here.")
+    expect(files.get_by_role("button", name="Request access")).to_be_enabled()
     expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_enabled()
     assert len(readings) == 1
     page.unroute("**/mac-permissions")
@@ -3204,13 +3212,13 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
             else route.continue_()
         ),
     )
-    network.get_by_role("button", name="Request access").click()
+    files.get_by_role("button", name="Request access").click()
     expect(status).to_have_text("Could not load macOS permissions.")
     expect(rows).to_have_count(0)
     page.unroute("**/mac-permissions")
     # Returning to the window replaces the old error with a fresh reading.
     page.evaluate("dispatchEvent(new Event('focus'))")
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(5)
     expect(status).to_have_text("")
     # A wide settings sidebar leaves a narrow pane even in a wide window, and French
     # action labels are among the longest.
@@ -3218,7 +3226,7 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
     page.reload()
     page.locator("#sidebarSettings").click()
     page.locator("#macPermissionsNav").click()
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(5)
     for width, sidebar in ((390, None), (720, "300px"), (1280, None)):
         page.set_viewport_size({"width": width, "height": 800})
         if sidebar:
