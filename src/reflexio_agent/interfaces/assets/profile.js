@@ -7,15 +7,34 @@ function setupProfile(el, api, post, showProfile) {
   const save = el("#profileForm button[type=submit]");
   let saved, avatar = "", loading = 0, busy = false;
 
-  menu.addEventListener("beforetoggle", event => {
-    if (event.newState !== "open") return;
+  let clockTimer;
+  function updateClock() {
     const now = new Date();
-    const names = ["longGeneric", "shortOffset"].map(timeZoneName =>
-      new Intl.DateTimeFormat(document.documentElement.lang, {timeZoneName})
-        .formatToParts(now).find(part => part.type === "timeZoneName")?.value
-    ).filter(Boolean);
-    el("#deviceZone").textContent = [...new Set(names)].join(" · ");
-    el(".device-zone").hidden = !names.length;
+    const lang = document.documentElement.lang;
+    const date = new Intl.DateTimeFormat(lang, {month: "2-digit", day: "2-digit"}).format(now);
+    const weekday = new Intl.DateTimeFormat(lang, {weekday: "short"}).format(now);
+    const time = new Intl.DateTimeFormat(lang, {
+      hour: "2-digit", minute: "2-digit", timeZoneName: "shortGeneric",
+    }).format(now);
+    const clock = el("#deviceTime");
+    clock.dateTime = now.toISOString();
+    clock.textContent = `${date}-${weekday} ${time}`;
+    clockTimer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
+  }
+  let cityRequest = 0;
+  menu.addEventListener("beforetoggle", async event => {
+    clearTimeout(clockTimer);
+    const request = ++cityRequest;
+    const row = el("#deviceCity");
+    row.hidden = true;
+    row.querySelector("span").textContent = "";
+    if (event.newState !== "open") return;
+    updateClock();
+    const city = await window.reflexioPrivacy?.timeZoneCity?.().catch(() => "");
+    if (city && request === cityRequest) {
+      row.querySelector("span").textContent = city;
+      row.hidden = false;
+    }
   });
 
   function paintAvatar(badge, name, photo) {

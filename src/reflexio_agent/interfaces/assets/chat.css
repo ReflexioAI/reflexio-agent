@@ -503,9 +503,11 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.device-zone { display: flex; align-items: center; gap: 16px; padding: 6px 18px 12px; font-size: .875rem; overflow-wrap: anywhere; }
-.device-zone .icon { color: var(--subtle); flex: none; }
-.device-zone small, .account-card small { color: var(--subtle); }
+.profile-detail { display: flex; align-items: center; gap: 16px; padding: 5px 18px; font-size: .875rem; overflow-wrap: anywhere; }
+#deviceCity span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-detail:has(+ .theme-row), .profile-detail:has(+ #deviceCity[hidden]) { margin-bottom: 6px; }
+.profile-detail .icon { color: var(--subtle); flex: none; }
+.account-card small { color: var(--subtle); }
 .theme-row { justify-content: space-between; padding: 10px; border-top: 1px solid var(--line); font-size: .875rem; }
 .theme-row div { display: flex; border-radius: 8px; background: var(--sidebar); padding: 3px; }
 .theme-row button { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; font-size: 1.25rem; }
