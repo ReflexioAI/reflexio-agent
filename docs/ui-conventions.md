@@ -5,6 +5,19 @@ when adding or improving an interface. Change the convention alongside the
 shared CSS or markup that implements it. Apply the updated pattern wherever it
 fits the same interaction.
 
+## Sidebar sections
+
+Use `.sidebar-heading` for section names in chat, Dashboard, and Settings.
+Use short, sentence-case text such as **Pinned** or **Agent knowledge**.
+Match the font size of the items in the section. Use the shared muted color
+in both themes and reserve icons for items.
+Use an `h2` for a static group. For collapsible groups, apply the same class to
+the native `summary` inside `details`. Keep the label free of arrows and icons
+while preserving hover, focus, and keyboard controls.
+
+See the [desktop sidebar](images/sidebar-headings.png) and the
+[narrow sidebar](images/sidebar-headings-narrow.png).
+
 ## Settings
 
 Organize destinations by what the user wants to change. Keep the current

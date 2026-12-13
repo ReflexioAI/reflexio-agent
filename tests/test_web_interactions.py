@@ -1636,6 +1636,27 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     expect(transcript).to_contain_text("/undo example-id")
 
 
+def test_sidebar_section_labels(chat_page: Page):
+    page = chat_page
+    labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
+    expect(labels).to_have_text(
+        ["Pinned", "Sessions", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+    )
+    expect(labels.locator("svg")).to_have_count(0)
+    styles = labels.evaluate_all("""headings => headings.map(heading => {
+        const style = getComputedStyle(heading);
+        const after = getComputedStyle(heading, '::after').content;
+        return [style.font, style.color, style.textTransform, after];
+    })""")
+    assert all(style == styles[0] for style in styles)
+    assert styles[0][2:] == ["none", "none"]
+    items = page.locator("#newChat, #settingsSidebar nav button, #dashboardSidebar nav button")
+    size = labels.first.evaluate("heading => getComputedStyle(heading).fontSize")
+    for item in items.all():
+        expect(item).to_have_css("font-size", size)
+    assert styles[0][1] != items.first.evaluate("button => getComputedStyle(button).color")
+
+
 def test_conversation_options(chat_page: Page):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")
@@ -1648,6 +1669,11 @@ def test_conversation_options(chat_page: Page):
     draft.hover()
     pin = page.get_by_role("button", name="Pin Dinner plans")
     expect(session).to_have_attribute("aria-current", "true")
+    expect(pin.locator("svg")).to_have_css("fill", "none")
+    expect(session).to_have_css(
+        "font-size",
+        page.locator("#history summary").last.evaluate("el => getComputedStyle(el).fontSize"),
+    )
     for action in (pin, more):
         expect(action).to_have_css("opacity", "0")
     session.hover()

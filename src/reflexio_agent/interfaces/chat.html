@@ -20,11 +20,11 @@
     </nav>
     <nav id="history" class="history" aria-label="Conversations">
       <details>
-        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m15 3 6 6-3 1-3 5 1 2-2 2-4-4-6 6 6-6-4-4 2-2 2 1 5-3z"/></svg>Pinned</summary>
+        <summary class="sidebar-heading">Pinned</summary>
         <div id="pinned"></div>
       </details>
       <details>
-        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v4l4-3h7a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v6q0 1 1 2ZM8 2h8a5 5 0 0 1 5 5v6"/></svg>Sessions</summary>
+        <summary class="sidebar-heading">Sessions</summary>
         <div id="recents"></div>
         <button id="viewRecents" aria-controls="dashboardPage" hidden>View all</button>
       </details>
@@ -58,7 +58,7 @@
     <button id="back"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Settings pages">
       <div class="settings-nav-group" role="group" aria-labelledby="settingsPreferences">
-        <h2 id="settingsPreferences">Preferences</h2>
+        <h2 class="sidebar-heading" id="settingsPreferences">Preferences</h2>
         <button id="profileNav" aria-controls="profilePage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9" r="3"/><path d="M6 18c1-5 11-5 12 0"/></svg>Profile</button>
         <button id="generalNav" aria-controls="generalPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>General</button>
         <button id="alertsNav" aria-controls="alertsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8M10 20a2 2 0 0 0 4 0"/></svg>Notifications</button>
@@ -66,7 +66,7 @@
         <button id="shortcutsNav" aria-controls="shortcutsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01m3.33 0h.01m3.33 0h.01M17 10h.01M7 14h.01m3 0h4m3 0h.01"/></svg>Keyboard shortcuts</button>
       </div>
       <div class="settings-nav-group" role="group" aria-labelledby="settingsAccess">
-        <h2 id="settingsAccess">Connections &amp; storage</h2>
+        <h2 class="sidebar-heading" id="settingsAccess">Connections &amp; storage</h2>
         <button id="connectionNav" aria-controls="preferences"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v4m8-4v4M6 7h12v3a6 6 0 0 1-12 0zm6 9v5"/></svg>AI providers</button>
         <button id="personalNav" aria-controls="personalPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M6 16c0-4 6-4 6 0m3-6h3m-3 4h3"/></svg>Personal data</button>
         <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
@@ -90,10 +90,10 @@
   <aside id="dashboardSidebar" hidden aria-label="Dashboard">
     <button id="dashboardBack"><span aria-hidden="true">←</span> Back to chat</button>
     <nav aria-label="Dashboard pages">
-      <h2>Monitor</h2>
+      <h2 class="sidebar-heading">Monitor</h2>
       <button data-collection="overview" data-lead="How you and Reflexio have worked together lately." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg><span>Overview</span></button>
       <button data-collection="sessions" data-lead="Every chat with Reflexio, with its messages and tool use." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/></svg><span>Sessions</span></button>
-      <h2>Agent knowledge</h2>
+      <h2 class="sidebar-heading">Agent knowledge</h2>
       <button data-collection="tools" data-lead="Actions the agent created or installed to work for you." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2l-5.8 5.8a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Tools</span></button>
       <button data-collection="skills" data-lead="Instructions the agent follows for recurring kinds of requests." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zm6 12 .8 2.2 2.2.8-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg><span>Skills</span></button>
       <button data-collection="memory" data-lead="What the agent remembers about you across chats." aria-controls="dashboardPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/></svg><span>Memories</span></button>
@@ -4357,7 +4357,7 @@
     }
     function pinAction(session) {
       const action = node("button", "");
-      action.append(el("#history summary svg").cloneNode(true));
+      action.append(options.querySelector("[data-action=pin] svg").cloneNode(true));
       action.setAttribute("aria-pressed", String(session.pinned));
       action.className = "pin-action";
       action.title = localize(session.pinned ? "Unpin {title}" : "Pin {title}").replace("{title}", () => session.title);
