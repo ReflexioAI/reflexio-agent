@@ -1650,9 +1650,11 @@ def test_sidebar_section_labels(chat_page: Page):
     })""")
     assert all(style == styles[0] for style in styles)
     assert styles[0][2:] == ["none", "none"]
-    assert styles[0][1] != page.locator("#newChat").evaluate(
-        "button => getComputedStyle(button).color"
-    )
+    items = page.locator("#newChat, #settingsSidebar nav button, #dashboardSidebar nav button")
+    size = labels.first.evaluate("heading => getComputedStyle(heading).fontSize")
+    for item in items.all():
+        expect(item).to_have_css("font-size", size)
+    assert styles[0][1] != items.first.evaluate("button => getComputedStyle(button).color")
 
 
 def test_conversation_options(chat_page: Page):
@@ -1668,6 +1670,10 @@ def test_conversation_options(chat_page: Page):
     pin = page.get_by_role("button", name="Pin Dinner plans")
     expect(session).to_have_attribute("aria-current", "true")
     expect(pin.locator("svg")).to_have_css("fill", "none")
+    expect(session).to_have_css(
+        "font-size",
+        page.locator("#history summary").last.evaluate("el => getComputedStyle(el).fontSize"),
+    )
     for action in (pin, more):
         expect(action).to_have_css("opacity", "0")
     session.hover()
