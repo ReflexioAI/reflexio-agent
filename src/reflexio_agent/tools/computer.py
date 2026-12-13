@@ -59,7 +59,22 @@ class Computer:
             index = args["element"]
             if type(index) is not int or index not in self.rows:
                 raise ValueError(STALE)
-            details["control"] = self.rows[index]
+            control = self.rows[index]
+            details["control"] = control
+            if op == "press":
+                if not (
+                    control.get("Title")
+                    or control.get("Description")
+                    or control.get("Subrole")
+                    in {"AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"}
+                ):
+                    raise ValueError(
+                        "Cannot identify an unlabeled control. Ask the user to press it."
+                    )
+                parent = self.rows.get(control["parent"], {})
+                details["container"] = parent.get("Title") or parent.get("Description")
+                if list(self.rows.values()).count(control) > 1:
+                    raise ValueError("Ambiguous control. Ask the user to press it.")
             if op == "insert_text" and (
                 "selection" not in self.rows[index] or "Value" not in self.rows[index]
             ):
@@ -78,6 +93,8 @@ class Computer:
         query = args.get("query", "")
         if not isinstance(query, str) or (op == "wait" and not query.strip()):
             raise ValueError("Provide query text.")
+        if query:
+            details["query"] = query
         # The local approval supplies a guard that rechecks app blocks and cancellation.
         check = approve("computer", details, None) or check
         check()
@@ -156,9 +173,10 @@ class Computer:
             return result
 
     def describe(self, mac, item):
-        if mac.get(item, "Subrole") == "AXSecureTextField":
+        subrole = mac.get(item, "Subrole")
+        if subrole == "AXSecureTextField":
             return None
-        row = {}
+        row = {"Subrole": subrole} if subrole else {}
         for key in ("Role", "Title", "Description", "Value"):
             value = mac.get(item, key)
             if isinstance(value, (str, int, float)):
@@ -206,6 +224,8 @@ class Computer:
             clipped |= len(children) > 200 or bool(row.get("shortened"))
             pending.extend((child, index) for child in reversed(children[:200]))
         self.validate_window(mac, check)
+        if pending and time.monotonic() >= until:
+            return {"snapshot": self.snapshot, "truncated": True, "elements": {}}
         self.created = time.monotonic()
         self.snapshot = uuid4().hex[:12]
         result = {"snapshot": self.snapshot, "truncated": clipped or bool(pending)}

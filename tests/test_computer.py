@@ -263,6 +263,32 @@ def test_timeout_preserves_elements_and_delivery_survives_window_close(desktop, 
         mac.windows.return_value = []
 
     mac.act.side_effect = close
-    result = run("press", element=2)
+    result = run("set_value", element=2, value="new")
     assert result["delivered"] and "observation_error" in result
     mac.act.assert_called_once()
+
+
+@pytest.mark.unit
+def test_button_identity_and_timeout_mid_poll(desktop, monkeypatch):
+    run, mac, attrs, approve = desktop
+    attrs["field"] = {"Role": "AXButton", "Window": "editor"}
+    (window,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=window)
+    with pytest.raises(ValueError, match="unlabeled"):
+        run("press", element=2)
+    attrs["field"]["Subrole"] = "AXCloseButton"
+    run("inspect", app="TextEdit", window=window)
+    clock = Mock()
+    clock.monotonic.return_value = 0
+    monkeypatch.setattr("reflexio_agent.tools.computer.time", clock)
+
+    def expire(item, key):
+        if key == "Children":
+            clock.monotonic.return_value = 6
+        return attrs[item].get(key)
+
+    mac.get.side_effect = expire
+    assert not run("wait", query="pending")["matched"]
+    assert approve.call_args.args[1]["query"] == "pending"
+    run("press", element=4)
+    assert approve.call_args.args[1]["control"]["Subrole"] == "AXCloseButton"
