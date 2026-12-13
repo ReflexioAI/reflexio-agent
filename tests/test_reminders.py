@@ -181,29 +181,37 @@ def test_tasks_review(chat_page, launch_link):
     expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
     items.extend(
         [
-            {"title": "Late", "due": "2027-01-01"},
+            {"title": "Late", "due": "2027-01-01", "content": "Long preview " * 70},
             {"title": "Now", "due": "2027-01-02"},
             {"title": "Later", "due": "2027-01-03"},
             {"title": "<img>"},
             {"title": "Finished", "done": True},
         ]
     )
-    page.locator("#refreshTasks").click()
+    page.locator("#openTasks").click()
     expect(page.locator("#taskGroups h3")).to_have_text(["Inbox", "Overdue", "Today", "Upcoming"])
     expect(page.locator("#taskGroups img")).to_have_count(0)
+    preview = page.locator(".task-body > span")
+    assert preview.evaluate(
+        "e => Math.abs(e.clientHeight - 3 * parseFloat(getComputedStyle(e).lineHeight)) < 1"
+        " && e.scrollHeight > e.clientHeight"
+    )
+    items[1]["title"] = "Updated"
+    page.keyboard.press("Meta+r")
+    expect(page.locator("#taskGroups")).to_contain_text("Updated")
     page.locator("#taskGroups summary").click()
     expect(page.get_by_text("Finished", exact=True)).to_be_visible()
     page.locator("#taskManage summary").click()
     page.locator("#disconnectTasks").click()
     expect(page.locator("#defaultTasks")).to_be_visible()
     page.locator("#defaultTasks").click()
-    expect(page.locator("#taskGroups")).to_contain_text("Late")
+    expect(page.locator("#taskGroups")).to_contain_text("Updated")
     page.route("**/tasks", lambda route: route.fulfill(status=409, json={"connected": True}))
-    page.locator("#refreshTasks").click()
+    page.keyboard.press("Control+r")
     expect(page.locator("#taskStatus")).to_contain_text("Automation")
     expect(page.locator("#disconnectTasks")).to_be_visible()
     expect(page.locator("#defaultTasks")).to_be_visible()
-    page.locator("#closeTasks").click()
+    page.keyboard.press("Escape")
     expect(page.locator("#chat textarea")).to_have_value("draft")
 
 
@@ -344,26 +352,36 @@ def test_task_editor_and_links(chat_page, launch_link):
     page.locator("#taskSteps input").last.fill("Pack")
     page.locator("#taskFields .primary").click()
     row = page.locator(".task-body").filter(has_text="Preview text")
-    expect(row).to_contain_text("#garden")
-    expect(row).to_contain_text("High")
+    menu = page.locator("#taskOptions")
+    more = page.get_by_role("button", name="More options for Plan")
+    more.click()
+    expect(menu).to_contain_text("#garden")
+    expect(menu).to_contain_text("High")
     expect(row).to_contain_text("Reflexio")
-    expect(row).to_contain_text("Every Tuesday")
-    row.click()
+    expect(menu).to_contain_text("Every Tuesday")
+    menu.get_by_text("Task details").click()
+    page.keyboard.press("Meta+r")
+    expect(page.locator("#taskContent")).to_have_value("Preview text")
     page.locator("#taskDue").fill("")
     page.locator("#taskFields .primary").click()
     expect(page.locator("#taskError")).to_contain_text("Apple Reminders")
     page.locator("#taskDue").fill("2027-01-05")
     page.locator("#taskSteps input").first.check()
     page.locator("#taskFields .primary").click()
-    expect(row).to_contain_text("1/1")
-    page.locator("#closeTasks").click()
+    more.click()
+    expect(menu).to_contain_text("1/1")
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(row).to_be_visible()
+    page.keyboard.press("Escape")
     expect(page.locator("#sessionTasks")).to_contain_text("(2)")
     page.locator("#sessionTasks").click()
     expect(page.locator("#taskLinks button")).to_have_count(2)
     page.locator("#taskLinks button").last.click()
     expect(page.locator("#taskName")).to_have_value("Linked 1")
     page.locator("#taskCancel").click()
-    page.locator("#taskGroups .text-button").first.click()
+    page.get_by_role("button", name="More options for Linked 0").click()
+    menu.get_by_text("Open chat").click()
     expect(page.locator("#chat")).to_be_visible()
 
 
