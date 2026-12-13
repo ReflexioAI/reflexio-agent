@@ -144,11 +144,15 @@ def test_tasks_review(chat_page, launch_link):
     expect(page.locator("[data-scope=tasks]")).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(page.locator("#taskGroups img")).to_have_count(0)
+    expect(page.locator("time.overdue > svg")).to_have_count(1)
     preview = page.locator(".task-body > span")
-    assert preview.evaluate(
-        "e => Math.abs(e.clientHeight - 3 * parseFloat(getComputedStyle(e).lineHeight)) < 1"
-        " && e.scrollHeight > e.clientHeight"
-    )
+    for width, lines in [(390, 3), (1280, 1)]:
+        page.set_viewport_size({"width": width, "height": 800})
+        assert preview.evaluate(
+            "(e,n) => Math.abs(e.clientHeight - n * parseFloat(getComputedStyle(e).lineHeight)) < 1"
+            " && e.scrollHeight > e.clientHeight",
+            lines,
+        )
     items[1]["title"] = "Updated"
     page.keyboard.press("Meta+r")
     expect(page.locator("#taskGroups")).to_contain_text("Updated")
@@ -267,6 +271,10 @@ def test_task_editor_and_links(chat_page, launch_link):
     row = page.locator(".task-body").filter(has_text="Preview text")
     menu = page.locator("#taskOptions")
     more = page.get_by_role("button", name="More options for Plan")
+    page.locator("#tasksTitle").hover()
+    expect(more).to_have_css("opacity", "0")
+    row.hover()
+    expect(more).to_have_css("opacity", "1")
     more.click()
     expect(menu.locator("button")).to_have_text(
         ["Copy", "Archive", "Complete", "Open task", "Delete"]
@@ -277,6 +285,16 @@ def test_task_editor_and_links(chat_page, launch_link):
     expect(menu).to_contain_text("High")
     expect(row).to_contain_text("Reflexio")
     expect(menu).to_contain_text("Every Tuesday")
+    expect(row.locator("time > svg:first-child")).to_have_attribute("aria-hidden", "true")
+    expect(row.locator("time > svg:last-child")).to_have_attribute("aria-label", "Every Tuesday")
+    expect(row.locator("time")).to_have_attribute("datetime", "2027-01-05T09:00")
+    expect(row.locator("strong")).to_have_css(
+        "font-size", page.locator("#openTasks").evaluate("e => getComputedStyle(e).fontSize")
+    )
+    assert row.evaluate(
+        """e => parseFloat(getComputedStyle(e.querySelector("span")).fontSize)
+            < parseFloat(getComputedStyle(e.querySelector("strong")).fontSize)"""
+    )
     menu.get_by_text("Open task").click()
     page.keyboard.press("Meta+r")
     expect(page.locator("#taskContent")).to_have_value("Preview text")

@@ -2682,6 +2682,9 @@
     function taskDate(value) {
       return new Date(value + "T12:00:00").toLocaleDateString(document.documentElement.lang, {dateStyle: "medium"});
     }
+    function repeatLabel(value) {
+      return [...taskRepeat.options].find(option => option.value === value)?.text || localize("Repeat");
+    }
     function taskRow(item) {
       const row = node("li", ""), checkbox = node("input", "");
       row.task = item;
@@ -2710,7 +2713,20 @@
       if (item.content) edit.append(node("span", item.content));
       const info = node("small", "");
       if (item.owner === "reflexio") info.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
-      if (item.due) info.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
+      if (item.due) {
+        const due = node("time", [taskDate(item.due), item.time].filter(Boolean).join(" "));
+        due.dateTime = item.due + (item.time ? "T" + item.time : "");
+        due.classList.toggle("overdue", !item.done && item.due < taskToday);
+        due.prepend(lineIcon(filterIcons.Date));
+        if (item.repeat) {
+          const repeat = lineIcon("M3 11V9a3 3 0 0 1 3-3h14m-3-3 3 3-3 3M21 13v2a3 3 0 0 1-3 3H4m3 3-3-3 3-3");
+          repeat.removeAttribute("aria-hidden");
+          repeat.setAttribute("role", "img");
+          repeat.setAttribute("aria-label", repeatLabel(item.repeat));
+          due.append(repeat);
+        }
+        info.append(due);
+      }
       if (info.childElementCount) edit.append(info);
       const more = node("button", "⋯");
       more.className = "task-more";
@@ -2774,7 +2790,7 @@
       const meta = node("small", "");
       if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
       if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
-      if (item.repeat) meta.append(node("span", "↻ " + [...taskRepeat.options].find(o => o.value === item.repeat).text));
+      if (item.repeat) meta.append(node("span", "↻ " + repeatLabel(item.repeat)));
       if (item.subtasks?.length) meta.append(node("span", "☑ " + item.subtasks.filter(t => t.done).length + "/" + item.subtasks.length));
       for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
