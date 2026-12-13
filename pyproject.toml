@@ -37,6 +37,8 @@ dependencies = [
     "babel>=2.16",
     "tzlocal>=5",
     "pyte>=0.8.2",
+    "pyobjc-framework-applicationservices>=13.1 ; sys_platform == 'darwin'",
+    "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
 ]
 
 [project.scripts]

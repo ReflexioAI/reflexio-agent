@@ -107,7 +107,20 @@ Interactive `chat` and `ask` request approval in the terminal. Type `once` or `c
 
 ## Computer Use and websites
 
-In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Use the regular host command approval flow for other approved local commands.
+In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Blocking an app also blocks computer control.
+
+For native UI tasks, grant Accessibility to the app that started the service
+under **Settings → macOS permissions**. Screen Recording is optional for
+single-window screenshots. Try “Read the open TextEdit document and tell me
+its title.” Each operation asks once in local chat, including reads. The
+selected provider receives the results. Review the proposed field and text
+before replacing contents. An edited document may still need saving.
+
+Reflexio uses macOS accessibility controls, so it can often work while another
+app is active. Some controls bring windows forward or open dialogs. Use Stop
+to cancel the remaining work. Controls, window references and screenshots are
+scoped to the current turn. Store reusable steps in skills using control names
+and fresh observations each time.
 
 In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for paired Chrome. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the Chrome pairing changes. An effective block takes precedence over an earlier temporary approval.
 

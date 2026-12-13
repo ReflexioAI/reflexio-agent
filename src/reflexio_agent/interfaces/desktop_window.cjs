@@ -111,18 +111,10 @@ app.whenReady().then(async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
-  // macOS Date & Time can supply a closest city. Never expose the coordinates
-  // in that preference, or infer a city from a zone identifier.
-  ipcMain.handle("reflexio:time-zone-city", event => {
-    if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+  ipcMain.handle("reflexio:region", event => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return "";
-    try {
-      const entry = systemPreferences.getUserDefault("com.apple.TimeZonePref.Last_Selected_City", "array");
-      if (!Array.isArray(entry) || entry[3] !== Intl.DateTimeFormat().resolvedOptions().timeZone) return "";
-      return typeof entry[5] === "string" ? entry[5].trim() : "";
-    } catch {
-      return "";
-    }
+    return app.getLocaleCountryCode();
   });
   // Dictation records in this window, so macOS checks this app's microphone access.
   ipcMain.handle("reflexio:microphone-access", async (event, request) => {
@@ -134,7 +126,7 @@ app.whenReady().then(async () => {
     return systemPreferences.getMediaAccessStatus("microphone");
   });
   win.once("closed", () => {
-    ipcMain.removeHandler("reflexio:time-zone-city");
+    ipcMain.removeHandler("reflexio:region");
     ipcMain.removeHandler("reflexio:microphone-access");
     ipcMain.removeHandler("reflexio:dictation-shortcut");
     ipcMain.removeHandler("reflexio:choose-notes-folder");

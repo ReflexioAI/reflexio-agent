@@ -21,18 +21,24 @@ function setupProfile(el, api, post, showProfile) {
     clock.textContent = `${date}-${weekday} ${time}`;
     clockTimer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
   }
-  let cityRequest = 0;
+  async function regionName() {
+    // Keep the region local to the device showing the clock. Never infer it from a language alone.
+    const code = window.reflexioRegion ? await window.reflexioRegion() : new Intl.Locale(navigator.language).region;
+    if (!code) return "";
+    return new Intl.DisplayNames(document.documentElement.lang, {type: "region", fallback: "none"}).of(code);
+  }
+  let regionRequest = 0;
   menu.addEventListener("beforetoggle", async event => {
     clearTimeout(clockTimer);
-    const request = ++cityRequest;
-    const row = el("#deviceCity");
+    const request = ++regionRequest;
+    const row = el("#deviceRegion"), label = row.querySelector("span");
     row.hidden = true;
-    row.querySelector("span").textContent = "";
+    label.textContent = label.title = "";
     if (event.newState !== "open") return;
     updateClock();
-    const city = await window.reflexioPrivacy?.timeZoneCity?.().catch(() => "");
-    if (city && request === cityRequest) {
-      row.querySelector("span").textContent = city;
+    const region = await regionName().catch(() => "");
+    if (region && request === regionRequest) {
+      label.textContent = label.title = region;
       row.hidden = false;
     }
   });

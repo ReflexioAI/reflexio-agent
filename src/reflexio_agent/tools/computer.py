@@ -1,0 +1,284 @@
+"""One chat turn's native window references and approval boundary."""
+
+import threading
+import time
+from importlib.resources import files
+from uuid import uuid4
+
+from reflexio_agent.configuration.permissions import SUPPORTED_APPS
+from reflexio_agent.tools import mac_control
+
+# Approval can take minutes. Serialize only the final recheck, operation and observation.
+_CONTROL = threading.Lock()
+STALE = "Window or control changed. Inspect again before acting."
+ACTIONS = {"set_value", "insert_text", "press", "scroll_up", "scroll_down"}
+
+
+class Computer:
+    def __init__(self):
+        self.windows = {}
+        self.window = None
+        self.title = ""
+        self.app = ""
+        self.pid = 0
+        self.created = 0.0
+        self.items = {}
+        self.rows = {}
+        self.next_id = 1
+        self.snapshot = ""
+        self.image = None
+        self.incomplete = False
+
+    def preview(self, row):
+        parent = self.rows.get(row["parent"], {})
+        # Compare the same text the approval displays, including embedded newlines.
+        return "\n".join(
+            part
+            for part in (
+                parent.get("Title") or parent.get("Description"),
+                row.get("Subrole") or row.get("Role"),
+                row.get("Title"),
+                row.get("Description"),
+                row.get("Value"),
+            )
+            if part
+        )
+
+    def require_unique(self, control):
+        preview = self.preview(control)
+        if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
+            raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
+
+    def execute(self, args, approve, check):
+        op = args["op"]
+        self.image = None
+        if op == "help":
+            return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
+        if op not in ACTIONS | {"apps", "windows", "inspect", "wait", "raise", "screenshot"}:
+            raise ValueError("Unknown computer operation. Use help.")
+        access = mac_control.access()
+        if not access.get("accessibility") or (op == "screenshot" and not access["capture"]):
+            raise ValueError(
+                "Check Accessibility and Screen Recording in Settings → macOS permissions."
+            )
+        details = {"operation": op}
+        if op in {"inspect", "windows"}:
+            app = args["app"]
+            if app not in SUPPORTED_APPS:
+                raise ValueError("Choose a supported Mac app.")
+            details["app"] = app
+            if op == "inspect":
+                selected = self.windows.get(args.get("window"))
+                if not selected or selected[0] != app:
+                    raise ValueError("List windows and choose a current window ID.")
+                details["window"] = selected[3]
+        elif op != "apps":
+            if not self.snapshot or args.get("snapshot") != self.snapshot:
+                raise ValueError(STALE)
+            details.update(app=self.app, window=self.title)
+        if op in ACTIONS:
+            index = args["element"]
+            if type(index) is not int or index not in self.rows:
+                raise ValueError(STALE)
+            control = self.rows[index]
+            details["control"] = control
+            if op == "press":
+                if not (
+                    control.get("Title")
+                    or control.get("Description")
+                    or control.get("Subrole")
+                    in {"AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"}
+                ):
+                    raise ValueError(
+                        "Cannot identify an unlabeled control. Ask the user to press it."
+                    )
+            parent = self.rows.get(control["parent"], {})
+            details["container"] = parent.get("Title") or parent.get("Description")
+            if op == "insert_text" and (
+                "selection" not in self.rows[index] or "Value" not in self.rows[index]
+            ):
+                raise ValueError("Selection unavailable. Inspect a text field first.")
+            if self.rows[index].get("shortened"):
+                raise ValueError(
+                    "Control contents are truncated. Ask the user to edit it manually."
+                )
+            self.require_unique(control)
+        if op in {"set_value", "insert_text"}:
+            if "Value" not in details["control"]:
+                raise ValueError("Cannot replace unreadable contents.")
+            value = args["value"]
+            if not isinstance(value, str) or len(value) > 4000:
+                raise ValueError("Provide up to 4000 characters.")
+            details["value"] = value
+        query = args.get("query", "")
+        if not isinstance(query, str) or (op == "wait" and not query.strip()):
+            raise ValueError("Provide query text.")
+        if query:
+            details["query"] = query
+        # The local approval supplies a guard that rechecks app blocks and cancellation.
+        check = approve("computer", details, None) or check
+        check()
+        with _CONTROL:
+            check()
+            mac = mac_control.Mac()
+            running = mac.running()
+            if op == "apps":
+                return {"apps": list(running)}
+            app = details["app"]
+            if app not in running:
+                raise ValueError("App unavailable. Check running apps.")
+            pid = running[app]
+            windows = mac.windows(pid)
+            if op == "windows":
+                self.windows = {
+                    uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
+                }
+                return {"windows": {key: entry[3] for key, entry in self.windows.items()}}
+            if op == "inspect":
+                _, owner, window, title = self.windows[args["window"]]
+                if owner != pid or window not in windows or mac.get(window, "Title") != title:
+                    raise ValueError(STALE)
+                self.app, self.pid, self.window, self.title = app, pid, window, title
+                self.items, self.rows = {}, {}
+                self.snapshot = ""
+                return self.observe(mac, check, query)
+            if (
+                pid != self.pid
+                or self.window not in windows
+                or time.monotonic() - self.created > 120
+                or mac.get(self.window, "Title") != self.title
+            ):
+                raise ValueError(STALE)
+            check()
+            if op == "screenshot":
+                image = mac.capture(pid, self.window)
+                self.validate_window(mac, check)
+                self.image = image
+                return {"captured": self.title}
+            if op == "wait":
+                deadline = time.monotonic() + 5
+                while True:
+                    state = self.observe(mac, check, query, until=deadline)
+                    if state["elements"] or time.monotonic() >= deadline:
+                        return {**state, "matched": bool(state["elements"])}
+                    time.sleep(0.2)
+                    if time.monotonic() >= deadline:
+                        self.validate_window(mac, check)
+                        return {**state, "matched": False}
+            item = self.window
+            if op in ACTIONS:
+                index = args["element"]
+                item = self.items[index]
+                # Refresh the tree under the lock to catch recycled controls and new duplicates.
+                approved = self.rows
+                self.observe(mac, check, "")
+                if index not in self.rows or mac.get(item, "Window") != self.window:
+                    raise ValueError(STALE)
+                self.require_unique(self.rows[index])
+                if mac.get(item, "Enabled") is False:
+                    raise ValueError(STALE)
+                # The refresh can take seconds. Re-read the live path just before delivery.
+                ancestor = index
+                while ancestor is not None:
+                    old = approved[ancestor]
+                    if self.rows.get(ancestor) != old:
+                        raise ValueError(STALE)
+                    current = self.items[ancestor]
+                    parent = old["parent"]
+                    if parent is not None and mac.get(current, "Parent") != self.items[parent]:
+                        raise ValueError(STALE)
+                    if self.describe(mac, current) != {
+                        k: v for k, v in old.items() if k != "parent"
+                    }:
+                        raise ValueError(STALE)
+                    ancestor = parent
+                check()
+            else:
+                self.validate_window(mac, check)
+            self.snapshot = ""
+            mac.act(item, op, args.get("value"))
+            result = {"delivered": True, "verification": "unverified"}
+            try:
+                if op == "set_value":
+                    actual = mac.get(item, "Value")
+                    if actual is not None:
+                        result["verification"] = (
+                            "verified" if actual == args["value"] else "value_mismatch"
+                        )
+                result.update(self.observe(mac, check, "", diff=True))
+            except ValueError:
+                result["observation_error"] = "Action sent. Inspect the outcome before retrying."
+            return result
+
+    def describe(self, mac, item):
+        subrole = mac.get(item, "Subrole")
+        if subrole == "AXSecureTextField":
+            return None
+        row = {"Subrole": subrole} if subrole else {}
+        for key in ("Role", "Title", "Description", "Value"):
+            value = mac.get(item, key)
+            if isinstance(value, (str, int, float)):
+                if len(str(value)) > 4000:
+                    row["shortened"] = True
+                row[key] = str(value)[:4000]
+        if row.get("Role") in {"AXTextArea", "AXTextField", "AXComboBox"}:
+            selection = mac.selection(item)
+            if selection is not None:
+                row["selection"] = selection
+        return row
+
+    def validate_window(self, mac, check):
+        check()
+        if self.window not in mac.windows(self.pid) or mac.get(self.window, "Title") != self.title:
+            self.snapshot = ""
+            raise ValueError(STALE)
+
+    def observe(self, mac, check, query, diff=False, until=float("inf")):
+        self.validate_window(mac, check)
+        previous = {item: index for index, item in self.items.items()}
+        items, rows = {}, {}
+        visited = set()
+        pending: list[tuple[object, int | None]] = [(self.window, None)]
+        deadline = min(until, time.monotonic() + 4)
+        size = 0
+        clipped = False
+        while pending and len(items) < 200 and size < 20000 and time.monotonic() < deadline:
+            check()
+            item, parent = pending.pop()
+            if item in visited:
+                continue
+            visited.add(item)
+            row = self.describe(mac, item)
+            if not row:
+                continue
+            index = previous.get(item)
+            if index is None:
+                index = self.next_id
+                self.next_id += 1
+            items[index] = item
+            rows[index] = {**row, "parent": parent}
+            size += len(str(row))
+            children = mac.get(item, "Children") or []
+            clipped |= len(children) > 200 or bool(row.get("shortened"))
+            pending.extend((child, index) for child in reversed(children[:200]))
+        self.validate_window(mac, check)
+        if pending and time.monotonic() >= until:
+            return {"snapshot": self.snapshot, "truncated": True, "elements": {}}
+        self.created = time.monotonic()
+        self.snapshot = uuid4().hex[:12]
+        result = {"snapshot": self.snapshot, "truncated": clipped or bool(pending)}
+        if diff and rows.keys() == self.rows.keys():
+            result["changes"] = {i: r for i, r in rows.items() if self.rows[i] != r}
+        else:
+            result["elements"] = {
+                i: r
+                for i, r in rows.items()
+                if not query
+                or any(
+                    query.casefold() in str(r.get(k, "")).casefold()
+                    for k in ("Value", "Title", "Description")
+                )
+            }
+        self.incomplete = bool(pending) or clipped
+        self.items, self.rows = items, rows
+        return result
