@@ -1178,6 +1178,7 @@ def test_new_chat_is_available_from_the_collapsed_toolbar(chat_page: Page):
 
 def test_profile_clock_and_location(chat_page: Page):
     page = chat_page
+    page.evaluate("Object.defineProperty(navigator, 'language', {value: 'en-GB'})")
     page.clock.install(time="2026-12-12T15:46:00")
     account = page.get_by_role("button", name="Account menu")
     account.click()
@@ -1185,17 +1186,24 @@ def test_profile_clock_and_location(chat_page: Page):
     expect(clock).to_contain_text("12/12-Sat 03:46 PM")
     page.clock.fast_forward(60000)
     expect(clock).to_contain_text("12/12-Sat 03:47 PM")
+    region = page.locator("#deviceRegion")
+    expect(region).to_be_visible()
+    expect(region).to_have_text("United Kingdom")
     city = page.locator("#deviceCity")
     expect(city).to_be_hidden()
     page.keyboard.press("Escape")
+    page.evaluate("window.reflexioRegion = async () => 'CA'")
     page.evaluate("window.reflexioPrivacy = {timeZoneCity: async () => 'Sunnyvale, CA'}")
     account.click()
     expect(city).to_be_visible()
+    expect(region).to_have_text("Canada")
     expect(city).to_have_text("Sunnyvale, CA")
     page.keyboard.press("Escape")
+    page.evaluate("window.reflexioRegion = async () => ''")
     page.evaluate("() => { window.reflexioPrivacy.timeZoneCity = async () => { throw Error() }; }")
     account.click()
     expect(city).to_be_hidden()
+    expect(region).to_be_hidden()
 
 
 def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page):

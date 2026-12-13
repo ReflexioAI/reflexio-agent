@@ -111,6 +111,11 @@ app.whenReady().then(async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
+  ipcMain.handle("reflexio:region", event => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url)) return "";
+    return app.getLocaleCountryCode();
+  });
   // macOS Date & Time can supply a closest city. Never expose the coordinates
   // in that preference, or infer a city from a zone identifier.
   ipcMain.handle("reflexio:time-zone-city", event => {
@@ -134,6 +139,7 @@ app.whenReady().then(async () => {
     return systemPreferences.getMediaAccessStatus("microphone");
   });
   win.once("closed", () => {
+    ipcMain.removeHandler("reflexio:region");
     ipcMain.removeHandler("reflexio:time-zone-city");
     ipcMain.removeHandler("reflexio:microphone-access");
     ipcMain.removeHandler("reflexio:dictation-shortcut");

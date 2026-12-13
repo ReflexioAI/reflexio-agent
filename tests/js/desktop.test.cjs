@@ -32,6 +32,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
+    getLocaleCountryCode: () => "CA",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
     whenReady: () => ({ then: callback => { startup = callback(); } }),
@@ -235,12 +236,16 @@ test("only local Mac chat gets the matching Date & Time city without coordinates
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const record = ["latitude", "longitude", "0", zone, "US", "Sunnyvale"];
   systemPreferences.getUserDefault = () => record;
+  const [, region] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioRegion");
+  assert.equal(await region(), "CA");
   assert.equal(await bridge.timeZoneCity(), "Sunnyvale");
   record[3] = "other";
   assert.equal(await bridge.timeZoneCity(), "");
   record[3] = zone;
   await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
   assert.equal(await bridge.timeZoneCity(), "");
+  assert.equal(await region(), "");
   await chat.loadURL(target);
   systemPreferences.getUserDefault = () => { throw Error("unavailable"); };
   assert.equal(await bridge.timeZoneCity(), "");

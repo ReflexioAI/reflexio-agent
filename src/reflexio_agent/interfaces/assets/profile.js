@@ -21,20 +21,32 @@ function setupProfile(el, api, post, showProfile) {
     clock.textContent = `${date}-${weekday} ${time}`;
     clockTimer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
   }
-  let cityRequest = 0;
+  async function regionName() {
+    // Keep the region local to the device showing the clock. Never infer it from a language alone.
+    const code = window.reflexioRegion ? await window.reflexioRegion() : new Intl.Locale(navigator.language).region;
+    if (!code) return "";
+    return new Intl.DisplayNames(document.documentElement.lang, {type: "region", fallback: "none"}).of(code);
+  }
+  let detailRequest = 0;
   menu.addEventListener("beforetoggle", async event => {
     clearTimeout(clockTimer);
-    const request = ++cityRequest;
-    const row = el("#deviceCity");
-    row.hidden = true;
-    row.querySelector("span").textContent = "";
+    const request = ++detailRequest;
+    const region = el("#deviceRegion"), city = el("#deviceCity");
+    function detail(row, text) {
+      row.querySelector("span").textContent = text || "";
+      row.hidden = !text;
+    }
+    detail(region, "");
+    detail(city, "");
     if (event.newState !== "open") return;
     updateClock();
-    const city = await window.reflexioPrivacy?.timeZoneCity?.().catch(() => "");
-    if (city && request === cityRequest) {
-      row.querySelector("span").textContent = city;
-      row.hidden = false;
-    }
+    const [name, place] = await Promise.all([
+      regionName().catch(() => ""),
+      window.reflexioPrivacy?.timeZoneCity?.().catch(() => ""),
+    ]);
+    if (request !== detailRequest) return;
+    detail(region, name);
+    detail(city, place);
   });
 
   function paintAvatar(badge, name, photo) {
