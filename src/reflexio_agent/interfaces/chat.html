@@ -2456,7 +2456,6 @@
       const row = taskEditor.closest("li");
       el("#taskGroups").before(taskEditor);
       el("#taskViews").inert = false;
-      for (const summary of el("#taskGroups").querySelectorAll("summary")) summary.inert = false;
       for (const other of el("#taskGroups").querySelectorAll("li")) other.inert = false;
       editingTask = null;
       row?.querySelector(".task-body").focus({preventScroll:true});
@@ -2475,9 +2474,10 @@
       el("#taskName").value = item?.title ?? "";
       el("#taskContent").value = item?.content || "";
       for (const [button, label, symbol] of [
-        [el("#taskCancel"), "Cancel", "×"], [el("#taskFields .primary"), item ? "Save" : "Add", "✓"],
+        [el("#taskCancel"), "Cancel", "M5 5l14 14M19 5 5 19"],
+        [el("#taskFields .primary"), item ? "Save" : "Add", "M4 12l5 6L20 6"],
       ]) {
-        button.textContent = item ? symbol : localize(label);
+        button.replaceChildren(item ? lineIcon(symbol) : localize(label));
         button.title = localize(label);
         button.setAttribute("aria-label", button.title);
       }
@@ -2504,14 +2504,12 @@
       if (!findRow()) {
         filters.clear();
         if (item.archived) filters.set("Status", "Archived");
+        else if (item.done) filters.set("Status", "Completed");
         setTaskView("all");
       }
       const row = findRow();
       if (!row) { editingTask = null; return; }
-      const completed = row.closest("details");
-      if (completed) completed.open = true;
       el("#taskViews").inert = true;
-      for (const summary of el("#taskGroups").querySelectorAll("summary")) summary.inert = true;
       for (const other of el("#taskGroups").querySelectorAll("li")) other.inert = other !== row;
       row.append(taskEditor);
       updateTaskChips();
@@ -2654,7 +2652,7 @@
         if (tasks.hidden || document.activeElement !== document.body) return;
         const open = [...el("#taskGroups").querySelectorAll("input:not(:checked)")];
         const next = item.done ? open.find(input => input.value === item.id) : open[position];
-        (next || el("#taskGroups summary") || el("#tasksTitle")).focus();
+        (next || filterButton).focus();
       };
       const edit = node("button", "");
       edit.className = "task-body";
@@ -2783,53 +2781,130 @@
         case "Next 30 days": return offset < 30;
       }
     }
-    function taskFilterMenu(key) {
+    let showCompleted = false;
+    const filterIcons = {
+      Date: "M4 5h16v16H4zM4 10h16M8 3v4m8-4v4",
+      Priority: "M5 21V4l14 1v10L5 14",
+      Tags: "M10 3 6 21M18 3l-4 18M4 9h17M3 15h17",
+      Owner: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
+      Status: "M21 12a9 9 0 1 1-9-9m4 1 2 1m2 3 1 1M12 8v5l3 2",
+      "Group by": "M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z",
+      "Sort by": "M4 5h11M4 10h8M4 15h5M18 5v15m-4-4 4 4 4-4",
+      Reset: taskIcons.Reopen,
+      "Completed tasks": taskIcons.Complete,
+    };
+    function taskFilterMenu() {
       filterMenu.replaceChildren();
-      const label = value => key === "Tags" ? "#" + value : localize(value);
-      function choice(text, run, suffix = "") {
-        const button = node("button", text);
-        button.onclick = run;
-        if (suffix) button.append(node("small", suffix));
-        filterMenu.append(button);
-        return button;
+      const panel = node("div", "");
+      panel.id = "taskChoices";
+      panel.popover = "auto";
+      let active, timer;
+      const close = () => {
+        clearTimeout(timer);
+        panel.hidePopover();
+        active?.setAttribute("aria-expanded", "false");
+      };
+      filterMenu.onbeforetoggle = event => { if (event.newState === "closed") clearTimeout(timer); };
+      panel.onbeforetoggle = event => {
+        if (event.newState === "closed") active?.setAttribute("aria-expanded", "false");
+      };
+      function apply() {
+        filterMenu.hidePopover();
+        renderTasks();
+        filterButton.focus();
       }
-      if (key) {
-        choice("‹  " + localize(key), () => taskFilterMenu());
+      function submenu(anchor, focus) {
+        clearTimeout(timer);
+        if (!filterMenu.matches(":popover-open")) return;
+        const key = anchor.dataset.filter;
+        active?.setAttribute("aria-expanded", "false");
+        active = anchor;
+        anchor.setAttribute("aria-expanded", "true");
+        panel.replaceChildren();
+        const back = node("button", localize(key));
+        back.prepend(lineIcon("M15 5l-7 7 7 7"));
+        back.onclick = () => { close(); anchor.focus(); };
+        panel.append(back);
         const values = key === "Tags" ? [...new Set(taskItems.flatMap(item => item.tags || []))].sort() : optionsForTasks[key];
         const fallback = key === "Group by" ? "None" : key === "Sort by" ? "Default" : "All";
         for (const value of ["", ...values]) {
-          const button = choice(value ? label(value) : localize(fallback), () => {
+          const button = node("button", key === "Tags" && value ? "#" + value : localize(value || fallback));
+          button.onclick = () => {
             if (value) filters.set(key, value);
             else filters.delete(key);
-            filterMenu.hidePopover();
-            renderTasks();
-            filterButton.focus();
-          });
+            apply();
+          };
           button.setAttribute("aria-pressed", String(value === (filters.get(key) || "")));
           if (key === "Priority" && value) {
-            const flagIcon = el("#chooseFlag svg").cloneNode(true);
-            flagIcon.dataset.level = value;
-            button.prepend(flagIcon);
+            const icon = lineIcon(filterIcons.Priority);
+            icon.dataset.level = value;
+            button.prepend(icon);
           }
+          panel.append(button);
         }
-      } else {
-        for (const name of Object.keys(optionsForTasks)) {
-          const value = filters.get(name);
-          const current = !value ? "" : name === "Tags" ? "#" + value : localize(value);
-          const button = choice(localize(name), () => taskFilterMenu(name), current + "  ›");
-          button.dataset.filter = name;
-        }
-        choice(localize("Reset"), () => {
-          filters.clear();
-          filterMenu.hidePopover();
-          renderTasks();
-          filterButton.focus();
-        }).id = "taskReset";
+        if (!panel.matches(":popover-open")) panel.showPopover();
+        const rect = filterMenu.getBoundingClientRect(), width = panel.offsetWidth;
+        const right = rect.right + width <= innerWidth - 4;
+        const overlay = !right && rect.left < width + 4;
+        back.hidden = !overlay;
+        panel.style.left = (overlay ? rect.left : right ? rect.right - 1 : rect.left - width + 1) + "px";
+        panel.style.top = Math.max(4, Math.min(overlay ? rect.top : anchor.getBoundingClientRect().top - 5,
+          innerHeight - panel.offsetHeight - 4)) + "px";
+        panel.scrollTop = 0;
+        panel.onkeydown = event => {
+          if (event.key === "ArrowLeft") { event.preventDefault(); back.click(); }
+        };
+        if (focus) panel.querySelector("[aria-pressed=true]").focus();
       }
+      function row(key, tag = "button") {
+        const element = node(tag, localize(key));
+        element.prepend(lineIcon(filterIcons[key]));
+        element.onpointerenter = close;
+        filterMenu.append(element);
+        return element;
+      }
+      for (const key of Object.keys(optionsForTasks)) {
+        const button = row(key);
+        button.dataset.filter = key;
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-controls", panel.id);
+        const value = filters.get(key);
+        if (value) button.append(node("small", key === "Tags" ? "#" + value : localize(value)));
+        button.append(lineIcon("M9 5l7 7-7 7"));
+        button.onclick = () => submenu(button, true);
+        button.onkeydown = event => {
+          if (event.key === "ArrowRight") { event.preventDefault(); submenu(button, true); }
+        };
+        button.onpointerenter = event => {
+          if (event.pointerType !== "mouse") return;
+          clearTimeout(timer);
+          timer = setTimeout(() => submenu(button, false), 130);
+        };
+        button.onpointerleave = () => clearTimeout(timer);
+      }
+      const toggle = node("input", "");
+      toggle.type = "checkbox";
+      toggle.className = "settings-switch";
+      toggle.setAttribute("role", "switch");
+      toggle.checked = filters.get("Status") === "Completed" || (!filters.has("Status") && showCompleted);
+      toggle.onchange = () => {
+        showCompleted = toggle.checked;
+        filters.delete("Status");
+        apply();
+      };
+      row("Completed tasks", "label").append(toggle);
+      const reset = row("Reset");
+      reset.id = "taskReset";
+      reset.onclick = () => {
+        filters.clear();
+        showCompleted = false;
+        apply();
+      };
+      filterMenu.append(panel);
       filterMenu.scrollTop = 0;
       openOptions(filterMenu, filterButton);
     }
-    filterButton.onclick = () => taskFilterMenu();
+    filterButton.onclick = taskFilterMenu;
     el("#taskSearch").onclick = () => palette.open("tasks");
     function setTaskView(view) {
       taskView = view;
@@ -2840,9 +2915,10 @@
     function renderTasks() {
       const body = el("#taskGroups"), state = filters.get("Status");
       body.replaceChildren();
-      filterButton.setAttribute("aria-pressed", String(filters.size > 0));
+      filterButton.setAttribute("aria-pressed", String(filters.size > 0 || showCompleted));
       const items = taskItems.filter(item => {
         if (!state && item.archived) return false;
+        if (item.done && !showCompleted && state !== "Completed" && state !== "Archived") return false;
         if (taskView === "today" && item.due !== taskToday) return false;
         if (taskView === "upcoming" && !(item.due > taskToday)) return false;
         for (const [key, value] of filters) {
@@ -2868,12 +2944,8 @@
         const left = order(a), right = order(b);
         return typeof left === "number" ? left - right : compare(left, right);
       });
-      const groups = new Map(), completed = node("ul", "");
+      const groups = new Map();
       for (const item of items) {
-        if (!group && item.done && !state) {
-          completed.append(taskRow(item));
-          continue;
-        }
         const name = group ? taskProperty(item, group) : "";
         if (!groups.has(name)) groups.set(name, node("ul", ""));
         groups.get(name).append(taskRow(item));
@@ -2891,11 +2963,6 @@
           body.append(node("h3", heading));
         }
         body.append(groups.get(name));
-      }
-      if (completed.childElementCount) {
-        const finished = node("details", "");
-        finished.append(node("summary", localize("Completed")), completed);
-        body.append(finished);
       }
       if (!items.length) body.append(node("p", localize("No tasks")));
     }
