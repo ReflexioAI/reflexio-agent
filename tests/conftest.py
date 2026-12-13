@@ -58,6 +58,9 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
                 ),
             )
         else:
+            if action == "computer":
+                target = {"app":"TextEdit","operation":"set_value",
+                          "value":target,"control":{"Value":"Draft"}}
             if action == "personal":
                 target = ({"name": "browser"} if target == "location" else
                           {"name": "Reflexio Update Health", "text": target})

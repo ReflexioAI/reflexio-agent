@@ -43,6 +43,14 @@ class Mac:
         error, value = self.ax.AXUIElementCopyAttributeValue(item, "AX" + key, None)
         return None if error else value
 
+    def selection(self, item):
+        value = self.get(item, "SelectedTextRange")
+        if value is not None:
+            valid, span = self.ax.AXValueGetValue(value, self.ax.kAXValueCFRangeType, None)
+            if valid:
+                return list(span)
+        return None
+
     def windows(self, pid):
         app = self.ax.AXUIElementCreateApplication(pid)
         self.ax.AXUIElementSetMessagingTimeout(app, 0.5)
@@ -65,23 +73,33 @@ class Mac:
 
     def capture(self, pid, window):
         # Only capture an unambiguous single window owned by this application.
-        position = self.ax.AXValueGetValue(self.get(window, "Position"), 1, None)[1]
-        size = self.ax.AXValueGetValue(self.get(window, "Size"), 2, None)[1]
+        pos = self.get(window, "Position")
+        dimensions = self.get(window, "Size")
+        if not pos or not dimensions:
+            raise ValueError("Window bounds unavailable. Inspect again.")
+        position = self.ax.AXValueGetValue(pos, 1, None)[1]
+        size = self.ax.AXValueGetValue(dimensions, 2, None)[1]
         bounds = dict(X=position.x, Y=position.y, Width=size.width, Height=size.height)
         q = self.quartz
         matches = [
-            info["kCGWindowNumber"]
-            for info in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0)
+            info
+            for info in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionAll, 0)
             if info["kCGWindowOwnerPID"] == pid
             and info["kCGWindowLayer"] == 0
             and dict(info["kCGWindowBounds"]) == bounds
         ]
-        if len(matches) != 1:
+        if (
+            len(matches) != 1
+            or not matches[0].get("kCGWindowIsOnscreen")
+            or not matches[0].get("kCGWindowName")
+            or matches[0]["kCGWindowName"] != self.get(window, "Title")
+            or self.get(window, "Minimized")
+        ):
             raise ValueError("Show the window with unique bounds and inspect again.")
         image = q.CGWindowListCreateImage(
             q.CGRectNull,
             q.kCGWindowListOptionIncludingWindow,
-            matches[0],
+            matches[0]["kCGWindowNumber"],
             q.kCGWindowImageBoundsIgnoreFraming | q.kCGWindowImageNominalResolution,
         )
         if not image:

@@ -18,6 +18,10 @@ class Computer:
     def __init__(self):
         self.windows = {}
         self.window = None
+        self.title = ""
+        self.app = ""
+        self.pid = 0
+        self.created = 0.0
         self.items = {}
         self.rows = {}
         self.next_id = 1
@@ -42,6 +46,11 @@ class Computer:
             if app not in SUPPORTED_APPS:
                 raise ValueError("Choose a supported Mac app.")
             details["app"] = app
+            if op == "inspect":
+                selected = self.windows.get(args.get("window"))
+                if not selected or selected[0] != app:
+                    raise ValueError("List windows and choose a current window ID.")
+                details["window"] = selected[3]
         elif op != "apps":
             if not self.snapshot or args.get("snapshot") != self.snapshot:
                 raise ValueError(STALE)
@@ -51,6 +60,12 @@ class Computer:
             if type(index) is not int or index not in self.rows:
                 raise ValueError(STALE)
             details["control"] = self.rows[index]
+            if op == "insert_text" and "selection" not in self.rows[index]:
+                raise ValueError("Selection unavailable. Inspect a text field first.")
+            if self.rows[index].get("shortened"):
+                raise ValueError(
+                    "Control contents are truncated. Ask the user to edit it manually."
+                )
         if op in {"set_value", "insert_text"}:
             value = args["value"]
             if not isinstance(value, str) or len(value) > 4000:
@@ -73,17 +88,15 @@ class Computer:
             pid = running[app]
             windows = mac.windows(pid)
             if op == "windows":
-                self.windows = {uuid4().hex[:10]: (app, pid, w) for w in windows}
-                return {
-                    "windows": {key: mac.get(w, "Title") for key, (_, _, w) in self.windows.items()}
+                self.windows = {
+                    uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
                 }
+                return {"windows": {key: entry[3] for key, entry in self.windows.items()}}
             if op == "inspect":
-                selected = self.windows.get(args.get("window"))
-                if "window" not in args and len(windows) == 1:
-                    selected = (app, pid, windows[0])
-                if not selected or selected[:2] != (app, pid) or selected[2] not in windows:
-                    raise ValueError("List windows and choose a current window ID.")
-                self.app, self.pid, self.window = selected
+                _, owner, window, title = self.windows[args["window"]]
+                if owner != pid or window not in windows or mac.get(window, "Title") != title:
+                    raise ValueError(STALE)
+                self.app, self.pid, self.window = app, pid, window
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
                 return self.observe(mac, check, query)
@@ -132,7 +145,13 @@ class Computer:
         for key in ("Role", "Title", "Description", "Value"):
             value = mac.get(item, key)
             if isinstance(value, (str, int, float)):
-                row[key] = str(value)[:1000]
+                if len(str(value)) > 4000:
+                    row["shortened"] = True
+                row[key] = str(value)[:4000]
+        if row.get("Role") in {"AXTextArea", "AXTextField", "AXComboBox"}:
+            selection = mac.selection(item)
+            if selection is not None:
+                row["selection"] = selection
         return row
 
     def observe(self, mac, check, query, diff=False):
@@ -141,11 +160,12 @@ class Computer:
         pending: list[tuple[object, int | None]] = [(self.window, None)]
         deadline = time.monotonic() + 4
         size = 0
+        clipped = False
         while pending and len(items) < 200 and size < 20000 and time.monotonic() < deadline:
             check()
             item, parent = pending.pop()
             row = self.describe(mac, item)
-            if not row:
+            if not row or item in items:
                 continue
             index = previous.get(item)
             if index is None:
@@ -155,16 +175,23 @@ class Computer:
             rows[index] = {**row, "parent": parent}
             size += len(str(row))
             children = mac.get(item, "Children") or []
+            clipped |= len(children) > 200 or bool(row.get("shortened"))
             pending.extend((child, index) for child in reversed(children[:200]))
         self.title = mac.get(self.window, "Title")
         self.created = time.monotonic()
         self.snapshot = uuid4().hex[:12]
-        result = {"snapshot": self.snapshot, "truncated": bool(pending)}
+        result = {"snapshot": self.snapshot, "truncated": clipped or bool(pending)}
         if diff and rows.keys() == self.rows.keys():
             result["changes"] = {i: r for i, r in rows.items() if self.rows[i] != r}
         else:
             result["elements"] = {
-                i: r for i, r in rows.items() if query.casefold() in str(r).casefold()
+                i: r
+                for i, r in rows.items()
+                if not query
+                or any(
+                    query.casefold() in str(r.get(k, "")).casefold()
+                    for k in ("Value", "Title", "Description")
+                )
             }
         self.items, self.rows = items, rows
         return result

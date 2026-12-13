@@ -8,13 +8,12 @@ from reflexio_agent.core.engine import Environment
 from reflexio_agent.tools import mac_control
 from reflexio_agent.tools.computer import Computer
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def desktop(monkeypatch):
     mac = Mock()
     mac.running.return_value = {"TextEdit": 10}
+    mac.selection.return_value = [0, 0]
     mac.windows.return_value = ["editor"]
     attributes = {
         "editor": {"Title": "Example", "Role": "AXWindow", "Children": ["field", "secret"]},
@@ -35,6 +34,7 @@ def desktop(monkeypatch):
     return run, mac, attributes, approve
 
 
+@pytest.mark.unit
 def test_observe_change_and_verify(desktop):
     run, mac, attrs, approve = desktop
     assert "set_value" in run("help")["guide"]
@@ -61,12 +61,14 @@ def test_observe_change_and_verify(desktop):
     assert run("raise")["verification"] == "unverified"
 
 
+@pytest.mark.unit
 def test_revalidate_after_prompt(desktop, monkeypatch):
     run, mac, attrs, approve = desktop
     for op, args in [("inspect", {"app": "Terminal"}), ("bad", {}), ("raise", {})]:
         with pytest.raises(ValueError):
             run(op, **args)
-    run("inspect", app="TextEdit")
+    (window,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=window)
     for op, args in [
         ("wait", {}),
         ("press", {"element": 77}),
@@ -95,6 +97,7 @@ def test_revalidate_after_prompt(desktop, monkeypatch):
         run("apps")
 
 
+@pytest.mark.unit
 def test_local_only_and_private_results(desktop, tmp_path):
     event = Mock(return_value={"id": "test"})
     env = Environment(
@@ -106,7 +109,13 @@ def test_local_only_and_private_results(desktop, tmp_path):
         workspace=tmp_path,
         capabilities=Capabilities(app_access=True),
     )
-    action = {"tool": "computer", "args": {"op": "inspect", "app": "TextEdit"}}
+    windows = env.execute({"tool": "computer", "args": {"op": "windows", "app": "TextEdit"}})[
+        "result"
+    ]["windows"]
+    action = {
+        "tool": "computer",
+        "args": {"op": "inspect", "app": "TextEdit", "window": next(iter(windows))},
+    }
     assert "before" in str(env.execute(action))
     assert "before" not in str(event.call_args_list)
     env.execute(
@@ -117,6 +126,7 @@ def test_local_only_and_private_results(desktop, tmp_path):
     assert "error" in env.execute(action)["result"]
 
 
+@pytest.mark.unit
 def test_mac_provider(monkeypatch):
     monkeypatch.setattr(mac_control, "sys", SimpleNamespace(platform="linux"))
     assert not mac_control.access()
@@ -137,6 +147,11 @@ def test_mac_provider(monkeypatch):
     mac.act("field", "set_value", "abc")
     with pytest.raises(ValueError, match="AX error"):
         mac.act("button", "press", None)
+    api.AXValueGetValue.return_value = (True, (1, 2))
+    assert mac.selection("field") == [1, 2]
+    mac.get = Mock(
+        side_effect=lambda w, key: {"Title": "Example", "Position": 1, "Size": 2}.get(key)
+    )
     api.AXValueGetValue.return_value = (True, SimpleNamespace(x=1, y=2, width=3, height=4))
     api.CGWindowListCopyWindowInfo.return_value = []
     with pytest.raises(ValueError, match="unique"):
@@ -144,6 +159,8 @@ def test_mac_provider(monkeypatch):
     api.CGWindowListCopyWindowInfo.return_value = [
         dict(
             kCGWindowNumber=77,
+            kCGWindowIsOnscreen=True,
+            kCGWindowName="Example",
             kCGWindowLayer=0,
             kCGWindowOwnerPID=10,
             kCGWindowBounds=dict(X=1, Y=2, Width=3, Height=4),
@@ -158,3 +175,39 @@ def test_mac_provider(monkeypatch):
     bitmap = api.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value
     bitmap.representationUsingType_properties_.return_value = b"png"
     assert mac.capture(10, "editor") == b"png"
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_computer_approval(chat_page):
+    from playwright.sync_api import expect
+
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("computer New agenda")
+    message.press("Enter")
+    expect(chat_page.get_by_text("Replace field contents", exact=True)).to_be_visible()
+    expect(chat_page.get_by_text('"New agenda"', exact=True)).to_be_visible()
+    expect(chat_page.get_by_role("button", name="Always allow this app")).to_have_count(0)
+    chat_page.get_by_role("button", name="Decline").click()
+    expect(chat_page.get_by_text("Computer use request declined.")).to_be_visible()
+
+
+@pytest.mark.unit
+def test_changed_window_selection_and_clipped_field(desktop):
+    run, mac, attrs, approve = desktop
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["editor"]["Title"] = "Other"
+    with pytest.raises(ValueError, match="changed"):
+        run("inspect", app="TextEdit", window=window)
+    assert approve.call_args.args[1]["window"] == "Example"
+    attrs["editor"]["Title"] = "Example"
+    run("inspect", app="TextEdit", window=window)
+    mac.selection.return_value = [2, 1]
+    with pytest.raises(ValueError, match="changed"):
+        run("insert_text", element=2, value="replace")
+    attrs["field"]["Value"] = "a" * 5000
+    assert run("inspect", app="TextEdit", window=window, query="parent")["elements"] == {}
+    with pytest.raises(ValueError, match="truncated"):
+        run("set_value", element=4, value="overwrite")
+    mac.act.assert_not_called()

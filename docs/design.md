@@ -62,3 +62,10 @@ can scope approval to its own conversation. Mac app launch and paired Chrome hav
 by application and by HTTP origin respectively. Paired Chrome uses the saved
 browsing default when there is no site rule. A block takes precedence over a
 temporary turn or conversation approval.
+
+The local Mac chat exposes a computer tool with an on-demand guide. Each turn
+owns one bounded accessibility snapshot. A process-wide lock serializes native
+actions and fresh observations after local approval. The PyObjC adapter uses
+public accessibility APIs and Quartz single-window capture. Tool events record
+completion or error only. Replies can include information from the observed
+window. Remote clients and delegated runs receive no desktop controls.
