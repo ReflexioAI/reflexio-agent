@@ -3,18 +3,10 @@
   "messages": {
     "Add a task": "添加任务",
     "Add": "添加",
-    "Open in Reminders": "在提醒事项中打开",
-    "Use Reflexio list": "使用 Reflexio 列表",
     "Export for Todoist": "导出到 Todoist",
     "Add a task here or ask in chat.": "在这里添加任务，或在聊天中让助手添加。",
-    "Create a list in Apple Reminders, then try again.": "请在 Apple 提醒事项中创建列表，然后重试。",
     "Tasks": "任务",
-    "Choose Reminders list": "选择提醒事项列表",
-    "Apple Reminders": "Apple 提醒事项",
-    "Chat can read and change this list. Your AI provider may receive task details.": "聊天可读取和修改此列表。任务详情可能会发送给你的 AI 提供商。",
-    "Connect a list from Apple Reminders to manage tasks in chat.": "连接 Apple 提醒事项列表，在聊天中管理待办事项。",
     "{done} of {total} completed": "已完成 {done}/{total} 项",
-    "Check Automation access to Reminders and refresh.": "请检查“自动化”中的提醒事项权限并刷新。",
     "Completed": "已完成",
     "Today": "今天",
     "Upcoming": "即将到期",
@@ -717,7 +709,6 @@
     "+ Add subtask": "+ 添加子任务",
     "Remove subtask": "删除子任务",
     "Created {date}": "创建于 {date}",
-    "Clear an existing date in Apple Reminders, then refresh.": "请在 Apple 提醒事项中清除日期，然后刷新。",
     "Choose a date for this time.": "请为此时间选择日期。",
     "Could not save this task. Check the details and try again.": "无法保存任务。请检查详情后重试。",
     "Owner": "负责人",
@@ -791,7 +782,6 @@
     "Request access": "请求访问",
     "Dictation in the desktop app.": "桌面应用中的听写。",
     "Automation for Reminders": "提醒事项自动化",
-    "Tasks and reminders you ask for control the Reminders app.": "你要求的任务和提醒会控制“提醒事项”应用。",
     "Local network": "本地网络",
     "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status.": "让智能体服务在你的网络上共享聊天，并连接家庭中枢等本地设备。macOS 不会报告此状态。",
     "Full Disk Access": "完全磁盘访问权限",
@@ -857,6 +847,11 @@
     "Activate control": "激活控件",
     "Scroll up": "向上滚动",
     "Scroll down": "向下滚动",
-    "New value": "新值"
+    "New value": "新值",
+    "Task files": "任务文件",
+    "Download .ics": "下载 .ics",
+    "Skipped invalid or duplicate files": "已跳过无效或重复的文件",
+    "Could not load task files. Check the folder and try again.": "无法加载任务文件。请检查文件夹后重试。",
+    "Optional access for Apple Reminders. Tasks uses local files.": "可选择是否允许访问 Apple 提醒事项。任务使用本地文件。"
   }
 }

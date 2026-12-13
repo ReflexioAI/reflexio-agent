@@ -3,18 +3,10 @@
   "messages": {
     "Add a task": "新增任務",
     "Add": "新增",
-    "Open in Reminders": "在提醒事項中打開",
-    "Use Reflexio list": "使用 Reflexio 列表",
     "Export for Todoist": "匯出至 Todoist",
     "Add a task here or ask in chat.": "在這裡新增任務，或在聊天中請助理新增。",
-    "Create a list in Apple Reminders, then try again.": "請在 Apple 提醒事項中建立列表，然後再試一次。",
     "Tasks": "任務",
-    "Choose Reminders list": "選擇提醒事項列表",
-    "Apple Reminders": "Apple 提醒事項",
-    "Chat can read and change this list. Your AI provider may receive task details.": "聊天可讀取和修改此列表。任務詳細資料可能會傳送給你的 AI 供應商。",
-    "Connect a list from Apple Reminders to manage tasks in chat.": "連接 Apple 提醒事項列表，在聊天中管理待辦事項。",
     "{done} of {total} completed": "已完成 {done}/{total} 項",
-    "Check Automation access to Reminders and refresh.": "請檢查「自動化」中的提醒事項權限並重新整理。",
     "Completed": "已完成",
     "Today": "今天",
     "Upcoming": "即將到期",
@@ -717,7 +709,6 @@
     "+ Add subtask": "+ 新增子任務",
     "Remove subtask": "刪除子任務",
     "Created {date}": "建立於 {date}",
-    "Clear an existing date in Apple Reminders, then refresh.": "請在 Apple 提醒事項中清除日期後重新整理。",
     "Choose a date for this time.": "請為此時間選擇日期。",
     "Could not save this task. Check the details and try again.": "無法儲存任務。請檢查詳細資料後再試。",
     "Owner": "負責人",
@@ -791,7 +782,6 @@
     "Request access": "要求存取",
     "Dictation in the desktop app.": "桌面 App 中的聽寫。",
     "Automation for Reminders": "提醒事項自動化",
-    "Tasks and reminders you ask for control the Reminders app.": "你要求的任務和提醒會控制「提醒事項」App。",
     "Local network": "區域網路",
     "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status.": "讓代理服務在你的網路上分享聊天，並連線至家庭中樞等本機裝置。macOS 不會回報此狀態。",
     "Full Disk Access": "完整磁碟取用權限",
@@ -857,6 +847,11 @@
     "Activate control": "啟用控制項",
     "Scroll up": "向上捲動",
     "Scroll down": "向下捲動",
-    "New value": "新值"
+    "New value": "新值",
+    "Task files": "任務檔案",
+    "Download .ics": "下載 .ics",
+    "Skipped invalid or duplicate files": "已略過無效或重複的檔案",
+    "Could not load task files. Check the folder and try again.": "無法載入任務檔案。請檢查資料夾後再試一次。",
+    "Optional access for Apple Reminders. Tasks uses local files.": "可選擇是否允許存取 Apple 提醒事項。任務使用本機檔案。"
   }
 }

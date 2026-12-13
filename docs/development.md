@@ -81,7 +81,7 @@ the host. `tests/js/desktop.test.cjs` covers Linux Electron switches and alerts.
 
 | Page | macOS host | Linux host |
 | --- | --- | --- |
-| Notifications | Desktop alerts, morning brief and check-ins | Desktop alerts. Morning brief and check-ins are hidden because they read Apple Reminders |
+| Notifications | Desktop alerts, morning brief and check-ins | Desktop alerts, morning brief and check-ins |
 | Keyboard shortcuts (desktop) | ⌘ ⌃ ⌥ ⇧ key names | Ctrl, Alt, Shift and Super key names |
 | AI providers | Keychain | Secret Service keyring, with a fix when none is available |
 | Voice | System voices | Device voice is marked not installed without speech-dispatcher voices |

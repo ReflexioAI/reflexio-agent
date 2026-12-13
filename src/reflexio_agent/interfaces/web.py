@@ -60,7 +60,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
-from reflexio_agent.tools import notifications, personal, reminders, vault
+from reflexio_agent.tools import notifications, personal, tasks, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
 from reflexio_agent.tools.terminal import Terminals
@@ -99,7 +99,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "body?": str,
         "active?": bool,
     },
-    "/tasks": {"action": str, "list_id?": str, "title?": str, "item_id?": str, "fields?": dict},
+    "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
@@ -863,7 +863,7 @@ def serve(
                 app_access=self.local() and mac_apps,
                 personal_access=self.local() and personal_host,
                 notifications=self.local() and alert_host,
-                reminders_list=reminders.selected() if self.local() and mac_apps else None,
+                task_access=self.local() and personal_host,
                 vault_access=self.local(),
             )
 
@@ -1069,22 +1069,23 @@ def serve(
                     )
                     return self.reply(200, {})
                 if self.path == "/notifications":
-                    return self.reply(200, notifications.handle(args, mac_apps, pending_decision))
+                    return self.reply(
+                        200, notifications.handle(args, personal_host, pending_decision)
+                    )
                 if self.path == "/tasks":
-                    if not mac_apps:
+                    if not personal_host:
                         return self.reply(403, {})
                     try:
-                        result = reminders.sidebar(
+                        result = tasks.sidebar(
                             args["action"],
-                            args.get("list_id", ""),
                             args.get("title", ""),
                             args.get("item_id", ""),
                             args.get("fields"),
                         )
-                    except reminders.StaleTask:
+                    except tasks.StaleTask:
                         return self.reply(409, {"stale": True})
                     except (ValueError, TypeError, OSError):
-                        return self.reply(409, {"connected": bool(reminders.selected())})
+                        return self.reply(409, {})
                     return self.reply(200, result)
                 if self.path == "/vault":
                     return self.change_vault(args)
@@ -1380,7 +1381,7 @@ def serve(
                 name="session-notes",
                 daemon=True,
             ).start()
-        if mac_apps and not demo:
+        if personal_host and not demo:
 
             def perform(identity, item):
                 with activity_lock:
@@ -1396,7 +1397,7 @@ def serve(
             def track_tasks():
                 while not stop_notes.wait(5):
                     try:
-                        reminders.work_once(perform)
+                        tasks.work_once(perform)
                     except Exception as exc:
                         logging.getLogger(__name__).warning(
                             "Task check failed (%s)", type(exc).__name__

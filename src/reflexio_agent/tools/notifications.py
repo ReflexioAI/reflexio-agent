@@ -11,7 +11,7 @@ import httpx
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
-from reflexio_agent.tools import reminders
+from reflexio_agent.tools import tasks as task_store
 
 DEFAULTS = dict(
     enabled=True,
@@ -162,12 +162,12 @@ def deadline(item):
     return item["due"] + "T" + (item.get("time") or "00:00")
 
 
-def daily(state, now, mac_apps):
+def daily(state, now, task_access):
     prefs = state["prefs"]
     today = now.date().isoformat()
     if state.get("date") != today:
         state.update(date=today, briefed=False, retry="")
-    if quiet(prefs, now) or not mac_apps or now.isoformat() < state["retry"]:
+    if quiet(prefs, now) or not task_access or now.isoformat() < state["retry"]:
         return
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
     if not (brief or prefs["checks"]):
@@ -178,7 +178,7 @@ def daily(state, now, mac_apps):
     if prefs["brief"] and not state["briefed"] and not brief:
         state["retry"] = min(state["retry"], today + "T" + prefs["end"])
     try:
-        items = reminders.sidebar("read").get("items", [])
+        items = task_store.sidebar("read").get("items", [])
     except (ValueError, OSError):
         return
     tasks = sorted(
@@ -213,13 +213,13 @@ def daily(state, now, mac_apps):
         record(state, "brief" if brief else "check", f"{len(group)} due or overdue · {titles}", now)
 
 
-def tick(now, mac_apps):
+def tick(now, task_access):
     watch = None
     with store() as state:
         prefs = state["prefs"]
         if not prefs["enabled"]:
             return
-        daily(state, now, mac_apps)
+        daily(state, now, task_access)
         for job in list(state["jobs"]):
             at = datetime.fromisoformat(job["next"])
             if not prefs["reminders"] or not job["enabled"] or at > now:
@@ -244,11 +244,11 @@ def decision_id(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def handle(args, mac_apps, pending_decision=None):
+def handle(args, task_access, pending_decision=None):
     action = args["action"]
     now = datetime.now()
     if action == "poll":
-        tick(now, mac_apps)
+        tick(now, task_access)
     with store() as state:
         prefs = state["prefs"]
         if action == "save":

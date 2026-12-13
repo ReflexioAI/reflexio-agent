@@ -1,0 +1,381 @@
+from datetime import date
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.tools import reminders, tasks
+
+
+@pytest.mark.unit
+def test_optional_automation(monkeypatch):
+    for code in (0, 1):
+        monkeypatch.setattr(
+            reminders, "command", lambda *args, code=code, **kwargs: {"returncode": code}
+        )
+        if code:
+            with pytest.raises(ValueError):
+                reminders.authorize()
+        else:
+            reminders.authorize()
+
+
+@pytest.mark.unit
+def test_task_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = tmp_path / "tasks"
+    assert tasks.sidebar("read")["items"] == []
+    uid = tasks.sidebar("create", "First", fields={"flagged": True, "priority": 1})["created"]
+    file = (folder / (uid + ".ics")).rename(folder / "external.ics")
+    assert "BEGIN:VTODO" in file.read_text()
+    assert tasks.sidebar("download", item_id=uid)["text"].encode() == file.read_bytes()
+    with pytest.raises(ValueError):
+        tasks.sidebar("download", item_id="unknown")
+    before = tasks.sidebar("read")["items"][0]
+    with pytest.raises(tasks.StaleTask):
+        tasks.execute({"op": "delete", "id": uid}, lambda: None)
+    assert before["priority"] == 1 and before["flagged"]
+    file.write_text(file.read_text().replace("SUMMARY:First", "SUMMARY:Edited\nX-TEST:custom"))
+    with pytest.raises(tasks.StaleTask):
+        tasks.sidebar("complete", item_id=uid, fields={"revision": before["revision"]})
+    tasks.execute({"op": "rename", "id": uid, "title": "New"})
+    tasks.execute({"op": "schedule", "id": uid, "due": "2027-03-02"})
+    assert "DUE;VALUE=DATE:20270302" in file.read_text()
+    tasks.sidebar("edit", item_id=uid, fields={"due": ""})
+    assert "DUE" not in file.read_text()
+    tasks.sidebar("complete", item_id=uid)
+    assert "STATUS:COMPLETED" in file.read_text()
+    tasks.sidebar("reopen", item_id=uid)
+    assert "X-TEST:custom" in file.read_text()
+    assert "COMPLETED" not in file.read_text()
+    (folder / "bad.ics").write_text("bad")
+    (folder / "skip.txt").touch()
+    (folder / "copy.ics").write_bytes(file.read_bytes())
+    (folder / "link.ics").symlink_to(file)
+    result = tasks.sidebar("read")
+    assert result["skipped"] == 4 and not result["items"]
+    (folder / "copy.ics").unlink()
+    tasks.execute({"op": "delete", "id": uid})
+    assert not file.exists()
+    with pytest.raises(ValueError):
+        tasks.sidebar("connect")
+
+
+@pytest.mark.unit
+def test_task_pages(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for i in range(4):
+        tasks.execute({"op": "create", "title": str(i), "content": "a" * 6000})
+    first = tasks.execute({"op": "list"}, lambda: None)
+    more = {"op": "list", "cursor": first["next_cursor"]}
+    assert tasks.execute(more, lambda: None)["items"]
+    tasks.sidebar("create", "new")
+    with pytest.raises(ValueError, match="changed"):
+        tasks.execute(more, lambda: None)
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_tasks_review(chat_page, launch_link):
+    page = chat_page
+    items = []
+
+    def handle(route):
+        payload = route.request.post_data_json
+        action = payload["action"]
+        if action == "create":
+            items.append({"id": "new", "title": payload["title"]})
+        if action in ("complete", "reopen"):
+            assert payload["item_id"] == "new"
+            items[0]["done"] = action == "complete"
+        route.fulfill(json={"folder": "/test", "items": items, "today": "2027-01-02"})
+
+    page.route("**/tasks", handle)
+    page.locator("#chat textarea").fill("draft")
+    page.locator("#openTasks").click()
+    expect(page.locator("#chat")).to_be_hidden()
+    expect(page.locator("main#tasks")).to_be_visible()
+    page.locator("#taskTitle").fill('Buy "apples", pears')
+    page.locator("#taskTitle").press("Enter")
+    expect(page.locator("#taskTitle")).to_be_focused()
+    page.locator("#taskGroups input").press("Space")
+    expect(page.locator("#taskGroups summary")).to_be_focused()
+    page.locator("#taskGroups summary").click()
+    page.locator("#taskGroups input").press("Space")
+    expect(page.locator("#taskGroups input")).to_be_focused()
+    expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
+    page.locator("#taskManage summary").click()
+    with page.expect_download() as download:
+        page.locator("#exportTasks").click()
+    assert '"Buy ""apples"", pears"' in download.value.path().read_text()
+    expect(page.locator("#taskFolder")).to_have_text("/test")
+    items.extend(
+        [
+            {"title": "Late", "due": "2027-01-01", "content": "Long preview " * 70},
+            {"title": "Now", "due": "2027-01-02"},
+            {"title": "Later", "due": "2027-01-03"},
+            {"title": "<img>"},
+            {"title": "Finished", "done": True},
+        ]
+    )
+    page.locator("#openTasks").click()
+    expect(page.locator("#taskGroups h3")).to_have_text(["Inbox", "Overdue", "Today", "Upcoming"])
+    expect(page.locator("#taskGroups img")).to_have_count(0)
+    preview = page.locator(".task-body > span")
+    assert preview.evaluate(
+        "e => Math.abs(e.clientHeight - 3 * parseFloat(getComputedStyle(e).lineHeight)) < 1"
+        " && e.scrollHeight > e.clientHeight"
+    )
+    items[1]["title"] = "Updated"
+    page.keyboard.press("Meta+r")
+    expect(page.locator("#taskGroups")).to_contain_text("Updated")
+    page.locator("#taskGroups summary").click()
+    expect(page.get_by_text("Finished", exact=True)).to_be_visible()
+    page.route("**/tasks", lambda route: route.fulfill(status=409, json={}))
+    page.keyboard.press("Control+r")
+    expect(page.locator("#taskStatus")).to_contain_text("Could not load")
+    page.keyboard.press("Escape")
+    expect(page.locator("#chat textarea")).to_have_value("draft")
+
+
+@pytest.mark.unit
+def test_task_routines_and_session_links(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    folder = tmp_path / "sessions" / "chat"
+    folder.mkdir(parents=True)
+    args = {
+        "op": "create",
+        "title": "Plan",
+        "content": "Bring lunch",
+        "tags": ["garden", "garden"],
+        "subtasks": [{"title": "Pack", "done": True}],
+        "repeat": "tuesday",
+        "due": "2099-02-01",
+        "time": "00:00",
+    }
+    uid = tasks.execute(args, session="chat")["created"]
+    row = tasks.sidebar("read")["items"][0]
+    assert row["time"] == "00:00" and row["tags"] == ["garden"] and row["session"] == "chat"
+    assert date.fromisoformat(row["due"]).weekday() == 1
+    assert "session" not in tasks.execute({"op": "list"}, lambda: None)["items"][0]
+    tasks.sidebar("complete", item_id=uid, fields={"expected": row["due"]})
+    (folder / "deleted").touch()
+    next_row = tasks.sidebar("read")["items"][0]
+    assert "session" not in next_row
+    assert (date.fromisoformat(next_row["due"]) - date.fromisoformat(row["due"])).days == 7
+    assert not next_row["subtasks"][0]["done"]
+    with pytest.raises(tasks.StaleTask):
+        tasks.sidebar("complete", item_id=uid, fields={"expected": row["due"]})
+    tasks.sidebar("edit", item_id=uid, fields={"repeat": "", "tags": []})
+    assert not tasks.sidebar("read")["items"][0]["tags"]
+    saturday = date(2027, 1, 2)
+    assert tasks.occurrence("weekdays", saturday) == "2027-01-04"
+    assert tasks.occurrence("weekends", saturday) == "2027-01-02"
+    assert tasks.occurrence("daily", saturday) == "2027-01-02"
+    for bad in (
+        {"tags": [""]},
+        {"subtasks": [1]},
+        {"repeat": 1},
+        {"repeat": "bad"},
+        {"time": "25:01"},
+        {"time": "morning"},
+        {"content": 3},
+        {"due": "9999-12-31", "repeat": "monday"},
+    ):
+        with pytest.raises(ValueError):
+            tasks.execute({**args, **bad})
+    with pytest.raises(ValueError):
+        tasks.execute({"op": "schedule", "id": "one"})
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_task_editor_and_links(chat_page, launch_link):
+    page = chat_page
+    page.locator("#chat textarea").fill("hello")
+    page.locator("#chat textarea").press("Enter")
+    page.wait_for_function("localStorage.session")
+    session = page.evaluate("localStorage.session")
+    items = [
+        {"id": str(n), "title": f"Linked {n}", "session": session, "done": n == 2} for n in range(3)
+    ]
+
+    def handle(route):
+        request = route.request.post_data_json
+        if request["action"] == "create":
+            items.append({"id": "manual", "title": request["title"], **request["fields"]})
+        if request["action"] == "edit":
+            assert set(request["fields"]) == {"subtasks"}
+            items[-1].update(request["fields"])
+        route.fulfill(
+            json={"list_id": "work", "items": items, "today": "2027-01-02", "name": "Work"}
+        )
+
+    page.route("**/tasks", handle)
+    page.locator("#openTasks").click()
+    page.locator("#taskDetails").click()
+    page.locator("#taskName").fill("Plan")
+    page.route("**/tasks", lambda route: route.fulfill(status=409, json={}), times=1)
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("Could not save")
+    expect(page.locator("#taskName")).to_have_value("Plan")
+    page.locator("#taskCancel").click()
+    page.locator("#taskDetails").click()
+    page.locator("#taskName").fill("Plan")
+    page.locator("#taskContent").fill("Preview text")
+    expect(page.locator("#taskOwner")).to_have_value("me")
+    page.locator("#taskOwner").select_option("reflexio")
+    page.locator("#taskStart").fill("2099-01-01T09:15")
+    page.locator("#taskPriority").select_option("1")
+    page.locator("#taskFlag").check()
+    page.locator("#taskTags").fill("home, #garden")
+    page.locator("#taskTime").fill("09:00")
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("Choose a date")
+    page.locator("#taskDue").fill("2027-01-05")
+    page.locator("#taskRepeat").select_option("tuesday")
+    page.locator("#addStep").click()
+    page.locator("#taskSteps input").last.fill("Pack")
+    page.locator("#taskFields .primary").click()
+    row = page.locator(".task-body").filter(has_text="Preview text")
+    menu = page.locator("#taskOptions")
+    more = page.get_by_role("button", name="More options for Plan")
+    more.click()
+    expect(menu).to_contain_text("#garden")
+    expect(menu).to_contain_text("High")
+    expect(row).to_contain_text("Reflexio")
+    expect(menu).to_contain_text("Every Tuesday")
+    menu.get_by_text("Task details").click()
+    page.keyboard.press("Meta+r")
+    expect(page.locator("#taskContent")).to_have_value("Preview text")
+    page.locator("#taskSteps input").first.check()
+    page.locator("#taskFields .primary").click()
+    more.click()
+    expect(menu).to_contain_text("1/1")
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(row).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#sessionTasks")).to_contain_text("(2)")
+    page.locator("#sessionTasks").click()
+    expect(page.locator("#taskLinks button")).to_have_count(2)
+    page.locator("#taskLinks button").last.click()
+    expect(page.locator("#taskName")).to_have_value("Linked 1")
+    page.locator("#taskCancel").click()
+    page.get_by_role("button", name="More options for Linked 0").click()
+    menu.get_by_text("Open chat").click()
+    expect(page.locator("#chat")).to_be_visible()
+
+
+@pytest.mark.unit
+def test_delegated_occurrences(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    tasks.work_once(lambda *_: False)
+    uid = tasks.sidebar("create", "Calculate")["created"]
+    file = tmp_path / "tasks" / (uid + ".ics")
+
+    def state():
+        return tasks.execute({"op": "list"})["items"][0].get("state")
+
+    def edit(**fields):
+        tasks.execute({"op": "edit", "id": uid, **fields})
+
+    def finish(identity, item):
+        assert state() == "Running"
+        with pytest.raises(ValueError):
+            edit(title="Change")
+        return True
+
+    for invalid in (
+        {"owner": "everyone"},
+        {"start": "wrong"},
+        {"start": "2028-01-01T00:00Z"},
+        {"priority": True},
+        {"flagged": "yes"},
+        {"start": "2032-01-01T12:00"},
+    ):
+        with pytest.raises(ValueError):
+            edit(**invalid)
+    edit(owner="reflexio", start="2099-01-01T09:00")
+    tasks.work_once(finish)
+    assert state() == "Queued"
+    edit(owner="me")
+    tasks.work_once(finish)
+    assert not state()
+    edit(owner="reflexio", start="")
+    file.write_text(file.read_text().replace("Calculate", "External edit"))
+    tasks.work_once(finish)
+    assert state() == "Blocked"
+    edit(start="2020-01-01T10:00")
+    assert state() == "Blocked"
+    edit(retry_run="")
+    with pytest.raises(tasks.StaleTask):
+        edit(retry_run="")
+    tasks.work_once(lambda *_: False)
+    assert state() == "Blocked"
+    blocked_run = tasks.sidebar("read")["items"][0]["run"]
+    edit(retry_run=blocked_run)
+    tasks.work_once(finish)
+    assert state() == "Completed" and "STATUS:COMPLETED" in file.read_text()
+    tasks.sidebar("reopen", item_id=uid)
+    edit(title="Updated", repeat="daily", start="2020-01-01T08:00")
+    tasks.work_once(finish)
+    assert state() == "Queued" and "STATUS:NEEDS-ACTION" in file.read_text()
+
+
+@pytest.mark.unit
+def test_task_outcome_requires_success(monkeypatch, tmp_path):
+    from uuid import uuid4
+
+    from reflexio_agent.interfaces import web
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    for answer, status, expected in [
+        ("Blocked", "complete", False),
+        ("Result\nTASK_COMPLETED", "failed", False),
+        ("Result\nTASK_COMPLETED", "complete", True),
+    ]:
+
+        def send(session, text, secret, answer=answer, status=status):
+            session.add("test", "assistant", answer)
+            session.add("test", "finished", status)
+
+        monkeypatch.setattr(web, "send", send)
+        assert web.perform_task(str(uuid4()), {"title": "Test"}, "") == expected
+
+
+@pytest.mark.integration
+def test_chat_dispatch_and_external_changes(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.engine import Environment
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    caps = Capabilities(task_access=True)
+    assert not caps.delegated().task_access
+    env = Environment(
+        session, None, SimpleNamespace(check=lambda: None), None, None, capabilities=caps
+    )
+    created = env.dispatch("tasks", {"op": "create", "title": "Draft", "owner": "reflexio"}, "")
+    uid = created["created"]
+    item = env.dispatch("tasks", {"op": "list"}, "")["items"][0]
+    assert item["id"] == uid and "session" not in item
+    assert tasks.sidebar("read")["items"][0]["session"] == session.id
+    env.dispatch(
+        "tasks", {"op": "edit", "id": uid, "revision": item["revision"], "title": "Draft note"}, ""
+    )
+
+    def change_during_run(run, current):
+        path = tmp_path / "tasks" / (uid + ".ics")
+        path.write_text(path.read_text().replace("Draft note", "Edited in another app"))
+        return True
+
+    tasks.work_once(change_during_run)
+    item = tasks.sidebar("read")["items"][0]
+    assert item["state"] == "Blocked" and not item["done"]
+    assert item["title"] == "Edited in another app"

@@ -371,7 +371,6 @@
           <button type="button" id="addStep" class="text-button">+ Add subtask</button>
           <p id="taskError" class="settings-status" role="alert"></p>
           <div class="settings-actions">
-            <button type="button" id="taskReveal" class="text-button">Open in Reminders</button>
             <button type="button" id="taskCancel">Cancel</button>
             <button class="primary">Save</button>
             <button type="submit" id="taskRetry" class="text-button">Retry</button>
@@ -381,19 +380,9 @@
       <div id="taskGroups"></div>
       <div id="taskOptions" popover></div>
       <details id="taskManage">
-        <summary>Apple Reminders</summary>
-        <div class="task-options">
-          <button id="showTasks">Open in Reminders</button>
-          <button id="setupTasks">Choose Reminders list</button>
-          <button id="defaultTasks">Use Reflexio list</button>
-          <button id="exportTasks">Export for Todoist</button>
-          <button id="disconnectTasks">Disconnect</button>
-        </div>
-        <form id="taskForm" hidden>
-          <label for="taskList">Apple Reminders</label>
-          <select id="taskList" required></select>
-          <button class="primary" id="connectTasks">Connect</button>
-        </form>
+        <summary>Task files</summary>
+        <p id="taskFolder"></p>
+        <button id="exportTasks">Export for Todoist</button>
       </details>
     </div>
   </main>
@@ -1943,7 +1932,7 @@
       }
       if (state.automation !== "unsupported") {
         rows.push({kind: "automation", label: "Automation for Reminders", status: state.automation,
-          hint: "Tasks and reminders you ask for control the Reminders app.",
+          hint: "Optional access for Apple Reminders. Tasks uses local files.",
           actions: [["granted", "denied"].includes(state.automation) ? opens() : {label: "Request", action: "request"}]});
       }
       if (state.local_network !== "unsupported") {
@@ -2241,14 +2230,12 @@
         }
       };
     }
-    const tasks = el("#tasks"), openTasks = el("#openTasks"), setupTasks = el("#setupTasks");
-    const taskForm = el("#taskForm"), taskList = el("#taskList");
+    const tasks = el("#tasks"), openTasks = el("#openTasks");
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
-    const taskManage = el("#taskManage");
-    openTasks.hidden = "{{computer_use}}" !== "true";
+    openTasks.hidden = "{{personal_access}}" !== "true";
     const taskAdd = el("#taskAdd"), taskTitle = el("#taskTitle"), exportTasks = el("#exportTasks");
-    let taskSource = "", taskItems = [];
+    let taskItems = [];
     openTasks.onclick = () => openTaskPage();
     async function openTaskPage() {
       showChat();
@@ -2272,18 +2259,10 @@
         draft.focus();
       }
     }, true);
-    setupTasks.onclick = () => loadTasks("lists");
-    taskForm.onsubmit = event => {
-      event.preventDefault();
-      void loadTasks("connect", taskList.value);
-    };
     taskAdd.onsubmit = event => {
       event.preventDefault();
-      void loadTasks("create", taskSource, {title: taskTitle.value});
+      void loadTasks("create", {title: taskTitle.value});
     };
-    el("#showTasks").onclick = () => loadTasks("show", taskSource);
-    el("#defaultTasks").onclick = () => loadTasks("connect", "reflexio");
-    el("#disconnectTasks").onclick = () => loadTasks("connect", "");
     exportTasks.onclick = () => {
       const lines = ["TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG"];
       for (const item of taskItems) {
@@ -2291,12 +2270,15 @@
         const title = item.title.replaceAll('"', '""');
         lines.push('task,"' + title + '",,4,1,,,' + (item.due || "") + ",en");
       }
+      downloadTasks(lines.join("\r\n"), "text/csv", "Tasks.csv");
+    };
+    function downloadTasks(text, type, name) {
       const link = node("a", "");
-      link.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
-      link.download = "Tasks.csv";
+      link.href = URL.createObjectURL(new Blob([text], {type: type + ";charset=utf-8"}));
+      link.download = name;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    };
+    }
     const taskEditor = el("#taskEditor"), taskRepeat = el("#taskRepeat"), steps = el("#taskSteps");
     const taskLinks = el("#taskLinks"), sessionTasks = el("#sessionTasks");
     let editingTask = null, linkedRevision = "";
@@ -2305,11 +2287,6 @@
       el("#taskDelegation").hidden = owner.value !== "reflexio";
       el("#taskRetry").hidden = editingTask?.state !== "Blocked" || owner.value !== "reflexio";
     };
-    el("#taskReveal").onclick = () => revealTask(editingTask, el("#taskError"));
-    async function revealTask(item, status) {
-      try { await post("/tasks", {action:"reveal", list_id:taskSource, item_id:item.id}); }
-      catch { status.textContent = localize("Check Automation access to Reminders and refresh."); }
-    }
     function repeatLabels() {
       const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
       const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {weekday: "long"});
@@ -2347,7 +2324,6 @@
       steps.replaceChildren();
       for (const step of item?.subtasks || []) addStep(step);
       el("#taskError").textContent = "";
-      el("#taskReveal").hidden = !item;
       owner.value = item?.owner || "me";
       owner.onchange();
       startTime.value = item?.start || "";
@@ -2362,10 +2338,6 @@
     el("#taskFields").onsubmit = async event => {
       event.preventDefault();
       const due = el("#taskDue").value, time = el("#taskTime").value;
-      if (!due && editingTask?.due) {
-        el("#taskError").textContent = localize("Clear an existing date in Apple Reminders, then refresh.");
-        return;
-      }
       if (time && !due && !taskRepeat.value) {
         el("#taskError").textContent = localize("Choose a date for this time.");
         return;
@@ -2384,7 +2356,7 @@
       if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
       const title = el("#taskName").value;
       if (editingTask) {
-        if (!due) delete fields.due;
+        if (editingTask.revision) fields.revision = editingTask.revision;
         if (fields.content === editingTask.content) delete fields.content;
         if (el("#taskTags").value === (editingTask.tags || []).join(", ")) delete fields.tags;
         if (JSON.stringify(fields.subtasks) === JSON.stringify(editingTask.subtasks || [])) delete fields.subtasks;
@@ -2395,7 +2367,7 @@
           delete fields.repeat;
         }
       }
-      await loadTasks(editingTask ? "edit" : "create", taskSource,
+      await loadTasks(editingTask ? "edit" : "create",
         {item_id: editingTask?.id, title: title === editingTask?.title ? undefined : title, fields});
     };
     function renderTaskLinks(items) {
@@ -2435,8 +2407,8 @@
       checkbox.onchange = async () => {
         const inputs = [...el("#taskGroups").querySelectorAll("input")];
         const position = inputs.indexOf(checkbox);
-        await loadTasks(item.done ? "reopen" : "complete", taskSource,
-          {item_id: item.id, fields: {expected: item.due}});
+        await loadTasks(item.done ? "reopen" : "complete",
+          {item_id: item.id, fields: {expected: item.due, revision: item.revision}});
         if (tasks.hidden || document.activeElement !== document.body) return;
         const open = [...el("#taskGroups").querySelectorAll("input:not(:checked)")];
         const next = item.done ? open.find(input => input.value === item.id) : open[position];
@@ -2478,7 +2450,14 @@
       if (item.state !== "Running") action("Task details", () => editTask(item));
       if (item.run) action("View run", () => select(item.run));
       if (item.session) action("Open chat", () => select(item.session));
-      action("Open in Reminders", () => revealTask(item, el("#taskStatus")));
+      action("Download .ics", async () => {
+        try {
+          const file = await post("/tasks", {action: "download", item_id: item.id});
+          downloadTasks(file.text, "text/calendar", file.name);
+        } catch {
+          el("#taskStatus").textContent = localize("Could not load task files. Check the folder and try again.");
+        }
+      });
       const meta = node("small", "");
       if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
       if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
@@ -2489,55 +2468,33 @@
       if (meta.childElementCount) taskOptions.append(meta);
       openOptions(taskOptions, anchor);
     }
-    async function loadTasks(action = "read", listId = "", fields = {}) {
+    async function loadTasks(action = "read", fields = {}) {
       if (tasksLoading) return;
       const status = el("#taskStatus"), body = el("#taskGroups");
       taskOptions.hidePopover();
       tasksLoading = true;
-      let connected = Boolean(taskSource), failed = false;
-      taskManage.open = action === "lists";
-      taskForm.hidden = true;
+      let failed = false;
       const priorStatus = status.textContent;
-      if (action !== "lists" && !taskEditor.open) taskAdd.hidden = true;
       taskEditor.inert = taskAdd.inert = true;
-      for (const button of taskManage.querySelectorAll("button")) button.disabled = true;
       body.inert = true;
       status.textContent = localize("Loading…");
       try {
-        let data = await post("/tasks", {action, list_id: listId, ...fields});
+        let data = await post("/tasks", {action, ...fields});
         if (taskEditor.open) taskEditor.close();
         if (action === "create") taskTitle.value = "";
-        if (["create", "edit", "complete", "reopen", "show"].includes(action)) {
+        if (action !== "read") {
           data = await post("/tasks", {action: "read"});
         }
-        if (data.lists?.length === 0) {
-          status.textContent = localize("Create a list in Apple Reminders, then try again.");
-          return;
-        }
-        if (data.lists) {
-          taskList.replaceChildren(new Option(localize("Choose Reminders list"), ""));
-          for (const list of data.lists) taskList.add(new Option(list.account + " · " + list.name, list.id));
-          taskForm.hidden = false;
-          status.textContent = localize("Chat can read and change this list. Your AI provider may receive task details.");
-          taskList.focus();
-          return;
-        }
         body.replaceChildren();
-        if (taskSource !== data.list_id) taskTitle.value = "";
-        taskSource = data.list_id || "";
-        connected = Boolean(taskSource);
-        taskItems = data.items || [];
+        taskItems = data.items;
         renderTaskLinks(taskItems);
-        if (!data.items) {
-          taskManage.open = true;
-          status.textContent = localize("Connect a list from Apple Reminders to manage tasks in chat.");
-          return;
-        }
+        el("#taskFolder").textContent = data.folder || "";
         taskAdd.hidden = false;
         const done = data.items.filter(item => item.done);
-        status.textContent = data.name + " · " + (data.items.length
+        status.textContent = (data.items.length
           ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
           : localize("Add a task here or ask in chat."));
+        if (data.skipped) status.textContent += " · " + localize("Skipped invalid or duplicate files") + " (" + data.skipped + ")";
         const open = data.items.filter(item => !item.done);
         const dated = open.filter(item => item.due).sort((a, b) => (a.due + (a.time || "")).localeCompare(b.due + (b.time || "")));
         const sections = [
@@ -2576,18 +2533,12 @@
           return;
         }
         failed = true;
-        connected = error.detail?.connected ?? connected;
-        status.textContent = localize("Check Automation access to Reminders and refresh.");
+        status.textContent = localize("Could not load task files. Check the folder and try again.");
         body.replaceChildren();
         taskItems = [];
-        taskManage.open = true;
       } finally {
         taskEditor.inert = taskAdd.inert = body.inert = false;
         if (action === "create" && !failed && !tasks.hidden) taskTitle.focus();
-        for (const button of taskManage.querySelectorAll("button")) button.disabled = false;
-        el("#showTasks").hidden = failed || !taskSource;
-        el("#defaultTasks").hidden = !failed && taskSource === "reflexio";
-        el("#disconnectTasks").hidden = !connected;
         exportTasks.hidden = !taskItems.some(item => !item.done);
         tasksLoading = false;
       }
@@ -2599,7 +2550,6 @@
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input")];
-    // Morning briefs and check-ins read due tasks from Apple Reminders, which only a Mac host offers.
     for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = openTasks.hidden;
     el("#alert-end-hint").hidden = openTasks.hidden;
     function alertsUnavailable(error) {

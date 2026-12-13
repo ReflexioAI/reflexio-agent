@@ -989,13 +989,11 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #tasks { overflow-wrap: anywhere; }
 #tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
-.task-options, #taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
-.task-options { flex-wrap: wrap; }
+#taskAdd:not([hidden]) { display: flex; gap: 8px; align-items: center; }
 #taskStatus, #tasks details { color: var(--subtle); }
 #taskStatus { margin: -6px 0 8px; font-size: .875rem; }
 #tasks summary { cursor: pointer; margin: 14px 0; }
-#taskForm:not([hidden]) { display: grid; gap: 10px; }
-#taskList, #taskTitle { min-width: 0; width: 100%; }
+#taskTitle { min-width: 0; width: 100%; }
 #taskAdd button { flex: none; white-space: nowrap; padding-inline: 20px; }
 #taskManage { border-top: 1px solid var(--line); margin-top: 16px; font-size: .875rem; }
 #taskGroups ul { margin: 0; padding: 0; list-style: none; }
