@@ -1,0 +1,18 @@
+name: iPhone
+on:
+  pull_request:
+    paths: ['ios/**', '.github/workflows/iphone.yml']
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: |
+          xcodegen generate
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -scheme Reflexio -destination "platform=iOS Simulator,id=$device" CODE_SIGNING_ALLOWED=NO

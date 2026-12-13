@@ -1,0 +1,52 @@
+name: Reflexio
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Reflexio:
+    type: application
+    platform: iOS
+    sources: [Reflexio]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.iphone
+      CODE_SIGN_ENTITLEMENTS: Reflexio/Reflexio.entitlements
+    info:
+      path: Reflexio/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
+        NSCameraUsageDescription: Take a photo to attach to a chat draft.
+        NSMicrophoneUsageDescription: Record dictation for transcription on your Reflexio server.
+        NSHealthShareUsageDescription: Preview today's step count before choosing whether to share it in chat.
+        NSCalendarsFullAccessUsageDescription: Preview today's event times and titles to attach to chat.
+        NSRemindersFullAccessUsageDescription: Preview open reminder titles to attach to chat.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            10.0.0.0/8:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            172.16.0.0/12:
+              NSExceptionAllowsInsecureHTTPLoads: true
+            192.168.0.0/16:
+              NSExceptionAllowsInsecureHTTPLoads: true
+  ReflexioTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.iphone.tests
+      GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Reflexio
+schemes:
+  Reflexio:
+    build:
+      targets:
+        Reflexio: all
+    test:
+      targets: [ReflexioTests]

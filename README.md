@@ -149,6 +149,8 @@ or web chat on the Mac running the service.
 
 ## Connect from a phone, iPad, or another computer
 
+For the native [iPhone app](ios/README.md), build from Xcode and use the same pairing flow. For iPhone records and camera capture, use the HTTPS link.
+
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)
 
 1. Connect both devices to the same trusted private network, since pairing and chat use unencrypted HTTP. Keep the computer running the agent service awake.
