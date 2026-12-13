@@ -646,6 +646,10 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
     assert saved.json() == {"error": "Restart without --session-key to manage saved connections."}
     assert local.post("/visit-repository", json={}).json() is True
     for client in (remote, phone):
+        assert (
+            client.post("/terminal", json={"action": "send", "job": "test", "id": "id"}).status_code
+            == 403
+        )
         assert client.post("/tasks", json={"action": "read"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403

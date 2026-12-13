@@ -63,6 +63,7 @@ from reflexio_agent.secrets import credential
 from reflexio_agent.tools import notifications, personal, reminders, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
+from reflexio_agent.tools.terminal import Terminals
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
 STAR_INVITATION_ENABLED = False
@@ -70,6 +71,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/terminal",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -114,6 +116,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/appearance": {"theme": str},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
+    "/terminal": {"id": str, "job": str, "action": str, "text?": str},
     "/host-decision": SESSION_ID,
     "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
     "/retry": {**SESSION_ID, "reply": str},
@@ -230,6 +233,7 @@ def serve(
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
     devices = DevicePresence()
+    terminals = Terminals()
     host_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
@@ -599,6 +603,8 @@ def serve(
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
                             )
+                        if self.local() and (jobs := terminals.snapshots(s)):
+                            rows.append({"kind": "terminal_jobs", "data": jobs})
                         linked_note = False
                         if self.local() and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
@@ -611,6 +617,51 @@ def serve(
             except (ValueError, OSError):
                 pass
             self.reply(404, {})
+
+        def decide_browser(self, s, args):
+            remember = args.get("remember", False)
+            scope = args.get("scope", "always" if remember else "turn")
+            if scope not in {"turn", "conversation", "always"} or (
+                (remember or scope != "turn") and not args["allow"]
+            ):
+                raise ValueError()
+
+            def save_access(request):
+                action = request.get("action")
+                if action == "personal" and request["site"]["name"] == "browser":
+                    position = args.get("position")
+                    if (
+                        scope != "turn"
+                        or not isinstance(position, dict)
+                        or any(
+                            type(position.get(k)) not in (float, int)
+                            or not -limit <= position[k] <= limit
+                            for k, limit in (("latitude", 90), ("longitude", 180))
+                        )
+                    ):
+                        raise ValueError("Could not get your location.")
+                    request["site"]["position"] = {
+                        k: round(position[k], 2) for k in ("latitude", "longitude")
+                    }
+                elif action == "chrome":
+                    chrome.approve_website(s.id, request["site"], request["pairing"], scope)
+                elif scope == "always" and action == "app":
+                    permissions.set("apps", request["site"], "allow", from_prompt=True)
+                elif scope != "turn":
+                    raise ValueError()
+
+            try:
+                answered = browser_requests.answer(
+                    s.id,
+                    args.get("token"),
+                    args["allow"],
+                    persist=save_access if args["allow"] else None,
+                )
+            except ValueError as exc:
+                return self.reply(409, {"error": str(exc) or "This permission cannot be saved."})
+            if not answered:
+                return self.reply(409, {"error": "This browser request has ended."})
+            return self.reply(200, {})
 
         def decide_host(self, session_id, args):
             if not (self.local() or self.scheme() == "https") or not approval_key:
@@ -778,6 +829,9 @@ def serve(
                 paired_chrome=chrome,
                 host_prompt=request_host
                 if host_commands and terminal_mode != "workspace"
+                else None,
+                terminals=terminals
+                if self.local() and host_commands and terminal_mode != "workspace"
                 else None,
                 review_host=self.local() and terminal_mode == "review",
                 app_access=self.local() and mac_apps,
@@ -1151,54 +1205,15 @@ def serve(
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/terminal":
+                    if not host_commands or args["action"] not in {"close", "send", "interrupt"}:
+                        raise ValueError("Invalid terminal action")
+                    terminals.execute(s, args, None, lambda: None, lambda *_: None)
+                    return self.reply(200, {})
                 if self.path == "/host-decision":
                     return self.decide_host(s.id, args)
                 if self.path == "/browser-decision":
-                    remember = args.get("remember", False)
-                    scope = args.get("scope", "always" if remember else "turn")
-                    if scope not in {"turn", "conversation", "always"} or (
-                        (remember or scope != "turn") and not args["allow"]
-                    ):
-                        raise ValueError()
-
-                    def save_access(request):
-                        action = request.get("action")
-                        if action == "personal" and request["site"]["name"] == "browser":
-                            position = args.get("position")
-                            if (
-                                scope != "turn"
-                                or not isinstance(position, dict)
-                                or any(
-                                    type(position.get(k)) not in (float, int)
-                                    or not -limit <= position[k] <= limit
-                                    for k, limit in (("latitude", 90), ("longitude", 180))
-                                )
-                            ):
-                                raise ValueError("Could not get your location.")
-                            request["site"]["position"] = {
-                                k: round(position[k], 2) for k in ("latitude", "longitude")
-                            }
-                        elif action == "chrome":
-                            chrome.approve_website(s.id, request["site"], request["pairing"], scope)
-                        elif scope == "always" and action == "app":
-                            permissions.set("apps", request["site"], "allow", from_prompt=True)
-                        elif scope != "turn":
-                            raise ValueError()
-
-                    try:
-                        answered = browser_requests.answer(
-                            s.id,
-                            args.get("token"),
-                            args["allow"],
-                            persist=save_access if args["allow"] else None,
-                        )
-                    except ValueError as exc:
-                        return self.reply(
-                            409, {"error": str(exc) or "This permission cannot be saved."}
-                        )
-                    if not answered:
-                        return self.reply(409, {"error": "This browser request has ended."})
-                    return self.reply(200, {})
+                    return self.decide_browser(s, args)
                 if self.path == "/stop":
                     stop(s)
                 elif self.path in {"/send", "/retry"}:
@@ -1256,6 +1271,7 @@ def serve(
 
     with ExitStack() as stack:
         stack.callback(chrome.close)
+        stack.callback(terminals.close)
         try:
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
         except Timeout as exc:

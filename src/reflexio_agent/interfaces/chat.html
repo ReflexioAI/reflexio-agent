@@ -684,6 +684,7 @@
     <article aria-live="polite" tabindex="0"></article>
     <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
     <div id="runActivity" role="status" hidden>Working…</div>
+    <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
     <form>
       <div id="attachment" hidden>
@@ -3065,6 +3066,7 @@
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
       chatView++;
+      renderJobs(null, []);
       linkedRevision = "";
       retryPrompt = retry || (s === id ? retryPrompt : null);
       starPrompt.hidden = true;
@@ -3105,6 +3107,7 @@
     const toolActivityLabels = {
       vault: ["Working with notes…", "Notes"],
       browser: ["Using the browser…", "Browser action"],
+      terminal: ["Using the terminal…", "Terminal"],
       host_command: ["Running a command on this computer…", "Host command"],
       host_review: ["Reviewing terminal commands…", "Terminal review"],
       shell: ["Running a command in the workspace…", "Workspace command"],
@@ -3210,6 +3213,7 @@
               if (outcome) {
                 details.append(node("small", outcome.exception_info || localize("Exit status ") + outcome.returncode),
                   node("pre", outcome.output));
+                if (outcome.truncated) details.append(node("small", localize("Showing the end of the output.")));
               }
             }
           }
@@ -3272,6 +3276,12 @@
         commands.append(line);
       }
       banner.append(commands);
+      if (e.data.job) {
+        banner.append(node("p", localize("Background process · Up to 15 minutes") + " · " + e.data.job));
+        if (e.data.input !== undefined) {
+          banner.append(node("strong", localize("Send this line and press Enter?")), node("code", formatHostArgument(e.data.input)));
+        }
+      }
       if (e.canApprove) {
         const input = document.createElement("input");
         if (e.needsKey) {
@@ -3300,6 +3310,67 @@
       } else banner.append(node("small", localize("Approve on the host or in the paired HTTPS chat.")));
     }
     let transcriptRequest = 0, latestTranscript = 0;
+    const dismissedJobs = new Set();
+    function renderJobs(active, jobs) {
+      const panel = el("#terminalJobs");
+      jobs = jobs.filter(job => !dismissedJobs.has(active + ":" + job.job));
+      for (const row of [...panel.children]) {
+        if (!jobs.some(job => job.job === row.dataset.job)) row.remove();
+      }
+      panel.hidden = !jobs.length;
+      for (const job of jobs) {
+        let row = [...panel.children].find(item => item.dataset.job === job.job);
+        if (!row) {
+          row = node("details", "");
+          row.dataset.job = job.job;
+          row.append(node("summary", ""), node("pre", ""));
+          const action = (label, command, input) => {
+            const button = node("button", localize(label));
+            button.type = "button";
+            button.onclick = async () => {
+              button.disabled = true;
+              try {
+                await post("/terminal", {id: active, job: job.job, action: command, text: input?.value});
+                if (input) input.value = "";
+                await update();
+              } catch (error) { alert(error.message); }
+              finally { button.disabled = false; }
+            };
+            row.append(button);
+          };
+          if (job.interactive) {
+            const input = node("input", "");
+            input.placeholder = localize("Send a line · Never enter secrets");
+            input.setAttribute("aria-label", input.placeholder);
+            input.autocomplete = "off";
+            row.append(input);
+            action("Send line", "send", input);
+          }
+          action("Stop process", "close");
+          const dismiss = node("button", localize("Dismiss"));
+          dismiss.type = "button";
+          dismiss.className = "dismiss-job";
+          dismiss.onclick = () => {
+            dismissedJobs.add(active + ":" + job.job);
+            row.remove();
+            panel.hidden = !panel.children.length;
+          };
+          row.append(dismiss);
+          panel.append(row);
+        }
+        const status = {running: "Running", completed: "Completed", failed: "Failed",
+          interrupted: "Interrupted", timed_out: "Timed out"}[job.status];
+        const label = [job.executable, job.job, localize(status)].join(" · ");
+        if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
+        const output = row.querySelector("pre");
+        if (output.textContent !== job.output) {
+          const follow = output.scrollHeight - output.clientHeight - output.scrollTop < 10;
+          output.textContent = job.output;
+          if (follow) output.scrollTop = output.scrollHeight;
+        }
+        for (const control of row.querySelectorAll("button,input")) control.hidden = control.classList.contains("dismiss-job") === (job.status === "running");
+      }
+    }
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
@@ -3319,6 +3390,9 @@
       const rows = await response.json();
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
+      const jobs = rows.find(e => e.kind === "terminal_jobs");
+      renderJobs(active, jobs?.data || []);
+      if (jobs) rows.splice(rows.indexOf(jobs), 1);
       sessionNoteLink.hidden = response.headers.get("X-Reflexio-Linked-Note") !== "1";
       // The approval banner and run status can resize the transcript during this update.
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');

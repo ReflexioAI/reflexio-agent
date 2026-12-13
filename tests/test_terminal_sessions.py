@@ -22,6 +22,8 @@ def test_terminal_navigation_and_attachment_feedback(tmp_path, monkeypatch, caps
     commands = iter(
         [
             "",
+            "/jobs",
+            "/stop-job missing",
             "/sessions",
             "/revoke",
             "/new",

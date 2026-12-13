@@ -31,6 +31,7 @@ from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces.rich_reply import terminal_reply
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import connector_card
+from reflexio_agent.tools.terminal import Terminals
 
 
 def display_text(value: str) -> str:
@@ -145,7 +146,7 @@ def terminal_host_prompt():
 
     def approve(details, check):
         nonlocal granted
-        if granted:
+        if granted and "input" not in details:
             return
         print("Requested host commands:", json.dumps(details), file=sys.stderr)
         print(
@@ -160,7 +161,7 @@ def terminal_host_prompt():
         check()
         if choice not in {"once", "chat"}:
             raise ValueError("Host command declined.")
-        granted = choice == "chat"
+        granted = granted or choice == "chat"
 
     return approve
 
@@ -213,6 +214,7 @@ class LearningNotices:
 def chat(identity, demo, secret):
     notices = LearningNotices(Console())
     stopped = threading.Event()
+    terminals = Terminals()
 
     def poll():
         while not stopped.wait(0.5):
@@ -224,14 +226,15 @@ def chat(identity, demo, secret):
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker,
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title") as title_worker,
         ):
-            _chat(identity, demo, secret, learning_worker, title_worker, notices)
+            _chat(identity, demo, secret, learning_worker, title_worker, notices, terminals)
     finally:
+        terminals.close()
         stopped.set()
     # Report work the learning worker finished while draining on exit.
     notices.flush()
 
 
-def _chat(identity, demo, secret, learning_worker, title_worker, notices):
+def _chat(identity, demo, secret, learning_worker, title_worker, notices, terminals):
     console = notices.console
     host_prompt = terminal_host_prompt()
     s = Session(identity or str(uuid4()))
@@ -266,7 +269,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
     console.print(
         "reflexio agent ·",
         s.id,
-        "· /sessions /resume ID /new /extract /tune /candidates /library /quit",
+        "· /jobs /stop-job ID /sessions /resume ID /new /extract /tune /candidates /library /quit",
     )
     console.print(
         "Drop a file or use /attach PATH. If the path appears in the input, press Enter to stage "
@@ -321,6 +324,18 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
         if text == "/revoke":
             host_prompt = terminal_host_prompt()
             console.print("Host command approval reset.")
+            continue
+        if text == "/jobs" or text.startswith("/stop-job "):
+            args = (
+                {"action": "list"}
+                if text == "/jobs"
+                else {"action": "close", "job": text.split()[1]}
+            )
+            try:
+                result = terminals.execute(s, args, None, lambda: None, None)
+                console.print(json.dumps(result, ensure_ascii=True), markup=False)
+            except ValueError as error:
+                console.print(str(error), markup=False)
             continue
         if text == "/sessions":
             console.print(sessions())
@@ -389,7 +404,9 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices):
                     document_size=document_size,
                     learning_worker=learning_worker,
                     title_worker=title_worker,
-                    capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
+                    capabilities=Capabilities(
+                        host_prompt=host_prompt, terminals=terminals, vault_access=True
+                    ),
                 )
             except Exception as exc:
                 console.print(type(exc).__name__, display_text(str(exc)), markup=False)

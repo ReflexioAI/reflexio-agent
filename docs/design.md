@@ -62,3 +62,20 @@ can scope approval to its own conversation. Mac app launch and paired Chrome hav
 by application and by HTTP origin respectively. Paired Chrome uses the saved
 browsing default when there is no site rule. A block takes precedence over a
 temporary turn or conversation approval.
+
+### Terminal jobs
+
+The host service and each interactive CLI own separate process registries.
+The terminal tool is scoped to its conversation and shares host command
+resolution and review. A start reserves a per-conversation job ID and command
+fingerprint before spawning. Reusing an ID for the same command returns the
+existing job or receipt. A different command needs a new ID. A stale running
+receipt means unknown. No process is adopted by PID after restart.
+
+Each registry retains up to 16 jobs, evicting completed jobs first. Each job
+drains output independently of tool reads and retains 65,536 Unicode characters.
+Reads page by character offset. Wait deadlines bound observation independently
+of the process deadline. Interactive jobs use a PTY with direct line input.
+The agent must ask the host for input approval even when a model reviewed the
+start. Terminal output is excluded from tool-result journal entries. Model
+replies and ordinary foreground tool results still appear in chat history.

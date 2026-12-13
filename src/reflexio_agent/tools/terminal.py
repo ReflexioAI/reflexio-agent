@@ -1,0 +1,320 @@
+"""Conversation-scoped processes owned by a single service or interactive CLI."""
+
+import codecs
+import errno
+import hashlib
+import json
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import termios
+import threading
+import time
+from contextlib import ExitStack, suppress
+
+import pyte
+
+from reflexio_agent.tools import host
+from reflexio_agent.tools.shell import kill_command
+
+HISTORY = 65536
+PAGE = 8192
+DEADLINE = 900
+
+
+def receipt(session, name):
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", name):
+        raise ValueError("Use a lowercase job id of 1–64 letters, digits, underscores or hyphens.")
+    return session.path / f"terminal-{name}.json"
+
+
+def saved(path, fingerprint=None):
+    result = json.loads(path.read_text())
+    if fingerprint and result["fingerprint"] != fingerprint:
+        raise ValueError("Job id already used for another command.")
+    result.pop("fingerprint")
+    if result["status"] == "running":
+        result["status"] = "unknown"
+    return result
+
+
+class Job:
+    def __init__(self, session, name, details, env, fingerprint, check):
+        self.session = session
+        self.path = receipt(session, name)
+        self.details = details
+        self.env = env
+        self.check = check
+        self.fingerprint = fingerprint
+        self.state: dict = dict(
+            job=name,
+            executable=os.path.basename(details["commands"][0][0]),
+            status="running",
+            interactive=details["interactive"],
+        )
+        self.lock = threading.Lock()
+        self.done = threading.Event()
+        self.buffer = ""
+        self.cursor = 0
+        self.input_fd = None
+        self.stop = threading.Event()
+        self.interrupt = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def start(self):
+        # Reserve before spawn, including across independent CLI and service processes.
+        with self.session.writer:
+            self.session.ensure_available()
+            with self.path.open("x") as out:
+                json.dump(dict(self.state, fingerprint=self.fingerprint), out)
+        self.thread.start()
+
+    def run(self):
+        status, code = "failed", None
+        try:
+            with ExitStack() as stack:
+                argv = self.details["commands"][0]
+                stdin, stdout = subprocess.DEVNULL, subprocess.PIPE
+                master = slave = -1
+                interactive = self.state["interactive"]
+                if interactive:
+                    master, slave = os.openpty()
+                    stack.callback(os.close, master)
+                    termios.tcsetwinsize(slave, (24, 80))
+                    stdin = stdout = slave
+                    # Establish a controlling terminal outside the threaded parent.
+                    argv = [
+                        sys.executable,
+                        "-I",
+                        "-S",
+                        "-c",
+                        "import fcntl,os,sys,termios;fcntl.ioctl(0,termios.TIOCSCTTY,0);"
+                        "os.execv(sys.argv[1],sys.argv[1:])",
+                        *argv,
+                    ]
+                try:
+                    process = subprocess.Popen(
+                        argv,
+                        cwd=self.details["cwd"],
+                        env=self.env,
+                        stdin=stdin,
+                        stdout=stdout,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                    )
+                finally:
+                    if interactive:
+                        os.close(slave)
+                with process:
+                    try:
+                        if interactive:
+                            fd = master
+                            with self.lock:
+                                self.input_fd = fd
+                        else:
+                            assert process.stdout
+                            fd = process.stdout.fileno()
+                        os.set_blocking(fd, False)
+                        status = self.drain(process, fd)
+                    finally:
+                        with self.lock:
+                            self.input_fd = None
+                        if status in {"interrupted", "timed_out"} or process.poll() is None:
+                            kill_command(process)
+                        code = process.wait()
+        except OSError as exc:
+            self.append(str(exc))
+        finally:
+            with self.lock:
+                self.state.update(status=status, returncode=code)
+                with suppress(OSError), self.session.writer:
+                    self.session.ensure_available()
+                    tmp = self.path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(dict(self.state, fingerprint=self.fingerprint)))
+                    tmp.replace(self.path)
+            self.done.set()
+
+    def append(self, text):
+        with self.lock:
+            self.buffer = (self.buffer + text)[-HISTORY:]
+            self.cursor += len(text)
+
+    def drain(self, process, fd):
+        deadline = time.monotonic() + DEADLINE
+        decoder = codecs.getincrementaldecoder("utf8")("replace")
+        poller = select.poll()
+        poller.register(fd, select.POLLIN)
+        eof = False
+        while True:
+            try:
+                self.check()
+                self.session.ensure_available()
+            except OSError:
+                return "interrupted"
+            if time.monotonic() >= deadline:
+                return "timed_out"
+            if self.stop.is_set():
+                return "interrupted"
+            if self.interrupt.is_set():
+                os.killpg(process.pid, signal.SIGINT)
+                self.interrupt.clear()
+            if eof:
+                if process.poll() is not None:
+                    return "completed" if process.returncode == 0 else "failed"
+                time.sleep(0.05)
+            elif poller.poll(50):
+                try:
+                    chunk = os.read(fd, 65536)
+                except OSError as exc:
+                    if exc.errno != errno.EIO:
+                        raise
+                    chunk = b""
+                eof = not chunk
+                self.append(decoder.decode(chunk, final=eof))
+
+    def read(self, cursor=None, limit=PAGE):
+        with self.lock:
+            oldest = self.cursor - len(self.buffer)
+            tail = cursor is None
+            if cursor is None:
+                cursor = max(0, self.cursor - limit)
+            if type(cursor) is not int or not 0 <= cursor <= self.cursor:
+                raise ValueError("Invalid output cursor")
+            start = max(cursor, oldest)
+            text = self.buffer[start - oldest : start - oldest + limit]
+            return {
+                **self.state,
+                "output": text,
+                "cursor": start + len(text),
+                "oldest": oldest,
+                "latest": self.cursor,
+                "truncated": cursor < oldest or tail and start > 0,
+            }
+
+    def screen(self):
+        if not self.state["interactive"]:
+            raise ValueError("Only interactive jobs have a screen.")
+        frame = pyte.Screen(80, 24)
+        with self.lock:
+            text, status = self.buffer, self.state.copy()
+        # Replay a bounded snapshot. Incomplete history may lack earlier cursor movements.
+        pyte.Stream(frame).feed(text)
+        return {
+            **status,
+            "output": "\n".join(line.rstrip() for line in frame.display).rstrip(),
+            "source": "screen",
+            "truncated": self.cursor > len(text),
+        }
+
+    def send(self, text):
+        data = text.encode() + b"\n"
+        with self.lock:
+            if self.input_fd is None:
+                raise ValueError("Interactive terminal unavailable.")
+            try:
+                written = os.write(self.input_fd, data)
+            except OSError as exc:
+                raise ValueError("Terminal input unavailable.") from exc
+            if written != len(data):
+                raise ValueError("Partial input. Inspect output before continuing.")
+
+
+class Terminals:
+    def __init__(self):
+        self.jobs: dict[tuple[str, str], Job] = {}
+        self.lock = threading.Lock()
+        self.closed = False
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            for job in self.jobs.values():
+                job.stop.set()
+        for job in self.jobs.values():
+            job.thread.join()
+
+    def snapshots(self, session):
+        with self.lock:
+            return [
+                job.read(limit=2048)
+                for (identity, _), job in self.jobs.items()
+                if identity == session.id
+            ]
+
+    def execute(self, session, args, approve, check, manual):
+        action = args["action"]
+        if action == "list":
+            rows = {row["job"]: row for row in self.snapshots(session)}
+            with session.writer:
+                files = sorted(
+                    session.path.glob("terminal-*.json"),
+                    key=lambda path: path.stat().st_mtime,
+                    reverse=True,
+                )
+                for path in files[:16]:
+                    record = saved(path)
+                    rows.setdefault(record["job"], record)
+            return [{k: v for k, v in row.items() if k != "output"} for row in rows.values()]
+        name = args["job"]
+        path = receipt(session, name)
+        key = (session.id, name)
+        if action == "start":
+            details, env = host.prepare(
+                {"commands": [args["command"]], **({"cwd": args["cwd"]} if "cwd" in args else {})}
+            )
+            interactive = args.get("interactive", False)
+            if type(interactive) is not bool:
+                raise ValueError("interactive must be boolean")
+            details.update(interactive=interactive, job=name, seconds=DEADLINE)
+            fingerprint = hashlib.sha256(json.dumps(details).encode()).hexdigest()
+            if path.exists():
+                with session.writer:
+                    previous = saved(path, fingerprint)
+                with self.lock:
+                    return self.jobs[key].read() if key in self.jobs else previous
+            approve(details, check)
+            check()
+            with self.lock:
+                if self.closed:
+                    raise ValueError("Service shutting down")
+                if len(self.jobs) >= 16:
+                    expired = next((k for k, j in self.jobs.items() if j.done.is_set()), None)
+                    if expired is None:
+                        raise ValueError("Terminal capacity reached")
+                    del self.jobs[expired]
+                job = Job(session, name, details, env, fingerprint, check)
+                job.start()
+                self.jobs[key] = job
+                return job.read()
+        with self.lock:
+            job = self.jobs.get(key)
+        if not job:
+            if action in ("read", "wait") and path.exists():
+                with session.writer:
+                    return saved(path)
+            raise ValueError("Unknown terminal job")
+        if action == "screen":
+            return job.screen()
+        if action == "wait":
+            seconds = args.get("seconds", 10)
+            if type(seconds) is not int or not 0 <= seconds <= 60:
+                raise ValueError("Wait between 0 and 60 seconds")
+            end = time.monotonic() + seconds
+            while time.monotonic() < end and not job.done.wait(0.1):
+                check()
+        elif action in ("interrupt", "close"):
+            (job.stop if action == "close" else job.interrupt).set()
+            job.done.wait(0.2)
+        elif action == "send":
+            text = args["text"]
+            if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
+                raise ValueError("Enter one printable line of at most 512 bytes.")
+            manual({**job.details, "input": text}, check)
+            check()
+            job.send(text)
+        elif action != "read":
+            raise ValueError("Unknown terminal operation")
+        return job.read(args.get("cursor"))

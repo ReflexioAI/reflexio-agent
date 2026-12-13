@@ -1,0 +1,144 @@
+import sys
+import time
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools import host, terminal
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def jobs(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    manager = terminal.Terminals()
+    session = Session(str(uuid4()))
+    prompt = Mock()
+
+    def perform(action, job="demo", owner=session, pool=manager, check=lambda: None, **args):
+        return pool.execute(owner, dict(action=action, job=job, **args), prompt, check, prompt)
+
+    try:
+        yield perform, prompt, session, manager
+    finally:
+        manager.close()
+
+
+def test_verbose_host_completes_and_keeps_exit_status(tmp_path):
+    marker = tmp_path / "after"
+    command = [
+        sys.executable,
+        "-c",
+        f"print('x'*9000,flush=True);open({str(marker)!r},'w').close();print('end')",
+    ]
+    result = host.execute({"commands": [command, ["false"]]}, Mock(), Mock(), Mock())
+    assert marker.exists() and result[0]["output"].endswith("end\n")
+    assert result[0]["truncated"] and result[0]["returncode"] == 0 and result[1]["returncode"] != 0
+
+
+def test_paging_session_isolation_and_recovery(jobs):
+    run, prompt, s, m = jobs
+    command = [sys.executable, "-c", "print('字'*70000);print('end')"]
+    run("start", command=command)
+    result = run("wait", cursor=0)
+    assert result["truncated"] and result["oldest"] > 0
+    assert result["output"] == "字" * terminal.PAGE
+    assert run("read", cursor=result["cursor"])["output"] == "字" * terminal.PAGE
+    assert run("start", command=command)["output"].endswith("end\n")
+    assert run("list")[0]["status"] == "completed"
+    other = Session(str(uuid4()))
+    assert not run("list", owner=other)
+    with pytest.raises(ValueError, match="Unknown"):
+        run("close", owner=other)
+    with pytest.raises(ValueError, match="another"):
+        run("start", command=["true"])
+    for action, args in [
+        ("read", {"cursor": -1}),
+        ("wait", {"seconds": 61}),
+        ("invalid", {}),
+        ("start", {"command": ["true"], "interactive": 1}),
+        ("read", {"job": "../bad"}),
+    ]:
+        with pytest.raises(ValueError):
+            run(action, **args)
+    restarted = terminal.Terminals()
+    assert run("start", command=command, pool=restarted)["returncode"] == 0
+    assert "output" not in run("read", pool=restarted)
+    assert run("list", pool=restarted)[0]["returncode"] == 0
+    with pytest.raises(ValueError, match="interactive"):
+        run("screen")
+    prompt.assert_called_once()
+
+
+def test_pty_input_and_consent(jobs):
+    run, prompt, session, manager = jobs
+    run(
+        "start",
+        command=[
+            sys.executable,
+            "-c",
+            "import os;print(os.isatty(0));print(input('color?').upper())",
+        ],
+        interactive=True,
+    )
+    for _ in range(200):
+        if "color?" in run("read")["output"]:
+            break
+        time.sleep(0.01)
+    assert "True" in run("screen")["output"]
+    prompt.side_effect = ValueError("declined")
+    with pytest.raises(ValueError, match="declined"):
+        run("send", text="never")
+    prompt.side_effect = None
+    with pytest.raises(ValueError, match="printable"):
+        run("send", text="one\ntwo")
+    run("send", text="jade")
+    assert prompt.call_args.args[0]["input"] == "jade"
+    result = run("wait")
+    assert (
+        result["returncode"] == 0 and "JADE" in result["output"] and "never" not in result["output"]
+    )
+    with pytest.raises(ValueError, match="unavailable"):
+        run("send", text="again")
+
+
+def test_stop_wait_timeout_and_unknown(jobs, monkeypatch):
+    run, _, s, m = jobs
+    run("start", command=["sleep", "30"])
+    assert run("wait", seconds=0)["status"] == "running"
+    assert run("read", pool=terminal.Terminals())["status"] == "unknown"
+    run("close")
+    assert run("wait")["status"] == "interrupted"
+    run("start", "other", command=["sleep", "30"])
+    time.sleep(0.1)
+    run("interrupt", "other")
+    assert run("wait", "other")["returncode"] < 0
+
+    def cancel():
+        raise InterruptedError
+
+    check = Mock()
+    run("start", "cancel", command=["sleep", "30"], check=check)
+    check.side_effect = cancel
+    assert run("wait", "cancel")["status"] == "interrupted"
+    monkeypatch.setattr(terminal, "DEADLINE", 0)
+    run("start", "timeout", command=["sleep", "30"])
+    assert run("wait", "timeout")["status"] == "timed_out"
+    m.close()
+    with pytest.raises(ValueError, match="shutting down"):
+        run("start", "new", command=["true"])
+
+
+def test_job_bound(jobs):
+    run, _, s, m = jobs
+    for i in range(16):
+        run("start", str(i), command=["sleep", "30"])
+    with pytest.raises(ValueError, match="capacity"):
+        run("start", "full", command=["true"])
+    run("close", "0")
+    run("wait", "0")
+    run("start", "next", command=["false"])
+    assert run("wait", "next")["status"] == "failed"

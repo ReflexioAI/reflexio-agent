@@ -44,6 +44,8 @@ Ask “Is Docker ready on this computer?” With **Ask for approval** in **Setti
 
 On the agent host, choose **Review commands with AI** in **Settings → General → Terminal**. Before each batch, the configured model reviews the request, command arguments, working directory, and recent explicit approvals from that conversation. It can allow a routine action, ask you to approve an uncertain action, or block a harmful one. If review is unavailable, Reflexio asks for one-time approval. Review decisions appear in **Activity**. Existing trusted-command settings fall back to **Ask for approval**. Paired devices use one-time approval.
 
+For longer jobs, ask Reflexio to run a command in the background. In local chat, expand the process above the composer to see recent output, enter a line for an interactive program, or stop the process. Jobs can run for up to 15 minutes. [Terminal jobs and recovery](docs/tools-and-memory.md#terminal-jobs) explains what survives a reconnect.
+
 ## Use your signed-in Chrome browser
 
 On the computer running the service, open **Settings → Browser**. Install the linked Playwright extension in the Chrome profile you want to use. In Chrome’s toolbar, click **Extensions** (the puzzle piece), then **Playwright Extension**. Under **Token**, click the copy icon next to `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…`. Paste the whole line into Reflexio and choose **Connect Chrome**. Reflexio checks the extension in a background tab before saving the token in your operating system keychain. To check an existing pairing, choose **Test connection**. If you use several profiles, expand **Chrome profile** and enter the last folder in the **Profile Path** shown at `chrome://version` in your intended profile.

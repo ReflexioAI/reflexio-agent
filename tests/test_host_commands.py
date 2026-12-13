@@ -123,6 +123,9 @@ def ask(self, messages, purpose, **kwargs):
             return {'reply': 'Host commands unavailable in workspace mode.'}
         return {'reply': 'Host check finished.'}
     user = str(messages[-1])
+    if 'Launch PTY' in user:
+        return {'tool':'terminal','args':{'action':'start','job':'colors','interactive':True,
+            'command':[sys.executable,'-c','print(input("color?").upper())']}}
     if 'Review' in user:
         commands = [[sys.executable, '-c', 'print("reviewed")']]
         return {'tool': 'host_command', 'args': {'commands': commands}}
@@ -279,6 +282,21 @@ serve(0, True, '')
                 message.press("Enter")
                 expect(finished).to_have_count(6)
                 expect(banner).to_be_hidden()
+                open_general()
+                mode.select_option("ask")
+                page.get_by_role("button", name="Back to chat").click()
+                message.fill("Launch PTY")
+                message.press("Enter")
+                banner.get_by_role("button", name="Run once").click()
+                panel = page.locator("#terminalJobs")
+                panel.locator("summary").click()
+                expect(panel.locator("pre")).to_contain_text("color?")
+                page.reload()
+                panel.locator("summary").click()
+                panel.locator("input").fill("jade")
+                panel.get_by_text("Send line").click()
+                expect(panel.locator("summary")).to_contain_text("Completed")
+                expect(panel.locator("pre")).to_contain_text("JADE")
                 browser.close()
         finally:
             server.terminate()

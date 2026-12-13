@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from reflexio_agent.tools.paired_chrome import Chrome
+    from reflexio_agent.tools.terminal import Terminals
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class Capabilities:
     host_prompt: Callable[..., Any] | None = None
     # A model reviewer screens host command batches before asking the user.
     review_host: bool = False
+    terminals: "Terminals | None" = None
     # The local chat can request host data through source-specific permissions.
     personal_access: bool = False
     # The model may open supported Mac apps.
@@ -44,6 +46,7 @@ class Capabilities:
         return replace(
             self,
             host_prompt=None,
+            terminals=None,
             review_host=False,
             app_access=False,
             personal_access=False,

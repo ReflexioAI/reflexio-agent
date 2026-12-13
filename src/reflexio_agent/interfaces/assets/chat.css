@@ -1030,3 +1030,19 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #alertsPage h2.settings-group-heading { margin: 0; }
 #alertPanel { display: contents; }
 #alertRecover { justify-self: start; }
+
+#terminalJobs {
+  flex: none; width: min(calc(100% - 48px), 740px); margin: 4px auto;
+  max-height: 28dvh; overflow: auto; font-size: .875rem;
+}
+#terminalJobs details {
+  padding: .55rem .8rem; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); overflow-wrap: anywhere;
+}
+#terminalJobs summary { cursor: pointer; }
+#terminalJobs pre {
+  white-space: pre-wrap; max-height: 14dvh; overflow: auto; background: var(--page);
+  padding: .6rem; border-radius: 8px;
+}
+#terminalJobs input { width: min(100%, 18rem); }
+#terminalJobs button { margin-inline-start: .4rem; }

@@ -105,15 +105,17 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
+        if tool == "terminal" and isinstance(value, dict):
+            journal = {k: v for k, v in value.items() if k != "output"}
         if tool == "personal":
             journal = {"status": "error" if "error" in value else "completed"}
         if tool == "tasks" and "items" in value:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
-        if tool in {"shell", "run_tool", "host_command"}:
+        if tool in {"shell", "run_tool", "host_command", "terminal"}:
             observation["target"] = (
-                "service computer" if tool == "host_command" else "isolated workspace"
+                "service computer" if tool in {"host_command", "terminal"} else "isolated workspace"
             )
         return observation
 
@@ -166,6 +168,14 @@ class Environment:
                     check=self.requests.check,
                 )
             return vault.execute(self.vault_root, args)
+        if tool == "terminal" and self.capabilities.host_prompt and self.capabilities.terminals:
+            return self.capabilities.terminals.execute(
+                self.session,
+                args,
+                self.approve_host,
+                self.requests.check,
+                self.capabilities.host_prompt,
+            )
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:

@@ -36,6 +36,7 @@ dependencies = [
     "vobject>=0.9.9",
     "babel>=2.16",
     "tzlocal>=5",
+    "pyte>=0.8.2",
 ]
 
 [project.scripts]
