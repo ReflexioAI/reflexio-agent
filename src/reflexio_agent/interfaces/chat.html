@@ -3265,7 +3265,9 @@
       banner.replaceChildren();
       banner.hidden = !e;
       if (!e) return;
-      banner.append(node("strong", localize("Run terminal commands on {host}?").replace("{host}", () => visibleHostText(e.data.host))));
+      const sendingLine = e.data.input !== undefined;
+      const heading = sendingLine ? "Send input to a process on {host}?" : "Run terminal commands on {host}?";
+      banner.append(node("strong", localize(heading).replace("{host}", () => visibleHostText(e.data.host))));
       const directory = node("p", localize("Working directory"));
       directory.append(node("code", formatHostArgument(e.data.cwd)));
       banner.append(directory);
@@ -3278,7 +3280,7 @@
       banner.append(commands);
       if (e.data.job) {
         banner.append(node("p", localize("Background process · Up to 15 minutes") + " · " + e.data.job));
-        if (e.data.input !== undefined) {
+        if (sendingLine) {
           banner.append(node("strong", localize("Send this line and press Enter?")), node("code", formatHostArgument(e.data.input)));
         }
       }
@@ -3294,7 +3296,7 @@
         const actions = node("div", "");
         actions.className = "host-actions";
         banner.append(actions);
-        const choices = [["Run once", true], ["Decline", false]];
+        const choices = [[sendingLine ? "Send line" : "Run once", true], ["Decline", false]];
         for (const [choice, allow] of choices) {
           const button = node("button", localize(choice));
           button.onclick = async () => {
@@ -3330,8 +3332,9 @@
             button.onclick = async () => {
               button.disabled = true;
               try {
-                await post("/terminal", {id: active, job: job.job, action: command, text: input?.value});
-                if (input) input.value = "";
+                const text = input?.value;
+                await post("/terminal", {id: active, job: job.job, action: command, text});
+                if (input && input.value === text) input.value = "";
                 await update();
               } catch (error) { alert(error.message); }
               finally { button.disabled = false; }

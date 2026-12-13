@@ -180,3 +180,45 @@ def test_terminal_ends_during_input_approval(jobs):
     with pytest.raises(ValueError, match="unavailable"):
         run("send", text="test")
     assert run("wait")["status"] == "interrupted"
+
+
+def test_owner_termination_cleans_up_running_job(tmp_path):
+    import json
+    import os
+    import subprocess
+
+    script = """
+import os,sys,time
+from uuid import uuid4
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools.terminal import Terminals
+with Terminals().managed() as manager:
+    session = Session(str(uuid4()))
+    def run(action, **kwargs):
+        return manager.execute(session,dict(action=action,job='pause',**kwargs),
+                               lambda *_:None,lambda:None,None)
+    child = "import os,time;print(os.getpid());time.sleep(30)"
+    run("start",command=[sys.executable,"-u","-c",child])
+    for _ in range(200):
+        if output:=run("read")["output"]:
+            print(output,flush=True)
+            break
+        time.sleep(.01)
+    else:
+        raise RuntimeError('No output')
+    time.sleep(30)
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", script],
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+        text=True,
+        stdout=subprocess.PIPE,
+    ) as owner:
+        assert owner.stdout
+        child = int(owner.stdout.readline())
+        owner.terminate()
+        owner.wait(timeout=5)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+    path = next(tmp_path.glob("sessions/*/terminal-pause.json"))
+    assert json.loads(path.read_text())["status"] == "interrupted"

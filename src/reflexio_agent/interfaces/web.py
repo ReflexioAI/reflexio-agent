@@ -1280,7 +1280,6 @@ def serve(
 
     with ExitStack() as stack:
         stack.callback(chrome.close)
-        stack.callback(terminals.close)
         try:
             stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
         except Timeout as exc:
@@ -1382,5 +1381,6 @@ def serve(
                         )
 
             threading.Thread(target=track_tasks, name="tasks", daemon=True).start()
-        local.serve_forever()
+        with terminals.managed():
+            local.serve_forever()
     return shutdown_action == "restart"

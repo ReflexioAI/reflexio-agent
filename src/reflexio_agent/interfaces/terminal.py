@@ -214,7 +214,6 @@ class LearningNotices:
 def chat(identity, demo, secret):
     notices = LearningNotices(Console())
     stopped = threading.Event()
-    terminals = Terminals()
 
     def poll():
         while not stopped.wait(0.5):
@@ -225,10 +224,10 @@ def chat(identity, demo, secret):
         with (
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory") as learning_worker,
             ThreadPoolExecutor(max_workers=1, thread_name_prefix="title") as title_worker,
+            Terminals().managed() as terminals,
         ):
             _chat(identity, demo, secret, learning_worker, title_worker, notices, terminals)
     finally:
-        terminals.close()
         stopped.set()
     # Report work the learning worker finished while draining on exit.
     notices.flush()

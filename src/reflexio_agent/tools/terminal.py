@@ -13,7 +13,7 @@ import sys
 import termios
 import threading
 import time
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack, contextmanager, suppress
 
 import pyte
 
@@ -64,12 +64,18 @@ class Job:
         self.interrupt = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
 
+    def persist(self):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(self.state, fingerprint=self.fingerprint)))
+        tmp.replace(self.path)
+
     def start(self):
         # Reserve before spawn, including across independent CLI and service processes.
         with self.session.writer:
             self.session.ensure_available()
-            with self.path.open("x") as out:
-                json.dump(dict(self.state, fingerprint=self.fingerprint), out)
+            if self.path.exists():
+                raise ValueError("Job already reserved. Read its status.")
+            self.persist()
         self.thread.start()
 
     def run(self):
@@ -133,9 +139,7 @@ class Job:
                 self.state.update(status=status, returncode=code)
                 with suppress(OSError), self.session.writer:
                     self.session.ensure_available()
-                    tmp = self.path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps(dict(self.state, fingerprint=self.fingerprint)))
-                    tmp.replace(self.path)
+                    self.persist()
             self.done.set()
 
     def append(self, text):
@@ -232,6 +236,19 @@ class Terminals:
         self.jobs: dict[tuple[str, str], Job] = {}
         self.lock = threading.Lock()
         self.closed = False
+
+    @contextmanager
+    def managed(self):
+        # SIGTERM normally skips Python cleanup and strands detached process groups.
+        def terminate(signum, frame):
+            raise SystemExit(128 + signum)
+
+        with ExitStack() as stack:
+            if threading.current_thread() is threading.main_thread():
+                previous = signal.signal(signal.SIGTERM, terminate)
+                stack.callback(signal.signal, signal.SIGTERM, previous)
+            stack.callback(self.close)
+            yield self
 
     def close(self):
         with self.lock:
