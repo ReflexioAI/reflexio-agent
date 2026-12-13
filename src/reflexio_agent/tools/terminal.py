@@ -231,7 +231,9 @@ class Job:
                 "cursor": start + len(text),
                 "oldest": oldest,
                 "latest": self.cursor,
-                "revision": self.prompt_revision,
+                "revision": self.prompt_revision
+                if tail or (text and start + len(text) == self.cursor)
+                else None,
                 "truncated": cursor < oldest or tail and start > 0,
             }
 
@@ -255,7 +257,7 @@ class Job:
     def check_input(self, revision):
         if revision != self.prompt_revision:
             raise ValueError(
-                "Input changed. Check the new prompt and edit your answer before sending."
+                "Input changed. Check the new prompt, clear your draft and enter a new answer."
             )
         if self.input_fd is None or self.stop.is_set():
             raise ValueError("Interactive terminal unavailable.")

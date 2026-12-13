@@ -12,7 +12,8 @@ status, returncode and the expected artifact. If unknown, verify effects first.
 interrupt requests SIGINT. close terminates a running job. For a line-oriented
 interactive CLI only, start with interactive=true. Use action=screen for a
 best-effort 80x24 rendered frame after redraws. Before sending, use read or
-screen to inspect the current prompt. Pass its exact
+screen to inspect the current prompt. For a null revision, read the latest
+output without a cursor before sending. Pass the prompt’s exact
 integer revision with each line, e.g. {"tool":"terminal","args":{"action":"send","job":"build-1","text":"yes","revision":3}}.
 Use one printable line of up to 512 bytes, submitted with Enter. Input requires
 permission. If the revision changes, read the new prompt and reassess first.

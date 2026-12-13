@@ -3364,7 +3364,7 @@
             const input = node("input", "");
             input.oninput = () => {
               if (!input.value) delete input.dataset.revision;
-              else input.dataset.revision = row.dataset.revision;
+              else input.dataset.revision ??= row.dataset.revision;
             };
             input.placeholder = localize("Send a line · Never enter secrets");
             input.setAttribute("aria-label", input.placeholder);

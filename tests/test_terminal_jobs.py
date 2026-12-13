@@ -45,6 +45,7 @@ def test_paging_session_isolation_and_recovery(jobs):
     run("start", command=command)
     result = run("wait", cursor=0)
     assert result["truncated"] and result["oldest"] > 0
+    assert result["revision"] is None and run("read")["revision"] is not None
     assert result["output"] == "字" * terminal.PAGE
     assert run("read", cursor=result["cursor"])["output"] == "字" * terminal.PAGE
     assert run("start", command=command)["output"].endswith("end\n")
