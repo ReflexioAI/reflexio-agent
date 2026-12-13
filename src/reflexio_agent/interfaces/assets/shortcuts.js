@@ -167,7 +167,6 @@ function setupShortcuts({el, node, actions, dictation}) {
     activeVoice = available;
     busy(false);
     renderItem(voice);
-    if (available.length !== voice.keys.length) status.textContent = localize(unavailable);
   }
   async function save(item, keys, editedIndex = null) {
     if (list.inert) return;
@@ -177,9 +176,11 @@ function setupShortcuts({el, node, actions, dictation}) {
     // A saved, unavailable key can be removed or left alone during another edit.
     const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || activeVoice.includes(key));
     const accepted = !conflict && (item !== voice || await register(requested));
+    let restore = editedIndex !== null && voice && (item !== voice || !accepted);
     if (accepted) {
+      const custom = keys.length !== 1 || keys[0] !== item.initial;
       try {
-        if (keys.length === 1 && keys[0] === item.initial) localStorage.removeItem(item.storage);
+        if (!custom) localStorage.removeItem(item.storage);
         else localStorage.setItem(item.storage, keys.join(" "));
       } catch {
         if (voice && (item === voice || editedIndex !== null)) await restoreVoice();
@@ -190,9 +191,17 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
       if (item === voice) activeVoice = requested;
       item.keys = keys;
+      item.custom = custom;
+      // A displaced default becomes available as soon as its owner releases it.
+      for (const other of items) {
+        if (other.custom || other.keys.length || items.some(entry => entry.keys.includes(other.initial))) continue;
+        other.keys = [other.initial];
+        if (other === voice) restore = true;
+        else renderItem(other);
+      }
     }
     status.textContent = localize(accepted ? "Shortcut saved." : conflict ? "Shortcut already in use." : unavailable);
-    if (editedIndex !== null && voice && (item !== voice || !accepted)) await restoreVoice();
+    if (restore) await restoreVoice();
     busy(false);
     renderItem(item);
     filter();

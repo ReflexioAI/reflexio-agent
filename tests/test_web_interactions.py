@@ -334,6 +334,9 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     page.keyboard.press("Meta+,")
     page.locator("#shortcutsNav").click()
     expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
+    page.locator("#newChatShortcut").click()
+    page.keyboard.press("Meta+Shift+j")
+    expect(page.locator("#dictationShortcutStatus")).to_have_text("Shortcut saved.")
     reset = page.get_by_role("region", name="Dictate to Reflexio").get_by_text("Reset to default")
     reset.click()
     expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
@@ -367,6 +370,11 @@ def test_shortcuts_saved_binding_wins_over_displaced_default(chat_page: Page):
         "keydown", {"key": "n", "code": "KeyL", "metaKey": True}
     )
     expect(page.locator("#searchQuery")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.locator("#searchShortcut").click()
+    page.keyboard.press("Meta+k")
+    page.evaluate("readyKeys()")
+    expect(page.locator("#newChatShortcut kbd")).to_have_text(["⌘", "N"])
 
 
 def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
