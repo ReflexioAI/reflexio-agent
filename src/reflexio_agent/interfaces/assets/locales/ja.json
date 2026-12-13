@@ -3,7 +3,6 @@
   "messages": {
     "Add a task": "タスクを追加",
     "Add": "追加",
-    "Export for Todoist": "Todoist 用に書き出す",
     "Add a task here or ask in chat.": "ここでタスクを追加するか、チャットで依頼してください。",
     "Tasks": "タスク",
     "{done} of {total} completed": "{total} 件中 {done} 件完了",

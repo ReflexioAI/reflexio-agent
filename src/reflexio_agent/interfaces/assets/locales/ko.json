@@ -3,7 +3,6 @@
   "messages": {
     "Add a task": "할 일 추가",
     "Add": "추가",
-    "Export for Todoist": "Todoist용으로 내보내기",
     "Add a task here or ask in chat.": "여기에서 할 일을 추가하거나 채팅에서 요청하세요.",
     "Tasks": "작업",
     "{done} of {total} completed": "{total}개 중 {done}개 완료",

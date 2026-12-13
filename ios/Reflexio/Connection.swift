@@ -47,7 +47,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // Blob downloads need a Files destination, which this client lacks.
         config.userContentController.addUserScript(WKUserScript(source: """
             const style = document.createElement("style");
-            style.textContent = '#exportTasks, [data-code="download"] { display: none !important; }';
+            style.textContent = '[data-code="download"] { display: none !important; }';
             document.head.append(style);
             document.querySelector('#switchAgent')?.addEventListener('click', event => {
                 event.stopImmediatePropagation();

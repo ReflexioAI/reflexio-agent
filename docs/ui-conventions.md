@@ -47,6 +47,9 @@ smaller secondary text for descriptions.
 
 ## Task lists and conversation links
 
+Place the accessible **+** action beside the Tasks heading. Reuse the task
+editor for creation and editing. Keep the file location in Settings → Tasks.
+
 Give each task a leading completion checkbox and a separate title button
 that opens its editor. Align the checkbox and vertical three-dot button
 with the first title line. Let titles wrap and clamp muted previews to

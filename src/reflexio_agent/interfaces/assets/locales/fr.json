@@ -3,7 +3,6 @@
   "messages": {
     "Add a task": "Ajouter une tâche",
     "Add": "Ajouter",
-    "Export for Todoist": "Exporter pour Todoist",
     "Add a task here or ask in chat.": "Ajoutez une tâche ici ou via le chat.",
     "Tasks": "Tâches",
     "{done} of {total} completed": "{done} sur {total} terminées",

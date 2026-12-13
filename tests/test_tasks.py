@@ -23,6 +23,7 @@ def test_optional_automation(monkeypatch):
 def test_task_files(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     folder = tmp_path / "tasks"
+    assert tasks.sidebar("folder") == {"folder": str(folder)}
     assert tasks.sidebar("read")["items"] == []
     uid = tasks.sidebar("create", "First", fields={"flagged": True, "priority": 1})["created"]
     file = (folder / (uid + ".ics")).rename(folder / "external.ics")
@@ -83,32 +84,43 @@ def test_tasks_review(chat_page, launch_link):
     def handle(route):
         payload = route.request.post_data_json
         action = payload["action"]
+        if action == "folder":
+            return route.fulfill(json={"folder": "/test"})
         if action == "create":
             items.append({"id": "new", "title": payload["title"]})
         if action in ("complete", "reopen"):
             assert payload["item_id"] == "new"
             items[0]["done"] = action == "complete"
-        route.fulfill(json={"folder": "/test", "items": items, "today": "2027-01-02"})
+        route.fulfill(json={"items": items, "today": "2027-01-02"})
 
     page.route("**/tasks", handle)
     page.locator("#chat textarea").fill("draft")
     page.locator("#openTasks").click()
     expect(page.locator("#chat")).to_be_hidden()
     expect(page.locator("main#tasks")).to_be_visible()
-    page.locator("#taskTitle").fill('Buy "apples", pears')
-    page.locator("#taskTitle").press("Enter")
-    expect(page.locator("#taskTitle")).to_be_focused()
+    add = page.get_by_role("button", name="Add a task")
+    add.click()
+    expect(page.locator("#taskName")).to_be_focused()
+    page.locator("#taskName").fill("Cancel me")
+    page.keyboard.press("Escape")
+    expect(add).to_be_focused()
+    add.click()
+    expect(page.locator("#taskName")).to_have_value("")
+    page.locator("#taskName").fill("Buy pears")
+    page.locator("#taskName").press("Enter")
+    expect(add).to_be_focused()
     page.locator("#taskGroups input").press("Space")
     expect(page.locator("#taskGroups summary")).to_be_focused()
     page.locator("#taskGroups summary").click()
     page.locator("#taskGroups input").press("Space")
     expect(page.locator("#taskGroups input")).to_be_focused()
     expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
-    page.locator("#taskManage summary").click()
-    with page.expect_download() as download:
-        page.locator("#exportTasks").click()
-    assert '"Buy ""apples"", pears"' in download.value.path().read_text()
+    expect(page.locator("#tasks #taskFolder")).to_have_count(0)
+    page.get_by_role("button", name="Open settings").click()
+    page.locator("#tasksNav").click()
     expect(page.locator("#taskFolder")).to_have_text("/test")
+    page.get_by_role("button", name="Back to chat").click()
+    page.locator("#openTasks").click()
     items.extend(
         [
             {"title": "Late", "due": "2027-01-01", "content": "Long preview " * 70},
@@ -214,14 +226,14 @@ def test_task_editor_and_links(chat_page, launch_link):
 
     page.route("**/tasks", handle)
     page.locator("#openTasks").click()
-    page.locator("#taskDetails").click()
+    page.locator("#taskAdd").click()
     page.locator("#taskName").fill("Plan")
     page.route("**/tasks", lambda route: route.fulfill(status=409, json={}), times=1)
     page.locator("#taskFields .primary").click()
     expect(page.locator("#taskError")).to_contain_text("Could not save")
     expect(page.locator("#taskName")).to_have_value("Plan")
     page.locator("#taskCancel").click()
-    page.locator("#taskDetails").click()
+    page.locator("#taskAdd").click()
     page.locator("#taskName").fill("Plan")
     page.locator("#taskContent").fill("Preview text")
     expect(page.locator("#taskOwner")).to_have_value("me")

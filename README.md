@@ -100,20 +100,19 @@ off. Changes always need your approval.
 
 ## Tasks on Mac and Linux
 
-Open **Tasks** or ask in local chat to create, edit, reschedule, complete or
-delete a task. Undated items appear in **Inbox**. Dates group tasks into
+Open **Tasks** and select **+** to create a task. You can also ask in local
+chat to create, edit, reschedule, complete or delete a task. Undated items appear in **Inbox**. Dates group tasks into
 **Overdue**, **Today** and **Upcoming**. Click a title for full notes, tags,
 checklist, flag, priority, date, time and repeat. Use the three dots for
 details and links to the originating chat or run. Active tasks from the
 current conversation also appear below the composer.
 
-Expand **Task files** for the path on the host. Each task is one UTF-8
+Open **Settings → Tasks** for the path on the host. Each task is one UTF-8
 iCalendar file with one VTODO and a unique UID in `~/.reflexio-agent/tasks/`.
 Choose **Download .ics** in a task’s menu to save a copy.
 Point a compatible directory reader at this folder or import individual
 `.ics` files. Importing a copy does not sync changes. Apps that need a
-CalDAV server or Markdown need a separate bridge. Use **Export for Todoist**
-for a CSV of open task titles and dates.
+CalDAV server or Markdown need a separate bridge.
 
 Click Tasks again or press Cmd/Ctrl+R or F5 to pick up external changes.
 Keep the UID when editing. Invalid files and conflicting UIDs are skipped.
