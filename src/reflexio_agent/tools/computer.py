@@ -69,6 +69,8 @@ class Computer:
                     "Control contents are truncated. Ask the user to edit it manually."
                 )
         if op in {"set_value", "insert_text"}:
+            if "Value" not in details["control"]:
+                raise ValueError("Cannot replace unreadable contents.")
             value = args["value"]
             if not isinstance(value, str) or len(value) > 4000:
                 raise ValueError("Provide up to 4000 characters.")
@@ -99,7 +101,7 @@ class Computer:
                 _, owner, window, title = self.windows[args["window"]]
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
-                self.app, self.pid, self.window = app, pid, window
+                self.app, self.pid, self.window, self.title = app, pid, window, title
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
                 return self.observe(mac, check, query)
@@ -112,15 +114,17 @@ class Computer:
                 raise ValueError(STALE)
             check()
             if op == "screenshot":
-                self.image = mac.capture(pid, self.window)
+                image = mac.capture(pid, self.window)
+                self.validate_window(mac, check)
+                self.image = image
                 return {"captured": self.title}
             if op == "wait":
                 deadline = time.monotonic() + 5
                 while True:
-                    state = self.observe(mac, check, query)
+                    state = self.observe(mac, check, query, until=deadline)
                     if state["elements"] or time.monotonic() >= deadline:
                         return {**state, "matched": bool(state["elements"])}
-                    time.sleep(0.2)
+                    time.sleep(max(0, min(0.2, deadline - time.monotonic())))
             item = self.window
             if op in ACTIONS:
                 index = args["element"]
@@ -132,7 +136,7 @@ class Computer:
                     or mac.get(item, "Enabled") is False
                 ):
                     raise ValueError(STALE)
-            check()
+            self.validate_window(mac, check)
             self.snapshot = ""
             mac.act(item, op, args.get("value"))
             verification = "unverified"
@@ -158,12 +162,19 @@ class Computer:
                 row["selection"] = selection
         return row
 
-    def observe(self, mac, check, query, diff=False):
+    def validate_window(self, mac, check):
+        check()
+        if self.window not in mac.windows(self.pid) or mac.get(self.window, "Title") != self.title:
+            self.snapshot = ""
+            raise ValueError(STALE)
+
+    def observe(self, mac, check, query, diff=False, until=float("inf")):
+        self.validate_window(mac, check)
         previous = {item: index for index, item in self.items.items()}
         items, rows = {}, {}
         visited = set()
         pending: list[tuple[object, int | None]] = [(self.window, None)]
-        deadline = time.monotonic() + 4
+        deadline = min(until, time.monotonic() + 4)
         size = 0
         clipped = False
         while pending and len(items) < 200 and size < 20000 and time.monotonic() < deadline:
@@ -185,8 +196,7 @@ class Computer:
             children = mac.get(item, "Children") or []
             clipped |= len(children) > 200 or bool(row.get("shortened"))
             pending.extend((child, index) for child in reversed(children[:200]))
-        check()
-        self.title = mac.get(self.window, "Title")
+        self.validate_window(mac, check)
         self.created = time.monotonic()
         self.snapshot = uuid4().hex[:12]
         result = {"snapshot": self.snapshot, "truncated": clipped or bool(pending)}

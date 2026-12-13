@@ -224,3 +224,21 @@ def test_guard_after_approval_and_cyclic_tree(desktop):
     with pytest.raises(ValueError, match="blocked"):
         run("set_value", element=2, value="update")
     mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+def test_wait_cannot_follow_a_document_switch(desktop, monkeypatch):
+    run, mac, attrs, approve = desktop
+    (window,) = run("windows", app="TextEdit")["windows"]
+    attrs["field"].pop("Value")
+    run("inspect", app="TextEdit", window=window)
+    with pytest.raises(ValueError, match="unreadable"):
+        run("set_value", element=2, value="text")
+
+    def switch(seconds):
+        attrs["editor"]["Title"] = "Another document"
+        attrs["field"]["Value"] = "secret"
+
+    monkeypatch.setattr("reflexio_agent.tools.computer.time.sleep", switch)
+    with pytest.raises(ValueError, match="changed"):
+        run("wait", query="secret")
