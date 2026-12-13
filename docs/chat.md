@@ -41,6 +41,28 @@ reminders bypass quiet hours. Other alerts wait and multiple updates are grouped
 Missed repeats collapse to one when you reopen the app. Paired desktops retain
 generic task alerts. Closing the app pauses checks and delivery.
 
+### Keep Mac awake
+
+On the Mac running the service, open **Settings → General → Keep Mac awake**
+in desktop or web chat. The setting takes effect immediately and survives
+service restarts.
+
+| Mode | When Reflexio prevents idle sleep |
+| --- | --- |
+| Off (default) | Never. Your Mac follows its usual sleep settings. |
+| While working | During an active chat turn, a delegated task run or a background terminal job managed by the service. |
+| While service runs | Even between tasks or with the chat window closed. Choose this for overnight schedules. |
+
+The display can turn off and the screen can lock. Leave the service running,
+keep a laptop lid open and connect power for overnight use. Keeping a Mac
+awake uses more battery. Reflexio cannot run during actual system sleep,
+wake a sleeping Mac, unlock it, answer approval prompts or extend job timeouts.
+A separate terminal CLI session does not trigger **While working**.
+
+![General settings on a Mac with While service runs selected](images/keep-awake.png)
+
+[View the narrow window layout](images/keep-awake-narrow.png)
+
 ### macOS permissions
 
 macOS grants privacy access to the app that started a process, not to Reflexio itself. When you run `reflexio-agent service start` in Terminal, Wave or another terminal app, the service and its host commands use that app’s access. The desktop app uses the access of the terminal that ran `reflexio-agent desktop`. Reflexio asks only when a feature needs access.

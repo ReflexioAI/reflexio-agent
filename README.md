@@ -38,6 +38,8 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI providers** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
+On a Mac, use **Settings → General → Keep Mac awake** for long runs with the display off. Choose **While service runs** for overnight availability, including gaps between scheduled tasks. [Mac sleep settings](docs/chat.md#keep-mac-awake)
+
 ## Run commands on your computer
 
 Ask “Is Docker ready on this computer?” With **Ask for approval** in **Settings → General**, a banner above the composer lets you review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.

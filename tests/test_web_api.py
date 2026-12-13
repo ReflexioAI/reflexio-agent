@@ -654,6 +654,8 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
             == 403
         )
         assert client.post("/tasks", json={"action": "read"}).status_code == 403
+        assert client.get("/keep-awake").status_code == 403
+        assert client.post("/keep-awake", json={"mode": "always"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
         assert response.status_code == 403
         assert response.json() == {"error": "Manage these settings on the host laptop."}
@@ -840,6 +842,9 @@ def test_document_upload_preserves_original_message_limit(host):
 def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
     page = host.get("/").text
     assert 'el("#macPermissionsNav").hidden = "true" !== "true"' in page
+    assert host.get("/keep-awake").json()["mode"] == "off"
+    assert host.post("/keep-awake", json={"mode": "invalid"}).status_code == 400
+    assert host.post("/keep-awake", json={"mode": "working"}).json()["mode"] == "working"
     state = host.get("/mac-permissions").json()
     assert state["app"] == "Wave" and state["automation"] == "not-determined"
     requested = host.post("/mac-permissions", json={"action": "request", "kind": "automation"})

@@ -53,6 +53,7 @@ from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
+from reflexio_agent.interfaces.keep_awake import KeepAwake
 from reflexio_agent.interfaces.locales import locale_script
 from reflexio_agent.interfaces.pairing import seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
@@ -82,6 +83,7 @@ HOST_ONLY_POSTS = frozenset(
         "/notifications",
         "/tasks",
         "/mac-permissions",
+        "/keep-awake",
     }
 )
 
@@ -114,6 +116,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/pin": {"id": str, "pinned": bool},
     "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
+    "/keep-awake": {"mode": str},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
@@ -258,6 +261,20 @@ def serve(
     chrome = Chrome(root)
     permissions = PermissionRules(root)
     mac_host = operating_system() == "macOS"
+
+    def working():
+        with activity_lock:
+            return bool(active_chats) or terminals.working()
+
+    awake = KeepAwake(root, working) if mac_host else None
+
+    class LocalServer(ThreadingHTTPServer):
+        def service_actions(self):
+            # Reconcile completed background jobs and restart a lost helper even
+            # when no desktop window or browser is connected.
+            if awake:
+                awake.refresh()
+
     mac_apps = host_commands and mac_host
     personal_host = host_commands and operating_system() in {"macOS", "Linux"}
     # Reflexio Desktop delivers alerts through Notification Center or a freedesktop daemon.
@@ -417,6 +434,10 @@ def serve(
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            if path == "/keep-awake":
+                if not self.local() or not awake:
+                    return self.reply(403, {})
+                return self.reply(200, awake.refresh())
             if path == "/mac-permissions":
                 if not self.local() or not mac_host:
                     return self.reply(403, {})
@@ -898,6 +919,8 @@ def serve(
                 reservation.release()
                 return self.reply(503, {"error": "The service is shutting down."})
             try:
+                if awake:
+                    awake.refresh()
                 if self.headers.get("X-Reflexio-Watch-Task") == "1":
                     task_after = len(s.events())
                 threading.Thread(target=work, daemon=True).start()
@@ -907,6 +930,15 @@ def serve(
                 reservation.release()
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
+
+        def set_awake(self, mode):
+            if not awake:
+                return self.reply(403, {})
+            try:
+                status = awake.refresh(mode)
+            except OSError:
+                return self.reply(409, {})
+            return self.reply(200, status)
 
         def change_access_rules(self, args):
             group = args.get("group")
@@ -1060,6 +1092,8 @@ def serve(
                         )
                     return self.reply(200, {"text": transcript})
                 args, document_size = self.read_post_body(size)
+                if self.path == "/keep-awake":
+                    return self.set_awake(args["mode"])
                 if self.path == "/device-presence":
                     devices.observe(
                         args.get("id"),
@@ -1327,7 +1361,10 @@ def serve(
         )
         resume_deletions()
         reap_scratch()
-        local = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Handler))
+        local = stack.enter_context(LocalServer(("127.0.0.1", port), Handler))
+        if awake:
+            stack.callback(awake.close)
+            awake.refresh()
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
         secure_links = []
@@ -1401,6 +1438,8 @@ def serve(
                         return False
                     active_chats.add(identity)
                 try:
+                    if awake:
+                        awake.refresh()
                     return perform_task(identity, item, secret)
                 finally:
                     with activity_lock:
