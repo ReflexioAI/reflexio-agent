@@ -59,7 +59,10 @@ that opens its editor. Align the checkbox and horizontal three-dot button
 with the first title line. Let titles wrap and clamp muted previews to
 three lines. Show deadlines and agent status below the preview. Keep
 secondary metadata and links to chats and runs in the row
-popover. Show the complete description in the editor.
+popover. Align each menu label with an 18px outline icon. Hide decorative
+icons from assistive technology. Place Delete last, below a divider, using
+the same red for the icon and label as in the conversation menu.
+Show the complete description in the editor.
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
 Protect unsaved editor changes. Escape dismisses the topmost menu or
