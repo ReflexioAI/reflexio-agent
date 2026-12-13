@@ -878,6 +878,14 @@
     "Complete": "완료",
     "Reopen": "다시 열기",
     "Open task": "작업 열기",
-    "No tasks": "작업 없음"
+    "No tasks": "작업 없음",
+    "Add task": "작업 추가",
+    "Date": "날짜",
+    "Group by": "그룹 기준",
+    "This week": "이번 주",
+    "Next 7 days": "다음 7일",
+    "This month": "이번 달",
+    "Next 30 days": "다음 30일",
+    "Date added": "추가 날짜"
   }
 }

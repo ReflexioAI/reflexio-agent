@@ -878,6 +878,14 @@
     "Complete": "Completar",
     "Reopen": "Reabrir",
     "Open task": "Abrir tarea",
-    "No tasks": "Sin tareas"
+    "No tasks": "Sin tareas",
+    "Add task": "Añadir tarea",
+    "Date": "Fecha",
+    "Group by": "Agrupar por",
+    "This week": "Esta semana",
+    "Next 7 days": "Próximos 7 días",
+    "This month": "Este mes",
+    "Next 30 days": "Próximos 30 días",
+    "Date added": "Fecha de creación"
   }
 }

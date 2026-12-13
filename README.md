@@ -102,7 +102,7 @@ off. Changes always need your approval.
 
 ## Tasks on Mac and Linux
 
-Open **Tasks** and select **+**. Type or dictate a task and press Enter or
+Open **Tasks** and select **Add task**. Type or dictate a task and press Enter or
 **+** to save. Dictation is transcribed locally. The configured AI provider
 receives the entered text to extract a title, notes, location, tags, priority
 and schedule. Use the icons below the text to override individual fields.
@@ -110,17 +110,17 @@ If parsing fails, review the original text and save manually. Ownership is
 always a manual choice. A due time schedules a task reminder, not a device alarm.
 
 **All** includes undated and overdue tasks. **Today** shows tasks due today
-and **Upcoming** shows later dates. Filter by owner or status, including
-**Archived**, or search task titles, descriptions, dates, locations and tags.
+and **Upcoming** shows later dates. Filter by date, priority, tag, owner or status, including **Archived**.
+Select **Group by** and **Sort by** independently. Date ranges start today.
+Weeks start Monday. Search task titles, descriptions, dates, locations and tags.
 Archiving pauses reminders and queued work until you unarchive the task.
-Click a title to edit its details. Use **⋯** to copy the title and description,
+Click a title or choose **Open task** to edit in place. Select ✓ to save or × to cancel. Use **⋯** to copy the title and description,
 delete, archive, complete or open the task, or follow links to a chat or run.
 You can also manage tasks in local chat. Active tasks from the current
 conversation appear below the composer.
 
 Open **Settings → Tasks** for the path on the host. Each task is one UTF-8
 iCalendar file with one VTODO and a unique UID in `~/.reflexio-agent/tasks/`.
-Choose **Download .ics** in a task’s menu to save a copy.
 Point a compatible directory reader at this folder or import individual
 `.ics` files. Importing a copy does not sync changes. Apps that need a
 CalDAV server or Markdown need a separate bridge.

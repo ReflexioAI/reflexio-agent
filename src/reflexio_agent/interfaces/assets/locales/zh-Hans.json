@@ -878,6 +878,14 @@
     "Complete": "标为已完成",
     "Reopen": "重新打开",
     "Open task": "打开任务",
-    "No tasks": "暂无任务"
+    "No tasks": "暂无任务",
+    "Add task": "添加任务",
+    "Date": "日期",
+    "Group by": "分组方式",
+    "This week": "本周",
+    "Next 7 days": "未来 7 天",
+    "This month": "本月",
+    "Next 30 days": "未来 30 天",
+    "Date added": "添加日期"
   }
 }
