@@ -89,6 +89,9 @@ def test_pty_input_and_consent(jobs):
             break
         time.sleep(0.01)
     assert "True xterm-256color" in run("screen")["output"]
+    assert run("screen")["revision"] == run("read")["revision"]
+    with pytest.raises(ValueError, match="revision"):
+        run("send", text="missing")
     with pytest.raises(ValueError, match="Input changed"):
         run("send", text="stale", revision=0)
     with pytest.raises(ValueError, match="cursor"):
@@ -96,11 +99,11 @@ def test_pty_input_and_consent(jobs):
     prompt.assert_called_once()
     prompt.side_effect = ValueError("declined")
     with pytest.raises(ValueError, match="declined"):
-        run("send", text="never")
+        run("send", text="never", revision=run("read")["revision"])
     prompt.side_effect = None
     with pytest.raises(ValueError, match="printable"):
-        run("send", text="one\ntwo")
-    run("send", text="jade")
+        run("send", text="one\ntwo", revision=run("read")["revision"])
+    run("send", text="jade", revision=run("read")["revision"])
     assert prompt.call_args.args[0]["input"] == "jade"
     result = run("wait")
     assert (
@@ -108,7 +111,7 @@ def test_pty_input_and_consent(jobs):
     )
     prompt.reset_mock()
     with pytest.raises(ValueError, match="unavailable"):
-        run("send", text="again")
+        run("send", text="again", revision=run("read")["revision"])
     prompt.assert_not_called()
 
 
@@ -183,7 +186,7 @@ def test_terminal_ends_during_input_approval(jobs):
             break
         time.sleep(0.01)
     with pytest.raises(ValueError, match="unavailable"):
-        run("send", text="test")
+        run("send", text="test", revision=run("read")["revision"])
     assert run("wait")["status"] == "interrupted"
 
 
@@ -233,21 +236,20 @@ def test_interrupt_foreground_shell_program(jobs):
     run, _, _, _ = jobs
     run("start", command=["bash", "--noprofile", "--norc", "-i"], interactive=True)
 
-    def wait_for(text):
+    def wait_for(text, count=1):
         for _ in range(300):
-            if text in run("read")["output"]:
+            if run("read")["output"].count(text) >= count:
                 return
             time.sleep(0.01)
         pytest.fail(run("read")["output"])
 
     wait_for("bash-")
-    run("send", text="echo STARTED; sleep 20")
+    run("send", text="echo STARTED; sleep 20", revision=run("read")["revision"])
     wait_for("STARTED\r\n")
     time.sleep(0.1)
     run("interrupt")
-    run("send", text="echo RECOVERED")
-    wait_for("RECOVERED\r\n")
-    run("send", text="exit 0")
+    wait_for("bash-", 2)
+    run("send", text="exit 0", revision=run("read")["revision"])
     assert run("wait", seconds=3)["returncode"] == 0
 
 
@@ -297,10 +299,10 @@ def test_intervening_input_invalidates_approval(jobs, output):
         if output:
             next(iter(jobs[3].jobs.values())).append("Next question?")
         else:
-            run("send", text="manual")
+            run("send", text="manual", revision=run("read")["revision"])
 
     prompt.side_effect = answer_directly
     with pytest.raises(ValueError, match="Input changed"):
-        run("send", text="stale")
+        run("send", text="stale", revision=run("read")["revision"])
     run("close")
     assert "stale" not in run("wait")["output"]

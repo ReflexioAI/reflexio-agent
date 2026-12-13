@@ -3348,9 +3348,12 @@
               try {
                 const text = input?.value;
                 const revision = Number(input?.dataset.revision ?? row.dataset.revision);
-                if (input) delete input.dataset.revision;
+                if (input) input.dataset.revision = String(revision);
                 await post("/terminal", {id: active, job: job.job, action: command, text, revision});
-                if (input && input.value === text) input.value = "";
+                if (input && input.value === text) {
+                  input.value = "";
+                  delete input.dataset.revision;
+                }
                 await update();
               } catch (error) { alert(error.message); }
               finally { button.disabled = false; }
@@ -3361,7 +3364,7 @@
             const input = node("input", "");
             input.oninput = () => {
               if (!input.value) delete input.dataset.revision;
-              else input.dataset.revision ??= row.dataset.revision;
+              else input.dataset.revision = row.dataset.revision;
             };
             input.placeholder = localize("Send a line · Never enter secrets");
             input.setAttribute("aria-label", input.placeholder);

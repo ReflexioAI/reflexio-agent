@@ -241,18 +241,22 @@ class Job:
         frame = pyte.Screen(80, 24)
         with self.lock:
             text, status = self.buffer, self.state.copy()
+            revision, cursor = self.prompt_revision, self.cursor
         # Replay a bounded snapshot. Incomplete history may lack earlier cursor movements.
         pyte.Stream(frame).feed(text)
         return {
             **status,
             "output": "\n".join(line.rstrip() for line in frame.display).rstrip(),
             "source": "screen",
-            "truncated": self.cursor > len(text),
+            "revision": revision,
+            "truncated": cursor > len(text),
         }
 
     def check_input(self, revision):
         if revision != self.prompt_revision:
-            raise ValueError("Input changed. Check the current terminal output and prompt again.")
+            raise ValueError(
+                "Input changed. Check the new prompt and edit your answer before sending."
+            )
         if self.input_fd is None or self.stop.is_set():
             raise ValueError("Interactive terminal unavailable.")
 
@@ -378,7 +382,9 @@ class Terminals:
             if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
                 raise ValueError("Enter one printable line of at most 512 bytes.")
 
-            revision = args.get("revision", job.prompt_revision)
+            revision = args.get("revision")
+            if type(revision) is not int:
+                raise ValueError("Read the current prompt and supply its revision with send.")
 
             def pending():
                 check()
