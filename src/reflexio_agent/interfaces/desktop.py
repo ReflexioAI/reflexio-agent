@@ -9,12 +9,14 @@ import sys
 import tempfile
 import threading
 import webbrowser
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.interfaces import mac_location
 
 # SHA-256 digests published with the official Electron release assets.
 VERSION = "45.7.0"
@@ -77,6 +79,10 @@ def electron_runtime() -> Path:
     root = home() / "runtimes"
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
+    if mac:
+        # Location is optional. A helper build failure must not prevent desktop launch.
+        with suppress(OSError, subprocess.SubprocessError), FileLock(str(root / "location.lock")):
+            mac_location.prepare(root)
     with FileLock(str(release) + ".lock"):
         if os.access(release / binary, os.X_OK):
             return release / binary

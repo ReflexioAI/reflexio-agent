@@ -70,6 +70,7 @@ app.whenReady().then(async () => {
 def test_first_launch_verifies_download_and_reuses_runtime(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop.mac_location, "prepare", lambda root: None)
     monkeypatch.setattr(desktop.platform, "machine", lambda: "arm64")
     payload = b"fixture"
     downloads = []
@@ -248,3 +249,25 @@ def test_linux_fallback_prints_link_when_no_browser_opens(tmp_path, monkeypatch,
         capsys.readouterr().err
     )
     assert not any(tmp_path.glob("Reflexio-*"))
+
+
+@pytest.mark.unit
+def test_mac_location_helper_is_signed_and_reused(tmp_path, monkeypatch):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args[0])
+        if args[0] == "/usr/bin/osacompile":
+            contents = args[4] / "Contents"
+            contents.mkdir(parents=True)
+            (contents / "Info.plist").write_bytes(plistlib.dumps({}))
+        else:
+            info = plistlib.loads((args[-1] / "Contents/Info.plist").read_bytes())
+            assert info["LSUIElement"]
+            assert info["CFBundleIdentifier"] == "ai.reflexio.agent.location"
+            assert info["NSLocationUsageDescription"]
+
+    monkeypatch.setattr(desktop.subprocess, "run", run)
+    desktop.mac_location.prepare(tmp_path)
+    desktop.mac_location.prepare(tmp_path)
+    assert calls == ["/usr/bin/osacompile", "/usr/bin/codesign"]

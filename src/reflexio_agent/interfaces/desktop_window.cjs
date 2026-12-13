@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, shell, systemPreferences } = require("electron");
 const { join } = require("node:path");
+const { execFile } = require("node:child_process");
 const icon = join(__dirname, "assets", "app-icon.png");
 app.setName("reflexio agent");
 if (process.platform === "linux") {
@@ -111,6 +112,18 @@ app.whenReady().then(async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
     return canceled ? null : filePaths[0];
   });
+  ipcMain.handle("reflexio:profile-position", event => {
+    if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isLocalChat(event.senderFrame.url)) return {code: 1};
+    // The helper lives alongside the versioned Electron runtime directories.
+    const helper = join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
+    return new Promise(resolve => {
+      execFile(helper, [], {timeout: 65000, maxBuffer: 4096}, (error, output) => {
+        if (error) return resolve({code: 2});
+        try { resolve(JSON.parse(output)); } catch { resolve({code: 2}); }
+      });
+    });
+  });
   ipcMain.handle("reflexio:region", event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return "";
@@ -126,6 +139,7 @@ app.whenReady().then(async () => {
     return systemPreferences.getMediaAccessStatus("microphone");
   });
   win.once("closed", () => {
+    ipcMain.removeHandler("reflexio:profile-position");
     ipcMain.removeHandler("reflexio:region");
     ipcMain.removeHandler("reflexio:microphone-access");
     ipcMain.removeHandler("reflexio:dictation-shortcut");

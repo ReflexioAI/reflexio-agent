@@ -169,7 +169,12 @@ approval. It cannot undo changes already made.
   use the local browser link, a Mac shortcut, or type a city in chat.
   **Show nearby city in profile** is a separate, per-browser or desktop
   preference. Turn it on to request device location when enabled and when
-  opening the account menu. It grants no chat access. The device matches
+  opening the account menu. It grants no chat access. On Mac desktop, allow
+  **Reflexio Location** when macOS asks. To change this later, open **System
+  Settings → Privacy & Security → Location Services** and enable Reflexio
+  Location, then select **Retry** in Reflexio. The signed helper requests
+  one Core Location fix and rounds coordinates to two decimals before
+  returning them to the local desktop. The device matches
   coordinates against [GeoNames](https://www.geonames.org/) city centers
   (via geonamescache, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
   A nearby city within 20 km may differ from your municipality.

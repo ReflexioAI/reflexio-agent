@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("refl
 
 if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioPrivacy", {
+    profilePosition: () => ipcRenderer.invoke("reflexio:profile-position"),
     microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),
     requestMicrophone: () => ipcRenderer.invoke("reflexio:microphone-access", true),
   });
