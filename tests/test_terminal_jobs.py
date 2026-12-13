@@ -80,7 +80,7 @@ def test_pty_input_and_consent(jobs):
         command=[
             sys.executable,
             "-c",
-            "import os;print(os.isatty(0));print(input('color?').upper())",
+            "import os;print(os.isatty(0),os.getenv('TERM'));print(input('color?').upper())",
         ],
         interactive=True,
     )
@@ -88,7 +88,10 @@ def test_pty_input_and_consent(jobs):
         if "color?" in run("read")["output"]:
             break
         time.sleep(0.01)
-    assert "True" in run("screen")["output"]
+    assert "True xterm-256color" in run("screen")["output"]
+    with pytest.raises(ValueError, match="cursor"):
+        run("send", text="never", cursor=-1)
+    prompt.assert_called_once()
     prompt.side_effect = ValueError("declined")
     with pytest.raises(ValueError, match="declined"):
         run("send", text="never")
@@ -101,8 +104,10 @@ def test_pty_input_and_consent(jobs):
     assert (
         result["returncode"] == 0 and "JADE" in result["output"] and "never" not in result["output"]
     )
+    prompt.reset_mock()
     with pytest.raises(ValueError, match="unavailable"):
         run("send", text="again")
+    prompt.assert_not_called()
 
 
 def test_stop_wait_timeout_and_unknown(jobs, monkeypatch):
@@ -142,3 +147,36 @@ def test_job_bound(jobs):
     run("wait", "0")
     run("start", "next", command=["false"])
     assert run("wait", "next")["status"] == "failed"
+
+
+def test_descendant_with_redirected_output_is_stopped(jobs, tmp_path):
+    run, _, _, _ = jobs
+    marker = tmp_path / "escaped"
+    child = f"import time;time.sleep(.5);open({str(marker)!r},'w').close()"
+    parent = (
+        "import subprocess,sys;"
+        f"subprocess.Popen([sys.executable,'-c',{child!r}],"
+        "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)"
+    )
+    run("start", command=[sys.executable, "-c", parent])
+    assert run("wait")["returncode"] == 0
+    time.sleep(0.7)
+    assert not marker.exists()
+
+
+def test_terminal_ends_during_input_approval(jobs):
+    run, prompt, _, _ = jobs
+    run("start", command=["sleep", "10"], interactive=True)
+
+    def approval(details, check):
+        run("close")
+        check()
+
+    prompt.side_effect = approval
+    for _ in range(100):
+        if next(iter(jobs[3].jobs.values())).input_fd is not None:
+            break
+        time.sleep(0.01)
+    with pytest.raises(ValueError, match="unavailable"):
+        run("send", text="test")
+    assert run("wait")["status"] == "interrupted"

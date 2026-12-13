@@ -81,6 +81,7 @@ class Job:
                 master = slave = -1
                 interactive = self.state["interactive"]
                 if interactive:
+                    self.env["TERM"] = "xterm-256color"
                     master, slave = os.openpty()
                     stack.callback(os.close, master)
                     termios.tcsetwinsize(slave, (24, 80))
@@ -122,8 +123,8 @@ class Job:
                     finally:
                         with self.lock:
                             self.input_fd = None
-                        if status in {"interrupted", "timed_out"} or process.poll() is None:
-                            kill_command(process)
+                        # Descendants may outlive the leader after redirecting their output.
+                        kill_command(process)
                         code = process.wait()
         except OSError as exc:
             self.append(str(exc))
@@ -209,11 +210,15 @@ class Job:
             "truncated": self.cursor > len(text),
         }
 
+    def check_input(self):
+        if self.input_fd is None or self.stop.is_set():
+            raise ValueError("Interactive terminal unavailable.")
+
     def send(self, text):
         data = text.encode() + b"\n"
         with self.lock:
-            if self.input_fd is None:
-                raise ValueError("Interactive terminal unavailable.")
+            self.check_input()
+            assert self.input_fd is not None
             try:
                 written = os.write(self.input_fd, data)
             except OSError as exc:
@@ -246,6 +251,8 @@ class Terminals:
 
     def execute(self, session, args, approve, check, manual):
         action = args["action"]
+        if "cursor" in args and action not in {"read", "wait"}:
+            raise ValueError("Only read and wait accept a cursor.")
         if action == "list":
             rows = {row["job"]: row for row in self.snapshots(session)}
             with session.writer:
@@ -312,8 +319,14 @@ class Terminals:
             text = args["text"]
             if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
                 raise ValueError("Enter one printable line of at most 512 bytes.")
-            manual({**job.details, "input": text}, check)
-            check()
+
+            def pending():
+                check()
+                job.check_input()
+
+            pending()
+            manual({**job.details, "input": text}, pending)
+            pending()
             job.send(text)
         elif action != "read":
             raise ValueError("Unknown terminal operation")

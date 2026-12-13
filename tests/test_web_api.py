@@ -595,6 +595,9 @@ web.lan_interfaces = lambda: {{"127.0.0.2": IPv4Network("127.0.0.0/8")}}
 def unavailable(*args):
     raise OSError("multicast unavailable")
 web.advertise = unavailable
+def ask_terminal(*args,capabilities,**kwargs):
+    capabilities.host_prompt({{"job":"test","input":"hello"}}, lambda:None)
+web.send=ask_terminal
 web.serve(
     0, True, ("https://api.openai.com/v1", "session-key"),
     lan=True, https=({str(cert)!r}, {str(key)!r}), https_port=0,
@@ -672,6 +675,24 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
         json={"id": session, "allow": True, "key": shared_host.approval_key, "scope": "trusted"},
     )
     assert trust.status_code == 400
+
+    import time
+
+    assert local.post("/send", json={"id": session, "text": "job"}).is_success
+    headers = {"X-Reflexio-Render": "markdown"}
+    rows = []
+    for _ in range(100):
+        rows = local.get("/" + session, headers=headers).json()
+        if rows and rows[-1]["kind"] == "host_request":
+            break
+        time.sleep(0.02)
+    token = rows[-1]["data"]["token"]
+    assert not any(
+        row["kind"] == "host_request" for row in phone.get("/" + session, headers=headers).json()
+    )
+    body = {"id": session, "token": token, "allow": True, "key": shared_host.approval_key}
+    assert phone.post("/host-decision", json=body).status_code == 409
+    assert local.post("/host-decision", json=body).is_success
 
 
 def test_shared_listener_sheds_connections_beyond_its_worker_limit(shared_host):

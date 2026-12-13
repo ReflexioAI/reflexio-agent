@@ -235,11 +235,17 @@ def serve(
     devices = DevicePresence()
     terminals = Terminals()
     host_requests = BrowserRequests()
+    terminal_requests = BrowserRequests()
     approval_key = secrets.token_urlsafe(16) if host_commands else ""
     browser_requests = BrowserRequests()
 
-    def pending_decision(session):
-        return host_requests.current(session) or browser_requests.current(session)
+    def pending_host(session, local):
+        return host_requests.current(session) or (
+            terminal_requests.current(session) if local else None
+        )
+
+    def pending_decision(session, local=True):
+        return pending_host(session, local) or browser_requests.current(session)
 
     activity_lock = threading.Lock()
     shutdown_action = ""
@@ -570,7 +576,7 @@ def serve(
                                 return self.reply(200, {"kind": kind, "preview": preview})
                             if row["kind"] == "notice":
                                 return self.reply(200, {"kind": "notice"})
-                        pending = pending_decision(s.id)
+                        pending = pending_decision(s.id, self.local())
                         return self.reply(
                             200, {"kind": "attention", "token": pending["token"]} if pending else {}
                         )
@@ -588,7 +594,7 @@ def serve(
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
-                        if pending := host_requests.current(s.id):
+                        if pending := pending_host(s.id, self.local()):
                             rows.append(
                                 {
                                     "kind": "host_request",
@@ -679,6 +685,8 @@ def serve(
             if args.get("scope", "once") != "once":
                 raise ValueError()
             answered = host_requests.answer(session_id, args.get("token"), args["allow"])
+            if not answered and self.local():
+                answered = terminal_requests.answer(session_id, args.get("token"), args["allow"])
             if not answered:
                 return self.reply(409, {"error": "This command request has ended."})
             return self.reply(200, {})
@@ -798,7 +806,8 @@ def serve(
                 return self.reply(409, {"error": "Conversation is busy"})
 
             def request_host(details, check):
-                host_requests.request(s.id, details, check)
+                queue = terminal_requests if "job" in details else host_requests
+                queue.request(s.id, details, check)
 
             def request_access(action, target, check, pump, *, pairing=None):
                 if action == "chrome":
