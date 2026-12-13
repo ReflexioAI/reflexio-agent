@@ -88,6 +88,23 @@ class Mac:
         if error:
             raise ValueError(f"AX error {error}. Inspect before retrying. Use a supported control.")
 
+    def frame(self, item):
+        value = self.get(item, "Frame")
+        if value is not None:
+            valid, frame = self.ax.AXValueGetValue(value, self.ax.kAXValueCGRectType, None)
+            if valid:
+                return frame
+        return None
+
+    def visible(self, parent, item):
+        viewport = self.frame(parent)
+        frame = self.frame(item)
+        return bool(viewport and frame and self.quartz.CGRectIntersectsRect(viewport, frame))
+
+    def actions(self, item):
+        error, names = self.ax.AXUIElementCopyActionNames(item, None)
+        return None if error else list(names)
+
     def bring_forward(self, pid, window):
         app = self.kit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
         if not app or not app.activateWithOptions_(0):

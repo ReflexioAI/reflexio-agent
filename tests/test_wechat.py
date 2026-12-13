@@ -19,12 +19,14 @@ def chat(monkeypatch):
         "list": {"Identifier": "chat_message_list", "Children": ["date", "message", "blank"]},
         "chats": {"Identifier": "session_list", "Children": ["row"]},
         "row": {"Identifier": "session_item_Alex"},
-        "date": {"Title": "Friday 17:42"},
+        "date": {"Title": "Friday 17:42", "Identifier": ""},
         "message": {"Title": "I am heading home", "Identifier": "chat_bubble_item_view"},
         "blank": {"Title": ""},
     }
     mac = Mock()
     mac.get.side_effect = lambda item, key: attrs[item].get(key)
+    mac.actions.return_value = []
+    mac.visible.return_value = True
     mac.running.return_value = {"WeChat 2": 42}
     mac.windows.return_value = ["window"]
     monkeypatch.setattr(mac_control, "access", lambda: {"accessibility": True})
@@ -74,7 +76,13 @@ def test_history_paging(chat):
     with pytest.raises(ValueError, match="No visible change"):
         read(page="older")
 
+    attrs["offscreen"] = {"Title": "hidden"}
+    attrs["list"]["Children"].insert(0, "offscreen")
+    hidden = {"offscreen"}
+    mac.visible.side_effect = lambda parent, item: item not in hidden
+
     def scroll(pid, item, page, check):
+        hidden.clear()
         check()
         attrs["date"]["Title"] = "Monday 18:42"
 
@@ -132,6 +140,12 @@ def test_scroll_requires_visible_target(monkeypatch):
     api.NSRunningApplication.runningApplicationWithProcessIdentifier_.return_value = Mock()
     api.AXUIElementPerformAction.return_value = 0
     mac.bring_forward(42, "window")
+    api.AXUIElementCopyAttributeValue.return_value = (0, "rect")
+    api.AXValueGetValue.return_value = (True, "frame")
+    api.CGRectIntersectsRect.return_value = True
+    assert mac.visible("viewport", "cell")
+    api.AXUIElementCopyActionNames.return_value = (0, [])
+    assert mac.actions("row") == []
     mac.get = Mock(return_value=None)
     with pytest.raises(ValueError):
         mac.scroll_list(42, "list", "older", Mock())
@@ -150,3 +164,18 @@ def test_scroll_requires_visible_target(monkeypatch):
     front.processIdentifier.return_value = 42
     mac.scroll_list(42, "list", "newer", Mock())
     api.CGEventPost.assert_called_once()
+
+
+def test_hidden_chat_and_timestamp_like_text(chat):
+    attrs, mac, read, approve = chat
+    mac.visible.side_effect = lambda parent, item: item not in {"message", "row"}
+    assert "heading" not in str(read())
+    attrs["name"]["Value"] = "Someone else"
+    with pytest.raises(ValueError, match="unique"):
+        read()
+    attrs["name"]["Value"] = "Alex"
+    attrs["date"]["Title"] = "Meet 17:42"
+    assert read(dates_only=True)["visible_rows"] == []
+    attrs["date"]["Title"] = "Friday 17:42"
+    mac.actions.return_value = ["AXPress"]
+    assert read(dates_only=True)["visible_rows"] == []

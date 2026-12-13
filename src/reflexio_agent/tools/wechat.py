@@ -40,11 +40,14 @@ def rows(mac, messages, check, dates_only):
     size = 0
     for index, item in enumerate(children):
         check()
-        if dates_only and mac.get(item, "Identifier"):
+        if mac.get(item, "Identifier") == "virtual_cell" or not mac.visible(messages, item):
+            continue
+        if dates_only and (mac.get(item, "Identifier") != "" or mac.actions(item) != []):
             continue
         text = mac.get(item, "Title")
         if dates_only and not re.fullmatch(
-            r"(?:[A-Za-z]+ |[0-9/.-]+ |[昨天今星期周一二三四五六日]+ ?)?"
+            r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Yesterday|Today) "
+            r"|(?:[0-9]{4}/)?[0-9]{1,2}/[0-9]{1,2} |(?:昨天|今天|(?:星期|周)[一二三四五六日]) ?)"
             r"[0-9]{1,2}:[0-9]{2}(?: [AP]M)?",
             text or "",
         ):
@@ -65,12 +68,16 @@ def read(mac, pid, window, name, check, page="", dates_only=False):
         sessions = parts.get("session_list")
         items = mac.get(sessions, "Children") if sessions is not None else []
         matches = [
-            item for item in items or [] if mac.get(item, "Identifier") == "session_item_" + name
+            item
+            for item in items or []
+            if mac.get(item, "Identifier") == "session_item_" + name and mac.visible(sessions, item)
         ]
         if len(matches) != 1:
             raise ValueError("Open the exact chat in WeChat first. No unique visible match.")
         check()
-        if mac.get(matches[0], "Identifier") != "session_item_" + name:
+        if mac.get(matches[0], "Identifier") != "session_item_" + name or not mac.visible(
+            sessions, matches[0]
+        ):
             raise ValueError(STALE)
         mac.act(matches[0], "press", None)
         for _ in range(10):
@@ -97,7 +104,9 @@ def read(mac, pid, window, name, check, page="", dates_only=False):
         time.sleep(0.45)
         validate()
         after, _ = rows(mac, messages, check, False)
-        if before == after:
+        edge = 0 if page == "older" else -1
+        sign = -1 if page == "older" else 1
+        if not before or not after or sign * (after[edge]["index"] - before[edge]["index"]) <= 0:
             raise ValueError(
                 "No visible change after scrolling. The history boundary is unconfirmed."
             )
