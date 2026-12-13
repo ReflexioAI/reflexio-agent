@@ -121,9 +121,13 @@ Opening a chat can mark it read. Each history scroll brings the window
 forward and requires approval. Coverage depends on messages loaded on this
 Mac. Voice call entries show duration only.
 
-For native UI tasks, grant Accessibility to the app that started the service
-under **Settings → macOS permissions**. Screen Recording is optional for
-single-window screenshots. Try “Read the open TextEdit document and tell me
+When a local Mac action needs Accessibility, Reflexio opens that pane in
+System Settings once per turn. Some macOS versions call the pane **Device
+Control and Data Access**. Enable access for the app that started the
+service, then return to chat and choose **Allow once**. The macOS grant
+persists separately from that one action. Only screenshots require Screen
+Recording. If macOS requires a restart, restart the service and retry.
+Try “Read the open TextEdit document and tell me
 its title.” Each operation asks once in local chat, including reads. The
 selected provider receives the results. Review the proposed field and text
 before replacing contents. An edited document may still need saving.

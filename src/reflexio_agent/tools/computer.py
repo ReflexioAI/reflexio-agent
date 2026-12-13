@@ -14,6 +14,15 @@ STALE = "Window or control changed. Inspect again before acting."
 ACTIONS = {"set_value", "insert_text", "press", "scroll_up", "scroll_down"}
 
 
+def missing_permission(op):
+    access = mac_control.access()
+    if not access.get("accessibility"):
+        return "accessibility"
+    if op == "screenshot" and not access.get("capture"):
+        return "capture"
+    return None
+
+
 class Computer:
     def __init__(self):
         self.windows = {}
@@ -56,11 +65,6 @@ class Computer:
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
         if op not in ACTIONS | {"apps", "windows", "inspect", "wait", "raise", "screenshot"}:
             raise ValueError("Unknown computer operation. Use help.")
-        access = mac_control.access()
-        if not access.get("accessibility") or (op == "screenshot" and not access["capture"]):
-            raise ValueError(
-                "Check Accessibility and Screen Recording in Settings → macOS permissions."
-            )
         details = {"operation": op}
         if op in {"inspect", "windows"}:
             app = args["app"]
@@ -122,11 +126,20 @@ class Computer:
             details["operation"] = page or "conversation"
         if query:
             details["query"] = query
+        missing = missing_permission(op)
+        if missing:
+            details["permission"] = missing
         # The local approval supplies a guard that rechecks app blocks and cancellation.
         check = approve("computer", details, None) or check
         check()
         with _CONTROL:
             check()
+            if missing := missing_permission(op):
+                label = "Accessibility" if missing == "accessibility" else "Screen Recording"
+                raise ValueError(
+                    f"macOS {label} access is still missing. No operation ran. "
+                    "Stop and ask the user to retry after enabling this permission."
+                )
             mac = mac_control.Mac()
             running = mac.running()
             if op == "apps":

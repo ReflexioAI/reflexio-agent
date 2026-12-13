@@ -326,3 +326,51 @@ def test_same_control_under_different_parents(desktop):
         run("press", element=13)
     assert approve.call_args.args[1]["container"] == "Monday"
     mac.act.assert_not_called()
+
+
+@pytest.mark.unit
+def test_only_prompt_for_required_access(desktop, monkeypatch):
+    run, mac, _, approve = desktop
+    access = {"accessibility": False, "capture": False}
+    monkeypatch.setattr(mac_control, "access", lambda: access)
+    with pytest.raises(ValueError, match="Accessibility") as exc:
+        run("windows", app="TextEdit")
+    assert "Screen Recording" not in str(exc.value)
+    assert approve.call_args.args[1]["permission"] == "accessibility"
+    mac.running.assert_not_called()
+
+    def grant(action, details, pump):
+        access[details["permission"]] = True
+
+    approve.side_effect = grant
+    (window,) = run("windows", app="TextEdit")["windows"]
+    approve.side_effect = None
+    run("inspect", app="TextEdit", window=window)
+    assert "permission" not in approve.call_args.args[1]
+    with pytest.raises(ValueError, match="Screen Recording"):
+        run("screenshot")
+    assert approve.call_args.args[1]["permission"] == "capture"
+    mac.capture.assert_not_called()
+    approve.side_effect = grant
+    assert run("screenshot") == {"captured": "Example"}
+
+
+@pytest.mark.browser
+@pytest.mark.integration
+@pytest.mark.parametrize("launch_link", ["computer_privacy"], indirect=True)
+def test_chat_permission_guidance(chat_page):
+    from playwright.sync_api import expect
+
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("accessibility")
+    message.press("Enter")
+    expect(
+        chat_page.get_by_text("Enable Accessibility in System Settings", exact=False)
+    ).to_be_visible()
+    expect(chat_page.get_by_text("Reflexio uses the macOS access of Terminal.")).to_be_visible()
+    chat_page.get_by_role("button", name="Allow once").click()
+    expect(chat_page.get_by_text("Opened accessibility", exact=True)).to_be_visible()
+    message.fill("capture")
+    message.press("Enter")
+    expect(chat_page.get_by_text("Could not open Screen Recording.", exact=False)).to_be_visible()
+    expect(chat_page.get_by_role("button", name="Allow once")).to_have_count(0)
