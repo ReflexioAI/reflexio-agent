@@ -309,10 +309,10 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     page.add_init_script("""(() => {
         Object.defineProperty(navigator, "platform", {value: "MacIntel"});
         localStorage["shortcut.search"] = "CommandOrControl+Enter";
-        localStorage.dictationShortcut = "Alt+Shift+A Alt+Shift+B";
+        localStorage.dictationShortcut = "CommandOrControl+Shift+Space Alt+Shift+B";
         window.reflexioShortcuts = {
           async setDictation(key) {
-            if (key.includes("Alt+Shift+A")) return false;
+            if (!window.available && key.includes("CommandOrControl+Shift+Space")) return false;
             window.registered = key;
             return true;
           },
@@ -321,6 +321,7 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     })()""")
     page.reload()
     draft = page.locator("#chat textarea")
+    page.evaluate("document.querySelector('#taskEditor').show()")
     draft.fill("Do not send")
     draft.press("Meta+Enter")
     expect(page.locator("#searchQuery")).to_be_focused()
@@ -330,9 +331,16 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     page.keyboard.press("Meta+,")
     page.locator("#shortcutsNav").click()
     expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
+    reset = page.get_by_role("region", name="Dictate to Reflexio").get_by_text("Reset to default")
+    reset.click()
+    expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
     assert page.evaluate("registered") == "Alt+Shift+B"
+    page.evaluate("window.available = true")
+    reset.click()
+    expect(reset).to_be_hidden()
+    assert page.evaluate("registered") == "CommandOrControl+Shift+Space"
     page.locator("#voiceNav").click()
-    expect(page.locator("#dictationUsage kbd")).to_have_text(["⌥", "⇧", "B"])
+    expect(page.locator("#dictationUsage kbd")).to_have_text(["⌘", "⇧", "Space"])
 
 
 def test_shortcuts_saved_binding_wins_over_displaced_default(chat_page: Page):

@@ -126,7 +126,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (keys.length !== 1 || keys[0] !== item.initial) {
       const reset = node("button", localize("Reset to default"));
       reset.className = "text-button";
-      reset.onclick = () => save(item, [item.initial]);
+      reset.onclick = () => save(item, [item.initial], 0);
       bindings.append(reset);
     }
     row.replaceChildren(info, bindings);
@@ -219,6 +219,9 @@ function setupShortcuts({el, node, actions, dictation}) {
     renderItem(item);
     if (focused) item.row.querySelector("button").focus();
   }
+  // The inline task editor can remain open inside a hidden Tasks page.
+  const blockingDialog = () => [...document.querySelectorAll("dialog[open]:not(#chatSearch)")]
+    .some(dialog => dialog.getClientRects().length);
   document.addEventListener("keydown", event => {
     if (event.isComposing || event.defaultPrevented || event.getModifierState("AltGraph")) return;
     const key = acceleratorFor(event);
@@ -244,7 +247,8 @@ function setupShortcuts({el, node, actions, dictation}) {
       void save(item, next, index);
       return;
     }
-    if (document.querySelector("dialog[open]:not(#chatSearch), :popover-open")) return;
+    if (!key && bridge) return;
+    if (blockingDialog() || document.querySelector(":popover-open")) return;
     // Web search uses the typed letter on the current keyboard layout.
     if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
     const binding = bridge ? key : primary + event.key.toUpperCase();
@@ -271,7 +275,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (voice) {
       void restoreVoice();
       bridge.onDictation(() => {
-        if (!recording && !document.querySelector("dialog[open]")) dictation();
+        if (!recording && !el("#chatSearch").open && !blockingDialog()) dictation();
       });
     }
   }
