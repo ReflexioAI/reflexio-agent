@@ -3461,12 +3461,13 @@
             s.append(node("strong", localize(replacing ? "Replace selection" : labels[target.operation])));
             const details = [target.app, target.window, control?.Title, control?.Description, control?.Value];
             if (details.some(Boolean)) s.append(node("pre", details.filter(Boolean).join("\n")));
-            if (replacing) {
-              const [start, length] = control.selection;
-              s.append(node("pre", JSON.stringify(control.Value.slice(start, start + length))));
-            }
             if (target.value !== undefined) {
-              s.append(node("strong", localize("New value")), node("pre", JSON.stringify(target.value)));
+              let preview = target.value;
+              if (target.operation === "insert_text") {
+                const [start, length] = control.selection;
+                preview = control.Value.slice(0, start) + target.value + control.Value.slice(start + length);
+              }
+              s.append(node("strong", localize("New value")), node("pre", JSON.stringify(preview)));
             }
           }
           if (personal && target.text) {

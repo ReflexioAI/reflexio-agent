@@ -124,7 +124,10 @@ class Computer:
                     state = self.observe(mac, check, query, until=deadline)
                     if state["elements"] or time.monotonic() >= deadline:
                         return {**state, "matched": bool(state["elements"])}
-                    time.sleep(max(0, min(0.2, deadline - time.monotonic())))
+                    time.sleep(0.2)
+                    if time.monotonic() >= deadline:
+                        self.validate_window(mac, check)
+                        return {**state, "matched": False}
             item = self.window
             if op in ACTIONS:
                 index = args["element"]
@@ -139,12 +142,18 @@ class Computer:
             self.validate_window(mac, check)
             self.snapshot = ""
             mac.act(item, op, args.get("value"))
-            verification = "unverified"
-            if op == "set_value":
-                actual = mac.get(item, "Value")
-                if actual is not None:
-                    verification = "verified" if actual == args["value"] else "value_mismatch"
-            return {"verification": verification, **self.observe(mac, check, "", diff=True)}
+            result = {"delivered": True, "verification": "unverified"}
+            try:
+                if op == "set_value":
+                    actual = mac.get(item, "Value")
+                    if actual is not None:
+                        result["verification"] = (
+                            "verified" if actual == args["value"] else "value_mismatch"
+                        )
+                result.update(self.observe(mac, check, "", diff=True))
+            except ValueError:
+                result["observation_error"] = "Action sent. Inspect the outcome before retrying."
+            return result
 
     def describe(self, mac, item):
         if mac.get(item, "Subrole") == "AXSecureTextField":

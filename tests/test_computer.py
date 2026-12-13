@@ -242,3 +242,27 @@ def test_wait_cannot_follow_a_document_switch(desktop, monkeypatch):
     monkeypatch.setattr("reflexio_agent.tools.computer.time.sleep", switch)
     with pytest.raises(ValueError, match="changed"):
         run("wait", query="secret")
+
+
+@pytest.mark.unit
+def test_timeout_preserves_elements_and_delivery_survives_window_close(desktop, monkeypatch):
+    run, mac, attrs, approve = desktop
+    (window,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=window)
+    clock = Mock()
+    clock.monotonic.return_value = 1
+
+    def timeout(_):
+        clock.monotonic.return_value = 6
+
+    clock.sleep.side_effect = timeout
+    monkeypatch.setattr("reflexio_agent.tools.computer.time", clock)
+    assert not run("wait", query="missing")["matched"]
+
+    def close(*args):
+        mac.windows.return_value = []
+
+    mac.act.side_effect = close
+    result = run("press", element=2)
+    assert result["delivered"] and "observation_error" in result
+    mac.act.assert_called_once()
