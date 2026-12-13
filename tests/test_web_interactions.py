@@ -1183,20 +1183,119 @@ def test_profile_clock_and_region(chat_page: Page):
     account = page.get_by_role("button", name="Account menu")
     account.click()
     clock = page.locator("#deviceTime")
-    expect(clock).to_contain_text("12/12-Sat 03:46 PM")
+    expect(clock).to_contain_text("Sat, Dec 12 · 3:46 PM")
     page.clock.fast_forward(60000)
-    expect(clock).to_contain_text("12/12-Sat 03:47 PM")
+    expect(clock).to_contain_text("Sat, Dec 12 · 3:47 PM")
     region = page.locator("#deviceRegion")
     expect(region).to_be_visible()
-    expect(region).to_have_text("United Kingdom")
+    expect(region).to_have_text("GBR")
     page.keyboard.press("Escape")
     page.evaluate("window.reflexioRegion = async () => 'US'")
     account.click()
-    expect(region).to_have_text("United States")
+    expect(region).to_have_text("USA")
     page.keyboard.press("Escape")
     page.evaluate("window.reflexioRegion = async () => ''")
     account.click()
     expect(region).to_be_hidden()
+
+
+def test_profile_city_is_local_cached_and_optional(chat_page: Page):
+    page = chat_page
+    page.clock.install()
+    page.context.grant_permissions(["geolocation"])
+    page.context.set_geolocation({"latitude": 37.3688, "longitude": -122.0363})
+    page.evaluate("window.reflexioRegion = async () => 'GB'")
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    toggle = page.locator("#profileCity")
+    expect(toggle).not_to_be_checked()
+    toggle.check()
+    expect(page.locator("#profileCityStatus")).to_have_text("Sunnyvale, CA, USA")
+    expect(page.locator("#read-location")).to_have_value("block")
+    page.locator("#back").click()
+    page.context.set_geolocation({"latitude": 48.8566, "longitude": 2.3522})
+    page.locator(".sidebar-account").click()
+    region = page.locator("#deviceRegion")
+    expect(region).to_have_text("Sunnyvale, CA, USA")
+    page.clock.fast_forward(30 * 60 * 1000 + 1)
+    expect(region).to_have_text("Paris, FRA")
+    page.keyboard.press("Escape")
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    toggle.uncheck()
+    page.locator("#back").click()
+    page.locator(".sidebar-account").click()
+    expect(region).to_have_text("GBR")
+
+
+def test_profile_weather_uses_city_center_only_when_enabled(chat_page: Page):
+    page = chat_page
+    page.context.grant_permissions(["geolocation"])
+    page.context.set_geolocation({"latitude": 37.377, "longitude": -122.043})
+    page.evaluate("window.reflexioRegion = async () => 'US'")
+    requests = []
+
+    def forecast(route):
+        requests.append(route.request.url)
+        route.fulfill(
+            json={
+                "current": {"temperature_2m": 51.2, "weather_code": 2, "is_day": 1},
+                "daily": {"temperature_2m_min": [37.6], "temperature_2m_max": [56.8]},
+            }
+        )
+
+    page.route("https://api.open-meteo.com/**", forecast)
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    weather = page.locator("#profileWeather")
+    expect(weather).to_be_disabled()
+    page.locator("#profileCity").check()
+    expect(page.locator("#profileCityStatus")).to_have_text("Sunnyvale, CA, USA")
+    expect(weather).not_to_be_checked()
+    weather.check()
+    assert not requests
+    page.locator("#back").click()
+    account = page.locator(".sidebar-account")
+    account.click()
+    row = page.locator("#deviceWeather")
+    expect(row).to_be_visible()
+    expect(row).to_have_text("51°F↓38°↑57°")
+    expect(row.locator("img")).to_have_attribute("alt", "Partly cloudy")
+    assert "latitude=37.37&longitude=-122.04" in requests[0]
+    assert "temperature_unit=fahrenheit" in requests[0]
+    page.keyboard.press("Escape")
+    account.click()
+    expect(row).to_be_visible()
+    assert len(requests) == 1
+    page.context.clear_permissions()
+    expect(row).to_be_hidden()
+    expect(page.locator("#deviceRegion")).to_have_text("USA")
+
+
+def test_profile_city_ignores_late_locations_and_denial(chat_page: Page):
+    page = chat_page
+    page.evaluate("""() => {
+        window.reflexioRegion = async () => 'US';
+        navigator.geolocation.getCurrentPosition = (success, fail) => {
+          window.reply = () => success({coords: {latitude: 48.8566, longitude: 2.3522}});
+          window.deny = fail;
+        };
+    }""")
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    toggle = page.locator("#profileCity")
+    toggle.check()
+    page.evaluate("window.deny()")
+    status = page.locator("#profileCityStatus")
+    expect(status).to_contain_text("City unavailable")
+    toggle.uncheck()
+    toggle.check()
+    toggle.uncheck()
+    page.evaluate("window.reply()")
+    expect(status).to_be_empty()
+    page.locator("#back").click()
+    page.locator(".sidebar-account").click()
+    expect(page.locator("#deviceRegion")).to_have_text("USA")
 
 
 def test_account_button_moves_between_sidebar_footer_and_header(chat_page: Page):
