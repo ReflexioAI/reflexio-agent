@@ -266,6 +266,11 @@ def test_task_editor_and_links(chat_page, launch_link):
     menu = page.locator("#taskOptions")
     more = page.get_by_role("button", name="More options for Plan")
     more.click()
+    expect(menu.locator("button")).to_have_text(
+        ["Copy", "Archive", "Complete", "Open task", "Delete"]
+    )
+    expect(menu.locator("button > svg[aria-hidden=true]")).to_have_count(5)
+    expect(menu.locator("[data-action=delete]:last-child")).to_be_visible()
     expect(menu).to_contain_text("#garden")
     expect(menu).to_contain_text("High")
     expect(row).to_contain_text("Reflexio")

@@ -2529,10 +2529,34 @@
       row.append(checkbox, edit, more);
       return row;
     }
+    function lineIcon(d) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+      return svg;
+    }
+    const taskIcons = {
+      Copy: "M9 9h12v12H9zM5 15H3V3h12v2",
+      Archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
+      Unarchive: "M4 10v10h16V10M12 15V3m-5 5 5-5 5 5",
+      Complete: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
+      Reopen: "M4 4v6h6M4 10a8 8 0 1 1 1 7",
+      "Open task": "M14 4h6v6m0-6-10 10M10 5H4v15h15v-6",
+      "View run": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z",
+      "Open chat": "M3 4h18v13H9l-6 4z",
+      Delete: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+    };
     function showTaskOptions(item, anchor, checkbox) {
       taskOptions.replaceChildren();
       function action(label, run) {
         const button = node("button", localize(label));
+        const icon = lineIcon(taskIcons[label]);
+        icon.classList.add("icon");
+        button.prepend(icon);
+        if (label === "Delete") button.dataset.action = "delete";
         button.onclick = () => {
           taskOptions.hidePopover();
           anchor.focus();
@@ -2548,11 +2572,6 @@
         }
       });
       if (item.state !== "Running") {
-        action("Delete", async () => {
-          if (await showMessagePopup(localize("Delete task?") + " " + item.title, localize("Delete"))) {
-            await loadTasks("delete", {item_id: item.id, fields: {revision: item.revision}});
-          }
-        });
         action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
           {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
         action(item.done ? "Reopen" : "Complete", () => checkbox.click());
@@ -2568,6 +2587,13 @@
       for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
       if (meta.childElementCount) taskOptions.append(meta);
+      if (item.state !== "Running") {
+        action("Delete", async () => {
+          if (await showMessagePopup(localize("Delete task?") + " " + item.title, localize("Delete"))) {
+            await loadTasks("delete", {item_id: item.id, fields: {revision: item.revision}});
+          }
+        });
+      }
       openOptions(taskOptions, anchor);
     }
     let taskToday = "", taskView = "all";
@@ -4437,13 +4463,7 @@
         option.dataset.command = name;
         option.dataset.description = type === "skill" ? description : localize(description);
         option.setAttribute("role", "option");
-        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        svg.setAttribute("viewBox", "0 0 24 24");
-        svg.setAttribute("aria-hidden", "true");
-        const path = document.createElementNS(svg.namespaceURI, "path");
-        path.setAttribute("d", commandIcons[type || name.split(" ")[0]]);
-        svg.append(path);
-        option.append(svg, node("span", name));
+        option.append(lineIcon(commandIcons[type || name.split(" ")[0]]), node("span", name));
         option.onpointerenter = () => highlightCommand(option, false);
         option.onmousedown = event => event.preventDefault();
         option.onclick = () => chooseCommand(option);

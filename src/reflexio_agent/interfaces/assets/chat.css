@@ -181,10 +181,10 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 .pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
 .pin-action[aria-pressed=true] svg { fill: currentColor; }
 :is(#sessionOptions, #taskOptions, #taskFilters) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
-#sessionOptions svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+:is(#sessionOptions, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 :is(#sessionOptions, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
 :is(#sessionOptions, #taskOptions) button:is(:hover,:focus-visible) { background: var(--accent); }
-#sessionOptions [data-action=delete] { color: light-dark(#ab2626, #ff8585); }
+:is(#sessionOptions, #taskOptions) [data-action=delete] { color: light-dark(#ab2626, #ff8585); }
 :is(#renameChat, #webSwitch) input { display: block; margin: 6px 0 14px; width: 100%; }
 :is(#renameChat, #webSwitch) form > div { display: flex; justify-content: flex-end; gap: 8px; }
 @media (hover: hover) {
@@ -1012,6 +1012,7 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskGroups .task-more { margin: -7px -6px 0 6px; height: 36px; font: 600 24px/1 system-ui; color: light-dark(#75716d, #85858a); }
 #taskGroups .task-more:hover { background: var(--accent); color: var(--ink); }
 #tasks #taskOptions { width: min(220px, 90vw); max-height: 45dvh; overflow: auto; }
+#taskOptions [data-action=delete] { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
 #taskOptions small { padding: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #taskEditor { background: var(--page); color: var(--ink); width: min(540px, 94vw); max-height: 88dvh; padding: 20px; border-radius: 16px; border: 1px solid var(--line); }
 #taskEditor::backdrop { background: #0006; }
