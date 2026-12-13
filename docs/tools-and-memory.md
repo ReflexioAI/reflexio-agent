@@ -113,7 +113,10 @@ For WeChat, name the installed copy and conversation, for example “Open
 WeChat 2 and summarize my chat with Alex over the last three days.” Reflexio
 recognizes WeChat.app and WeChat 2.app under /Applications. It reads the
 named chat in an open window or selects an exact visible match in recent
-chats. Open the conversation manually if it is missing or ambiguous.
+chats. Otherwise Reflexio brings the main window forward and enters the
+exact name in an empty WeChat Search field. It checks the conversation
+heading before reading. Clear an existing search or open the chat yourself
+if the results are missing or ambiguous.
 Opening a chat can mark it read. Each history scroll brings the window
 forward and requires approval. Coverage depends on messages loaded on this
 Mac. Voice call entries show duration only.
