@@ -3239,3 +3239,30 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
                   });
             })"""
         )
+
+
+def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch_link):
+    page = chat_page
+    page.add_init_script("""let attempts = 0;
+        window.reflexioPrivacy = {profilePosition: async () => {
+            if (++attempts === 1) return {code: 1};
+            if (attempts === 2) return {code: 3};
+            return {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
+        }};
+    """)
+    page.goto("about:blank")
+    page.goto(launch_link)
+    page.locator("#sidebarSettings").click()
+    page.locator("#personalNav").click()
+    page.locator("#profileCity").check()
+    status = page.locator("#profileCityStatus")
+    retry = page.locator("#profileCityRetry")
+    expect(status).to_contain_text("Allow Reflexio Location")
+    page.locator("#profileWeather").check()
+    retry.click()
+    expect(status).to_contain_text("timed out")
+    retry.click()
+    expect(status).to_have_text("Sunnyvale, CA, USA")
+    expect(retry).to_be_hidden()
+    expect(page.locator("#profileWeather")).to_be_checked()
+    expect(page.locator("#read-location")).to_have_value("block")

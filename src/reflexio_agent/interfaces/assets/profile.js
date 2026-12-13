@@ -72,6 +72,8 @@ function setupProfileWeather(el) {
 function setupProfileRegion(el, api, menu, available) {
   const row = el("#deviceRegion"), label = row.querySelector("span");
   const toggle = el("#profileCity"), status = el("#profileCityStatus");
+  const retry = el("#profileCityRetry");
+  const nativePosition = window.reflexioPrivacy?.profilePosition;
   const weather = el("#profileWeather");
   const showWeather = setupProfileWeather(el);
   const lifetime = 30 * 60000;
@@ -94,12 +96,16 @@ function setupProfileRegion(el, api, menu, available) {
   function clear() {
     request++;
     pending = null;
+    retry.hidden = true;
     city = status.textContent = "";
     draw();
   }
   async function locate(current) {
-    const {coords} = await devicePosition();
-    if (current !== request || coords.accuracy > 10000) return "";
+    const position = nativePosition ? await nativePosition() : await devicePosition();
+    if (current !== request) return "";
+    if (!position.coords) throw position;
+    const {coords} = position;
+    if (coords.accuracy > 10000) return "";
     if (!cities) {
       const response = await api("/profile-cities");
       if (!response.ok) return "";
@@ -113,13 +119,25 @@ function setupProfileRegion(el, api, menu, available) {
     draw();
     const current = ++request;
     status.textContent = localize("Loading…");
-    pending = locate(current).catch(() => "");
+    retry.hidden = true;
+    let message = "No nearby city found. Try again with a more accurate location.";
+    pending = locate(current).catch(error => {
+      if (error?.code === 1 && nativePosition) {
+        message = "Allow Reflexio Location in System Settings → Privacy & Security → Location Services.";
+      } else if (error?.code === 3) {
+        message = "Location timed out. Check your connection and retry.";
+      } else {
+        message = "City unavailable. Check location access on this device.";
+      }
+      return "";
+    });
     const result = await pending;
     if (current !== request) return;
     pending = null;
     city = result;
     expires = Date.now() + lifetime;
-    status.textContent = city.name || localize("City unavailable. Check location access on this device.");
+    status.textContent = city.name || localize(message);
+    retry.hidden = Boolean(city);
     draw();
   }
   function sync() {
@@ -130,6 +148,7 @@ function setupProfileRegion(el, api, menu, available) {
   if (available) {
     toggle.checked = localStorage.profileCity === "true";
     draw();
+    retry.onclick = refresh;
     weather.onchange = () => {
       localStorage.profileWeather = String(weather.checked);
       draw();
@@ -143,7 +162,7 @@ function setupProfileRegion(el, api, menu, available) {
       if (event.key === "profileWeather") draw();
       if (event.key === "profileCity" || event.key === null) sync();
     });
-    navigator.permissions?.query({name: "geolocation"}).then(value => {
+    if (!nativePosition) navigator.permissions?.query({name: "geolocation"}).then(value => {
       permission = value;
       permission.onchange = () => {
         if (permission.state !== "granted") clear();

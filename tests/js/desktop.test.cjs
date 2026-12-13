@@ -110,10 +110,12 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
     }
   }
   const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
-  const mainProcess = { stdin: Readable.from([url]), platform };
+  const execFile = mock.fn();
+  const mainProcess = { stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
   function load(filename) {
     function importModule(id) {
       if (id === "electron") return electron;
+      if (id === "node:child_process") return { execFile };
       if (id.startsWith(".")) return load(path.resolve(path.dirname(filename), id));
       return require(id);
     }
@@ -123,7 +125,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   }
   load(path.join(root, "src/reflexio_agent/interfaces/desktop_window.cjs"));
   await startup;
-  return { app, dialog, shell, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
+  return { app, dialog, shell, execFile, systemPreferences, windows, views, notifications, ipcMain, ipcRenderer, contextBridge, load, handlers, globalShortcut, registeredKeys };
 }
 
 function navigate(contents, url, kind = "will-navigate") {
@@ -465,4 +467,34 @@ test("local scheduled alerts support private or silent previews and open history
   assert.deepEqual(win.webContents.send.mock.calls[0].arguments, ["reflexio:open-chat", ""]);
   ipcMain.emit("reflexio:notify", event, randomUUID(), "reminder", {preview: ""});
   assert.equal(notifications[1].options.body, "Open Reflexio Agent for details.");
+});
+
+test("only local Mac chat can request a profile position", async () => {
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load, execFile } =
+    await start(launch, { platform: "darwin" });
+  const chat = win.webContents;
+  const event = { sender: chat, senderFrame: chat.mainFrame };
+  const channel = "reflexio:profile-position";
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioPrivacy");
+  ipcRenderer.invoke.mock.mockImplementation(name => handlers.get(name)(event));
+  assert.deepEqual(await handlers.get(channel)({...event, senderFrame: {}}), {code: 1});
+  assert.equal(execFile.mock.callCount(), 0);
+  const result = {coords: {latitude: 37.37, longitude: -122.04, accuracy: 500}};
+  execFile.mock.mockImplementation((file, args, options, done) => {
+    assert.equal(file, "/runtime/Reflexio Location.app/Contents/MacOS/applet");
+    assert.deepEqual(args, []);
+    assert.ok(options.timeout > 0);
+    done(null, JSON.stringify(result));
+  });
+  assert.deepEqual(await bridge.profilePosition(), result);
+  execFile.mock.mockImplementation((...args) => args.at(-1)(null, ""));
+  assert.deepEqual(await bridge.profilePosition(), {code: 2});
+  execFile.mock.mockImplementation((...args) => args.at(-1)(Error()));
+  assert.deepEqual(await bridge.profilePosition(), {code: 2});
+  await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.deepEqual(await bridge.profilePosition(), {code: 1});
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
 });
