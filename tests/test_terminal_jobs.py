@@ -89,6 +89,8 @@ def test_pty_input_and_consent(jobs):
             break
         time.sleep(0.01)
     assert "True xterm-256color" in run("screen")["output"]
+    with pytest.raises(ValueError, match="Input changed"):
+        run("send", text="stale", revision=0)
     with pytest.raises(ValueError, match="cursor"):
         run("send", text="never", cursor=-1)
     prompt.assert_called_once()

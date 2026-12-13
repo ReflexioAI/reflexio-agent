@@ -3333,6 +3333,13 @@
           row = node("details", "");
           row.dataset.job = job.job;
           row.append(node("summary", ""), node("small", localize("Showing the end of the output.")), node("pre", ""));
+          row.addEventListener("toggle", () => {
+            if (row.open && !row.dataset.opened) {
+              const output = row.querySelector("pre");
+              output.scrollTop = output.scrollHeight;
+              row.dataset.opened = "true";
+            }
+          });
           const action = (label, command, input) => {
             const button = node("button", localize(label));
             button.type = "button";
@@ -3340,7 +3347,9 @@
               button.disabled = true;
               try {
                 const text = input?.value;
-                await post("/terminal", {id: active, job: job.job, action: command, text});
+                const revision = Number(input?.dataset.revision ?? row.dataset.revision);
+                if (input) delete input.dataset.revision;
+                await post("/terminal", {id: active, job: job.job, action: command, text, revision});
                 if (input && input.value === text) input.value = "";
                 await update();
               } catch (error) { alert(error.message); }
@@ -3350,6 +3359,10 @@
           };
           if (job.interactive) {
             const input = node("input", "");
+            input.oninput = () => {
+              if (!input.value) delete input.dataset.revision;
+              else input.dataset.revision ??= row.dataset.revision;
+            };
             input.placeholder = localize("Send a line · Never enter secrets");
             input.setAttribute("aria-label", input.placeholder);
             input.autocomplete = "off";
@@ -3372,6 +3385,7 @@
           interrupted: "Interrupted", timed_out: "Timed out"}[job.status];
         const label = [job.executable, job.job, localize(status)].join(" · ");
         if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
+        row.dataset.revision = job.revision;
         row.querySelector("small").hidden = !job.truncated;
         const output = row.querySelector("pre");
         if (output.textContent !== job.output) {

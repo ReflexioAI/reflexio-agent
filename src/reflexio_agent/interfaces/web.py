@@ -116,7 +116,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/appearance": {"theme": str},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
-    "/terminal": {"id": str, "job": str, "action": str, "text?": str},
+    "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
     "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
     "/retry": {**SESSION_ID, "reply": str},
@@ -1227,7 +1227,12 @@ def serve(
                 if self.path == "/terminal":
                     if not host_commands or args["action"] not in {"close", "send", "interrupt"}:
                         raise ValueError("Invalid terminal action")
-                    terminals.execute(s, args, None, lambda: None, lambda *_: None)
+                    if args["action"] == "send" and type(args.get("revision")) is not int:
+                        raise ValueError("Refresh the terminal before sending input.")
+                    try:
+                        terminals.execute(s, args, None, lambda: None, lambda *_: None)
+                    except ValueError as exc:
+                        return self.reply(409, {"error": str(exc)})
                     return self.reply(200, {})
                 if self.path == "/host-decision":
                     return self.decide_host(s.id, args)

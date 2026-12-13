@@ -231,6 +231,7 @@ class Job:
                 "cursor": start + len(text),
                 "oldest": oldest,
                 "latest": self.cursor,
+                "revision": self.prompt_revision,
                 "truncated": cursor < oldest or tail and start > 0,
             }
 
@@ -377,7 +378,7 @@ class Terminals:
             if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
                 raise ValueError("Enter one printable line of at most 512 bytes.")
 
-            revision = job.prompt_revision
+            revision = args.get("revision", job.prompt_revision)
 
             def pending():
                 check()
