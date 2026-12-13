@@ -841,7 +841,7 @@ def test_document_upload_preserves_original_message_limit(host):
 @pytest.mark.parametrize("host", ["privacy"], indirect=True)
 def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
     page = host.get("/").text
-    assert 'el("#macPermissionsNav").hidden = "true" !== "true"' in page
+    assert 'const hostOS = "macOS"' in page
     assert host.get("/keep-awake").json()["mode"] == "off"
     assert host.post("/keep-awake", json={"mode": "invalid"}).status_code == 400
     assert host.post("/keep-awake", json={"mode": "working"}).json()["mode"] == "working"

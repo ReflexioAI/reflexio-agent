@@ -103,7 +103,8 @@ web.send = scripted_turn
         setup = """
 web.operating_system = lambda: "macOS"
 from reflexio_agent.interfaces import mac_privacy
-state = {"app": "Wave", "automation": "not-determined", "files": "denied",
+state = {"app": "Wave", "accessibility": "denied", "capture": "granted",
+         "automation": "not-determined", "files": "denied",
          "local_network": "unknown"}
 mac_privacy.status = lambda reminders=True: dict(state)
 def privacy_request(kind, reminders=True):

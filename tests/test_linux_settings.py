@@ -82,3 +82,38 @@ def test_linux_desktop_names_the_super_key_and_offers_test_alerts(chat_page: Pag
     page.locator("#settingsSidebar").get_by_role("button", name="Notifications").click()
     page.get_by_role("button", name="Send test notification").click()
     assert page.evaluate("window.shown.at(-1).slice(0, 2)") == ["", "test"]
+
+
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
+def test_linux_permission_actions(chat_page: Page):
+    page = chat_page
+    page.add_init_script(
+        LINUX_CLIENT
+        + """
+    window.mic = "prompt";
+    navigator.permissions.query = async () => ({state: window.mic});
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.mic = "granted";
+      return {getTracks: () => [{stop: () => window.stopped = true}]};
+    };
+    window.reflexioNotifications = {show() {}, onOpen() {}, onMinimized() {}};
+    history.replaceState(null, "", "/?client=desktop" + location.hash);
+    """
+    )
+    page.reload()
+    open_settings(page, "Permissions")
+    expect(page.get_by_role("heading", name="Linux permissions")).to_be_visible()
+    rows = page.locator("#macPermissionList > li")
+    expect(rows).to_have_count(2)
+    expect(rows.locator("button")).to_have_count(2)
+    mic = rows.filter(has_text="Microphone")
+    mic.get_by_role("button", name="Request access").click()
+    expect(mic.get_by_role("button", name="Open settings")).to_be_focused()
+    assert page.evaluate("window.stopped")
+    mic.get_by_role("button").click()
+    expect(page.locator("#voicePage")).to_be_visible()
+    page.evaluate("window.mic = 'denied'")
+    page.locator("#macPermissionsNav").click()
+    expect(mic.get_by_role("button", name="Request access")).to_be_visible()
+    rows.filter(has_text="Notifications").get_by_role("button").click()
+    expect(page.locator("#alertsPage")).to_be_visible()
