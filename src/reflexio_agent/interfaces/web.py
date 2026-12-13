@@ -594,7 +594,7 @@ def serve(
                                 }
                             )
                         if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] != "personal" or self.local()
+                            pending["action"] not in {"personal", "computer"} or self.local()
                         ):
                             rows.append(
                                 {"kind": "browser_request", "data": pending, "local": self.local()}
@@ -762,6 +762,15 @@ def serve(
                         check_website,
                         pump,
                     )
+                if action == "computer":
+
+                    def check_control():
+                        check()
+                        if permissions.read()["apps"].get(target.get("app")) == "block":
+                            raise ValueError("App blocked in Computer Use settings.")
+
+                    check_control()
+                    return browser_requests.ask(s.id, action, target, check_control, pump)
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
                     if decision == "block":

@@ -543,8 +543,8 @@
       <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
         <div>
-          <h2 id="computerStatusHeading"><span>Computer Use is ready.</span> <span class="status-badge">Ready</span></h2>
-          <p class="settings-hint">Reflexio asks before it opens an app unless you change it below.</p>
+          <h2 id="computerStatusHeading"><span>App control</span></h2>
+          <p class="settings-hint">Each window read, screenshot or action needs your approval. Check Accessibility and Screen Recording in macOS permissions.</p>
         </div>
       </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
@@ -1911,6 +1911,12 @@
         rows.push({kind: "microphone", label: "Microphone", status: state.microphone,
           hint: "Dictation in the desktop app.",
           actions: [state.microphone === "not-determined" ? {label: "Request", action: "request"} : opens()]});
+      }
+      if (state.accessibility) {
+        rows.push({kind: "accessibility", label: "Accessibility", status: state.accessibility,
+          hint: "Read and interact with supported app windows.", actions: [opens()]});
+        rows.push({kind: "capture", label: "Screen Recording", status: state.capture,
+          hint: "Capture individual windows for visual tasks.", actions: [opens()]});
       }
       if (state.automation !== "unsupported") {
         rows.push({kind: "automation", label: "Automation for Reminders", status: state.automation,
@@ -3429,10 +3435,11 @@
         if (e.kind === "browser_request") {
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
+          const computer = e.data.action === "computer";
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = personal ? (locate ? "Share your approximate location with your AI provider?"
+          const prompt = computer ? "Allow this Mac operation and share the result with your AI provider?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
@@ -3442,12 +3449,27 @@
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
+          if (computer) {
+            const labels = {
+              apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
+              screenshot: "Capture window", raise: "Bring window forward", wait: "Wait for text",
+              set_value: "Replace field contents", insert_text: "Insert text at selection",
+              press: "Activate control", scroll_up: "Scroll up", scroll_down: "Scroll down"
+            };
+            const control = target.control;
+            s.append(node("strong", localize(labels[target.operation])));
+            const details = [target.app, target.window, control?.Title, control?.Description, control?.Value];
+            if (details.some(Boolean)) s.append(node("pre", details.filter(Boolean).join("\n")));
+            if (target.value !== undefined) {
+              s.append(node("strong", localize("New value")), node("pre", JSON.stringify(target.value)));
+            }
+          }
           if (personal && target.text) {
             s.append(node("strong", localize("Send this update")), node("pre", target.text));
           }
           if (e.local) {
             const choices = [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal ? "Allow once" : "Allow", allow: true},
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal || computer ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
               ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
               {label: "Decline", allow: false}
