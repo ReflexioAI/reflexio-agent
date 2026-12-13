@@ -271,6 +271,10 @@ def test_task_editor_and_links(chat_page, launch_link):
     row = page.locator(".task-body").filter(has_text="Preview text")
     menu = page.locator("#taskOptions")
     more = page.get_by_role("button", name="More options for Plan")
+    page.locator("#tasksTitle").hover()
+    expect(more).to_have_css("opacity", "0")
+    row.hover()
+    expect(more).to_have_css("opacity", "1")
     more.click()
     expect(menu.locator("button")).to_have_text(
         ["Copy", "Archive", "Complete", "Open task", "Delete"]
