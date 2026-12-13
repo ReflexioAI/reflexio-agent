@@ -149,17 +149,20 @@ def test_job_bound(jobs):
     assert run("wait", "next")["status"] == "failed"
 
 
-def test_descendant_with_redirected_output_is_stopped(jobs, tmp_path):
+@pytest.mark.parametrize("redirect", [False, True])
+def test_descendant_is_stopped(jobs, tmp_path, redirect):
     run, _, _, _ = jobs
     marker = tmp_path / "escaped"
     child = f"import time;time.sleep(.5);open({str(marker)!r},'w').close()"
+    stream = "subprocess.DEVNULL" if redirect else "None"
     parent = (
         "import subprocess,sys;"
         f"subprocess.Popen([sys.executable,'-c',{child!r}],"
-        "stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)"
+        f"stdout={stream},stderr={stream});print('end')"
     )
     run("start", command=[sys.executable, "-c", parent])
-    assert run("wait")["returncode"] == 0
+    result = run("wait")
+    assert result["returncode"] == 0 and result["output"] == "end\n"
     time.sleep(0.7)
     assert not marker.exists()
 
@@ -222,3 +225,25 @@ with Terminals().managed() as manager:
         os.kill(child, 0)
     path = next(tmp_path.glob("sessions/*/terminal-pause.json"))
     assert json.loads(path.read_text())["status"] == "interrupted"
+
+
+def test_interrupt_foreground_shell_program(jobs):
+    run, _, _, _ = jobs
+    run("start", command=["bash", "--noprofile", "--norc", "-i"], interactive=True)
+
+    def wait_for(text):
+        for _ in range(300):
+            if text in run("read")["output"]:
+                return
+            time.sleep(0.01)
+        pytest.fail(run("read")["output"])
+
+    wait_for("bash-")
+    run("send", text="echo STARTED; sleep 20")
+    wait_for("STARTED\r\n")
+    time.sleep(0.1)
+    run("interrupt")
+    run("send", text="echo RECOVERED")
+    wait_for("RECOVERED\r\n")
+    run("send", text="exit 0")
+    assert run("wait", seconds=3)["returncode"] == 0

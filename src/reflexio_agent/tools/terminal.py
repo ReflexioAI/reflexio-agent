@@ -153,7 +153,14 @@ class Job:
         poller = select.poll()
         poller.register(fd, select.POLLIN)
         eof = False
+        # A descendant can keep the pipe open after the command exits. Drain
+        # already buffered bytes, bounding even a continuously writing child.
+        remaining = 1 << 20
         while True:
+            exited = process.poll() is not None
+            if exited and (eof or not remaining or not poller.poll(0)):
+                self.append(decoder.decode(b"", final=True))
+                return "completed" if process.returncode == 0 else "failed"
             try:
                 self.check()
                 self.session.ensure_available()
@@ -163,22 +170,27 @@ class Job:
                 return "timed_out"
             if self.stop.is_set():
                 return "interrupted"
-            if self.interrupt.is_set():
-                os.killpg(process.pid, signal.SIGINT)
+            if self.interrupt.is_set() and not exited:
+                # Ctrl-C follows terminal job control, including foreground groups
+                # created by an interactive shell. Pipes have no terminal driver.
+                if self.state["interactive"]:
+                    os.write(fd, b"\x03")
+                else:
+                    os.killpg(process.pid, signal.SIGINT)
                 self.interrupt.clear()
             if eof:
-                if process.poll() is not None:
-                    return "completed" if process.returncode == 0 else "failed"
                 time.sleep(0.05)
             elif poller.poll(50):
                 try:
-                    chunk = os.read(fd, 65536)
+                    chunk = os.read(fd, min(65536, remaining))
                 except OSError as exc:
                     if exc.errno != errno.EIO:
                         raise
                     chunk = b""
                 eof = not chunk
-                self.append(decoder.decode(chunk, final=eof))
+                if exited:
+                    remaining -= len(chunk)
+                self.append(decoder.decode(chunk))
 
     def read(self, cursor=None, limit=PAGE):
         with self.lock:
