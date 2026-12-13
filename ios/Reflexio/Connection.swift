@@ -36,6 +36,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     let browser: WKWebView
     @Published var confirmDisconnect = false
     @Published var notice: String?
+    @Published var importing = false
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
@@ -44,22 +45,58 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         self.server = server
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        // Blob downloads need a Files destination, which this client lacks.
-        config.userContentController.addUserScript(WKUserScript(source: """
-            const style = document.createElement("style");
-            style.textContent = '[data-code="download"] { display: none !important; }';
-            document.head.append(style);
-            document.querySelector('#switchAgent')?.addEventListener('click', event => {
-                event.stopImmediatePropagation();
-                location.href = 'reflexio-client://switch';
-            }, true);
-            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        config.userContentController.addUserScript(WKUserScript(
+            source: Self.phoneLayout, injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
+        config.userContentController.add(PhoneImports(self), contentWorld: .defaultClient, name: "phoneImports")
         browser.navigationDelegate = self
         browser.uiDelegate = self
         connect()
     }
+
+    // Keep the browser layout unchanged outside the app. The address is
+    // already shown by the native pairing screen and is needed by the form.
+    static let phoneLayout = """
+        const style = document.createElement("style");
+        style.textContent = `
+            [data-code="download"], #address:has(#url[readonly]) { display: none !important; }
+            :root { --brand-width: 0px; --toolbar-left: 4px; --toolbar-button-width: 40px; }
+            .sidebar-toolbar span { display: none; }
+            #chat > header { padding-right: 4px; gap: 2px; }
+            #shortcuts { display: flex; align-items: center; }
+            #shortcuts .phone-action:disabled { opacity: .4; }
+            #shortcuts .phone-action { width: 40px; padding: 0; border: 0; background: transparent; font-size: 24px; }
+        `;
+        document.head.append(style);
+        const disconnect = () => { location.href = 'reflexio-client://switch'; };
+        document.querySelector('#switchAgent')?.addEventListener('click', event => {
+            event.stopImmediatePropagation();
+            disconnect();
+        }, true);
+        const shortcuts = document.querySelector('#chat > header #shortcuts');
+        function action(label, symbol, onTap) {
+            const button = document.createElement('button');
+            button.className = 'phone-action';
+            button.setAttribute('aria-label', label);
+            button.textContent = symbol;
+            button.onclick = event => { if (event.isTrusted) onTap(); };
+            shortcuts.append(button);
+            return button;
+        }
+        if (shortcuts) {
+            if (location.protocol === 'https:') {
+                const add = action('From iPhone', '+', () => window.webkit.messageHandlers.phoneImports.postMessage(null));
+                const blockers = document.querySelectorAll('#runActivity, #attachment, #voiceBar');
+                const update = () => { add.disabled = Array.from(blockers).some(item => !item.hidden); };
+                const observer = new MutationObserver(update);
+                for (const item of blockers) observer.observe(item, {attributeFilter: ['hidden']});
+                update();
+            }
+            action('Disconnect', '×', disconnect).id = 'phoneDisconnect';
+        }
+        """
 
     func connect() {
         failure = nil
@@ -129,7 +166,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loading = false
         guard let url = webView.url, server.permits(url) else { return }
-        ready = url.path != "/pair"
+        guard url.path != "/pair" else { return }
+        // Keep the native exit available if the service returned an unfamiliar page.
+        webView.evaluateJavaScript("!!document.querySelector('#shortcuts #phoneDisconnect')") { [weak self] found, _ in
+            guard let self, !self.loading, self.browser.url == url else { return }
+            self.ready = found as? Bool == true
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
@@ -145,7 +187,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         failure = String(localized: "Chat closed unexpectedly. Connect again.")
     }
 
-    // One way only. No handlers callable by page scripts. Stage through the
+    // No handlers callable by page scripts. Stage through the
     // shared attachment input so size limits and the normal Send step apply.
     func prepareAttachment(_ data: Data? = nil, photo: Bool = false) async throws {
         guard ready, server.secure, let url = browser.url, server.permits(url) else {
@@ -181,6 +223,27 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                              "mime": photo ? "image/jpeg" : "text/plain"],
             in: nil, contentWorld: .defaultClient)
         guard result as? Bool == true else { throw ImportError.busy }
+    }
+}
+
+// Only the isolated user script can request the native picker. Never
+// expose records to the page until the user confirms the reviewed copy.
+@MainActor
+private final class PhoneImports: NSObject, WKScriptMessageHandler {
+    weak var connection: Connection?
+
+    init(_ connection: Connection) { self.connection = connection }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let connection, !connection.importing else { return }
+        Task {
+            do {
+                try await connection.prepareAttachment()
+                connection.importing = true
+            } catch {
+                connection.notice = error.localizedDescription
+            }
+        }
     }
 }
 
