@@ -328,6 +328,12 @@ test("desktop dictation registers recorded keys and brings the chat forward", as
   globalShortcut.register.mock.mockImplementationOnce(() => false);
   assert.equal(change(event, alternate), false);
   assert.ok(registeredKeys.has(primary));
+  assert.equal(change(event, [primary, primary]), false);
+  assert.equal(change(event, [alternate, primary]), true);
+  assert.deepEqual([...registeredKeys.keys()], [primary, alternate]);
+  globalShortcut.register.mock.mockImplementationOnce(() => false, globalShortcut.register.mock.callCount() + 1);
+  assert.equal(change(event, ["Alt+Shift+B", "Alt+Shift+T"]), false);
+  assert.deepEqual([...registeredKeys.keys()], [primary, alternate]);
   assert.equal(change(event, alternate), true);
   assert.deepEqual([...registeredKeys.keys()], [alternate]);
   assert.equal(change(event, ""), true);

@@ -87,7 +87,7 @@ Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
 reflexio-agent service start
 ```
 
-Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the **Same network** URL and enter the six digits shown beside **Pair code**. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Recents. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
+Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the **Same network** URL and enter the six digits shown beside **Pair code**. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Sessions. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
 
 Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials on the host. For microphone dictation on your phone, use the HTTPS setup below. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
 
@@ -131,7 +131,28 @@ When Reflexio Desktop is connected to the agent on this computer, open **Setting
 
 ## Search
 
-Press Cmd+K (Ctrl+K on Windows and Linux) or select **Search** in the sidebar to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
+Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
+
+Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
+
+### Desktop keyboard shortcuts
+
+In **Settings → Keyboard shortcuts**, search by action or key, or filter by Chats, Navigation or Voice. Select **+** to add another combination, the pencil to change one, or the trash icon to remove one. Press Escape to cancel recording. **Reset to default** restores the original binding for that action. Only dictation runs while another app is active.
+
+| Action | Mac | Windows and Linux |
+| --- | --- | --- |
+| New chat | ⌘N | Ctrl+N |
+| Focus message box | ⌘⇧O | Ctrl+Shift+O |
+| Attach a file | ⌘⇧U | Ctrl+Shift+U |
+| Find in this chat | ⌘F | Ctrl+F |
+| Open search | ⌘K | Ctrl+K |
+| Toggle sidebar | ⌘⇧S | Ctrl+Shift+S |
+| View all chats | ⌘⇧H | Ctrl+Shift+H |
+| Tasks | ⌘⇧T | Ctrl+Shift+T |
+| Open settings | ⌘, | Ctrl+, |
+| Dictate to Reflexio | ⌘⇧Space | Ctrl+Shift+Space |
+
+[Desktop shortcut editor](images/keyboard-shortcuts.png) · [Narrow window](images/keyboard-shortcuts-narrow.png)
 
 ## Attach files
 

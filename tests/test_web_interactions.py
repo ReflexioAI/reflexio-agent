@@ -299,10 +299,88 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     page.get_by_role("button", name="Cancel dictation").click()
 
 
+def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""(() => {
+        Object.defineProperty(navigator, "platform", {value: "MacIntel"});
+        window.reflexioShortcuts = {
+          async setDictation(key) { window.voiceKeys = key; return true; },
+          onDictation() {},
+        };
+    })()""")
+    page.reload()
+    expect(page.locator(".history summary").filter(has_text="Sessions")).to_be_visible()
+    expect(page.locator(".chat-actions #openSearch, #findInChat")).to_have_count(0)
+    page.locator(".sidebar-toolbar #sidebarToggle + #openSearch").click()
+    expect(page.locator("#searchQuery")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Meta+,")
+    expect(page.locator("#preferences")).to_be_visible()
+    assert (
+        page.locator("#preferences .settings-content").evaluate("n => n.getBoundingClientRect().y")
+        > 40
+    )
+    page.locator("#shortcutsNav").click()
+    groups = page.locator("#shortcutGroups")
+    query = page.get_by_role("searchbox", name="Search shortcuts")
+    groups.get_by_text("Navigation").click()
+    query.fill("new chat")
+    expect(page.locator("#noShortcuts")).to_be_visible()
+    groups.get_by_text("All").click()
+    expect(page.locator(".shortcut-row:visible")).to_have_count(1)
+    query.fill("Open search")
+    row = page.locator(".shortcut-row:visible")
+    add = row.get_by_role("button", name="Add shortcut")
+    edit = page.locator("#searchShortcut")
+    add.click()
+    page.keyboard.press("Meta+n")
+    expect(page.locator("#dictationShortcutStatus")).to_have_text("Shortcut already in use.")
+    add.click()
+    page.keyboard.press("Meta+c")
+    expect(page.locator("#dictationShortcutStatus")).to_contain_text("unavailable")
+    page.keyboard.press("Meta+Shift+p")
+    expect(row.locator(".shortcut-controls")).to_have_count(2)
+    edit.click()
+    page.keyboard.press("Meta+Shift+j")
+    expect(edit.locator("kbd")).to_have_text(["⌘", "⇧", "J"])
+    page.reload()
+    for key in ["Meta+Shift+p", "Meta+Shift+j"]:
+        page.keyboard.press(key)
+        expect(page.locator("#searchQuery")).to_be_focused()
+        page.keyboard.press("Escape")
+    page.keyboard.press("Meta+k")
+    expect(page.locator("#chatSearch")).to_be_hidden()
+    page.keyboard.press("Meta+,")
+    page.locator("#shortcutsNav").click()
+    query.fill("Open search")
+    row.get_by_role("button", name="Clear shortcut").last.click()
+    expect(row.locator(".shortcut-controls")).to_have_count(1)
+    row.get_by_text("Reset to default").click()
+    expect(edit.locator("kbd")).to_have_text(["⌘", "K"])
+    query.fill("")
+    groups.get_by_text("Voice").click()
+    add.click()
+    page.keyboard.press("Meta+Shift+d")
+    assert page.evaluate("voiceKeys") == [
+        "CommandOrControl+Shift+Space",
+        "CommandOrControl+Shift+D",
+    ]
+    page.set_viewport_size({"width": 390, "height": 780})
+    expect(row.locator(".shortcut-controls")).to_have_count(2)
+    assert page.locator("#shortcutsPage").evaluate("n => n.scrollWidth === n.clientWidth")
+    page.keyboard.press("Meta+n")
+    expect(page.locator("#chat textarea")).to_be_focused()
+    page.keyboard.press("Meta+Shift+s")
+    expect(page.locator("#sidebar")).to_be_visible()
+    page.keyboard.press("Meta+Shift+o")
+    expect(page.locator("#chat textarea")).to_be_focused()
+
+
 def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_page: Page):
     page = chat_page
     expect(page.get_by_role("button", name="Keyboard shortcuts")).to_have_count(0)
     page.add_init_script("""(() => {
+        Object.defineProperty(navigator, "platform", {value: "Linux x86_64"});
         window.reflexioShortcuts = {
           async setDictation(key) {
             window.requestedShortcut = key;
@@ -325,7 +403,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     expect(page.locator("#searchShortcutKeys kbd")).to_have_text(["Ctrl", "K"])
     expect(reset).to_be_hidden()
 
-    page.get_by_role("button", name="Clear shortcut").click()
+    recorder.locator("../..").get_by_role("button", name="Clear shortcut").click()
     expect(recorder).to_have_text("Not set")
     page.wait_for_function("window.requestedShortcut === ''")
     assert page.evaluate("localStorage.dictationShortcut") == ""
@@ -356,7 +434,7 @@ def test_desktop_dictation_shortcut_saves_and_submits_only_a_fresh_message(chat_
     recorder.press("Control+Shift+KeyK")
     expect(keys).to_have_text(["Ctrl", "Shift", "K"])
 
-    page.get_by_role("button", name="Voice").click()
+    page.locator("#voiceNav").click()
     usage = page.locator("#dictationUsage")
     expect(usage).to_contain_text("or press")
     expect(usage.locator("kbd")).to_have_text(["Ctrl", "Shift", "K"])
@@ -396,7 +474,7 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
         stream.getTracks().forEach(track => track.stop());
     }""")
     page.get_by_role("button", name="Open settings").click()
-    page.get_by_role("button", name="Voice").click()
+    page.locator("#voiceNav").click()
     usage = page.locator("#dictationUsage")
     expect(usage).to_have_text(
         "Click the microphone in the message box to start, and again to send."
@@ -2003,9 +2081,9 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     )
     page.get_by_role("button", name="Close chat find").click()
     expect(find).to_be_hidden()
-    expect(page.get_by_role("button", name="Find in this chat")).to_be_focused()
+    expect(page.locator("#chat textarea")).to_be_focused()
     assert not page.evaluate("CSS.highlights.has('chat-matches')")
-    page.get_by_role("button", name="Find in this chat").click()
+    page.keyboard.press("ControlOrMeta+f")
     find.fill("Visible partial reply")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     rows.append({"kind": "draft", "data": "Visible partial reply"})
