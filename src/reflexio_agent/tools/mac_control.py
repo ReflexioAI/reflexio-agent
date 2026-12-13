@@ -148,7 +148,7 @@ class Mac:
         ):
             raise ValueError("Target is covered or focus changed. No input sent.")
 
-    def click_result(self, pid, item, check):
+    def click_result(self, pid, item, check, confirm):
         frame = self.frame(item)
         if not frame:
             raise ValueError("Cannot locate the search result.")
@@ -160,6 +160,7 @@ class Mac:
         ]
         check()
         self.verify_hit(pid, item, point)
+        confirm()
         for event in events:
             q.CGEventPost(q.kCGHIDEventTap, event)
 

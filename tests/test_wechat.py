@@ -215,10 +215,11 @@ def search_ui(chat):
 def test_find_hidden_chat(search_ui):
     attrs, mac, read = search_ui
 
-    def click(pid, item, validate):
+    def click(pid, item, validate, confirm):
         assert pid == 42 and item == "result"
         assert attrs["field"]["Value"] == "Alex"
         validate()
+        confirm()
         attrs["name"]["Value"] = "Alex"
 
     mac.click_result.side_effect = click
@@ -245,7 +246,7 @@ def test_protect_search_input(search_ui):
     mac.act.assert_not_called()
     attrs["field"]["Value"] = ""
 
-    def change(pid, item, validate):
+    def change(pid, item, validate, confirm):
         attrs["field"]["Value"] = "user edit"
         validate()
 
@@ -258,7 +259,7 @@ def test_protect_search_input(search_ui):
 def test_recheck_result_and_heading(search_ui):
     attrs, mac, read = search_ui
 
-    def change(pid, item, validate):
+    def change(pid, item, validate, confirm):
         attrs["result"]["Title"] = "Different"
         validate()
 
@@ -280,18 +281,18 @@ def test_search_click_checks_hit_and_focus(monkeypatch):
     api.AXUIElementSetAttributeValue.assert_called_once_with("field", "AXFocused", True)
     mac.frame = Mock(return_value=None)
     with pytest.raises(ValueError, match="locate"):
-        mac.click_result(42, "row", Mock())
+        mac.click_result(42, "row", Mock(), Mock())
     mac.frame.return_value = SimpleNamespace(
         origin=SimpleNamespace(x=5, y=10), size=SimpleNamespace(width=20, height=10)
     )
     api.AXUIElementCopyElementAtPosition.return_value = (0, None)
     with pytest.raises(ValueError, match="covered"):
-        mac.click_result(42, "row", Mock())
+        mac.click_result(42, "row", Mock(), Mock())
     api.CGEventPost.assert_not_called()
     front = api.NSWorkspace.sharedWorkspace.return_value.frontmostApplication.return_value
     front.processIdentifier.return_value = 42
     api.AXUIElementCopyElementAtPosition.return_value = (0, "row")
-    mac.click_result(42, "row", Mock())
+    mac.click_result(42, "row", Mock(), Mock())
     assert api.CGEventPost.call_count == 2
 
 
@@ -299,7 +300,7 @@ def test_search_edited_during_final_scan(search_ui):
     attrs, mac, read = search_ui
     get = mac.get.side_effect
 
-    def click(pid, item, validate):
+    def click(pid, item, validate, confirm):
         def edit(control, key):
             if control == "result" and key == "Title":
                 attrs["field"]["Value"] = "new query"
@@ -313,3 +314,36 @@ def test_search_edited_during_final_scan(search_ui):
     with pytest.raises(ValueError, match="search changed"):
         read()
     assert attrs["field"]["Value"] == "new query"
+
+
+def test_search_changed_during_hit_test(search_ui):
+    attrs, mac, read = search_ui
+
+    def click(pid, item, validate, confirm):
+        validate()
+        attrs["field"]["Value"] = "new search"
+        confirm()
+        pytest.fail("Click should have been cancelled")
+
+    mac.click_result.side_effect = click
+    with pytest.raises(ValueError, match="changed"):
+        read()
+    assert attrs["field"]["Value"] == "new search"
+
+
+def test_edit_while_checking_focus_before_cleanup(search_ui):
+    attrs, mac, read = search_ui
+    get = mac.get.side_effect
+
+    def click(pid, item, validate, confirm):
+        def edit(control, key):
+            if control == "field" and key == "Focused":
+                attrs["field"]["Value"] = "keep me"
+            return get(control, key)
+
+        mac.get.side_effect = edit
+
+    mac.click_result.side_effect = click
+    with pytest.raises(ValueError, match="changed"):
+        read()
+    assert attrs["field"]["Value"] == "keep me"

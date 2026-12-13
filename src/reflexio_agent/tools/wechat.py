@@ -113,6 +113,11 @@ def search_result(mac, pid, name, check):
 
 
 def search(mac, pid, window, field, name, check):
+    def confirm():
+        check()
+        if not mac.get(field, "Focused") or mac.get(field, "Value") != name:
+            raise ValueError(STALE)
+
     def validate(value):
         check()
         if (
@@ -128,6 +133,7 @@ def search(mac, pid, window, field, name, check):
     check()
     mac.bring_forward(pid, window)
     time.sleep(0.3)
+    check()
     mac.act(field, "focus", None)
     time.sleep(0.2)
     validate("")
@@ -146,14 +152,14 @@ def search(mac, pid, window, field, name, check):
                     validate(name)
                     check()
 
-                mac.click_result(pid, row, verify)
+                mac.click_result(pid, row, verify, confirm)
                 time.sleep(0.3)
                 return
             previous = row
         raise ValueError(NO_MATCH)
     finally:
         check()
-        if mac.get(field, "Value") == name and mac.get(field, "Focused"):
+        if mac.get(field, "Focused") and mac.get(field, "Value") == name:
             mac.act(field, "set_value", "")
 
 
