@@ -3266,3 +3266,30 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     expect(retry).to_be_hidden()
     expect(page.locator("#profileWeather")).to_be_checked()
     expect(page.locator("#read-location")).to_have_value("block")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_local_mac_awake_setting(chat_page, tmp_path):
+    page = chat_page
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    picker = page.get_by_role("combobox", name="Keep Mac awake")
+    expect(picker).to_be_enabled()
+    expect(picker).to_have_value("off")
+    picker.focus()
+    picker.select_option("working")
+    expect(picker).to_be_focused()
+    expect(page.locator("#awakeStatus")).to_contain_text("Waiting for")
+    assert (tmp_path / "keep-awake").read_text() == "working"
+    page.reload()
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    expect(picker).to_have_value("working")
+    page.route("**/keep-awake", lambda route: route.fulfill(status=409, json={}))
+    picker.select_option("off")
+    expect(page.locator("#awakeStatus")).to_contain_text("Couldn’t save")
+    expect(picker).to_have_value("working")
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.locator("#interfaceLanguage").select_option("zh-Hans")
+    expect(page.get_by_label("保持 Mac 唤醒")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")

@@ -70,6 +70,15 @@ public accessibility APIs and Quartz single-window capture. Tool events record
 completion or error only. Replies can include information from the observed
 window. Remote clients and delegated runs receive no desktop controls.
 
+### Mac sleep prevention
+
+The local service stores the host preference in `REFLEXIO_HOME/keep-awake`.
+It owns at most one `caffeinate -i -s -w <service-pid>` helper. Chat and task
+starts apply the policy immediately. The local HTTP server loop reconciles
+finished runs, terminal jobs and helper exits independently of client polling.
+The helper watches the service PID and requests no display assertion. Paired
+clients cannot change this preference.
+
 ### Terminal jobs
 
 The host service and each interactive CLI own separate process registries.

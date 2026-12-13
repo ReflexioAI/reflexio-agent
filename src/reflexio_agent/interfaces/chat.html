@@ -811,6 +811,18 @@
             <option value="workspace">Workspace only</option>
           </select>
         </div>
+        <div id="awakeRow" class="settings-choice" hidden>
+          <div>
+            <label for="awakeMode">Keep Mac awake</label>
+            <p id="awakeHint" class="settings-hint">The display can turn off. For overnight work, plug in your Mac and leave the lid open.</p>
+            <p id="awakeStatus" class="settings-status" role="status"></p>
+          </div>
+          <select id="awakeMode" aria-describedby="awakeHint awakeStatus" disabled>
+            <option value="off">Off</option>
+            <option value="working">While working</option>
+            <option value="always">While service runs</option>
+          </select>
+        </div>
       </section>
     </div>
   </main>
@@ -1135,6 +1147,59 @@
       }
     }
     const attachments = createAttachments();
+    const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
+    const awakeAvailable = "{{mac_permissions}}" === "true";
+    el("#awakeRow").hidden = !awakeAvailable;
+    let awakeReading = 0, awakeSaving = false, awakeSaved = "";
+    function awakeMessage(message) {
+      const value = localize(message);
+      if (awakeStatus.textContent !== value) awakeStatus.textContent = value;
+    }
+    async function refreshAwake(save = false) {
+      if (!awakeAvailable || awakeSaving) return;
+      const request = ++awakeReading;
+      const focused = document.activeElement === awakeMode;
+      if (save) {
+        awakeSaving = true;
+        awakeMode.disabled = true;
+        awakeMessage("Saving preference…");
+      } else if (!awakeSaved) {
+        awakeMode.selectedIndex = -1;
+        awakeMessage("Loading…");
+      }
+      try {
+        const state = save ? await post("/keep-awake", {mode: awakeMode.value})
+          : await api("/keep-awake").then(response => {
+            if (!response.ok) throw new Error();
+            return response.json();
+          });
+        if (request !== awakeReading) return;
+        awakeSaved = state.mode;
+        if (awakeMode.value !== awakeSaved) awakeMode.value = awakeSaved;
+        awakeMessage(state.failed ? "Sleep prevention unavailable. Retrying…"
+          : state.active ? "Preventing idle sleep."
+          : state.mode === "working" ? "Waiting for a chat, task or terminal job." : "");
+      } catch {
+        if (request !== awakeReading) return;
+        awakeMode.value = awakeSaved;
+        awakeMessage(save ? "Couldn’t save. Try again." : "Couldn’t load this preference. Retrying…");
+      } finally {
+        if (request === awakeReading) {
+          awakeSaving = false;
+          awakeMode.disabled = !awakeSaved;
+          if (save && focused && document.activeElement === document.body && !el("#generalPage").hidden) awakeMode.focus();
+        }
+      }
+    }
+    awakeMode.onchange = () => refreshAwake(true);
+    if (awakeAvailable) {
+      setInterval(() => {
+        if (!document.hidden && !el("#generalPage").hidden) void refreshAwake();
+      }, 5000);
+      document.addEventListener("interface-language-change", () => {
+        if (!el("#generalPage").hidden) void refreshAwake();
+      });
+    }
     const terminalMode = el("#terminalMode");
     const hostCommandsEnabled = "{{host_commands}}" === "true";
     const canReviewCommands = local && hostCommandsEnabled;
@@ -2805,6 +2870,7 @@
     el("#generalNav").onclick = () => {
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
+      void refreshAwake();
     };
     el("#voiceNav").onclick = () => {
       showSettingsPage(el("#voicePage"));
@@ -4105,6 +4171,7 @@
           },
         })),
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
+        ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
