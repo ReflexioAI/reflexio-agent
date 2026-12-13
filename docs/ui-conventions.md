@@ -18,17 +18,27 @@ while preserving hover, focus, and keyboard controls.
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
 
+## Page headings
+
+Start each Settings page and Dashboard collection with a `.page-intro` that
+contains one `h1` matching the sidebar item and a short description of what
+the user can do or see. Keep these in the scrolling content. Put Dashboard
+actions alongside the introduction when space allows. Omit breadcrumb bars.
+
+See Settings on [desktop](images/settings-header.png) and [mobile](images/settings-header-narrow.png)
+and Dashboard on [desktop](images/tools-header.png) and [mobile](images/tools-header-narrow.png).
+
 ## Settings
 
 Organize destinations by what the user wants to change. Keep the current
 destination visible and use its sidebar label as the accessible name of the
-pane. Start the settings column with the first group of controls. Give related items a shared card, with the setting's name
+pane. Follow the introduction with the first group of controls. Give related items a shared card, with the setting's name
 and description on the left and its control or action on the right.
 
 | Element | Reflexio pattern |
 | --- | --- |
 | Navigation | Group destinations under short, sentence-case labels. Use one small line icon and a text label per destination. Mark the active destination with a filled background and `aria-current="page"`. Keep **Back to chat** above the destinations. On narrow screens, use a horizontally scrollable strip in the same order. |
-| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for a column up to 720 px wide. Start with the first card or group. Put useful context alongside the setting it explains and use the sidebar for the page name. |
+| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for a column up to 720 px wide. Keep detailed guidance alongside the setting it explains. |
 | Card | Use `.settings-card` for one group of related content on a slightly raised surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
 | Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
 | Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |

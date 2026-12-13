@@ -383,6 +383,20 @@ def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: 
     expect(page.get_by_role("textbox", name="Message")).to_be_visible()
 
 
+def test_settings_page_intros_match_navigation(chat_page: Page):
+    page = chat_page
+    page.locator("#sidebarSettings").click()
+    for button in page.locator("#settingsSidebar nav button[aria-controls]").all():
+        pane = page.locator("#" + str(button.get_attribute("aria-controls")))
+        expect(pane.locator("h1")).to_have_text(button.text_content() or "")
+        expect(pane.locator(".page-intro p")).to_have_text(re.compile(r"\S"))
+    page.locator("#generalNav").click()
+    page.locator("#interfaceLanguage").select_option("es")
+    expect(page.locator("#generalPage .page-intro p")).to_contain_text("idioma")
+    page.locator("#profileNav").click()
+    expect(page.get_by_role("heading", level=1, name="Perfil")).to_be_visible()
+
+
 def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp_path):
     page = chat_page
     components = [
@@ -395,7 +409,8 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
     page.get_by_role("button", name="Open dashboard").click()
     nav = page.get_by_role("navigation", name="Dashboard pages")
     nav.get_by_role("button", name="Tools", exact=True).click()
-    expect(page.locator("#dashboardPage .settings-path")).to_have_text("Dashboard/Tools")
+    expect(page.locator("#dashboardPage > header, #sessionNotePage > header")).to_have_count(0)
+    expect(page.locator("#dashboardHeading")).to_have_text("Tools")
     expect(page.locator("#dashboardLead")).to_have_text(
         "Actions the agent created or installed to work for you."
     )
