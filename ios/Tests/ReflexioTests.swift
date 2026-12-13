@@ -25,6 +25,25 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testPhoneLayout() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 375, height: 812))
+        for secure in [false, true] {
+            let result = try await browser.callAsyncJavaScript("""
+                document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
+                    <input id="code"><main id="chat"><header><div id="shortcuts"></div></header></main>`;
+                const location = {protocol: scheme};
+                \(Connection.phoneLayout)
+                const address = document.querySelector('#address');
+                const hidden = !address.getClientRects().length;
+                document.querySelector('#url').readOnly = false;
+                document.querySelector('[aria-label="From iPhone"]')?.click();
+                return [hidden, !!address.getClientRects().length, !!document.querySelector('#code').getClientRects().length,
+                        !!document.querySelector('#phoneDisconnect'), !!document.querySelector('[aria-label="From iPhone"]')];
+                """, arguments: ["scheme": secure ? "https:" : "http:"], in: nil, contentWorld: .defaultClient)
+            XCTAssertEqual(result as? [Bool], [true, true, true, true, secure])
+        }
+    }
+
     @MainActor func testWebKitAttachment() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         _ = try await browser.evaluateJavaScript("""

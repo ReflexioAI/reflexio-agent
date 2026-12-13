@@ -54,7 +54,6 @@ struct Home: View {
 struct Session: View {
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
-    @State private var importing = false
 
     var body: some View {
         Group {
@@ -75,30 +74,15 @@ struct Session: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(connection.ready && connection.failure == nil ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
-                Label(connection.server.url.host ?? "Reflexio",
+                Label(connection.server.url.absoluteString,
                       systemImage: connection.server.secure ? "lock" : "lock.open")
-                    .font(.subheadline).lineLimit(1)
-            }
-            if connection.ready && connection.server.secure && connection.failure == nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task {
-                            do {
-                                try await connection.prepareAttachment()
-                                importing = true
-                            } catch {
-                                connection.notice = error.localizedDescription
-                            }
-                        }
-                    } label: {
-                        Label("From iPhone", systemImage: "plus.circle")
-                    }
-                }
+                    .labelStyle(.titleAndIcon).font(.subheadline).lineLimit(1)
             }
         }
         .alert("Reflexio", isPresented: Binding(
@@ -109,7 +93,7 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .sheet(isPresented: $importing) { ImportSheet(connection: connection) }
+        .sheet(isPresented: $connection.importing) { ImportSheet(connection: connection) }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {
             Button("Disconnect", role: .destructive, action: disconnect)
