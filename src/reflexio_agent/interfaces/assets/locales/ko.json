@@ -3,9 +3,7 @@
   "messages": {
     "Add a task": "할 일 추가",
     "Add": "추가",
-    "Add a task here or ask in chat.": "여기에서 할 일을 추가하거나 채팅에서 요청하세요.",
     "Tasks": "작업",
-    "{done} of {total} completed": "{total}개 중 {done}개 완료",
     "Completed": "완료",
     "Today": "오늘",
     "Upcoming": "예정",
@@ -851,9 +849,22 @@
     "Scroll down": "아래로 스크롤",
     "New value": "새 값",
     "Task files": "작업 파일",
-    "Download .ics": ".ics 다운로드",
     "Skipped invalid or duplicate files": "유효하지 않거나 중복된 파일을 건너뛰었습니다",
     "Could not load task files. Check the folder and try again.": "작업 파일을 불러올 수 없습니다. 폴더를 확인하고 다시 시도하세요.",
-    "Optional access for Apple Reminders. Tasks uses local files.": "Apple 미리 알림 접근은 선택 사항입니다. 작업은 로컬 파일을 사용합니다."
+    "Optional access for Apple Reminders. Tasks uses local files.": "Apple 미리 알림 접근은 선택 사항입니다. 작업은 로컬 파일을 사용합니다.",
+    "Search tasks": "작업 검색",
+    "Sort by": "정렬 기준",
+    "Recent": "최신순",
+    "Reset": "초기화",
+    "Location": "위치",
+    "Reading task…": "작업 분석 중…",
+    "Could not parse task. Review and save manually.": "작업을 분석할 수 없습니다. 확인 후 직접 저장하세요.",
+    "Copy": "복사",
+    "Could not copy.": "복사할 수 없습니다.",
+    "Delete task?": "작업을 삭제할까요?",
+    "Complete": "완료",
+    "Reopen": "다시 열기",
+    "Open task": "작업 열기",
+    "No tasks": "작업 없음"
   }
 }

@@ -4,6 +4,7 @@
 
 const PALETTE_SECTIONS = [
   ["chats", "Chats"],
+  ["tasks", "Tasks"],
   ["settings", "Settings"],
   ["actions", "Actions"],
   ["commands", "Chat commands"],
@@ -251,6 +252,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
 
   function setScope(next) {
     scope = next;
+    input.placeholder = localize(scope === "tasks" ? "Search tasks" : "Search chats, settings and actions");
     expanded = {};
     moved = false;
     for (const button of scopes.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
@@ -298,7 +300,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       choose(options.find(option => option.row.dataset.id === selectedId)?.row);
     } else if (event.key === "Tab") {
       event.preventDefault();
-      const keys = ["all", ...PALETTE_SECTIONS.map(([key]) => key)];
+      const keys = [...scopes.querySelectorAll("button")].filter(button => !button.hidden).map(button => button.dataset.scope);
       setScope(keys[(keys.indexOf(scope) + (event.shiftKey ? keys.length - 1 : 1)) % keys.length]);
     } else if ((mac ? event.metaKey : event.ctrlKey) && /^[1-9]$/u.test(event.key)) {
       event.preventDefault();

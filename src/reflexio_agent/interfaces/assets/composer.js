@@ -246,7 +246,8 @@ function createComposer(api, canSendDictation) {
     send.disabled = false;
     mic.disabled = false;
     labelMicrophone("Start recording");
-    status.textContent = "";
+    if (job) job.feedback.textContent = "";
+    else status.textContent = "";
   }
 
   async function finish(job, blob) {
@@ -258,7 +259,7 @@ function createComposer(api, canSendDictation) {
     finishButton.disabled = true;
     mic.disabled = true;
     labelMicrophone("Transcribing…");
-    status.textContent = localize("Transcribing locally. First use downloads the speech model.");
+    job.feedback.textContent = localize("Transcribing locally. First use downloads the speech model.");
     let submit = false;
 
     try {
@@ -278,17 +279,18 @@ function createComposer(api, canSendDictation) {
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       if (data.text) {
         submit = job.send && canSendDictation();
-        draft.value += (draft.value && !/\s$/.test(draft.value) ? " " : "") + data.text;
-        draft.dispatchEvent(new Event("input", {bubbles:true}));
+        const input = job.target;
+        input.value += (input.value && !/\s$/.test(input.value) ? " " : "") + data.text;
+        input.dispatchEvent(new Event("input", {bubbles:true}));
       }
-      status.textContent = data.text ? "" : localize("No speech detected.");
+      job.feedback.textContent = data.text ? "" : localize("No speech detected.");
     } catch (err) {
-      if (active === job) status.textContent = err.message;
+      if (active === job) job.feedback.textContent = err.message;
     } finally {
       if (active === job) {
         bar.hidden = true;
         active = null;
-        draft.focus();
+        job.target.focus();
         send.disabled = false;
         mic.disabled = false;
         labelMicrophone("Start recording");
@@ -309,9 +311,9 @@ function createComposer(api, canSendDictation) {
     finishButton.toggleAttribute("data-send", Boolean(sendOnStop));
   }
 
-  async function startRecording(sendOnStop) {
+  async function startRecording(sendOnStop, target = draft, feedback = status) {
     discard();
-    const job = { abort: new AbortController(), sendOnStop };
+    const job = { abort: new AbortController(), sendOnStop, target, feedback };
     labelFinish(sendOnStop);
     active = job;
     send.disabled = true;
@@ -323,7 +325,7 @@ function createComposer(api, canSendDictation) {
     finishButton.disabled = true;
     discardButton.focus();
     labelMicrophone("Starting microphone…");
-    voiceHint.textContent = status.textContent = localize("Starting microphone…");
+    voiceHint.textContent = job.feedback.textContent = localize("Starting microphone…");
     try {
       // Prefer the microphone chosen in Settings; "ideal" falls back to the default when it's gone.
       const preferred = localStorage.microphone;
@@ -339,7 +341,7 @@ function createComposer(api, canSendDictation) {
       recorder.ondataavailable = e => chunks.push(e.data);
       recorder.onstop = () => finish(job, new Blob(chunks, {type: recorder.mimeType}));
       recorder.onerror = () => {
-        if (active === job) { discard(); status.textContent = localize("Microphone recording failed."); }
+        if (active === job) { discard(); job.feedback.textContent = localize("Microphone recording failed."); }
       };
       // Capture starts now so nothing is lost; the controls say "Recording" once sound arrives.
       recorder.onstart = () => whenLive(job, () => {
@@ -348,7 +350,7 @@ function createComposer(api, canSendDictation) {
         finishButton.disabled = false;
         finishButton.focus();
         voiceHint.textContent = localize("Recording…");
-        status.textContent = localize("Recording from your default microphone…");
+        job.feedback.textContent = localize("Recording from your default microphone…");
         if (job.analyser) {
           showWave(job);
           wave.hidden = false;
@@ -360,7 +362,7 @@ function createComposer(api, canSendDictation) {
     } catch (err) {
       if (active === job) {
         discard();
-        status.textContent = err.name === "NotAllowedError" ? localize("Allow microphone access to record.") : err.message;
+        job.feedback.textContent = err.name === "NotAllowedError" ? localize("Allow microphone access to record.") : err.message;
       }
     }
   }
@@ -383,5 +385,13 @@ function createComposer(api, canSendDictation) {
     if (active) finishButton.click();
     else if (!mic.hidden) void startRecording(canSendDictation());
   }
-  return { loadModels, selection, discard, toggleDictation };
+  return {
+    loadModels, selection, discard, toggleDictation,
+    recordingTask: () => active?.target !== undefined && active.target !== draft,
+    cancelTask() { if (active && active.target !== draft) discard(); },
+    recordTask(input, feedback) {
+      if (active && active.target !== draft) finishButton.click();
+      else if (!active && !mic.hidden) void startRecording(false, input, feedback);
+    },
+  };
 }

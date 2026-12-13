@@ -347,12 +347,45 @@
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
       </div>
+      <div id="taskViews">
+        <button data-view="all" aria-pressed="true">All</button>
+        <button data-view="today">Today</button>
+        <button data-view="upcoming">Upcoming</button>
+        <button id="taskFilter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
+        <button id="taskSearch" type="button" title="Search tasks" aria-label="Search tasks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
+      </div>
+      <div id="taskFilters" popover>
+        <label for="taskSort">Sort by</label>
+        <select id="taskSort"><option value="recent">Recent</option><option value="priority">Priority</option><option value="status">Status</option><option value="due">Due date</option></select>
+        <label for="taskState">Status</label>
+        <select id="taskState"><option value="">All</option><option value="active">Active</option><option value="done">Completed</option><option value="archived">Archived</option></select>
+        <label for="taskWho">Owner</label>
+        <select id="taskWho"><option value="">All</option><option value="me">Me</option><option value="reflexio">Reflexio</option></select>
+        <button id="taskReset">Reset</button>
+      </div>
       <p id="taskStatus" role="status"></p>
       <dialog id="taskEditor" aria-labelledby="taskEditorHeading">
         <form id="taskFields">
           <h2 id="taskEditorHeading">Task details</h2>
           <label for="taskName">Title</label>
-          <input id="taskName" maxlength="500" required pattern=".*\S.*">
+          <div id="taskEntry">
+            <button id="taskSubmit" type="submit" title="Add" aria-label="Add"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <input id="taskName" placeholder="Add a task" maxlength="500" required pattern=".*\S.*" autofocus>
+            <button id="taskClose" type="button" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+            <button id="taskMic" type="button" title="Start recording" aria-label="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></button>
+          </div>
+          <div id="taskTools">
+            <button id="chooseDue" type="button" title="Due date" aria-label="Due date"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4"/></svg></button>
+            <button id="chooseLocation" type="button" title="Location" aria-label="Location"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg></button>
+            <button id="chooseTags" type="button" title="Tags" aria-label="Tags"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg></button>
+            <button id="chooseOwner" type="button" title="Owner" aria-label="Owner"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg></button>
+            <button id="choosePriority" type="button" title="Priority" aria-label="Priority"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 5v1"/></svg></button>
+            <button id="chooseFlag" type="button" title="Flag" aria-label="Flag"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4l14 1v10L5 14"/></svg></button>
+            <button id="chooseContent" type="button" title="Description" aria-label="Description"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+          </div>
+          <div id="taskDetails">
+          <label for="taskLocation">Location</label>
+          <input id="taskLocation" maxlength="500">
           <label for="taskContent">Description</label>
           <textarea id="taskContent" rows="3" maxlength="8000"></textarea>
           <div class="task-schedule">
@@ -379,6 +412,7 @@
           <h3>Subtasks</h3>
           <div id="taskSteps"></div>
           <button type="button" id="addStep" class="text-button">+ Add subtask</button>
+          </div>
           <p id="taskError" class="settings-status" role="alert"></p>
           <div class="settings-actions">
             <button type="button" id="taskCancel">Cancel</button>
@@ -857,7 +891,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -2240,7 +2274,7 @@
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
     const taskAdd = el("#taskAdd"), tasksNav = el("#tasksNav");
-    tasksNav.hidden = openTasks.hidden = "{{personal_access}}" !== "true";
+    el("[data-scope=tasks]").hidden = tasksNav.hidden = openTasks.hidden = "{{personal_access}}" !== "true";
     tasksNav.onclick = async () => {
       showSettingsPage(el("#taskSettingsPage"));
       const folder = el("#taskFolder");
@@ -2310,7 +2344,14 @@
     }
     el("#addStep").onclick = () => addStep().focus();
     function editTask(item) {
+      capture++;
       editingTask = item;
+      taskEditor.classList.toggle("quick", !item);
+      el("#taskDetails").hidden = !item;
+      el("#taskLocation").value = item?.location || "";
+      el("#taskMic").hidden = el("#dictate").hidden || el("#dictate").disabled;
+      manual.clear();
+      parseTask = !item;
       el("#taskEditorHeading").textContent = localize(item ? "Task details" : "Add a task");
       el("#taskFields .primary").textContent = localize(item ? "Save" : "Add");
       el("#taskName").value = item?.title ?? "";
@@ -2328,15 +2369,34 @@
       priority.value = !item?.priority ? "0" : item.priority < 5 ? "1" : item.priority > 5 ? "9" : "5";
       flag.checked = Boolean(item?.flagged);
       for (const field of [owner, startTime, priority, flag]) field.defaultChoice = field.type === "checkbox" ? field.checked : field.value;
+      for (const control of el("#taskFields").elements) control.disabled = false;
       taskEditor.showModal();
     }
+    const manual = new Set();
+    let parseTask = false, capture = 0;
+    el("#taskDetails").addEventListener("input", event => manual.add(event.target.id));
+    for (const button of el("#taskTools").children) {
+      button.onclick = () => {
+        el("#taskDetails").hidden = false;
+        el("#task" + button.id.slice(6)).focus();
+      };
+    }
+    el("#taskClose").onclick = () => taskEditor.close();
+    el("#taskMic").onclick = () => composer.recordTask(el("#taskName"), el("#taskError"));
+    taskEditor.onclose = () => {
+      if (taskEditor.open) return;
+      capture++;
+      composer.cancelTask();
+      for (const control of el("#taskFields").elements) control.disabled = false;
+    };
     taskAdd.onclick = () => editTask(null);
     el("#taskCancel").onclick = () => taskEditor.close();
     taskEditor.oncancel = event => { if (tasksLoading) event.preventDefault(); };
     el("#taskFields").onsubmit = async event => {
       event.preventDefault();
+      if (composer.recordingTask()) return;
       const due = el("#taskDue").value, time = el("#taskTime").value;
-      if (time && !due && !taskRepeat.value) {
+      if (time && !due && !taskRepeat.value && !parseTask) {
         el("#taskError").textContent = localize("Choose a date for this time.");
         return;
       }
@@ -2352,7 +2412,39 @@
       if (owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
       if (priority.value !== priority.defaultChoice) fields.priority = Number(priority.value);
       if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
-      const title = el("#taskName").value;
+      let title = el("#taskName").value;
+      const location = el("#taskLocation").value;
+      if (location !== (editingTask?.location || "")) fields.location = location;
+      if (parseTask) {
+        const token = ++capture;
+        const status = el("#taskError");
+        status.textContent = localize("Reading task…");
+        const form = el("#taskFields");
+        for (const control of form.elements) if (control.id !== "taskClose") control.disabled = true;
+        try {
+          const parsed = await post("/tasks", {action: "parse", title});
+          if (token !== capture || !taskEditor.open) return;
+          if (!parsed.title) throw Error();
+          title = parsed.title;
+          for (const key of ["content", "location", "due", "time", "repeat", "priority", "tags"]) {
+            if (parsed[key] && !manual.has("task" + key[0].toUpperCase() + key.slice(1))) fields[key] = parsed[key];
+          }
+          if (fields.time && !fields.due && !fields.repeat) {
+            status.textContent = localize("Choose a date for this time.");
+            el("#taskDetails").hidden = false;
+            return;
+          }
+          status.textContent = "";
+        } catch {
+          if (token !== capture || !taskEditor.open) return;
+          parseTask = false;
+          el("#taskDetails").hidden = false;
+          status.textContent = localize("Could not parse task. Review and save manually.");
+          return;
+        } finally {
+          if (token === capture) for (const control of form.elements) control.disabled = false;
+        }
+      }
       if (editingTask) {
         if (editingTask.revision) fields.revision = editingTask.revision;
         if (fields.content === editingTask.content) delete fields.content;
@@ -2369,7 +2461,7 @@
         {item_id: editingTask?.id, title: title === editingTask?.title ? undefined : title, fields});
     };
     function renderTaskLinks(items) {
-      const linked = items.filter(item => item.session === id && !item.done);
+      const linked = items.filter(item => item.session === id && !item.done && !item.archived);
       if (!linked.length) taskLinks.hidePopover();
       sessionTasks.hidden = !linked.length;
       sessionTasks.textContent = "☑ " + localize("Tasks") + " (" + linked.length + ")";
@@ -2388,7 +2480,10 @@
     async function refreshTaskLinks(active, view, revision) {
       try {
         const data = await post("/tasks", {action: "read"});
-        if (active === id && view === chatView && revision === linkedRevision && tasks.hidden) renderTaskLinks(data.items || []);
+        if (active === id && view === chatView && revision === linkedRevision && tasks.hidden) {
+          taskItems = data.items || [];
+          renderTaskLinks(taskItems);
+        }
       } catch {
         if (active === id && view === chatView && revision === linkedRevision) sessionTasks.hidden = true;
       }
@@ -2425,16 +2520,16 @@
       if (item.owner === "reflexio") info.append(node("span", "Reflexio · " + localize(item.state || "Queued")));
       if (item.due) info.append(node("time", [taskDate(item.due), item.time].filter(Boolean).join(" ")));
       if (info.childElementCount) edit.append(info);
-      const more = node("button", "⋮");
+      const more = node("button", "⋯");
       more.className = "task-more";
       more.title = localize("More options for {title}").replace("{title}", () => item.title);
       more.setAttribute("aria-label", more.title);
       more.setAttribute("aria-controls", taskOptions.id);
-      more.onclick = () => showTaskOptions(item, more);
+      more.onclick = () => showTaskOptions(item, more, checkbox);
       row.append(checkbox, edit, more);
       return row;
     }
-    function showTaskOptions(item, anchor) {
+    function showTaskOptions(item, anchor, checkbox) {
       taskOptions.replaceChildren();
       function action(label, run) {
         const button = node("button", localize(label));
@@ -2445,21 +2540,26 @@
         };
         taskOptions.append(button);
       }
-      if (item.state !== "Running") action("Task details", () => editTask(item));
-      if (item.run) action("View run", () => select(item.run));
-      if (item.session) action("Open chat", () => select(item.session));
-      action("Download .ics", async () => {
+      action("Copy", async () => {
         try {
-          const file = await post("/tasks", {action: "download", item_id: item.id});
-          const link = node("a", "");
-          link.href = URL.createObjectURL(new Blob([file.text], {type: "text/calendar;charset=utf-8"}));
-          link.download = file.name;
-          link.click();
-          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          await navigator.clipboard.writeText([item.title, item.content].filter(Boolean).join("\n"));
         } catch {
-          el("#taskStatus").textContent = localize("Could not load task files. Check the folder and try again.");
+          void showMessagePopup(localize("Could not copy."));
         }
       });
+      if (item.state !== "Running") {
+        action("Delete", async () => {
+          if (await showMessagePopup(localize("Delete task?") + " " + item.title, localize("Delete"))) {
+            await loadTasks("delete", {item_id: item.id, fields: {revision: item.revision}});
+          }
+        });
+        action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
+          {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
+        action(item.done ? "Reopen" : "Complete", () => checkbox.click());
+        action("Open task", () => editTask(item));
+      }
+      if (item.run) action("View run", () => select(item.run));
+      if (item.session) action("Open chat", () => select(item.session));
       const meta = node("small", "");
       if (item.flagged) meta.append(node("span", "⚑ " + localize("Flag")));
       if (item.priority) meta.append(node("span", localize(item.priority < 5 ? "High" : item.priority > 5 ? "Low" : "Medium")));
@@ -2469,6 +2569,49 @@
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
       if (meta.childElementCount) taskOptions.append(meta);
       openOptions(taskOptions, anchor);
+    }
+    let taskToday = "", taskView = "all";
+    const stateFilter = el("#taskState"), whoFilter = el("#taskWho"), sortTasks = el("#taskSort");
+    el("#taskFilter").onclick = () => openOptions(el("#taskFilters"), el("#taskFilter"));
+    el("#taskSearch").onclick = () => palette.open("tasks");
+    el("#taskFilters").onchange = renderTasks;
+    el("#taskReset").onclick = () => {
+      stateFilter.value = whoFilter.value = "";
+      sortTasks.value = "recent";
+      renderTasks();
+      el("#taskFilters").hidePopover();
+    };
+    const views = el("#taskViews").querySelectorAll("[data-view]");
+    for (const view of views) view.onclick = () => {
+      taskView = view.dataset.view;
+      for (const button of views) button.setAttribute("aria-pressed", String(button === view));
+      renderTasks();
+    };
+    function renderTasks() {
+      const body = el("#taskGroups"), state = stateFilter.value;
+      body.replaceChildren();
+      el("#taskFilter").setAttribute("aria-pressed", String(Boolean(state || whoFilter.value || sortTasks.value !== "recent")));
+      const items = taskItems.filter(item =>
+        Boolean(item.archived) === (state === "archived") &&
+        (!whoFilter.value || (item.owner || "me") === whoFilter.value) &&
+        (taskView === "all" || (taskView === "today" ? item.due === taskToday : item.due > taskToday)) &&
+        (state !== "active" || !item.done) && (state !== "done" || item.done));
+      const key = item => {
+        if (sortTasks.value === "priority") return item.priority || 10;
+        if (sortTasks.value === "status") return item.state || (item.done ? "Completed" : "Active");
+        if (sortTasks.value === "due") return item.due ? item.due + (item.time || "") : "z";
+        return item.created_at || 0;
+      };
+      items.sort((a,b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * (sortTasks.value === "recent" ? -1 : 1));
+      const list = node("ul", ""), completed = node("ul", "");
+      for (const item of items) (item.done && !state ? completed : list).append(taskRow(item));
+      body.append(list);
+      if (completed.childElementCount) {
+        const finished = node("details", "");
+        finished.append(node("summary", localize("Completed")), completed);
+        body.append(finished);
+      }
+      if (!items.length) body.append(node("p", localize("No tasks")));
     }
     async function loadTasks(action = "read", fields = {}) {
       if (tasksLoading) return;
@@ -2488,34 +2631,9 @@
         body.replaceChildren();
         taskItems = data.items;
         renderTaskLinks(taskItems);
-        const done = data.items.filter(item => item.done);
-        status.textContent = (data.items.length
-          ? localize("{done} of {total} completed").replace("{done}", done.length).replace("{total}", data.items.length)
-          : localize("Add a task here or ask in chat."));
-        if (data.skipped) status.textContent += " · " + localize("Skipped invalid or duplicate files") + " (" + data.skipped + ")";
-        const open = data.items.filter(item => !item.done);
-        const dated = open.filter(item => item.due).sort((a, b) => (a.due + (a.time || "")).localeCompare(b.due + (b.time || "")));
-        const sections = [
-          [localize("Inbox"), open.filter(item => !item.due)],
-          [localize("Overdue"), dated.filter(item => item.due < data.today)],
-          [localize("Today"), dated.filter(item => item.due === data.today)],
-          [localize("Upcoming"), dated.filter(item => item.due > data.today)],
-        ];
-        for (const [heading, items] of sections) {
-          if (!items.length) continue;
-          const list = node("ul", "");
-          for (const item of items) list.append(taskRow(item));
-          const groupTitle = node("h3", heading);
-          groupTitle.dataset.count = items.length;
-          body.append(groupTitle, list);
-        }
-        if (done.length) {
-          const finished = node("details", "");
-          const completed = node("ul", "");
-          for (const item of done) completed.append(taskRow(item));
-          finished.append(node("summary", localize("Completed") + " (" + done.length + ")"), completed);
-          body.append(finished);
-        }
+        taskToday = data.today;
+        status.textContent = data.skipped ? localize("Skipped invalid or duplicate files") + " (" + data.skipped + ")" : "";
+        renderTasks();
       } catch (error) {
         if (taskEditor.open) {
           el("#taskError").textContent = localize(error.detail?.stale ? "This task changed. Refresh Tasks." : "Could not save this task. Check the details and try again.");
@@ -3832,7 +3950,7 @@
       options.showPopover({ source: anchor });
       options.style.left = Math.max(4, Math.min(rect.left, innerWidth - options.offsetWidth - 4)) + "px";
       options.style.top = (rect.bottom + options.offsetHeight < innerHeight ? rect.bottom : Math.max(4, rect.top - options.offsetHeight)) + "px";
-      options.querySelector("button:not([hidden])").focus();
+      options.querySelector("select, button:not([hidden])").focus();
     }
     // The ⋯ menu of a chat. `done` refreshes whatever listed it; `remove` replaces Delete.
     function showSessionOptions(session, anchor, done, {remove = null, stay = false} = {}) {
@@ -3973,6 +4091,16 @@
         el("#chat textarea").focus();
       },
       localItems: () => [
+        ...taskItems.map(item => ({
+          id: "task:" + item.id, section: "tasks", title: item.title, detail: item.content || item.due || "",
+          keywords: [item.location, item.due, ...(item.tags || [])],
+          run: async () => {
+            if (tasks.hidden) await openTaskPage();
+            const current = taskItems.find(task => task.id === item.id);
+            if (current && !tasks.hidden && current.state !== "Running") editTask(current);
+            else if (current?.run) select(current.run);
+          },
+        })),
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [

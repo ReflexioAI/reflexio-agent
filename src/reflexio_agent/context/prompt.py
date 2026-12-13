@@ -38,7 +38,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             '{"tool":"tasks","args":{"op":"list"}} for personal tasks. '
             "Pass next_cursor as cursor for further pages. Use op=create with "
             f"title and optional due (YYYY-MM-DD, today is {date.today()}) for a new task. "
-            "Create and edit accept content (notes), tags (strings), subtasks (objects with "
+            "Create and edit accept content, location, tags (strings), subtasks (objects with "
             "title and done), due and optional time (HH:MM local), repeat (daily, weekdays, "
             "weekends, a lowercase weekday like tuesday, or empty to stop). Completing in Reflexio "
             "advances a routine to the next matching day and resets its checklist. "

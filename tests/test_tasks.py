@@ -84,6 +84,8 @@ def test_tasks_review(chat_page, launch_link):
     def handle(route):
         payload = route.request.post_data_json
         action = payload["action"]
+        if action == "parse":
+            return route.fulfill(json={"title": payload["title"]})
         if action == "folder":
             return route.fulfill(json={"folder": "/test"})
         if action == "create":
@@ -114,7 +116,7 @@ def test_tasks_review(chat_page, launch_link):
     page.locator("#taskGroups summary").click()
     page.locator("#taskGroups input").press("Space")
     expect(page.locator("#taskGroups input")).to_be_focused()
-    expect(page.locator("#taskStatus")).to_contain_text("0 of 1")
+    expect(page.locator("#taskStatus")).to_be_empty()
     expect(page.locator("#tasks #taskFolder")).to_have_count(0)
     page.get_by_role("button", name="Open settings").click()
     page.locator("#tasksNav").click()
@@ -131,7 +133,14 @@ def test_tasks_review(chat_page, launch_link):
         ]
     )
     page.locator("#openTasks").click()
-    expect(page.locator("#taskGroups h3")).to_have_text(["Inbox", "Overdue", "Today", "Upcoming"])
+    page.locator("[data-view=upcoming]").click()
+    expect(page.locator(".task-body strong")).to_have_text(["Later"])
+    page.locator("[data-view=today]").click()
+    expect(page.locator(".task-body")).to_have_count(1)
+    page.locator("[data-view=all]").click()
+    page.locator("#taskSearch").click()
+    expect(page.locator("[data-scope=tasks]")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("Escape")
     expect(page.locator("#taskGroups img")).to_have_count(0)
     preview = page.locator(".task-body > span")
     assert preview.evaluate(
@@ -142,7 +151,7 @@ def test_tasks_review(chat_page, launch_link):
     page.keyboard.press("Meta+r")
     expect(page.locator("#taskGroups")).to_contain_text("Updated")
     page.locator("#taskGroups summary").click()
-    expect(page.get_by_text("Finished", exact=True)).to_be_visible()
+    expect(page.locator("#taskGroups").get_by_text("Finished", exact=True)).to_be_visible()
     page.route("**/tasks", lambda route: route.fulfill(status=409, json={}))
     page.keyboard.press("Control+r")
     expect(page.locator("#taskStatus")).to_contain_text("Could not load")
@@ -215,6 +224,8 @@ def test_task_editor_and_links(chat_page, launch_link):
 
     def handle(route):
         request = route.request.post_data_json
+        if request["action"] == "parse":
+            return route.fulfill(json={"title": request["title"], "priority": 9})
         if request["action"] == "create":
             items.append({"id": "manual", "title": request["title"], **request["fields"]})
         if request["action"] == "edit":
@@ -229,12 +240,13 @@ def test_task_editor_and_links(chat_page, launch_link):
     page.locator("#taskAdd").click()
     page.locator("#taskName").fill("Plan")
     page.route("**/tasks", lambda route: route.fulfill(status=409, json={}), times=1)
-    page.locator("#taskFields .primary").click()
-    expect(page.locator("#taskError")).to_contain_text("Could not save")
+    page.locator("#taskSubmit").click()
+    expect(page.locator("#taskError")).to_contain_text("Could not parse")
     expect(page.locator("#taskName")).to_have_value("Plan")
     page.locator("#taskCancel").click()
     page.locator("#taskAdd").click()
     page.locator("#taskName").fill("Plan")
+    page.locator("#chooseContent").click()
     page.locator("#taskContent").fill("Preview text")
     expect(page.locator("#taskOwner")).to_have_value("me")
     page.locator("#taskOwner").select_option("reflexio")
@@ -258,7 +270,7 @@ def test_task_editor_and_links(chat_page, launch_link):
     expect(menu).to_contain_text("High")
     expect(row).to_contain_text("Reflexio")
     expect(menu).to_contain_text("Every Tuesday")
-    menu.get_by_text("Task details").click()
+    menu.get_by_text("Open task").click()
     page.keyboard.press("Meta+r")
     expect(page.locator("#taskContent")).to_have_value("Preview text")
     page.locator("#taskSteps input").first.check()
@@ -391,3 +403,64 @@ def test_chat_dispatch_and_external_changes(tmp_path, monkeypatch):
     item = tasks.sidebar("read")["items"][0]
     assert item["state"] == "Blocked" and not item["done"]
     assert item["title"] == "Edited in another app"
+
+
+@pytest.mark.unit
+def test_task_capture(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    class Model:
+        def ask(self, messages, purpose):
+            assert purpose == "task_parse"
+            assert messages[-1]["content"] == "Meet at the park every weekday"
+            return {
+                "title": "Meet",
+                "location": "Park",
+                "repeat": "weekdays",
+                "owner": "reflexio",
+                "archived": True,
+            }
+
+    fields = tasks.parse_task("Meet at the park every weekday", Model())
+    assert fields == {"title": "Meet", "location": "Park", "repeat": "weekdays"}
+    uid = tasks.sidebar("create", fields.pop("title"), fields=fields)["created"]
+    assert tasks.sidebar("read")["items"][0]["location"] == "Park"
+    tasks.sidebar("edit", item_id=uid, fields={"archived": True, "owner": "reflexio"})
+    tasks.work_once(lambda *_: pytest.fail("Archived task ran"))
+    assert tasks.sidebar("read")["items"][0]["archived"]
+    tasks.sidebar("delete", item_id=uid)
+    assert not tasks.sidebar("read")["items"]
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_task_dictation_and_archive(chat_page, launch_link):
+    page = chat_page
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read a book"}))
+    page.locator("#chat textarea").fill("keep")
+    page.locator("#openTasks").click()
+    page.locator("#taskAdd").click()
+    page.locator("#taskMic").click()
+    expect(page.locator("#taskError")).to_contain_text("Recording")
+    page.wait_for_timeout(500)
+    page.locator("#taskMic").click()
+    expect(page.locator("#taskName")).to_have_value("Read a book")
+    expect(page.locator("#chat textarea")).to_have_value("keep")
+    page.locator("#taskSubmit").click()
+    page.locator(".task-more").click()
+    menu = page.locator("#taskOptions")
+    menu.get_by_text("Archive", exact=True).click()
+    expect(page.locator(".task-more")).to_have_count(0)
+    page.locator("#taskFilter").click()
+    page.locator("#taskState").select_option("archived")
+    page.keyboard.press("Escape")
+    page.locator(".task-more").click()
+    menu.get_by_text("Unarchive").click()
+    expect(page.locator(".task-more")).to_have_count(0)
+    page.locator("#taskFilter").click()
+    page.locator("#taskReset").click()
+    page.locator("#taskSearch").click()
+    page.locator("#searchQuery").fill("book")
+    page.locator("#searchResults [role=option]").first.click()
+    expect(page.locator("#taskName")).to_have_value("Read a book")

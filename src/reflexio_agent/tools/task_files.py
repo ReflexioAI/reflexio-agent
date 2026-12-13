@@ -40,9 +40,11 @@ def read(content):
         "id": uid,
         "revision": vault.revision(content),
         "title": todo.getChildValue("summary") or uid,
+        "location": todo.getChildValue("location", ""),
         "content": todo.getChildValue("description", ""),
         "done": status in ("COMPLETED", "CANCELLED")
         or (not status and "completed" in todo.contents),
+        "created_at": created.timestamp() if created else 0,
         "created": created.astimezone().date().isoformat() if created else "",
         "due": due.isoformat() if due else "",
         "time": clock,
@@ -130,7 +132,12 @@ def update(todo, op, data, now):
 
     put("dtstamp", now)
     put("last-modified", now)
-    for field, key in (("title", "summary"), ("content", "description"), ("tags", "categories")):
+    for field, key in (
+        ("location", "location"),
+        ("title", "summary"),
+        ("content", "description"),
+        ("tags", "categories"),
+    ):
         if field in data:
             put(key, data[field])
     if "priority" in data:

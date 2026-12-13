@@ -3,9 +3,7 @@
   "messages": {
     "Add a task": "タスクを追加",
     "Add": "追加",
-    "Add a task here or ask in chat.": "ここでタスクを追加するか、チャットで依頼してください。",
     "Tasks": "タスク",
-    "{done} of {total} completed": "{total} 件中 {done} 件完了",
     "Completed": "完了",
     "Today": "今日",
     "Upcoming": "今後",
@@ -851,9 +849,22 @@
     "Scroll down": "下にスクロール",
     "New value": "新しい値",
     "Task files": "タスクファイル",
-    "Download .ics": ".ics をダウンロード",
     "Skipped invalid or duplicate files": "無効または重複したファイルをスキップしました",
     "Could not load task files. Check the folder and try again.": "タスクを読み込めませんでした。フォルダを確認して再試行してください。",
-    "Optional access for Apple Reminders. Tasks uses local files.": "Appleのリマインダーへのアクセスは任意です。タスクにはローカルファイルを使用します。"
+    "Optional access for Apple Reminders. Tasks uses local files.": "Appleのリマインダーへのアクセスは任意です。タスクにはローカルファイルを使用します。",
+    "Search tasks": "タスクを検索",
+    "Sort by": "並べ替え",
+    "Recent": "新しい順",
+    "Reset": "リセット",
+    "Location": "場所",
+    "Reading task…": "タスクを解析中…",
+    "Could not parse task. Review and save manually.": "解析できませんでした。内容を確認して手動で保存してください。",
+    "Copy": "コピー",
+    "Could not copy.": "コピーできませんでした。",
+    "Delete task?": "タスクを削除しますか？",
+    "Complete": "完了にする",
+    "Reopen": "未完了に戻す",
+    "Open task": "タスクを開く",
+    "No tasks": "タスクなし"
   }
 }
