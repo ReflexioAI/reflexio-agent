@@ -299,6 +299,42 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     page.get_by_role("button", name="Cancel dictation").click()
 
 
+def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_page: Page):
+    page = chat_page
+    # The logical key, not the US key position, opens search in a browser.
+    page.locator("#chat textarea").dispatch_event(
+        "keydown", {"key": "k", "code": "KeyV", "ctrlKey": True}
+    )
+    expect(page.locator("#chatSearch")).to_be_visible()
+    page.add_init_script("""(() => {
+        Object.defineProperty(navigator, "platform", {value: "MacIntel"});
+        localStorage["shortcut.search"] = "CommandOrControl+Enter";
+        localStorage.dictationShortcut = "Alt+Shift+A Alt+Shift+B";
+        window.reflexioShortcuts = {
+          async setDictation(key) {
+            if (key.includes("Alt+Shift+A")) return false;
+            window.registered = key;
+            return true;
+          },
+          onDictation() {},
+        };
+    })()""")
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Do not send")
+    draft.press("Meta+Enter")
+    expect(page.locator("#searchQuery")).to_be_focused()
+    expect(draft).to_have_value("Do not send")
+    expect(page.locator("#chat article")).to_be_empty()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Meta+,")
+    page.locator("#shortcutsNav").click()
+    expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
+    assert page.evaluate("registered") == "Alt+Shift+B"
+    page.locator("#voiceNav").click()
+    expect(page.locator("#dictationUsage kbd")).to_have_text(["⌥", "⇧", "B"])
+
+
 def test_mac_shortcuts_editor_and_sidebar(chat_page: Page):
     page = chat_page
     page.add_init_script("""(() => {
@@ -2083,7 +2119,9 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     expect(find).to_be_hidden()
     expect(page.locator("#chat textarea")).to_be_focused()
     assert not page.evaluate("CSS.highlights.has('chat-matches')")
-    page.keyboard.press("ControlOrMeta+f")
+    page.locator("#openSearch").click()
+    page.get_by_role("option", name="Find in this chat").click()
+    expect(find).to_be_focused()
     find.fill("Visible partial reply")
     expect(page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     rows.append({"kind": "draft", "data": "Visible partial reply"})

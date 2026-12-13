@@ -67,6 +67,7 @@ function setupShortcuts({el, node, actions, dictation}) {
       if (item !== voice) item.keys = item.keys.filter(key => !voice.keys.includes(key));
     }
   }
+  let activeVoice = [];
   let group = "All", recording = null, saving = false;
   function matches(item) {
     const text = [localize(item.title), localize(item.hint), localize(item.group), ...item.keys,
@@ -107,6 +108,9 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
       if (keys[index]) showKeys(caps, keys[index]);
       else caps.textContent = localize("Not set");
+      if (item === voice && keys[index] && !activeVoice.includes(keys[index])) {
+        caps.append(node("span", localize("Unavailable")));
+      }
       edit.prepend(caps);
       edit.setAttribute("aria-label", [edit.title, localize(item.title), caps.textContent].join(" "));
       line.append(edit);
@@ -147,20 +151,40 @@ function setupShortcuts({el, node, actions, dictation}) {
   }
 
   const register = keys => bridge.setDictation(keys.length > 1 ? keys : keys[0] || "").catch(() => false);
-  async function save(item, keys, restore = false) {
+  // At launch or after recording, one busy system shortcut should not disable the rest.
+  async function restoreVoice() {
+    saving = true;
+    const available = [];
+    if (await register(voice.keys)) available.push(...voice.keys);
+    else if (voice.keys.length > 1) {
+      for (const key of voice.keys) {
+        if (await register([...available, key])) available.push(key);
+      }
+    }
+    activeVoice = available;
+    saving = false;
+    const focused = voice.row.contains(document.activeElement);
+    renderItem(voice);
+    if (focused) voice.row.querySelector("button").focus({preventScroll: true});
+    if (available.length !== voice.keys.length) status.textContent = localize(unavailable);
+  }
+  async function save(item, keys, editedIndex = null) {
     if (saving) return;
     saving = true;
     const conflict = new Set(keys).size !== keys.length ||
       items.some(other => other !== item && keys.some(key => other.keys.includes(key)));
-    const accepted = !conflict && (item !== voice || await register(keys));
+    // A saved, unavailable key can be removed or left alone during another edit.
+    const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || activeVoice.includes(key));
+    const accepted = !conflict && (item !== voice || await register(requested));
     if (accepted) {
+      if (item === voice) activeVoice = requested;
       item.keys = keys;
       if (keys.length === 1 && keys[0] === item.initial) localStorage.removeItem(item.storage);
       else localStorage.setItem(item.storage, keys.join(" "));
     }
-    const restored = !restore || (item === voice && accepted) || await register(voice.keys);
+    status.textContent = localize(accepted ? "Shortcut saved." : conflict ? "Shortcut already in use." : unavailable);
+    if (editedIndex !== null && voice && (item !== voice || !accepted)) await restoreVoice();
     saving = false;
-    status.textContent = localize(!restored ? unavailable : accepted ? "Shortcut saved." : conflict ? "Shortcut already in use." : unavailable);
     renderItem(item);
     filter();
     (item.row.hidden ? search : item.row.querySelector("button")).focus({preventScroll: true});
@@ -181,7 +205,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     const {item, button} = recording;
     recording = null;
     button.onblur = null;
-    if (voice) void register(voice.keys).then(ok => { if (!ok) status.textContent = localize(unavailable); });
+    if (voice) void restoreVoice();
     const focused = document.activeElement === button;
     renderItem(item);
     if (focused) item.row.querySelector("button").focus();
@@ -208,17 +232,20 @@ function setupShortcuts({el, node, actions, dictation}) {
       button.onblur = null;
       const next = item.keys.slice();
       next[index] = key;
-      void save(item, next, Boolean(voice));
+      void save(item, next, index);
       return;
     }
-    if (!key || document.querySelector("dialog[open]:not(#chatSearch), :popover-open")) return;
-    const binding = bridge ? key : key.replace(/^(Control|Super)\+/, primary);
+    if (document.querySelector("dialog[open]:not(#chatSearch), :popover-open")) return;
+    // Web search uses the typed letter on the current keyboard layout.
+    if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
+    const binding = bridge ? key : primary + event.key.toUpperCase();
     const item = items.find(item => item.keys.includes(binding));
     if (!item || item === voice || (el("#chatSearch").open && item.id !== "search")) return;
     if (!bridge && !["find", "search"].includes(item.id)) return;
     if (["find", "attach"].includes(item.id) && el("#chat").hidden) return;
     if (item.id === "find" && !el("#chat article").childElementCount) return;
     event.preventDefault();
+    event.stopPropagation();
     if (!event.repeat) actions[item.id]();
   }, true);
   if (bridge) {
@@ -233,11 +260,11 @@ function setupShortcuts({el, node, actions, dictation}) {
     render();
     document.addEventListener("interface-language-change", () => { cancel(); render(); });
     if (voice) {
-      void register(voice.keys).then(ok => { if (!ok) status.textContent = localize(unavailable); });
+      void restoreVoice();
       bridge.onDictation(() => {
         if (!recording && !document.querySelector("dialog[open]")) dictation();
       });
     }
   }
-  return {showKeys, dictationKey: () => voice?.keys[0]};
+  return {showKeys, dictationKey: () => activeVoice[0]};
 }

@@ -4403,6 +4403,10 @@
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
+        ...(!el("#chat").hidden && el("#chat article").childElementCount ? [{
+          section: "actions", id: "action:find", title: localize("Find in this chat"), keywords: ["search", "conversation"],
+          run: () => { if (compact.matches) toggleNavigation(false); chatFind.open(); },
+        }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: () => openDashboard("sessions")},
         {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
         {section: "actions", id: "action:sidebar", title: localize("Toggle sidebar"), keywords: ["hide", "show", "panel"], run: () => { leaveSettings(); el("#sidebarToggle").click(); }},

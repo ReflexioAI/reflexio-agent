@@ -133,7 +133,7 @@ When Reflexio Desktop is connected to the agent on this computer, open **Setting
 
 Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
 
-Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
+Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. On touchscreens, open the sidebar, tap the magnifying glass and choose **Find in this chat**. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
 
 ### Desktop keyboard shortcuts
 
