@@ -3365,6 +3365,10 @@
     });
     const transcriptView = el("article"), jumpToLatest = el("#jumpToLatest");
     const chatFind = createChatFind(el("#chat"), transcriptView);
+    function openChatFind() {
+      if (compact.matches) toggleNavigation(false);
+      chatFind.open();
+    }
     let followLatest = true, viewportHeight = transcriptView.clientHeight;
     function atLatest() {
       return transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight <= 24;
@@ -4405,7 +4409,7 @@
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         ...(!el("#chat").hidden && el("#chat article").childElementCount ? [{
           section: "actions", id: "action:find", title: localize("Find in this chat"), keywords: ["search", "conversation"],
-          run: () => { if (compact.matches) toggleNavigation(false); chatFind.open(); },
+          run: openChatFind,
         }] : []),
         {section: "actions", id: "action:recents", title: localize("View all chats"), keywords: ["recents", "history", "archive"], run: () => openDashboard("sessions")},
         {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
@@ -4524,7 +4528,7 @@
       el, node,
       actions: {
         search: () => palette.open(),
-        find: chatFind.open,
+        find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },
         focus: () => { showChat(); draft.focus(); },
         attach: () => el("#attach").click(),

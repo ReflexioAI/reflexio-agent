@@ -253,7 +253,9 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
     const binding = bridge ? key : primary + event.key.toUpperCase();
     const item = items.find(item => item.keys.includes(binding));
-    if (!item || item === voice || (el("#chatSearch").open && item.id !== "search")) return;
+    if (!item || item === voice) return;
+    // Within the palette preserve its navigation keys, including numbered results.
+    if (el("#chatSearch").open && !(item.id === "search" && binding === primary + "K")) return;
     if (!bridge && !["find", "search"].includes(item.id)) return;
     if (["find", "attach"].includes(item.id) && el("#chat").hidden) return;
     if (item.id === "find" && !el("#chat article").childElementCount) return;

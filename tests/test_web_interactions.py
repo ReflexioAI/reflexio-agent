@@ -308,7 +308,7 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     expect(page.locator("#chatSearch")).to_be_visible()
     page.add_init_script("""(() => {
         Object.defineProperty(navigator, "platform", {value: "MacIntel"});
-        localStorage["shortcut.search"] = "CommandOrControl+Enter";
+        localStorage["shortcut.search"] = "CommandOrControl+Enter CommandOrControl+1";
         localStorage.dictationShortcut = "CommandOrControl+Shift+Space Alt+Shift+B";
         window.reflexioShortcuts = {
           async setDictation(key) {
@@ -327,7 +327,10 @@ def test_shortcut_dispatch_preserves_draft_and_available_dictation_keys(chat_pag
     expect(page.locator("#searchQuery")).to_be_focused()
     expect(draft).to_have_value("Do not send")
     expect(page.locator("#chat article")).to_be_empty()
-    page.keyboard.press("Escape")
+    page.locator("#searchQuery").fill("Toggle sidebar")
+    expect(page.locator("#searchResults [role=option]").first).to_contain_text("Toggle sidebar")
+    page.keyboard.press("Meta+1")
+    expect(page.locator("#sidebar")).to_be_hidden()
     page.keyboard.press("Meta+,")
     page.locator("#shortcutsNav").click()
     expect(page.locator("#dictationShortcut")).to_contain_text("Unavailable")
@@ -2104,7 +2107,12 @@ def test_find_matches_and_quote_selection_in_the_current_chat(chat_page):
     page.reload()
     reply = page.get_by_role("region", name="Assistant reply").filter(has_text="The [plan]")
     expect(reply).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.locator("#sidebarToggle").click()
+    expect(page.locator("#sidebar")).to_be_visible()
     page.keyboard.press("Control+f")
+    expect(page.locator("#sidebar")).to_be_hidden()
+    page.set_viewport_size({"width": 1280, "height": 720})
     find = page.get_by_role("searchbox", name="Find in this chat")
     expect(find).to_be_focused()
     find.fill("absent")
