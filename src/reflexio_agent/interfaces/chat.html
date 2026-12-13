@@ -102,13 +102,10 @@
     </nav>
   </aside>
   <main id="dashboardPage" class="settings-page" aria-labelledby="dashboardHeading" hidden>
-    <header class="settings-path"><span>Dashboard</span><span aria-hidden="true">/</span><span id="dashboardCrumb" aria-current="page">Overview</span></header>
     <section class="dashboard-content">
-      <div class="dashboard-head">
-        <div>
-          <h1 id="dashboardHeading">Overview</h1>
-          <p id="dashboardLead" class="settings-lead"></p>
-        </div>
+      <header class="page-intro dashboard-head">
+        <h1 id="dashboardHeading">Overview</h1>
+        <p id="dashboardLead"></p>
         <div class="dashboard-head-actions">
           <button type="button" id="dashboardMenuButton" popovertarget="dashboardMenu" aria-label="More actions" title="More actions"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="19" cy="12" r=".8"/></svg></button>
           <div id="dashboardMenu" popover aria-label="More actions">
@@ -116,7 +113,7 @@
           </div>
           <button type="button" id="dashboardRefresh" aria-label="Refresh" title="Refresh"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg></button>
         </div>
-      </div>
+      </header>
       <div id="dashboardOverview" class="dashboard-section" hidden>
         <p class="dashboard-period">Last 30 days compared with the 30 days before</p>
         <div id="overviewCards" class="stat-grid"></div>
@@ -196,7 +193,6 @@
     </section>
   </main>
   <main id="sessionNotePage" class="settings-page" aria-labelledby="sessionNoteHeading" hidden>
-    <header class="settings-path"><span>Dashboard</span><span aria-hidden="true">/</span><span aria-current="page">Session note</span></header>
     <section class="dashboard-content">
       <h1 id="sessionNoteHeading" tabindex="-1">Session note</h1>
       <p id="sessionNoteStatus" role="status"></p>
@@ -214,13 +210,20 @@
   </dialog>
   <main id="devicesPage" class="settings-page settings-pane" aria-labelledby="devicesNav" hidden>
     <section class="settings-content">
+      <header class="page-intro">
+        <h1>Devices</h1>
+        <p id="deviceListHint">See which devices have used this Reflexio server since it started.</p>
+      </header>
       <p id="devicesStatus" class="settings-status" role="status"></p>
       <ul id="deviceList" class="settings-card" aria-label="Devices" aria-describedby="deviceListHint"></ul>
-      <p id="deviceListHint" class="settings-hint">See which devices have used this Reflexio server since it started.</p>
     </section>
   </main>
   <main id="alertsPage" class="settings-page settings-pane" aria-labelledby="alertsNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Notifications</h1>
+        <p>Choose which updates you receive and when.</p>
+      </header>
       <p id="alertStatus" class="settings-status" role="status"></p>
       <button id="alertRecover" hidden></button>
       <div id="alertPanel" hidden>
@@ -296,6 +299,10 @@
   </main>
   <main id="vaultPage" class="settings-page settings-pane" aria-labelledby="vaultNav" hidden>
     <section class="settings-content">
+      <header class="page-intro">
+        <h1>Notes</h1>
+        <p>Choose where Reflexio reads and writes your Markdown notes.</p>
+      </header>
       <section class="settings-card settings-group" aria-labelledby="vaultFolderHeading">
         <div class="settings-row settings-action-row">
           <div>
@@ -332,7 +339,10 @@
   </main>
   <main id="taskSettingsPage" class="settings-page settings-pane" aria-labelledby="tasksNav" hidden>
     <div class="settings-content">
-      <h1>Tasks</h1>
+      <header class="page-intro">
+        <h1>Tasks</h1>
+        <p>See where Reflexio stores your task files.</p>
+      </header>
       <section class="settings-card">
         <h2>Task files</h2>
         <p id="taskFolder" class="settings-hint" role="status"></p>
@@ -447,6 +457,10 @@
   </dialog>
   <main id="browserPage" class="settings-page settings-pane" aria-labelledby="browserNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Browser</h1>
+        <p>Connect Chrome and manage website access.</p>
+      </header>
       <section class="settings-card" aria-labelledby="chromeHeading">
         <h2 id="chromeHeading">Connect Chrome</h2>
         <p class="settings-hint">Connect Chrome to let chats on this host and its paired devices use a task tab in your signed-in profile. Keep the task tab selected while Reflexio clicks or types.</p>
@@ -520,6 +534,10 @@
   </main>
   <main id="macPermissionsPage" class="settings-page settings-pane" aria-labelledby="macPermissionsNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Permissions</h1>
+        <p>Review system permissions for Reflexio on this device.</p>
+      </header>
       <div class="permission-toolbar">
         <p id="macPermissionsStatus" class="settings-status" role="status"></p>
         <button type="button" id="refreshMacPermissions">
@@ -532,6 +550,10 @@
   </main>
   <main id="personalPage" class="settings-page settings-pane" aria-labelledby="personalNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Personal data</h1>
+        <p>Choose which personal information Reflexio can access.</p>
+      </header>
       <section class="settings-card">
         <h2>Access from local chats</h2>
         <p id="personalHint" class="settings-hint">Your AI provider receives the results. Reflexio asks before changes. Switching sources turns access off.</p>
@@ -575,6 +597,10 @@
   </main>
   <main id="computerUsePage" class="settings-page settings-pane" aria-labelledby="computerUseNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Computer Use</h1>
+        <p>Manage which apps Reflexio can open on this Mac.</p>
+      </header>
       <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
         <div>
@@ -593,10 +619,13 @@
   </main>
   <main id="preferences" class="settings-page settings-pane" aria-labelledby="connectionNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>AI providers</h1>
+        <p>Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
+      </header>
       <p id="activeConnection" class="settings-card settings-summary"></p>
       <div id="accountCards"></div>
       <p id="keyringHint" class="settings-hint" hidden></p>
-      <p class="settings-hint">Manage the accounts used for new messages on <strong translate="no">{{host_name}}</strong>.</p>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
@@ -630,6 +659,10 @@
   </main>
   <main id="voicePage" class="settings-page settings-pane" aria-labelledby="voiceNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Voice</h1>
+        <p>Choose how Reflexio reads replies aloud.</p>
+      </header>
       <section id="dictationCard" class="settings-card settings-group" aria-labelledby="dictationHeading" hidden>
         <div class="settings-group-heading">
           <h2 id="dictationHeading">Dictation</h2>
@@ -671,6 +704,10 @@
   </main>
   <main id="shortcutsPage" class="settings-page settings-pane" aria-labelledby="shortcutsNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Keyboard shortcuts</h1>
+        <p>Find and customize shortcuts for common actions.</p>
+      </header>
       <div class="shortcut-search">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
         <input type="search" id="shortcutSearch" aria-label="Search shortcuts" placeholder="Search shortcuts">
@@ -774,6 +811,10 @@
   </main>
   <main id="generalPage" class="settings-page settings-pane" aria-labelledby="generalNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>General</h1>
+        <p>Choose your language and how Reflexio runs commands.</p>
+      </header>
       <section class="settings-card settings-group settings-choices" aria-labelledby="generalNav">
         <div class="settings-choice">
           <div>
@@ -812,6 +853,10 @@
   </main>
   <main id="profilePage" class="settings-page settings-pane" aria-labelledby="profileNav" hidden>
     <div class="settings-content">
+      <header class="page-intro">
+        <h1>Profile</h1>
+        <p>Update your photo, email and personal introduction.</p>
+      </header>
       <form id="profileForm" class="settings-card">
         <fieldset id="profileFields" aria-describedby="profilePrivacy" disabled>
           <p id="profilePrivacy" class="settings-hint">Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>

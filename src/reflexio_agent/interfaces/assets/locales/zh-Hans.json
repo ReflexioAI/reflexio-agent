@@ -1,6 +1,17 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Update your photo, email and personal introduction.": "编辑照片、联系方式和提供给 Reflexio 的个人简介。",
+    "Choose your language and how Reflexio runs commands.": "选择界面语言和 Reflexio 执行命令的方式。",
+    "Choose which updates you receive and when.": "选择接收哪些通知以及何时接收。",
+    "Choose how Reflexio reads replies aloud.": "选择 Reflexio 朗读回复的方式。",
+    "Find and customize shortcuts for common actions.": "查找和自定义常用操作的快捷键。",
+    "Choose which personal information Reflexio can access.": "选择允许 Reflexio 访问的个人信息。",
+    "Manage which apps Reflexio can open on this Mac.": "管理 Reflexio 可以在这台 Mac 上打开的应用。",
+    "Review system permissions for Reflexio on this device.": "查看 Reflexio 在此设备上的系统权限。",
+    "Connect Chrome and manage website access.": "连接 Chrome 并管理网站访问权限。",
+    "Choose where Reflexio reads and writes your Markdown notes.": "选择 Reflexio 读写 Markdown 笔记的位置。",
+    "See where Reflexio stores your task files.": "查看 Reflexio 保存任务文件的位置。",
     "Search shortcuts": "搜索快捷键",
     "Navigation": "导航",
     "Start a new chat.": "开始新聊天。",

@@ -1,6 +1,17 @@
 {
   "label": "Français",
   "messages": {
+    "Update your photo, email and personal introduction.": "Modifiez votre photo, vos coordonnées et ce que Reflexio sait de vous.",
+    "Choose your language and how Reflexio runs commands.": "Choisissez votre langue et la manière dont Reflexio exécute les commandes.",
+    "Choose which updates you receive and when.": "Choisissez les notifications à recevoir et à quel moment.",
+    "Choose how Reflexio reads replies aloud.": "Choisissez comment Reflexio lit les réponses à voix haute.",
+    "Find and customize shortcuts for common actions.": "Recherchez et personnalisez les raccourcis des actions courantes.",
+    "Choose which personal information Reflexio can access.": "Choisissez les données personnelles auxquelles Reflexio peut accéder.",
+    "Manage which apps Reflexio can open on this Mac.": "Choisissez les apps que Reflexio peut ouvrir sur ce Mac.",
+    "Review system permissions for Reflexio on this device.": "Vérifiez les autorisations système de Reflexio sur cet appareil.",
+    "Connect Chrome and manage website access.": "Connectez Chrome et gérez l’accès aux sites web.",
+    "Choose where Reflexio reads and writes your Markdown notes.": "Choisissez où Reflexio lit et écrit vos notes Markdown.",
+    "See where Reflexio stores your task files.": "Consultez l’emplacement des fichiers de tâches de Reflexio.",
     "Search shortcuts": "Rechercher des raccourcis",
     "Navigation": "Navigation",
     "Start a new chat.": "Démarrer une nouvelle discussion.",

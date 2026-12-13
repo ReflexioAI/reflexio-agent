@@ -598,7 +598,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
       tab.removeAttribute("aria-current");
       tab = button;
       button.setAttribute("aria-current", "page");
-      el("#dashboardHeading").textContent = el("#dashboardCrumb").textContent = label(button);
+      el("#dashboardHeading").textContent = label(button);
       el("#dashboardLead").textContent = localize(button.dataset.lead);
       const isOverview = kind() === "overview", sessions = kind() === "sessions";
       el("#dashboardOverview").hidden = !isOverview;

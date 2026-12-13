@@ -83,7 +83,7 @@ body:has(#sidebar[hidden]) #openSearch { display: none; }
 body:has(#sidebar[hidden]) #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + 2 * var(--toolbar-button-width) + 8px); }
 /* Electron handles title-bar drags before DOM clicks. Keep drag regions on
    the labels so they never cover the sidebar toggle in either layout. */
-.mac-window :is(.sidebar-toolbar span, #chatTitle, .settings-path) { -webkit-app-region: drag; }
+.mac-window :is(.sidebar-toolbar span, #chatTitle, .page-intro h1) { -webkit-app-region: drag; }
 aside { position: relative; }
 aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
 .sidebar-divider {
@@ -371,8 +371,6 @@ footer { position: relative; }
 
 #chat.file-drag form { outline: 2px dashed var(--ring); outline-offset: 3px; }
 
-.settings-path { gap: 8px; color: var(--subtle); font-size: .875rem; }
-.settings-path [aria-current="page"] { color: var(--ink); }
 /* Settings use one readable column of compact groups and control rows. */
 .settings-page { overflow: auto; }
 #deviceList { display: grid; list-style: none; padding: 0 14px; margin: 0; }
@@ -394,9 +392,9 @@ footer { position: relative; }
 :is(#vaultStatus, #vaultDialogStatus) { margin: 12px 0; }
 :is(#vaultStatus, #vaultDialogStatus):empty { margin: 0; }
 .settings-content { width: min(calc(100% - 32px), 720px); margin: 16px auto 36px; display: grid; gap: 12px; }
-.settings-content h1 { margin: 4px 0 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+#tasksTitle { margin: 4px 0 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
 .settings-page.settings-pane { scroll-padding-block: 5px; }
-.settings-pane .settings-content { flex: none; margin-block-start: clamp(40px, 11vh, 104px); }
+.settings-pane .settings-content, .settings-page .dashboard-content { flex: none; margin-block-start: clamp(44px, 6vh, 64px); }
 .settings-card { min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
 .settings-pane .settings-card { background: var(--card); border-radius: 12px; }
 .settings-card h2 { margin: 0 0 8px; font-size: .9375rem; font-weight: 600; }
@@ -544,8 +542,8 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
 :is(#settingsSidebar, #dashboardSidebar) button:is(:hover,[aria-current=page]) { background: var(--accent); }
 :is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
 #settingsSidebar { gap: 12px; padding-inline: 10px; }
-/* The native window can be dragged above the Settings navigation. */
-.mac-window #settingsSidebar::before {
+/* Keep a draggable area above both navigation lists. */
+.mac-window :is(#settingsSidebar, #dashboardSidebar)::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 40px; -webkit-app-region: drag;
 }
 #settingsSidebar #back { flex: none; color: var(--subtle); }
@@ -568,19 +566,18 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
   #settingsSidebar nav { gap: 8px; scroll-padding-inline: 4px; scrollbar-width: thin; }
   .settings-nav-group { display: flex; }
   .settings-nav-group + .settings-nav-group { border-inline-start: 1px solid var(--line); padding-inline-start: 8px; }
-  .settings-pane .settings-content { margin-block-start: 16px; }
-  .settings-page > .settings-path { padding-inline: 16px; }
-  .settings-path:has(+ .dashboard-content) { padding-inline: 20px; }
+  .settings-pane .settings-content, .settings-page .dashboard-content { margin-block-start: 16px; }
 }
 
 
 /* The dashboard: a wide column with a title row, filters, stat cards, then a table or charts. */
 #dashboardPage { --chart: light-dark(hsl(228 38% 46%), hsl(228 70% 76%)); }
-.dashboard-content { width: min(calc(100% - 40px), 1120px); margin: 20px auto 48px; display: grid; gap: 20px; }
-.dashboard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.dashboard-head h1 { margin: 12px 0 0; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
-.dashboard-head .settings-lead { margin: 6px 0 0; }
-.dashboard-head-actions { display: flex; gap: 8px; margin-top: 12px; }
+.dashboard-content { width: min(calc(100% - 40px), 1120px); margin: 0 auto 48px; display: grid; gap: 20px; }
+.dashboard-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 16px; }
+.dashboard-head p { grid-column: 1 / -1; }
+.page-intro h1, #sessionNoteHeading { margin: 0; white-space: normal; overflow-wrap: anywhere; font-size: 1.625rem; line-height: 1.2; letter-spacing: -.03em; }
+.page-intro p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.dashboard-head-actions { grid-area: 1 / 2; display: flex; gap: 8px; }
 .dashboard-head-actions > button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; background: var(--card); }
 .dashboard-head-actions .icon, .row-action .icon, .dashboard-icon .icon, #dashboardMoreFilters .icon, #drawerClose .icon { width: 16px; height: 16px; }
 #dashboardMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 160px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
@@ -693,7 +690,6 @@ button.stat-card:not(:disabled):hover { background: color-mix(in srgb, var(--ink
 #drawerStatus:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { #dashboardDrawer[open] { animation: none; } }
 @media (max-width: 700px) {
-  .dashboard-head { flex-wrap: wrap; }
   .dashboard-filters > :is(label, .field):not(.dashboard-search) { flex: 1 1 140px; }
   .dashboard-filters :is(input, select) { width: 100%; }
 }
