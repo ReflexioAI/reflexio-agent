@@ -267,3 +267,34 @@ def test_stop_cleans_up_separate_job_control_group(jobs, tmp_path):
     assert run("wait")["status"] == "interrupted"
     time.sleep(1.1)
     assert not marker.exists()
+
+
+def test_receipt_survives_removed_directory(jobs, tmp_path):
+    run, prompt, _, _ = jobs
+    cwd = tmp_path / "temporary"
+    cwd.mkdir()
+    args = {"command": ["true"], "cwd": str(cwd)}
+    run("start", **args)
+    assert run("wait")["returncode"] == 0
+    cwd.rmdir()
+    assert run("start", **args, pool=terminal.Terminals())["returncode"] == 0
+    prompt.assert_called_once()
+
+
+def test_intervening_input_invalidates_approval(jobs):
+    run, prompt, _, _ = jobs
+    run("start", command=["cat"], interactive=True)
+    for _ in range(100):
+        if next(iter(jobs[3].jobs.values())).input_fd is not None:
+            break
+        time.sleep(0.01)
+
+    def answer_directly(*_):
+        prompt.side_effect = None
+        run("send", text="manual")
+
+    prompt.side_effect = answer_directly
+    with pytest.raises(ValueError, match="Input changed"):
+        run("send", text="stale")
+    run("close")
+    assert "stale" not in run("wait")["output"]

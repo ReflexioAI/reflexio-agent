@@ -336,6 +336,11 @@ def test_terminal_approval_uses_tty_and_scopes_grant(monkeypatch):
         approve = terminal.terminal_host_prompt()
         assert approve
         details = {"host": "test host", "commands": [["uname"]]}
+        keyboard.write(b"chat\n")
+        with pytest.raises(ValueError, match="declined"):
+            approve({**details, "input": "test"}, lambda: None)
+        keyboard.write(b"once\n")
+        approve({**details, "input": "test"}, lambda: None)
         for answer in (b"once\n", b"no\n", b"chat\n"):
             keyboard.write(answer)
             if answer == b"no\n":

@@ -146,11 +146,15 @@ def terminal_host_prompt():
 
     def approve(details, check):
         nonlocal granted
-        if granted and "input" not in details:
+        sending = "input" in details
+        if granted and not sending:
             return
-        print("Requested host commands:", json.dumps(details), file=sys.stderr)
+        label = "Requested terminal input:" if sending else "Requested host commands:"
+        print(label, json.dumps(details), file=sys.stderr)
         print(
-            "Type once or chat to allow, or press Enter to decline: ",
+            "Type once to send this line, or press Enter to decline: "
+            if sending
+            else "Type once or chat to allow, or press Enter to decline: ",
             end="",
             file=sys.stderr,
             flush=True,
@@ -159,7 +163,7 @@ def terminal_host_prompt():
             check()
         choice = sys.stdin.readline().strip()
         check()
-        if choice not in {"once", "chat"}:
+        if choice != "once" and (sending or choice != "chat"):
             raise ValueError("Host command declined.")
         granted = granted or choice == "chat"
 

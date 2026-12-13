@@ -80,6 +80,7 @@ class Job:
         self.buffer = ""
         self.cursor = 0
         self.input_fd = None
+        self.input_revision = 0
         self.stop = threading.Event()
         self.interrupt = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -246,19 +247,22 @@ class Job:
             "truncated": self.cursor > len(text),
         }
 
-    def check_input(self):
+    def check_input(self, revision):
+        if revision != self.input_revision:
+            raise ValueError("Input changed. Check the prompt again.")
         if self.input_fd is None or self.stop.is_set():
             raise ValueError("Interactive terminal unavailable.")
 
-    def send(self, text):
+    def send(self, text, revision):
         data = text.encode() + b"\n"
         with self.lock:
-            self.check_input()
+            self.check_input(revision)
             assert self.input_fd is not None
             try:
                 written = os.write(self.input_fd, data)
             except OSError as exc:
                 raise ValueError("Terminal input unavailable.") from exc
+            self.input_revision += 1
             if written != len(data):
                 raise ValueError("Partial input. Inspect output before continuing.")
 
@@ -318,19 +322,21 @@ class Terminals:
         path = receipt(session, name)
         key = (session.id, name)
         if action == "start":
-            details, env = host.prepare(
-                {"commands": [args["command"]], **({"cwd": args["cwd"]} if "cwd" in args else {})}
-            )
+            request = {
+                "commands": [args["command"]],
+                **({"cwd": args["cwd"]} if "cwd" in args else {}),
+            }
             interactive = args.get("interactive", False)
             if type(interactive) is not bool:
                 raise ValueError("interactive must be boolean")
-            details.update(interactive=interactive, job=name, seconds=DEADLINE)
-            fingerprint = hashlib.sha256(json.dumps(details).encode()).hexdigest()
+            fingerprint = hashlib.sha256(json.dumps([request, interactive]).encode()).hexdigest()
             if path.exists():
                 with session.writer:
                     previous = saved(path, fingerprint)
                 with self.lock:
                     return self.jobs[key].read() if key in self.jobs else previous
+            details, env = host.prepare(request)
+            details.update(interactive=interactive, job=name, seconds=DEADLINE)
             approve(details, check)
             check()
             with self.lock:
@@ -369,14 +375,16 @@ class Terminals:
             if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
                 raise ValueError("Enter one printable line of at most 512 bytes.")
 
+            revision = job.input_revision
+
             def pending():
                 check()
-                job.check_input()
+                job.check_input(revision)
 
             pending()
             manual({**job.details, "input": text}, pending)
             pending()
-            job.send(text)
+            job.send(text, revision)
         elif action != "read":
             raise ValueError("Unknown terminal operation")
         return job.read(args.get("cursor"))
