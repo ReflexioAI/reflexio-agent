@@ -4,10 +4,10 @@
 
 const PALETTE_SECTIONS = [
   ["chats", "Chats"],
+  ["tasks", "Tasks"],
   ["settings", "Settings"],
   ["actions", "Actions"],
   ["commands", "Chat commands"],
-  ["tasks", "Tasks"],
 ];
 const PALETTE_PREVIEW = 6, PALETTE_STEP = 20;
 
