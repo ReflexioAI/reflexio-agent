@@ -78,7 +78,10 @@ actions on the right. Omit progress counts and repeated date headings. Keep the 
 Give each task a leading completion checkbox and a separate title button
 that opens its editor. Align the checkbox and horizontal three-dot button
 with the first title line. Let titles wrap and clamp muted previews to
-three lines. Show deadlines and agent status below the preview. Keep
+one line on desktop and up to three lines at 700px and below. Match the sidebar item size for titles and use 13px at default
+zoom for descriptions. Precede dates with a calendar and follow repeating
+dates with a repeat icon. Use the theme accent text color for dates and the
+danger color for overdue days. Keep agent status below the preview. Keep
 secondary metadata and links to chats and runs in the row
 popover. Align each menu label with an 18px outline icon. Hide decorative
 icons from assistive technology. Place Delete last, below a divider, using
