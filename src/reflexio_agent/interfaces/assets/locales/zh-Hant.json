@@ -215,7 +215,7 @@
     "Delegated task": "已委派的任務",
     "Delete": "刪除",
     "Desktop apps": "桌面應用",
-    "Time zone city": "時區城市",
+    "Region": "地區",
     "Device voice": "裝置語音",
     "Device voice · none installed": "裝置語音 · 未安裝",
     "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio.": "此裝置未安裝語音。請安裝 speech-dispatcher 及 espeak-ng 等語音，然後重新啟動 Reflexio。",

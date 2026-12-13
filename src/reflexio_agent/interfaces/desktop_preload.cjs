@@ -21,9 +21,10 @@ contextBridge.exposeInMainWorld("reflexioNotes", {
   chooseFolder: () => ipcRenderer.invoke("reflexio:choose-notes-folder"),
 });
 
+contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("reflexio:region"));
+
 if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioPrivacy", {
-    timeZoneCity: () => ipcRenderer.invoke("reflexio:time-zone-city"),
     microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),
     requestMicrophone: () => ipcRenderer.invoke("reflexio:microphone-access", true),
   });

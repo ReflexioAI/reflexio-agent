@@ -504,8 +504,8 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-detail { display: flex; align-items: center; gap: 16px; padding: 5px 18px; font-size: .875rem; overflow-wrap: anywhere; }
-#deviceCity span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.profile-detail:has(+ .theme-row), .profile-detail:has(+ #deviceCity[hidden]) { margin-bottom: 6px; }
+#deviceRegion span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-detail:has(+ .theme-row), .profile-detail:has(+ #deviceRegion[hidden]) { margin-bottom: 6px; }
 .profile-detail .icon { color: var(--subtle); flex: none; }
 .account-card small { color: var(--subtle); }
 .theme-row { justify-content: space-between; padding: 10px; border-top: 1px solid var(--line); font-size: .875rem; }

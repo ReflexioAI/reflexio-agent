@@ -215,7 +215,7 @@
     "Delegated task": "Tarea delegada",
     "Delete": "Eliminar",
     "Desktop apps": "Aplicaciones de escritorio",
-    "Time zone city": "Ciudad de la zona horaria",
+    "Region": "Región",
     "Device voice": "Voz del dispositivo",
     "Device voice · none installed": "Voz del dispositivo · no hay ninguna instalada",
     "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio.": "No hay voces instaladas en este dispositivo. Instala speech-dispatcher con una voz como espeak-ng y reinicia Reflexio.",
