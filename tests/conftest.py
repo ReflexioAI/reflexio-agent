@@ -75,6 +75,30 @@ web.send = scripted_turn
         setup = """
 web.operating_system = lambda: "Linux"
 """
+    elif getattr(request, "param", None) == "computer_privacy":
+        setup = """
+web.operating_system = lambda: "macOS"
+web.mac_privacy.responsible_app = lambda: "Terminal"
+opened = []
+def open_pane(kind):
+    if kind == "capture":
+        raise OSError()
+    opened.append(kind)
+web.mac_privacy.open_settings = open_pane
+def scripted_turn(session, text, *args, capabilities, **kwargs):
+    session.add("fixture", "started", {})
+    session.add("fixture", "user", text)
+    try:
+        capabilities.browser_prompt("computer", {"operation": "windows", "app": "TextEdit",
+                                    "permission": text}, lambda: None, None)
+    except ValueError as exc:
+        result = str(exc)
+    else:
+        result = "Opened " + ",".join(opened)
+    session.add("fixture", "assistant", result)
+    session.add("fixture", "finished", "complete")
+web.send = scripted_turn
+"""
     elif getattr(request, "param", None) == "privacy":
         setup = """
 web.operating_system = lambda: "macOS"

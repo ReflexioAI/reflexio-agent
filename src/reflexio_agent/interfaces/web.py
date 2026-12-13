@@ -837,6 +837,8 @@ def serve(
                 queue = terminal_requests if "job" in details else host_requests
                 queue.request(s.id, details, check)
 
+            opened_panes = set()
+
             def request_access(action, target, check, pump, *, pairing=None):
                 if action == "chrome":
 
@@ -858,6 +860,24 @@ def serve(
                             raise ValueError("App blocked in Computer Use settings.")
 
                     check_control()
+                    if kind := target.get("permission"):
+                        if not capabilities.app_access:
+                            raise ValueError("Use local Mac chat for computer access.")
+                        target["responsible"] = mac_privacy.responsible_app()
+                        if kind not in opened_panes:
+                            try:
+                                mac_privacy.open_settings(kind)
+                            except (OSError, subprocess.SubprocessError):
+                                label = (
+                                    "Accessibility"
+                                    if kind == "accessibility"
+                                    else "Screen Recording"
+                                )
+                                raise ValueError(
+                                    f"Could not open {label}. Open System Settings "
+                                    f"→ Privacy & Security → {label}, then retry."
+                                ) from None
+                            opened_panes.add(kind)
                     browser_requests.ask(s.id, action, target, check_control, pump)
                     return check_control
                 if action == "app":
