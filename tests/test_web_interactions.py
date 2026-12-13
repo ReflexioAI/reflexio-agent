@@ -55,7 +55,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
 
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Computer Use").click()
-    expect(page.get_by_text("Computer Use is ready.")).to_be_visible()
+    expect(page.get_by_text("App control", exact=True)).to_be_visible()
     app = page.get_by_role("radiogroup", name="Calculator permission")
     expect(app.get_by_role("radio", name="Allow")).to_be_checked()
     expect(page.get_by_text("Opens without asking")).to_be_visible()

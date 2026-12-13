@@ -13,9 +13,12 @@ import socket
 import subprocess
 from pathlib import Path
 
+from reflexio_agent.tools import mac_control
 from reflexio_agent.tools.shell import command
 
 PANES = {
+    "accessibility": "com.apple.preference.security?Privacy_Accessibility",
+    "capture": "com.apple.preference.security?Privacy_ScreenCapture",
     "microphone": "com.apple.preference.security?Privacy_Microphone",
     "automation": "com.apple.preference.security?Privacy_Automation",
     "files": "com.apple.preference.security?Privacy_AllFiles",
@@ -104,6 +107,11 @@ def local_network_privacy():
 
 def status(reminders=True):
     return {
+        **(
+            {k: "granted" if v else "denied" for k, v in mac_control.access().items()}
+            if reminders
+            else {}
+        ),
         "app": responsible_app(),
         "automation": automation() if reminders else "unsupported",
         "files": full_disk_access(),

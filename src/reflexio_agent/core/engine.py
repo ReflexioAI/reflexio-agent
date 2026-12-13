@@ -32,6 +32,7 @@ from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
 from reflexio_agent.subagents import assignment
 from reflexio_agent.tools import (
+    computer,
     desktop_apps,
     host,
     notifications,
@@ -74,6 +75,7 @@ class Environment:
         workspace=None,
         temporary_tools=None,
     ):
+        self.computer = computer.Computer()
         self.capabilities = capabilities
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
@@ -105,7 +107,7 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
-        if tool == "personal":
+        if tool in {"personal", "computer"}:
             journal = {"status": "error" if "error" in value else "completed"}
         if tool == "tasks" and "items" in value:
             journal = {"count": len(value["items"])}
@@ -170,6 +172,10 @@ class Environment:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
+        if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
+            result = self.computer.execute(args, self.browser.prompt, self.requests.check)
+            self.requests.image = self.computer.image
+            return result
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool in {"shell", "run_tool"}:
