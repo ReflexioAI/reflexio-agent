@@ -27,6 +27,26 @@ class Computer:
         self.next_id = 1
         self.snapshot = ""
         self.image = None
+        self.incomplete = False
+
+    def preview(self, row):
+        parent = self.rows.get(row["parent"], {})
+        return tuple(
+            part
+            for part in (
+                parent.get("Title") or parent.get("Description"),
+                row.get("Subrole") or row.get("Role"),
+                row.get("Title"),
+                row.get("Description"),
+                row.get("Value"),
+            )
+            if part
+        )
+
+    def require_unique(self, control):
+        preview = self.preview(control)
+        if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
+            raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
     def execute(self, args, approve, check):
         op = args["op"]
@@ -71,10 +91,8 @@ class Computer:
                     raise ValueError(
                         "Cannot identify an unlabeled control. Ask the user to press it."
                     )
-                parent = self.rows.get(control["parent"], {})
-                details["container"] = parent.get("Title") or parent.get("Description")
-                if list(self.rows.values()).count(control) > 1:
-                    raise ValueError("Ambiguous control. Ask the user to press it.")
+            parent = self.rows.get(control["parent"], {})
+            details["container"] = parent.get("Title") or parent.get("Description")
             if op == "insert_text" and (
                 "selection" not in self.rows[index] or "Value" not in self.rows[index]
             ):
@@ -83,6 +101,7 @@ class Computer:
                 raise ValueError(
                     "Control contents are truncated. Ask the user to edit it manually."
                 )
+            self.require_unique(control)
         if op in {"set_value", "insert_text"}:
             if "Value" not in details["control"]:
                 raise ValueError("Cannot replace unreadable contents.")
@@ -149,6 +168,15 @@ class Computer:
             if op in ACTIONS:
                 index = args["element"]
                 item = self.items[index]
+                # Refresh the tree under the lock to catch recycled controls and new duplicates.
+                approved = self.rows
+                self.observe(mac, check, "")
+                ancestor = index
+                while ancestor is not None:
+                    if self.rows.get(ancestor) != approved[ancestor]:
+                        raise ValueError(STALE)
+                    ancestor = approved[ancestor]["parent"]
+                self.require_unique(self.rows[index])
                 if (
                     mac.get(item, "Window") != self.window
                     or self.describe(mac, item)
@@ -241,5 +269,6 @@ class Computer:
                     for k in ("Value", "Title", "Description")
                 )
             }
+        self.incomplete = bool(pending) or clipped
         self.items, self.rows = items, rows
         return result

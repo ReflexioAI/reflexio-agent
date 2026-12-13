@@ -292,3 +292,27 @@ def test_button_identity_and_timeout_mid_poll(desktop, monkeypatch):
     assert approve.call_args.args[1]["query"] == "pending"
     run("press", element=4)
     assert approve.call_args.args[1]["control"]["Subrole"] == "AXCloseButton"
+
+
+@pytest.mark.unit
+def test_same_control_under_different_parents(desktop):
+    run, mac, attrs, approve = desktop
+    attrs["editor"]["Children"] = ["a", "b"]
+    for group in ["a", "b"]:
+        attrs[group] = {"Role": "AXGroup", "Children": [group + "button"]}
+        attrs[group + "button"] = {"Role": "AXButton", "Title": "Delete", "Window": "editor"}
+    (window,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=window)
+    with pytest.raises(ValueError, match="Ambiguous"):
+        run("press", element=3)
+    attrs["a"]["Title"] = "Monday"
+    run("inspect", app="TextEdit", window=window)
+
+    def repurpose(*args):
+        attrs["a"]["Title"] = "Tuesday"
+
+    approve.side_effect = repurpose
+    with pytest.raises(ValueError, match="changed"):
+        run("press", element=8)
+    assert approve.call_args.args[1]["container"] == "Monday"
+    mac.act.assert_not_called()
