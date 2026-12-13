@@ -27,26 +27,20 @@ function setupProfile(el, api, post, showProfile) {
     if (!code) return "";
     return new Intl.DisplayNames(document.documentElement.lang, {type: "region", fallback: "none"}).of(code);
   }
-  let detailRequest = 0;
+  let regionRequest = 0;
   menu.addEventListener("beforetoggle", async event => {
     clearTimeout(clockTimer);
-    const request = ++detailRequest;
-    const region = el("#deviceRegion"), city = el("#deviceCity");
-    function detail(row, text) {
-      row.querySelector("span").textContent = text || "";
-      row.hidden = !text;
-    }
-    detail(region, "");
-    detail(city, "");
+    const request = ++regionRequest;
+    const row = el("#deviceRegion"), label = row.querySelector("span");
+    row.hidden = true;
+    label.textContent = label.title = "";
     if (event.newState !== "open") return;
     updateClock();
-    const [name, place] = await Promise.all([
-      regionName().catch(() => ""),
-      window.reflexioPrivacy?.timeZoneCity?.().catch(() => ""),
-    ]);
-    if (request !== detailRequest) return;
-    detail(region, name);
-    detail(city, place);
+    const region = await regionName().catch(() => "");
+    if (region && request === regionRequest) {
+      label.textContent = label.title = region;
+      row.hidden = false;
+    }
   });
 
   function paintAvatar(badge, name, photo) {

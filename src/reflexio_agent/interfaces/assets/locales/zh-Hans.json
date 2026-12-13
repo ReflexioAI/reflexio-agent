@@ -216,7 +216,6 @@
     "Delete": "删除",
     "Desktop apps": "桌面应用",
     "Region": "地区",
-    "Time zone city": "时区城市",
     "Device voice": "设备语音",
     "Device voice · none installed": "设备语音 · 未安装",
     "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio.": "此设备未安装语音。请安装 speech-dispatcher 及 espeak-ng 等语音，然后重新启动 Reflexio。",

@@ -1176,7 +1176,7 @@ def test_new_chat_is_available_from_the_collapsed_toolbar(chat_page: Page):
     expect(sidebar_action).to_be_visible()
 
 
-def test_profile_clock_and_location(chat_page: Page):
+def test_profile_clock_and_region(chat_page: Page):
     page = chat_page
     page.evaluate("Object.defineProperty(navigator, 'language', {value: 'en-GB'})")
     page.clock.install(time="2026-12-12T15:46:00")
@@ -1189,20 +1189,13 @@ def test_profile_clock_and_location(chat_page: Page):
     region = page.locator("#deviceRegion")
     expect(region).to_be_visible()
     expect(region).to_have_text("United Kingdom")
-    city = page.locator("#deviceCity")
-    expect(city).to_be_hidden()
     page.keyboard.press("Escape")
-    page.evaluate("window.reflexioRegion = async () => 'CA'")
-    page.evaluate("window.reflexioPrivacy = {timeZoneCity: async () => 'Sunnyvale, CA'}")
+    page.evaluate("window.reflexioRegion = async () => 'US'")
     account.click()
-    expect(city).to_be_visible()
-    expect(region).to_have_text("Canada")
-    expect(city).to_have_text("Sunnyvale, CA")
+    expect(region).to_have_text("United States")
     page.keyboard.press("Escape")
     page.evaluate("window.reflexioRegion = async () => ''")
-    page.evaluate("() => { window.reflexioPrivacy.timeZoneCity = async () => { throw Error() }; }")
     account.click()
-    expect(city).to_be_hidden()
     expect(region).to_be_hidden()
 
 

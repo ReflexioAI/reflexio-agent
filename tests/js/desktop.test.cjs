@@ -32,7 +32,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
-    getLocaleCountryCode: () => "CA",
+    getLocaleCountryCode: () => "US",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
     whenReady: () => ({ then: callback => { startup = callback(); } }),
@@ -223,34 +223,19 @@ test("the local desktop chat can choose one folder or cancel", async () => {
   assert.equal(handlers.has(channel), false);
 });
 
-test("only local Mac chat gets the matching Date & Time city without coordinates", async () => {
-  const { windows: [win], handlers, systemPreferences, contextBridge, ipcRenderer, load } =
-    await start(launch, { platform: "darwin" });
+test("only local desktop chat gets the device region", async () => {
+  const { windows: [win], handlers, contextBridge, ipcRenderer, load } = await start(launch);
   const chat = win.webContents;
   const event = { sender: chat, senderFrame: chat.mainFrame };
-  const channel = "reflexio:time-zone-city";
   load(win.options.webPreferences.preload);
-  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
-    .find(([name]) => name === "reflexioPrivacy");
-  ipcRenderer.invoke.mock.mockImplementation(name => handlers.get(name)(event));
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const record = ["latitude", "longitude", "0", zone, "US", "Sunnyvale"];
-  systemPreferences.getUserDefault = () => record;
   const [, region] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
     .find(([name]) => name === "reflexioRegion");
-  assert.equal(await region(), "CA");
-  assert.equal(await bridge.timeZoneCity(), "Sunnyvale");
-  record[3] = "other";
-  assert.equal(await bridge.timeZoneCity(), "");
-  record[3] = zone;
+  ipcRenderer.invoke.mock.mockImplementation(name => handlers.get(name)(event));
+  assert.equal(await region(), "US");
   await chat.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
-  assert.equal(await bridge.timeZoneCity(), "");
   assert.equal(await region(), "");
-  await chat.loadURL(target);
-  systemPreferences.getUserDefault = () => { throw Error("unavailable"); };
-  assert.equal(await bridge.timeZoneCity(), "");
   win.emit("closed");
-  assert.equal(handlers.has(channel), false);
+  assert.equal(handlers.has("reflexio:region"), false);
 });
 
 test("the macOS chat reads its microphone access and asks only before a decision", async () => {

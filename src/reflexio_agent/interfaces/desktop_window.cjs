@@ -116,19 +116,6 @@ app.whenReady().then(async () => {
         !isLocalChat(event.senderFrame.url)) return "";
     return app.getLocaleCountryCode();
   });
-  // macOS Date & Time can supply a closest city. Never expose the coordinates
-  // in that preference, or infer a city from a zone identifier.
-  ipcMain.handle("reflexio:time-zone-city", event => {
-    if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
-        !isLocalChat(event.senderFrame.url)) return "";
-    try {
-      const entry = systemPreferences.getUserDefault("com.apple.TimeZonePref.Last_Selected_City", "array");
-      if (!Array.isArray(entry) || entry[3] !== Intl.DateTimeFormat().resolvedOptions().timeZone) return "";
-      return typeof entry[5] === "string" ? entry[5].trim() : "";
-    } catch {
-      return "";
-    }
-  });
   // Dictation records in this window, so macOS checks this app's microphone access.
   ipcMain.handle("reflexio:microphone-access", async (event, request) => {
     if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
@@ -140,7 +127,6 @@ app.whenReady().then(async () => {
   });
   win.once("closed", () => {
     ipcMain.removeHandler("reflexio:region");
-    ipcMain.removeHandler("reflexio:time-zone-city");
     ipcMain.removeHandler("reflexio:microphone-access");
     ipcMain.removeHandler("reflexio:dictation-shortcut");
     ipcMain.removeHandler("reflexio:choose-notes-folder");
