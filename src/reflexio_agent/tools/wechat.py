@@ -85,22 +85,25 @@ def positions(mac, messages, check):
 NO_MATCH = "Open the exact chat in WeChat first. No unique visible match."
 
 
-def search_result(mac, pid, name):
+def search_result(mac, pid, name, check):
     # The search popover is a separate window. History hits can share the
     # exact title, but only conversation rows have a search_item_ identifier.
+    def children(parent):
+        for child in mac.get(parent, "Children") or []:
+            check()
+            yield child
+
     lists = [
         child
         for popup in mac.windows(pid)
-        for child in mac.get(popup, "Children") or []
+        for child in children(popup)
         if mac.get(child, "Identifier") == "search_list"
     ]
     if len(lists) != 1:
         return None
     results = lists[0]
     matches = [
-        row
-        for row in mac.get(results, "Children") or []
-        if mac.get(row, "Identifier") == "search_item_" + name
+        row for row in children(results) if mac.get(row, "Identifier") == "search_item_" + name
     ]
     if len(matches) > 1:
         raise ValueError(NO_MATCH)
@@ -124,6 +127,7 @@ def search(mac, pid, window, field, name, check):
         raise ValueError(NO_MATCH)
     check()
     mac.bring_forward(pid, window)
+    time.sleep(0.3)
     mac.act(field, "focus", None)
     time.sleep(0.2)
     validate("")
@@ -133,13 +137,14 @@ def search(mac, pid, window, field, name, check):
         for _ in range(10):
             time.sleep(0.25)
             validate(name)
-            row = search_result(mac, pid, name)
+            row = search_result(mac, pid, name, check)
             if row is not None and row == previous:
 
                 def verify(expected=row):
-                    validate(name)
-                    if search_result(mac, pid, name) != expected:
+                    if search_result(mac, pid, name, check) != expected:
                         raise ValueError(STALE)
+                    validate(name)
+                    check()
 
                 mac.click_result(pid, row, verify)
                 time.sleep(0.3)

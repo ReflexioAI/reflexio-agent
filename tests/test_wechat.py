@@ -293,3 +293,23 @@ def test_search_click_checks_hit_and_focus(monkeypatch):
     api.AXUIElementCopyElementAtPosition.return_value = (0, "row")
     mac.click_result(42, "row", Mock())
     assert api.CGEventPost.call_count == 2
+
+
+def test_search_edited_during_final_scan(search_ui):
+    attrs, mac, read = search_ui
+    get = mac.get.side_effect
+
+    def click(pid, item, validate):
+        def edit(control, key):
+            if control == "result" and key == "Title":
+                attrs["field"]["Value"] = "new query"
+            return get(control, key)
+
+        mac.get.side_effect = edit
+        validate()
+        pytest.fail("Click should have been cancelled")
+
+    mac.click_result.side_effect = click
+    with pytest.raises(ValueError, match="search changed"):
+        read()
+    assert attrs["field"]["Value"] == "new query"
