@@ -3332,7 +3332,7 @@
         if (!row) {
           row = node("details", "");
           row.dataset.job = job.job;
-          row.append(node("summary", ""), node("pre", ""));
+          row.append(node("summary", ""), node("small", localize("Showing the end of the output.")), node("pre", ""));
           const action = (label, command, input) => {
             const button = node("button", localize(label));
             button.type = "button";
@@ -3372,6 +3372,7 @@
           interrupted: "Interrupted", timed_out: "Timed out"}[job.status];
         const label = [job.executable, job.job, localize(status)].join(" · ");
         if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
+        row.querySelector("small").hidden = !job.truncated;
         const output = row.querySelector("pre");
         if (output.textContent !== job.output) {
           const follow = output.scrollHeight - output.clientHeight - output.scrollTop < 10;

@@ -125,7 +125,7 @@ def ask(self, messages, purpose, **kwargs):
     user = str(messages[-1])
     if 'Launch PTY' in user:
         return {'tool':'terminal','args':{'action':'start','job':'colors','interactive':True,
-            'command':[sys.executable,'-c','print(input("color?").upper())']}}
+            'command':[sys.executable,'-c','print("x"*3000);print(input("color?").upper())']}}
     if 'Review' in user:
         commands = [[sys.executable, '-c', 'print("reviewed")']]
         return {'tool': 'host_command', 'args': {'commands': commands}}
@@ -291,6 +291,7 @@ serve(0, True, '')
                 panel = page.locator("#terminalJobs")
                 panel.locator("summary").click()
                 expect(panel.locator("pre")).to_contain_text("color?")
+                expect(panel.get_by_text("Showing the end of the output.")).to_be_visible()
                 page.reload()
                 panel.locator("summary").click()
                 panel.locator("input").fill("jade")

@@ -281,7 +281,8 @@ def test_receipt_survives_removed_directory(jobs, tmp_path):
     prompt.assert_called_once()
 
 
-def test_intervening_input_invalidates_approval(jobs):
+@pytest.mark.parametrize("output", [True, False])
+def test_intervening_input_invalidates_approval(jobs, output):
     run, prompt, _, _ = jobs
     run("start", command=["cat"], interactive=True)
     for _ in range(100):
@@ -291,7 +292,10 @@ def test_intervening_input_invalidates_approval(jobs):
 
     def answer_directly(*_):
         prompt.side_effect = None
-        run("send", text="manual")
+        if output:
+            next(iter(jobs[3].jobs.values())).append("Next question?")
+        else:
+            run("send", text="manual")
 
     prompt.side_effect = answer_directly
     with pytest.raises(ValueError, match="Input changed"):

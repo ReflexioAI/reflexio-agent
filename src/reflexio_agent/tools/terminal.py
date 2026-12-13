@@ -80,7 +80,7 @@ class Job:
         self.buffer = ""
         self.cursor = 0
         self.input_fd = None
-        self.input_revision = 0
+        self.prompt_revision = 0
         self.stop = threading.Event()
         self.interrupt = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -167,6 +167,8 @@ class Job:
         with self.lock:
             self.buffer = (self.buffer + text)[-HISTORY:]
             self.cursor += len(text)
+            if text:
+                self.prompt_revision += 1
 
     def drain(self, process, fd):
         deadline = time.monotonic() + DEADLINE
@@ -248,8 +250,8 @@ class Job:
         }
 
     def check_input(self, revision):
-        if revision != self.input_revision:
-            raise ValueError("Input changed. Check the prompt again.")
+        if revision != self.prompt_revision:
+            raise ValueError("Input changed. Check the current terminal output and prompt again.")
         if self.input_fd is None or self.stop.is_set():
             raise ValueError("Interactive terminal unavailable.")
 
@@ -262,7 +264,7 @@ class Job:
                 written = os.write(self.input_fd, data)
             except OSError as exc:
                 raise ValueError("Terminal input unavailable.") from exc
-            self.input_revision += 1
+            self.prompt_revision += 1
             if written != len(data):
                 raise ValueError("Partial input. Inspect output before continuing.")
 
@@ -375,7 +377,7 @@ class Terminals:
             if not isinstance(text, str) or not text.isprintable() or len(text.encode()) > 512:
                 raise ValueError("Enter one printable line of at most 512 bytes.")
 
-            revision = job.input_revision
+            revision = job.prompt_revision
 
             def pending():
                 check()
