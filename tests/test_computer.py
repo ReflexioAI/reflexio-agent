@@ -17,7 +17,7 @@ def desktop(monkeypatch):
     mac.windows.return_value = ["editor"]
     attributes = {
         "editor": {"Title": "Example", "Role": "AXWindow", "Children": ["field", "secret"]},
-        "field": {"Window": "editor", "Role": "AXTextArea", "Value": "before"},
+        "field": {"Parent": "editor", "Window": "editor", "Role": "AXTextArea", "Value": "before"},
         "secret": {"Subrole": "AXSecureTextField", "Value": "private"},
     }
     mac.get.side_effect = lambda item, key: attributes[item].get(key)
@@ -271,7 +271,7 @@ def test_timeout_preserves_elements_and_delivery_survives_window_close(desktop, 
 @pytest.mark.unit
 def test_button_identity_and_timeout_mid_poll(desktop, monkeypatch):
     run, mac, attrs, approve = desktop
-    attrs["field"] = {"Role": "AXButton", "Window": "editor"}
+    attrs["field"] = {"Role": "AXButton", "Parent": "editor", "Window": "editor"}
     (window,) = run("windows", app="TextEdit")["windows"]
     run("inspect", app="TextEdit", window=window)
     with pytest.raises(ValueError, match="unlabeled"):
@@ -300,11 +300,21 @@ def test_same_control_under_different_parents(desktop):
     attrs["editor"]["Children"] = ["a", "b"]
     for group in ["a", "b"]:
         attrs[group] = {"Role": "AXGroup", "Children": [group + "button"]}
-        attrs[group + "button"] = {"Role": "AXButton", "Title": "Delete", "Window": "editor"}
+        attrs[group + "button"] = {
+            "Role": "AXButton",
+            "Title": "Delete",
+            "Parent": group,
+            "Window": "editor",
+        }
     (window,) = run("windows", app="TextEdit")["windows"]
     run("inspect", app="TextEdit", window=window)
     with pytest.raises(ValueError, match="Ambiguous"):
         run("press", element=3)
+    attrs["abutton"]["Title"] = "Delete\nMonday"
+    attrs["bbutton"]["Description"] = "Monday"
+    run("inspect", app="TextEdit", window=window)
+    with pytest.raises(ValueError, match="Ambiguous"):
+        run("press", element=8)
     attrs["a"]["Title"] = "Monday"
     run("inspect", app="TextEdit", window=window)
 
@@ -313,6 +323,6 @@ def test_same_control_under_different_parents(desktop):
 
     approve.side_effect = repurpose
     with pytest.raises(ValueError, match="changed"):
-        run("press", element=8)
+        run("press", element=13)
     assert approve.call_args.args[1]["container"] == "Monday"
     mac.act.assert_not_called()

@@ -31,7 +31,8 @@ class Computer:
 
     def preview(self, row):
         parent = self.rows.get(row["parent"], {})
-        return tuple(
+        # Compare the same text the approval displays, including embedded newlines.
+        return "\n".join(
             part
             for part in (
                 parent.get("Title") or parent.get("Description"),
@@ -171,20 +172,29 @@ class Computer:
                 # Refresh the tree under the lock to catch recycled controls and new duplicates.
                 approved = self.rows
                 self.observe(mac, check, "")
+                if index not in self.rows or mac.get(item, "Window") != self.window:
+                    raise ValueError(STALE)
+                self.require_unique(self.rows[index])
+                if mac.get(item, "Enabled") is False:
+                    raise ValueError(STALE)
+                # The refresh can take seconds. Re-read the live path just before delivery.
                 ancestor = index
                 while ancestor is not None:
-                    if self.rows.get(ancestor) != approved[ancestor]:
+                    old = approved[ancestor]
+                    if self.rows.get(ancestor) != old:
                         raise ValueError(STALE)
-                    ancestor = approved[ancestor]["parent"]
-                self.require_unique(self.rows[index])
-                if (
-                    mac.get(item, "Window") != self.window
-                    or self.describe(mac, item)
-                    != {k: v for k, v in self.rows[index].items() if k != "parent"}
-                    or mac.get(item, "Enabled") is False
-                ):
-                    raise ValueError(STALE)
-            self.validate_window(mac, check)
+                    current = self.items[ancestor]
+                    parent = old["parent"]
+                    if parent is not None and mac.get(current, "Parent") != self.items[parent]:
+                        raise ValueError(STALE)
+                    if self.describe(mac, current) != {
+                        k: v for k, v in old.items() if k != "parent"
+                    }:
+                        raise ValueError(STALE)
+                    ancestor = parent
+                check()
+            else:
+                self.validate_window(mac, check)
             self.snapshot = ""
             mac.act(item, op, args.get("value"))
             result = {"delivered": True, "verification": "unverified"}
