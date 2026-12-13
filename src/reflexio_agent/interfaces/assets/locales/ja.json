@@ -878,6 +878,14 @@
     "Complete": "完了にする",
     "Reopen": "未完了に戻す",
     "Open task": "タスクを開く",
-    "No tasks": "タスクなし"
+    "No tasks": "タスクなし",
+    "Add task": "タスクを追加",
+    "Date": "日付",
+    "Group by": "グループ化",
+    "This week": "今週",
+    "Next 7 days": "今後7日間",
+    "This month": "今月",
+    "Next 30 days": "今後30日間",
+    "Date added": "追加日"
   }
 }

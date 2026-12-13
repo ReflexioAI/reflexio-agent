@@ -992,17 +992,18 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 .tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tasks-heading #tasksTitle { margin: 0; }
-#taskAdd { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+#taskViews #taskAdd { display: inline-flex; gap: 6px; align-items: center; color: light-dark(#b32b24, #ff796d); padding-inline-start: 2px; font-weight: 550; }
+#taskViews #taskAdd:hover { background: transparent; text-decoration: underline; }
 #taskFolder { user-select: text; }
 #taskStatus, #tasks details { color: var(--subtle); }
 #taskStatus { margin: -6px 0 8px; font-size: .875rem; }
 #tasks summary { cursor: pointer; margin: 14px 0; }
 #taskGroups ul { margin: 0; padding: 0; list-style: none; }
 #taskGroups li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 32px; gap: 10px; align-items: start; padding-block: 10px; }
-#taskGroups input { margin: 1px 0 0 1px; width: 21px; height: 21px; cursor: pointer; accent-color: var(--primary); }
-#taskGroups input:not(:checked) { appearance: none; border: 2px solid light-dark(#85817b, #68686c); border-radius: 5px; background: transparent; }
-#taskGroups input:disabled { opacity: .55; cursor: default; }
-#taskGroups input:checked + button strong { text-decoration: line-through; color: var(--subtle); }
+#taskGroups li > input { margin: 1px 0 0 1px; width: 21px; height: 21px; cursor: pointer; accent-color: var(--primary); }
+#taskGroups li > input:not(:checked) { appearance: none; border: 2px solid light-dark(#85817b, #68686c); border-radius: 5px; background: transparent; }
+#taskGroups li > input:disabled { opacity: .55; cursor: default; }
+#taskGroups li > input:checked + button strong { text-decoration: line-through; color: var(--subtle); }
 #taskGroups :is(.task-body, .task-more) { border: none; background: transparent; padding: 0; }
 .task-body { text-align: start; color: var(--ink); overflow-wrap: anywhere; }
 .task-body strong { display: block; font-size: 1.0625rem; line-height: 1.25; font-weight: 450; }
@@ -1036,9 +1037,37 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskViews button:is(:hover, [aria-pressed=true]), #taskEditor.quick #taskTools button,
 #taskEditor.quick #taskEntry #taskSubmit, #taskEditor.quick #taskClose:hover { background: var(--accent); color: var(--ink); }
 #taskViews #taskFilter { margin-inline-start: auto; }
-#tasks #taskFilters { width: min(220px, 90vw); padding: 12px; color: var(--ink); }
-#taskFilters label:first-child { margin-top: 0; }
-#taskFilters button { margin-top: 12px; }
+#tasks #taskFilters { width: min(228px, 90vw); max-height: 65dvh; overflow: auto; color: var(--ink); }
+#taskFilters button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; background: transparent; border: none; text-align: start; overflow-wrap: anywhere; }
+#taskFilters button:hover, #taskFilters button:focus-visible { background: var(--accent); }
+#taskFilters small { margin-inline-start: auto; color: var(--subtle); white-space: pre; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+#taskFilters [aria-pressed]::before { content: ""; width: 14px; flex: none; }
+#taskFilters [aria-pressed=true]::before { content: "✓"; }
+#taskFilters [data-filter="Group by"], #taskReset { border-top: 1px solid var(--line); margin-top: 3px; }
+#tasks svg[data-level=High] { color: light-dark(#bb241e, #ff776f); fill: currentColor; }
+#tasks svg[data-level=Medium] { color: light-dark(#a35300, #ffa32a); fill: currentColor; }
+#tasks svg[data-level=Low] { color: light-dark(#245dc2, #71a2ff); fill: currentColor; }
+#taskEditor.quick #taskChips { display: none; }
+#taskGroups li:has(#taskEditor[open]) > :not(#taskEditor) { display: none; }
+#taskGroups #taskEditor { grid-column: 1/-1; position: static; margin: 0; width: 100%; max-width: 100%; max-height: none; border-radius: 12px; background: var(--card); padding: 10px 12px; }
+#taskGroups #taskEditor :is(h2, label[for=taskName], label[for=taskContent]) { display: none; }
+#taskGroups :is(#taskName, #taskContent) { border: none; background: transparent; padding: 3px; margin: 0; width: 100%; }
+#taskGroups #taskName { font-weight: 550; }
+#taskGroups #taskContent { font-size: .9rem; field-sizing: content; min-height: 2lh; max-height: 12lh; resize: vertical; }
+#taskChips, #taskChips button { display: flex; align-items: center; gap: 5px; }
+#taskChips { flex-wrap: wrap; margin-top: 8px; }
+#taskChips button { font-size: .8rem; padding: 4px 7px; color: var(--subtle); min-height: 30px; }
+#taskChips svg { width: 15px; height: 15px; }
+#taskGroups .settings-actions { margin: 8px 0 0; gap: 5px; }
+#taskGroups .settings-actions :is(.primary, #taskCancel) { padding: 0; font-size: 18px; width: 32px; height: 32px; min-height: 32px; }
+#taskGroups .settings-actions .primary { color: white; background: #c43737; }
+#taskGroups #taskCancel { background: transparent; border: none; }
+#taskGroups #taskFields { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+#taskGroups #taskDetails { display: contents; }
+#taskGroups :is(#taskEntry, #taskContent, #taskExtras, #taskError) { grid-column: 1/-1; }
+#taskGroups .settings-actions { grid-column: 2; }
+#taskGroups #taskFields:has(#taskRetry:not([hidden])) .settings-actions { grid-column: 1/-1; }
+#taskGroups h3 { margin: 12px 0 4px; font-size: .9rem; }
 #taskEditor.quick { padding: 14px; background: var(--card); }
 #taskEditor.quick #taskEntry { flex-wrap: nowrap; }
 #taskEditor.quick #taskEntry button { border-radius: 9px; padding: 7px; }

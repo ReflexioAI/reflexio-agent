@@ -47,8 +47,11 @@ smaller secondary text for descriptions.
 
 ## Task lists and conversation links
 
-Place the accessible **+** action beside the Tasks heading. Reuse the task
-editor for creation and editing. Start with a single focused text field,
+Place **⊕ Add task** before the view buttons. Open a compact dialog for
+creation. Edit an existing task in its row, with the title and description
+above a wrapping toolbar of detail controls. Commit only on Save. Cancel
+and Escape discard the draft. Keep filter categories, grouping and sorting
+on the first menu level and show checked choices on the second. Start with a single focused text field,
 close and dictation controls, then a row of labeled icons revealing manual
 fields. Manual choices override inferred values. Use **All**, **Today** and
 **Upcoming** as mutually exclusive views with filter and scoped search

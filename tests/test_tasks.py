@@ -278,6 +278,7 @@ def test_task_editor_and_links(chat_page, launch_link):
     menu.get_by_text("Open task").click()
     page.keyboard.press("Meta+r")
     expect(page.locator("#taskContent")).to_have_value("Preview text")
+    page.locator("#taskChips button").first.click()
     page.locator("#taskSteps input").first.check()
     page.locator("#taskFields .primary").click()
     more.click()
@@ -458,8 +459,8 @@ def test_task_dictation_and_archive(chat_page, launch_link):
     menu.get_by_text("Archive", exact=True).click()
     expect(page.locator(".task-more")).to_have_count(0)
     page.locator("#taskFilter").click()
-    page.locator("#taskState").select_option("archived")
-    page.keyboard.press("Escape")
+    page.locator("[data-filter=Status]").click()
+    page.locator("#taskFilters").get_by_text("Archived", exact=True).click()
     page.locator(".task-more").click()
     menu.get_by_text("Unarchive").click()
     expect(page.locator(".task-more")).to_have_count(0)
@@ -469,3 +470,58 @@ def test_task_dictation_and_archive(chat_page, launch_link):
     page.locator("#searchQuery").fill("book")
     page.locator("#searchResults [role=option]").first.click()
     expect(page.locator("#taskName")).to_have_value("Read a book")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_task_views_and_inline_edit(chat_page, launch_link):
+    page = chat_page
+    items = [
+        {"id": "1", "title": "Zebra", "tags": ["Zoo"], "due": "2027-01-03", "priority": 1},
+        {"id": "2", "title": "Bear", "tags": ["Zoo"], "due": "2027-01-08", "priority": 5},
+        {"id": "3", "title": "Ant", "due": "2027-01-09"},
+        {"id": "4", "title": "Dog"},
+    ]
+
+    def handle(route):
+        data = route.request.post_data_json
+        if data["action"] == "edit":
+            assert data["item_id"] == "1"
+            items[0].update(title=data["title"], **data["fields"])
+        route.fulfill(json={"items": items, "today": "2027-01-02"})
+
+    page.route("**/tasks", handle)
+    page.locator("#openTasks").click()
+    titles = page.locator(".task-body strong")
+
+    def choose(category, value):
+        page.locator("#taskFilter").click()
+        page.locator(f'[data-filter="{category}"]').click()
+        page.locator("#taskFilters").get_by_text(value, exact=True).click()
+
+    choose("Date", "This week")
+    expect(titles).to_have_text(["Zebra"])
+    choose("Date", "No date")
+    expect(titles).to_have_text(["Dog"])
+    choose("Date", "Next 7 days")
+    expect(titles).to_have_text(["Zebra", "Bear"])
+    choose("Tags", "#Zoo")
+    choose("Sort by", "Name")
+    expect(titles).to_have_text(["Bear", "Zebra"])
+    choose("Group by", "Priority")
+    expect(page.locator("#taskGroups > h3")).to_have_text(["High", "Medium"])
+    choose("Priority", "High")
+    expect(titles).to_have_text(["Zebra"])
+    titles.click()
+    expect(page.locator("#taskGroups li #taskEditor[open]")).to_be_visible()
+    expect(page.locator("#taskEditor:modal")).to_have_count(0)
+    page.locator("#taskName").fill("Discard")
+    page.keyboard.press("Escape")
+    expect(titles).to_have_text(["Zebra"])
+    titles.click()
+    page.locator("#taskName").fill("Zebras")
+    page.locator("#taskContent").fill("Check tickets")
+    page.locator("#taskFields .primary").click()
+    expect(titles).to_have_text(["Zebras"])
+    expect(page.locator(".task-body > span")).to_have_text("Check tickets")
