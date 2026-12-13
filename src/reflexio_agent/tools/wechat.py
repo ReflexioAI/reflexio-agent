@@ -60,6 +60,22 @@ def rows(mac, messages, check, dates_only):
     return visible, len(children)
 
 
+def positions(mac, messages, check):
+    # WeChat can prepend history and renumber every row. Track relative motion
+    # of overlapping native elements without reading message bodies.
+    viewport = mac.frame(messages)
+    if viewport is None:
+        raise ValueError(STALE)
+    offsets = {}
+    for item in mac.get(messages, "Children") or []:
+        check()
+        if mac.get(item, "Identifier") != "virtual_cell" and mac.visible(messages, item):
+            frame = mac.frame(item)
+            if frame is not None:
+                offsets[item] = frame.origin.y - viewport.origin.y
+    return offsets
+
+
 def read(mac, pid, window, name, check, page="", dates_only=False):
     parts = controls(mac, window, check)
     if not selected(mac, parts, name):
@@ -96,17 +112,18 @@ def read(mac, pid, window, name, check, page="", dates_only=False):
 
     validate()
     if page:
-        before, _ = rows(mac, messages, check, False)
         check()
         mac.bring_forward(pid, window)
         time.sleep(0.3)
+        before = positions(mac, messages, check)
         mac.scroll_list(pid, messages, page, validate)
         time.sleep(0.45)
         validate()
-        after, _ = rows(mac, messages, check, False)
-        edge = 0 if page == "older" else -1
-        sign = -1 if page == "older" else 1
-        if not before or not after or sign * (after[edge]["index"] - before[edge]["index"]) <= 0:
+        after = positions(mac, messages, check)
+        direction = 1 if page == "older" else -1
+        if not any(
+            direction * (after[key] - before[key]) > 1 for key in before.keys() & after.keys()
+        ):
             raise ValueError(
                 "No visible change after scrolling. The history boundary is unconfirmed."
             )

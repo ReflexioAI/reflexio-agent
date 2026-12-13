@@ -73,16 +73,20 @@ def test_exact_chat_and_dates(chat):
 
 def test_history_paging(chat):
     attrs, mac, read, approve = chat
+    offsets = {"list": 0, "date": 10, "message": 50, "blank": 80}
+    mac.frame.side_effect = lambda key: SimpleNamespace(origin=SimpleNamespace(y=offsets[key]))
     with pytest.raises(ValueError, match="No visible change"):
         read(page="older")
 
     attrs["offscreen"] = {"Title": "hidden"}
+    attrs["message"]["Title"] = "x" * 20001
     attrs["list"]["Children"].insert(0, "offscreen")
     hidden = {"offscreen"}
     mac.visible.side_effect = lambda parent, item: item not in hidden
 
     def scroll(pid, item, page, check):
         hidden.clear()
+        offsets.update(date=60, offscreen=5)
         check()
         attrs["date"]["Title"] = "Monday 18:42"
 
