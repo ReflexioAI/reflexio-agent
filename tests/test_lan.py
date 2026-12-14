@@ -13,6 +13,46 @@ from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
+def check_paired_tasks(client, local, host_key, lan, headers, page):
+    sharing = {"action": "sharing", "fields": {"enabled": True}}
+    host = {"Origin": local, "Authorization": "Bearer " + host_key}
+    for action in (sharing, {"action": "read"}):
+        assert client.post(lan + "/tasks", json=action, headers=headers).status_code == 403
+    page.get_by_role("button", name="Back to chat").click()
+    page.locator("#sidebarToggle").click()
+    page.locator("#openTasks").click()
+    expect(page.locator("#taskAccess")).to_be_visible()
+    expect(page.locator("#taskAdd")).to_be_hidden()
+    assert client.post(local + "/tasks", json=sharing, headers=host).json()["sharing"]
+    page.locator("#checkTaskAccess").click()
+    page.locator("#taskAdd").click()
+    expect(page.locator("#chooseOwner")).to_be_hidden()
+    page.locator("#taskName").fill("Shopping")
+    page.locator("#taskSubmit").click()
+    page.locator(".task-body").click()
+    page.locator("#taskName").fill("Buy milk")
+    page.locator("#taskFields .primary").click()
+    expect(page.locator(".task-body strong")).to_have_text("Buy milk")
+    page.locator("#taskGroups input[type=checkbox]").click()
+    expect(page.locator(".task-body")).to_have_count(0)
+    items = client.post(local + "/tasks", json={"action": "read"}, headers=host).json()["items"]
+    assert items[0]["title"] == "Buy milk" and items[0]["done"]
+    for action in ("sharing", "delete", "download", "folder", "parse"):
+        assert (
+            client.post(lan + "/tasks", json={"action": action}, headers=headers).status_code == 403
+        )
+    page.locator("#taskAdd").click()
+    page.locator("#taskName").fill("Unsaved draft")
+    sharing["fields"]["enabled"] = False
+    assert not client.post(local + "/tasks", json=sharing, headers=host).json()["sharing"]
+    assert client.post(lan + "/tasks", json={"action": "read"}, headers=headers).status_code == 403
+    page.locator("#taskSubmit").click()
+    expect(page.locator("#taskError")).to_contain_text("Task sharing is off")
+    expect(page.locator("#taskName")).to_have_value("Unsaved draft")
+    page.locator("#taskClose").click()
+    expect(page.locator("#taskAccess")).to_be_visible()
+
+
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize("with_https", [False, True])
@@ -74,7 +114,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             [
                 sys.executable,
                 "-c",
-                setup + "from reflexio_agent.cli import agent_main; agent_main()",
+                # Multicast can be unavailable even when direct LAN connections work.
+                setup + "import logging; logging.getLogger('zeroconf').setLevel(logging.ERROR); "
+                "from reflexio_agent.cli import agent_main; agent_main()",
                 "service",
                 "start",
                 "--demo",
@@ -202,6 +244,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 expect(page.locator("#macPermissionsNav")).to_be_hidden()
                 expect(page.locator("#accountCards")).to_contain_text("Host connection")
                 expect(page.locator("#accountCards button")).to_have_count(0)
+                expect(page.locator("#tasksNav")).to_be_hidden()
+                if not with_https:
+                    check_paired_tasks(client, local, host_key, lan, headers, page)
                 browser.close()
             if with_https:
                 line = proc.stdout.readline()

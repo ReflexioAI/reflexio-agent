@@ -142,7 +142,21 @@ def _validated_fields(args):
     return data, extra
 
 
-def execute(args, check=None, session=None):
+def sharing(enabled=None):
+    path = home() / "paired-tasks"
+    with FileLock(str(home() / "tasks.lock")):
+        if enabled is True:
+            path.touch()
+        elif enabled is False:
+            path.unlink(missing_ok=True)
+        return path.is_file()
+
+
+class SharingDenied(PermissionError):
+    pass
+
+
+def execute(args, check=None, session=None, *, paired=False):
     data, extra = _validated_fields(args)
     op = args["op"]
     if op not in {"list", "create"}:
@@ -161,7 +175,9 @@ def execute(args, check=None, session=None):
     with FileLock(str(home() / "tasks.lock")):
         if check:
             check()
-        result = _apply(op, data, extra, args.get("revision"), check)
+        if paired and not (home() / "paired-tasks").is_file():
+            raise SharingDenied
+        result = _apply(op, data, extra, args.get("revision"), check, paired=paired)
     if op == "list" and check:
         items = sorted(result["items"], key=lambda item: item["done"])
         revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
@@ -198,7 +214,7 @@ def _state():
     return path, json.loads(path.read_text()) if path.exists() else {}
 
 
-def _apply(op, data, extra, revision, check):
+def _apply(op, data, extra, revision, check, *, paired=False):
     path, store = _state()
     records, skipped = task_files.scan(check)
     if op == "list":
@@ -206,6 +222,9 @@ def _apply(op, data, extra, revision, check):
         for uid, (item, _, _) in records.items():
             meta = store.get(uid, {})
             item.update({k: v for k, v in meta.items() if k != "assigned_revision"})
+            if paired:
+                item.pop("session", None)
+                item.pop("run", None)
             if source := item.get("session"):
                 folder = home() / "sessions" / source
                 if check or not folder.is_dir() or (folder / "deleted").exists():
@@ -220,6 +239,9 @@ def _apply(op, data, extra, revision, check):
     ):
         raise StaleTask("Refresh Tasks.")
     saved = store.get(identity, {})
+    # A completion can schedule another run. Only the host can change delegated tasks.
+    if paired and saved.get("owner") == "reflexio":
+        raise StaleTask("Manage assigned tasks on the host.")
     for field in ("tags", "repeat"):
         if field in extra:
             data[field] = extra.pop(field)
@@ -286,19 +308,40 @@ def _apply(op, data, extra, revision, check):
     return {"action": op, "id": identity, "revision": version}
 
 
-def sidebar(action, title="", item_id="", fields=None) -> dict:
+def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
+    if paired:
+        allowed = {
+            "content",
+            "due",
+            "time",
+            "repeat",
+            "tags",
+            "subtasks",
+            "location",
+            "priority",
+            "flagged",
+            "expected",
+            "revision",
+        }
+        if (
+            action not in {"read", "create", "edit", "complete", "reopen"}
+            or (fields or {}).keys() - allowed
+        ):
+            raise SharingDenied
+        if action in {"edit", "complete", "reopen"} and not (fields or {}).get("revision"):
+            raise StaleTask("Refresh Tasks.")
     if action == "download":
         return task_files.download(item_id)
     if action == "folder":
         return {"folder": str(home() / "tasks")}
     if action == "read":
-        return {**execute({"op": "list"}), "today": date.today().isoformat()}
+        return {**execute({"op": "list"}, paired=paired), "today": date.today().isoformat()}
     if action not in {"create", "edit", "complete", "reopen", "delete"}:
         raise ValueError("Unknown task action.")
     args = {**(fields or {}), "op": action, "id": item_id}
     if title or action == "create":
         args["title"] = title
-    return execute(args)
+    return execute(args, paired=paired)
 
 
 def work_once(perform):
