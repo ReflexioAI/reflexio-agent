@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 struct Camera: UIViewControllerRepresentable {
@@ -24,6 +25,19 @@ struct Camera: UIViewControllerRepresentable {
                                    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             finish(info[.originalImage] as? UIImage)
         }
+    }
+
+    // Decode directly at preview size, including for high-resolution phone photos.
+    static func thumbnail(_ data: Data) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1600
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: image)
     }
 
     // Re-render to remove camera metadata and stay within chat's upload limit.

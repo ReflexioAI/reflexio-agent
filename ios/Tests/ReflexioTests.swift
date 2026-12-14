@@ -163,6 +163,9 @@ final class ReflexioTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 100)).image {
             $0.fill(CGRect(x: 0, y: 0, width: 1800, height: 100))
         }
+        XCTAssertNil(Camera.thumbnail(Data([0, 255])))
+        let preview = try XCTUnwrap(Camera.thumbnail(try XCTUnwrap(image.pngData())))
+        XCTAssertLessThanOrEqual(preview.size.width, 1600)
         let data = try XCTUnwrap(Camera.jpeg(image))
         XCTAssertLessThanOrEqual(data.count, 1_000_000)
         XCTAssertLessThanOrEqual(try XCTUnwrap(UIImage(data: data)).size.width, 1600)

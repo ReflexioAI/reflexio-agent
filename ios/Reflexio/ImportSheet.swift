@@ -124,7 +124,7 @@ struct ImportSheet: View {
             selection = nil
             run {
                 guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { throw ImportError.unavailable }
+                      let image = Camera.thumbnail(data) else { throw ImportError.unavailable }
                 try Task.checkCancellation()
                 review(image)
             }
@@ -161,7 +161,7 @@ struct ImportSheet: View {
             }.value
             try Task.checkCancellation()
             if image {
-                guard let photo = UIImage(data: bytes) else { throw ImportError.unavailable }
+                guard let photo = Camera.thumbnail(bytes) else { throw ImportError.unavailable }
                 review(photo)
             } else {
                 filename = url.lastPathComponent
