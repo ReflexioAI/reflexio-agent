@@ -932,6 +932,17 @@
     "Access changed. Your draft is still here. Review it before saving.": "権限が変更されました。保存前に下書きを確認してください。",
     "Restore workspace access to save this assignment.": "この割り当てを保存するにはワークスペースへのアクセスを復元してください。",
     "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "サーバーの「設定 → デバイス」で許可するか、「設定 → タスク」で制限付き共有を有効にしてください。",
-    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "ペアリング済みの全端末でタスクを表示し、個人タスクを管理できます。委任したタスクの変更にはフルアクセスが必要です。プライバシー保護にはHTTPSをご利用ください。"
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "ペアリング済みの全端末でタスクを表示し、個人タスクを管理できます。委任したタスクの変更にはフルアクセスが必要です。プライバシー保護にはHTTPSをご利用ください。",
+    "Waiting": "待機中",
+    "Skipped": "スキップ",
+    "Run history": "実行履歴",
+    "Useful": "有用",
+    "Partial": "部分的",
+    "Poor": "不十分",
+    "Unrated": "未評価",
+    "Retire": "無効化",
+    "Restore": "復元",
+    "Edit": "編集",
+    "Saving…": "保存中…"
   }
 }

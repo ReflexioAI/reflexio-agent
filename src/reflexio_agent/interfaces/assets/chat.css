@@ -679,6 +679,7 @@ button.stat-card:not(:disabled):hover { background: color-mix(in srgb, var(--ink
 .drawer-facts dt { color: var(--subtle); }
 #drawerBody h3 { margin: 0 0 10px; font-size: .875rem; }
 .drawer-content { min-width: 0; }
+.drawer-content textarea { width: 100%; resize: vertical; }
 #drawerBody pre { margin: 0; padding: 14px; max-height: none; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-size: .8125rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 #drawerBody .tool-source { white-space: pre; font-family: ui-monospace, monospace; tab-size: 4; line-height: 1.55; }
 .transcript { display: grid; gap: 10px; }

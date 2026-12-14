@@ -103,3 +103,20 @@ of the process deadline. Interactive jobs use a PTY with direct line input.
 The agent must ask the host for input approval even when a model reviewed the
 start. Terminal output is excluded from tool-result journal entries. Model
 replies and ordinary foreground tool results still appear in chat history.
+
+### Delegated work
+
+The parent can issue one delegate call or submit up to eight assignments in a
+dependency graph. The coordinator validates the graph and reserves a final
+answer before starting up to three workers. Each worker has a disposable
+workspace, a limited tool set and its own request limit. Attempts count
+against the parent budget. Only declared predecessor answers flow to a
+dependent task. Failure skips descendants while unrelated work continues.
+The parent synthesizes the results. Single delegates retain the existing
+delegated capabilities.
+
+A separate review can rate completed work and propose creating or refining a
+specialist through the existing approval flow. Each role lives in
+`subagents/<name>/instructions.md`, including any specialist memory.
+Adjacent `activity.json` stores bounded ratings and retirement state.
+Retirement excludes a role from subsequent catalog snapshots.
