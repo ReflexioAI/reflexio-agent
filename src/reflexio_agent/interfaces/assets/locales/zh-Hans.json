@@ -4,10 +4,10 @@
     "Saved skill": "已保存技能",
     "Removed skill": "已移除技能",
     "Undo": "撤销",
-    "Undoing\u2026": "正在撤销…",
+    "Undoing…": "正在撤销…",
     "Skill change undone": "已撤销技能更改",
     "This change can no longer be undone.": "此更改已无法撤销。",
-    "Couldn\u2019t undo. Try again.": "撤销失败，请重试。",
+    "Couldn’t undo. Try again.": "撤销失败，请重试。",
     "Wait for the current reply to finish.": "请等待当前回复完成。",
     "Update your photo, contact details and personal introduction.": "编辑照片、联系方式和提供给 Reflexio 的个人简介。",
     "Choose your language and how Reflexio runs commands.": "选择界面语言和 Reflexio 执行命令的方式。",
@@ -956,6 +956,11 @@
     "Saving…": "保存中…",
     "Manage specialist": "管理专家",
     "Discard unsaved changes?": "放弃未保存的更改？",
-    "Discard": "放弃"
+    "Discard": "放弃",
+    "Saved specialist": "已保存专家",
+    "Removed specialist": "已删除专家",
+    "Specialist change undone": "已撤销专家更改",
+    "Reviewing memories, skills and specialists…": "正在检查记忆、技能和专家…",
+    "Refine memories, skills and specialists": "优化记忆、技能和专家"
   }
 }

@@ -4,10 +4,10 @@
     "Saved skill": "スキルを保存しました",
     "Removed skill": "スキルを削除しました",
     "Undo": "元に戻す",
-    "Undoing\u2026": "元に戻しています…",
+    "Undoing…": "元に戻しています…",
     "Skill change undone": "スキルの変更を元に戻しました",
     "This change can no longer be undone.": "この変更はもう元に戻せません。",
-    "Couldn\u2019t undo. Try again.": "元に戻せませんでした。もう一度お試しください。",
+    "Couldn’t undo. Try again.": "元に戻せませんでした。もう一度お試しください。",
     "Wait for the current reply to finish.": "現在の返信が終わるまでお待ちください。",
     "Update your photo, contact details and personal introduction.": "写真や連絡先、Reflexio に伝える自己紹介を編集します。",
     "Choose your language and how Reflexio runs commands.": "言語と Reflexio のコマンド実行方法を選びます。",
@@ -956,6 +956,11 @@
     "Saving…": "保存中…",
     "Manage specialist": "スペシャリストを管理",
     "Discard unsaved changes?": "保存していない変更を破棄しますか？",
-    "Discard": "破棄"
+    "Discard": "破棄",
+    "Saved specialist": "スペシャリストを保存しました",
+    "Removed specialist": "スペシャリストを削除しました",
+    "Specialist change undone": "スペシャリストの変更を元に戻しました",
+    "Reviewing memories, skills and specialists…": "メモリ、スキル、スペシャリストを確認中…",
+    "Refine memories, skills and specialists": "メモリ、スキル、スペシャリストを改善"
   }
 }

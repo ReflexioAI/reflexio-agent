@@ -3,9 +3,10 @@ from uuid import uuid4
 
 import pytest
 
-from reflexio_agent.components import apply, digest, propose, target
+from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import settings
 from reflexio_agent.context import Catalog
+from reflexio_agent.conversation_learning import InvalidLearningResponse, extract
 from reflexio_agent.core import engine
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.models import Requests
@@ -102,26 +103,16 @@ def test_review_and_reuse(env, monkeypatch):
     review = dict(id="one", quality="useful", name="editor", instructions=body)
     monkeypatch.setattr(env.requests, "ask", lambda *args: {"reviews": [review]})
 
-    def evaluate(job):
-        return library.evaluate(env, {"one": job}, {"one": {"reply": "done"}}, "source")
-
-    proposal = evaluate(A)
-    assert proposal == evaluate(A) and not target("subagents", "editor").exists()
-    apply(proposal["editor"])
-    env.catalog = Catalog.load()
+    library.evaluate(env, {"one": A}, {"one": {"reply": "done"}})
+    assert env.session.events()[-1]["data"]["quality"] == "useful"
+    assert not target("subagents", "editor").exists()
+    apply(propose("subagents", "editor", body, []))
     saved = dict(A, name="editor", instructions=body)
-    assert evaluate(A) == {}
-    assert evaluate(saved) == {}
-    review.update(name="other")
-    assert evaluate(A) == {}
-    assert evaluate(saved) == {}
-    review.update(name="editor", instructions=body + " Check units.")
-    change = evaluate(saved)
+    library.evaluate(env, {"one": saved}, {"one": {"reply": "done"}})
     assert library.info("editor")["runs"][-1]["quality"] == "useful"
-    apply(change["editor"])
-    library.remember("editor", body, "poor")
-    assert len(library.info("editor")["runs"]) == 3
-    revision = digest(review["instructions"])
+    library.remember("editor", "obsolete", "poor")
+    assert len(library.info("editor")["runs"]) == 1
+    revision = digest(body)
     library.manage("editor", revision, "retire")
     assert ("subagents", "editor") not in Catalog.load().entries
     library.manage("editor", revision, "restore")
@@ -134,16 +125,87 @@ def test_review_and_reuse(env, monkeypatch):
     ]:
         with pytest.raises(ValueError):
             library.manage("editor", rev, action, text)
-    review.update(name="../bad")
-    assert evaluate(A) == {}
     review.clear()
-    assert evaluate(A) == {}
-    assert env.session.events()[-1]["kind"] == "learning_warning"
+    library.evaluate(env, {"one": A}, {"one": {"reply": "done"}})
+    assert env.session.events()[-2]["kind"] == "learning_warning"
+    assert env.session.events()[-1]["data"]["quality"] == "unrated"
+
+
+@pytest.mark.evaluation
+def test_automatic_lifecycle(env, monkeypatch):
+    message = "I do this check every week"
+    user = env.event("user", message)
+    use = env.event("specialist_used", dict(name=None, revision=None, quality="useful"))
+    env.event("finished", "complete")
+    body = "Review totals.\n## Specialist memory\nCheck units."
+    change: dict = dict(
+        kind="subagents", name="auditor", body=body, sources=[user["id"], use["id"]], quote=message
+    )
+    monkeypatch.setattr(env.requests, "ask", lambda *_: {"changes": [change]})
+
+    def learn(**kwargs):
+        return extract(env.session.events(), env.requests, Catalog.load(), **kwargs)
+
+    path = target("subagents", "auditor")
+    (created,) = learn()
+    assert path.read_text() == body
+    assert created["subagent"] == "auditor"
+    with pytest.raises(InvalidLearningResponse):
+        learn()
+    saved = env.event(
+        "specialist_used", dict(name="auditor", revision=digest(body), quality="partial")
+    )
+    feedback = env.event("user", "Also check rounding")
+    change.update(
+        body=body + " Check rounding.",
+        quote=feedback["data"],
+        sources=[saved["id"], feedback["id"]],
+    )
+    with pytest.raises(InvalidLearningResponse):
+        learn(turn_versions={})
+    (updated,) = learn(offline=True)
+    assert path.read_text().endswith("Check rounding.")
+    with pytest.raises(InvalidLearningResponse):
+        learn(offline=True)
+    undo(updated["change"])
+    assert path.read_text() == body
+    with pytest.raises(InvalidLearningResponse):
+        learn(turn_started=1)
+    change.update(body="Lose prior lessons")
+    with pytest.raises(InvalidLearningResponse):
+        learn()
+    library.remember("auditor", body, "partial")
+    revoke = env.event("user", "Please delete auditor now")
+    change.update(body=None, quote=revoke["data"], sources=[revoke["id"]])
+    (removed,) = learn()
+    assert removed["removed"] and not path.exists()
+    undo(removed["change"])
+    assert library.info("auditor")["runs"][0]["quality"] == "partial"
+    assert path.read_text() == body
+    undo(created["change"])
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "body,quote",
+    [
+        (None, "My weekly job"),
+        ("", "My weekly job"),
+        ("Do it", "Fake evidence"),
+        ("Do it", "My weekly job"),
+    ],
+)
+def test_reject_unsupported_changes(env, monkeypatch, body, quote):
+    user = env.event("user", "My weekly job")
+    item = dict(kind="subagents", name="week", body=body, quote=quote, sources=[user["id"]])
+    monkeypatch.setattr(env.requests, "ask", lambda *_: {"changes": [item]})
+    with pytest.raises(InvalidLearningResponse):
+        extract(env.session.events(), env.requests, env.catalog)
+    assert not target("subagents", "week").exists()
 
 
 def test_invalid_history(env):
-    apply_id = library.suggest(A, dict(name="audit", instructions="Review"), "source", env.catalog)
-    apply(apply_id)
+    apply(propose("subagents", "audit", "Review", []))
     library.metadata("audit").write_text("{}")
     assert ("subagents", "audit") not in Catalog.load().entries
 

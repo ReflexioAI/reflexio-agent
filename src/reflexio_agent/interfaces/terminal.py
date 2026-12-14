@@ -171,7 +171,13 @@ def terminal_host_prompt():
 
 
 # Notices include learning warnings, such as rules that no longer fit the prompt.
-LEARNING_UPDATES = {"memory_updated", "skill_updated", "learning_warning", "notice"}
+LEARNING_UPDATES = {
+    "memory_updated",
+    "skill_updated",
+    "subagent_updated",
+    "learning_warning",
+    "notice",
+}
 
 
 class LearningNotices:

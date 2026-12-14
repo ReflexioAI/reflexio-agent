@@ -115,8 +115,12 @@ dependent task. Failure skips descendants while unrelated work continues.
 The parent synthesizes the results. Single delegates retain the existing
 delegated capabilities.
 
-A separate review can rate completed work and propose creating or refining a
-specialist through the existing approval flow. Each role lives in
+The assignment reviewer records quality and the exact revision used. The shared
+learning pass can create, revise or remove a specialist using quoted user evidence.
+The next turn can reference the previous assignment when interpreting corrections.
+Manual `/tune` requires feedback after use of the current revision. Writes check
+the live revision under the change lock and record the previous instructions for
+undo. Undoing a removal also restores the saved ratings. Each role lives in
 `subagents/<name>/instructions.md`, including any specialist memory.
 Adjacent `activity.json` stores bounded ratings and retirement state.
 Retirement excludes a role from subsequent catalog snapshots.
