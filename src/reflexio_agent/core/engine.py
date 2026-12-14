@@ -153,6 +153,8 @@ class Environment:
         )
 
     def dispatch(self, tool, args, source):
+        if tool == "notify" and self.capabilities.phone_time:
+            return notifications.phone_proposal(args, self.capabilities.phone_time)
         if tool == "notify" and self.capabilities.notifications:
             self.requests.check()
             return notifications.execute(self.session.id, args)

@@ -33,6 +33,7 @@ class Capabilities:
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
+    phone_time: str = ""
     notifications: bool = False
     task_access: bool = False
 
@@ -50,6 +51,7 @@ class Capabilities:
             review_host=False,
             app_access=False,
             personal_access=False,
+            phone_time="",
             notifications=False,
             task_access=False,
         )

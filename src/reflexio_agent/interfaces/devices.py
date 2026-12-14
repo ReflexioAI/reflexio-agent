@@ -56,16 +56,29 @@ class DevicePresence:
         # The client-provided display ID never authorizes a request. Bind grants to
         # a separate server-issued key, kept only for this connection's lifetime.
         self.grants: dict[tuple[str, str], tuple[str, Access]] = {}
+        self.push_tokens: dict[str, str] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
     def access(self, scheme: str, key: str) -> Access:
         with self.lock:
             return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
 
+    def phone_push(self, key: str, token: str | None = None) -> str:
+        with self.lock:
+            if ("https", key) not in self.grants or not self.grants["https", key][1].workspace:
+                return ""
+            if token is not None:
+                if token and not re.fullmatch(r"(?:[0-9a-f]{2}){16,256}", token):
+                    raise ValueError("Invalid push destination.")
+                self.push_tokens[key] = token
+            return self.push_tokens.get(key, "")
+
     def approve(self, code: str, enabled: bool):
         with self.lock:
             for connection, (label, _) in self.grants.items():
                 if label == code:
+                    if not enabled:
+                        self.push_tokens.pop(connection[1], None)
                     self.grants[connection] = (code, Access.WORKSPACE if enabled else Access.PAIRED)
                     return
             raise ValueError("Connection expired.")
@@ -109,6 +122,7 @@ class DevicePresence:
                 oldest = next(iter(self.devices))
                 self.devices.pop(oldest)
                 if not oldest[0]:
+                    self.push_tokens.pop(oldest[1], None)
                     for protocol in ("http", "https"):
                         self.grants.pop((protocol, oldest[1]), None)
         return result

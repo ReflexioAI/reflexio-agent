@@ -37,6 +37,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     let browser: WKWebView
     @Published var confirmDisconnect = false
     @Published var notice: String?
+    @Published var pushEnabled = false
+    @Published var phoneAlert: PhoneAlert?
     @Published var importing = false
     @Published var permissions = false
     @Published var ready = false
@@ -110,6 +112,13 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 event.target.checked ? 'usageOn' : 'usageOff');
         });
         const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
+        document.documentElement.setAttribute('data-phone-alerts', '');
+        document.addEventListener('click', event => {
+            const button = event.target.closest?.('button[data-phone-alert]');
+            if (event.isTrusted && button) {
+                window.webkit.messageHandlers.phoneActions.postMessage(JSON.parse(button.dataset.phoneAlert));
+            }
+        });
         const general = document.querySelector('#generalNav');
         if (general) {
             const button = document.createElement('button');
@@ -120,6 +129,11 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             button.append('Permissions');
             button.onclick = event => { if (event.isTrusted) permissions(); };
             general.after(button);
+            const alerts = document.createElement('button');
+            alerts.type = 'button';
+            alerts.textContent = 'Alarms & reminders';
+            alerts.onclick = event => { if (event.isTrusted) window.webkit.messageHandlers.phoneActions.postMessage('alerts'); };
+            button.after(alerts);
         }
         // Observe the gesture without taking over vertical scrolling or taps.
         const chat = document.querySelector('#chat');
@@ -359,13 +373,27 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
     init(_ connection: Connection) { self.connection = connection }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let connection, let action = message.body as? String,
+        guard message.frameInfo.isMainFrame, let connection,
               let url = connection.browser.url, connection.server.permits(url), url.path != "/pair" else { return }
+        guard connection.phoneAlert == nil else { return }
+        if let data = message.body as? [String: String], connection.ready, !connection.importing, !connection.permissions {
+            if let proposal = PhoneAlert.proposal(data) {
+                connection.phoneAlert = proposal
+            } else {
+                connection.notice = "Check the date and time. This time may not exist in your time zone."
+            }
+            return
+        }
+        guard let action = message.body as? String else { return }
         if action == "usageOn" || action == "usageOff" {
             UserDefaults.standard.set(action == "usageOn", forKey: "showUsageBar")
             return
         }
         guard connection.ready, !connection.importing, !connection.permissions else { return }
+        if action == "alerts" {
+            connection.phoneAlert = PhoneAlert()
+            return
+        }
         if action == "permissions" {
             connection.permissions = true
             return

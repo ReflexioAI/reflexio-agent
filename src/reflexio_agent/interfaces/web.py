@@ -48,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import dashboard, mac_privacy, places
+from reflexio_agent.interfaces import apple_push, dashboard, mac_privacy, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import Access, DevicePresence
@@ -92,6 +92,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/iphone-push": {"token": str},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
@@ -830,6 +831,16 @@ def serve(
                     raise BadRequest(str(exc)) from exc
             return session, text, image, document, document_size
 
+        def register_push(self, token):
+            if self.scheme() != "https" or not self.access().workspace:
+                return self.reply(403, {"error": "Connect with workspace access over HTTPS."})
+            if token and not apple_push.configured():
+                return self.reply(503, {"error": "Apple push is not configured on this server."})
+            key = self.headers.get("X-Reflexio-Connection", "")
+            if devices.phone_push(key, token) != token:
+                return self.reply(403, {"error": "Connection expired."})
+            return self.reply(200, {})
+
         def start_chat(self, s, args, document_size):
             task_after = None
             terminal_mode = args.get("terminal_mode", "ask")
@@ -904,7 +915,11 @@ def serve(
                     raise ValueError(f"{target} is blocked in Computer Use settings.")
 
             access = self.access()
+            phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
             capabilities = Capabilities(
+                phone_time=phone_time
+                if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
+                else "",
                 html_preview=True,
                 browser_prompt=request_access,
                 paired_chrome=chrome,
@@ -920,6 +935,13 @@ def serve(
                 notifications=access.administer and alert_host,
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
+            )
+
+            key = self.headers.get("X-Reflexio-Connection", "")
+            push = (
+                devices.phone_push(key)
+                if capabilities.phone_time and self.scheme() == "https"
+                else ""
             )
 
             def work():
@@ -944,6 +966,8 @@ def serve(
                     with activity_lock:
                         active_chats.discard(s.id)
                     reservation.release()
+                if push and devices.phone_push(key) == push:
+                    apple_push.send(push)
 
             with activity_lock:
                 stopping = bool(shutdown_action)
@@ -1169,6 +1193,8 @@ def serve(
                 args, document_size = self.read_post_body(size)
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
+                if self.path == "/iphone-push":
+                    return self.register_push(args["token"])
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})

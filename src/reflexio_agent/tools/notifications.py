@@ -78,6 +78,31 @@ def record(state, kind, body, now, session="", interrupt=False):
     state["pending"] = [*state["pending"][-29:], item]
 
 
+def phone_proposal(args, now: str):
+    """A display-only proposal. The server cannot schedule an iPhone alert."""
+    kind, at, title = args.get("op"), args.get("at"), args.get("message")
+    if (
+        kind not in ("alarm", "reminder")
+        or not isinstance(title, str)
+        or not 0 < len(title.strip()) <= 120
+    ):
+        raise ValueError("Choose alarm or reminder and a label of up to 120 characters.")
+    if (
+        not isinstance(at, str)
+        or datetime.strptime(at, "%Y-%m-%dT%H:%M").isoformat(timespec="minutes") != at
+        or at <= now
+    ):
+        raise ValueError("Choose a future iPhone time using YYYY-MM-DDTHH:MM.")
+    return dict(
+        type="iphone.alert",
+        id=str(uuid4()),
+        kind=kind,
+        at=at,
+        title=title.strip(),
+        status="needs confirmation on iPhone",
+    )
+
+
 def execute(session, args):
     now = datetime.now()
     op = args["op"]

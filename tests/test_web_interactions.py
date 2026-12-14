@@ -3539,3 +3539,27 @@ def test_local_mac_awake_setting(chat_page, tmp_path):
     page.locator("#interfaceLanguage").select_option("zh-Hans")
     expect(page.get_by_label("保持 Mac 唤醒")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+
+def test_phone_alarm_confirmation(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.tools.notifications import phone_proposal
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    proposal = phone_proposal(
+        dict(op="alarm", message="Wake up", at="2030-01-01T08:00"), "2029-12-31T22:00"
+    )
+    session.add(str(uuid4()), "tool_result", dict(tool="notify", result=proposal))
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    expect(chat_page.get_by_text("Confirm on iPhone", exact=False)).to_be_visible()
+    chat_page.add_init_script(
+        "document.addEventListener('DOMContentLoaded',()=>document.documentElement.setAttribute('data-phone-alerts',''))"
+    )
+    chat_page.reload()
+    button = chat_page.get_by_role("button", name=re.compile("Review alarm"))
+    expect(button).to_be_visible()
+    assert button.evaluate("el => JSON.parse(el.dataset.phoneAlert)") == proposal
