@@ -147,15 +147,20 @@ The app and CLI share the same default profile at ~/.reflexio-agent.
 
 Merging to main leaves installed apps alone. To ship a stable release, bump the
 project version to a higher major.minor.patch, refresh the lock, then build from
-the reviewed commit. Use a Developer ID Application signature with hardened
-runtime for the app and its nested code, notarize and staple the app. The local
-preview builder alone does **not** perform these distribution steps.
+the reviewed commit. On each target Mac architecture, use a Developer ID
+Application identity and a validated notarytool Keychain profile.
 
-On each matching Mac architecture, run
-`uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`
-on the final signed app. The command checks the architecture, signature and
-stapled ticket before generating a ZIP and Electron JSON feed in dist.
-Create a signed, notarized DMG of the same bundle for manual installs.
+```sh
+uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
+  --identity "Developer ID Application: YOUR NAME (TEAMID)" --profile reflexio-notary
+```
+
+This signs the nested runtimes and app, submits the app to Apple, staples its
+ticket, generates the ZIP and feed in dist, then signs and notarizes the DMG.
+Omit both flags for a local preview. To regenerate the feed from an already
+signed and stapled app use
+`uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`.
+
 Upload the DMG, `Reflexio-Agent-<arch>.json` and `Reflexio-Agent-<arch>.zip`
 for each supported architecture (arm64 or x86_64) to a draft GitHub Release
 tagged `v<version>`. Publish it as latest only once the assets are ready. Never
