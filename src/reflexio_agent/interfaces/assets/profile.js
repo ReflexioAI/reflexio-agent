@@ -205,7 +205,7 @@ function setupProfile(el, api, post, showProfile, available) {
     clock.textContent = `${date} · ${time}`;
     clockTimer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
   }
-  setupProfileRegion(el, api, menu, available);
+  if (fields) setupProfileRegion(el, api, menu, available);
   menu.addEventListener("beforetoggle", event => {
     clearTimeout(clockTimer);
     if (event.newState === "open") updateClock();
@@ -239,6 +239,7 @@ function setupProfile(el, api, post, showProfile, available) {
     for (const badge of document.querySelectorAll(".account-toggle .avatar, #editProfile .avatar")) {
       paintAvatar(badge, saved.name, saved.avatar);
     }
+    if (!fields) return;
     el("#profileName").value = saved.name;
     el("#profileEmail").value = saved.email;
     el("#profileHomeAddress").value = saved.home_address ?? "";
@@ -262,8 +263,7 @@ function setupProfile(el, api, post, showProfile, available) {
   }
   async function load() {
     const request = ++loading;
-    fields.disabled = true;
-    save.hidden = true;
+    if (fields) fields.disabled = save.hidden = true;
     try {
       const response = await api("/profile");
       if (!response.ok) throw Error("Could not load profile.");
@@ -271,9 +271,9 @@ function setupProfile(el, api, post, showProfile, available) {
       if (request !== loading) return;
       saved = profile;
       draw();
-      fields.disabled = false;
+      if (fields) fields.disabled = false;
     } catch {
-      if (request === loading) status.textContent = localize("Could not load profile. Reopen it to retry.");
+      if (fields && request === loading) status.textContent = localize("Could not load profile. Reopen it to retry.");
     }
   }
   function open() {
@@ -284,53 +284,55 @@ function setupProfile(el, api, post, showProfile, available) {
       void load();
     }
   }
-  el("#editProfile").onclick = el("#profileNav").onclick = open;
-  fields.oninput = () => { status.textContent = ""; preview(); };
-  el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
-  el("#avatarFile").onchange = async event => {
-    const file = event.target.files[0];
-    if (!file) return;
-    event.target.value = "";
-    busy = fields.disabled = true;
-    try {
-      if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-        throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
-      }
-      const bitmap = await createImageBitmap(file);
+  if (fields) bindEditor();
+  function bindEditor() {
+    el("#editProfile").onclick = el("#profileNav").onclick = open;
+    fields.oninput = () => { status.textContent = ""; preview(); };
+    el("#removeAvatar").onclick = () => { avatar = ""; preview(); };
+    el("#avatarFile").onchange = async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = "";
+      busy = fields.disabled = true;
       try {
-        const size = Math.min(bitmap.width, bitmap.height);
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 160;
-        canvas.getContext("2d").drawImage(bitmap, (bitmap.width-size)/2, (bitmap.height-size)/2, size, size, 0, 0, 160, 160);
-        avatar = canvas.toDataURL("image/png");
+        if (file.size > 8 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          throw Error("Choose a PNG, JPEG or WebP photo under 8 MB.");
+        }
+        const bitmap = await createImageBitmap(file);
+        try {
+          const size = Math.min(bitmap.width, bitmap.height);
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 160;
+          canvas.getContext("2d").drawImage(bitmap, (bitmap.width-size)/2, (bitmap.height-size)/2, size, size, 0, 0, 160, 160);
+          avatar = canvas.toDataURL("image/png");
+        } finally {
+          bitmap.close();
+        }
+        preview();
+        status.textContent = "";
+      } catch (err) {
+        status.textContent = err.message || localize("Could not read photo.");
       } finally {
-        bitmap.close();
+        busy = fields.disabled = false;
       }
-      preview();
-      status.textContent = "";
-    } catch (err) {
-      status.textContent = err.message || localize("Could not read photo.");
-    } finally {
-      busy = fields.disabled = false;
-    }
-  };
-  el("#profileForm").onsubmit = async event => {
-    event.preventDefault();
-    if (fields.disabled) return;
-    const changes = profileChanges();
-    if (!Object.keys(changes).length) return;
-    busy = fields.disabled = true;
-    try {
-      saved = await post("/profile", changes);
-      draw();
-      status.textContent = localize("Profile saved.");
-    } catch {
-      status.textContent = localize("Could not save profile. Please try again.");
-    } finally {
-      busy = fields.disabled = false;
-    }
-  };
-
+    };
+    el("#profileForm").onsubmit = async event => {
+      event.preventDefault();
+      if (fields.disabled) return;
+      const changes = profileChanges();
+      if (!Object.keys(changes).length) return;
+      busy = fields.disabled = true;
+      try {
+        saved = await post("/profile", changes);
+        draw();
+        status.textContent = localize("Profile saved.");
+      } catch {
+        status.textContent = localize("Could not save profile. Please try again.");
+      } finally {
+        busy = fields.disabled = false;
+      }
+    };
+  }
   const themes = Array.from(menu.querySelectorAll("[data-theme]"));
   function markTheme() {
     for (const button of themes) {

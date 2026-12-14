@@ -50,6 +50,33 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 On a Mac, use **Settings → General → Keep Mac awake** for long runs with the display off. Choose **While service runs** for overnight availability, including gaps between scheduled tasks. [Mac sleep settings](docs/chat.md#keep-mac-awake)
 
+## Choose which pages to keep
+
+In desktop or web chat on the service computer, ask “Remove Dashboard and keep
+my data.” Review the proposed change and confirm it. You can also type
+`/interface remove tasks` or `/interface restore settings` directly. Reopen
+other clients to pick up the change. Tasks, reminders and chat history survive.
+On iPhone, open the sidebar and use Agent details for native controls if Settings
+is absent. Update the iPhone app before removing Settings.
+
+Ask for a single HTML document in chat to try a layout. Use
+`/interface save my-board` to keep the latest preview as a static host-only page.
+Scripts are disabled. Removing a custom page deletes its saved copy. The original
+chat stays. Theme and notification quiet hours can also be proposed in chat,
+for example `/interface quiet 22:00-08:00`. Restore Settings for provider setup
+and permissions. Host recovery works even without a configured AI provider.
+
+```sh
+reflexio-agent interface list
+reflexio-agent interface restore settings
+reflexio-agent interface save my-board ./board.html
+reflexio-agent interface remove my-board
+```
+
+The standard installation keeps factory copies for offline recovery. Removing a
+built-in deletes its installed files under `~/.reflexio-agent/interfaces`.
+See [lean builds](docs/development.md#lean-builds) to omit factory copies too.
+
 ## Run commands on your computer
 
 Ask “Is Docker ready on this computer?” With **Ask for approval** in **Settings → General**, a banner above the composer lets you review each batch that needs to run on the host. Choose **Workspace only** to keep chat commands in the isolated Docker workspace. Use `service start --no-host-commands` to disable host commands and Mac app launching for the service.

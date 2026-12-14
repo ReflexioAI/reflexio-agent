@@ -135,7 +135,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 window.webkit.messageHandlers.phoneActions.postMessage(JSON.parse(button.dataset.phoneAlert));
             }
         });
-        const general = document.querySelector('#generalNav');
+        const general = document.querySelector('#generalNav') || document.querySelector('#switchAgent');
         if (general) {
             const button = document.createElement('button');
             button.type = 'button';
@@ -206,15 +206,15 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             } else {
                 action('iPhone access requires HTTPS', '+', permissions);
             }
-            const settings = document.querySelector('#generalPage .settings-content');
-            if (settings) {
-                const exit = document.createElement('button');
-                exit.type = 'button';
-                exit.id = 'phoneDisconnect';
-                exit.textContent = 'Disconnect from server';
-                exit.onclick = event => { if (event.isTrusted) disconnect(); };
-                settings.append(exit);
-            }
+        }
+        const settings = document.querySelector('#generalPage .settings-content') || document.querySelector('#hostDetails');
+        if (settings) {
+            const exit = document.createElement('button');
+            exit.type = 'button';
+            exit.id = 'phoneDisconnect';
+            exit.textContent = 'Disconnect from server';
+            exit.onclick = event => { if (event.isTrusted) disconnect(); };
+            settings.append(exit);
         }
         """
 
@@ -272,7 +272,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                let target = action.request.url, ["https", "http"].contains(target.scheme ?? "") {
                 UIApplication.shared.open(target)
             } else if action.targetFrame?.isMainFrame == true {
-                notice = String(localized: "To change servers, open Settings → General → Disconnect from server.")
+                notice = String(localized: "To change servers, use Disconnect from server in General or the server menu.")
             }
             return
         }
@@ -320,7 +320,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let url = webView.url, server.permits(url) else { return }
         guard url.path != "/pair" else { return }
         // Keep the native exit available if the service returned an unfamiliar page.
-        webView.evaluateJavaScript("!!document.querySelector('#generalPage #phoneDisconnect')") { [weak self] found, _ in
+        webView.evaluateJavaScript("!!document.querySelector('#chat textarea') && !!document.querySelector('#phoneDisconnect')") { [weak self] found, _ in
             guard let self, !self.loading, self.browser.url == url else { return }
             self.ready = found as? Bool == true
         }

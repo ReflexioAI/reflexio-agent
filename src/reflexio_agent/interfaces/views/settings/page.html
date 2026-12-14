@@ -1,0 +1,175 @@
+  <main id="devicesPage" class="settings-page settings-pane" aria-labelledby="devicesNav" hidden>
+    <section class="settings-content">
+      <header class="page-intro">
+        <h1>Devices</h1>
+        <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
+      </header>
+      <p class="settings-hint" id="externalService" hidden>Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.</p>
+      <section id="networkSharing" class="settings-card settings-group" hidden>
+        <div class="settings-row">
+          <div><label for="shareNetwork">Allow connections on local network</label>
+            <p class="settings-hint" id="networkHint">Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.</p>
+          </div>
+          <input id="shareNetwork" class="settings-switch" type="checkbox" role="switch" aria-describedby="networkHint">
+        </div>
+        <div id="shareDetails" hidden>
+          <div class="settings-row">
+            <div><h2>Manual pairing code</h2><output id="shareCode"></output></div>
+            <button type="button" id="rotateCode" title="Regenerate pairing code" aria-label="Regenerate pairing code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+          </div>
+          <p class="settings-hint">Scan and confirm the matching number. Each QR code works once for five minutes.</p>
+          <div id="shareLinks"></div>
+        </div>
+        <p class="settings-status" id="networkStatus" role="status"></p>
+      </section>
+      <section id="connectionAccess" class="settings-card" hidden>
+        <div class="settings-row">
+          <div><h2 id="connectionRole">Paired device</h2><p class="settings-hint" id="connectionCode"></p></div>
+          <button type="button" id="refreshAccess">Check again</button>
+        </div>
+      </section>
+      <p id="devicesStatus" class="settings-status" role="status"></p>
+      <ul id="deviceList" class="settings-card" aria-label="Devices" aria-describedby="deviceListHint"></ul>
+    </section>
+  </main>
+  <main id="alertsPage" class="settings-page settings-pane" aria-labelledby="alertsNav" hidden>
+    <div class="settings-content">
+      <header class="page-intro">
+        <h1>Notifications</h1>
+        <p>Choose which updates you receive and when.</p>
+      </header>
+      <p id="alertStatus" class="settings-status" role="status"></p>
+      <button id="alertRecover" hidden></button>
+      <div id="alertPanel" hidden>
+        <section class="settings-card settings-group">
+          <div class="settings-row">
+            <div><label for="alert-enabled">Allow notifications</label><p id="alert-enabled-hint" class="settings-hint">Keep Reflexio Desktop open or minimized to receive alerts.</p></div>
+            <input id="alert-enabled" aria-describedby="alert-enabled-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">What you receive</h2>
+          <div class="settings-row">
+            <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
+            <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">Get one alert for tasks that become due together. Unchanged deadlines stay silent.</p></div>
+            <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-tasks">Your tasks</label><p class="settings-hint" id="alert-tasks-hint">When work finishes, stops or needs a decision.</p></div>
+            <input id="alert-tasks" aria-describedby="alert-tasks-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-reminders">Reminders and watches</label><p class="settings-hint" id="alert-reminders-hint">Scheduled reminders and changes to watched pull requests.</p></div>
+            <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">Quiet hours</h2>
+          <div class="settings-row">
+            <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint" id="alert-quiet-hint">Scheduled reminders still arrive on time.</p></div>
+            <input id="alert-quiet" aria-describedby="alert-quiet-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-start">Quiet hours start</label></div>
+            <input id="alert-start" type="time" required>
+          </div>
+          <div class="settings-row settings-action-row">
+            <div><label for="alert-end">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
+            <input id="alert-end" aria-describedby="alert-end-hint" type="time" required>
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <h2 class="settings-group-heading">Preferences</h2>
+          <div class="settings-row">
+            <div><label for="alert-sound">Play sound</label></div>
+            <input id="alert-sound" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-previews">Show message previews</label><p class="settings-hint" id="alert-previews-hint">Task results and reminders may appear on your lock screen.</p></div>
+            <input id="alert-previews" aria-describedby="alert-previews-hint" class="settings-switch" type="checkbox" role="switch">
+          </div>
+          <div class="settings-row">
+            <div><label for="alert-active">Notify while viewing the conversation</label></div>
+            <input id="alert-active" class="settings-switch" type="checkbox" role="switch">
+          </div>
+        </section>
+        <section class="settings-card settings-group">
+          <div class="settings-group-heading">
+            <h2>Reminders and watches</h2>
+            <p class="settings-hint">Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
+          </div>
+          <div id="alertJobs" class="settings-group"></div>
+        </section>
+        <section class="settings-card settings-group">
+          <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh">Refresh</button></div>
+          <div id="alertRecent" class="settings-group"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <main id="vaultPage" class="settings-page settings-pane" aria-labelledby="vaultNav" hidden>
+    <section class="settings-content">
+      <header class="page-intro">
+        <h1>Notes</h1>
+        <p>Choose where Reflexio reads and writes your Markdown notes.</p>
+      </header>
+      <section class="settings-card settings-group" aria-labelledby="vaultFolderHeading">
+        <div class="settings-row settings-action-row">
+          <div>
+            <h2 id="vaultFolderHeading">Notes folder</h2>
+            <p id="vaultCurrent" class="settings-hint vault-path" hidden></p>
+            <p id="vaultEmpty" class="settings-hint" hidden>No folder connected</p>
+            <p id="vaultObsidian" class="settings-hint" hidden>In Obsidian, choose Open folder as vault and select this folder.</p>
+            <p id="vaultStatus" class="settings-status" role="status"></p>
+          </div>
+          <button type="button" id="vaultManage" aria-haspopup="dialog" disabled>Choose folder</button>
+        </div>
+      </section>
+      <section id="vaultAutomation" class="settings-card settings-group" aria-labelledby="vaultAutomationHeading" hidden>
+        <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Automatic session notes</h2></div>
+        <div class="settings-row">
+          <div>
+            <label for="vaultCapture">Save notes for useful attachments</label>
+            <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
+            <p id="vaultCaptureStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultCapture" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultCaptureHint">
+        </div>
+        <div class="settings-row">
+          <div>
+            <label for="vaultUpdate">Keep session notes up to date</label>
+            <p id="vaultUpdateHint" class="settings-hint">Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.</p>
+            <p id="vaultUpdateStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultUpdate" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultUpdateHint">
+        </div>
+      </section>
+      <p class="settings-hint">From chats on this computer, Reflexio can read, edit, and move notes to the folder’s trash. Your selected AI provider may receive notes Reflexio reads.</p>
+    </section>
+  </main>
+  <main id="taskSettingsPage" class="settings-page settings-pane" aria-labelledby="tasksNav" hidden>
+    <div class="settings-content">
+      <header class="page-intro">
+        <h1>Tasks</h1>
+        <p>Manage task files and access from paired devices.</p>
+      </header>
+      <section class="settings-card">
+        <div class="settings-row">
+          <div>
+            <label for="shareTasks">Allow paired devices to access tasks</label>
+            <p class="settings-hint" id="shareTasksHint">Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.</p>
+          </div>
+          <input id="shareTasks" type="checkbox" role="switch" class="settings-switch" aria-describedby="shareTasksHint" disabled>
+        </div>
+        <p id="shareTasksStatus" class="settings-status" role="status"></p>
+      </section>
+      <section class="settings-card">
+        <h2>Task files</h2>
+        <p id="taskFolder" class="settings-hint" role="status"></p>
+      </section>
+    </div>
+  </main>

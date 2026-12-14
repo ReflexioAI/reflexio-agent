@@ -19,6 +19,15 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     resources = files("reflexio_agent")
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
+    if capabilities.interface_commands:
+        tools += (
+            "\nFor an explicit request to change host pages or preferences, propose one command "
+            "on a separate plain line in your final answer. The user must click and confirm. "
+            "Never claim success or use a shell. Examples: /interface remove dashboard "
+            "or /interface restore tasks (built-ins: dashboard, tasks, settings). Removing a page "
+            "keeps data and tools. /interface save my-page keeps the last HTML preview as a static "
+            "page. /interface theme dark (light, dark or system), /interface quiet 22:00-08:00."
+        )
     if capabilities.phone_time:
         tools += (
             f"\n\niPhone local time {capabilities.phone_time}. For an explicit one-time wake-up or "

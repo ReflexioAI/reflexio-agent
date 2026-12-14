@@ -129,3 +129,12 @@ on a conflict and reload the current row after a successful change.
 Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.
 
 Show automatic specialist changes in the same compact notice as learned skills. Offer **Undo** on the notice and keep manual editing and deletion in Dashboard.
+
+## Optional pages
+
+Give a page a single entry point. Keep the navigation button, markup, page styles
+and event bindings together. Removing it must leave no dead links, search results
+or keyboard shortcuts. Keep shared controls in chat, including session search,
+connection recovery and native device actions. Test the smallest layout with
+all optional pages absent. Show the scope and data consequences before a host
+change. A suggested action in a transcript always needs a separate user action.

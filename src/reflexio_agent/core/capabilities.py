@@ -18,6 +18,7 @@ class Capabilities:
 
     # The client renders fenced rich-html replies.
     html_preview: bool = False
+    interface_commands: bool = False
     # Asks the user to approve browser origins, private handoffs and apps.
     browser_prompt: Callable[..., Any] | None = None
     # The host's paired Chrome profile; used only while pairing is enabled.
@@ -53,6 +54,7 @@ class Capabilities:
             personal_access=False,
             phone_time="",
             notifications=False,
+            interface_commands=False,
             task_access=False,
         )
 
