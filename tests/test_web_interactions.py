@@ -2698,13 +2698,20 @@ def test_stopped_turn_retry_reuses_prompt_and_attachment(chat_page, tmp_path, mo
     retry.hover()
     expect(retry.locator(".reply-tip")).to_be_visible()
     expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
+    draft = chat_page.locator("#chat textarea")
+    for directive in ("Use GPT-5 for this chat", "Use low reasoning effort for this message"):
+        draft.fill(directive)
+        draft.press("Enter")
+        chat_page.locator("#saveModel").click()
     with chat_page.expect_request("**/retry") as retry_request:
         retry.click()
     assert retry_request.value.post_data_json["reply"] == stopped["id"]
+    assert retry_request.value.post_data_json["selection"]["effort"] == "low"
     expect(chat_page.get_by_role("region", name="Assistant reply")).to_be_visible()
     expect(chat_page.get_by_role("button", name="View attached image")).to_be_enabled()
     branch = Session(chat_page.evaluate("localStorage.session"))
     assert branch.id != source.id
+    expect(chat_page.locator("#chatModel")).to_contain_text("GPT-5 · Medium")
     rows = branch.events()
     assert [e["data"] for e in rows if e["kind"] == "user"] == [prompt]
     reused = next(e["data"]["artifact"] for e in rows if e["kind"] == "attachment")

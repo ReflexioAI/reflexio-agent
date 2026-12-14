@@ -570,9 +570,11 @@ function setupModels(api, post, current, local, refreshSettings) {
         next.delete(id);
       }
     }
-    if (!id && session && stored(id)) {
-      localStorage.setItem(key(session), JSON.stringify(stored(id)));
-      localStorage.removeItem(key(id));
+    // A retry branches the conversation. Keep the original chat's choice too.
+    const override = stored(id);
+    if (session && session !== id && override) {
+      localStorage.setItem(key(session), JSON.stringify(override));
+      if (!id) localStorage.removeItem(key(id));
     }
     notice.hidden = true;
     sync();
