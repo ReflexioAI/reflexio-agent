@@ -24,8 +24,8 @@ body { font-family: system-ui, sans-serif; }
   --drawer: min(88vw, 400px);
 }
 
-/* Pin and Unpin are also available in the conversation menu. */
-body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
+/* Keep the filled pin visible. The conversation menu handles new pins. */
+body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=false],
 #recents .session-link .icon { display: none; }
 
 @media (max-width: 700px) {

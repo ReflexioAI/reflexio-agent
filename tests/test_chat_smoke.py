@@ -27,17 +27,21 @@ def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str
         {
             "id": str(uuid4()),
             "title": f"Recent topic {index + 1}",
-            "pinned": False,
+            "pinned": index in (3, 11),
             "updated_ms": now - index * 86_400_000,
         }
-        for index in range(12)
+        for index in range(13)
     ]
     chat_page.route("**/sidebar", lambda route: route.fulfill(json=sessions))
     # Reload the document after installing the routes. The launch link only changes its hash.
     chat_page.goto(launch_link)
     chat_page.reload()
-    expect(chat_page.locator("#recents .session-link")).to_have_count(10)
-    # The sidebar previews ten chats; "View all" opens every chat in the dashboard's table.
+    # Pinned rows stay in activity order and do not use the ten recent slots.
+    links = chat_page.locator("#recents .session-link")
+    expect(links).to_have_text(
+        [f"Recent topic {n}" for n in (4, 12, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11)]
+    )
+    expect(chat_page.locator("#recents [aria-pressed=true]").first).to_have_css("opacity", "1")
     chat_page.get_by_role("button", name="View all").click()
     expect(chat_page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
     expect(

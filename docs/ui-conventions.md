@@ -8,12 +8,16 @@ fits the same interaction.
 ## Sidebar sections
 
 Use `.sidebar-heading` for section names in chat, Dashboard, and Settings.
-Use short, sentence-case text such as **Pinned** or **Agent knowledge**.
+Use short, sentence-case text such as **Sessions** or **Agent knowledge**.
 Match the font size of the items in the section. Use the shared muted color
 in both themes and reserve icons for items.
 Use an `h2` for a static group. For collapsible groups, apply the same class to
 the native `summary` inside `details`. Keep the label free of arrows and icons
 while preserving hover, focus, and keyboard controls.
+
+In chat, use one collapsible **Sessions** group. Show all pinned chats first,
+then up to ten unpinned chats. Keep each set in recent activity order. Leave
+the filled pin visible without hover and keep **View all** below the list.
 
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
