@@ -40,11 +40,17 @@ struct Records {
         return text
     }
 
-    static func steps() async throws -> String {
+    static func requestSteps() async throws -> HKHealthStore {
         guard HKHealthStore.isHealthDataAvailable() else { throw ImportError.unavailable }
         let store = HKHealthStore()
         let type = HKQuantityType(.stepCount)
         try await store.requestAuthorization(toShare: [], read: [type])
+        return store
+    }
+
+    static func steps() async throws -> String {
+        let store = try await requestSteps()
+        let type = HKQuantityType(.stepCount)
         let now = Date()
         let start = Calendar.current.startOfDay(for: now)
         let period = HKQuery.predicateForSamples(withStart: start, end: now, options: .strictStartDate)

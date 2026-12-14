@@ -11,6 +11,7 @@ struct Home: View {
     @AppStorage("lastServer") private var lastServer = ""
     @State private var address = ""
     @State private var connection: Connection?
+    @State private var permissions = false
 
     var body: some View {
         NavigationStack {
@@ -43,7 +44,11 @@ struct Home: View {
                     } else if !address.isEmpty {
                         Text("Use the private IPv4 address and port printed by Reflexio.").foregroundStyle(.secondary)
                     }
+                    Button { permissions = true } label: {
+                        Label("Permissions", systemImage: "hand.raised")
+                    }
                 }
+                .sheet(isPresented: $permissions) { PhonePermissions(secure: nil) }
                 .navigationTitle("Reflexio")
                 .onAppear { address = lastServer }
             }
@@ -96,6 +101,7 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
+        .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure) }
         .sheet(isPresented: $connection.importing) { ImportSheet(connection: connection) }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {

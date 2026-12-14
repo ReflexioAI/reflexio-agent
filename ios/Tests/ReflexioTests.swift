@@ -30,6 +30,7 @@ final class ReflexioTests: XCTestCase {
         for secure in [false, true] {
             let result = try await browser.callAsyncJavaScript("""
                 document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
+                    <button id="generalNav">General</button><main id="generalPage"><div class="settings-content"></div></main>
                     <input id="code"><div id="attachment" hidden></div><main id="chat"><header><div id="shortcuts"></div></header></main>`;
                 const location = {protocol: scheme};
                 \(Connection.phoneLayout)
@@ -41,10 +42,43 @@ final class ReflexioTests: XCTestCase {
                 document.querySelector('#attachment').hidden = false;
                 await Promise.resolve();
                 return [hidden, !!address.getClientRects().length, !!document.querySelector('#code').getClientRects().length,
-                        !!document.querySelector('#phoneDisconnect'), enabled, add?.disabled === true];
+                        !!document.querySelector('#generalPage #phoneDisconnect'), !document.querySelector('#shortcuts #phoneDisconnect'),
+                        !!document.querySelector('#phonePermissions'), enabled, add?.disabled === true];
                 """, arguments: ["scheme": secure ? "https:" : "http:"], in: nil, contentWorld: .defaultClient)
-            XCTAssertEqual(result as? [Bool], [true, true, true, true, secure, secure])
+            XCTAssertEqual(result as? [Bool], [true, true, true, true, true, true, secure, secure])
         }
+    }
+
+    @MainActor func testSidebarSwipe() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<button id="sidebarToggle" aria-expanded="false">Menu</button>
+                <main id="chat">Conversation</main><dialog>Search</dialog>`;
+            \(Connection.phoneLayout)
+            const toggle = document.querySelector('#sidebarToggle');
+            let clicks = 0;
+            toggle.onclick = () => { clicks++; toggle.setAttribute('aria-expanded', 'true'); };
+            function swipe(x, dx, dy, end = 'touchend') {
+                const point = (clientX, clientY) => ({clientX, clientY});
+                const send = (type, touches, changedTouches) => chat.dispatchEvent(
+                    Object.assign(new Event(type, {bubbles: true}), {touches, changedTouches}));
+                send('touchstart', [point(x, 90)], []);
+                send(end, [], [point(x + dx, 90 + dy)]);
+            }
+            swipe(100, 100, 0);
+            swipe(2, 8, 0);
+            swipe(2, 80, 130);
+            swipe(2, 100, 0, 'touchcancel');
+            document.querySelector('dialog').open = true;
+            swipe(2, 100, 0);
+            document.querySelector('dialog').open = false;
+            const before = clicks;
+            swipe(2, 100, 0);
+            swipe(2, 100, 0);
+            return [before, clicks];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Int], [0, 1])
     }
 
     @MainActor func testWebKitAttachment() async throws {

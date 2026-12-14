@@ -1,4 +1,5 @@
 import AVFoundation
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -11,6 +12,8 @@ struct ImportSheet: View {
     @State private var working = false
     @State private var operation: Task<Void, Never>?
     @State private var camera = false
+    @State private var selection: PhotosPickerItem?
+    @StateObject private var location = PhoneLocation()
     @State private var files = false
     @State private var failure: String?
 
@@ -56,6 +59,12 @@ struct ImportSheet: View {
                                 }
                             } label: { Label("Take photo", systemImage: "camera") }
                         }
+                        PhotosPicker(selection: $selection, matching: .images) {
+                            Label("Choose photo", systemImage: "photo")
+                        }
+                        Button { preview { try await location.preview() } } label: {
+                            Label("Approximate location", systemImage: "location")
+                        }
                         Button { preview { try await Records.events() } } label: {
                             Label("Today’s events", systemImage: "calendar")
                         }
@@ -92,6 +101,16 @@ struct ImportSheet: View {
         }
         .interactiveDismissDisabled(working && reviewing)
         .onDisappear { operation?.cancel() }
+        .onChange(of: selection) { _, item in
+            guard let item else { return }
+            selection = nil
+            run {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data) else { throw ImportError.unavailable }
+                try Task.checkCancellation()
+                review(image)
+            }
+        }
         .fileImporter(isPresented: $files, allowedContentTypes: [.commaSeparatedText]) { result in
             preview {
                 let url = try result.get()
@@ -102,11 +121,15 @@ struct ImportSheet: View {
             Camera { image in
                 camera = false
                 guard let image else { return }
-                photo = Camera.jpeg(image)
-                reviewing = photo != nil
-                if !reviewing { failure = String(localized: "Could not prepare this photo.") }
+                review(image)
             }.ignoresSafeArea()
         }
+    }
+
+    private func review(_ image: UIImage) {
+        photo = Camera.jpeg(image)
+        reviewing = photo != nil
+        if !reviewing { failure = String(localized: "Could not prepare this photo.") }
     }
 
     private func preview(_ load: @escaping () async throws -> String) {
