@@ -958,6 +958,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .permission-row + .permission-row { border-top: 1px solid var(--line); }
 .permission-row > div:first-child { min-width: 0; }
 .permission-row .settings-hint { margin: 2px 0 0; }
+.permission-title strong { overflow-wrap: anywhere; }
 .permission-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .permission-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @container (max-width: 600px) {
