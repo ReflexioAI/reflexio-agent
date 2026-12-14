@@ -53,3 +53,34 @@ def test_custom_model_and_stale_connection():
         for_turn(config, {**selection, "effort": "high"})
     with pytest.raises(ValueError, match="connection changed"):
         for_turn(config, {**selection, "endpoint": "different"})
+
+
+@pytest.mark.unit
+def test_scoped_model_switches_and_defaults(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import settings, setup
+    from reflexio_agent.models.choices import options, resolve, save_default
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    monkeypatch.setattr(setup, "credential", lambda action, key: "")
+    current = settings()
+    base = choices(current)
+    assert options() == {"openai": base}
+    with pytest.raises(ValueError, match="configured"):
+        save_default(base, {"provider": "unknown"})
+    monkeypatch.setattr(setup, "credential", lambda action, key: "saved")
+    target = {**options()["anthropic"], "switchFrom": base, "effort": "high"}
+    with pytest.raises(ValueError, match="connection changed"):
+        resolve(current, target, host=False)
+    assert resolve(current, target, host=True)["effort"] == "high"
+    assert settings() == current
+    with pytest.raises(ValueError, match="connection changed"):
+        resolve(current, {**target, "endpoint": "https://example.org"}, host=True)
+    changed = save_default(base, target)
+    assert changed == choices(settings())
+    with pytest.raises(ValueError, match="default changed"):
+        save_default(base, base)
+    assert save_default(changed, base) == base
+    assert options()["anthropic"]["effort"] == "high"
+    monkeypatch.setenv("REFLEXIO_MODEL", base["model"])
+    with pytest.raises(ValueError, match="REFLEXIO_MODEL"):
+        save_default(base, {**base, "model": "gpt-5"})

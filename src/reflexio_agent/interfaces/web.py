@@ -59,7 +59,7 @@ from reflexio_agent.interfaces.pairing import Invitations, seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
-from reflexio_agent.models.choices import choices, for_turn
+from reflexio_agent.models.choices import choices, options, resolve, save_default
 from reflexio_agent.secrets import credential
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import notifications, personal, tasks, vault
@@ -77,6 +77,7 @@ HOST_ONLY_POSTS = frozenset(
         "/sharing",
         "/device-access",
         "/terminal",
+        "/model-default",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -111,6 +112,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/mac-permissions": {"action": str, "kind": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
     "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
+    "/model-default": {"base": dict, "selection": dict},
     "/settings": {
         "provider": str,
         "action": str,
@@ -571,6 +573,10 @@ def serve(
                         "now": now,
                     },
                 )
+            if path == "/model-options":
+                if not access.administer or secret:
+                    return self.reply(403, {})
+                return self.reply(200, options())
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
@@ -904,7 +910,9 @@ def serve(
             if terminal_mode not in ("ask", "trusted", "review", "workspace"):
                 raise ValueError()
             try:
-                config = for_turn(settings(), args.get("selection"))
+                config = resolve(
+                    settings(), args.get("selection"), host=self.access().administer and not secret
+                )
             except ValueError as exc:
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
@@ -1350,6 +1358,15 @@ def serve(
                         except OSError:
                             pass
                     return self.reply(200, True)
+                if self.path == "/model-default":
+                    if secret:
+                        return self.reply(
+                            409, {"error": "Temporary connections cannot change defaults."}
+                        )
+                    try:
+                        return self.reply(200, save_default(args["base"], args["selection"]))
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
                 if self.path == "/settings":
                     if secret:
                         return self.reply(

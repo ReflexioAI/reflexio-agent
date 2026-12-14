@@ -18,11 +18,23 @@ while preserving hover, focus, and keyboard controls.
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
 
+## Chat composer
+
+Start with a single growing text field. Show the microphone while idle, Send
+with a draft or attachment, and Stop during a reply. Recording has its own
+cancel and finish actions. Keep file selection in Search and visible on touch
+devices. Reveal local agent details and reply actions on hover and keyboard
+focus. Keep remote host identity and active playback controls visible.
+
+Keep model configuration in AI providers, agent details and `/model`. Show
+the scope and destination before saving. Show a short confirmation with Undo
+below the composer or the setting that changed.
+
 ## iPhone chat
 
 Keep phone-specific styles in [Phone.css](../ios/Reflexio/Phone.css).
 Use at least 44 × 44 pt for touch controls. Keep the composer at the bottom
-and reveal the model picker while editing. Keep the empty greeting centered
+and keep the native file action accessible. Keep the empty greeting centered
 and the sidebar’s New chat action reachable without scrolling the history.
 See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
 

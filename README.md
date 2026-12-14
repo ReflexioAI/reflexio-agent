@@ -84,7 +84,10 @@ to summarize the conversation into a note. Open **View session note** beneath
 the composer to read it in the Dashboard and return to its source chat.
 Summarizing again appends to the same Markdown file so edits are preserved.
 
-In desktop or browser chat, attach a PDF or Word document with the file picker
+Type `/model` to choose a model for the next message or this chat. Set the
+host default in **Settings → AI providers**. See [Model, effort and dictation](docs/chat.md#model-effort-and-dictation).
+
+In desktop or browser chat, attach a PDF or Word document via **Search → Attach a file**
 or drag and drop it into the composer. Ask a question such as “Explain this
 report and point me to the relevant pages.” Reflexio extracts text locally
 from uploads up to 10 MB and sends the extracted text to the selected AI

@@ -546,11 +546,16 @@ def test_dictation_reports_silence_and_unexplained_transcription_failures(chat_p
     }""")
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Keep me")
-    mic = page.get_by_role("button", name="Start recording")
+
+    def dictate():
+        page.locator("#openSearch").click()
+        page.locator("#searchQuery").fill("Start recording")
+        page.locator("#searchResults").get_by_text("Start recording", exact=True).click()
+
     finish = page.get_by_role("button", name="Stop and transcribe")
     status = page.locator("#composerStatus")
     for message in ("No speech detected.", "Could not transcribe recording."):
-        mic.click()
+        dictate()
         expect(finish).to_be_enabled()
         if message == "No speech detected.":
             page.wait_for_function("window.meterAttempts === 1")

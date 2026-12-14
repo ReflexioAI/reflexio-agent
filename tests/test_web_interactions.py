@@ -215,10 +215,15 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
     page.route("**/dictation", transcribe)
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Before recording")
-    mic = page.get_by_role("button", name="Start recording")
+
+    def dictate():
+        page.locator("#openSearch").click()
+        page.locator("#searchQuery").fill("Start recording")
+        page.locator("#searchResults").get_by_text("Start recording", exact=True).click()
+
     finish = page.get_by_role("button", name="Stop and transcribe")
     for success in (True, False):
-        mic.click()
+        dictate()
         expect(finish).to_be_enabled()
         expect(page.locator("#composerStatus")).to_contain_text("Recording from")
         page.wait_for_function("() => window.gotAudioChunk")
@@ -229,18 +234,18 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
         expect(draft).to_have_value("Before recording a recorded phrase")
         expect(draft).to_be_focused()
     assert len(pcm_lengths) == 2 and all(n > 0 and n % 2 == 0 for n in pcm_lengths)
-    mic.click()
+    dictate()
     expect(finish).to_be_enabled()
     page.get_by_role("button", name="Cancel dictation").click()
-    expect(mic).to_be_enabled()
+    expect(page.locator("#dictate")).to_be_enabled()
     expect(draft).to_have_value("Before recording a recorded phrase")
     assert len(pcm_lengths) == 2
 
-    mic.click()
+    dictate()
     expect(finish).to_be_enabled()
     page.get_by_role("button", name="Open dashboard").click()
     page.get_by_role("button", name="Back to chat").click()
-    expect(mic).to_be_enabled()
+    expect(page.locator("#dictate")).to_be_enabled()
     expect(draft).to_have_value("Before recording a recorded phrase")
     assert len(pcm_lengths) == 2
 
@@ -592,6 +597,7 @@ def test_microphone_permission_error_keeps_composer_usable(chat_page: Page):
     }; }""")
     page.get_by_role("button", name="Start recording").click()
     expect(page.locator("#composerStatus")).to_have_text("Allow microphone access to record.")
+    page.locator("#chat textarea").fill("Hello")
     expect(page.get_by_role("button", name="Send", exact=True)).to_be_enabled()
 
 
@@ -872,14 +878,15 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     }
     page.route("**/models", lambda route: route.fulfill(json=menu))
     page.reload()
-    page.locator("#modelPicker summary").click()
+    page.locator("#chat textarea").fill("/model")
+    page.locator("#chat textarea").press("Enter")
     page.locator("#pickModel").click()
     model = page.get_by_role("textbox", name="Model ID")
     model.fill("local-chat")
     model.press("Enter")
     expect(page.locator("#modelName")).to_have_text("local-chat")
     expect(page.locator("#choicePanel")).to_be_hidden()
-    page.keyboard.press("Escape")
+    page.locator("#saveModel").click()
     draft = page.get_by_role("textbox", name="Message")
     draft.fill("Please keep this draft")
     page.route("**/send", lambda route: route.fulfill(status=409, json={"error": "Busy session"}))
@@ -891,7 +898,7 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     expect(page.get_by_label("Your message", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Close", exact=True).click()
     expect(draft).to_have_value("Please keep this draft")
-    expect(page.locator("#modelName")).to_have_text("local-chat")
+    expect(page.locator("#chatModel")).to_contain_text("local-chat")
 
 
 @pytest.mark.parametrize("historical_image", [False, True])
@@ -1556,7 +1563,8 @@ def test_model_choices_failure_does_not_show_stale_options(chat_page: Page):
     page.route("**/models", lambda r: r.fulfill(status=503))
     page.reload()
     expect(page.locator("#modelName")).to_have_text("Model unavailable")
-    page.locator("#modelPicker summary").click()
+    page.locator("#chat textarea").fill("/model")
+    page.locator("#chat textarea").press("Enter")
     expect(page.locator("#pickModel")).to_be_disabled()
     expect(page.locator("#pickEffort")).to_be_hidden()
     expect(page.locator("#composerStatus")).to_have_text("Could not load model choices.")
@@ -3789,3 +3797,68 @@ def test_phone_alarm_confirmation(chat_page, tmp_path, monkeypatch):
     button = chat_page.get_by_role("button", name=re.compile("Review alarm"))
     expect(button).to_be_visible()
     assert button.evaluate("el => JSON.parse(el.dataset.phoneAlert)") == proposal
+
+
+def test_model_scopes_and_provider_confirmation(chat_page: Page):
+    page = chat_page
+    draft = page.locator("#chat textarea")
+    scope = page.locator("#modelScope")
+    save = page.locator("#saveModel")
+    active = page.locator("#chatModel")
+    undo = page.locator("#undoModel")
+
+    def command(text):
+        draft.fill(text)
+        draft.press("Enter")
+        expect(scope).to_be_enabled()
+
+    expect(page.locator(".attach-tool")).to_be_hidden()
+    command("Make GPT-5 mini my default model.")
+    expect(scope).to_have_value("default")
+    save.click()
+    expect(active).to_contain_text("GPT-5 mini")
+    page.reload()
+    expect(active).to_contain_text("GPT-5 mini")
+    command("Use high reasoning effort for this analysis.")
+    expect(scope).to_have_value("once")
+    save.click()
+    expect(active).to_contain_text("High")
+    undo.click()
+    expect(active).to_contain_text("Medium")
+    command("Use GPT-5 for this chat")
+    save.click()
+    expect(draft).to_have_value("")
+    page.reload()
+    expect(active).to_contain_text("GPT-5 ·")
+    command("/model")
+    page.locator("#resetModel").click()
+    expect(active).to_contain_text("mini")
+    undo.click()
+    expect(active).to_contain_text("GPT-5 ·")
+    command("Switch to Claude for this conversation.")
+    expect(save).to_be_disabled()
+    page.locator("#cancelModel").click()
+    expect(draft).to_have_value("Switch to Claude for this conversation.")
+    claude = dict(
+        provider="anthropic",
+        endpoint="https://api.anthropic.com/v1",
+        model="claude-sonnet-4-6",
+        models={"claude-sonnet-4-6": ["medium"]},
+    )
+    page.route("**/model-options", lambda r: r.fulfill(json={"anthropic": claude}))
+    command("Switch to Claude for this conversation.")
+    expect(page.locator("#modelWarning")).to_contain_text("chat history")
+    expect(active).to_contain_text("GPT-5 ·")
+    save.click()
+    expect(active).to_contain_text("Claude")
+    undo.click()
+    expect(active).to_contain_text("GPT-5 ·")
+    page.locator("#sidebarSettings").click()
+    page.locator("#connectionNav").click()
+    page.locator("#modelSettingsButton").click()
+    page.locator("#pickModel").click()
+    page.get_by_role("button", name="GPT-4o mini", exact=True).click()
+    save.click()
+    expect(page.locator("#defaultModelName")).to_contain_text("GPT-4o mini")
+    undo.click()
+    expect(page.locator("#defaultModelName")).to_contain_text("GPT-5 mini")

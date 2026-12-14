@@ -978,6 +978,15 @@
     "Enter a code manually": "手动输入配对码",
     "Confirm": "确认",
     "Check the server address.": "请检查服务器地址。",
-    "Invitation expired or already used. Scan a new QR code.": "邀请已过期或已使用。请扫描新二维码。"
+    "Invitation expired or already used. Scan a new QR code.": "邀请已过期或已使用。请扫描新二维码。",
+    "Choose model": "选择模型",
+    "Apply to": "应用于",
+    "Next message": "下一条消息",
+    "This chat": "当前对话",
+    "Default for all chats": "所有对话的默认设置",
+    "Default model": "默认模型",
+    "Use default": "使用默认模型",
+    "This provider will receive your messages and relevant chat history.": "此服务商将收到你的消息和相关对话记录。",
+    "Provider": "服务商"
   }
 }

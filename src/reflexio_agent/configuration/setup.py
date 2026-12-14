@@ -99,7 +99,7 @@ def selection(provider):
     old = config.get("provider", "openai")
     if old != provider:
         profiles = config.setdefault("provider_settings", {})
-        profiles[old] = {k: config.pop(k) for k in ("model", "base_url") if k in config}
+        profiles[old] = {k: config.pop(k) for k in ("model", "base_url", "effort") if k in config}
         config.update(profiles.get(provider, {}))
     config["provider"] = provider
     effective = settings(config)
