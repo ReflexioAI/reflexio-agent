@@ -934,6 +934,20 @@
     "Access changed. Your draft is still here. Review it before saving.": "L’accès a changé. Vérifiez votre brouillon avant de l’enregistrer.",
     "Restore workspace access to save this assignment.": "Rétablissez l’accès à l’espace de travail pour enregistrer cette affectation.",
     "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "Sur le serveur, autorisez l’accès dans Réglages → Appareils ou activez le partage limité dans Réglages → Tâches.",
-    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "Les appareils jumelés peuvent voir les tâches et gérer les tâches personnelles. Les tâches déléguées restent en lecture seule sans accès complet. Utilisez HTTPS pour protéger vos données."
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "Les appareils jumelés peuvent voir les tâches et gérer les tâches personnelles. Les tâches déléguées restent en lecture seule sans accès complet. Utilisez HTTPS pour protéger vos données.",
+    "Waiting": "En attente",
+    "Skipped": "Ignoré",
+    "Run history": "Historique des exécutions",
+    "Useful": "Utile",
+    "Partial": "Partiel",
+    "Poor": "Insuffisant",
+    "Unrated": "Non évalué",
+    "Retire": "Désactiver",
+    "Restore": "Restaurer",
+    "Edit": "Modifier",
+    "Saving…": "Enregistrement…",
+    "Manage specialist": "Gérer le spécialiste",
+    "Discard unsaved changes?": "Abandonner les modifications non enregistrées ?",
+    "Discard": "Abandonner"
   }
 }

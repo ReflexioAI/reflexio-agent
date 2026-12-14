@@ -3852,7 +3852,7 @@
       await list();
       restoreFocus();
     }
-    const activityKinds = new Set(["tool_started", "tool_result", "host_command", "host_review_started", "host_review", "step", "trace"]);
+    const activityKinds = new Set(["specialist", "tool_started", "tool_result", "host_command", "host_review_started", "host_review", "step", "trace"]);
     const toolActivityLabels = {
       vault: ["Working with notes…", "Notes"],
       browser: ["Using the browser…", "Browser action"],
@@ -3885,7 +3885,14 @@
           steps.push(step);
           return step;
         };
-        if (kind === "tool_started") {
+        if (kind === "specialist") {
+          const key = data.batch + "/" + data.id;
+          const step = calls.get(key) || add("delegate");
+          calls.set(key, step);
+          step.worker = data;
+          step.done = ["completed", "failed", "skipped"].includes(data.status);
+          step.result = { ...data, error: data.status === "failed" };
+        } else if (kind === "tool_started") {
           const step = add(data);
           if (event.id) calls.set(event.id, step);
           if (data === "host_command") hostCalls.set(run, step);
@@ -3940,8 +3947,10 @@
         }
         const labels = Array.from(counts, ([label, count]) => localize(label) + (count > 1 ? " ×" + count : ""));
         const failed = actions.filter(({result, tool}) => activityFailed(result, tool)).length;
+        const skipped = actions.filter(step => step.worker?.status === "skipped").length;
         summary.append(node("span", " · " + labels.slice(0, 2).join(", ") +
           (labels.length > 2 ? " +" + (labels.length - 2) : "") +
+          (skipped ? " · " + localize("Skipped") + " ×" + skipped : "") +
           (failed ? " · " + localize("{count} failed").replace("{count}", failed) : "")));
       }
       activity.append(summary);
@@ -3951,7 +3960,12 @@
         const details = node("details", "");
         details.dataset.activityKey = "step-" + step.key;
         if (done) details.dataset.completedIn = document.documentElement.lang;
-        details.append(node("summary", localize(activityLabel(tool)) + (status ? " · " + localize(status) : "")));
+        const worker = step.worker;
+        const title = worker ? [worker.id, worker.name].filter(Boolean).join(" · ") : localize(activityLabel(tool));
+        const state = worker && (done || unresolvedStatus === "In progress")
+          ? {waiting: "Waiting", running: "In progress", completed: "Completed", failed: "Failed", skipped: "Skipped"}[worker.status]
+          : status;
+        details.append(node("summary", title + (state ? " · " + localize(state) : "")));
         let loaded = false;
         details.addEventListener("toggle", () => {
           if (!details.open || loaded) return;

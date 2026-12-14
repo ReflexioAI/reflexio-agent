@@ -286,6 +286,7 @@ class Requests:
                     "search_rewrite",
                     "session_note",
                     "task_parse",
+                    "specialist_review",
                 }:
                     lines = content.strip().splitlines()
                     if (

@@ -164,7 +164,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     }), Object.assign(node("th", localize("Actions"), "actions"), { scope: "col" }));
     body.replaceChildren(...rows.map(row => {
       const line = node("tr");
-      if (sessions) line.dataset.id = row.id;
+      line.dataset.id = row.id;
       line.tabIndex = 0;
       line.setAttribute("aria-label", localize("Show details for {title}").replace("{title}", () => titleOf(row)));
       line.onclick = event => {
@@ -314,6 +314,61 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     }
     return list;
   }
+  function specialistControls(row, data, content, source, status) {
+    const { retired, runs, revision } = data.specialist;
+    const history = node("details");
+    history.append(node("summary", localize("Run history") + " (" + count(runs.length) + ")"));
+    for (const run of [...runs].reverse()) {
+      const quality = {useful: "Useful", partial: "Partial", poor: "Poor", failed: "Failed", unrated: "Unrated"}[run.quality];
+      history.append(node("p", [new Date(run.time * 1000).toLocaleString(language()), localize(quality), run.revision.slice(0, 8)].join(" · ")));
+    }
+    content.append(history);
+    const footer = el("#drawerActions"), discard = footer.firstElementChild;
+    const edit = node("button", localize("Edit"), "primary");
+    const toggle = node("button", localize(retired ? "Restore" : "Retire"));
+    const manage = node("details");
+    manage.append(node("summary", localize("Manage specialist")), toggle, discard);
+    const controls = () => {
+      manage.open = false;
+      footer.replaceChildren(manage, edit);
+    };
+    controls();
+    async function submit(action, body) {
+      const buttons = footer.querySelectorAll("button");
+      for (const button of buttons) button.disabled = true;
+      status.textContent = localize("Saving…");
+      try {
+        await post("/specialist", {name: row.name, revision, action, body});
+        await changed(row);
+      } catch (error) {
+        status.textContent = error.message;
+        for (const button of buttons) button.disabled = false;
+      }
+    }
+    toggle.onclick = () => void submit(retired ? "restore" : "retire");
+    edit.onclick = () => {
+      const editor = node("textarea");
+      editor.setAttribute("aria-label", localize("Contents"));
+      editor.rows = 14;
+      editor.maxLength = 50000;
+      editor.defaultValue = data.body;
+      const save = node("button", localize("Save"), "primary");
+      const cancel = node("button", localize("Cancel"));
+      save.disabled = true;
+      editor.oninput = () => { save.disabled = !editor.value.trim() || editor.value === data.body; };
+      save.onclick = () => { editor.readOnly = true; void submit("edit", editor.value).finally(() => { editor.readOnly = false; }); };
+      cancel.onclick = async () => {
+        if (!await canDismiss()) return;
+        editor.replaceWith(source);
+        status.textContent = "";
+        controls();
+        edit.focus();
+      };
+      source.replaceWith(editor);
+      footer.replaceChildren(cancel, save);
+      editor.focus();
+    };
+  }
   let opener = null;
   async function details(row, line) {
     opener = line;
@@ -375,6 +430,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
           source.replaceChildren(code);
         }
         content.replaceChildren(node("h3", localize("Contents")), source);
+        if (data.specialist && status.isConnected) specialistControls(row, data, content, source, status);
       }
       status.textContent = "";
     } catch (error) {
@@ -399,9 +455,23 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     }
     return section;
   }
-  el("#drawerClose").onclick = () => drawer.close();
+  async function canDismiss() {
+    const editor = drawer.querySelector("textarea");
+    if (!editor) return true;
+    if (editor.readOnly) return false;
+    return editor.value === editor.defaultValue ||
+      confirmAction(localize("Discard unsaved changes?"), localize("Discard"));
+  }
+  async function dismiss() {
+    if (await canDismiss()) drawer.close();
+  }
+  el("#drawerClose").onclick = dismiss;
+  drawer.oncancel = event => {
+    event.preventDefault();
+    void dismiss();
+  };
   drawer.onclick = event => {
-    if (event.target === drawer) drawer.close();
+    if (event.target === drawer) void dismiss();
   };
   drawer.onclose = () => {
     if (opener?.isConnected) opener.focus();
@@ -622,5 +692,5 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   function open(name = "overview") {
     tabs.find(button => button.dataset.collection === name).click();
   }
-  return { open, refresh, close: () => drawer.open && drawer.close() };
+  return { open, refresh, close: () => drawer.open && dismiss() };
 }

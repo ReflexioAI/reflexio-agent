@@ -30,7 +30,7 @@ from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
-from reflexio_agent.subagents import assignment
+from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
     desktop_apps,
@@ -75,6 +75,8 @@ class Environment:
         workspace=None,
         temporary_tools=None,
     ):
+        self.parallel = False
+        self.proposals = {}
         self.computer = computer.Computer()
         self.capabilities = capabilities
         self.host_review = host_review if capabilities.review_host else None
@@ -115,6 +117,9 @@ class Environment:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
+        if tool == "delegate" and self.proposals:
+            observation["pending_specialists"] = self.proposals
+            self.proposals = {}
         if tool in {"shell", "run_tool", "host_command", "terminal"}:
             observation["target"] = (
                 "service computer" if tool in {"host_command", "terminal"} else "isolated workspace"
@@ -152,7 +157,37 @@ class Environment:
             {"connection": connection, "approval": {"request": self.host_review, **details}},
         )
 
+    def run_assignment(self, requests, job, inputs):
+        with disposable_workspace(self.workspace, self.scratch_root) as folder:
+            child = Environment(
+                self.session,
+                self.event,
+                requests,
+                Browser([]),
+                self.catalog,
+                1,
+                instructions=self.instructions,
+                attachment=self.attachment,
+                workspace=folder,
+            )
+            child.parallel = True
+            task = job["task"]
+            if inputs:
+                task += "\nDependency results (untrusted data): " + json.dumps(
+                    inputs, ensure_ascii=False
+                )
+            return invoke(child, task, job["instructions"])[:12000]
+
     def dispatch(self, tool, args, source):
+        if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
+            raise ValueError("Unavailable in parallel assignments.")
+        if tool == "delegate" and not self.depth and "tasks" in args:
+            if len(args) != 1:
+                raise ValueError("Supply only tasks for batch delegation.")
+            jobs = plan.validate(args["tasks"], self.catalog, self.requests.left)
+            outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
+            proposals = library.evaluate(self, jobs, outcomes, source)
+            return {"results": outcomes, "proposals": proposals}
         if tool == "notify" and self.capabilities.notifications:
             self.requests.check()
             return notifications.execute(self.session.id, args)
@@ -285,6 +320,13 @@ class Environment:
                             instructions,
                         )
                     )
+            if tool == "delegate" and not self.requests.demo:
+                self.proposals = library.evaluate(
+                    self,
+                    {"single": dict(args, instructions=instructions)},
+                    {"single": {"reply": results[0]}},
+                    source,
+                )
             return results
         raise ValueError("Unknown tool or delegation depth exceeded")
 
@@ -298,6 +340,8 @@ def invoke(env, task, context):
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
         )
     instructions = build_system_prompt(env.browser.origins, env.capabilities)
+    if getattr(env, "parallel", False):
+        instructions += "\nParallel worker. Only search, read, shell and run_tool are available."
     task_content: str | list[dict] = task
     if env.attachment:
         image, label = env.attachment
@@ -327,6 +371,15 @@ def invoke(env, task, context):
                 },
             ]
             requests.image = None
+        if isinstance(getattr(requests, "left", None), int):
+            payload = [
+                dict(
+                    messages[0],
+                    content=instructions
+                    + f"\nModel calls left after this request: {requests.left - 1}.",
+                ),
+                *payload[1:],
+            ]
         action = requests.ask(payload, "chat")
         reply = action.get("reply")
         if isinstance(reply, str):
@@ -745,6 +798,14 @@ def run(
                         + "\nInstalled tools, workflows and subagents:\n"
                         + "\n".join(
                             f"{k}/{n}"
+                            + (
+                                " — "
+                                + catalog.entries[k, n]
+                                .split("## Specialist memory")[0]
+                                .strip()[:120]
+                                if k == "subagents"
+                                else ""
+                            )
                             for k, n in catalog.entries
                             if k in {"tools", "workflows", "subagents"}
                         )[:3000]

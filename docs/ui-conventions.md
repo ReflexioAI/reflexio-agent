@@ -119,3 +119,11 @@ dialog first and returns to chat from the list.
 For several related links beneath the composer, use one labeled button with
 a count and a keyboard-accessible popover. Hide it when no active items
 remain and reset its contents when switching conversations.
+
+## Delegated activity and saved roles
+
+Update one Activity row per assignment as its status changes. Keep the assignment
+ID stable across updates and show the saved name when present. In a role drawer,
+replace management actions with Save and Cancel during editing. Keep edits visible
+on a conflict and reload the current row after a successful change.
+Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.

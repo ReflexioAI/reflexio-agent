@@ -934,6 +934,20 @@
     "Access changed. Your draft is still here. Review it before saving.": "권한이 변경되었습니다. 저장 전에 초안을 확인하세요.",
     "Restore workspace access to save this assignment.": "이 할당을 저장하려면 워크스페이스 접근을 복원하세요.",
     "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "서버의 설정 → 기기에서 권한을 허용하거나 설정 → 작업에서 제한된 공유를 켜세요.",
-    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "페어링된 모든 기기에서 작업을 보고 개인 작업을 관리할 수 있습니다. 전체 권한이 없으면 위임된 작업은 읽기 전용입니다. 개인정보 보호를 위해 HTTPS를 사용하세요."
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "페어링된 모든 기기에서 작업을 보고 개인 작업을 관리할 수 있습니다. 전체 권한이 없으면 위임된 작업은 읽기 전용입니다. 개인정보 보호를 위해 HTTPS를 사용하세요.",
+    "Waiting": "대기 중",
+    "Skipped": "건너뜀",
+    "Run history": "실행 기록",
+    "Useful": "유용함",
+    "Partial": "부분 성공",
+    "Poor": "미흡",
+    "Unrated": "미평가",
+    "Retire": "비활성화",
+    "Restore": "복원",
+    "Edit": "편집",
+    "Saving…": "저장 중…",
+    "Manage specialist": "전문가 관리",
+    "Discard unsaved changes?": "저장하지 않은 변경 사항을 버릴까요?",
+    "Discard": "버리기"
   }
 }
