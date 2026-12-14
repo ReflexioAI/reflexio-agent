@@ -1,0 +1,201 @@
+"""Program mediation, bounds and workflow recovery with real disposable data."""
+
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.components import target
+from reflexio_agent.context import Catalog
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.engine import Environment
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools import program, vault
+from reflexio_agent.workflows import steps
+
+PROGRAMS = [
+    {
+        "code": """page = call('vault', op='list', path='Batch')
+assert page['next_offset'] is None, 'Folder requires pagination'
+entries = page['entries']
+notes = [e['name'] for e in entries if e['type'] == 'note']
+values = [int(call('vault', op='read', path='Batch/'+n)['content']) for n in notes]
+result = dict(count=len(values), total=sum(values))""",
+        "expect": {"count": 3},
+    },
+    {
+        "code": """total = previous['total']
+expected = int(call('vault', op='read', path='Expected.md')['content'])
+result = dict(matches=total==expected, total=total)""",
+        "expect": {"matches": True},
+    },
+]
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    folder = root / "Batch"
+    folder.mkdir()
+    (folder / "Archive").mkdir()
+    (folder / "ignored.txt").write_text("99")
+    for name, value in zip("ABC", [17, 29, 8], strict=True):
+        (folder / f"{name}.md").write_text(str(value))
+    (root / "Expected.md").write_text("55")
+    path = target("workflows", "audit-batch")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(PROGRAMS))
+    session = Session(str(uuid4()))
+    return Environment(
+        session,
+        lambda kind, data: session.add("test", kind, data),
+        SimpleNamespace(config={"otlp_endpoint": ""}, check=lambda: None),
+        Mock(),
+        Catalog.load(),
+        capabilities=Capabilities(vault_access=True),
+        vault_root=root,
+    )
+
+
+def act(env, tool="workflow", **args):
+    return env.execute({"tool": tool, "args": args})["result"]
+
+
+@pytest.mark.docker
+@pytest.mark.integration
+def test_real_program_workflow(env):
+    args = {"name": "audit-batch"}
+    assert act(env, **args) == {"error": "Verification failed at step 2.", "verified": 1}
+    assert [
+        e["data"]["verified"] for e in env.session.events() if e["kind"] == "workflow_checkpoint"
+    ] == [0, 1]
+    (env.vault_root / "Expected.md").write_text("54")
+    env.session = Session(env.session.id)
+    assert act(env, **args, resume=True) == {
+        "verified": 2,
+        "resumed_from": 1,
+        "output": {"matches": True, "total": 54},
+    }
+    before = len(env.session.events())
+    assert act(env, **args, resume=True)["resumed_from"] == 2
+    assert not any(e["kind"] == "step" for e in env.session.events()[before:])
+    vault.configure("disconnect")
+    assert "folder changed" in act(env, **args, resume=True)["error"]
+    env.vault_root = None
+    assert "No matching" in act(env, **args, resume=True)["error"]
+
+
+@pytest.mark.integration
+@pytest.mark.docker
+def test_program_reads_and_isolation(env):
+    value = act(env, "run_code", code=PROGRAMS[0]["code"])
+    assert value == {"output": {"count": 3, "total": 54}}
+    events = [e["data"] for e in env.session.events() if e["kind"] == "tool_result"]
+    assert [e["tool"] for e in events] == ["vault"] * 4 + ["run_code"]
+    assert all("content" not in e["result"] for e in events)
+    assert events[-1]["result"] == {"status": "completed"}
+    assert not env.workspace.exists()
+    env.vault_root = None
+    assert "error" in act(env, "run_code", code=PROGRAMS[0]["code"])
+
+
+@pytest.mark.docker
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        ("result=call('vault',op='delete',path='Expected.md')", "only read"),
+        ("result=1/0", "ZeroDivisionError"),
+        ("result='x'*20000", "16 KiB"),
+        ("result=[call('list_tools') for _ in range(17)]", "16 tool calls"),
+        ("import sys; print('[]',file=sys.__stdout__)", "Invalid program response"),
+    ],
+)
+def test_guest_failures(env, code, error):
+    assert error in act(env, "run_code", code=code)["error"]
+    assert (env.vault_root / "Expected.md").read_text() == "55"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "tool", ["run_code", "host_command", "shell", "delegate", "workflow", "tasks"]
+)
+def test_nested_actions_are_allowlisted(monkeypatch, tool):
+    monkeypatch.setattr(program, "exchange", lambda *_: {"tool": tool, "args": {}})
+    execute = Mock()
+    with pytest.raises(ValueError, match="only read"):
+        program.drive(None, "pass", None, lambda: None, execute)
+    execute.assert_not_called()
+
+
+@pytest.mark.unit
+def test_validation_and_recovery_scope(env, monkeypatch):
+    for invalid in [
+        [{}],
+        [{"code": "", "expect": {"ok": True}}],
+        [{"code": "pass", "expect": {}}],
+        [PROGRAMS[0], "text"],
+    ]:
+        with pytest.raises(ValueError):
+            steps(invalid)
+    assert "error" in act(env, steps=PROGRAMS)
+    assert "error" in act(env, steps=["print"], resume=True)
+    args = {"name": "audit-batch"}
+    assert "error" in act(env, **args, resume="true")
+    assert "No matching" in act(env, **args, resume=True)["error"]
+    fake = Mock(side_effect=[{"count": 3}, InterruptedError(), {"matches": 1}])
+    monkeypatch.setattr(program, "run", fake)
+    with pytest.raises(InterruptedError):
+        act(env, **args)
+    assert act(env, **args, resume=True)["verified"] == 1
+    assert fake.call_args.args[1] == {"count": 3}
+    env.catalog.entries["workflows", "audit-batch"] = json.dumps(PROGRAMS[:1])
+    assert "No matching" in act(env, **args, resume=True)["error"]
+
+
+@pytest.mark.unit
+def test_program_deadline():
+    import os
+
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb"), os.fdopen(writer, "wb") as sink:
+        with pytest.raises(ValueError, match="timed out"):
+            program.exchange(SimpleNamespace(stdin=sink), {}, lambda: None, 0)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("value", ["fixture-private", [{"nested-fixture-private-key": 0}]])
+def test_checkpoint_redaction_stops_before_persisting(env, monkeypatch, value):
+    from reflexio_agent.core import engine
+
+    def invoke(child, *_):
+        return act(child, name="audit-batch")["error"]
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    monkeypatch.setattr(program, "run", lambda *_: {"count": 3, "total": value})
+    engine.run(env.session, "Run the audit", demo=True, secret="fixture-private")
+    events = env.session.events()
+    assert [e["data"]["verified"] for e in events if e["kind"] == "workflow_checkpoint"] == [0]
+    assert any("requires redaction" in e["data"] for e in events if e["kind"] == "assistant")
+    assert "fixture-private" not in env.session.log.read_text()
+
+
+@pytest.mark.integration
+def test_cli_keeps_workflow_state_local(env, monkeypatch, capsys):
+    import sys
+
+    from reflexio_agent import cli
+
+    def send(session, *_args, **_kwargs):
+        session.add("test", "workflow_checkpoint", {"previous": "private result"})
+
+    monkeypatch.setattr(cli, "send", send)
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Test", "--demo", "--json"])
+    cli.agent_main()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["events"][0]["data"] is None
+    assert "private result" in Session(reply["session"]).log.read_text()

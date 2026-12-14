@@ -266,6 +266,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                 "request",
                 "usage",
                 "tool_started",
+                "workflow_checkpoint",
                 "learning_error",
                 "skill_used",
                 "rules_used",

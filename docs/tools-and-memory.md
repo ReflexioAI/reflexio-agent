@@ -4,6 +4,44 @@
 
 For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Regular shell work persists in `workspaces/<session-id>/` inside the data directory until the conversation is deleted. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
 
+## Calculations across tools
+
+With Docker running, try “Sum the numbers in the Markdown notes directly
+inside Batch. Ignore subfolders.” The agent can use `run_code` to do the
+calculation locally. The program has an empty workspace, no network, 25
+seconds of execution time and up to 16 read calls. It can read installed
+components, list reusable tools and, when Notes is connected, list and read
+notes. It cannot write notes or start host commands. As with direct tools,
+the selected model provider receives the result. A program can return
+source text, so only connect data you're comfortable sharing.
+
+For repeatable checks, ask the agent to propose a **saved program workflow**.
+Review its code and expected fields before applying it. For example, this
+workflow checks that a folder contains exactly three direct Markdown notes
+and that their sum matches the value in a separate note.
+
+```json
+[
+  {
+    "code": "page = call('vault', op='list', path='Batch')\nassert page['next_offset'] is None, 'Folder requires pagination'\nentries = page['entries']\nvalues = [int(call('vault', op='read', path='Batch/'+e['name'])['content']) for e in entries if e['type']=='note']\nresult = dict(count=len(values), total=sum(values))",
+    "expect": {"count": 3}
+  },
+  {
+    "code": "expected = int(call('vault', op='read', path='Expected.md')['content'])\nresult = dict(matches=previous['total']==expected, total=previous['total'])",
+    "expect": {"matches": true}
+  }
+]
+```
+
+Each step assigns a JSON object to `result` (16 KiB limit including framing).
+The next step receives it as `previous`. A failed check stops the workflow.
+Verified results are saved locally with your conversation, so keep them
+small and avoid including private source data. Ask to resume in the same
+chat after an interruption. If you changed earlier inputs, ask to start
+over. Changing the workflow or switching notes folders requires a fresh
+start. Ordinary workflows made of text instructions continue to work
+as before and do not use automatic checkpoints.
+
 ## Reusable tools and connectors
 
 During chat the agent can build and use a temporary shell tool or read-only JSON API connector. If you want it for future conversations, ask the agent to save it in that turn. Saved definitions are stored under `~/.reflexio-agent/tools/` or `$REFLEXIO_HOME/tools/` when configured, and appear in `/library`. Existing tools under `~/.reflexio/tools/` remain accessible with the default data directory. Input values are supplied per call.

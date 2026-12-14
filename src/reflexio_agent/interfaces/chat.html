@@ -3931,6 +3931,7 @@
       build_tool: ["Building a temporary tool…", "Build tool"],
       use_tool: ["Using a tool…", "Use tool"],
       save_tool: ["Saving a tool…", "Save tool"],
+      run_code: ["Using a workspace tool…", "Run workspace tool"],
       run_tool: ["Using a workspace tool…", "Run workspace tool"],
       propose: ["Preparing a proposal…", "Prepare proposal"],
       delegate: ["Working on a delegated task…", "Delegated task"],
@@ -4352,7 +4353,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
+          ["usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
           e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")

@@ -65,6 +65,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     if vault_access:
         tools += (
             "\n\nThe vault tool accesses the Markdown notes folder selected in Settings → Notes. "
+            'In run_code use call("vault", op="list", path="")["entries"] for name/type '
+            'pairs (note or folder) or call("vault", op="read", path="...")["content"]. '
             "Use vault(op=list, optional path, optional offset) to list a folder, following "
             "next_offset when needed. Use vault(op=read, path) for a note's content and revision. "
             "If the user explicitly asks to summarize this conversation into a note, use "
