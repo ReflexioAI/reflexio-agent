@@ -18,6 +18,14 @@ while preserving hover, focus, and keyboard controls.
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
 
+## iPhone chat
+
+Keep phone-specific styles in [Phone.css](../ios/Reflexio/Phone.css).
+Use at least 44 × 44 pt for touch controls. Keep the composer at the bottom
+and reveal the model picker while editing. Keep the empty greeting centered
+and the sidebar’s New chat action reachable without scrolling the history.
+See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
+
 ## Page headings
 
 Start each Settings page and Dashboard collection with a `.page-intro` that

@@ -124,9 +124,8 @@ struct PhonePermissions: View {
                     }
                     if HKHealthStore.isHealthDataAvailable() {
                         Button("Review Health access for steps") {
-                            run {
+                            run(success: "To review or change access, open Health → profile → Apps and Services → Reflexio. Apple keeps read access private.") {
                                 _ = try await Records.requestSteps()
-                                message = "To review or change access, open Health → profile → Apps and Services → Reflexio. Apple keeps read access private."
                             }
                         }
                     } else {
@@ -146,7 +145,7 @@ struct PhonePermissions: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if notifications == .authorized {
                         Button("Send test notification") {
-                            run {
+                            run(success: "Return to the Home Screen now. The test is scheduled in 10 seconds. Focus may silence it.") {
                                 let content = UNMutableNotificationContent()
                                 content.title = "Reflexio"
                                 content.body = "Test notification from your iPhone."
@@ -154,7 +153,6 @@ struct PhonePermissions: View {
                                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
                                 try await UNUserNotificationCenter.current().add(
                                     UNNotificationRequest(identifier: "permission-test", content: content, trigger: trigger))
-                                message = "Return to the Home Screen now. The test is scheduled in 10 seconds. Focus may silence it."
                             }
                         }
                     }
@@ -163,10 +161,10 @@ struct PhonePermissions: View {
                 }
 
             }
+            .disabled(working)
             .alert("Reflexio", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(message ?? "") }
-            .disabled(working)
             .navigationTitle("Permissions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
@@ -193,13 +191,20 @@ struct PhonePermissions: View {
         if let url = URL(string: address) { UIApplication.shared.open(url) }
     }
 
-    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+    private func run(success: String? = nil, _ action: @escaping @MainActor () async throws -> Void) {
         working = true
         message = nil
         Task {
-            do { try await action() } catch { message = error.localizedDescription }
+            let result: String?
+            do {
+                try await action()
+                result = success
+            } catch {
+                result = error.localizedDescription
+            }
             await refresh()
             working = false
+            message = result
         }
     }
 
