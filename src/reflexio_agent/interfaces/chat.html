@@ -876,14 +876,16 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Profile</h1>
-        <p>Update your photo, email and personal introduction.</p>
+        <p>Update your photo, contact details and personal introduction.</p>
       </header>
       <form id="profileForm" class="settings-card">
         <fieldset id="profileFields" aria-describedby="profilePrivacy" disabled>
-          <p id="profilePrivacy" class="settings-hint">Your name and About you are shared with your chat model to personalize replies. Your email and photo stay on this device.</p>
+          <p id="profilePrivacy" class="settings-hint">Paired devices can view and edit your profile. Only your name and About you are shared with your chat model.</p>
           <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
           <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
           <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
+          <label for="profileHomeAddress">Home address</label><textarea id="profileHomeAddress" maxlength="500" rows="2" autocomplete="section-home street-address"></textarea>
+          <label for="profileWorkAddress">Work address</label><textarea id="profileWorkAddress" maxlength="500" rows="2" autocomplete="section-work street-address"></textarea>
           <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
           <div class="settings-actions"><button type="submit" class="primary" hidden>Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
         </fieldset>
@@ -4808,7 +4810,7 @@
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
         ]),
-        settingsItem("profile", "Profile", "Name, email, photo and About you", ["account", "avatar", "personal"], "#profileNav"),
+        settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         ...(el("#macPermissionsNav").hidden ? [] : [
