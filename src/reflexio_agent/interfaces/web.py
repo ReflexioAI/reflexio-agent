@@ -1207,6 +1207,34 @@ def serve(
                 )
             return self.reply(200, {"access": paired_key})
 
+        def delete_dashboard_items(self, args):
+            if not pages.enabled("dashboard"):
+                return self.reply(404, {})
+            from reflexio_agent.interfaces import dashboard
+
+            kind = args["kind"]
+            if kind != "sessions" and kind not in FILES:
+                return self.reply(400, {"error": "Unknown dashboard page."})
+            ids = args.get("ids")
+            if ids is not None and not all(isinstance(item, str) for item in ids):
+                return self.reply(400, {"error": "Invalid ids."})
+            try:
+                outcome = dashboard.delete(kind, ids, args.get("filters"), args.get("expected"))
+            except dashboard.StaleSelection as exc:
+                return self.reply(409, {"error": str(exc)})
+            return self.reply(200, outcome)
+
+        def manage_interface(self, args):
+            try:
+                if args["action"] == "open":
+                    return self.reply(200, {"document": pages.custom(args["name"])})
+                return self.reply(
+                    200,
+                    pages.change(args["action"], args["name"], args.get("document", "")),
+                )
+            except (ValueError, OSError) as exc:
+                return self.reply(400, {"error": str(exc)})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1283,15 +1311,7 @@ def serve(
                     return self.reply(200, {"text": transcript})
                 args, document_size = self.read_post_body(size)
                 if self.path == "/interfaces":
-                    try:
-                        if args["action"] == "open":
-                            return self.reply(200, {"document": pages.custom(args["name"])})
-                        return self.reply(
-                            200,
-                            pages.change(args["action"], args["name"], args.get("document", "")),
-                        )
-                    except (ValueError, OSError) as exc:
-                        return self.reply(400, {"error": str(exc)})
+                    return self.manage_interface(args)
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
@@ -1432,23 +1452,7 @@ def serve(
                         return self.reply(409, {"error": str(exc)})
                     return self.reply(200, True)
                 if self.path == "/dashboard-delete":
-                    if not pages.enabled("dashboard"):
-                        return self.reply(404, {})
-                    from reflexio_agent.interfaces import dashboard
-
-                    kind = args["kind"]
-                    if kind != "sessions" and kind not in FILES:
-                        return self.reply(400, {"error": "Unknown dashboard page."})
-                    ids = args.get("ids")
-                    if ids is not None and not all(isinstance(item, str) for item in ids):
-                        return self.reply(400, {"error": "Invalid ids."})
-                    try:
-                        outcome = dashboard.delete(
-                            kind, ids, args.get("filters"), args.get("expected")
-                        )
-                    except dashboard.StaleSelection as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    return self.reply(200, outcome)
+                    return self.delete_dashboard_items(args)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

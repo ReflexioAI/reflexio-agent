@@ -152,3 +152,31 @@ def test_separate_release_media(tmp_path, monkeypatch):
             pages.change("remove", "unknown")
     finally:
         pages._index.cache_clear()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_agent_task_links_after_page_restored(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    pages.change("remove", "tasks")
+    page = chat_page
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Schedule a review")
+    result = tasks.execute({"op": "create", "title": "Review"}, session=session.id)
+    session.add(run, "tool_result", {"tool": "tasks", "result": result})
+    session.add(run, "assistant", "Created Review")
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    expect(page.locator("article")).to_contain_text("Created Review")
+    expect(page.locator("#sessionTasks")).to_have_count(0)
+    pages.change("restore", "tasks")
+    page.reload()
+    expect(page.locator("#sessionTasks")).to_contain_text("(1)")
+    page.locator("#sessionTasks").click()
+    page.locator("#taskLinks button").click()
+    expect(page.locator("#taskName")).to_have_value("Review")
+    page.route("**/tasks", lambda route: route.fulfill(status=503, json={}))
+    with page.expect_response("**/tasks"):
+        page.reload()
+    expect(page.locator("#sessionTasks")).to_be_hidden()
