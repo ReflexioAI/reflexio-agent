@@ -3,6 +3,20 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testIndependentAlarmLabels() {
+        let first = UUID().uuidString
+        let second = UUID().uuidString
+        defer {
+            PhoneAlert.alarmLabels.removeValue(forKey: first)
+            PhoneAlert.alarmLabels.removeValue(forKey: second)
+        }
+        PhoneAlert.alarmLabels[first] = "School"
+        PhoneAlert.alarmLabels[second] = "Flight"
+        XCTAssertEqual(PhoneAlert.alarmLabels[first], "School")
+        PhoneAlert.alarmLabels.removeValue(forKey: first)
+        XCTAssertEqual(PhoneAlert.alarmLabels[second], "Flight")
+    }
+
     func testPhoneProposal() throws {
         let id = UUID()
         let args = ["kind": "alarm", "title": "Wake up", "at": "2030-01-17T08:00", "id": id.uuidString]

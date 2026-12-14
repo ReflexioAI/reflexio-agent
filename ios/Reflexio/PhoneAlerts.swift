@@ -72,8 +72,14 @@ struct PhoneAlert: Identifiable {
     @available(iOS 26, *)
     private struct Metadata: AlarmMetadata {}
 
+    // AlarmKit exposes the schedule and ID, but not the presentation title.
+    @MainActor static var alarmLabels: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "alarmLabels") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "alarmLabels") }
+    }
+
     @available(iOS 26, *)
-    private func scheduleAlarm() async throws {
+    @MainActor private func scheduleAlarm() async throws {
         let manager = AlarmManager.shared
         guard try await manager.requestAuthorization() == .authorized else { throw Failure.denied }
         let snooze = AlarmButton(text: "Snooze", textColor: .white, systemImageName: "zzz")
@@ -90,9 +96,10 @@ struct PhoneAlert: Identifiable {
         _ = try await manager.schedule(id: id, configuration: .init(
             countdownDuration: .init(preAlert: nil, postAlert: 540), schedule: .fixed(date),
             attributes: attributes, sound: .default))
+        Self.alarmLabels[id.uuidString] = label
     }
 
-    static func pending() async throws -> [PhoneAlert] {
+    @MainActor static func pending() async throws -> [PhoneAlert] {
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
         var result = requests.compactMap { request -> PhoneAlert? in
             guard let id = UUID(uuidString: request.identifier),
@@ -101,18 +108,26 @@ struct PhoneAlert: Identifiable {
             return PhoneAlert(id: id, kind: .reminder, title: request.content.title, date: date)
         }
         if #available(iOS 26, *), AlarmManager.shared.authorizationState == .authorized {
-            for alarm in try AlarmManager.shared.alarms {
+            let alarms = try AlarmManager.shared.alarms
+            let ids = Set(alarms.map { $0.id.uuidString })
+            let labels = alarmLabels
+            let current = labels.filter { ids.contains($0.key) }
+            if current.count != labels.count { alarmLabels = current }
+            for alarm in alarms {
                 if case .fixed(let date) = alarm.schedule {
-                    result.append(PhoneAlert(id: alarm.id, title: "Alarm", date: date))
+                    result.append(PhoneAlert(id: alarm.id, title: labels[alarm.id.uuidString] ?? "Alarm", date: date))
                 }
             }
         }
         return result.sorted { $0.date < $1.date }
     }
 
-    func cancel() throws {
+    @MainActor func cancel() throws {
         if kind == .alarm {
-            if #available(iOS 26, *) { try AlarmManager.shared.cancel(id: id) }
+            if #available(iOS 26, *) {
+                try AlarmManager.shared.cancel(id: id)
+                Self.alarmLabels.removeValue(forKey: id.uuidString)
+            }
         } else {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id.uuidString])
         }
