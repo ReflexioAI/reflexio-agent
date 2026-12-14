@@ -795,6 +795,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 @media (forced-colors: active) {
   .settings-switch { appearance: auto; }
   .settings-switch::before { content: none; }
+}
 
 /* Keep previews, recording and warnings full width while the idle composer uses one row. */
 #chat form { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding: 7px 9px; gap: 0 4px; }
