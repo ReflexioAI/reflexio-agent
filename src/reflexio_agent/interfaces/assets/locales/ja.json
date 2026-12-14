@@ -978,6 +978,15 @@
     "Enter a code manually": "コードを手入力",
     "Confirm": "確認",
     "Check the server address.": "サーバーアドレスを確認してください。",
-    "Invitation expired or already used. Scan a new QR code.": "使用済みまたは期限切れです。新しい QR コードをスキャンしてください。"
+    "Invitation expired or already used. Scan a new QR code.": "使用済みまたは期限切れです。新しい QR コードをスキャンしてください。",
+    "Choose model": "モデルを選択",
+    "Apply to": "適用先",
+    "Next message": "次のメッセージ",
+    "This chat": "このチャット",
+    "Default for all chats": "すべてのチャットの既定値",
+    "Default model": "既定のモデル",
+    "Use default": "既定に戻す",
+    "This provider will receive your messages and relevant chat history.": "メッセージと関連するチャット履歴がこのプロバイダーに送信されます。",
+    "Provider": "プロバイダー"
   }
 }

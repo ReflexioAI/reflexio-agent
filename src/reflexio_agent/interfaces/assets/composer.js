@@ -1,7 +1,6 @@
-/* exported createComposer */
+/* exported createComposer, setupModels */
 function createComposer(api, canSendDictation) {
   const byId = (id) => document.getElementById(id);
-  const custom = byId("customModel");
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording");
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
@@ -27,130 +26,13 @@ function createComposer(api, canSendDictation) {
     }
   });
   const send = document.querySelector("#chat button[type=submit]");
-  const picker = byId("modelPicker");
-  const names = {
-    "gpt-4o-mini": "GPT-4o mini", "gpt-5-mini": "GPT-5 mini", "gpt-5": "GPT-5",
-    "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra",
-    "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6"
-  };
-  const summary = picker.querySelector("summary"), panels = picker.querySelector(".picker-panels");
-  const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
-  let menu, active, model, effort, currentRow;
-  const levelLabel = value => localize(value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1));
-  const modelLabel = id => (!menu.custom && names[id]) || id || localize("Model ID");
-  const levels = () => menu.models[model] || [];
-
-  function updateSummary() {
-    byId("modelName").textContent = modelRow.querySelector("span").textContent = modelLabel(model);
-    effortRow.hidden = !levels().length;
-    effortRow.querySelector("span").textContent = levelLabel(effort);
-    byId("levelName").textContent = effortRow.hidden ? "" : levelLabel(effort);
-  }
-  function closePanel(focus = false) {
-    const row = currentRow;
-    currentRow = null;
-    panel.hidden = true;
-    row?.setAttribute("aria-expanded", "false");
-    if (focus) row?.focus();
-  }
-  function position() {
-    if (!picker.open) return;
-    const rect = picker.closest("footer").getBoundingClientRect();
-    const below = rect.top < 245 && innerHeight - rect.bottom > rect.top;
-    panels.classList.toggle("below", below);
-    panels.classList.toggle("compact", rect.width < 500);
-    panels.style.setProperty("--picker-height", Math.max(1, (below ? innerHeight - rect.bottom : rect.top) - 12) + "px");
-  }
-  function openPanel(row) {
-    closePanel();
-    currentRow = row;
-    row.setAttribute("aria-expanded", "true");
-    const models = row === modelRow, editing = models && menu.custom;
-    byId("choiceTitle").textContent = models ? localize("Model") : localize("Reasoning effort");
-    byId("customField").hidden = !editing;
-    const list = byId("choiceList");
-    list.replaceChildren();
-    const options = models ? Object.keys(menu.models) : [...levels(), "default"];
-    if (!editing) for (const value of options) {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.textContent = models ? modelLabel(value) : levelLabel(value);
-      option.setAttribute("aria-pressed", String(value === (models ? model : effort)));
-      option.onclick = () => {
-        if (models && model !== value) {
-          model = value;
-          effort = levels().includes("medium") ? "medium" : "default";
-        } else if (!models) effort = value;
-        updateSummary();
-        closePanel(true);
-      };
-      list.append(option);
-    }
-    panel.hidden = false;
-    position();
-    (editing ? custom : list.querySelector('[aria-pressed=true]') || list.firstChild)?.focus();
-  }
-  modelRow.onclick = () => openPanel(modelRow);
-  effortRow.onclick = () => openPanel(effortRow);
-  byId("choiceBack").onclick = () => closePanel(true);
-  custom.oninput = () => { model = custom.value.trim(); updateSummary(); };
-  picker.ontoggle = () => picker.open ? position() : closePanel();
-  window.addEventListener("resize", position);
-  document.addEventListener("pointerdown", e => {
-    if (!picker.contains(e.target)) picker.open = false;
-  });
-  picker.addEventListener("focusout", e => {
-    if (e.relatedTarget && !picker.contains(e.relatedTarget)) picker.open = false;
-  });
-  picker.onkeydown = e => {
-    if (e.key === "Escape" || (e.key === "Enter" && e.target === custom)) {
-      e.preventDefault();
-      if (currentRow) closePanel(true);
-      else { picker.open = false; summary.focus(); }
-    }
-    if (["ArrowDown", "ArrowUp"].includes(e.key) && e.target.closest("#choiceList")) {
-      e.preventDefault();
-      (e.key === "ArrowDown" ? e.target.nextElementSibling || e.target.parentElement.firstChild :
-        e.target.previousElementSibling || e.target.parentElement.lastChild).focus();
-    }
-  };
-
+  let active;
   let microphoneLabel = "Start recording";
   function labelMicrophone(label) {
     microphoneLabel = label;
     label = localize(label);
     mic.title = label;
     mic.setAttribute("aria-label", label);
-  }
-
-  async function loadModels() {
-    try {
-      const response = await api("/models");
-      if (!response.ok) throw Error(localize("Could not load model choices."));
-      const next = await response.json();
-      const same = menu?.provider === next.provider && menu.endpoint === next.endpoint && menu.account === next.account;
-      menu = next;
-      if (!same || (!menu.custom && !Object.hasOwn(menu.models, model))) {
-        model = menu.model;
-        effort = levels().includes("medium") ? "medium" : "default";
-      }
-      if (!levels().includes(effort)) effort = "default";
-      custom.value = model;
-      modelRow.disabled = false;
-      closePanel();
-      updateSummary();
-    } catch (err) {
-      menu = null;
-      closePanel();
-      byId("modelName").textContent = localize("Model unavailable");
-      modelRow.querySelector("span").textContent = byId("levelName").textContent = "";
-      modelRow.disabled = effortRow.hidden = true;
-      status.textContent = err.message;
-    }
-  }
-
-  function selection() {
-    return menu && { provider: menu.provider, endpoint: menu.endpoint, account: menu.account, model, effort };
   }
 
   // Open the level meter before recording starts: attaching a second audio graph to a live
@@ -379,14 +261,13 @@ function createComposer(api, canSendDictation) {
   document.addEventListener("interface-language-change", () => {
     labelMicrophone(microphoneLabel);
     labelFinish(active?.sendOnStop);
-    if (menu) updateSummary();
   });
   function toggleDictation() {
     if (active) finishButton.click();
     else if (!mic.hidden) void startRecording(canSendDictation());
   }
   return {
-    loadModels, selection, discard, toggleDictation,
+    discard, toggleDictation,
     recordingTask: () => active?.target !== undefined && active.target !== draft,
     cancelTask() { if (active && active.target !== draft) discard(); },
     recordTask(input, feedback) {
@@ -394,4 +275,325 @@ function createComposer(api, canSendDictation) {
       else if (!active && !mic.hidden) void startRecording(false, input, feedback);
     },
   };
+}
+
+
+function setupModels(api, post, current, local, refreshSettings) {
+  const byId = id => document.getElementById(id);
+  const custom = byId("customModel"), draft = document.querySelector("#chat textarea");
+  const picker = byId("modelPicker");
+  const names = {
+    "gpt-4o-mini": "GPT-4o mini", "gpt-5-mini": "GPT-5 mini", "gpt-5": "GPT-5",
+    "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra",
+    "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6"
+  };
+  const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
+  let menu, model, effort, currentRow;
+  const levelLabel = value => localize(value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1));
+  const knownName = id => Object.hasOwn(names, id) && names[id];
+  const modelLabel = id => (!menu.custom && knownName(id)) || id || localize("Model ID");
+  const levels = () => Object.hasOwn(menu.models, model) ? menu.models[model] : [];
+
+  function updateSummary() {
+    byId("modelName").textContent = modelLabel(model);
+    effortRow.hidden = !levels().length;
+    byId("levelName").textContent = effortRow.hidden ? "" : levelLabel(effort);
+  }
+  function closePanel(focus = false) {
+    const row = currentRow;
+    currentRow = null;
+    panel.hidden = true;
+    row?.setAttribute("aria-expanded", "false");
+    if (focus) row?.focus();
+  }
+  function openPanel(row) {
+    closePanel();
+    currentRow = row;
+    row.setAttribute("aria-expanded", "true");
+    const models = row === modelRow, editing = models && menu.custom;
+    byId("choiceTitle").textContent = models ? localize("Model") : localize("Reasoning effort");
+    byId("customField").hidden = !editing;
+    const list = byId("choiceList");
+    list.replaceChildren();
+    const options = models ? Object.keys(menu.models) : [...levels(), "default"];
+    if (!editing) for (const value of options) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.textContent = models ? modelLabel(value) : levelLabel(value);
+      option.setAttribute("aria-pressed", String(value === (models ? model : effort)));
+      option.onclick = () => {
+        if (models && model !== value) {
+          model = value;
+          effort = levels().includes("medium") ? "medium" : "default";
+        } else if (!models) effort = value;
+        error.textContent = "";
+        save.disabled = false;
+        updateSummary();
+        closePanel(true);
+      };
+      list.append(option);
+    }
+    panel.hidden = false;
+    (editing ? custom : list.querySelector('[aria-pressed=true]') || list.firstChild)?.focus();
+  }
+  modelRow.onclick = () => openPanel(modelRow);
+  effortRow.onclick = () => openPanel(effortRow);
+  byId("choiceBack").onclick = () => closePanel(true);
+  custom.oninput = () => { model = custom.value.trim(); save.disabled = !model; updateSummary(); };
+  picker.onkeydown = e => {
+    if (e.key === "Escape" || (e.key === "Enter" && e.target === custom)) {
+      e.preventDefault();
+      if (currentRow) closePanel(true);
+      else picker.close();
+    }
+    if (["ArrowDown", "ArrowUp"].includes(e.key) && e.target.closest("#choiceList")) {
+      e.preventDefault();
+      (e.key === "ArrowDown" ? e.target.nextElementSibling || e.target.parentElement.firstChild :
+        e.target.previousElementSibling || e.target.parentElement.lastChild).focus();
+    }
+  };
+
+  const scope = byId("modelScope"), provider = byId("modelProvider");
+  const notice = byId("modelNotice"), error = byId("modelError"), save = byId("saveModel");
+  const providers = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
+  const next = new Map();
+  let base, snapshot, menus, source, loading = 0, opening = 0;
+  const reset = byId("resetModel");
+  const key = id => "chat-model." + id;
+  const same = (a, b) => a && b && a.provider === b.provider && a.endpoint === b.endpoint && a.account === b.account;
+  const compact = m => ({provider: m.provider, endpoint: m.endpoint, account: m.account, model: m.model,
+    effort: m.effort ?? (m.models && Object.hasOwn(m.models, m.model) && m.models[m.model].includes("medium") ? "medium" : "default")});
+  function stored(id) {
+    try { return JSON.parse(localStorage.getItem(key(id))); }
+    catch { return null; }
+  }
+  function selection(id = current()) {
+    const choice = next.get(id) || stored(id);
+    if (choice && !base) return choice;
+    if (choice && base) {
+      if (same(choice, base)) return choice.switchFrom ? compact(choice) : choice;
+      if (choice.switchFrom && same(choice.switchFrom, base)) return {...choice, switchFrom: compact(base)};
+    }
+    // Let the server reject a stale override instead of silently routing to another provider.
+    return choice || (base && {...compact(base), followDefault: true});
+  }
+  function describe(choice) {
+    if (!choice) return localize("Model unavailable");
+    return [providers[choice.provider], knownName(choice.model) || choice.model,
+      choice.effort !== "default" && levelLabel(choice.effort)].filter(Boolean).join(" · ");
+  }
+  function sync() {
+    if (byId("defaultModelName")) byId("defaultModelName").textContent = describe(base && compact(base));
+    byId("chatModel").textContent = describe(selection());
+    if (notice.dataset.session !== current()) notice.hidden = true;
+  }
+  function unavailable() {
+    closePanel();
+    scope.disabled = provider.disabled = modelRow.disabled = save.disabled = true;
+    effortRow.hidden = reset.hidden = true;
+    error.textContent = localize("Model unavailable");
+  }
+  async function loadModels() {
+    const version = ++loading;
+    try {
+      const response = await api("/models");
+      if (!response.ok) throw Error(localize("Could not load model choices."));
+      const value = await response.json();
+      if (version !== loading) return;
+      base = value;
+      if (!picker.open) setChoice(value, compact(value));
+    } catch (err) {
+      if (version !== loading) return;
+      base = null;
+      byId("modelName").textContent = localize("Model unavailable");
+      unavailable();
+      byId("composerStatus").textContent = err.message;
+    }
+    sync();
+  }
+  function setChoice(options, choice) {
+    save.disabled = effortRow.disabled = modelRow.disabled = false;
+    error.textContent = "";
+    reset.hidden = scope.value !== "session" || !(stored(current()) || next.has(current()));
+    menu = options;
+    model = choice.model;
+    effort = choice.effort;
+    custom.value = model;
+    closePanel();
+    updateSummary();
+    byId("modelWarning").textContent = same(menu, picker.open ? snapshot : base) ? "" :
+      localize("This provider will receive your messages and relevant chat history.");
+  }
+  function selectScope() {
+    const choice = scope.value === "default" ? compact(snapshot) :
+      scope.value === "session" ? stored(current()) || compact(snapshot) : selection();
+    const available = menus[choice.provider];
+    const valid = same(available, choice) && (!choice.switchFrom || same(choice.switchFrom, snapshot));
+    provider.value = valid ? choice.provider : snapshot.provider;
+    setChoice(menus[provider.value], valid ? choice : compact(snapshot));
+  }
+  provider.onchange = () => setChoice(menus[provider.value], compact(menus[provider.value]));
+  scope.onchange = selectScope;
+
+  function announce(value, label, undo) {
+    const id = current();
+    notice.dataset.session = id;
+    notice.querySelector("span").textContent = label + " · " + describe(value);
+    notice.hidden = false;
+    const button = byId("undoModel");
+    button.disabled = false;
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await undo();
+        notice.hidden = true;
+        sync();
+      } catch (err) {
+        notice.querySelector("span").textContent = err.message;
+      }
+    };
+  }
+  async function changeDefault(value, expected) {
+    const result = await post("/model-default", {base: expected, selection: value});
+    ++loading;
+    base = result;
+    if (byId("preferences")?.hidden === false) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
+  }
+  async function apply(clear = false) {
+    if (save.disabled || !model.trim() || !snapshot || !base) return;
+    picker.inert = true;
+    save.disabled = true;
+    const id = current(), mode = scope.value;
+    const old = compact(snapshot), prior = stored(id), pending = next.get(id);
+    const value = clear ? old : {...compact(menu), model, effort};
+    if (!clear && !same(menu, snapshot)) value.switchFrom = old;
+    try {
+      if (mode === "default") {
+        await changeDefault(value, old);
+      } else if (mode === "once") next.set(id, value);
+      else {
+        if (clear) localStorage.removeItem(key(id));
+        else localStorage.setItem(key(id), JSON.stringify(value));
+        next.delete(id);
+      }
+      if (source && source === draft.value) {
+        draft.value = "";
+        draft.dispatchEvent(new Event("input"));
+      }
+      picker.close();
+      const fromSettings = byId("preferences")?.hidden === false;
+      if (fromSettings) byId("modelSettings").after(notice);
+      else byId("sessionLinks").before(notice);
+      announce(value, scope.selectedOptions[0].textContent, async () => {
+        if (mode === "default") await changeDefault(old, compact(value));
+        else {
+          if (pending) next.set(id, pending);
+          else next.delete(id);
+          if (mode === "session") {
+            if (prior) localStorage.setItem(key(id), JSON.stringify(prior));
+            else localStorage.removeItem(key(id));
+          }
+        }
+      });
+      sync();
+      if (!fromSettings) draft.focus();
+    } catch (err) { error.textContent = err.message; }
+    finally { picker.inert = false; save.disabled = false; }
+  }
+
+  // Only standalone directives enter the picker. Ordinary prompts remain chat messages.
+  function command(text) {
+    const query = text.trim().toLowerCase().replace(/[.!?]$/, "");
+    if (!/^\/model(?:\s|$)/.test(query) &&
+        !/^(?:please )?(?:switch to|use|make|set) (?:a faster model|(?:low|medium|high) reasoning effort|(?:gpt[- ][\w.-]+|claude|sonnet|opus|chatgpt)(?: (?:sol|astra|mini|sonnet|opus|[\d.]+))*)(?: (?:for (?:this|the next) (?:chat|task|analysis|message|conversation|session)|my default(?: model)?))?$/.test(query)) return false;
+    void open(/default/.test(query) ? "default" : /(?:message|task|analysis)$/.test(query) ? "once" : "session", text);
+    return true;
+  }
+  function preselect(text) {
+    const query = text.toLowerCase().replace(/[.!?]$/, "");
+    const match = query.match(/\b(low|medium|high)\b/);
+    const normalize = s => s.toLowerCase().replace(/[\s.-]/g, "");
+    const requested = query.includes("faster model") ? {chatgpt:"sol",openai:"gpt-5-mini",anthropic:"sonnet"}[menu.provider] :
+      query.replace(/^(?:please )?(?:\/model|switch to|use|make|set)\s*/, "").replace(/ (?:for |my default).*$/, "").replace(/[.!?]$/, "");
+    const candidates = Object.values(menus).flatMap(m => Object.keys(m.models).map(id => ({m, id})));
+    const target = candidates.find(({id}) => [id, knownName(id)].some(x => x && normalize(x) === normalize(requested))) ||
+      candidates.find(({m,id}) => /^(claude|opus|sonnet|chatgpt|sol|astra)$/.test(requested) && (normalize(id).includes(normalize(requested)) || providers[m.provider].toLowerCase() === requested));
+    if (match && levels().includes(match[1])) {
+      effort = match[1];
+      updateSummary();
+    } else if (target) {
+      provider.value = target.m.provider;
+      setChoice(target.m, {...compact(target.m), model: target.id, effort: target.m.models[target.id].includes("medium") ? "medium" : "default"});
+    } else if (requested) {
+      error.textContent = localize("Model unavailable");
+      save.disabled = true;
+    }
+  }
+  async function open(mode = "session", text = "", suggest = true) {
+    const token = ++opening;
+    closePanel();
+    byId("modelWarning").textContent = "";
+    byId("providerChoice").hidden = true;
+    reset.hidden = effortRow.hidden = true;
+    effortRow.disabled = false;
+    source = text;
+    error.textContent = "";
+    save.disabled = modelRow.disabled = true;
+    scope.disabled = provider.disabled = true;
+    picker.showModal();
+    await loadModels();
+    if (!picker.open || token !== opening) return;
+    if (!base) return unavailable();
+    let extra;
+    if (local) {
+      try {
+        const response = await api("/model-options");
+        if (response.ok) extra = await response.json();
+      } catch { /* Session choices still work without account management. */ }
+    }
+    if (!picker.open || token !== opening) return;
+    if (!base) return unavailable();
+    snapshot = base;
+    menus = {...extra, [base.provider]: base};
+    provider.replaceChildren(...Object.keys(menus).map(k => new Option(providers[k], k)));
+    byId("providerChoice").hidden = provider.length < 2;
+    scope.querySelector('[value="default"]').disabled = !extra;
+    scope.value = mode;
+    scope.disabled = byId("preferences")?.hidden === false;
+    selectScope();
+    provider.disabled = save.disabled = modelRow.disabled = false;
+    if (text && suggest) preselect(text.trim());
+    if (mode === "default" && !extra) {
+      modelRow.disabled = effortRow.disabled = true;
+      error.textContent = localize("Open Settings on the agent host to manage saved accounts.");
+      save.disabled = true;
+    }
+    modelRow.focus();
+  }
+  function sent(id, session, choice, consumed = true) {
+    const pending = next.get(id);
+    if (same(pending, choice) && pending.model === choice.model && pending.effort === choice.effort) {
+      if (consumed) next.delete(id);
+      else if (!id && session) {
+        next.set(session, pending);
+        next.delete(id);
+      }
+    }
+    // A retry branches the conversation. Keep the original chat's choice too.
+    const override = stored(id);
+    if (session && session !== id && override) {
+      localStorage.setItem(key(session), JSON.stringify(override));
+      if (!id) localStorage.removeItem(key(id));
+    }
+    notice.hidden = true;
+    sync();
+  }
+  byId("chatModel").onclick = () => { byId("hostDetails").hidePopover(); void open(); };
+  if (byId("modelSettingsButton")) byId("modelSettingsButton").onclick = () => void open("default");
+  byId("cancelModel").onclick = () => picker.close();
+  save.onclick = () => apply();
+  reset.onclick = () => { setChoice(snapshot, compact(snapshot)); void apply(true); };
+  picker.onclose = () => { if (!picker.open) { ++opening; closePanel(); source = ""; } };
+  document.addEventListener("interface-language-change", () => { if (menu) updateSummary(); sync(); });
+  return {open, command, sent, sync, selection, loadModels};
 }

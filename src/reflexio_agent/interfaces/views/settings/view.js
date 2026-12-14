@@ -1,5 +1,5 @@
 /* global localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
     const awakeAvailable = features.mac_permissions;
     el("#awakeRow").hidden = !awakeAvailable;
@@ -197,6 +197,7 @@ window.mountSettings = function ({ api, canReviewCommands, composer, desktopClie
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not load settings.");
       state = data;
+      el("#modelSettings").hidden = Boolean(data.session_key);
       if (initial) { provider = ""; slot = ""; adding = false; }
       else if (adding) {
         adding = false; slot = state.selected_accounts?.[provider] || "";
@@ -1136,6 +1137,7 @@ window.mountSettings = function ({ api, canReviewCommands, composer, desktopClie
     el("#chromeTest").onclick = () => chromeSetting("test");
     el("#chromeConnect").onclick = () => chromeSetting("connect");
     el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
+    el("#modelSettings").hidden = !local;
     el("#connectionNav").onclick = async () => {
       if (!el("#preferences").hidden) return;
       showSettingsPage(el("#preferences"));
@@ -1185,7 +1187,7 @@ window.mountSettings = function ({ api, canReviewCommands, composer, desktopClie
         replacing = manageConnection.open = false;
         (action === "remove" ? el("#feedback") : accountFeedback).textContent =
           data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
-        await composer.loadModels();
+        await models.loadModels();
         refreshUsage();
       } catch (err) { accountFeedback.textContent = err.message; }
       finally {
@@ -1316,6 +1318,7 @@ window.mountSettings = function ({ api, canReviewCommands, composer, desktopClie
       },
     });
     return {
+      reload: () => loadSettings(false),
       presence, presenceError, access, alertsUnavailable,
       items: () => [
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),

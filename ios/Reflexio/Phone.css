@@ -6,7 +6,7 @@ body { font-family: system-ui, sans-serif; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }
-#chat footer:has(.phone-action) .attach-tool, #chat .phone-file svg { display: none; }
+#chat form:has(.phone-action) .attach-tool, #chat .phone-file svg { display: none; }
 #chat label.phone-file { font: 28px system-ui; cursor: pointer; }
 #chat .attach-tool input { min-width: 0; max-width: 100%; }
 #chat #attachment { min-height: 46px; padding-right: 52px; }
@@ -84,8 +84,8 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
   #chat .attach-tool { border: none; }
   #chat .compose-actions { gap: 2px; }
   #chat button[type=submit]:enabled { color: white; background: var(--phone-blue); }
-  #chat #modelPicker summary, #chat .picker-panel button { min-height: 44px; align-items: center; font-size: 15px; }
-  #chat #levelName { display: none; }
+  #modelPicker .picker-panel button { min-height: 44px; align-items: center; font-size: 15px; }
+
 
   /* A single line at rest. Keep the full controls when editing or recording. */
   #chat form:has(textarea:placeholder-shown):not(.phone-editing, :has(textarea:focus), :has(#attachment:not([hidden]), #voiceBar:not([hidden]),
@@ -94,7 +94,8 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
     & textarea { grid-area: 1 / 1; width: calc(100% - 88px); margin-left: 44px; padding-inline: 4px; text-align: center; }
     & footer { grid-area: 1 / 1; pointer-events: none; gap: 0; }
     & footer > * { pointer-events: auto; }
-    & .composer-options, & #dictate:not([hidden]) ~ button[type=submit] { display: none; }
+    & .attach-tool { grid-area: 1 / 1; justify-self: start; }
+    & #dictate:not([hidden]) ~ button[type=submit] { display: none; }
   }
   #settingsSidebar nav button, #dashboardSidebar nav button { min-height: 44px; font-size: 16px; }
   #settingsSidebar #back, #dashboardBack { min-height: 44px; font-size: 16px; }
@@ -113,5 +114,5 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
   #shortcuts .header-account, #chat .attach-tool, #chat .compose-actions button {
     min-width: 44px; min-height: 44px;
   }
-  #chat textarea, #modelPicker summary, #chat .picker-panel button { min-height: 44px; }
+  #chat textarea, #modelPicker .picker-panel button { min-height: 44px; }
 }

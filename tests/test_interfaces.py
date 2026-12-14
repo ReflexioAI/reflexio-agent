@@ -85,6 +85,10 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
         assert not (tmp_path / "interfaces" / name).exists()
     expect(page.locator("#openTasks,#sidebarSettings,#sidebarDashboard")).to_have_count(0)
     assert page.evaluate("async () => (await api('/dashboard?kind=overview')).status") == 404
+    draft.fill("/model")
+    draft.press("Enter")
+    expect(page.locator("#modelPicker")).to_be_visible()
+    page.locator("#cancelModel").click()
     draft.fill("Hello")
     draft.press("Enter")
     expect(page.locator("article")).to_contain_text("Hello")

@@ -77,6 +77,7 @@
       <div id="hostDetails" class="popup" popover aria-label="Agent details">
         <strong id="machineName"></strong><small id="machineAddress"></small>
         <small id="machineCommands"></small>
+        <button id="chatModel"></button>
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
@@ -103,6 +104,9 @@
         <div class="attachment-caption"><span id="attachmentStatus" role="status"></span><small id="attachmentInfo"></small></div>
         <button id="removeAttachment" type="button" aria-label="Remove attachment" title="Remove attachment">×</button>
       </div>
+        <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
+          <input type="file" id="attach" accept="text/*,.pdf,.docx,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
+        </label>
       <textarea
         aria-label="Message" aria-autocomplete="list" aria-controls="commandMenu" aria-haspopup="listbox"
         placeholder="Message reflexio agent"
@@ -119,26 +123,6 @@
           <canvas id="voiceWave" height="32" aria-hidden="true" hidden></canvas>
           <button type="button" id="finishRecording" aria-label="Stop and transcribe" title="Stop and transcribe" disabled>■</button>
         </div>
-        <label class="attach-tool" title="Attach a file"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
-          <input type="file" id="attach" accept="text/*,.pdf,.docx,.md,.json,.yaml,.yml,.py,.js,image/png,image/jpeg,image/webp" aria-label="Attach file" />
-        </label>
-        <div class="composer-options">
-          <details id="modelPicker" class="popup-disclosure">
-            <summary title="Choose model and reasoning level"><strong id="modelName">Model</strong><span id="levelName"></span></summary>
-            <div class="picker-panels">
-              <div class="picker-panel picker-root">
-                <button type="button" id="pickModel" aria-controls="choicePanel" aria-expanded="false" disabled>Model <span></span></button>
-                <button type="button" id="pickEffort" aria-controls="choicePanel" aria-expanded="false" hidden>Effort <span></span></button>
-              </div>
-              <div class="picker-panel" id="choicePanel" hidden>
-                <button type="button" id="choiceBack" aria-label="Back to model and effort">‹ Back</button>
-                <strong id="choiceTitle"></strong>
-                <div id="choiceList" role="group" aria-labelledby="choiceTitle"></div>
-                <label id="customField" hidden>Model ID<input id="customModel" maxlength="256" autocomplete="off" /></label>
-              </div>
-            </div>
-          </details>
-        </div>
         <div class="compose-actions">
           <button type="button" id="dictate" hidden aria-label="Start recording" title="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3"/></svg></button>
           <button type="button" id="stop" hidden>Stop</button>
@@ -146,6 +130,7 @@
         </div>
       </footer>
     </form>
+    <div id="modelNotice" role="status" hidden><span></span> <button class="text-button" id="undoModel">Undo</button></div>
     <div id="sessionLinks">
       <button id="sessionNoteLink" class="text-button" type="button" hidden>View session note ↗</button>
   <!-- tasks.link -->
@@ -164,6 +149,30 @@
     <button data-action="archive" data-archive><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></svg><span>Archive</span></button>
     <button data-action="delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Delete</span></button>
   </div>
+  <dialog id="modelPicker" class="popup" aria-labelledby="modelHeading" closedby="any">
+    <h2 id="modelHeading">Choose model</h2>
+    <label class="settings-row">Apply to<select id="modelScope">
+      <option value="once">Next message</option>
+      <option value="session" selected>This chat</option>
+      <option value="default">Default for all chats</option>
+    </select></label>
+    <label class="settings-row" id="providerChoice">Provider<select id="modelProvider"></select></label>
+    <div class="picker-panels compact">
+      <div class="picker-panel picker-root">
+        <button type="button" id="pickModel" aria-controls="choicePanel" aria-expanded="false" disabled>Model <span id="modelName"></span></button>
+        <button type="button" id="pickEffort" aria-controls="choicePanel" aria-expanded="false" hidden>Effort <span id="levelName"></span></button>
+      </div>
+      <div class="picker-panel" id="choicePanel" hidden>
+        <button type="button" id="choiceBack" aria-label="Back to model and effort">‹ Back</button>
+        <strong id="choiceTitle"></strong>
+        <div id="choiceList" role="group" aria-labelledby="choiceTitle"></div>
+        <label id="customField" hidden>Model ID<input id="customModel" maxlength="256" autocomplete="off" /></label>
+      </div>
+    </div>
+    <p id="modelWarning" class="settings-hint"></p>
+    <p id="modelError" role="status"></p>
+    <footer><button id="resetModel">Use default</button><button id="cancelModel">Cancel</button><button id="saveModel" class="primary">Save</button></footer>
+  </dialog>
   <dialog id="webSwitch" class="popup" aria-label="Switch agent" closedby="any">
     <form method="dialog"><label>Agent URL<input inputmode="url" required autofocus placeholder="192.168.1.10:8765"></label>
       <div><button value="connect">Open agent</button><button value="cancel" formnovalidate>Cancel</button></div></form>
@@ -255,6 +264,7 @@
       computer_use: "{{computer_use}}" === "true", mac_permissions: "{{mac_permissions}}" === "true",
       alert_host: "{{alert_host}}" === "true",
     };
+    document.body.toggleAttribute("data-local", local);
     const hostOS = "{{host_os}}";
     let launchExchange;
     async function exchangeLocalCode(code) {
@@ -507,7 +517,8 @@
     const composer = createComposer(api, () =>
       !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView
     );
-    composer.loadModels();
+    const models = setupModels(api, post, () => id, local, () => settingsView.reload());
+    models.loadModels();
     let usageRequest = 0, refreshingManually = false, feedbackTimer;
     let usageProviders = [], usageRevision = "";
     const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
@@ -1022,7 +1033,9 @@
       activity.textContent = localize("Regenerating…");
       activity.hidden = false;
       try {
-        const branch = await post("/retry", {id, reply: eventId, selection: composer.selection(), terminal_mode: terminalPreference()});
+        const original = id, selection = models.selection();
+        const branch = await post("/retry", {id, reply: eventId, selection, terminal_mode: terminalPreference()});
+        models.sent(original, branch, selection);
         if (view === chatView) await select(branch, {retry: {prompt, runStart, failed: false}});
         await list();
       } catch (error) {
@@ -1151,6 +1164,7 @@
       composer.discard();
       if (!stay) showChat();
       id = s;
+      models.sync();
       if (!preserveDraft) restoreDraft(draftText);
       localStorage.session = s;
       el("#stop").hidden = true;
@@ -2108,12 +2122,14 @@
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
+        ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
         ...[...commands, ...skillCommands].map(([command, description, type]) => ({
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
+            if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
             const text = /^\s*(\/\S*\s*)?$/u.test(draft.value) ? "" : draft.value;
@@ -2193,10 +2209,11 @@
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
-      const view = chatView, target = id, selection = composer.selection();
+      const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       const command = el("#chat textarea").value.trim();
       if (local && pageCommand.test(command)) return runPageCommand(command);
+      if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
       const input = el("#chat textarea");
@@ -2228,6 +2245,9 @@
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined);
+        // Admin commands can create a session without making a model request.
+        const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
+        models.sent(target, session, selection, !admin);
         sendingDrafts.delete(target);
         if (savedDraft(target) === text) {
           saveDraft(target, "");
@@ -2246,7 +2266,7 @@
           sent?.section.remove();
           el("#runActivity").hidden = true;
           if (err?.status === 404 && target) void resetDeletedConversation();
-          await composer.loadModels();
+          await models.loadModels();
           void showMessagePopup(String(err));
         }
         return;
@@ -2290,6 +2310,7 @@
     const commands = [
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
+      ["/model", "Choose model"],
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
@@ -2299,6 +2320,7 @@
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/model": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/summarize": "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
       "/extract": "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
       "/tune": "M4 7h8m4 0h4M4 17h3m4 0h9M12 4v6M8 14v6",
@@ -2346,6 +2368,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
+      if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
       draft.dispatchEvent(new Event("input"));
       closeCommands();
@@ -2446,7 +2469,7 @@
     };
     const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
-    const settingsView = window.mountSettings?.({ api, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
