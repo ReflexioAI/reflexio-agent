@@ -641,3 +641,36 @@ def test_task_view_keyboard_filters_and_stale_edits(chat_page):
     page.locator("#taskFields .primary").click()
     expect(page.locator("#taskError")).to_contain_text("This task changed")
     expect(page.locator("#taskName")).to_have_value("Unsaved")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_running_and_archived_task_actions(chat_page):
+    page = chat_page
+    page.evaluate("""() => {
+        document.documentElement.setAttribute("data-phone-alerts", "");
+        navigator.clipboard.writeText = async () => { throw Error("Permission denied"); };
+    }""")
+    items = [
+        {"id": "1", "title": "Run report", "state": "Running", "due": "2028-06-12"},
+        {"id": "2", "title": "Past report", "archived": True},
+    ]
+    page.route(
+        "**/tasks", lambda route: route.fulfill(json={"items": items, "today": "2028-06-11"})
+    )
+    page.locator("#openTasks").click()
+    expect(page.locator(".task-body")).to_be_disabled()
+    expect(page.locator("#taskGroups input")).to_be_disabled()
+    page.locator(".task-more").click()
+    menu = page.locator("#taskOptions")
+    expect(menu.get_by_text("Delete", exact=True)).to_have_count(0)
+    alert = menu.locator("[data-phone-alert]").evaluate("b => JSON.parse(b.dataset.phoneAlert)")
+    assert alert == {"kind": "reminder", "title": "Run report", "at": "2028-06-12T08:00"}
+    menu.get_by_text("Copy", exact=True).click()
+    expect(page.locator(".message-popup")).to_contain_text("Select the text to copy it.")
+    expect(page.locator(".message-popup")).to_contain_text("Run report")
+    page.keyboard.press("Escape")
+    page.locator("#taskSearch").click()
+    page.locator("#searchQuery").fill("Past report")
+    page.locator("#searchResults [role=option]").first.click()
+    expect(page.locator("#taskName")).to_have_value("Past report")
