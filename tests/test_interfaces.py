@@ -1,9 +1,11 @@
 import sys
+from uuid import uuid4
 
 import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent import cli
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import pages
 from reflexio_agent.tools import tasks
 
@@ -65,7 +67,7 @@ def test_installation(tmp_path, monkeypatch, capsys):
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_optional_pages(chat_page, tmp_path):
+def test_optional_pages(chat_page, tmp_path, monkeypatch):
     page = chat_page
     errors = []
     page.on("pageerror", lambda e: errors.append(e.message))
@@ -89,12 +91,23 @@ def test_optional_pages(chat_page, tmp_path):
     apply("theme dark")
     assert (tmp_path / "appearance").read_text() == "dark"
     apply("quiet 20:00-07:00")
-    page.evaluate(
-        """() => post('/interfaces',{action:'save',name:'my-page',
-        document:'<p>Static</p><script>document.body.remove()</script>'})"""
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(page.evaluate("localStorage.session"))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!DOCTYPE html><html><body><p>Static</p>"
+        "<script>document.body.remove()</script></body></html>\n```\n\n/interface save my-page",
     )
     page.reload()
-    page.get_by_role("button", name="my-page").click()
+    proposal = page.get_by_role("button", name="save my-page")
+    proposal.click()
+    page.keyboard.press("Escape")
+    assert not (tmp_path / "interfaces/my-page.html").exists()
+    proposal.click()
+    with page.expect_navigation():
+        page.get_by_role("button", name="Apply", exact=True).click()
+    page.get_by_role("button", name="my-page", exact=True).click()
     expect(page.frame_locator("#savedPage iframe").locator("p")).to_have_text("Static")
     page.keyboard.press("Escape")
     apply("remove my-page")
@@ -103,3 +116,35 @@ def test_optional_pages(chat_page, tmp_path):
     expect(page.locator("#sidebarSettings")).to_be_visible()
     expect(page.locator("article")).to_contain_text("Hello")
     assert not errors
+
+
+@pytest.mark.integration
+def test_separate_release_media(tmp_path, monkeypatch):
+    import json
+    import shutil
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    lean = tmp_path / "lean"
+    lean.mkdir()
+    (lean / "release.json").write_text(json.dumps(pages._index()))
+    media = tmp_path / "media"
+    shutil.copytree(pages.SOURCE / "tasks", media / "tasks")
+    monkeypatch.setattr(pages, "SOURCE", lean)
+    pages._index.cache_clear()
+    try:
+        pages.initialize()
+        assert not pages.names()
+        with pytest.raises(ValueError):
+            pages.change("restore", "tasks")
+        monkeypatch.setenv("REFLEXIO_VIEW_SOURCE", str(media))
+        assert pages.change("restore", "tasks") == ["tasks"]
+        (media / "tasks/view.js").write_text("edited")
+        with pytest.raises(ValueError):
+            pages.change("restore", "tasks")
+        assert pages.names() == ["tasks"]
+        assert not pages.change("remove", "tasks")
+        assert not (pages.directory() / "tasks").exists()
+        with pytest.raises(ValueError):
+            pages.change("remove", "unknown")
+    finally:
+        pages._index.cache_clear()
