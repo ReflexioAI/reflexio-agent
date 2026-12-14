@@ -943,6 +943,9 @@
     "Retire": "停用",
     "Restore": "恢复",
     "Edit": "编辑",
-    "Saving…": "保存中…"
+    "Saving…": "保存中…",
+    "Manage specialist": "管理专家",
+    "Discard unsaved changes?": "放弃未保存的更改？",
+    "Discard": "放弃"
   }
 }

@@ -943,6 +943,9 @@
     "Retire": "Désactiver",
     "Restore": "Restaurer",
     "Edit": "Modifier",
-    "Saving…": "Enregistrement…"
+    "Saving…": "Enregistrement…",
+    "Manage specialist": "Gérer le spécialiste",
+    "Discard unsaved changes?": "Abandonner les modifications non enregistrées ?",
+    "Discard": "Abandonner"
   }
 }

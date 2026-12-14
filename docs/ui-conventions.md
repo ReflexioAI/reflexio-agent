@@ -126,3 +126,4 @@ Update one Activity row per assignment as its status changes. Keep the assignmen
 ID stable across updates and show the saved name when present. In a role drawer,
 replace management actions with Save and Cancel during editing. Keep edits visible
 on a conflict and reload the current row after a successful change.
+Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.

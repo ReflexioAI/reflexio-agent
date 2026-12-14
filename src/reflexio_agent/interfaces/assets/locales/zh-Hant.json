@@ -943,6 +943,9 @@
     "Retire": "停用",
     "Restore": "復原",
     "Edit": "編輯",
-    "Saving…": "儲存中…"
+    "Saving…": "儲存中…",
+    "Manage specialist": "管理專家",
+    "Discard unsaved changes?": "捨棄未儲存的變更？",
+    "Discard": "捨棄"
   }
 }

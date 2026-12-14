@@ -943,6 +943,9 @@
     "Retire": "Retirar",
     "Restore": "Restaurar",
     "Edit": "Editar",
-    "Saving…": "Guardando…"
+    "Saving…": "Guardando…",
+    "Manage specialist": "Gestionar especialista",
+    "Discard unsaved changes?": "¿Descartar los cambios sin guardar?",
+    "Discard": "Descartar"
   }
 }

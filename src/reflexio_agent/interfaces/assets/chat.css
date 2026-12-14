@@ -691,6 +691,9 @@ button.stat-card:not(:disabled):hover { background: color-mix(in srgb, var(--ink
 .transcript-message p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .transcript-tool { margin: 0; padding-left: 14px; color: var(--subtle); font-size: .8125rem; }
 #drawerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); }
+#drawerActions summary { cursor: pointer; padding: 8px 0; }
+#drawerActions details { margin-right: auto; }
+#drawerActions details button + button { margin-left: 8px; }
 #drawerActions:empty { display: none; }
 #drawerActions button.primary { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
 #drawerStatus:empty { display: none; }

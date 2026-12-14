@@ -326,10 +326,15 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     const footer = el("#drawerActions"), discard = footer.firstElementChild;
     const edit = node("button", localize("Edit"), "primary");
     const toggle = node("button", localize(retired ? "Restore" : "Retire"));
-    const controls = () => footer.replaceChildren(discard, toggle, edit);
+    const manage = node("details");
+    manage.append(node("summary", localize("Manage specialist")), toggle, discard);
+    const controls = () => {
+      manage.open = false;
+      footer.replaceChildren(manage, edit);
+    };
     controls();
     async function submit(action, body) {
-      const buttons = [...footer.children];
+      const buttons = footer.querySelectorAll("button");
       for (const button of buttons) button.disabled = true;
       status.textContent = localize("Saving…");
       try {
@@ -346,13 +351,14 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
       editor.setAttribute("aria-label", localize("Contents"));
       editor.rows = 14;
       editor.maxLength = 50000;
-      editor.value = data.body;
+      editor.defaultValue = data.body;
       const save = node("button", localize("Save"), "primary");
       const cancel = node("button", localize("Cancel"));
       save.disabled = true;
       editor.oninput = () => { save.disabled = !editor.value.trim() || editor.value === data.body; };
       save.onclick = () => { editor.readOnly = true; void submit("edit", editor.value).finally(() => { editor.readOnly = false; }); };
-      cancel.onclick = () => {
+      cancel.onclick = async () => {
+        if (!await canDismiss()) return;
         editor.replaceWith(source);
         status.textContent = "";
         controls();
@@ -449,9 +455,23 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
     }
     return section;
   }
-  el("#drawerClose").onclick = () => drawer.close();
+  async function canDismiss() {
+    const editor = drawer.querySelector("textarea");
+    if (!editor) return true;
+    if (editor.readOnly) return false;
+    return editor.value === editor.defaultValue ||
+      confirmAction(localize("Discard unsaved changes?"), localize("Discard"));
+  }
+  async function dismiss() {
+    if (await canDismiss()) drawer.close();
+  }
+  el("#drawerClose").onclick = dismiss;
+  drawer.oncancel = event => {
+    event.preventDefault();
+    void dismiss();
+  };
   drawer.onclick = event => {
-    if (event.target === drawer) drawer.close();
+    if (event.target === drawer) void dismiss();
   };
   drawer.onclose = () => {
     if (opener?.isConnected) opener.focus();
@@ -672,5 +692,5 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   function open(name = "overview") {
     tabs.find(button => button.dataset.collection === name).click();
   }
-  return { open, refresh, close: () => drawer.open && drawer.close() };
+  return { open, refresh, close: () => drawer.open && dismiss() };
 }

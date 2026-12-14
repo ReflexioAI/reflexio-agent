@@ -626,13 +626,22 @@ def test_specialist_management(chat_page, tmp_path):
     def click(name):
         drawer.get_by_role("button", name=name, exact=True).click()
 
-    click("Retire")
-    click("Restore")
-    click("Retire")
+    for action in ("Retire", "Restore", "Retire"):
+        expect(
+            drawer.locator("details summary").filter(has_text="Manage specialist")
+        ).to_be_visible()
+        expect(drawer.get_by_role("button", name=action, include_hidden=True)).to_be_hidden()
+        drawer.get_by_text("Manage specialist").click()
+        click(action)
+        expect(drawer.locator("#drawerActions details[open]")).to_have_count(0)
     click("Edit")
     click("Cancel")
     click("Edit")
     drawer.get_by_role("textbox").fill("Check dates")
+    page.keyboard.press("Escape")
+    confirm_dialog = page.get_by_role("dialog", name="Confirm action")
+    confirm_dialog.get_by_role("button", name="Cancel").click()
+    expect(drawer.get_by_role("textbox")).to_have_value("Check dates")
     click("Save")
     expect(drawer.locator("pre")).to_have_text("Check dates")
     assert path.read_text() == "Check dates"
@@ -642,3 +651,6 @@ def test_specialist_management(chat_page, tmp_path):
     click("Save")
     expect(drawer.get_by_role("status")).to_contain_text("changed")
     assert path.read_text() == "External edit"
+    click("Close details")
+    confirm_dialog.get_by_role("button", name="Discard").click()
+    expect(drawer).to_be_hidden()

@@ -943,6 +943,9 @@
     "Retire": "無効化",
     "Restore": "復元",
     "Edit": "編集",
-    "Saving…": "保存中…"
+    "Saving…": "保存中…",
+    "Manage specialist": "スペシャリストを管理",
+    "Discard unsaved changes?": "保存していない変更を破棄しますか？",
+    "Discard": "破棄"
   }
 }
