@@ -880,7 +880,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-card.previewing > pre,
 .code-card.previewing :is([data-code="wrap"], [data-code="copy"], [data-code="preview"]) { display: none; }
 .code-card > small:only-child { display: block; padding: 12px 16px; color: var(--subtle); }
-.code-card:has(.interactive) [data-code="preview"] { display: flex; gap: 6px; width: auto; padding-inline: 10px; }
+.code-card:not(.previewing):has(.interactive) [data-code="preview"] { display: flex; gap: 6px; width: auto; padding-inline: 10px; }
 .code-card.awaiting-preview [data-code="preview"] { color: var(--on-primary); background: var(--primary); }
 .code-preview-body { padding: 16px; border-top: 1px solid var(--line); max-height: 62dvh; overflow: auto; }
 /* Everforest accents, deepened in light mode for the Reflexio card surface. */

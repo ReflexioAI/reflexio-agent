@@ -2517,6 +2517,10 @@ def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, 
     )
     expect(cards.last.frame_locator("iframe").locator("circle")).to_be_visible()
     expect(chat_page.locator("article style, article script")).to_have_count(0)
+    chat_page.route("**/speech", lambda route: route.abort())
+    with chat_page.expect_request("**/speech") as request:
+        chat_page.get_by_role("button", name="Read aloud", exact=True).click()
+    assert request.value.post_data_json["text"] == "Fleece"
 
 
 def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monkeypatch):
@@ -2545,6 +2549,7 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     expect(button).to_be_visible()
     expect(chat_page.locator("iframe")).to_have_count(0)
     button.click()
+    expect(button).to_be_hidden()
     frame = chat_page.frame_locator(".code-card iframe")
     chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
     frame.get_by_text("Calculate").click()
@@ -2562,6 +2567,9 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     expect(frame.locator("output")).to_have_text("210 min")
     chat_page.get_by_role("button", name="Back to code").click()
     expect(chat_page.locator(".code-card iframe")).to_have_count(0)
+    button.click()
+    expect(button).to_be_hidden()
+    expect(chat_page.locator(".code-card iframe")).to_have_count(1)
 
 
 def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, monkeypatch):

@@ -178,12 +178,25 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
-        // Read the visible answer, never the hidden source behind an illustration.
+        // Read labels from the original markup in an inert template. A sandboxed
+        // document's live DOM is unavailable, and its source isn't useful speech.
+        for (const card of content.querySelectorAll(".code-card:is(.previewing, .awaiting-preview):has(.document-preview)")) {
+          const template = document.createElement("template");
+          template.innerHTML = card.querySelector(":scope > pre").textContent;
+          const fragment = template.content;
+          for (const hidden of fragment.querySelectorAll("script, style, noscript, title, [hidden], [aria-hidden=true]")) hidden.remove();
+          for (const block of fragment.querySelectorAll("text, div, p, li, h1, h2, h3, td, br")) block.append(" ");
+          const label = fragment.querySelector("[aria-label]")?.getAttribute("aria-label") ||
+            fragment.querySelector("img[alt]")?.getAttribute("alt");
+          card.replaceWith(document.createTextNode((fragment.textContent.trim() || label || "") + " "));
+        }
         for (const controls of content.querySelectorAll(
           ".reply-actions, .code-toolbar, :is(.previewing, .awaiting-preview) > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
-        speak(event.id, content.textContent.trim(), feedback);
+        const text = content.textContent.trim();
+        if (text) speak(event.id, text, feedback);
+        else feedback.textContent = localize("Read aloud unavailable");
       };
     }
     for (const button of row.querySelectorAll("button")) {
