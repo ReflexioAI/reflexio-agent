@@ -241,6 +241,8 @@ function setupProfile(el, api, post, showProfile, available) {
     }
     el("#profileName").value = saved.name;
     el("#profileEmail").value = saved.email;
+    el("#profileHomeAddress").value = saved.home_address ?? "";
+    el("#profileWorkAddress").value = saved.work_address ?? "";
     el("#profileAbout").value = saved.about;
     avatar = saved.avatar;
     preview();
@@ -251,8 +253,12 @@ function setupProfile(el, api, post, showProfile, available) {
     save.hidden = !Object.keys(profileChanges()).length;
   }
   function profileChanges() {
-    const values = {name: el("#profileName").value, email: el("#profileEmail").value, about: el("#profileAbout").value, avatar};
-    return Object.fromEntries(Object.entries(values).filter(([key, value]) => saved?.[key] !== value));
+    const values = {
+      name: el("#profileName").value, email: el("#profileEmail").value,
+      home_address: el("#profileHomeAddress").value, work_address: el("#profileWorkAddress").value,
+      about: el("#profileAbout").value, avatar,
+    };
+    return Object.fromEntries(Object.entries(values).filter(([key, value]) => (saved?.[key] ?? "") !== value));
   }
   async function load() {
     const request = ++loading;
