@@ -384,6 +384,11 @@ footer { position: relative; }
 
 /* Settings use one readable column of compact groups and control rows. */
 .settings-page { overflow: auto; }
+#shareCode { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: text; }
+#shareLinks img { width: min(28%, 120px); image-rendering: pixelated; }
+#shareLinks .settings-row > div { flex: 1; overflow-wrap: anywhere; user-select: text; }
+#shareDetails button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; flex: none; }
+#shareDetails svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.7; fill: none; }
 #deviceList { display: grid; list-style: none; padding: 0 14px; margin: 0; }
 #deviceList:empty { display: none; }
 #deviceList li { padding-block: 10px; }

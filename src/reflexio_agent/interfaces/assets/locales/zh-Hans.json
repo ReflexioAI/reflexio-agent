@@ -961,6 +961,16 @@
     "Removed specialist": "已删除专家",
     "Specialist change undone": "已撤销专家更改",
     "Reviewing memories, skills and specialists…": "正在检查记忆、技能和专家…",
-    "Refine memories, skills and specialists": "优化记忆、技能和专家"
+    "Refine memories, skills and specialists": "优化记忆、技能和专家",
+    "Allow connections on local network": "允许局域网连接",
+    "Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.": "仅在可信网络使用。HTTP 流量未加密。重启后仍会共享。",
+    "Regenerate pairing code": "重新生成配对码",
+    "Server address": "服务器地址",
+    "Copy server address": "复制服务器地址",
+    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "扫码在浏览器中打开，或在应用中输入服务器地址。然后输入配对码。",
+    "Disconnect this device and regenerate the pairing code?": "断开此设备并重新生成配对码？",
+    "Could not update sharing. Check your network and try again.": "无法更新共享。请检查网络后重试。",
+    "Connect to a private network and turn sharing off and on again.": "请连接专用网络，关闭并重新打开共享。",
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共享由独立服务控制。停止该服务并重新打开 Mac 应用即可在这里管理。"
   }
 }

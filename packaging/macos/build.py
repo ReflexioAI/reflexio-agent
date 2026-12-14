@@ -94,6 +94,7 @@ def build(volume, identity=None, profile=None):
         CFBundleExecutable="Reflexio Agent",
         CFBundleShortVersionString=version,
         CFBundleVersion=version,
+        NSLocalNetworkUsageDescription="Connect your paired devices to Reflexio on this Mac.",
         NSMicrophoneUsageDescription="Dictate messages and tasks in Reflexio.",
     )
     info.write_bytes(plistlib.dumps(data))

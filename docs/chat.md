@@ -92,7 +92,15 @@ Status updates when you return to the window or choose **Refresh**. After you gr
 
 ### Open the same agent on a phone or another laptop
 
-Connect both devices to the same trusted Wi-Fi. On the host laptop, run:
+Connect both devices to the same trusted Wi-Fi. Keep your Mac awake and the app running.
+
+**Installed Mac app** — Open **Settings → Devices** on the Mac. Turn on **Allow connections on local network**. Allow local network access if macOS asks. This shares over unencrypted HTTP and stays enabled across app restarts, including on other private networks. Turn it off before joining a network you don't trust.
+
+1. Scan the QR code for browser access or copy the server address into the iPhone app. The QR code contains only the address.
+2. Enter the six-digit pairing code. Regenerating it invalidates the old code for new pairings. Already paired clients stay connected.
+3. **Revoke access** removes workspace privileges. **Disconnect** ends that pairing and rotates the code. Turning sharing off closes the listeners and ends all pairings. After a restart, check the current address and pair again.
+
+**Separately started service** — The service controls sharing when the Mac app attaches to it. To use the app switch, stop that service and reopen the app. To share from the command line, run
 
 ```sh
 reflexio-agent service start

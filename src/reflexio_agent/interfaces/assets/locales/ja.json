@@ -961,6 +961,16 @@
     "Removed specialist": "スペシャリストを削除しました",
     "Specialist change undone": "スペシャリストの変更を元に戻しました",
     "Reviewing memories, skills and specialists…": "メモリ、スキル、スペシャリストを確認中…",
-    "Refine memories, skills and specialists": "メモリ、スキル、スペシャリストを改善"
+    "Refine memories, skills and specialists": "メモリ、スキル、スペシャリストを改善",
+    "Allow connections on local network": "ローカルネットワーク接続を許可",
+    "Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.": "信頼できるネットワークでのみ使用してください。HTTP 通信は暗号化されません。再起動後も共有されます。",
+    "Regenerate pairing code": "コードを再生成",
+    "Server address": "サーバーアドレス",
+    "Copy server address": "アドレスをコピー",
+    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "スキャンしてブラウザで開くか、アプリにアドレスを入力し、コードを入力します。",
+    "Disconnect this device and regenerate the pairing code?": "切断してコードを再生成しますか？",
+    "Could not update sharing. Check your network and try again.": "共有を更新できません。ネットワークを確認してください。",
+    "Connect to a private network and turn sharing off and on again.": "プライベートネットワークに接続し、共有を再度有効にしてください。",
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共有は別のサービスが管理しています。停止して Mac アプリを開き直してください。"
   }
 }

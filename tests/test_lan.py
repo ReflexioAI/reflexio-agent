@@ -33,6 +33,8 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     expect(page.locator("#vaultManage")).to_be_hidden()
     connection = page.evaluate("sessionStorage.reflexioConnection")
     trusted = {**headers, "X-Reflexio-Connection": connection}
+    assert client.get(lan + "/vault", headers=trusted).status_code == 403
+    trusted["Authorization"] = "Bearer " + page.evaluate("sessionStorage.access")
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403
     for route in ("/device-access", "/settings", "/vault", "/access-rules"):
@@ -227,7 +229,11 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             pair = client.post(lan + "/pair", json={"code": code}, headers={"Origin": lan})
             pair.raise_for_status()
             key = pair.json()["access"]
-            assert pair_desktop(lan, code) == key
+            from reflexio_agent.interfaces.connection import verify_link
+
+            second = pair_desktop(lan, code)
+            assert second != key
+            verify_link(lan + "#" + second)
             host_key = (tmp_path / "service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
             assert (
@@ -449,3 +455,100 @@ def test_desktop_pairing_rejects_invalid_host_response(monkeypatch, failure):
     message = "Invalid pairing response" if failure == "large" else "Could not verify host"
     with pytest.raises(ValueError, match=message):
         pairing.pair_desktop(address, "123456")
+
+
+def test_desktop_sharing(tmp_path):
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.2", 0))
+            address = "127.0.0.2"
+        except OSError:
+            if not lan_interfaces():
+                pytest.skip("Requires a private IPv4 interface")
+            address = next(iter(lan_interfaces()))
+    script = f"""
+from ipaddress import IPv4Network
+from reflexio_agent.interfaces import web
+network = "{address}/32" if "{address}" != "127.0.0.2" else "127.0.0.0/8"
+web.lan_interfaces = lambda: {{"{address}": IPv4Network(network)}}
+web.advertise = lambda *_: None
+web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=True))
+"""
+    for restart in (False, True):
+        with (
+            subprocess.Popen(
+                [sys.executable, "-c", script],
+                stdout=subprocess.PIPE,
+                text=True,
+                env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+            ) as proc,
+            httpx.Client(trust_env=False) as client,
+        ):
+            try:
+                assert proc.stdout
+                assert any(line.strip() == "ready" for line in proc.stdout)
+                local, key = (tmp_path / "service.url").read_text().split("/#")
+                host = {"Origin": local, "Authorization": "Bearer " + key}
+
+                def change(action, local=local, host=host, **extra):
+                    response = client.post(
+                        local + "/sharing", headers=host, json=dict(action=action, **extra)
+                    )
+                    response.raise_for_status()
+                    return response.json()
+
+                state = client.get(local + "/sharing", headers=host).json()
+                assert state["enabled"] == restart
+                if not restart:
+                    with sync_playwright() as pw:
+                        browser = pw.chromium.launch()
+                        page = browser.new_page()
+                        page.goto(local + "/#" + key)
+                        page.locator("#sidebarSettings").click()
+                        page.locator("#devicesNav").click()
+                        toggle = page.locator("#shareNetwork")
+                        expect(toggle).not_to_be_checked()
+                        toggle.click()
+                        expect(page.locator("#shareLinks img")).to_be_visible()
+                        shown = page.locator("#shareCode")
+                        expect(shown).not_to_be_empty()
+                        before = shown.inner_text()
+                        page.locator("#rotateCode").click()
+                        expect(shown).not_to_have_text(before)
+                        state = client.get(local + "/sharing", headers=host).json()
+                        assert shown.inner_text().replace(" ", "") == state["code"]
+                        browser.close()
+                lan = state["links"][0]["url"]
+                assert state["links"][0]["qr"].startswith("data:image/png;base64,")
+                code = change("rotate")["code"]
+
+                def pair(value, lan=lan):
+                    return client.post(lan + "/pair", headers={"Origin": lan}, json={"code": value})
+
+                assert pair(state["code"]).status_code == 403
+                first, second = [
+                    {"Origin": lan, "Authorization": "Bearer " + pair(code).json()["access"]}
+                    for _ in range(2)
+                ]
+                assert client.get(lan + "/sharing", headers=first).status_code == 403
+                assert (
+                    client.post(
+                        lan + "/sharing", headers=first, json={"action": "disable"}
+                    ).status_code
+                    == 403
+                )
+                label = client.post(
+                    lan + "/device-presence", headers=first, json={"id": "b" * 32}
+                ).json()["code"]
+                assert change("disconnect", code=label)["code"] != code
+                assert client.get(lan + "/sessions", headers=first).status_code == 403
+                assert client.get(lan + "/sessions", headers=second).status_code == 200
+                if restart:
+                    assert not change("disable")["enabled"]
+                    with pytest.raises(httpx.ConnectError):
+                        client.get(lan + "/")
+                    change("enable")
+                    assert client.get(lan + "/sessions", headers=second).status_code == 403
+                    change("disable")
+            finally:
+                proc.terminate()

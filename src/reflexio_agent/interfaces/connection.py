@@ -65,6 +65,7 @@ def verify_link(url: str, local=False):
     nonce = secrets.token_hex(16)
     # Prove the service still holds the launch key before giving it to a renderer.
     with httpx.Client(trust_env=False, timeout=2) as client:
+        client.headers["X-Reflexio-Key-ID"] = hashlib.sha256(key.encode()).hexdigest()
         with client.stream("GET", origin + "/connection-proof/" + nonce) as result:
             result.raise_for_status()
             expected = json.dumps(proof(key, nonce)).encode()

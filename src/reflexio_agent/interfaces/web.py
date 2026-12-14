@@ -74,6 +74,7 @@ STAR_INVITATION_ENABLED = False
 HOST_ONLY_POSTS = frozenset(
     {
         "/specialist",
+        "/sharing",
         "/device-access",
         "/terminal",
         "/settings",
@@ -95,6 +96,7 @@ Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/iphone-push": {"token": str},
+    "/sharing": {"action": str, "code?": str},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
@@ -216,6 +218,7 @@ def serve(
     host_commands=True,
     restartable=False,
     on_ready=None,
+    manage_sharing=False,
 ):
     tls = None
     if https:
@@ -238,7 +241,6 @@ def serve(
     browser_key = secrets.token_urlsafe(16)
     pairing_code = f"{secrets.randbelow(1000000):06d}"
     https_pairing_code = f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
-    https_token = secrets.token_urlsafe(32)
     failed_pairs = []
     pairing_lock = threading.Lock()
     active_chats: set[str] = set()
@@ -259,7 +261,6 @@ def serve(
 
     activity_lock = threading.Lock()
     shutdown_action = ""
-    lan_token = secrets.token_urlsafe(32)
 
     ui = Path(__file__).parent
     themes = ("system", "light", "dark")
@@ -363,7 +364,8 @@ def serve(
             peer = IPv4Address(self.client_address[0])
             if address == "127.0.0.1":
                 return peer.is_loopback
-            return address in networks and peer in networks[address]
+            network = networks.get(address)
+            return network is not None and peer in network
 
         def local(self):
             return self.connection.getsockname()[0] == "127.0.0.1"
@@ -374,19 +376,18 @@ def serve(
         def access(self):
             if self.local():
                 return Access.HOST
-            return devices.access(self.scheme(), self.headers.get("X-Reflexio-Connection", ""))
+            return devices.access(
+                self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
+            )
 
-        def access_token(self):
-            if self.local():
-                return token
-            return https_token if self.scheme() == "https" else lan_token
+        def bearer(self):
+            value = self.headers.get("Authorization", "")
+            return value[7:] if value.startswith("Bearer ") else ""
 
         def authenticated(self):
-            expected = self.access_token()
-            authorization = self.headers.get("Authorization")
-            return authorization == "Bearer " + expected or (
-                self.local() and authorization == "Bearer " + browser_key
-            )
+            if self.local():
+                return self.bearer() in (token, browser_key)
+            return devices.paired(self.scheme(), self.bearer())
 
         def do_GET(self):
             nonlocal prompt_after
@@ -394,7 +395,13 @@ def serve(
                 return self.reply(403, {})
             path = urlsplit(self.path).path
             if re.fullmatch(r"/connection-proof/[a-f0-9]{32}", path):
-                key = self.access_token()
+                key = (
+                    token
+                    if self.local()
+                    else devices.proof_key(self.scheme(), self.headers.get("X-Reflexio-Key-ID"))
+                )
+                if not key:
+                    return self.reply(403, {})
                 return self.reply(200, proof(key, path.rsplit("/", 1)[1]))
             if path == "/assets/weather/adaptivecards.min.js":
                 return self.reply(
@@ -457,6 +464,10 @@ def serve(
                 if not access.administer or not mac_host:
                     return self.reply(403, {})
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
+            if path == "/sharing":
+                if not access.administer:
+                    return self.reply(403, {})
+                return self.reply(200, sharing_status())
             if path == "/devices":
                 if not access.administer:
                     return self.reply(403, {})
@@ -1133,6 +1144,40 @@ def serve(
                 return self.reply(409, {})
             return self.reply(200, result)
 
+        def pair_device(self, size):
+            if not 0 < size <= 128:
+                return self.reply(400, {})
+            args = json.loads(self.rfile.read(size))
+            if self.local():
+                return self.reply(403, {})
+            with pairing_lock:
+                if self.connection.getsockname()[0] not in shared:
+                    return self.reply(403, {})
+                code = https_pairing_code if self.scheme() == "https" else pairing_code
+                now = time.monotonic()
+                failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
+                if len(failed_pairs) >= 5:
+                    return self.reply(429, {})
+                message = args.get("message") if isinstance(args, dict) else None
+                if message is not None:
+                    failed_pairs.append(now)
+                elif not isinstance(args, dict) or args.get("code") != code:
+                    failed_pairs.append(now)
+                    return self.reply(403, {})
+                paired_key = devices.pair(self.scheme())
+            if message is not None:
+                address, port = self.connection.getsockname()
+                return self.reply(
+                    200,
+                    seal_access(
+                        f"{self.scheme()}://{address}:{port}",
+                        code,
+                        message,
+                        paired_key,
+                    ),
+                )
+            return self.reply(200, {"access": paired_key})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1164,35 +1209,7 @@ def serve(
                             return self.reply(403, {})
                     return self.reply(200, {"access": browser_key})
                 if self.path == "/pair":
-                    if not 0 < size <= 128:
-                        return self.reply(400, {})
-                    args = json.loads(self.rfile.read(size))
-                    if self.local():
-                        return self.reply(403, {})
-                    code = https_pairing_code if self.scheme() == "https" else pairing_code
-                    with pairing_lock:
-                        now = time.monotonic()
-                        failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
-                        if len(failed_pairs) >= 5:
-                            return self.reply(429, {})
-                        message = args.get("message") if isinstance(args, dict) else None
-                        if message is not None:
-                            failed_pairs.append(now)
-                        elif not isinstance(args, dict) or args.get("code") != code:
-                            failed_pairs.append(now)
-                            return self.reply(403, {})
-                    if message is not None:
-                        address, port = self.connection.getsockname()
-                        return self.reply(
-                            200,
-                            seal_access(
-                                f"{self.scheme()}://{address}:{port}",
-                                code,
-                                message,
-                                self.access_token(),
-                            ),
-                        )
-                    return self.reply(200, {"access": self.access_token()})
+                    return self.pair_device(size)
                 if not self.authenticated():
                     return self.reply(403, {})
                 if self.path in {"/service/restart", "/service/stop"}:
@@ -1240,6 +1257,14 @@ def serve(
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
                     return self.register_push(args["token"])
+                if self.path == "/sharing":
+                    if not manage_sharing:
+                        return self.reply(403, {})
+                    try:
+                        update_sharing(args)
+                    except OSError:
+                        return self.reply(503, {})
+                    return self.reply(200, sharing_status())
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})
@@ -1251,6 +1276,7 @@ def serve(
                         ipad=args.get("ipad") is True,
                         scheme=self.scheme(),
                         connection=self.headers.get("X-Reflexio-Connection", ""),
+                        bearer="" if self.local() else self.bearer(),
                     )
                     return self.reply(200, state)
                 if self.path == "/notifications":
@@ -1444,8 +1470,8 @@ def serve(
 
     class LanServer(ThreadingHTTPServer):
         def verify_request(self, request, client_address):
-            network = networks[cast(socket.socket, request).getsockname()[0]]
-            return IPv4Address(client_address[0]) in network
+            network = networks.get(cast(socket.socket, request).getsockname()[0])
+            return network is not None and IPv4Address(client_address[0]) in network
 
         def process_request(self, request, client_address):
             if not lan_slots.acquire(blocking=False):
@@ -1502,36 +1528,96 @@ def serve(
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
         secure_links = []
-        for address in networks:
-            try:
-                listener = LanServer((address, local.server_port), Handler)
-            except OSError as exc:
-                print(f"Could not share on {address}: {exc}", flush=True)
-                continue
-            stack.enter_context(listener)
-            threading.Thread(target=listener.serve_forever, daemon=True).start()
-            stack.callback(listener.shutdown)
-            shared.append(address)
-            if tls is not None:
+        marker = root / "share-network"
+        listeners = stack.enter_context(ExitStack())
+
+        def start_sharing(stack):
+            for address in networks:
                 try:
-                    secure = stack.enter_context(SecureLanServer((address, https_port), Handler))
+                    listener = LanServer((address, local.server_port), Handler)
                 except OSError as exc:
-                    raise SystemExit(
-                        f"Could not open Wi-Fi HTTPS on {address}:{https_port}: {exc}"
-                    ) from exc
-                threading.Thread(target=secure.serve_forever, daemon=True).start()
-                stack.callback(secure.shutdown)
-                secure_links.append(f"https://{address}:{secure.server_port}")
-        if lan and not shared:
-            raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
-        if shared:
-            try:
-                advertise(stack, shared, local.server_port)
-            except Exception:
-                print(
-                    "Discovery unavailable. Use the printed address and pairing code.",
-                    flush=True,
+                    print(f"Could not share on {address}: {exc}", flush=True)
+                    continue
+                stack.enter_context(listener)
+                threading.Thread(target=listener.serve_forever, daemon=True).start()
+                stack.callback(listener.shutdown)
+                shared.append(address)
+                if tls is not None:
+                    try:
+                        secure = stack.enter_context(
+                            SecureLanServer((address, https_port), Handler)
+                        )
+                    except OSError as exc:
+                        raise SystemExit(
+                            f"Could not open Wi-Fi HTTPS on {address}:{https_port}: {exc}"
+                        ) from exc
+                    threading.Thread(target=secure.serve_forever, daemon=True).start()
+                    stack.callback(secure.shutdown)
+                    secure_links.append(f"https://{address}:{secure.server_port}")
+            if lan and not shared:
+                raise SystemExit("Could not open a Wi-Fi link. Try a different port with --port.")
+            if shared:
+                try:
+                    advertise(stack, shared, local.server_port)
+                except Exception:
+                    print(
+                        "Discovery unavailable. Use the printed address and pairing code.",
+                        flush=True,
+                    )
+
+        def sharing_status():
+            import segno
+
+            with pairing_lock:
+                links = [f"http://{address}:{local.server_port}" for address in shared]
+                return dict(
+                    managed=manage_sharing,
+                    enabled=bool(shared) or (manage_sharing and marker.exists()),
+                    links=[
+                        dict(url=url, qr=segno.make_qr(url).png_data_uri(scale=5)) for url in links
+                    ],
+                    code=pairing_code if links else "",
                 )
+
+        def update_sharing(args):
+            nonlocal pairing_code, networks
+            with pairing_lock:
+                action = args["action"]
+                if action == "enable":
+                    if not shared:
+                        networks = lan_interfaces()
+                        try:
+                            start_sharing(listeners)
+                            if not shared:
+                                raise OSError("No available private interfaces")
+                            marker.touch(mode=0o600)
+                        except OSError:
+                            listeners.close()
+                            shared.clear()
+                            networks = {}
+                            raise
+                    return
+                if action == "disable":
+                    marker.unlink(missing_ok=True)
+                    networks = {}
+                    shared.clear()
+                    listeners.close()
+                    devices.disconnect()
+                elif action == "disconnect":
+                    devices.disconnect(args["code"])
+                elif action != "rotate":
+                    raise ValueError()
+                pairing_code = (
+                    f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
+                )
+
+        if manage_sharing and marker.exists():
+            try:
+                update_sharing({"action": "enable"})
+            except OSError:
+                print("Network sharing unavailable.", flush=True)
+        else:
+            start_sharing(listeners)
         record = root / "service.url"
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
