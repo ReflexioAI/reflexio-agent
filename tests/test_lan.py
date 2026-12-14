@@ -457,6 +457,8 @@ def test_desktop_pairing_rejects_invalid_host_response(monkeypatch, failure):
         pairing.pair_desktop(address, "123456")
 
 
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_desktop_sharing(tmp_path):
     with socket.socket() as probe:
         try:
