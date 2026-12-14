@@ -16,8 +16,10 @@ the native `summary` inside `details`. Keep the label free of arrows and icons
 while preserving hover, focus, and keyboard controls.
 
 In chat, use one collapsible **Sessions** group. Show all pinned chats first,
-then up to ten unpinned chats. Keep each set in recent activity order. Leave
-the filled pin visible without hover and keep **View all** below the list.
+then up to ten unpinned chats. Keep each set in recent activity order. Use one
+leading icon per chat. A filled pin replaces the chat bubble and unpins on
+click. Keep titles aligned and **View all** below the list. The native phone
+layout omits chat bubbles and keeps its pin at the end of the row.
 
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
