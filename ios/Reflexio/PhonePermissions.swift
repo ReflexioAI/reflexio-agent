@@ -1,0 +1,209 @@
+import AVFoundation
+import CoreLocation
+import EventKit
+import HealthKit
+import SwiftUI
+import UserNotifications
+
+@MainActor
+final class PhoneLocation: NSObject, ObservableObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    @Published private(set) var status: CLAuthorizationStatus = .notDetermined
+    private var pending: CheckedContinuation<String, Error>?
+
+    override init() {
+        super.init()
+        status = manager.authorizationStatus
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    func requestAccess() { manager.requestWhenInUseAuthorization() }
+
+    func preview() async throws -> String {
+        guard pending == nil else { throw ImportError.busy }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending = continuation
+                if manager.authorizationStatus == .notDetermined { requestAccess() }
+                else { locate() }
+            }
+        } onCancel: {
+            Task { @MainActor in self.finish(.failure(CancellationError())) }
+        }
+    }
+
+    private func locate() {
+        guard pending != nil else { return }
+        switch manager.authorizationStatus {
+        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
+        case .notDetermined: break
+        default: finish(.failure(ImportError.denied))
+        }
+    }
+
+    private func finish(_ result: Result<String, Error>) {
+        let continuation = pending
+        pending = nil
+        continuation?.resume(with: result)
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            status = self.manager.authorizationStatus
+            locate()
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let point = locations.last?.coordinate else { return }
+        let text = String(format: "Approximate location: %.2f, %.2f", locale: Locale(identifier: "en_US_POSIX"),
+                          point.latitude, point.longitude)
+        Task { @MainActor in finish(.success(text)) }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in finish(.failure(error)) }
+    }
+}
+
+struct PhonePermissions: View {
+    let secure: Bool?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var location = PhoneLocation()
+    @State private var notifications: UNAuthorizationStatus = .notDetermined
+    @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+    @State private var events = EKEventStore.authorizationStatus(for: .event)
+    @State private var reminders = EKEventStore.authorizationStatus(for: .reminder)
+    @State private var message: String?
+    @State private var working = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Button("Open iPhone Settings") { settings() }
+                } header: {
+                    Text("Control what Reflexio can use on this iPhone.")
+                        .textCase(nil)
+                } footer: {
+                    if secure != true {
+                        Text("For chat recording and From iPhone attachments, connect with the trusted HTTPS address and HTTPS pair code shown on your computer. Allowing access alone won’t enable these over HTTP.")
+                    } else {
+                        Text("Use + in chat to review a copy before sharing it. Granting access does not attach anything.")
+                    }
+                }
+                Section("Voice and photos") {
+                    access("Microphone", "mic", microphone == .notDetermined, microphone == .authorized) {
+                        _ = await AVCaptureDevice.requestAccess(for: .audio)
+                    }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        access("Camera", "camera", camera == .notDetermined, camera == .authorized) {
+                            _ = await AVCaptureDevice.requestAccess(for: .video)
+                        }
+                    } else {
+                        LabeledContent("Camera", value: "Unavailable")
+                    }
+                    LabeledContent("Photos", value: "Choose each time")
+                    Text("For iPhone dictation, enable Settings → General → Keyboard → Enable Dictation. Tap the microphone on the keyboard in chat. The separate chat microphone sends audio to your computer for transcription.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Personal data") {
+                    access("Location", "location", location.status == .notDetermined,
+                           location.status == .authorizedWhenInUse || location.status == .authorizedAlways) {
+                        location.requestAccess()
+                    }
+                    access("Calendar", "calendar", events == .notDetermined, events == .fullAccess) {
+                        _ = try await EKEventStore().requestFullAccessToEvents()
+                    }
+                    access("Reminders", "checklist", reminders == .notDetermined, reminders == .fullAccess) {
+                        _ = try await EKEventStore().requestFullAccessToReminders()
+                    }
+                    if HKHealthStore.isHealthDataAvailable() {
+                        Button("Review Health access for steps") {
+                            run {
+                                _ = try await Records.requestSteps()
+                                message = "To review or change access, open Health → profile → Apps and Services → Reflexio. Apple keeps read access private."
+                            }
+                        }
+                    } else {
+                        LabeledContent("Health", value: "Unavailable")
+                    }
+                    LabeledContent("Finance", value: "CSV from Files")
+                    Text("Only selected photos and files are imported. Reflexio can’t read Wallet or bank accounts directly.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    access("Notifications", "bell", notifications == .notDetermined,
+                           notifications != .denied && notifications != .notDetermined, notification: true) {
+                        _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                    }
+                    if notifications == .authorized || notifications == .provisional {
+                        Button("Send test notification") {
+                            run {
+                                let content = UNMutableNotificationContent()
+                                content.title = "Reflexio"
+                                content.body = "Test notification from your iPhone."
+                                content.sound = .default
+                                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
+                                try await UNUserNotificationCenter.current().add(
+                                    UNNotificationRequest(identifier: "permission-test", content: content, trigger: trigger))
+                                message = "Return to the Home Screen now. The test is scheduled in 10 seconds."
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("This tests local alerts only. Server push notifications aren’t connected.")
+                }
+
+            }
+            .alert("Reflexio", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(message ?? "") }
+            .disabled(working)
+            .navigationTitle("Permissions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+            .task(id: phase) { if phase == .active { await refresh() } }
+        }
+    }
+
+    private func access(_ title: LocalizedStringKey, _ icon: String, _ ask: Bool, _ allowed: Bool,
+                        notification: Bool = false, request: @escaping @MainActor () async throws -> Void) -> some View {
+        Button {
+            if ask { run(request) } else { settings(notification) }
+        } label: {
+            HStack {
+                Label(title, systemImage: icon).foregroundStyle(.primary)
+                Spacer()
+                Text(ask ? "Request" : (allowed ? "Allowed" : "Off"))
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func settings(_ notification: Bool = false) {
+        let address = notification ? UIApplication.openNotificationSettingsURLString : UIApplication.openSettingsURLString
+        if let url = URL(string: address) { UIApplication.shared.open(url) }
+    }
+
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        working = true
+        message = nil
+        Task {
+            do { try await action() } catch { message = error.localizedDescription }
+            await refresh()
+            working = false
+        }
+    }
+
+    private func refresh() async {
+        camera = AVCaptureDevice.authorizationStatus(for: .video)
+        microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+        events = EKEventStore.authorizationStatus(for: .event)
+        reminders = EKEventStore.authorizationStatus(for: .reminder)
+        notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+}

@@ -31,12 +31,13 @@ struct Server: Equatable {
 }
 
 @MainActor
-final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
+final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let server: Server
     let browser: WKWebView
     @Published var confirmDisconnect = false
     @Published var notice: String?
     @Published var importing = false
+    @Published var permissions = false
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
@@ -45,43 +46,20 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         self.server = server
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // Seed the chat preference before its first render, without persisting the paired session.
+        let showUsage = UserDefaults.standard.bool(forKey: "showUsageBar")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "if (localStorage.showUsageBar == null) localStorage.showUsageBar = '\(showUsage)';",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(WKUserScript(
             source: Self.phoneLayout, injectionTime: .atDocumentEnd,
             forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
-        config.userContentController.add(PhoneImports(self), contentWorld: .defaultClient, name: "phoneImports")
+        config.userContentController.add(PhoneActions(self), contentWorld: .defaultClient, name: "phoneActions")
         browser.navigationDelegate = self
         browser.uiDelegate = self
-        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openSidebar(_:)))
-        edge.edges = .left
-        edge.delegate = self
-        edge.cancelsTouchesInView = false
-        browser.addGestureRecognizer(edge)
         connect()
-    }
-
-    // WebKit's scroll recognizer also starts on the screen edge.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        true
-    }
-
-    @objc private func openSidebar(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        guard ready, gesture.state == .ended else { return }
-        let translation = gesture.translation(in: browser)
-        Task { try? await Self.revealSidebar(in: browser, translation: translation) }
-    }
-
-    static func revealSidebar(in browser: WKWebView, translation: CGPoint) async throws {
-        guard translation.x >= 48, translation.x > abs(translation.y) * 1.5 else { return }
-        // Reuse the chat control so an edge swipe can only open the sidebar.
-        _ = try await browser.callAsyncJavaScript("""
-            if (!matchMedia('(max-width: 700px)').matches ||
-                !document.querySelector('#chat')?.getClientRects().length ||
-                document.querySelector('dialog[open], :popover-open, #modelPicker[open]')) return;
-            document.querySelector('#sidebarToggle[aria-expanded="false"]')?.click();
-            """, arguments: [:], in: nil, contentWorld: .defaultClient)
     }
 
     // Keep the browser layout unchanged outside the app. The address is
@@ -103,6 +81,46 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             event.stopImmediatePropagation();
             disconnect();
         }, true);
+        document.querySelector('#showUsageBar')?.addEventListener('change', event => {
+            if (event.isTrusted) window.webkit.messageHandlers.phoneActions.postMessage(
+                event.target.checked ? 'usageOn' : 'usageOff');
+        });
+        const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
+        const general = document.querySelector('#generalNav');
+        if (general) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.id = 'phonePermissions';
+            const icon = document.querySelector('#macPermissionsNav svg');
+            if (icon) button.append(icon.cloneNode(true));
+            button.append('Permissions');
+            button.onclick = event => { if (event.isTrusted) permissions(); };
+            general.after(button);
+        }
+        // Observe the gesture without taking over vertical scrolling or taps.
+        const chat = document.querySelector('#chat');
+        if (chat) {
+            let start;
+            const blocked = () => !matchMedia('(max-width: 700px)').matches ||
+                !chat.getClientRects().length ||
+                document.querySelector('dialog[open], :popover-open, #modelPicker[open]');
+            document.addEventListener('touchstart', event => {
+                const point = event.touches[0];
+                start = event.touches.length === 1 && point.clientX <= 24 && chat.contains(event.target) &&
+                    !blocked() ? point : null;
+            }, {passive: true});
+            document.addEventListener('touchcancel', () => { start = null; }, {passive: true});
+            document.addEventListener('touchend', event => {
+                const from = start;
+                start = null;
+                if (!from || event.touches.length || blocked()) return;
+                const to = event.changedTouches[0];
+                const dx = to.clientX - from.clientX;
+                if (dx >= 48 && dx > Math.abs(to.clientY - from.clientY) * 1.5) {
+                    document.querySelector('#sidebarToggle[aria-expanded="false"]')?.click();
+                }
+            }, {passive: true});
+        }
         const shortcuts = document.querySelector('#chat > header #shortcuts');
         function action(label, symbol, onTap) {
             const button = document.createElement('button');
@@ -115,14 +133,24 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         if (shortcuts) {
             if (location.protocol === 'https:') {
-                const add = action('From iPhone', '+', () => window.webkit.messageHandlers.phoneImports.postMessage(null));
+                const add = action('From iPhone', '+', () => window.webkit.messageHandlers.phoneActions.postMessage('import'));
                 const blockers = document.querySelectorAll('#runActivity, #attachment, #voiceBar');
                 const update = () => { add.disabled = Array.from(blockers).some(item => !item.hidden); };
                 const observer = new MutationObserver(update);
                 for (const item of blockers) observer.observe(item, {attributeFilter: ['hidden']});
                 update();
+            } else {
+                action('iPhone access requires HTTPS', '+', permissions);
             }
-            action('Disconnect', '×', disconnect).id = 'phoneDisconnect';
+            const settings = document.querySelector('#generalPage .settings-content');
+            if (settings) {
+                const exit = document.createElement('button');
+                exit.type = 'button';
+                exit.id = 'phoneDisconnect';
+                exit.textContent = 'Disconnect from server';
+                exit.onclick = event => { if (event.isTrusted) disconnect(); };
+                settings.append(exit);
+            }
         }
         """
 
@@ -147,7 +175,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                let target = action.request.url, ["https", "http"].contains(target.scheme ?? "") {
                 UIApplication.shared.open(target)
             } else if action.targetFrame?.isMainFrame == true {
-                notice = String(localized: "To change servers, disconnect using × and enter the new address.")
+                notice = String(localized: "To change servers, open Settings → General → Disconnect from server.")
             }
             return
         }
@@ -196,7 +224,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let url = webView.url, server.permits(url) else { return }
         guard url.path != "/pair" else { return }
         // Keep the native exit available if the service returned an unfamiliar page.
-        webView.evaluateJavaScript("!!document.querySelector('#shortcuts #phoneDisconnect')") { [weak self] found, _ in
+        webView.evaluateJavaScript("!!document.querySelector('#generalPage #phoneDisconnect')") { [weak self] found, _ in
             guard let self, !self.loading, self.browser.url == url else { return }
             self.ready = found as? Bool == true
         }
@@ -257,13 +285,23 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 // Only the isolated user script can request the native picker. Never
 // expose records to the page until the user confirms the reviewed copy.
 @MainActor
-private final class PhoneImports: NSObject, WKScriptMessageHandler {
+private final class PhoneActions: NSObject, WKScriptMessageHandler {
     weak var connection: Connection?
 
     init(_ connection: Connection) { self.connection = connection }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let connection, !connection.importing else { return }
+        guard message.frameInfo.isMainFrame, let connection, connection.ready,
+              !connection.importing, !connection.permissions, let action = message.body as? String else { return }
+        if action == "usageOn" || action == "usageOff" {
+            UserDefaults.standard.set(action == "usageOn", forKey: "showUsageBar")
+            return
+        }
+        if action == "permissions" {
+            connection.permissions = true
+            return
+        }
+        guard action == "import" else { return }
         Task {
             do {
                 try await connection.prepareAttachment()

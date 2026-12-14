@@ -36,8 +36,24 @@ identifier in project.yml before generating. The generated project is ignored.
 4. Use iOS keyboard dictation in the composer or use the HTTPS chat microphone
    to send audio to the service for transcription. Tap the speaker below a
    reply for playback. Choose **Settings → Voice → Device voice** for iOS voices.
-5. Disconnect with **×**. The last address is saved. The embedded browser uses
+5. Swipe right from the left edge of chat to open the sidebar, or tap the sidebar button.
+   **Settings → AI providers → Show provider usage bar** is off by default on
+   iPhone. Your choice persists on this phone across connections.
+6. Choose **Settings → General → Disconnect from server**. The last address is saved. The embedded browser uses
    temporary storage, so pair again after disconnecting or relaunching.
+
+## Permissions
+
+Open **Permissions** on the connection screen or **Settings → Permissions**
+in chat. Request individual permissions or use **Open iPhone Settings** to
+change previous choices. Returning to the app refreshes the status.
+Apple keeps Health read access private. Review step access in Health.
+To dictate with the keyboard, enable **Settings → General → Keyboard → Enable
+Dictation** on iPhone. Web microphone recording and native imports need HTTPS.
+Over HTTP the **+** explains this requirement.
+
+The notification test schedules a local alert ten seconds later. Return to
+the Home Screen to see it. Server pushes are not configured.
 
 ## Scope
 
@@ -50,7 +66,9 @@ identifier in project.yml before generating. The generated project is ignored.
   CSV up to 16,000 bytes. Direct Wallet queries require a separate
   [FinanceKit entitlement](https://developer.apple.com/financekit/).
 - Device info includes model family, OS version, locale and time zone.
-  The camera produces a resized JPEG. The ordinary web file picker remains
+  Use **Take photo** or **Choose photo** to review a resized JPEG.
+  The system picker shares only the selected photo. **Approximate location**
+  requests one location and rounds it to two decimal places for preview. The ordinary web file picker remains
   separate from the native import menu.
 - Tap a web reference in a reply to open the system browser. Use desktop or web chat for snippet and task downloads.
 - All native imports are initiated on the phone. There is no background
@@ -61,7 +79,7 @@ identifier in project.yml before generating. The generated project is ignored.
 Use a disposable server and test data. Verify a wrong code stays on the
 pairing screen and the matching code opens chat. Confirm a conversation
 appears on the computer too. Disconnect and reconnect. Try an unreachable
-address and retry. Check that HTTP hides the native import button.
+address and retry. Check that **+** on HTTP opens Permissions without offering imports.
 
 On HTTPS, deny Calendar access and expect a permissions message. Enable it
 in Settings, preview a test event, cancel and check that the draft is unchanged.

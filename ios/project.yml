@@ -29,6 +29,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
+        NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
         NSCameraUsageDescription: Take a photo to attach to a chat draft.
         NSMicrophoneUsageDescription: Record dictation for transcription on your Reflexio server.
         NSHealthShareUsageDescription: Preview today's step count before choosing whether to share it in chat.
