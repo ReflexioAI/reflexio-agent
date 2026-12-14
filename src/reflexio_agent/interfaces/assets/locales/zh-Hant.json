@@ -942,6 +942,20 @@
     "Access changed. Your draft is still here. Review it before saving.": "權限已變更。草稿已保留，請檢查後再儲存。",
     "Restore workspace access to save this assignment.": "請恢復工作區存取權以儲存此委派。",
     "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "請在伺服器的「設定 → 裝置」中授權，或在「設定 → 任務」中開啟有限共享。",
-    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "允許所有已配對裝置檢視任務並管理個人任務。沒有工作區完整存取權時，委派的任務為唯讀。請使用 HTTPS 保護隱私。"
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "允許所有已配對裝置檢視任務並管理個人任務。沒有工作區完整存取權時，委派的任務為唯讀。請使用 HTTPS 保護隱私。",
+    "Waiting": "等待中",
+    "Skipped": "已略過",
+    "Run history": "執行記錄",
+    "Useful": "有用",
+    "Partial": "部分有用",
+    "Poor": "較差",
+    "Unrated": "未評價",
+    "Retire": "停用",
+    "Restore": "復原",
+    "Edit": "編輯",
+    "Saving…": "儲存中…",
+    "Manage specialist": "管理專家",
+    "Discard unsaved changes?": "捨棄未儲存的變更？",
+    "Discard": "捨棄"
   }
 }

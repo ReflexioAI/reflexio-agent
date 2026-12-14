@@ -3724,3 +3724,39 @@ def test_local_mac_awake_setting(chat_page, tmp_path):
     page.locator("#interfaceLanguage").select_option("zh-Hans")
     expect(page.get_by_label("保持 Mac 唤醒")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+
+def test_specialist_progress(chat_page):
+    session = "11111111-1111-4111-8111-111111111111"
+    rows = [dict(kind="started", run="r", data={}), dict(kind="user", run="r", data="Audit")]
+
+    def state(status):
+        rows.append(
+            dict(
+                kind="specialist",
+                run="r",
+                id=status,
+                data=dict(batch="a", id="check", name="auditor", status=status),
+            )
+        )
+
+    state("waiting")
+    chat_page.route(
+        "**/" + session, lambda req: req.fulfill(json=rows, headers={"X-Reflexio-Working": "1"})
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session)
+    chat_page.reload()
+    chat_page.get_by_text("Activity", exact=True).click()
+    summary = chat_page.locator('details[data-activity-key="step-waiting"] > summary')
+    expect(summary).to_have_text("check · auditor · Waiting")
+    state("running")
+    expect(summary).to_have_text("check · auditor · In progress")
+    state("completed")
+    expect(summary).to_have_text("check · auditor · Completed")
+    for key, status in [("broken", "failed"), ("downstream", "skipped")]:
+        rows.append(
+            dict(kind="specialist", run="r", id=key, data=dict(batch="a", id=key, status=status))
+        )
+    header = chat_page.locator('details[data-activity-key^="activity-"] > summary')
+    expect(header).to_contain_text("Skipped ×1")
+    expect(header).to_contain_text("1 failed")

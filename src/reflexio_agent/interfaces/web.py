@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
-from reflexio_agent.components import FILES, undo
+from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
 from reflexio_agent.configuration.profile import read_profile, update_profile
@@ -61,6 +61,7 @@ from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
 from reflexio_agent.models.choices import choices, for_turn
 from reflexio_agent.secrets import credential
+from reflexio_agent.subagents import library
 from reflexio_agent.tools import notifications, personal, tasks, vault
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
@@ -72,6 +73,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/specialist",
         "/device-access",
         "/terminal",
         "/settings",
@@ -115,6 +117,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/session-action": {"id": str, "action": str, "title?": (str, type(None))},
     "/pin": {"id": str, "pinned": bool},
+    "/specialist": {"name": str, "revision": str, "action": str, "body?": str},
     "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
     "/keep-awake": {"mode": str},
@@ -477,6 +480,16 @@ def serve(
                 item = dashboard.entry(kind, query["name"], query.get("source", "installed"))
                 if item is None:
                     return self.reply(404, {"error": "This item is no longer available."})
+                if kind == "subagents" and self.local():
+                    # Match Path.read_text() and the editor for CRLF instructions.
+                    item["body"] = item["body"].replace("\r\n", "\n").replace("\r", "\n")
+                    try:
+                        item["specialist"] = dict(
+                            library.info(query["name"]),
+                            revision=digest(item["body"]),
+                        )
+                    except (ValueError, OSError):
+                        return self.reply(409, {"error": "Cannot read the specialist history."})
                 if kind == "tools":
                     item["body_html"] = render_tool_source(
                         item["body"], generated=item["source"] == "generated"
@@ -1303,6 +1316,12 @@ def serve(
                         return self.reply(409, {"error": "Wait for the current reply to finish."})
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
+                    return self.reply(200, True)
+                if self.path == "/specialist":
+                    try:
+                        library.manage(**args)
+                    except (ValueError, OSError, Timeout) as exc:
+                        return self.reply(409, {"error": str(exc)})
                     return self.reply(200, True)
                 if self.path == "/dashboard-delete":
                     kind = args["kind"]
