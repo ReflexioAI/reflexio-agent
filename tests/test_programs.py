@@ -83,6 +83,8 @@ def test_real_program_workflow(env):
     before = len(env.session.events())
     assert act(env, **args, resume=True)["resumed_from"] == 2
     assert not any(e["kind"] == "step" for e in env.session.events()[before:])
+    vault.configure("disconnect")
+    assert "folder changed" in act(env, **args, resume=True)["error"]
     env.vault_root = None
     assert "No matching" in act(env, **args, resume=True)["error"]
 

@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from reflexio_agent.tools import program
+from reflexio_agent.tools import program, vault
 
 
 def validate(steps):
@@ -16,6 +16,10 @@ def validate(steps):
 
 
 def execute(env, name, steps, resume):
+    def check_folder():
+        if env.vault_root is not None and vault.selected() != env.vault_root:
+            raise ValueError("The notes folder changed. Start a new turn.")
+
     # The same name can refer to a different revision or a different notes folder.
     scope = json.dumps([steps, str(env.vault_root)], sort_keys=True, allow_nan=False)
     revision = hashlib.sha256(scope.encode()).hexdigest()
@@ -31,6 +35,7 @@ def execute(env, name, steps, resume):
         )
         if not record or record["revision"] != revision:
             raise ValueError("No matching workflow checkpoint in this session.")
+        check_folder()
         state = record
     else:
         env.event("workflow_checkpoint", state.copy())
@@ -40,6 +45,7 @@ def execute(env, name, steps, resume):
         env.event("step", f"{name} {index + 1}/{len(steps)}")
         result = program.run(step["code"], state["previous"], env.requests.check, env.execute)
         env.requests.check()
+        check_folder()
         if not isinstance(result, dict) or any(
             key not in result
             or json.dumps(result[key], sort_keys=True) != json.dumps(value, sort_keys=True)
