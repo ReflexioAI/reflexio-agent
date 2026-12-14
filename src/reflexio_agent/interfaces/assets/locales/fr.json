@@ -1,6 +1,14 @@
 {
   "label": "Français",
   "messages": {
+    "Saved skill": "Compétence enregistrée",
+    "Removed skill": "Compétence supprimée",
+    "Undo": "Annuler",
+    "Undoing\u2026": "Annulation…",
+    "Skill change undone": "Modification de la compétence annulée",
+    "This change can no longer be undone.": "Cette modification ne peut plus être annulée.",
+    "Couldn\u2019t undo. Try again.": "Annulation impossible. Réessayez.",
+    "Wait for the current reply to finish.": "Attendez la fin de la réponse en cours.",
     "Update your photo, email and personal introduction.": "Modifiez votre photo, vos coordonnées et ce que Reflexio sait de vous.",
     "Choose your language and how Reflexio runs commands.": "Choisissez votre langue et la manière dont Reflexio exécute les commandes.",
     "Choose which updates you receive and when.": "Choisissez les notifications à recevoir et à quel moment.",

@@ -178,7 +178,10 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
-        for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, .code-preview-body, template")) controls.remove();
+        // Read the visible answer, never the hidden source behind an illustration.
+        for (const controls of content.querySelectorAll(
+          ".reply-actions, .code-toolbar, :is(.previewing, .awaiting-preview) > pre, template"
+        )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         speak(event.id, content.textContent.trim(), feedback);
       };

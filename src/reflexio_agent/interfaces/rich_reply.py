@@ -162,15 +162,22 @@ class ReplyRenderer(RendererHTML):
         document = language in {"html", "htm", "rich-html"} and re.match(
             r"\s*(?:<!doctype\s+html\b|<html(?:\s|>))", token.content, re.I
         )
-        if token.info.strip() == "rich-html" and not document:
+        # Isolate drawings and stylesheets so the fragment cleaner need not
+        # allow SVG or styles in the chat page itself.
+        drawing = language in {"html", "htm", "rich-html", "svg"} and re.search(
+            r"<(?:svg|style)\b", token.content, re.I
+        )
+        if token.info.strip() == "rich-html" and not (document or drawing):
             return '<div class="rich-reply">' + _fragment(token) + "</div>\n"
-        if document:
+        if document or (drawing and language != "svg"):
             language = "html"
         source = token.content
         label, code = _highlight_code(source, language)
         preview = ""
-        if document:
-            preview = '<template class="rendered-code document-preview"></template>'
+        if document or drawing:
+            interactive = document and re.search(r"<script\b|\son[\w-]+\s*=", source, re.I)
+            kind = "interactive" if interactive else "static"
+            preview = f'<template class="rendered-code document-preview {kind}"></template>'
         elif language in {"html", "htm"}:
             preview = '<template class="rendered-code">' + _fragment(token) + "</template>"
         elif language in {"md", "markdown"}:

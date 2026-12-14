@@ -205,6 +205,14 @@ Choose **Settings → Voice** to change playback on this device. **Device voice*
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
+Static HTML and SVG illustrations open inline in completed replies. Choose **Back to code** to inspect or copy the source. If a document needs JavaScript, select **Preview** to run it in an isolated frame.
+
+[Desktop example](images/inline-preview.png) · [Narrow example](images/inline-preview-narrow.png)
+
+## Undo a skill change
+
+On the host or a connection with full workspace access, select **Undo** beside **Saved skill** or **Removed skill**. Reflexio restores the previous version, or removes a newly learned skill. If the skill has since changed, the newer version stays in place. The terminal continues to show the undo command.
+
 ## Chat titles
 
 Automatic chat titles summarize a short excerpt of the conversation using a lightweight model. The OpenAI API and ChatGPT sign-in use GPT-6 Luna at low effort, and Anthropic uses Claude Haiku 5.5. After a reply in an untitled chat, the agent can make one title request outside the configured budget for replies and memory extraction. In desktop and web chat, you can continue chatting while the title is generated. If naming fails, a later reply can supply the title. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Until a title is available, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.

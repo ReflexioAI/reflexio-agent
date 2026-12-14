@@ -1,6 +1,14 @@
 {
   "label": "Español",
   "messages": {
+    "Saved skill": "Habilidad guardada",
+    "Removed skill": "Habilidad eliminada",
+    "Undo": "Deshacer",
+    "Undoing\u2026": "Deshaciendo…",
+    "Skill change undone": "Cambio de habilidad deshecho",
+    "This change can no longer be undone.": "Ya no se puede deshacer este cambio.",
+    "Couldn\u2019t undo. Try again.": "No se pudo deshacer. Inténtalo de nuevo.",
+    "Wait for the current reply to finish.": "Espera a que termine la respuesta actual.",
     "Update your photo, email and personal introduction.": "Modifica tu foto, tus datos de contacto y lo que Reflexio sabe de ti.",
     "Choose your language and how Reflexio runs commands.": "Elige el idioma y cómo ejecuta Reflexio los comandos.",
     "Choose which updates you receive and when.": "Elige qué avisos recibes y cuándo.",

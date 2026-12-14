@@ -1,6 +1,14 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Saved skill": "已儲存技能",
+    "Removed skill": "已移除技能",
+    "Undo": "復原",
+    "Undoing\u2026": "正在復原…",
+    "Skill change undone": "已復原技能變更",
+    "This change can no longer be undone.": "無法再復原此變更。",
+    "Couldn\u2019t undo. Try again.": "復原失敗，請再試一次。",
+    "Wait for the current reply to finish.": "請等候目前的回覆完成。",
     "Update your photo, email and personal introduction.": "編輯照片、聯絡資訊和提供給 Reflexio 的自我介紹。",
     "Choose your language and how Reflexio runs commands.": "選擇介面語言和 Reflexio 執行指令的方式。",
     "Choose which updates you receive and when.": "選擇要接收哪些通知以及接收時間。",

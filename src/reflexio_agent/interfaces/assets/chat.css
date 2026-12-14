@@ -242,6 +242,15 @@ article section[data-kind=user] p {
   max-width: 85%; padding: 9px 16px; border-radius: 20px;
   color: var(--ink); background: var(--accent);
 }
+article > section[data-kind=skill_updated] {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-block: 8px;
+  font-size: .8125rem; color: var(--subtle); overflow-wrap: anywhere;
+}
+article [data-kind=skill_updated] small { font-size: inherit; }
+article [data-kind=skill_updated] button {
+  padding: 4px 8px; min-height: 30px; background: transparent; font-size: inherit; color: var(--ink);
+}
+article [data-kind=skill_updated] [role=status]:empty { display: none; }
 article > section[data-kind=activity] { margin-block: 10px; }
 [data-kind=activity] summary {
   width: fit-content; padding: 5px 0; color: var(--subtle);
@@ -866,9 +875,13 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-card pre, .code-preview-body pre { margin: 0; tab-size: 4; line-height: 1.55; }
 .code-card pre { max-height: min(60dvh, 36rem); overflow: auto; border-top: 1px solid var(--line); border-radius: 0; }
 .markdown pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
-.code-card:not(.previewing) :is([data-code="download"], [data-code="back"]),
+.code-card:not(.previewing, .awaiting-preview) :is([data-code="download"], [data-code="back"]),
+.code-card.awaiting-preview :is(pre, [data-code="wrap"], [data-code="copy"]),
 .code-card.previewing > pre,
 .code-card.previewing :is([data-code="wrap"], [data-code="copy"], [data-code="preview"]) { display: none; }
+.code-card > small:only-child { display: block; padding: 12px 16px; color: var(--subtle); }
+.code-card:has(.interactive) [data-code="preview"] { display: flex; gap: 6px; width: auto; padding-inline: 10px; }
+.code-card.awaiting-preview [data-code="preview"] { color: var(--on-primary); background: var(--primary); }
 .code-preview-body { padding: 16px; border-top: 1px solid var(--line); max-height: 62dvh; overflow: auto; }
 /* Everforest accents, deepened in light mode for the Reflexio card surface. */
 :is(.code-card > pre, pre.tool-source) > code :is(.k,.kc,.kd,.kn,.kp,.kr,.ow,.nt) { color: light-dark(#a6403b, #e67e80); font-weight: 600; }
@@ -880,6 +893,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
 .code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }
+.code-preview-body > iframe[sandbox=""] { height: auto; aspect-ratio: 1; max-height: min(48dvh, 28rem); }
 
 .reply-actions { display: flex; align-items: center; gap: 2px; margin-top: .45rem; color: var(--subtle); }
 .reply-actions button { display: grid; place-items: center; width: 32px; height: 32px; padding: 6px; border: 0; border-radius: 7px; background: transparent; }
