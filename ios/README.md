@@ -44,6 +44,10 @@ identifier in project.yml before generating. The generated project is ignored.
 6. Choose **Settings → General → Disconnect from server**. The last address is saved. The embedded browser uses
    temporary storage, so pair again after disconnecting or relaunching.
 
+For Notes, Tasks and delegated work, open **Settings → Devices** on iPhone.
+Match its code in **Settings → Devices** on the host and choose **Grant access**.
+Tap **Check again** on iPhone. A new pairing needs a new approval.
+
 During connection, check the displayed address and Wi-Fi network. Tap **Cancel**
 to edit the address. If the page doesn’t load within 20 seconds, tap **Retry**. If
 it still fails, check that the Mac is awake and the service is running.

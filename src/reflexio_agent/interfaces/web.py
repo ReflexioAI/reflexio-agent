@@ -51,7 +51,7 @@ from reflexio_agent.core.sessions import (
 from reflexio_agent.interfaces import dashboard, mac_privacy, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
-from reflexio_agent.interfaces.devices import DevicePresence
+from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
 from reflexio_agent.interfaces.locales import locale_script
@@ -72,6 +72,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/device-access",
         "/terminal",
         "/settings",
         "/credential",
@@ -91,6 +92,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
         "changes?": dict,
@@ -363,6 +365,11 @@ def serve(
         def scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
 
+        def access(self):
+            if self.local():
+                return Access.HOST
+            return devices.access(self.scheme(), self.headers.get("X-Reflexio-Connection", ""))
+
         def access_token(self):
             if self.local():
                 return token
@@ -435,16 +442,17 @@ def serve(
                 )
             if not self.authenticated():
                 return self.reply(403, {})
+            access = self.access()
             if path == "/keep-awake":
-                if not self.local() or not awake:
+                if not access.administer or not awake:
                     return self.reply(403, {})
                 return self.reply(200, awake.refresh())
             if path == "/mac-permissions":
-                if not self.local() or not mac_host:
+                if not access.administer or not mac_host:
                     return self.reply(403, {})
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
             if path == "/devices":
-                if not self.local():
+                if not access.administer:
                     return self.reply(403, {})
                 return self.reply(200, devices.snapshot(self.headers.get("X-Reflexio-Device")))
             if path == "/host":
@@ -481,16 +489,16 @@ def serve(
                         for (_, name), description in Catalog.load(("skills",)).descriptions.items()
                     ],
                 )
-            if path == "/profile-cities" and self.local() and personal_host:
+            if path == "/profile-cities" and access.administer and personal_host:
                 return self.reply(200, places.city_index())
             if path == "/profile":
                 return self.reply(200, read_profile())
             if path == "/vault":
-                if not self.local():
+                if not access.workspace:
                     return self.reply(403, {})
                 return self.reply_vault(vault.selected())
             if path == "/session-note":
-                if not self.local():
+                if not access.workspace:
                     return self.reply(403, {})
                 identity = parse_qs(urlsplit(self.path).query).get("id", [""])[0]
                 folder = root / "sessions" / identity
@@ -538,7 +546,7 @@ def serve(
             if path == "/models":
                 return self.reply(200, choices(settings()))
             if path == "/settings":
-                if not self.local():
+                if not access.administer:
                     return self.reply(403, {})
                 try:
                     return self.reply(
@@ -596,7 +604,7 @@ def serve(
                                     "queued": True
                                 }:
                                     alerted = True
-                            if row["kind"] == "assistant" and self.local():
+                            if row["kind"] == "assistant" and access.administer:
                                 preview = str(row["data"])[:200]
                             if row["kind"] == "finished" and row["run"] == run_id:
                                 kind = "finished" if run_completed(row) else "stopped"
@@ -605,7 +613,7 @@ def serve(
                                 return self.reply(200, {"kind": kind, "preview": preview})
                             if row["kind"] == "notice":
                                 return self.reply(200, {"kind": "notice"})
-                        pending = pending_decision(s.id, self.local())
+                        pending = pending_decision(s.id, access.administer)
                         return self.reply(
                             200, {"kind": "attention", "token": pending["token"]} if pending else {}
                         )
@@ -623,25 +631,29 @@ def serve(
                                 card := connector_card(row["data"])
                             ):
                                 row["forecast"] = card
-                        if pending := pending_host(s.id, self.local()):
+                        if pending := pending_host(s.id, access.administer):
                             rows.append(
                                 {
                                     "kind": "host_request",
                                     "data": pending,
-                                    "canApprove": self.local() or self.scheme() == "https",
-                                    "needsKey": not self.local(),
+                                    "canApprove": access.administer or self.scheme() == "https",
+                                    "needsKey": not access.administer,
                                 }
                             )
                         if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] not in {"personal", "computer"} or self.local()
+                            pending["action"] not in {"personal", "computer"} or access.administer
                         ):
                             rows.append(
-                                {"kind": "browser_request", "data": pending, "local": self.local()}
+                                {
+                                    "kind": "browser_request",
+                                    "data": pending,
+                                    "local": access.administer,
+                                }
                             )
-                        if self.local() and (jobs := terminals.snapshots(s)):
+                        if access.administer and (jobs := terminals.snapshots(s)):
                             rows.append({"kind": "terminal_jobs", "data": jobs})
                         linked_note = False
-                        if self.local() and (selected := vault.selected()):
+                        if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
                                 linked_note = session_notes.linked_note(s, selected) is not None
                         return self.reply(200, rows, working=working, linked_note=linked_note)
@@ -891,6 +903,7 @@ def serve(
                 if action == "app" and permissions.read()["apps"].get(target) == "block":
                     raise ValueError(f"{target} is blocked in Computer Use settings.")
 
+            access = self.access()
             capabilities = Capabilities(
                 html_preview=True,
                 browser_prompt=request_access,
@@ -899,14 +912,14 @@ def serve(
                 if host_commands and terminal_mode != "workspace"
                 else None,
                 terminals=terminals
-                if self.local() and host_commands and terminal_mode != "workspace"
+                if access.administer and host_commands and terminal_mode != "workspace"
                 else None,
-                review_host=self.local() and terminal_mode == "review",
-                app_access=self.local() and mac_apps,
-                personal_access=self.local() and personal_host,
-                notifications=self.local() and alert_host,
-                task_access=self.local() and personal_host,
-                vault_access=self.local(),
+                review_host=access.administer and terminal_mode == "review",
+                app_access=access.administer and mac_apps,
+                personal_access=access.administer and personal_host,
+                notifications=access.administer and alert_host,
+                task_access=access.workspace and personal_host,
+                vault_access=access.workspace,
             )
 
             def work():
@@ -1014,12 +1027,15 @@ def serve(
             if not personal_host:
                 return self.reply(403, {})
             try:
-                if self.local() and args["action"] == "sharing":
+                access = self.access()
+                if not access.administer and args["action"] in {"sharing", "folder"}:
+                    raise tasks.SharingDenied
+                if args["action"] == "sharing":
                     enabled = args.get("fields", {}).get("enabled")
                     if not isinstance(enabled, bool):
                         return self.reply(400, {})
                     return self.reply(200, {"sharing": tasks.sharing(enabled)})
-                if self.local() and args["action"] == "parse":
+                if access.workspace and args["action"] == "parse":
                     text = args.get("title", "")
                     if demo:
                         return self.reply(200, {"title": text})
@@ -1034,10 +1050,12 @@ def serve(
                     args.get("title", ""),
                     args.get("item_id", ""),
                     args.get("fields"),
-                    paired=not self.local(),
+                    paired=not access.workspace,
                 )
                 if args["action"] == "folder":
                     result["sharing"] = tasks.sharing()
+                if args["action"] == "read" and not access.administer:
+                    result["workspace"] = access.workspace
             except tasks.SharingDenied:
                 return self.reply(403, {"task_access": False})
             except tasks.StaleTask:
@@ -1128,7 +1146,7 @@ def serve(
                         return self.reply(202, {})
                     finally:
                         local.shutdown()
-                if not self.local() and self.path in HOST_ONLY_POSTS:
+                if self.path in HOST_ONLY_POSTS and not self.access().administer:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
                     from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
@@ -1151,14 +1169,19 @@ def serve(
                 args, document_size = self.read_post_body(size)
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
+                if self.path == "/device-access":
+                    devices.approve(args["code"], args["enabled"])
+                    return self.reply(200, {})
                 if self.path == "/device-presence":
-                    devices.observe(
+                    state = devices.observe(
                         args.get("id"),
                         self.headers.get("User-Agent", ""),
                         self.local(),
                         ipad=args.get("ipad") is True,
+                        scheme=self.scheme(),
+                        connection=self.headers.get("X-Reflexio-Connection", ""),
                     )
-                    return self.reply(200, {})
+                    return self.reply(200, state)
                 if self.path == "/notifications":
                     return self.reply(
                         200, notifications.handle(args, personal_host, pending_decision)

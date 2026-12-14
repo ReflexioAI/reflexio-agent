@@ -108,6 +108,26 @@ operating system when available, whether the client is local or paired, and
 when it was last seen. Separate browsers can appear as separate entries on the
 same physical device. The list resets when the service restarts.
 
+### Workspace access
+
+Open **Settings → Devices** on both the host and the paired client. Match the
+12-character code shown on the client with the row on the host before choosing
+**Grant access**. The code identifies a connection, even when the same browser
+appears twice. Choose **Check again** on the client or wait for its next refresh.
+HTTP sends data and connection credentials in clear text. Prefer HTTPS.
+
+| Access | What it allows |
+| --- | --- |
+| Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
+| Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
+| Host | Also manage devices, AI credentials, the Notes folder, automation and server permissions. |
+
+Use **Revoke access** on the host to remove full workspace access for future
+requests. The client stays paired. Work already started or scheduled continues.
+The grant belongs to the browser or app session and ends on server restart.
+Reconnecting with a new pairing requires new approval. Other clients can still
+see shared chat history, including notes or task details mentioned in chat.
+
 ### iPhone dictation over Wi-Fi
 
 Safari needs a trusted HTTPS connection to use the microphone. On your Mac, copy the Wi-Fi IP address from the printed **Same network** link, then stop the service with Ctrl+C. Install mkcert and issue a certificate for that address. Replace the example IP with your Mac’s current Wi-Fi IP. [mkcert installation and mobile trust instructions](https://github.com/FiloSottile/mkcert#mobile-devices)

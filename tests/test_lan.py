@@ -13,6 +13,63 @@ from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
+def check_workspace(browser, local_link, page, client, lan, headers):
+    host = browser.new_page()
+    host.goto(local_link)
+    host.locator("#sidebarSettings").click()
+    host.locator("#devicesNav").click()
+    page.locator("#devicesNav").click()
+    code = page.locator("#connectionCode")
+    expect(code).not_to_be_empty()
+    row = host.locator("#deviceList li").filter(has_text=code.inner_text())
+    row.get_by_text("Grant access").click()
+    expect(host.locator(".message-popup")).to_contain_text(code.inner_text())
+    host.locator(".message-popup [value=accept]").click()
+    expect(row).to_contain_text("Revoke access")
+    page.locator("#refreshAccess").click()
+    expect(page.locator("#connectionRole")).to_have_text("Full workspace access")
+    page.locator("#vaultNav").click()
+    expect(page.locator("#vaultEmpty")).to_be_visible()
+    expect(page.locator("#vaultManage")).to_be_hidden()
+    connection = page.evaluate("sessionStorage.reflexioConnection")
+    trusted = {**headers, "X-Reflexio-Connection": connection}
+    assert client.get(lan + "/vault", headers=trusted).status_code == 200
+    assert client.get(lan + "/vault", headers=headers).status_code == 403
+    for route in ("/device-access", "/settings", "/vault", "/access-rules"):
+        assert client.post(lan + route, headers=trusted, json={}).status_code == 403
+    for action in ("sharing", "folder"):
+        assert (
+            client.post(lan + "/tasks", headers=trusted, json={"action": action}).status_code == 403
+        )
+    work = {
+        "action": "create",
+        "title": "Future work",
+        "fields": {"owner": "reflexio", "start": "2035-01-01T12:00"},
+    }
+    assert client.post(lan + "/tasks", headers=trusted, json=work).status_code == 200
+    assert client.post(lan + "/tasks", headers=headers, json=work).status_code == 403
+    page.locator("#back").click()
+    page.locator("#sidebarToggle").click()
+    page.locator("#openTasks").click()
+    page.locator("#taskAdd").click()
+    page.locator("#taskName").fill("Keep my draft")
+    page.locator("#chooseOwner").click()
+    page.locator("#taskOwner").select_option("reflexio")
+    expect(page.locator("#taskStart")).to_be_visible()
+    row.get_by_text("Revoke access").click()
+    expect(row).to_contain_text("Grant access")
+    assert client.get(lan + "/vault", headers=trusted).status_code == 403
+    assert client.post(lan + "/tasks", headers=trusted, json=work).status_code == 403
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator("#taskName")).to_have_value("Keep my draft")
+    expect(page.locator("#chooseOwner")).to_be_hidden()
+    expect(page.locator("#taskOwner")).to_have_value("me")
+    expect(page.locator("#taskStart")).to_be_hidden()
+    expect(page.locator("#connectionRole")).to_have_text("Paired access")
+    expect(page.locator("#vaultNav")).to_be_hidden()
+    host.close()
+
+
 def check_paired_tasks(client, local, host_key, lan, headers, page):
     sharing = {"action": "sharing", "fields": {"enabled": True}}
     host = {"Origin": local, "Authorization": "Bearer " + host_key}
@@ -247,6 +304,10 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 expect(page.locator("#tasksNav")).to_be_hidden()
                 if not with_https:
                     check_paired_tasks(client, local, host_key, lan, headers, page)
+                    page.reload()
+                    page.locator("#sidebarToggle").click()
+                    page.get_by_role("button", name="Open settings").click()
+                    check_workspace(browser, local_link, page, client, lan, headers)
                 browser.close()
             if with_https:
                 line = proc.stdout.readline()

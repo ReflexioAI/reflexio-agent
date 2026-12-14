@@ -1,8 +1,10 @@
 """Recent authenticated client activity for the running service."""
 
 import re
+import secrets
 import threading
 import time
+from enum import Enum
 from typing import TypedDict
 
 ACTIVE_SECONDS = 90
@@ -27,6 +29,20 @@ CLIENTS = (
 )
 
 
+class Access(Enum):
+    HOST = "host"
+    WORKSPACE = "workspace"
+    PAIRED = "paired"
+
+    @property
+    def administer(self):
+        return self is Access.HOST
+
+    @property
+    def workspace(self):
+        return self in (Access.HOST, Access.WORKSPACE)
+
+
 class Device(TypedDict):
     client: str
     platform: str
@@ -37,9 +53,33 @@ class Device(TypedDict):
 class DevicePresence:
     def __init__(self):
         self.lock = threading.Lock()
+        # The client-provided display ID never authorizes a request. Bind grants to
+        # a separate server-issued key, kept only for this connection's lifetime.
+        self.grants: dict[tuple[str, str], tuple[str, Access]] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
-    def observe(self, device_id: object, user_agent: str, local: bool, *, ipad=False) -> None:
+    def access(self, scheme: str, key: str) -> Access:
+        with self.lock:
+            return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
+
+    def approve(self, code: str, enabled: bool):
+        with self.lock:
+            for connection, (label, _) in self.grants.items():
+                if label == code:
+                    self.grants[connection] = (code, Access.WORKSPACE if enabled else Access.PAIRED)
+                    return
+            raise ValueError("Connection expired.")
+
+    def observe(
+        self,
+        device_id: object,
+        user_agent: str,
+        local: bool,
+        *,
+        ipad=False,
+        scheme="",
+        connection="",
+    ) -> dict:
         if not isinstance(device_id, str) or not re.fullmatch(r"[a-f0-9]{32}", device_id):
             raise ValueError("Invalid device identifier.")
         agent = user_agent.lower()[:512]
@@ -49,22 +89,41 @@ class DevicePresence:
         client = next(
             (name for pattern, name in CLIENTS if re.search(pattern, agent)), "Web browser"
         )
-        key = (local, device_id)
+        result = {}
         with self.lock:
+            if not local and scheme:
+                if (scheme, connection) not in self.grants:
+                    connection = secrets.token_urlsafe(32)
+                    result["connection"] = connection
+                    self.grants[scheme, connection] = (secrets.token_hex(6).upper(), Access.PAIRED)
+                code, role = self.grants[scheme, connection]
+                result.update(code=code, workspace=role.workspace)
+                device_id = connection
+            key = (local, device_id)
             self.devices.pop(key, None)
             self.devices[key] = (
                 time.monotonic(),
                 Device(client=client, platform=platform, local=local, last_seen=time.time()),
             )
             if len(self.devices) > MAX_CLIENTS:
-                self.devices.pop(next(iter(self.devices)))
+                oldest = next(iter(self.devices))
+                self.devices.pop(oldest)
+                if not oldest[0]:
+                    for protocol in ("http", "https"):
+                        self.grants.pop((protocol, oldest[1]), None)
+        return result
 
     def snapshot(self, current: str | None) -> list[dict]:
         with self.lock:
             now = time.monotonic()
+            labels = {
+                key: {"code": code, "workspace": role.workspace, "scheme": scheme}
+                for (scheme, key), (code, role) in self.grants.items()
+            }
             return [
                 {
                     **record,
+                    **labels.get(key[1], {}),
                     "current": key == (True, current),
                     "active": now - observed <= ACTIVE_SECONDS,
                 }

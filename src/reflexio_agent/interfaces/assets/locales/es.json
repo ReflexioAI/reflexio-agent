@@ -914,6 +914,24 @@
     "This month": "Este mes",
     "Next 30 days": "Próximos 30 días",
     "Date added": "Fecha de creación",
-    "Completed tasks": "Tareas completadas"
+    "Completed tasks": "Tareas completadas",
+    "Grant access": "Conceder acceso",
+    "Revoke access": "Revocar acceso",
+    "Paired access": "Acceso vinculado",
+    "Full workspace access": "Acceso completo al espacio de trabajo",
+    "Check again": "Volver a comprobar",
+    "Match the code in Settings → Devices on the other device before granting access.": "Antes de conceder acceso, comprueba el código en Ajustes → Dispositivos en el otro dispositivo.",
+    "Match this code in Settings → Devices on the server. Check again after approval.": "Verifica el código en Ajustes → Dispositivos del servidor. Vuelve a comprobarlo tras la aprobación.",
+    "Match this code on the other device.": "Verifica el código en el otro dispositivo.",
+    "Allows reading, editing and deleting notes and tasks, and delegating work.": "Permite leer, editar y eliminar notas y tareas, y delegar trabajo.",
+    "Allows reading, editing and deleting notes.": "Permite leer, editar y eliminar notas.",
+    "Access ends when revoked or when the server restarts.": "El acceso termina al revocarlo o reiniciar el servidor.",
+    "This HTTP connection is unencrypted. Use HTTPS for privacy.": "Esta conexión HTTP no está cifrada. Usa HTTPS para proteger tu privacidad.",
+    "Could not change access. Refresh Devices and try again.": "No se pudo cambiar el acceso. Actualiza Dispositivos e inténtalo de nuevo.",
+    "Ask Reflexio about your notes in chat. Manage the folder on the server.": "Pregunta a Reflexio por tus notas en el chat. Gestiona la carpeta en el servidor.",
+    "Access changed. Your draft is still here. Review it before saving.": "El acceso cambió. Revisa el borrador antes de guardarlo.",
+    "Restore workspace access to save this assignment.": "Restablece el acceso al espacio de trabajo para guardar esta asignación.",
+    "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "En el servidor, concede acceso en Ajustes → Dispositivos o activa el uso compartido limitado en Ajustes → Tareas.",
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "Todos los dispositivos vinculados pueden ver tareas y gestionar las personales. Las tareas delegadas son de solo lectura sin acceso completo. Usa HTTPS para proteger tu privacidad."
   }
 }

@@ -914,6 +914,24 @@
     "This month": "이번 달",
     "Next 30 days": "다음 30일",
     "Date added": "추가 날짜",
-    "Completed tasks": "완료된 작업"
+    "Completed tasks": "완료된 작업",
+    "Grant access": "접근 허용",
+    "Revoke access": "접근 취소",
+    "Paired access": "페어링된 접근",
+    "Full workspace access": "워크스페이스 전체 접근",
+    "Check again": "다시 확인",
+    "Match the code in Settings → Devices on the other device before granting access.": "허용하기 전에 상대 기기의 설정 → 기기에서 코드를 대조하세요.",
+    "Match this code in Settings → Devices on the server. Check again after approval.": "서버의 설정 → 기기에서 코드를 대조하고 승인 후 다시 확인하세요.",
+    "Match this code on the other device.": "상대 기기에서 코드를 대조하세요.",
+    "Allows reading, editing and deleting notes and tasks, and delegating work.": "노트와 작업을 읽고 편집하고 삭제하며 업무를 위임할 수 있습니다.",
+    "Allows reading, editing and deleting notes.": "노트를 읽고 편집하고 삭제할 수 있습니다.",
+    "Access ends when revoked or when the server restarts.": "권한을 취소하거나 서버를 다시 시작하면 접근이 종료됩니다.",
+    "This HTTP connection is unencrypted. Use HTTPS for privacy.": "이 HTTP 연결은 암호화되지 않습니다. 개인정보 보호를 위해 HTTPS를 사용하세요.",
+    "Could not change access. Refresh Devices and try again.": "권한을 변경하지 못했습니다. 기기 목록을 새로 고친 후 다시 시도하세요.",
+    "Ask Reflexio about your notes in chat. Manage the folder on the server.": "채팅에서 Reflexio에게 노트에 대해 물어보세요. 폴더는 서버에서 관리하세요.",
+    "Access changed. Your draft is still here. Review it before saving.": "권한이 변경되었습니다. 저장 전에 초안을 확인하세요.",
+    "Restore workspace access to save this assignment.": "이 할당을 저장하려면 워크스페이스 접근을 복원하세요.",
+    "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "서버의 설정 → 기기에서 권한을 허용하거나 설정 → 작업에서 제한된 공유를 켜세요.",
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "페어링된 모든 기기에서 작업을 보고 개인 작업을 관리할 수 있습니다. 전체 권한이 없으면 위임된 작업은 읽기 전용입니다. 개인정보 보호를 위해 HTTPS를 사용하세요."
   }
 }

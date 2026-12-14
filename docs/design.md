@@ -24,7 +24,7 @@ are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
 | Tools | `tools/` implements built-in tools and runs temporary and saved tool definitions. | Installed scripts in `tools/<name>/tool.sh` and explicitly saved generated definitions in `tools/<name>.json`. |
 | Personal data | `tools/personal.py` checks permissions for device context, file collections and approved integrations. File changes reuse Notes revision handling. | `permissions.json`, `personal/`, optional `personal-integrations.json` |
 | Notifications | The local Mac desktop polls the service for due alerts. Only local top-level chat can use the notify tool. | Preferences, schedules, watch baselines and the last 30 alerts in `notifications.json`. |
-| Tasks | `tools/tasks.py` handles local tasks and delegation. `tools/task_files.py` shares the Personal Data VTODO validator and Notes revision and trash operations. | `tasks/*.ics` stores one VTODO per UID, including dates, categories, priority, status and recurrence. `task-state.json` holds private checklists, conversation links and assignment state by UID. Only locally delegated work can run. Changed instructions or interrupted runs require explicit retry. |
+| Tasks | `tools/tasks.py` handles local tasks and delegation. `tools/task_files.py` shares the Personal Data VTODO validator and Notes revision and trash operations. | `tasks/*.ics` stores one VTODO per UID, including dates, categories, priority, status and recurrence. `task-state.json` holds private checklists, conversation links and assignment state by UID. Host and approved workspace connections can delegate work. Changed instructions or interrupted runs require explicit retry. |
 | Notes | `tools/vault.py` reads and writes Markdown in the selected folder. | The connected folder, or `notes/` under the agent home if created in Reflexio. |
 
 The [capability pipeline plan](capability-pipelines.md) defines the proposed
@@ -40,6 +40,14 @@ Imports are content candidates; applying a candidate is a user action. Export se
 The first graphical client runs on loopback HTTP. A session has a single active run across processes. API keys are scoped to the configured endpoint. The engine snapshots installed entry contents at the start of a run. Optional skill resources are read from disk on demand. Each actual model request, including a request whose JSON fails to parse, consumes one budget unit. A turn has a separate one-request budget for generating a missing title. Streaming drafts are ephemeral; the completed assistant message is journaled once.
 
 The initial scope covers one local user on Linux, an OpenAI-compatible endpoint, browser interaction on configured origins and code execution in a session workspace. The web UI accepts text and PNG files and displays browser captures. Native desktop packaging, phone control, a connector marketplace and automated release of executable management code are future extensions. Offline tuning uses the selected conversation and validates skill feedback against the revision supplied in a completed turn.
+
+The service resolves host, workspace and paired access on authenticated requests.
+The device list associates a random connection key with a public display code and
+transport. Only host administrators can change the grant. The key is returned
+to the client on registration and kept in session storage. Presence IDs and
+display codes confer no access. Eviction and service restart discard grants.
+Task and Notes permissions apply to both the HTTP API and new chat runs.
+Device permissions, credential management and host approvals remain separate.
 
 The host service owns chat runs and publishes a private loopback launch record. The desktop client verifies the live service using a fresh challenge before opening chat. Without a local service it shows a connection screen with optional DNS-SD discovery. Remote clients exchange the six-digit code printed by the host for a session credential. Loopback clients connect automatically. Optional LAN listeners use a separate key and restrict access to their private IPv4 subnet. Closing or switching the desktop client leaves host execution independent.
 
