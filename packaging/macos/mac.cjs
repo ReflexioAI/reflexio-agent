@@ -3,6 +3,7 @@ const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
+let installing = false;
 let child, window, tray, quitting, restarting, setup;
 function show() {
   if (!window) return;
@@ -30,13 +31,14 @@ function start() {
           buttons: ["Reopen", "Quit"], cancelId: 1,
         }) === 0;
       }
+      if (installing) return require("electron").autoUpdater.quitAndInstall();
       if (restarting) app.relaunch();
       app.exit(0);
     });
     createInterface({ input: child.stdout }).on("line", line => {
       const message = JSON.parse(line);
       if (message.error) {
-        quitting = restarting = false;
+        quitting = restarting = installing = false;
         dialog.showErrorBox("Could not quit Reflexio", message.error);
         return;
       }
@@ -49,6 +51,11 @@ function start() {
         {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
         {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
           click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
+        {type: "separator"},
+        ...require("./updates.cjs").updates(require("electron"), () => {
+          installing = true;
+          app.quit();
+        }),
         {type: "separator"},
         {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},

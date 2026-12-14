@@ -42,7 +42,7 @@ def build(volume):
             )
         )
     )
-    for name in ("mac.cjs", "host.py"):
+    for name in ("mac.cjs", "updates.cjs", "host.py"):
         shutil.copy2(HERE / name, app)
     (app / "assets").mkdir()
     for name in ("desktop_window.cjs", "desktop_preload.cjs", "assets/app-icon.png"):
