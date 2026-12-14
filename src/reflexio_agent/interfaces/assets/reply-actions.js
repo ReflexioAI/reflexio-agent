@@ -1,4 +1,33 @@
-/* exported copyChatText, createReplyActions */
+/* exported previewText, copyChatText, createReplyActions */
+// Sandboxed documents have no accessible live DOM. Extract labels for Find
+// and Read Aloud without mounting the markup or loading its resources.
+function previewText(card) {
+  const template = document.createElement("template");
+  template.innerHTML = card.querySelector(":scope > pre").textContent;
+  const fragment = template.content;
+  const hidden = style => style.display === "none" || ["hidden", "collapse"].includes(style.visibility);
+  const excluded = [...fragment.querySelectorAll("script, style, noscript, [hidden], [aria-hidden=true]")];
+  for (const element of fragment.querySelectorAll("[style]")) {
+    if (hidden(element.style)) excluded.push(element);
+  }
+  // Handle simple author rules in addition to inline styles.
+  for (const style of fragment.querySelectorAll("style")) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(style.textContent);
+    for (const rule of sheet.cssRules) {
+      if (!rule.selectorText || !hidden(rule.style)) continue;
+      try { excluded.push(...fragment.querySelectorAll(rule.selectorText)); }
+      catch { /* Some stylesheet selectors cannot be queried in a fragment. */ }
+    }
+  }
+  for (const element of excluded) element.remove();
+  const label = fragment.querySelector("[aria-label]")?.getAttribute("aria-label") ||
+    fragment.querySelector("img[alt]")?.getAttribute("alt") || fragment.querySelector("svg title")?.textContent;
+  for (const title of fragment.querySelectorAll("title")) title.remove();
+  for (const block of fragment.querySelectorAll("text, div, p, li, h1, h2, h3, td, br")) block.append(" ");
+  return fragment.textContent.trim() || label || "";
+}
+
 async function copyChatText(value, trigger) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
   const text = document.createElement("textarea");
@@ -178,24 +207,15 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
-        // Read labels from the original markup in an inert template. A sandboxed
-        // document's live DOM is unavailable, and its source isn't useful speech.
         for (const card of content.querySelectorAll(".code-card:is(.previewing, .awaiting-preview):has(.document-preview)")) {
-          const template = document.createElement("template");
-          template.innerHTML = card.querySelector(":scope > pre").textContent;
-          const fragment = template.content;
-          for (const hidden of fragment.querySelectorAll("script, style, noscript, title, [hidden], [aria-hidden=true]")) hidden.remove();
-          for (const block of fragment.querySelectorAll("text, div, p, li, h1, h2, h3, td, br")) block.append(" ");
-          const label = fragment.querySelector("[aria-label]")?.getAttribute("aria-label") ||
-            fragment.querySelector("img[alt]")?.getAttribute("alt");
-          card.replaceWith(document.createTextNode((fragment.textContent.trim() || label || "") + " "));
+          card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
           ".reply-actions, .code-toolbar, :is(.previewing, .awaiting-preview) > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         const text = content.textContent.trim();
-        if (text) speak(event.id, text, feedback);
+        if (text || reading?.id === event.id) speak(event.id, text, feedback);
         else feedback.textContent = localize("Read aloud unavailable");
       };
     }

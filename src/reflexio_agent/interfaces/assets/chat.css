@@ -891,6 +891,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 :is(.code-card > pre, pre.tool-source) > code :is(.m,.mb,.mi,.il,.mf,.mh,.mo) { color: light-dark(#864e70, #d699b6); }
 :is(.code-card > pre, pre.tool-source) > code :is(.c,.c1,.ch,.cm,.cp,.cpf,.cs) { color: light-dark(#626c60, #9da9a0); font-style: italic; }
 
+.preview-caption { padding: 12px; overflow-wrap: anywhere; max-height: 8rem; overflow: auto; }
 .code-preview-body:has(> iframe) { padding: 0; max-height: none; }
 .code-preview-body > iframe { display: block; width: 100%; height: min(60dvh, 36rem); border: 0; }
 .code-preview-body > iframe[sandbox=""] { height: auto; aspect-ratio: 1; max-height: min(48dvh, 28rem); }
