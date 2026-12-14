@@ -64,18 +64,36 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     // Keep the browser layout unchanged outside the app. The address is
     // already shown by the native pairing screen and is needed by the form.
+    static let phoneStyles: String = {
+        guard let url = Bundle.main.url(forResource: "Phone", withExtension: "css") else { return "" }
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }()
+
     static let phoneLayout = """
         const style = document.createElement("style");
-        style.textContent = `
-            [data-code="download"], #address:has(#url[readonly]) { display: none !important; }
-            :root { --brand-width: 0px; --toolbar-left: 4px; --toolbar-button-width: 40px; }
-            .sidebar-toolbar span { display: none; }
-            #chat > header { padding-right: 4px; gap: 2px; }
-            #shortcuts { display: flex; align-items: center; }
-            #shortcuts .phone-action:disabled { opacity: .4; }
-            #shortcuts .phone-action { width: 40px; padding: 0; border: 0; background: transparent; font-size: 24px; }
-        `;
+        style.textContent = `\(phoneStyles)`;
         document.head.append(style);
+        const search = document.querySelector('#openSearch');
+        const host = document.querySelector('#agentHost');
+        if (search && host) search.after(host);
+        const menu = document.querySelector('#sidebarToggle svg');
+        if (menu) {
+            menu.querySelector('rect')?.remove();
+            menu.querySelector('path')?.setAttribute('d', 'M3 7h18M3 16h12');
+        }
+        const draft = document.querySelector('#chat textarea');
+        if (draft?.placeholder === 'Message reflexio agent') draft.placeholder = 'Message';
+        // WebKit blurs the field before activating a tapped footer control.
+        // Keep the expanded footer in place until the user leaves the composer.
+        if (draft?.form) {
+            const form = draft.form;
+            draft.addEventListener('focus', () => form.classList.add('phone-editing'));
+            const leave = event => {
+                if (!form.contains(event.target)) form.classList.remove('phone-editing');
+            };
+            document.addEventListener('click', leave, true);
+            document.addEventListener('focusin', leave);
+        }
         const disconnect = () => { location.href = 'reflexio-client://switch'; };
         document.querySelector('#switchAgent')?.addEventListener('click', event => {
             event.stopImmediatePropagation();
@@ -124,11 +142,14 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         const shortcuts = document.querySelector('#chat > header #shortcuts');
         function action(label, symbol, onTap) {
             const button = document.createElement('button');
+            button.type = 'button';
             button.className = 'phone-action';
             button.setAttribute('aria-label', label);
             button.textContent = symbol;
             button.onclick = event => { if (event.isTrusted) onTap(); };
-            shortcuts.append(button);
+            const footer = document.querySelector('#chat form footer');
+            if (footer) footer.prepend(button);
+            else shortcuts.append(button);
             return button;
         }
         if (shortcuts) {

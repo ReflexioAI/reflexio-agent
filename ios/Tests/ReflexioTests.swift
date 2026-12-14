@@ -49,6 +49,33 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testPhoneControls() async throws {
+        XCTAssertFalse(Connection.phoneStyles.isEmpty)
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<div class="sidebar-toolbar"><button id="sidebarToggle"></button>
+                <button id="openSearch"></button></div><aside id="sidebar" hidden></aside>
+                <main id="chat"><header><button id="agentHost"></button><div id="shortcuts"></div></header>
+                <form><textarea placeholder="Message"></textarea><footer></footer></form></main>`;
+            \(Connection.phoneLayout)
+            const large = selector => {
+                const rect = document.querySelector(selector).getBoundingClientRect();
+                return rect.width >= 44 && rect.height >= 44;
+            };
+            let submitted = false;
+            document.querySelector('#chat form').onsubmit = event => {
+                event.preventDefault();
+                submitted = true;
+            };
+            document.querySelector('textarea').value = 'Unfinished draft';
+            document.querySelector('footer .phone-action').click();
+            return [!submitted, large('#sidebarToggle'), large('footer .phone-action'),
+                    !!document.querySelector('.sidebar-toolbar #agentHost')];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Bool], [true, true, true, true])
+    }
+
     @MainActor func testSidebarSwipe() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         let result = try await browser.callAsyncJavaScript("""

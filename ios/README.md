@@ -28,7 +28,7 @@ identifier in project.yml before generating. The generated project is ignored.
    Enter the **HTTPS pair code**. Only connect
    to your own service. HTTP **Same network** links use a separate code and
    expose chat and pairing to the network. Avoid sensitive content over HTTP.
-3. Open a conversation. The **+** in the chat header on HTTPS opens **From iPhone**.
+3. Open a conversation. The **+** beside the message box on HTTPS opens **From iPhone**.
    Choose a source, grant access when prompted and review the copy. Edit text
    to remove anything private. **Attach to draft** gives the server-provided
    page the copy. **Send** stores it in chat and can share it with the AI
@@ -36,6 +36,7 @@ identifier in project.yml before generating. The generated project is ignored.
 4. Use iOS keyboard dictation in the composer or use the HTTPS chat microphone
    to send audio to the service for transcription. Tap the speaker below a
    reply for playback. Choose **Settings → Voice → Device voice** for iOS voices.
+   Tap the message field to expand the composer and choose a model.
 5. Swipe right from the left edge of chat to open the sidebar, or tap the sidebar button.
    **Settings → AI providers → Show provider usage bar** is off by default on
    iPhone. Your choice persists on this phone across connections.
