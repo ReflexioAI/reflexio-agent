@@ -1607,7 +1607,8 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(8)
+    expect(menu.get_by_role("option")).to_have_count(9)
+    expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
     draft.press("ArrowDown")
     draft.press("Tab")
@@ -1619,6 +1620,10 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     draft.fill("/ex")
     draft.press("Escape")
     expect(menu).to_be_hidden()
+    draft.fill("Use GPT-5 for this message")
+    draft.press("Enter")
+    page.locator("#saveModel").click()
+    expect(page.locator("#chatModel")).to_contain_text("GPT-5 ·")
     draft.fill("/extract")
     session = "11111111-1111-4111-8111-111111111111"
     rows = [{"kind": "started", "run": "r", "data": {"command": "/extract"}}]
@@ -1626,6 +1631,7 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     page.route("**/send", lambda route: route.fulfill(json=session))
     draft.press("Enter")
     transcript = page.locator("article")
+    expect(page.locator("#chatModel")).to_contain_text("GPT-4o mini")
     expect(transcript.get_by_role("status")).to_have_text(
         "Extracting memories and skills from this conversation…"
     )
@@ -3815,6 +3821,20 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
     expect(page.locator(".attach-tool")).to_be_hidden()
     command("Make GPT-5 mini my default model.")
     expect(scope).to_have_value("default")
+    save.click()
+    expect(active).to_contain_text("GPT-5 mini")
+    with page.expect_popup() as duplicate:
+        page.evaluate("() => { window.open(location.href); }")
+    other = duplicate.value
+    expect(other.locator("#chatModel")).to_contain_text("GPT-5 mini")
+    undo.click()
+    expect(active).to_contain_text("GPT-4o mini")
+    other.locator("#chat textarea").fill("/model")
+    other.locator("#chat textarea").press("Enter")
+    expect(other.locator("#pickModel")).to_be_enabled()
+    expect(other.locator("#modelName")).to_have_text("GPT-4o mini")
+    other.close()
+    command("Make GPT-5 mini my default model.")
     save.click()
     expect(active).to_contain_text("GPT-5 mini")
     page.reload()

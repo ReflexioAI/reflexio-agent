@@ -355,7 +355,8 @@ function setupModels(api, post, current, local, refreshSettings) {
   const scope = byId("modelScope"), provider = byId("modelProvider");
   const notice = byId("modelNotice"), error = byId("modelError"), save = byId("saveModel");
   const providers = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
-  let base, menus, next, source, loading = 0, opening = 0;
+  const next = new Map();
+  let base, menus, source, loading = 0, opening = 0;
   const reset = byId("resetModel");
   const key = id => "chat-model." + id;
   const same = (a, b) => a && b && a.provider === b.provider && a.endpoint === b.endpoint && a.account === b.account;
@@ -366,7 +367,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     catch { return null; }
   }
   function selection(id = current()) {
-    const choice = next?.id === id ? next.value : stored(id);
+    const choice = next.get(id) || stored(id);
     if (choice && !base) return choice;
     if (choice && base) {
       if (same(choice, base)) return choice.switchFrom ? compact(choice) : choice;
@@ -393,7 +394,7 @@ function setupModels(api, post, current, local, refreshSettings) {
       const value = await response.json();
       if (version !== loading) return;
       base = value;
-      if (!picker.open) { modelRow.disabled = false; setChoice(value, compact(value)); }
+      if (!picker.open) setChoice(value, compact(value));
     } catch (err) {
       if (version !== loading) return;
       base = null;
@@ -404,9 +405,9 @@ function setupModels(api, post, current, local, refreshSettings) {
     sync();
   }
   function setChoice(options, choice) {
-    save.disabled = false;
+    save.disabled = effortRow.disabled = modelRow.disabled = false;
     error.textContent = "";
-    reset.hidden = scope.value !== "session" || !(stored(current()) || next?.id === current());
+    reset.hidden = scope.value !== "session" || !(stored(current()) || next.has(current()));
     menu = options;
     model = choice.model;
     effort = choice.effort;
@@ -456,15 +457,15 @@ function setupModels(api, post, current, local, refreshSettings) {
     picker.inert = true;
     save.disabled = true;
     const id = current(), mode = scope.value;
-    const old = compact(base), prior = stored(id), pending = next;
+    const old = compact(base), prior = stored(id), pending = next.get(id);
     const value = clear ? old : {...compact(menu), model, effort};
     if (!clear && !same(menu, base)) value.switchFrom = old;
     try {
       if (mode === "default") {
         await changeDefault(value);
-      } else if (mode === "once") next = {id, value};
+      } else if (mode === "once") next.set(id, value);
       else {
-        next = null;
+        next.delete(id);
         if (clear) localStorage.removeItem(key(id));
         else localStorage.setItem(key(id), JSON.stringify(value));
       }
@@ -479,7 +480,8 @@ function setupModels(api, post, current, local, refreshSettings) {
       announce(value, scope.selectedOptions[0].textContent, async () => {
         if (mode === "default") await changeDefault(old, compact(value));
         else {
-          next = pending;
+          if (pending) next.set(id, pending);
+          else next.delete(id);
           if (mode === "session") {
             if (prior) localStorage.setItem(key(id), JSON.stringify(prior));
             else localStorage.removeItem(key(id));
@@ -522,13 +524,17 @@ function setupModels(api, post, current, local, refreshSettings) {
   }
   async function open(mode = "session", text = "", suggest = true) {
     const token = ++opening;
+    closePanel();
+    byId("modelWarning").textContent = "";
+    byId("providerChoice").hidden = true;
     reset.hidden = effortRow.hidden = true;
+    effortRow.disabled = false;
     source = text;
     error.textContent = "";
     save.disabled = modelRow.disabled = true;
     scope.disabled = provider.disabled = true;
     picker.showModal();
-    if (!base) await loadModels();
+    await loadModels();
     if (!picker.open || token !== opening) return;
     if (!base) { error.textContent = localize("Model unavailable"); return; }
     let extra;
@@ -549,14 +555,21 @@ function setupModels(api, post, current, local, refreshSettings) {
     provider.disabled = save.disabled = modelRow.disabled = false;
     if (text && suggest) preselect(text.trim());
     if (mode === "default" && !extra) {
+      modelRow.disabled = effortRow.disabled = true;
       error.textContent = localize("Open Settings on the agent host to manage saved accounts.");
       save.disabled = true;
     }
     modelRow.focus();
   }
-  function sent(id, session, choice) {
-    if (next?.id === id && same(next.value, choice) &&
-        next.value.model === choice.model && next.value.effort === choice.effort) next = null;
+  function sent(id, session, choice, consumed = true) {
+    const pending = next.get(id);
+    if (same(pending, choice) && pending.model === choice.model && pending.effort === choice.effort) {
+      if (consumed) next.delete(id);
+      else if (!id && session) {
+        next.set(session, pending);
+        next.delete(id);
+      }
+    }
     if (!id && session && stored(id)) {
       localStorage.setItem(key(session), JSON.stringify(stored(id)));
       localStorage.removeItem(key(id));

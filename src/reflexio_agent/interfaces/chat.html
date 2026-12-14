@@ -5066,7 +5066,9 @@
         el("#runActivity").hidden = false;
         const session = await post("/send", { id: target, ...message, selection, terminal_mode },
           sent ? after => { sent.after = after; } : undefined);
-        if (sent) models.sent(target, session, selection);
+        // Admin commands can create a session without making a model request.
+        const admin = ["/candidates", "/library", "/show", "/apply", "/undo"].includes(text.split(" ")[0]);
+        models.sent(target, session, selection, !admin);
         sendingDrafts.delete(target);
         if (savedDraft(target) === text) {
           saveDraft(target, "");
@@ -5127,9 +5129,9 @@
       } : null,
     });
     const commands = [
-      ["/model", "Choose model"],
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
+      ["/model", "Choose model"],
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
