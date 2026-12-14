@@ -7,6 +7,8 @@ body { font-family: system-ui, sans-serif; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }
 #chat .attach-tool input { min-width: 0; max-width: 100%; }
+#chat #attachment { min-height: 46px; padding-right: 52px; }
+#chat #attachment #removeAttachment { width: 44px; height: 44px; min-height: 44px; top: 0; right: 0; font-size: 20px; }
 
 :root {
   --page: light-dark(#fff, #000);
@@ -34,7 +36,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
   #shortcuts:has(.header-account:only-child) { display: none; }
   #chatTitle { font-size: 17px; font-weight: 600; }
   .sidebar-toolbar button, #agentHost, #sidebar .sidebar-footer button,
-  #sidebar .pin-action, #removeAttachment, .compose-actions button, #chat .attach-tool {
+  #sidebar .pin-action, .compose-actions button, #chat .attach-tool {
     min-width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--ink);
   }
   .sidebar-toolbar button, #sidebar .sidebar-footer button:not(.sidebar-account) {
