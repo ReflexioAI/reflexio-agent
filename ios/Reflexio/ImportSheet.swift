@@ -16,12 +16,13 @@ struct ImportSheet: View {
     @StateObject private var location = PhoneLocation()
     @State private var files = false
     @State private var finance = false
-    @State private var document: (name: String, data: Data)?
+    @State private var document: Data?
+    @State private var filename: String?
     @State private var more = false
     private static let formats = ["pdf", "docx", "png", "jpg", "jpeg", "webp", "txt", "csv", "md", "json", "yaml", "yml", "py", "js"]
     @State private var failure: String?
 
-    private var data: Data { document?.data ?? photo ?? Data(text.utf8) }
+    private var data: Data { document ?? photo ?? Data(text.utf8) }
 
     var body: some View {
         NavigationStack {
@@ -29,11 +30,12 @@ struct ImportSheet: View {
                 if reviewing {
                     Section {
                         if let document {
-                            Label(document.name, systemImage: "doc")
-                            Text(Int64(document.data.count), format: .byteCount(style: .file))
+                            Label(filename ?? "Document", systemImage: "doc")
+                            Text(Int64(document.count), format: .byteCount(style: .file))
                         } else if let photo, let image = UIImage(data: photo) {
                             Image(uiImage: image).resizable().scaledToFit()
                         } else {
+                            if let filename { Label(filename, systemImage: "doc.text") }
                             TextEditor(text: $text)
                                 .accessibilityLabel("Attachment text")
                                 .autocorrectionDisabled()
@@ -47,7 +49,7 @@ struct ImportSheet: View {
                     }
                     Button("Attach to draft") {
                         run {
-                            try await connection.prepareAttachment(data, photo: photo != nil, filename: document?.name)
+                            try await connection.prepareAttachment(data, photo: photo != nil, filename: filename)
                             dismiss()
                         }
                     }
@@ -138,34 +140,34 @@ struct ImportSheet: View {
     }
 
     private var contentTypes: [UTType] {
-        finance ? [.commaSeparatedText] : Self.formats.compactMap { UTType(filenameExtension: $0) }
+        finance ? [.commaSeparatedText] : [.text, .sourceCode, .xml] + Self.formats.compactMap { UTType(filenameExtension: $0) }
     }
 
     private func selectedFile(_ result: Result<URL, Error>) {
-        if !finance {
-            run {
-                let url = try result.get()
-                let ext = url.pathExtension.lowercased()
-                guard Self.formats.contains(ext) else { throw ImportError.unavailable }
-                let image = ["png", "jpg", "jpeg", "webp"].contains(ext)
-                let maximum = image ? 20_000_000 : (["pdf", "docx"].contains(ext) ? 10_000_000 : Records.limit)
-                let bytes = try await Task.detached(priority: .userInitiated) {
-                    try Records.read(url, maximum: maximum)
-                }.value
-                try Task.checkCancellation()
-                if image {
-                    guard let photo = UIImage(data: bytes) else { throw ImportError.unavailable }
-                    review(photo)
-                } else {
-                    document = (url.lastPathComponent, bytes)
-                    reviewing = true
-                }
-            }
-            return
-        }
-        preview {
+        run {
             let url = try result.get()
-            return try await Task.detached(priority: .userInitiated) { try Records.csv(url) }.value
+            let ext = url.pathExtension.lowercased()
+            let image = ["png", "jpg", "jpeg", "webp"].contains(ext)
+            let binary = ["pdf", "docx"].contains(ext)
+            if finance || (!image && !binary) {
+                text = try await Task.detached(priority: .userInitiated) { try Records.readText(url) }.value
+                try Task.checkCancellation()
+                filename = finance ? nil : url.lastPathComponent
+                reviewing = true
+                return
+            }
+            let bytes = try await Task.detached(priority: .userInitiated) {
+                try Records.read(url, maximum: image ? 20_000_000 : 10_000_000)
+            }.value
+            try Task.checkCancellation()
+            if image {
+                guard let photo = UIImage(data: bytes) else { throw ImportError.unavailable }
+                review(photo)
+            } else {
+                filename = url.lastPathComponent
+                document = bytes
+                reviewing = true
+            }
         }
     }
 

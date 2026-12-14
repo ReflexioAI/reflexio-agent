@@ -149,13 +149,13 @@ final class ReflexioTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         try Data("name,value\nexample,1".utf8).write(to: url)
-        XCTAssertEqual(try Records.csv(url), "name,value\nexample,1")
+        XCTAssertEqual(try Records.readText(url), "name,value\nexample,1")
         try Data([0, 255]).write(to: url)
         XCTAssertEqual(try Records.read(url, maximum: 2), Data([0, 255]))
         XCTAssertThrowsError(try Records.read(url, maximum: 1))
         for data in [Data(), Data([0]), Data([255]), Data(repeating: 65, count: 16_001)] {
             try data.write(to: url)
-            XCTAssertThrowsError(try Records.csv(url))
+            XCTAssertThrowsError(try Records.readText(url))
         }
     }
 

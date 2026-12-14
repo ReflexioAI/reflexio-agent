@@ -13,7 +13,7 @@ enum ImportError: LocalizedError {
         case .busy: return String(localized: "Open chat, wait for any reply to finish and remove any existing attachment first.")
         case .fileSize(let maximum):
             return String(localized: "Choose a nonempty file up to \(ByteCountFormatter.string(fromByteCount: Int64(maximum), countStyle: .file)).")
-        case .invalidFile: return String(localized: "Choose a UTF-8 CSV up to 16 KB.")
+        case .invalidFile: return String(localized: "Choose a UTF-8 text file up to 16 KB.")
         }
     }
 }
@@ -21,7 +21,7 @@ enum ImportError: LocalizedError {
 struct Records {
     static let limit = 16_000
 
-    static func csv(_ url: URL) throws -> String {
+    static func readText(_ url: URL) throws -> String {
         let data = try read(url, maximum: limit)
         guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { throw ImportError.invalidFile }
         return text
