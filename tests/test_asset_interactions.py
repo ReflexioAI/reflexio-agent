@@ -219,7 +219,8 @@ def test_invalid_large_image_can_be_replaced_after_send_failure(chat_page: Page)
 
 def test_model_picker_supports_keyboard_navigation_and_load_failures(chat_page: Page):
     page = chat_page
-    page.locator("#modelPicker summary").click()
+    page.locator("#chat textarea").fill("/model")
+    page.locator("#chat textarea").press("Enter")
     page.locator("#pickModel").click()
     options = page.locator("#choiceList button")
     first = options.first

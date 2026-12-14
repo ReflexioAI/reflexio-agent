@@ -1,6 +1,15 @@
 """Composer choices for the active connection and its supported effort levels."""
 
-from reflexio_agent.configuration import selected_slot
+from filelock import FileLock
+
+from reflexio_agent.configuration import (
+    credential_slot,
+    home,
+    read_config,
+    selected_slot,
+    settings,
+    setup,
+)
 
 EFFORTS = ("low", "medium", "high")
 MODELS = {
@@ -22,6 +31,7 @@ def choices(config):
         "account": selected_slot(config, provider, config["base_url"]),
         "model": config["model"],
         "custom": custom,
+        "effort": config.get("effort", "medium") if models.get(config["model"]) else "default",
         "models": {config["model"]: (), **models},
     }
 
@@ -42,3 +52,70 @@ def for_turn(config, selection):
     if effort != "default" and effort not in menu["models"].get(model, ()):
         raise ValueError("This model does not support the selected effort.")
     return {**config, "model": model, "effort": effort}
+
+
+def connection(provider, current):
+    """Resolve only the host's configured account and endpoint for another provider."""
+    if not isinstance(provider, str) or provider not in MODELS:
+        raise ValueError("Choose a configured provider.")
+    if provider == current["provider"]:
+        return current
+    config = settings(setup.selection(provider, allow_saved_endpoint=True), model_override=False)
+    key = setup.account(provider) if provider == "chatgpt" else config["base_url"]
+    try:
+        saved = setup.credential("get", credential_slot(config, provider, key))
+    except Exception as exc:
+        raise ValueError("Could not access the saved account.") from exc
+    if not saved:
+        raise ValueError("Connect this provider in AI providers first.")
+    return config
+
+
+def options():
+    current = settings()
+    menus = {current["provider"]: choices(current)}
+    for provider in MODELS:
+        if provider != current["provider"]:
+            try:
+                menus[provider] = choices(connection(provider, current))
+            except ValueError:
+                continue  # A missing credential must not block the active connection.
+    return menus
+
+
+def resolve(current, selection, *, host):
+    if host and isinstance(selection, dict) and "switchFrom" in selection:
+        check_base(current, selection["switchFrom"])
+        current = connection(selection.get("provider"), current)
+    elif isinstance(selection, dict) and selection.get("followDefault") is True:
+        # Resolve the latest model without letting a stale page silently change accounts.
+        menu = choices(current)
+        selection = {**selection, "model": menu["model"], "effort": menu["effort"]}
+    return for_turn(current, selection)
+
+
+def check_base(current, base):
+    menu = choices(current)
+    if not isinstance(base, dict) or any(
+        base.get(k) != menu[k] for k in ("provider", "account", "endpoint", "model", "effort")
+    ):
+        raise ValueError("The default changed. Reopen the model picker.")
+
+
+def save_default(base, selection):
+    with FileLock(str(home() / "accounts.lock")), FileLock(str(home() / "config.lock")):
+        current = settings()
+        check_base(current, base)
+        provider = selection.get("provider")
+        selected = for_turn(connection(provider, current), selection)
+        config = (
+            read_config()
+            if provider == current["provider"]
+            else setup.selection(provider, allow_saved_endpoint=True)
+        )
+        config.update(model=selected["model"], effort=selected["effort"])
+        result = settings(config)
+        if result["model"] != selected["model"]:
+            raise ValueError("Remove the REFLEXIO_MODEL override before changing the default.")
+        setup.write_config(config)
+        return choices(result)

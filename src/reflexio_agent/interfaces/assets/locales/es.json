@@ -978,6 +978,15 @@
     "Enter a code manually": "Introducir código manualmente",
     "Confirm": "Confirmar",
     "Check the server address.": "Comprueba la dirección del servidor.",
-    "Invitation expired or already used. Scan a new QR code.": "La invitación ha caducado o ya se usó. Escanea otro QR."
+    "Invitation expired or already used. Scan a new QR code.": "La invitación ha caducado o ya se usó. Escanea otro QR.",
+    "Choose model": "Elegir modelo",
+    "Apply to": "Aplicar a",
+    "Next message": "Siguiente mensaje",
+    "This chat": "Este chat",
+    "Default for all chats": "Predeterminado para todos los chats",
+    "Default model": "Modelo predeterminado",
+    "Use default": "Usar predeterminado",
+    "This provider will receive your messages and relevant chat history.": "Este proveedor recibirá tus mensajes y el historial de chat pertinente.",
+    "Provider": "Proveedor"
   }
 }

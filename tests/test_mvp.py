@@ -386,8 +386,9 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 assert page.get_by_role("button", name="Start recording").is_visible()
                 model = page.locator("#pickModel")
                 effort = page.locator("#pickEffort")
-                control = page.locator("#modelPicker summary")
-                assert control.inner_text() == "GPT-4o mini"
+                page.locator("#agentHost").click()
+                control = page.locator("#chatModel")
+                assert "GPT-4o mini" in control.inner_text()
                 control.click()
                 model.click()
                 page.get_by_role("button", name="GPT-5 mini", exact=True).click()
@@ -395,6 +396,7 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 effort.click()
                 assert page.get_by_role("button", name="Medium", pressed=True).is_visible()
                 page.get_by_role("button", name="High", exact=True).click()
+                page.locator("#saveModel").click()
                 with page.expect_request(lambda request: request.url.endswith("/send")) as sending:
                     page.get_by_label("Message", exact=True).fill("Use the selected model")
                     page.get_by_role("button", name="Send", exact=True).click()
@@ -403,11 +405,12 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 selected = body["selection"]
                 assert selected["model"] == "gpt-5-mini" and selected["effort"] == "high"
                 page.get_by_text("Offline demo: Use the selected model", exact=True).wait_for()
+                page.locator("#agentHost").click()
                 control.click()
                 model.click()
                 page.get_by_role("button", name="GPT-4o mini", exact=True).click()
                 assert effort.is_hidden()
-                control.press("Escape")
+                page.keyboard.press("Escape")
                 title = "Hello from the browser"
                 page.locator("#recents").get_by_role("button", name=title, exact=True).hover()
                 page.get_by_role("button", name=f"Pin {title}", exact=True).click()
