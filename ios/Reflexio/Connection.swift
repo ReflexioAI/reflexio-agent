@@ -31,7 +31,7 @@ struct Server: Equatable {
 }
 
 @MainActor
-final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
     let server: Server
     let browser: WKWebView
     @Published var confirmDisconnect = false
@@ -55,8 +55,16 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         browser.uiDelegate = self
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openSidebar(_:)))
         edge.edges = .left
+        edge.delegate = self
+        edge.cancelsTouchesInView = false
         browser.addGestureRecognizer(edge)
         connect()
+    }
+
+    // WebKit's scroll recognizer also starts on the screen edge.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 
     @objc private func openSidebar(_ gesture: UIScreenEdgePanGestureRecognizer) {
