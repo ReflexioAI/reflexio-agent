@@ -53,7 +53,27 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         config.userContentController.add(PhoneImports(self), contentWorld: .defaultClient, name: "phoneImports")
         browser.navigationDelegate = self
         browser.uiDelegate = self
+        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openSidebar(_:)))
+        edge.edges = .left
+        browser.addGestureRecognizer(edge)
         connect()
+    }
+
+    @objc private func openSidebar(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard ready, gesture.state == .ended else { return }
+        let translation = gesture.translation(in: browser)
+        Task { try? await Self.revealSidebar(in: browser, translation: translation) }
+    }
+
+    static func revealSidebar(in browser: WKWebView, translation: CGPoint) async throws {
+        guard translation.x >= 48, translation.x > abs(translation.y) * 1.5 else { return }
+        // Reuse the chat control so an edge swipe can only open the sidebar.
+        _ = try await browser.callAsyncJavaScript("""
+            if (!matchMedia('(max-width: 700px)').matches ||
+                !document.querySelector('#chat')?.getClientRects().length ||
+                document.querySelector('dialog[open], :popover-open, #modelPicker[open]')) return;
+            document.querySelector('#sidebarToggle[aria-expanded="false"]')?.click();
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
     }
 
     // Keep the browser layout unchanged outside the app. The address is

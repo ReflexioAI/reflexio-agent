@@ -47,6 +47,34 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testSidebarSwipe() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        _ = try await browser.evaluateJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<button id="sidebarToggle" aria-expanded="false">Menu</button>
+                <main id="chat">Conversation</main><dialog>Search</dialog>`;
+            const toggle = document.querySelector('#sidebarToggle');
+            let clicks = 0;
+            toggle.addEventListener('click', () => { clicks++; toggle.setAttribute('aria-expanded', 'true'); });
+            """)
+        let swipe = CGPoint(x: 90, y: 8)
+        for move in [CGPoint(x: 10, y: 0), CGPoint(x: 70, y: 120), CGPoint(x: -90, y: 0)] {
+            try await Connection.revealSidebar(in: browser, translation: move)
+        }
+        _ = try await browser.evaluateJavaScript("document.querySelector('dialog').open = true")
+        try await Connection.revealSidebar(in: browser, translation: swipe)
+        _ = try await browser.evaluateJavaScript("document.querySelector('dialog').open = false; document.querySelector('#chat').hidden = true")
+        try await Connection.revealSidebar(in: browser, translation: swipe)
+        let before = try await browser.evaluateJavaScript("clicks")
+        XCTAssertEqual(before as? Int, 0)
+
+        _ = try await browser.evaluateJavaScript("document.querySelector('#chat').hidden = false")
+        try await Connection.revealSidebar(in: browser, translation: swipe)
+        try await Connection.revealSidebar(in: browser, translation: swipe)
+        let after = try await browser.evaluateJavaScript("clicks")
+        XCTAssertEqual(after as? Int, 1)
+    }
+
     @MainActor func testWebKitAttachment() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         _ = try await browser.evaluateJavaScript("""
