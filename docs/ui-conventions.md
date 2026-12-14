@@ -108,6 +108,8 @@ the same red for the icon and label as in the conversation menu.
 Show the complete description in the editor.
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
+Show [Tasks on a paired device](images/paired-tasks.png) even when sharing is off.
+Explain [where to enable access](images/paired-tasks-off.png) on the computer running the service.
 Protect unsaved editor changes. Escape dismisses the topmost menu or
 dialog first and returns to chat from the list.
 

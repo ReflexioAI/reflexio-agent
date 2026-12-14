@@ -555,3 +555,25 @@ def test_task_views_and_inline_edit(chat_page, launch_link):
     page.locator("#taskFields .primary").click()
     expect(titles).to_have_text(["Zebras"])
     expect(page.locator(".task-body > span")).to_have_text("Check tickets")
+
+
+@pytest.mark.unit
+def test_paired_task_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    with pytest.raises(tasks.SharingDenied):
+        tasks.sidebar("read", paired=True)
+    assert tasks.sharing(True)
+    for fields in ({"owner": "reflexio"}, {"start": ""}, {"retry_run": "old"}, {"archived": True}):
+        with pytest.raises(tasks.SharingDenied):
+            tasks.sidebar("create", "Test", fields=fields, paired=True)
+    uid = tasks.execute({"op": "create", "title": "Assigned", "owner": "reflexio"}, session="chat")[
+        "created"
+    ]
+    item = tasks.sidebar("read", paired=True)["items"][0]
+    assert "session" not in item and "run" not in item
+    for action in ("complete", "reopen", "edit"):
+        with pytest.raises(tasks.StaleTask):
+            tasks.sidebar(action, "Change", uid, {"revision": item["revision"]}, paired=True)
+    assert not tasks.sharing(False)
+    with pytest.raises(tasks.SharingDenied):
+        tasks.sidebar("create", "Disabled", paired=True)

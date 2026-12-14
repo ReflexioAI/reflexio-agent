@@ -341,8 +341,18 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Tasks</h1>
-        <p>See where Reflexio stores your task files.</p>
+        <p>Manage task files and access from paired devices.</p>
       </header>
+      <section class="settings-card">
+        <div class="settings-row">
+          <div>
+            <label for="shareTasks">Allow paired devices to access tasks</label>
+            <p class="settings-hint" id="shareTasksHint">Paired phones, browsers, and desktop apps can view tasks on this computer and add, edit, or complete your personal tasks. Tasks assigned to Reflexio are read-only. Use HTTPS for privacy. HTTP traffic is unencrypted.</p>
+          </div>
+          <input id="shareTasks" type="checkbox" role="switch" class="settings-switch" aria-describedby="shareTasksHint" disabled>
+        </div>
+        <p id="shareTasksStatus" class="settings-status" role="status"></p>
+      </section>
       <section class="settings-card">
         <h2>Task files</h2>
         <p id="taskFolder" class="settings-hint" role="status"></p>
@@ -354,6 +364,11 @@
       <div class="tasks-heading">
         <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
       </div>
+      <section id="taskAccess" class="settings-card" hidden>
+        <h2>Connect your tasks</h2>
+        <p>On the computer running Reflexio, open Settings → Tasks and turn on “Allow paired devices to access tasks”.</p>
+        <button id="checkTaskAccess" type="button">Check again</button>
+      </section>
       <div id="taskViews">
         <button id="taskAdd" aria-label="Add a task" aria-haspopup="dialog" aria-controls="taskEditor">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6v12M6 12h12" stroke="var(--page)" stroke-width="2"/></svg>
@@ -2409,13 +2424,37 @@
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
     const taskAdd = el("#taskAdd"), tasksNav = el("#tasksNav");
-    el("[data-scope=tasks]").hidden = tasksNav.hidden = openTasks.hidden = "{{personal_access}}" !== "true";
+    openTasks.hidden = "{{task_host}}" !== "true";
+    el("[data-scope=tasks]").hidden = tasksNav.hidden = "{{personal_access}}" !== "true";
+    const shareTasks = el("#shareTasks"), shareStatus = el("#shareTasksStatus");
+    shareTasks.onchange = async () => {
+      shareTasks.disabled = true;
+      shareStatus.textContent = "";
+      try {
+        await post("/tasks", {action: "sharing", fields: {enabled: shareTasks.checked}});
+      } catch {
+        shareTasks.checked = !shareTasks.checked;
+        shareStatus.textContent = localize("Could not save task access. Try again.");
+      } finally {
+        shareTasks.disabled = false;
+      }
+    };
+    el("#checkTaskAccess").onclick = () => loadTasks();
+    if (!local) {
+      el("#taskViews").hidden = true;
+      el("#chooseOwner").hidden = el("#taskOwner").parentElement.hidden = true;
+    }
     tasksNav.onclick = async () => {
       showSettingsPage(el("#taskSettingsPage"));
       const folder = el("#taskFolder");
       folder.textContent = localize("Loading…");
+      shareTasks.disabled = true;
+      shareStatus.textContent = "";
       try {
-        folder.textContent = (await post("/tasks", {action: "folder"})).folder;
+        const settings = await post("/tasks", {action: "folder"});
+        folder.textContent = settings.folder;
+        shareTasks.checked = Boolean(settings.sharing);
+        shareTasks.disabled = false;
       } catch {
         folder.textContent = localize("Could not load task files. Check the folder and try again.");
       }
@@ -2497,6 +2536,7 @@
       ];
       taskChips.replaceChildren();
       for (const [field, label, source] of labels) {
+        if (!local && field === "Owner") continue;
         const chip = node("button", label);
         chip.title = field === "Location" ? label : field === "Priority" ? localize("Priority") : source.title;
         chip.type = "button";
@@ -2520,7 +2560,11 @@
       editingTask = null;
       row?.querySelector(".task-body").focus({preventScroll:true});
     }
+    function readonlyTask(item) {
+      return item.state === "Running" || (!local && item.owner === "reflexio");
+    }
     function editTask(item) {
+      if (item && readonlyTask(item)) return;
       if (taskEditor.open || tasksLoading) return;
       capture++;
       editingTask = item;
@@ -2529,7 +2573,7 @@
       el("#taskLocation").value = item?.location || "";
       el("#taskMic").hidden = el("#dictate").hidden || el("#dictate").disabled;
       manual.clear();
-      parseTask = !item;
+      parseTask = local && !item;
       el("#taskEditorHeading").textContent = localize(item ? "Task details" : "Add a task");
       el("#taskName").value = item?.title ?? "";
       el("#taskContent").value = item?.content || "";
@@ -2719,9 +2763,9 @@
       };
       const edit = node("button", "");
       edit.className = "task-body";
-      if (item.state === "Running") {
+      if (readonlyTask(item)) {
         edit.disabled = checkbox.disabled = true;
-        edit.title = checkbox.title = localize("Running");
+        edit.title = checkbox.title = localize(item.state === "Running" ? "Running" : "Manage this task on your computer.");
       }
       edit.onclick = () => editTask(item);
       edit.append(node("strong", item.title));
@@ -2794,8 +2838,8 @@
           void showMessagePopup(localize("Could not copy."));
         }
       });
-      if (item.state !== "Running") {
-        action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
+      if (!readonlyTask(item)) {
+        if (local) action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
           {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
         action(item.done ? "Reopen" : "Complete", () => checkbox.click());
         action("Open task", () => editTask(item));
@@ -2810,7 +2854,7 @@
       for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
       if (meta.childElementCount) taskOptions.append(meta);
-      if (item.state !== "Running") {
+      if (local && item.state !== "Running") {
         action("Delete", async () => {
           if (await showMessagePopup(localize("Delete task?") + " " + item.title, localize("Delete"))) {
             await loadTasks("delete", {item_id: item.id, fields: {revision: item.revision}});
@@ -3062,11 +3106,25 @@
         }
         body.replaceChildren();
         taskItems = data.items;
+        el("#taskAccess").hidden = true;
+        el("#taskViews").hidden = el("[data-scope=tasks]").hidden = false;
         renderTaskLinks(taskItems);
         taskToday = data.today;
         status.textContent = data.skipped ? localize("Skipped invalid or duplicate files") + " (" + data.skipped + ")" : "";
         renderTasks();
       } catch (error) {
+        if (!local && error.detail?.task_access === false) {
+          if (taskEditor.open) {
+            taskEditor.close();
+            finishInlineEdit();
+          }
+          taskItems = [];
+          body.replaceChildren();
+          status.textContent = "";
+          el("#taskAccess").hidden = false;
+          el("#taskViews").hidden = el("[data-scope=tasks]").hidden = true;
+          return;
+        }
         if (taskEditor.open) {
           el("#taskError").textContent = localize(error.detail?.stale ? "This task changed. Refresh Tasks." : "Could not save this task. Check the details and try again.");
           status.textContent = priorStatus;
@@ -3095,8 +3153,8 @@
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input")];
-    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = openTasks.hidden;
-    el("#alert-end-hint").hidden = openTasks.hidden;
+    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
+    el("#alert-end-hint").hidden = tasksNav.hidden;
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
       alertRecover.hidden = false;
@@ -3156,7 +3214,7 @@
             manage.append(node("summary", localize("Manage schedule")), remove);
             info.append(manage);
             row.append(toggle);
-          } else if (!openTasks.hidden && (entry.kind === "brief" || entry.kind === "check")) {
+          } else if (!tasksNav.hidden && (entry.kind === "brief" || entry.kind === "check")) {
             const open = node("button", localize("Tasks"));
             open.onclick = openTaskPage;
             row.append(open);
@@ -4031,7 +4089,7 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (sameTranscript) return;
-      if (!openTasks.hidden) {
+      if (!tasksNav.hidden) {
         const lastTask = rows.findLast(row => row.kind === "tool_result" && row.data?.tool === "tasks");
         if (lastTask && lastTask.id !== linkedRevision) {
           linkedRevision = lastTask.id;

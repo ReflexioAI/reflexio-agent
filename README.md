@@ -157,8 +157,14 @@ completion. Review blocked or interrupted runs for partial work before retrying.
 Recurring assignments use the next occurrence date and the original start
 clock time, falling back to the due time or midnight.
 
-Your AI provider may receive task details. Tasks requires host commands enabled and a local desktop
-or web chat on the Mac running the service.
+Your AI provider may receive task details. Tasks requires host commands on the Mac or Linux computer running the service.
+
+To share your list, open **Settings → Tasks → Allow paired devices to access tasks**
+on that computer. Sharing starts off. When enabled, all paired phones, browsers
+and remote desktop clients can view the same list and create, edit, complete
+or reopen personal tasks. Only the host can delete, archive, assign work or
+change tasks assigned to Reflexio. Turning sharing off blocks new requests.
+Use HTTPS to keep task details private on the network.
 
 ## Connect from a phone, iPad, or another computer
 

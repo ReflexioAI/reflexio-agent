@@ -81,7 +81,6 @@ HOST_ONLY_POSTS = frozenset(
         "/access-rules",
         "/vault",
         "/notifications",
-        "/tasks",
         "/mac-permissions",
         "/keep-awake",
     }
@@ -425,6 +424,7 @@ def serve(
                     .replace(
                         b"{{personal_access}}", str(self.local() and personal_host).lower().encode()
                     )
+                    .replace(b"{{task_host}}", str(personal_host).lower().encode())
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(
                         b"{{mac_permissions}}", str(self.local() and mac_host).lower().encode()
@@ -1010,6 +1010,42 @@ def serve(
             except (RuntimeError, KeyringError):
                 return self.reply(503, {"error": "Unlock the host keychain and try again."})
 
+        def task_request(self, args):
+            if not personal_host:
+                return self.reply(403, {})
+            try:
+                if self.local() and args["action"] == "sharing":
+                    enabled = args.get("fields", {}).get("enabled")
+                    if not isinstance(enabled, bool):
+                        return self.reply(400, {})
+                    return self.reply(200, {"sharing": tasks.sharing(enabled)})
+                if self.local() and args["action"] == "parse":
+                    text = args.get("title", "")
+                    if demo:
+                        return self.reply(200, {"title": text})
+                    try:
+                        model = session_notes.single_request(secret, settings(), lambda: None)
+                        parsed = tasks.parse_task(text, model)
+                    except Exception:
+                        return self.reply(409, {})
+                    return self.reply(200, parsed)
+                result = tasks.sidebar(
+                    args["action"],
+                    args.get("title", ""),
+                    args.get("item_id", ""),
+                    args.get("fields"),
+                    paired=not self.local(),
+                )
+                if args["action"] == "folder":
+                    result["sharing"] = tasks.sharing()
+            except tasks.SharingDenied:
+                return self.reply(403, {"task_access": False})
+            except tasks.StaleTask:
+                return self.reply(409, {"stale": True})
+            except (ValueError, TypeError, OSError):
+                return self.reply(409, {})
+            return self.reply(200, result)
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1128,32 +1164,7 @@ def serve(
                         200, notifications.handle(args, personal_host, pending_decision)
                     )
                 if self.path == "/tasks":
-                    if not personal_host:
-                        return self.reply(403, {})
-                    try:
-                        if args["action"] == "parse":
-                            text = args.get("title", "")
-                            if demo:
-                                return self.reply(200, {"title": text})
-                            try:
-                                model = session_notes.single_request(
-                                    secret, settings(), lambda: None
-                                )
-                                parsed = tasks.parse_task(text, model)
-                            except Exception:
-                                return self.reply(409, {})
-                            return self.reply(200, parsed)
-                        result = tasks.sidebar(
-                            args["action"],
-                            args.get("title", ""),
-                            args.get("item_id", ""),
-                            args.get("fields"),
-                        )
-                    except tasks.StaleTask:
-                        return self.reply(409, {"stale": True})
-                    except (ValueError, TypeError, OSError):
-                        return self.reply(409, {})
-                    return self.reply(200, result)
+                    return self.task_request(args)
                 if self.path == "/vault":
                     return self.change_vault(args)
                 if self.path == "/access-rules":
