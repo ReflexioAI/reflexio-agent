@@ -258,7 +258,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if failure == nil, let navigation { begin(navigation) }
+        // A replacement can start after WebKit reports the previous load as canceled.
+        if let navigation { begin(navigation) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,

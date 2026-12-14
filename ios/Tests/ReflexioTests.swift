@@ -45,6 +45,12 @@ final class ReflexioTests: XCTestCase {
         connection.webView(browser, didFailProvisionalNavigation: retry, withError: URLError(.cancelled))
         XCTAssertFalse(connection.loading)
         XCTAssertNotNil(connection.failure)
+        let replacement = try XCTUnwrap(browser.loadHTMLString("replacement", baseURL: nil))
+        connection.webView(browser, didStartProvisionalNavigation: replacement)
+        XCTAssertNil(connection.failure)
+        connection.webView(browser, didFinish: replacement)
+        XCTAssertFalse(connection.loading)
+        XCTAssertNil(connection.failure)
     }
 
     @MainActor func testPhoneLayout() async throws {
