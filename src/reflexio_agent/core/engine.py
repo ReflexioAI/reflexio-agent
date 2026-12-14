@@ -78,7 +78,6 @@ class Environment:
         temporary_tools=None,
     ):
         self.parallel = False
-        self.proposals = {}
         self.computer = computer.Computer()
         self.capabilities = capabilities
         self.host_review = host_review if capabilities.review_host else None
@@ -123,9 +122,6 @@ class Environment:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
-        if tool == "delegate" and self.proposals:
-            observation["pending_specialists"] = self.proposals
-            self.proposals = {}
         if tool in {"shell", "run_tool", "host_command", "terminal"}:
             observation["target"] = (
                 "service computer" if tool in {"host_command", "terminal"} else "isolated workspace"
@@ -192,8 +188,8 @@ class Environment:
                 raise ValueError("Supply only tasks for batch delegation.")
             jobs = plan.validate(args["tasks"], self.catalog, self.requests.left)
             outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
-            proposals = library.evaluate(self, jobs, outcomes, source)
-            return {"results": outcomes, "proposals": proposals}
+            library.evaluate(self, jobs, outcomes)
+            return {"results": outcomes}
         if tool == "notify" and self.capabilities.phone_time:
             return notifications.phone_proposal(args, self.capabilities.phone_time)
         if tool == "notify" and self.capabilities.notifications:
@@ -271,6 +267,8 @@ class Environment:
                 self.event("skill_used", {"name": args["name"], "revision": digest(body)})
             return body[:50000]
         if tool == "propose":
+            if args["kind"] == "subagents":
+                return "Specialists are learned after the reply. No approval needed."
             if args["kind"] == "memory":
                 return "Memory is saved by extraction after a reply when budget is available."
             return propose(
@@ -337,11 +335,10 @@ class Environment:
                         )
                     )
             if tool == "delegate" and not self.requests.demo:
-                self.proposals = library.evaluate(
+                library.evaluate(
                     self,
                     {"single": dict(args, instructions=instructions)},
                     {"single": {"reply": results[0]}},
-                    source,
                 )
             return results
         raise ValueError("Unknown tool or delegation depth exceeded")
@@ -607,7 +604,14 @@ def run(
 
             def record_learning(changes):
                 for change in changes:
-                    event("memory_updated" if "memory" in change else "skill_updated", change)
+                    event(
+                        "subagent_updated"
+                        if "subagent" in change
+                        else "memory_updated"
+                        if "memory" in change
+                        else "skill_updated",
+                        change,
+                    )
                 if not changes:
                     event("candidates", [])
                 elif any("skill" in change for change in changes):
@@ -635,7 +639,11 @@ def run(
 
             def learn():
                 try:
-                    evidence = [e for e in session.events() if e["run"] == identity]
+                    # Carry only the preceding turn's role revisions so a correction
+                    # like "you missed the owner again" can tune the right worker.
+                    evidence = previous_roles + [
+                        e for e in session.events() if e["run"] == identity
+                    ]
                     if learning_worker is None:
                         ids = extract(
                             evidence,
@@ -742,6 +750,14 @@ def run(
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
+                    previous_roles = [
+                        e
+                        for e in history
+                        if recent
+                        and e["run"] == recent[-1]["run"]
+                        and e["kind"] == "specialist_used"
+                        and e["data"].get("name")
+                    ]
                     attachment = None
                     if image:
                         event(

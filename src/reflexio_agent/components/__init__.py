@@ -62,6 +62,10 @@ def propose(
         evidence=evidence,
         installed=installed,
     )
+    if installed and kind == "subagents" and body is None:
+        activity = path.with_name("activity.json")
+        if activity.is_file() and activity.resolve() == activity:
+            record["previous_activity"] = json.loads(activity.read_text())
     if turn is not None:
         record["turn"] = turn
     _replace_text(folder / identity, json.dumps(record))
@@ -112,8 +116,8 @@ def learned_revision(name, revision, before=None):
     )
 
 
-def undone_since(name, since):
-    """Whether the user undid an automatic change to this skill after `since`."""
+def undone_since(name, since, kind="skills"):
+    """Whether the user undid an automatic change to this component after `since`."""
     folder = home() / "learning" / "candidates"
     for path in folder.iterdir() if folder.is_dir() else ():
         try:
@@ -126,7 +130,7 @@ def undone_since(name, since):
             isinstance(evidence, list)
             and evidence[:1] == ["undo"]
             and record.get("installed")
-            and record.get("kind") == "skills"
+            and record.get("kind") == kind
             and record.get("name") == name
             and stamp > since
         ):
@@ -135,12 +139,16 @@ def undone_since(name, since):
 
 
 def install_learned_skill(name, body, evidence, expected, turn=None, guard=None):
-    """Install a learned skill now and keep its change record for /show and /undo.
+    return install_learned("skills", name, body, evidence, expected, turn, guard)
+
+
+def install_learned(kind, name, body, evidence, expected, turn, guard):
+    """Install a learned component now and keep its change record for /show and /undo.
 
     `turn` is the source turn's start time, so a later job can tell which turn came first.
     """
     with FileLock(str(home() / "changes.lock")):
-        path = target("skills", name)
+        path = target(kind, name)
         old = path.read_text() if path.exists() else None
         if guard is not None:
             guard(digest(old))  # Under the same lock as the write.
@@ -148,23 +156,26 @@ def install_learned_skill(name, body, evidence, expected, turn=None, guard=None)
             raise ValueError("Component changed during learning")
         if old == body:
             return None
-        identity = propose(
-            "skills", name, body, evidence, expected=expected, installed=True, turn=turn
-        )
+        identity = propose(kind, name, body, evidence, expected=expected, installed=True, turn=turn)
         try:
-            _write("skills", name, body, expected)
+            _write(kind, name, body, expected)
         except Exception:
-            # The skill did not change, so its record must not count as installed.
+            # The component did not change, so its record must not count as installed.
             (home() / "learning" / "candidates" / identity).unlink(missing_ok=True)
             raise
         return identity
 
 
-def apply(identity):
+def apply(identity, *, restore_activity=None):
     with FileLock(str(home() / "changes.lock")):
         item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
         _write(
-            item["kind"], item["name"], item["body"], item["base"], backup=item["kind"] == "memory"
+            item["kind"],
+            item["name"],
+            item["body"],
+            item["base"],
+            backup=item["kind"] == "memory",
+            restore_activity=restore_activity,
         )
         return item
 
@@ -208,14 +219,14 @@ def undo(identity):
         installed=bool(item.get("installed")),
     )
     try:
-        return apply(reverse)
+        return apply(reverse, restore_activity=item.get("previous_activity"))
     except Exception:
         # A failed undo leaves no record, so it cannot affect later revision checks.
         (home() / "learning" / "candidates" / reverse).unlink(missing_ok=True)
         raise
 
 
-def _write(kind, name, body, expected, *, backup=False):
+def _write(kind, name, body, expected, *, backup=False, restore_activity=None):
     path = target(kind, name)
     old = path.read_text() if path.exists() else None
     if digest(old) != expected:
@@ -232,7 +243,11 @@ def _write(kind, name, body, expected, *, backup=False):
         )
     if kind == "subagents" and old is None:
         # A reused name can have orphaned state after a manual deletion.
-        path.with_name("activity.json").unlink(missing_ok=True)
+        activity = path.with_name("activity.json")
+        if restore_activity is None:
+            activity.unlink(missing_ok=True)
+        else:
+            _replace_text(activity, json.dumps(restore_activity))
     if body is None:
         path.unlink(missing_ok=True)
         if kind == "subagents":

@@ -1,6 +1,8 @@
-"""Build a local macOS preview with a relocatable, uv-managed Python."""
+"""Build a macOS preview or signed release with a relocatable, uv-managed Python."""
 
+import argparse
 import json
+import os
 import platform
 import plistlib
 import shutil
@@ -9,6 +11,9 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
+
+import release
+import signing
 
 from reflexio_agent.interfaces import desktop, mac_location
 
@@ -20,7 +25,7 @@ def run(*args):
     subprocess.run(args, check=True, cwd=ROOT)
 
 
-def build(volume):
+def build(volume, identity=None, profile=None):
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     base = Path(sys.base_prefix)
     if sys.platform != "darwin" or not base.is_relative_to(
@@ -42,7 +47,7 @@ def build(volume):
             )
         )
     )
-    for name in ("mac.cjs", "host.py"):
+    for name in ("mac.cjs", "updates.cjs", "host.py"):
         shutil.copy2(HERE / name, app)
     (app / "assets").mkdir()
     for name in ("desktop_window.cjs", "desktop_preload.cjs", "assets/app-icon.png"):
@@ -92,10 +97,16 @@ def build(volume):
         NSMicrophoneUsageDescription="Dictate messages and tasks in Reflexio.",
     )
     info.write_bytes(plistlib.dumps(data))
-    run("codesign", "--force", "--sign", "-", bundle)
-    run("codesign", "--verify", "--strict", "--deep", bundle)
+    if identity:
+        signing.sign_app(bundle, identity)
+        signing.notarize(bundle, profile)
+        release.prepare(bundle, ROOT / "dist")
+    else:
+        run("codesign", "--force", "--sign", "-", bundle)
+        run("codesign", "--verify", "--strict", "--deep", bundle)
     (volume / "Applications").symlink_to("/Applications")
-    image = ROOT / f"dist/Reflexio-Agent-{platform.machine()}-preview.dmg"
+    suffix = version if identity else "preview"
+    image = ROOT / f"dist/Reflexio-Agent-{platform.machine()}-{suffix}.dmg"
     run(
         "hdiutil",
         "create",
@@ -110,10 +121,22 @@ def build(volume):
         "-ov",
         image,
     )
+    if identity:
+        signing.sign(image, identity)
+        signing.notarize(image, profile)
     run("hdiutil", "verify", image)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--identity", help="Developer ID Application identity or SHA-1")
+    parser.add_argument("--profile", help="notarytool Keychain profile")
+    args = parser.parse_args()
+    if bool(args.identity) != bool(args.profile):
+        parser.error("Supply both --identity and --profile for a signed build")
     (ROOT / "dist").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "dist") as folder:
-        build(Path(folder) / "volume")
+        if args.identity:
+            # Start with a clean runtime cache so Electron's pinned digest is checked.
+            os.environ["REFLEXIO_HOME"] = str(Path(folder) / "runtime-cache")
+        build(Path(folder) / "volume", args.identity, args.profile)

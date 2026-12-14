@@ -142,3 +142,34 @@ Check provider setup, close the window, reopen it from the menu bar, then quit.
 The profile's service.url should disappear. Repeat with a CLI service already
 running under the same REFLEXIO_HOME and confirm it survives app quit.
 The app and CLI share the same default profile at ~/.reflexio-agent.
+
+### Mac updates
+
+Merging to main leaves installed apps alone. To ship a stable release, bump the
+project version to a higher major.minor.patch, refresh the lock, then build from
+the reviewed commit. On each target Mac architecture, use a Developer ID
+Application identity and a validated notarytool Keychain profile.
+
+```sh
+uv run --managed-python --python 3.12 --locked python packaging/macos/build.py \
+  --identity "Developer ID Application: YOUR NAME (TEAMID)" --profile reflexio-notary
+```
+
+This signs the nested runtimes and app, submits the app to Apple, staples its
+ticket, generates the ZIP and feed in dist, then signs and notarizes the DMG.
+Omit both flags for a local preview. To regenerate the feed from an already
+signed and stapled app use
+`uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`.
+
+Upload the DMG, `Reflexio-Agent-<arch>.json` and `Reflexio-Agent-<arch>.zip`
+for each supported architecture (arm64 or x86_64) to a draft GitHub Release
+tagged `v<version>`. Publish it as latest only once the assets are ready. Never
+overwrite an existing version. To roll back, ship the fix with a higher version.
+
+The packaged app checks the public GitHub latest release endpoint, rejects
+downgrades and non-stable tags, and uses Electron's native macOS updater for
+Developer ID builds. Preview users get a link to the release instead. For a
+release smoke test, launch the prior signed build from Applications, check
+manually, defer restart, quit, and verify the version after reopening. Repeat
+with automatic updates enabled and check that a busy service can defer restart.
+CLI-managed services remain independent and require their own upgrade.

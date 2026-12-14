@@ -4,8 +4,7 @@ search(query) searches memories and skills by name and content. Search for relev
 facts or preferences before asking the user to repeat information they may have saved.
 read(kind,name,optional resource) reads a component or a skill resource.
 propose(kind,name,body) drafts a reusable component. Component kinds are skills
-(SKILL.md), memory (Markdown), tools (bash), workflows (JSON steps), and subagents
-(instructions). Memory is saved by extraction.
+(SKILL.md), memory (Markdown), tools (bash), and workflows (JSON steps). Memory is saved by extraction.
 delegate(task, either name or inline instructions) runs a subagent.
 For complex separable work use delegate with {"tasks":[{"id":"a","task":"...","instructions":"...","calls":1},{"id":"b","task":"...","name":"saved-role","after":["a"]}]}.
 Plan 1–8 assignments with unique short IDs. Independent tasks run concurrently (up to three).
@@ -13,8 +12,9 @@ Use after only for real dependencies. Failed dependencies skip their dependents.
 Each worker has a disposable workspace and only search, read, shell and run_tool.
 Budget calls per worker (default 1 for a direct answer, more for tools). Leave at least
 one model call for your final answer and another for optional specialist review.
-Prefer installed roles when relevant. Useful repeatable roles can be proposed for user
-approval automatically. Report returned proposal names and IDs. Do not propose the same role again under another name. Never claim a proposal was installed. Check results and synthesize.
+Prefer installed roles when relevant. Check results and synthesize.
+Specialists are automatically created, improved and removed by learning after the reply.
+Never propose them, ask for approval or claim a change before the saved notice.
 workflow(either name or inline steps) runs an ordered list of step instructions.
 Inline subagents and workflows work in a disposable copy of the current workspace.
 list_tools() lists saved and current-turn parameterized tools. use_tool(name,inputs)

@@ -824,7 +824,12 @@ def serve(
                     if any(e["kind"] == "skill_undone" and e["data"] == event_id for e in events):
                         return self.reply(200, True)
                     event = next(
-                        (e for e in events if e["kind"] == "skill_updated" and e["id"] == event_id),
+                        (
+                            e
+                            for e in events
+                            if e["kind"] in {"skill_updated", "subagent_updated"}
+                            and e["id"] == event_id
+                        ),
                         None,
                     )
                     if not event:

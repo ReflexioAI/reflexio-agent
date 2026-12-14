@@ -3538,12 +3538,16 @@
       } else chooseAccount(provider, slot, adding);
     };
     setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden);
-    function skillNotice(section, session, event, undone) {
-      const name = event.data.skill;
-      const label = node("small", localize(event.data.removed ? "Removed skill" : "Saved skill") + " · " + name);
+    function learningNotice(section, session, event, undone) {
+      const specialist = event.kind === "subagent_updated";
+      const name = specialist ? event.data.subagent : event.data.skill;
+      const done = specialist ? "Specialist change undone" : "Skill change undone";
+      const action = specialist ? (event.data.removed ? "Removed specialist" : "Saved specialist")
+        : (event.data.removed ? "Removed skill" : "Saved skill");
+      const label = node("small", localize(action) + " · " + name);
       section.append(label);
       if (undone) {
-        label.textContent = localize("Skill change undone") + " · " + name;
+        label.textContent = localize(done) + " · " + name;
         return;
       }
       if (!workspace || !event.id || !event.data.change) return;
@@ -3560,7 +3564,7 @@
           await post("/undo-skill", {id: session, event: event.id});
           button.remove();
           label.remove();
-          status.textContent = localize("Skill change undone") + " · " + name;
+          status.textContent = localize(done) + " · " + name;
           void loadSkillCommands();
         } catch (error) {
           const stale = error.status === 410 || error.status === 404;
@@ -4349,7 +4353,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
+          ["usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
           e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
@@ -4488,7 +4492,7 @@
             const message = {
               "/extract": "Extracting memories and skills from this conversation…",
               "/summarize": "Summarizing this conversation…",
-              "/tune": "Reviewing existing memories and skills…",
+              "/tune": "Reviewing memories, skills and specialists…",
             }[e.data.command];
             const status = node("p", localize(message || "Working…"));
             status.setAttribute("role", "status");
@@ -4498,8 +4502,8 @@
           s.append(node("small", "Learning"), node("p", String(e.data)));
         } else if (e.kind === "memory_updated") {
           s.append(node("small", (e.data.removed ? "Removed memory · " : "Saved memory · ") + e.data.memory));
-        } else if (e.kind === "skill_updated") {
-          skillNotice(s, active, e, undoneSkills.has(e.id));
+        } else if (["skill_updated", "subagent_updated"].includes(e.kind)) {
+          learningNotice(s, active, e, undoneSkills.has(e.id));
         } else if (e.kind === "candidates" && Array.isArray(e.data)) {
           s.append(node("small", "Proposed changes"));
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
@@ -5008,7 +5012,7 @@
     });
     const commands = [
       ["/extract", "Extract memories from this conversation"],
-      ["/tune", "Consolidate existing memories and skills"],
+      ["/tune", "Refine memories, skills and specialists"],
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],

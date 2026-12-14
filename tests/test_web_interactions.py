@@ -1637,11 +1637,15 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     expect(transcript).not_to_contain_text("example-id")
 
 
-@pytest.mark.parametrize("removed", [False, True])
-def test_skill_notice_undo_reverses_only_recorded_change(chat_page, tmp_path, monkeypatch, removed):
+@pytest.mark.parametrize(
+    "kind,removed", [("skill", False), ("skill", True), ("subagent", False), ("subagent", True)]
+)
+def test_skill_notice_undo_reverses_only_recorded_change(
+    chat_page, tmp_path, monkeypatch, kind, removed
+):
     from uuid import uuid4
 
-    from reflexio_agent.components import digest, install_learned_skill, target
+    from reflexio_agent.components import digest, install_learned, target
     from reflexio_agent.core.sessions import Session
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -1650,23 +1654,24 @@ def test_skill_notice_undo_reverses_only_recorded_change(chat_page, tmp_path, mo
         f"---\nname: {name}\ndescription: Use for outfit recommendations\n---\n"
         "Show the recommended layers in a full-body illustration.\n"
     )
-    path = target("skills", name)
+    path = target(kind + "s", name)
+    label = "specialist" if kind == "subagent" else "skill"
     session = Session(str(uuid4()))
     run = str(uuid4())
     session.add(run, "user", "Next time I ask about outfits, show me pictures.")
     session.add(run, "assistant", "I’ll show both looks.")
-    change = install_learned_skill(name, body, ["u"], None)
+    change = install_learned(kind + "s", name, body, ["u"], None, None, None)
     if removed:
-        change = install_learned_skill(name, None, ["u"], digest(body))
+        change = install_learned(kind + "s", name, None, ["u"], digest(body), None, None)
     assert change
-    session.add(run, "skill_updated", {"skill": name, "removed": removed, "change": change})
+    session.add(run, kind + "_updated", {kind: name, "removed": removed, "change": change})
     session.add(run, "finished", "complete")
     page = chat_page
     page.set_viewport_size({"width": 390, "height": 780})
     page.evaluate("(id) => localStorage.session = id", session.id)
     page.reload()
-    notice = page.locator("article [data-kind=skill_updated]")
-    expect(notice).to_contain_text(("Removed skill" if removed else "Saved skill") + " · " + name)
+    notice = page.locator(f"article [data-kind={kind}_updated]")
+    expect(notice).to_contain_text(("Removed " if removed else "Saved ") + label + " · " + name)
     expect(page.locator("article")).not_to_contain_text(change)
     undo = notice.get_by_role("button", name="Undo")
     draft = page.locator("#chat textarea")
@@ -1676,12 +1681,12 @@ def test_skill_notice_undo_reverses_only_recorded_change(chat_page, tmp_path, mo
         expect(notice).to_contain_text("Wait for the current reply to finish.")
     expect(undo).to_be_enabled()
     undo.click()
-    expect(notice).to_contain_text("Skill change undone")
+    expect(notice).to_contain_text(label.title() + " change undone")
     expect(undo).to_have_count(0)
     expect(draft).to_have_value("Unsent question")
     assert (path.read_text() if path.exists() else None) == (body if removed else None)
     page.reload()
-    expect(notice).to_have_text("Skill change undone · " + name)
+    expect(notice).to_have_text(label.title() + " change undone · " + name)
     expect(page.locator("article")).not_to_contain_text(change)
     assert [row["kind"] for row in session.events()].count("skill_undone") == 1
 

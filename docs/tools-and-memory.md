@@ -46,7 +46,7 @@ as before and do not use automatic checkpoints.
 
 During chat the agent can build and use a temporary shell tool or read-only JSON API connector. If you want it for future conversations, ask the agent to save it in that turn. Saved definitions are stored under `~/.reflexio-agent/tools/` or `$REFLEXIO_HOME/tools/` when configured, and appear in `/library`. Existing tools under `~/.reflexio/tools/` remain accessible with the default data directory. Input values are supplied per call.
 
-Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Subagent and workflow definitions are saved through the normal component proposal flow when they are worth reusing.
+Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Reflexio learns reusable specialists automatically. Workflows use the component proposal flow.
 
 JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
 
@@ -65,7 +65,7 @@ Both interfaces accept the following commands:
 | `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
 | `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
 | `/extract` | Look for durable facts, behavior rules, and reusable procedures in the current conversation on demand |
-| `/tune` | Refine existing memories and propose skill revisions using feedback in the current conversation |
+| `/tune` | Refine existing memories, skills and specialists using feedback in this chat |
 
 Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
 
@@ -212,16 +212,21 @@ Independent assignments run in parallel. A worker can use its own copy of the
 workspace and read installed resources. It cannot control the shared browser
 or host. Its files disappear when it finishes. The parent gets its answer.
 
-After successful work, a model review can propose a specialist for recurring
-tasks. This costs one model request when the budget allows. Use `/show ID` to
-review the proposed instructions and `/apply ID` to approve them. You can also
-ask directly to propose a specialist. In a new chat, ask for the saved name
-or let the agent choose a relevant role.
+When capacity remains after a reply, Reflexio can turn useful recurring assignments
+into saved specialists. The learning pass shares a model request with memory and
+skills. It can also update or remove an existing specialist based on your feedback.
+You can give an ordinary correction like “You missed the intended outcome.
+Check it on every agenda.” The next chat can use the updated role by name.
+
+Choose **Undo** on the change notice to reverse an automatic change. In the CLI,
+use `/show ID` to inspect it or `/undo ID` to reverse it. A later edit takes
+precedence. Run `/tune` to revisit feedback on the specific revisions used in
+completed turns. A poor rating alone cannot remove a specialist.
 
 Open **Dashboard → Subagents** on the host to edit a role, inspect its last
 50 recorded results, retire it from future delegation, restore it or delete it.
 Ratings reflect the model's assessment. They are not independent verification.
 Keep reusable lessons under `## Specialist memory` in the instructions.
-Review proposed refinements before applying them. A saved specialist starts
+A saved specialist starts
 each assignment with its instructions and the supplied context. Its history
 contains timestamps, ratings and instruction revisions, without transcripts.

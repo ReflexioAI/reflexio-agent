@@ -4,10 +4,10 @@
     "Saved skill": "Compétence enregistrée",
     "Removed skill": "Compétence supprimée",
     "Undo": "Annuler",
-    "Undoing\u2026": "Annulation…",
+    "Undoing…": "Annulation…",
     "Skill change undone": "Modification de la compétence annulée",
     "This change can no longer be undone.": "Cette modification ne peut plus être annulée.",
-    "Couldn\u2019t undo. Try again.": "Annulation impossible. Réessayez.",
+    "Couldn’t undo. Try again.": "Annulation impossible. Réessayez.",
     "Wait for the current reply to finish.": "Attendez la fin de la réponse en cours.",
     "Update your photo, contact details and personal introduction.": "Modifiez votre photo, vos coordonnées et ce que Reflexio sait de vous.",
     "Choose your language and how Reflexio runs commands.": "Choisissez votre langue et la manière dont Reflexio exécute les commandes.",
@@ -956,6 +956,11 @@
     "Saving…": "Enregistrement…",
     "Manage specialist": "Gérer le spécialiste",
     "Discard unsaved changes?": "Abandonner les modifications non enregistrées ?",
-    "Discard": "Abandonner"
+    "Discard": "Abandonner",
+    "Saved specialist": "Spécialiste enregistré",
+    "Removed specialist": "Spécialiste supprimé",
+    "Specialist change undone": "Modification du spécialiste annulée",
+    "Reviewing memories, skills and specialists…": "Révision des souvenirs, compétences et spécialistes…",
+    "Refine memories, skills and specialists": "Améliorer les souvenirs, compétences et spécialistes"
   }
 }
