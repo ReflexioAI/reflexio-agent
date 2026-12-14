@@ -31,7 +31,7 @@ final class ReflexioTests: XCTestCase {
             let result = try await browser.callAsyncJavaScript("""
                 document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
                     <button id="generalNav">General</button><main id="generalPage"><div class="settings-content"></div></main>
-                    <input id="code"><div id="attachment" hidden></div><main id="chat"><header><div id="shortcuts"></div></header></main>`;
+                    <input id="code"><label><input type="file" id="attach"></label><div id="attachment" hidden></div><main id="chat"><header><div id="shortcuts"></div></header></main>`;
                 const location = {protocol: scheme};
                 \(Connection.phoneLayout)
                 const address = document.querySelector('#address');
@@ -43,9 +43,9 @@ final class ReflexioTests: XCTestCase {
                 await Promise.resolve();
                 return [hidden, !!address.getClientRects().length, !!document.querySelector('#code').getClientRects().length,
                         !!document.querySelector('#generalPage #phoneDisconnect'), !document.querySelector('#shortcuts #phoneDisconnect'),
-                        !!document.querySelector('#phonePermissions'), enabled, add?.disabled === true];
+                        !!document.querySelector('#phonePermissions'), !!document.querySelector('.phone-file #attach'), enabled, add?.disabled === true];
                 """, arguments: ["scheme": secure ? "https:" : "http:"], in: nil, contentWorld: .defaultClient)
-            XCTAssertEqual(result as? [Bool], [true, true, true, true, true, true, secure, secure])
+            XCTAssertEqual(result as? [Bool], [true, true, true, true, true, true, !secure, secure, secure])
         }
     }
 
@@ -135,16 +135,27 @@ final class ReflexioTests: XCTestCase {
             return [file.name, await file.text(), document.querySelector('textarea').value];
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? [String], ["iPhone.txt", content, "draft"])
+        _ = try await browser.evaluateJavaScript("document.querySelector('#attachment').hidden = true")
+        try await Connection.stage(nil, photo: false, in: browser)
+        try await Connection.stage(Data([0, 255]), photo: false, filename: "My notes.pdf", in: browser)
+        let document = try await browser.callAsyncJavaScript("""
+            const pdf = document.querySelector('#attach').files[0];
+            return [pdf.name, pdf.type, String(pdf.size), document.querySelector('textarea').value];
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(document as? [String], ["My notes.pdf", "application/pdf", "2", "draft"])
     }
 
     func testBoundedImport() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: url) }
         try Data("name,value\nexample,1".utf8).write(to: url)
-        XCTAssertEqual(try Records.csv(url), "name,value\nexample,1")
-        for data in [Data([0]), Data([255]), Data(repeating: 65, count: 16_001)] {
+        XCTAssertEqual(try Records.readText(url), "name,value\nexample,1")
+        try Data([0, 255]).write(to: url)
+        XCTAssertEqual(try Records.read(url, maximum: 2), Data([0, 255]))
+        XCTAssertThrowsError(try Records.read(url, maximum: 1))
+        for data in [Data(), Data([0]), Data([255]), Data(repeating: 65, count: 16_001)] {
             try data.write(to: url)
-            XCTAssertThrowsError(try Records.csv(url))
+            XCTAssertThrowsError(try Records.readText(url))
         }
     }
 
@@ -152,6 +163,9 @@ final class ReflexioTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 1800, height: 100)).image {
             $0.fill(CGRect(x: 0, y: 0, width: 1800, height: 100))
         }
+        XCTAssertNil(Camera.thumbnail(Data([0, 255])))
+        let preview = try XCTUnwrap(Camera.thumbnail(try XCTUnwrap(image.pngData())))
+        XCTAssertLessThanOrEqual(preview.size.width, 1600)
         let data = try XCTUnwrap(Camera.jpeg(image))
         XCTAssertLessThanOrEqual(data.count, 1_000_000)
         XCTAssertLessThanOrEqual(try XCTUnwrap(UIImage(data: data)).size.width, 1600)

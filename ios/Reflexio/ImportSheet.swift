@@ -15,18 +15,27 @@ struct ImportSheet: View {
     @State private var selection: PhotosPickerItem?
     @StateObject private var location = PhoneLocation()
     @State private var files = false
+    @State private var finance = false
+    @State private var document: Data?
+    @State private var filename: String?
+    @State private var more = false
+    private static let formats = ["pdf", "docx", "png", "jpg", "jpeg", "webp", "txt", "csv", "md", "json", "yaml", "yml", "py", "js"]
     @State private var failure: String?
 
-    private var data: Data { photo ?? Data(text.utf8) }
+    private var data: Data { document ?? photo ?? Data(text.utf8) }
 
     var body: some View {
         NavigationStack {
             Form {
                 if reviewing {
                     Section {
-                        if let photo, let image = UIImage(data: photo) {
+                        if let document {
+                            Label(filename ?? "Document", systemImage: "doc")
+                            Text(Int64(document.count), format: .byteCount(style: .file))
+                        } else if let photo, let image = UIImage(data: photo) {
                             Image(uiImage: image).resizable().scaledToFit()
                         } else {
+                            if let filename { Label(filename, systemImage: "doc.text") }
                             TextEditor(text: $text)
                                 .accessibilityLabel("Attachment text")
                                 .autocorrectionDisabled()
@@ -40,11 +49,11 @@ struct ImportSheet: View {
                     }
                     Button("Attach to draft") {
                         run {
-                            try await connection.prepareAttachment(data, photo: photo != nil)
+                            try await connection.prepareAttachment(data, photo: photo != nil, filename: filename)
                             dismiss()
                         }
                     }
-                    .disabled(photo == nil && (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                    .disabled(document == nil && photo == nil && (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                                                data.count > Records.limit))
                 } else {
                     Section {
@@ -57,28 +66,35 @@ struct ImportSheet: View {
                                     try Task.checkCancellation()
                                     camera = true
                                 }
-                            } label: { Label("Take photo", systemImage: "camera") }
+                            } label: { Label("Camera", systemImage: "camera") }
                         }
                         PhotosPicker(selection: $selection, matching: .images) {
-                            Label("Choose photo", systemImage: "photo")
+                            Label("Photos", systemImage: "photo")
                         }
-                        Button { preview { try await location.preview() } } label: {
-                            Label("Approximate location", systemImage: "location")
+                        Button { finance = false; files = true } label: {
+                            Label("Files", systemImage: "paperclip")
                         }
-                        Button { preview { try await Records.events() } } label: {
-                            Label("Today’s events", systemImage: "calendar")
-                        }
-                        Button { preview { try await Records.reminders() } } label: {
-                            Label("Open reminders", systemImage: "checklist")
-                        }
-                        Button { preview { try await Records.steps() } } label: {
-                            Label("Today’s steps", systemImage: "figure.walk")
-                        }
-                        Button { files = true } label: {
-                            Label("Finance CSV from Files", systemImage: "doc.text")
-                        }
-                        Button { preview { Records.device() } } label: {
-                            Label("Device, language and time zone", systemImage: "iphone")
+                        DisclosureGroup(isExpanded: $more) {
+                            Button { preview { try await location.preview() } } label: {
+                                Label("Approximate location", systemImage: "location")
+                            }
+                            Button { preview { try await Records.events() } } label: {
+                                Label("Today’s events", systemImage: "calendar")
+                            }
+                            Button { preview { try await Records.reminders() } } label: {
+                                Label("Open reminders", systemImage: "checklist")
+                            }
+                            Button { preview { try await Records.steps() } } label: {
+                                Label("Today’s steps", systemImage: "figure.walk")
+                            }
+                            Button { finance = true; files = true } label: {
+                                Label("Finance CSV from Files", systemImage: "doc.text")
+                            }
+                            Button { preview { Records.device() } } label: {
+                                Label("Device, language and time zone", systemImage: "iphone")
+                            }
+                        } label: {
+                            Label("More from iPhone", systemImage: "ellipsis.circle")
                         }
                     } footer: {
                         Text("Review a copy on this iPhone first. Calendar and Reminders show up to 30 items. You can remove private details before attaching.")
@@ -99,6 +115,8 @@ struct ImportSheet: View {
                 }
             }
         }
+        .presentationDetents(reviewing || more || failure != nil ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(working && reviewing)
         .onDisappear { operation?.cancel() }
         .onChange(of: selection) { _, item in
@@ -106,23 +124,50 @@ struct ImportSheet: View {
             selection = nil
             run {
                 guard let data = try await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { throw ImportError.unavailable }
+                      let image = Camera.thumbnail(data) else { throw ImportError.unavailable }
                 try Task.checkCancellation()
                 review(image)
             }
         }
-        .fileImporter(isPresented: $files, allowedContentTypes: [.commaSeparatedText]) { result in
-            preview {
-                let url = try result.get()
-                return try await Task.detached(priority: .userInitiated) { try Records.csv(url) }.value
-            }
-        }
+        .fileImporter(isPresented: $files, allowedContentTypes: contentTypes, onCompletion: selectedFile)
         .fullScreenCover(isPresented: $camera) {
             Camera { image in
                 camera = false
                 guard let image else { return }
                 review(image)
             }.ignoresSafeArea()
+        }
+    }
+
+    private var contentTypes: [UTType] {
+        finance ? [.commaSeparatedText] : [.text, .sourceCode, .xml] + Self.formats.compactMap { UTType(filenameExtension: $0) }
+    }
+
+    private func selectedFile(_ result: Result<URL, Error>) {
+        run {
+            let url = try result.get()
+            let ext = url.pathExtension.lowercased()
+            let image = ["png", "jpg", "jpeg", "webp"].contains(ext)
+            let binary = ["pdf", "docx"].contains(ext)
+            if finance || (!image && !binary) {
+                text = try await Task.detached(priority: .userInitiated) { try Records.readText(url) }.value
+                try Task.checkCancellation()
+                filename = finance ? nil : url.lastPathComponent
+                reviewing = true
+                return
+            }
+            let bytes = try await Task.detached(priority: .userInitiated) {
+                try Records.read(url, maximum: image ? 20_000_000 : 10_000_000)
+            }.value
+            try Task.checkCancellation()
+            if image {
+                guard let photo = Camera.thumbnail(bytes) else { throw ImportError.unavailable }
+                review(photo)
+            } else {
+                filename = url.lastPathComponent
+                document = bytes
+                reviewing = true
+            }
         }
     }
 

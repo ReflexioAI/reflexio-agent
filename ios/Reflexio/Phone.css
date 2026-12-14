@@ -6,6 +6,8 @@ body { font-family: system-ui, sans-serif; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }
+#chat footer:has(.phone-action) .attach-tool, #chat .phone-file svg { display: none; }
+#chat label.phone-file { font: 28px system-ui; cursor: pointer; }
 #chat .attach-tool input { min-width: 0; max-width: 100%; }
 #chat #attachment { min-height: 46px; padding-right: 52px; }
 #chat #attachment #removeAttachment { width: 44px; height: 44px; min-height: 44px; top: 0; right: 0; font-size: 20px; }
@@ -89,7 +91,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed],
   #chat form:has(textarea:placeholder-shown):not(.phone-editing, :has(textarea:focus), :has(#attachment:not([hidden]), #voiceBar:not([hidden]),
       #stop:not([hidden]), #modelPicker[open], #composerStatus:not(:empty), #commandPending:not([hidden]))) {
     display: grid; grid-template-columns: 1fr; border-radius: 30px;
-    & textarea { grid-area: 1 / 1; width: calc(100% - 132px); margin-left: 88px; padding-inline: 4px; text-align: center; }
+    & textarea { grid-area: 1 / 1; width: calc(100% - 88px); margin-left: 44px; padding-inline: 4px; text-align: center; }
     & footer { grid-area: 1 / 1; pointer-events: none; gap: 0; }
     & footer > * { pointer-events: auto; }
     & .composer-options, & #dictate:not([hidden]) ~ button[type=submit] { display: none; }

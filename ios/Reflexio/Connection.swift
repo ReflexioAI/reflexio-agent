@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
 
@@ -160,6 +161,13 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 const observer = new MutationObserver(update);
                 for (const item of blockers) observer.observe(item, {attributeFilter: ['hidden']});
                 update();
+            } else if (document.querySelector('#attach')) {
+                // Keep the standard WebKit file picker on unencrypted connections.
+                const label = document.querySelector('#attach').closest('label');
+                if (label) {
+                    label.classList.add('phone-file');
+                    label.prepend('+');
+                }
             } else {
                 action('iPhone access requires HTTPS', '+', permissions);
             }
@@ -266,14 +274,14 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     // No handlers callable by page scripts. Stage through the
     // shared attachment input so size limits and the normal Send step apply.
-    func prepareAttachment(_ data: Data? = nil, photo: Bool = false) async throws {
+    func prepareAttachment(_ data: Data? = nil, photo: Bool = false, filename: String? = nil) async throws {
         guard ready, server.secure, let url = browser.url, server.permits(url) else {
             throw ImportError.unavailable
         }
-        try await Self.stage(data, photo: photo, in: browser)
+        try await Self.stage(data, photo: photo, filename: filename, in: browser)
     }
 
-    static func stage(_ data: Data?, photo: Bool, in browser: WKWebView) async throws {
+    static func stage(_ data: Data?, photo: Bool, filename: String? = nil, in browser: WKWebView) async throws {
         let result = try await browser.callAsyncJavaScript("""
             const input = document.querySelector('#attach');
             if (!input || !document.querySelector('#runActivity')?.hidden ||
@@ -296,8 +304,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             input.dispatchEvent(new Event('change', {bubbles: true}));
             return !document.querySelector("#attachment").hidden;
             """, arguments: ["encoded": data?.base64EncodedString() ?? "",
-                             "name": photo ? "Camera.jpg" : "iPhone.txt",
-                             "mime": photo ? "image/jpeg" : "text/plain"],
+                             "name": filename ?? (photo ? "Camera.jpg" : "iPhone.txt"),
+                             "mime": filename.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension)?.preferredMIMEType } ?? (photo ? "image/jpeg" : "text/plain")],
             in: nil, contentWorld: .defaultClient)
         guard result as? Bool == true else { throw ImportError.busy }
     }
