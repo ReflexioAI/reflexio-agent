@@ -30,7 +30,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 <section class="panel"><button id="closePicker" hidden aria-label="Close switch agent">×</button><div class="wordmark"><span class="logo"></span>reflexio agent</div>
 <h1 id="pickerTitle">Connect to an agent</h1>
 <form><div class="fields"><div id="address" class="popup-address"><label for="url">Agent URL</label>
-<input id="url" type="url" required placeholder="http://192.168.1.10:8765" autocomplete="off">
+<input id="url" inputmode="url" required placeholder="192.168.1.10:8765" autocomplete="off">
 <button type="button" id="search" hidden aria-label="Show nearby agents" aria-expanded="false" aria-controls="nearby"><svg aria-hidden="true" width="14" height="10" viewBox="0 0 14 10"><path d="m2 2 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
 <div id="nearby" hidden><div id="results"></div><p id="searchStatus" aria-live="polite"></p></div></div>
 <div id="codeField"><label for="code">Pairing code</label> <button type="button" id="help" aria-label="How to find the pairing code" aria-controls="hint" aria-expanded="false">?</button>
@@ -45,6 +45,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 const el = id => document.getElementById(id);
 const desktop = "{{pairing}}" === "desktop";
 const query = new URLSearchParams(location.search);
+const invitation = !desktop && /^#invite=([0-9]{6}\.[A-Za-z0-9_-]{32})$/.exec(location.hash)?.[1];
 setupLanguage(desktop ? query.get("language") : null);
 const overlay = desktop && query.has("overlay");
 document.documentElement.classList.toggle("overlay", overlay);
@@ -59,12 +60,17 @@ async function request(path, body) {
   const headers = {"Content-Type":"application/json"};
   if (desktop) headers.Authorization = "Bearer " + sessionStorage.pickerKey;
   const response = await fetch(path, {method:"POST", headers, body:JSON.stringify(body || {})});
+  if (response.status === 410) throw Error(localize("Invitation expired or already used. Scan a new QR code."));
   if (!response.ok) throw Error(localize(response.status === 429 ? "Too many attempts. Try again in a minute." : "Could not connect. Check the address and pairing code."));
   return response.json();
 }
 function updateCode() {
   let local = false;
-  try { local = ["localhost","127.0.0.1"].includes(new URL(el("url").value).hostname); } catch { /* An incomplete URL still needs the pairing field. */ }
+  const raw = el("url").value.trim();
+  try {
+    const address = new URL(raw.includes("://") ? raw : "http://" + raw);
+    local = ["localhost", "127.0.0.1"].includes(address.hostname);
+  } catch { /* An incomplete address still needs the pairing field. */ }
   el("codeField").hidden = local;
   showHelp(false);
   el("code").disabled = local;
@@ -114,7 +120,7 @@ async function go(back) {
   connecting = true;
   try {
     const data = await request(desktop ? (back ? "/back" : "/connect") : "/pair",
-      {url:el("url").value,code:el("code").value});
+      invitation ? {invite:invitation} : {url:el("url").value,code:el("code").value});
     if (desktop) {
       const target = new URL(data.target);
       target.searchParams.set("picker",location.port);
@@ -159,6 +165,20 @@ if (desktop) {
     }
   }).catch(err => { el("feedback").textContent = err.message; });
 } else { el("url").value = location.origin; el("url").readOnly = true; }
+if (invitation) {
+  history.replaceState(null, "", "/pair");
+  el("code").value = invitation.slice(0, 6);
+  el("code").readOnly = true;
+  el("help").hidden = true;
+  document.querySelector("label[for=code]").textContent = localize("Match this number with the one beside the QR code.");
+  renderCode();
+  document.querySelector(".primary").textContent = localize("Confirm");
+  const manual = document.createElement("button");
+  manual.type = "button";
+  manual.textContent = localize("Enter a code manually");
+  manual.onclick = () => location.replace("/pair");
+  document.querySelector("form").append(manual);
+}
 let discovery = 0;
 function closeNearby() {
   el("nearby").hidden = true;

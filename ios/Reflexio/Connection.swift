@@ -7,7 +7,8 @@ struct Server: Equatable {
     var secure: Bool { url.scheme == "https" }
 
     init?(_ input: String) {
-        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = raw.contains("://") ? raw : "http://" + raw
         guard let parts = URLComponents(string: address),
               let scheme = parts.scheme, ["http", "https"].contains(scheme),
               let host = parts.host, let port = parts.port, (1...65535).contains(port),
@@ -28,6 +29,21 @@ struct Server: Equatable {
         destination.scheme == url.scheme && destination.host == url.host &&
             matchesPort(destination.port) && destination.user == nil && destination.password == nil &&
             ["/pair", "/", ""].contains(destination.path)
+    }
+}
+
+struct PairingLink {
+    let server: Server
+    let invitation: String
+
+    init?(_ url: URL) {
+        let parts = url.absoluteString.components(separatedBy: "/pair#invite=")
+        guard parts.count == 2, let server = Server(parts[0]),
+              server.url.absoluteString == parts[0] else { return nil }
+        let token = parts[1]
+        guard token.wholeMatch(of: /[0-9]{6}\.[A-Za-z0-9_-]{32}/) != nil else { return nil }
+        self.server = server
+        self.invitation = token
     }
 }
 
@@ -202,8 +218,11 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         """
 
-    func connect() {
-        guard let navigation = browser.load(URLRequest(url: server.url.appendingPathComponent("pair"), timeoutInterval: 20)) else {
+    func connect(invitation: String? = nil) {
+        var destination = URLComponents(url: server.url.appendingPathComponent("pair"), resolvingAgainstBaseURL: false)
+        destination?.fragment = invitation.map { "invite=" + $0 }
+        guard let url = destination?.url,
+              let navigation = browser.load(URLRequest(url: url, timeoutInterval: 20)) else {
             fail(String(localized: "Couldn’t open the pairing page."))
             return
         }

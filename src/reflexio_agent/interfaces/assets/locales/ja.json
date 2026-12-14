@@ -967,10 +967,17 @@
     "Regenerate pairing code": "コードを再生成",
     "Server address": "サーバーアドレス",
     "Copy server address": "アドレスをコピー",
-    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "スキャンしてブラウザで開くか、アプリにアドレスを入力し、コードを入力します。",
     "Disconnect this device and regenerate the pairing code?": "切断してコードを再生成しますか？",
     "Could not update sharing. Check your network and try again.": "共有を更新できません。ネットワークを確認してください。",
     "Connect to a private network and turn sharing off and on again.": "プライベートネットワークに接続し、共有を再度有効にしてください。",
-    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共有は別のサービスが管理しています。停止して Mac アプリを開き直してください。"
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共有は別のサービスが管理しています。停止して Mac アプリを開き直してください。",
+    "Manual pairing code": "手動ペアリングコード",
+    "Scan and confirm the matching number. Each QR code works once for five minutes.": "スキャンして番号を確認します。QR コードは5分間有効で、1回のみ使用できます。",
+    "QR confirmation": "QR 確認番号",
+    "Match this number with the one beside the QR code.": "QR コードの横の番号と照合してください。",
+    "Enter a code manually": "コードを手入力",
+    "Confirm": "確認",
+    "Check the server address.": "サーバーアドレスを確認してください。",
+    "Invitation expired or already used. Scan a new QR code.": "使用済みまたは期限切れです。新しい QR コードをスキャンしてください。"
   }
 }

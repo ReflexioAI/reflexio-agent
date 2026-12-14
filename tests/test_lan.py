@@ -472,6 +472,13 @@ from reflexio_agent.interfaces import web
 network = "{address}/32" if "{address}" != "127.0.0.2" else "127.0.0.0/8"
 web.lan_interfaces = lambda: {{"{address}": IPv4Network(network)}}
 web.advertise = lambda *_: None
+import segno, os
+from pathlib import Path
+original = segno.make_qr
+def capture(value):
+    (Path(os.environ["REFLEXIO_HOME"]) / "qr").write_text(value)
+    return original(value)
+segno.make_qr = capture
 web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=True))
 """
     for restart in (False, True):
@@ -517,6 +524,22 @@ web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=Tr
                         expect(shown).not_to_have_text(before)
                         state = client.get(local + "/sharing", headers=host).json()
                         assert shown.inner_text().replace(" ", "") == state["code"]
+                        qr = (tmp_path / "qr").read_text()
+                        phone = browser.new_page(
+                            viewport={"width": 390, "height": 844}, is_mobile=True
+                        )
+                        phone.goto(qr)
+                        assert "#" not in phone.url
+                        expect(phone.locator("#code")).to_have_value(state["links"][0]["match"])
+                        assert not phone.evaluate("sessionStorage.access")
+                        phone.get_by_role("button", name="Confirm", exact=True).click()
+                        expect(phone.get_by_label("Message", exact=True)).to_be_visible()
+                        replay = browser.new_page()
+                        replay.goto(qr)
+                        replay.get_by_role("button", name="Confirm", exact=True).click()
+                        expect(replay.locator("#feedback")).to_contain_text("expired")
+                        replay.get_by_text("Enter a code manually").click()
+                        expect(replay.locator("#code")).to_be_editable()
                         browser.close()
                 lan = state["links"][0]["url"]
                 assert state["links"][0]["qr"].startswith("data:image/png;base64,")
@@ -552,3 +575,25 @@ web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=Tr
                     change("disable")
             finally:
                 proc.terminate()
+
+
+@pytest.mark.unit
+def test_invitations_expire_and_are_single_use(monkeypatch):
+    from reflexio_agent.interfaces import pairing
+
+    invites = pairing.Invitations()
+    now = 10
+    monkeypatch.setattr(pairing.time, "monotonic", lambda: now)
+    token = invites.issue("one")
+    assert invites.issue("one") == token
+    assert not invites.consume("other", token)
+    assert not invites.consume("one", None)
+    assert invites.consume("one", token)
+    assert not invites.consume("one", token)
+    second = invites.issue("one")
+    now += 300
+    assert not invites.consume("one", second)
+    new = invites.issue("one")
+    assert new != second
+    invites.clear()
+    assert not invites.consume("one", new)

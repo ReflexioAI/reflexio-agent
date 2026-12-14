@@ -21,6 +21,15 @@ under Signing & Capabilities, and check that the provisioning profile supports
 HealthKit. Select your iPhone and press Run. For repeat builds set the bundle
 identifier in project.yml before generating. The generated project is ignored.
 
+For local Wi-Fi, enable sharing in **Settings → Devices** on the Mac. Tap
+**Scan QR code** in Reflexio on iPhone and point the camera at the Mac. Check
+the number beside the QR code and tap **Confirm**. The system Camera opens
+the browser instead. You can also paste the scanned link, or enter a bare
+address like `192.168.1.10:8765` and use the manual code. Only the server
+address is remembered. Local HTTP is unencrypted. Use trusted networks only.
+
+For HTTPS and imports, follow these steps.
+
 1. Start the service on the computer. Follow [iPhone HTTPS setup](../docs/chat.md#iphone-dictation-over-wi-fi)
    to use a certificate trusted by the phone.
 2. Join the same Wi-Fi. Enter the **Phone dictation** URL, tap **Connect**,

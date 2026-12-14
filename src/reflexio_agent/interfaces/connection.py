@@ -149,7 +149,8 @@ def open_client(launch=None):
                     if not 0 < size <= 2048:
                         raise ValueError()
                     args = json.loads(self.rfile.read(size))
-                    address = agent_origin(args["url"].strip())
+                    raw = args["url"].strip()
+                    address = agent_origin(raw if "://" in raw else "http://" + raw)
                     code = args["code"].strip()
                     if address.startswith("http://127.0.0.1:"):
                         link = read_link("service.url")
