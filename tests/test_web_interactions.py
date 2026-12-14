@@ -2506,7 +2506,9 @@ def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, 
     session.add(
         str(uuid4()),
         "assistant",
-        "```html\n<style>p{color:#765432}.extra{display:none}</style><p>Fleece</p>"
+        "```html\n<style>p{color:#765432}.extra{display:none}"
+        ".extra.active{display:block}</style><p class='extra active'>Fleece</p>"
+        "<details><summary>More</summary>Hidden notes</details>"
         "<div class='extra'>Hidden notes</div>"
         "<span style='visibility:hidden'>Private</span>\n```\n\n"
         "```svg\n<svg viewBox='0 0 30 30'><title>Badge</title>"
@@ -2523,12 +2525,12 @@ def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, 
     chat_page.route("**/speech", lambda route: route.abort())
     with chat_page.expect_request("**/speech") as request:
         chat_page.get_by_role("button", name="Read aloud", exact=True).click()
-    assert request.value.post_data_json["text"].split() == ["Fleece", "Badge"]
+    assert request.value.post_data_json["text"].split() == ["Fleece", "More", "Badge"]
     chat_page.keyboard.press("Control+f")
     find = chat_page.locator("#chatFind input")
     find.fill("Fleece")
     expect(chat_page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
-    expect(chat_page.locator(".preview-caption:visible")).to_have_text("Fleece")
+    expect(chat_page.locator(".preview-caption:visible")).to_have_text("Fleece More")
     find.fill("Hidden notes")
     expect(chat_page.locator('#chatFind [role="status"]')).to_have_text("No matches")
     find.press("Escape")

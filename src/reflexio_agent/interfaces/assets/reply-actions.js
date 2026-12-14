@@ -7,20 +7,35 @@ function previewText(card) {
   const fragment = template.content;
   const hidden = style => style.display === "none" || ["hidden", "collapse"].includes(style.visibility);
   const excluded = [...fragment.querySelectorAll("script, style, noscript, [hidden], [aria-hidden=true]")];
-  for (const element of fragment.querySelectorAll("[style]")) {
-    if (hidden(element.style)) excluded.push(element);
+  // Resolve simple author rules in source order, then apply inline overrides.
+  const styles = new Map();
+  function apply(element, style) {
+    const values = styles.get(element) || {};
+    for (const property of ["display", "visibility"]) {
+      if (style[property]) values[property] = style[property];
+    }
+    styles.set(element, values);
   }
-  // Handle simple author rules in addition to inline styles.
   for (const style of fragment.querySelectorAll("style")) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(style.textContent);
     for (const rule of sheet.cssRules) {
-      if (!rule.selectorText || !hidden(rule.style)) continue;
-      try { excluded.push(...fragment.querySelectorAll(rule.selectorText)); }
+      if (!rule.selectorText || !(rule.style.display || rule.style.visibility)) continue;
+      try {
+        for (const element of fragment.querySelectorAll(rule.selectorText)) apply(element, rule.style);
+      }
       catch { /* Some stylesheet selectors cannot be queried in a fragment. */ }
     }
   }
+  for (const element of fragment.querySelectorAll("[style]")) apply(element, element.style);
+  for (const [element, style] of styles) {
+    if (hidden(style)) element.remove();
+  }
   for (const element of excluded) element.remove();
+  for (const details of fragment.querySelectorAll("details:not([open])")) {
+    const summary = details.querySelector(":scope > summary");
+    details.replaceChildren(summary || "");
+  }
   const label = fragment.querySelector("[aria-label]")?.getAttribute("aria-label") ||
     fragment.querySelector("img[alt]")?.getAttribute("alt") || fragment.querySelector("svg title")?.textContent;
   for (const title of fragment.querySelectorAll("title")) title.remove();
