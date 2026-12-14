@@ -2564,8 +2564,12 @@
       return item.state === "Running" || (!local && item.owner === "reflexio");
     }
     function editTask(item) {
-      if (item && readonlyTask(item)) return;
       if (taskEditor.open || tasksLoading) return;
+      if (item && readonlyTask(item)) {
+        const checklist = (item.subtasks || []).map(step => (step.done ? "☑ " : "☐ ") + step.title);
+        void showMessagePopup([item.title, item.content, item.location, ...checklist].filter(Boolean).join("\n"));
+        return;
+      }
       capture++;
       editingTask = item;
       taskEditor.classList.toggle("quick", !item);
@@ -2637,6 +2641,10 @@
       finishInlineEdit();
       capture++;
       composer.cancelTask();
+      if (taskEditor.dataset.denied) {
+        delete taskEditor.dataset.denied;
+        void loadTasks();
+      }
       for (const control of el("#taskFields").elements) control.disabled = false;
     };
     taskAdd.onclick = () => editTask(null);
@@ -2764,7 +2772,8 @@
       const edit = node("button", "");
       edit.className = "task-body";
       if (readonlyTask(item)) {
-        edit.disabled = checkbox.disabled = true;
+        edit.disabled = local;
+        checkbox.disabled = true;
         edit.title = checkbox.title = localize(item.state === "Running" ? "Running" : "Manage this task on your computer.");
       }
       edit.onclick = () => editTask(item);
@@ -2832,18 +2841,19 @@
         taskOptions.append(button);
       }
       action("Copy", async () => {
+        const text = [item.title, item.content].filter(Boolean).join("\n");
         try {
-          await navigator.clipboard.writeText([item.title, item.content].filter(Boolean).join("\n"));
+          await navigator.clipboard.writeText(text);
         } catch {
-          void showMessagePopup(localize("Could not copy."));
+          void showMessagePopup(localize("Select the text to copy it.") + "\n\n" + text);
         }
       });
       if (!readonlyTask(item)) {
         if (local) action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
           {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
         action(item.done ? "Reopen" : "Complete", () => checkbox.click());
-        action("Open task", () => editTask(item));
       }
+      if (!local || !readonlyTask(item)) action("Open task", () => editTask(item));
       if (item.run) action("View run", () => select(item.run));
       if (item.session) action("Open chat", () => select(item.session));
       const meta = node("small", "");
@@ -3098,6 +3108,7 @@
       try {
         let data = await post("/tasks", {action, ...fields});
         if (taskEditor.open) {
+          delete taskEditor.dataset.denied;
           taskEditor.close();
           finishInlineEdit();
         }
@@ -3115,8 +3126,10 @@
       } catch (error) {
         if (!local && error.detail?.task_access === false) {
           if (taskEditor.open) {
-            taskEditor.close();
-            finishInlineEdit();
+            status.textContent = priorStatus;
+            el("#taskError").textContent = localize("Task sharing is off. Turn it back on at the server and save again, or copy your changes before closing.");
+            taskEditor.dataset.denied = "true";
+            return;
           }
           taskItems = [];
           body.replaceChildren();
@@ -4605,7 +4618,7 @@
           run: async () => {
             if (tasks.hidden) await openTaskPage();
             const current = taskItems.find(task => task.id === item.id);
-            if (current && !tasks.hidden && current.state !== "Running") editTask(current);
+            if (current && !tasks.hidden && (!local || current.state !== "Running")) editTask(current);
             else if (current?.run) select(current.run);
           },
         })),

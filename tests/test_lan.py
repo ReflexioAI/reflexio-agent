@@ -41,9 +41,16 @@ def check_paired_tasks(client, local, host_key, lan, headers, page):
         assert (
             client.post(lan + "/tasks", json={"action": action}, headers=headers).status_code == 403
         )
+    page.locator("#taskAdd").click()
+    page.locator("#taskName").fill("Unsaved draft")
     sharing["fields"]["enabled"] = False
     assert not client.post(local + "/tasks", json=sharing, headers=host).json()["sharing"]
     assert client.post(lan + "/tasks", json={"action": "read"}, headers=headers).status_code == 403
+    page.locator("#taskSubmit").click()
+    expect(page.locator("#taskError")).to_contain_text("Task sharing is off")
+    expect(page.locator("#taskName")).to_have_value("Unsaved draft")
+    page.locator("#taskClose").click()
+    expect(page.locator("#taskAccess")).to_be_visible()
 
 
 @pytest.mark.browser
@@ -107,7 +114,9 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             [
                 sys.executable,
                 "-c",
-                setup + "from reflexio_agent.cli import agent_main; agent_main()",
+                # Multicast can be unavailable even when direct LAN connections work.
+                setup + "import logging; logging.getLogger('zeroconf').setLevel(logging.ERROR); "
+                "from reflexio_agent.cli import agent_main; agent_main()",
                 "service",
                 "start",
                 "--demo",
@@ -124,9 +133,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
         try:
             assert proc.stdout
             local_line = proc.stdout.readline()
-            while local_line.startswith(
-                ("Could not share on ", "Discovery unavailable.", "WARNING:zeroconf:")
-            ):
+            while local_line.startswith(("Could not share on ", "Discovery unavailable.")):
                 local_line = proc.stdout.readline()
             assert local_line.startswith("Open on this computer: http://127.0.0.1:")
             local_link = local_line.split()[-1]
