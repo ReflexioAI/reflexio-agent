@@ -73,7 +73,7 @@ struct PhonePermissions: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var location = PhoneLocation()
     @State private var notifications: UNAuthorizationStatus = .notDetermined
-    @State private var banners = false
+    @State private var notificationHint: String?
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var events = EKEventStore.authorizationStatus(for: .event)
@@ -141,8 +141,8 @@ struct PhonePermissions: View {
                            notifications != .denied && notifications != .notDetermined, notification: true) {
                         _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                     }
-                    if notifications == .provisional || (notifications == .authorized && !banners) {
-                        Text("Banners are off or delivered quietly. Tap Notifications to change alert delivery.")
+                    if let notificationHint {
+                        Text(notificationHint)
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if notifications == .authorized {
                         Button("Send test notification") {
@@ -154,7 +154,7 @@ struct PhonePermissions: View {
                                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10, repeats: false)
                                 try await UNUserNotificationCenter.current().add(
                                     UNNotificationRequest(identifier: "permission-test", content: content, trigger: trigger))
-                                message = "Return to the Home Screen now. The test is scheduled in 10 seconds."
+                                message = "Return to the Home Screen now. The test is scheduled in 10 seconds. Focus may silence it."
                             }
                         }
                     }
@@ -210,6 +210,12 @@ struct PhonePermissions: View {
         reminders = EKEventStore.authorizationStatus(for: .reminder)
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         notifications = settings.authorizationStatus
-        banners = settings.alertSetting == .enabled && settings.alertStyle != .none
+        notificationHint = nil
+        if notifications == .authorized && settings.scheduledDeliverySetting == .enabled {
+            notificationHint = "Scheduled Summary may delay alerts. Tap Notifications to choose immediate delivery."
+        } else if notifications == .provisional || (notifications == .authorized &&
+                    (settings.alertSetting != .enabled || settings.alertStyle == .none)) {
+            notificationHint = "Banners are off or delivered quietly. Tap Notifications to change alert delivery."
+        }
     }
 }
