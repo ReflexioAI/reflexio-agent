@@ -139,6 +139,8 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     expect(page.locator("#hint")).to_be_visible()
                     page.mouse.click(5, 5)
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
+                    # Dismissing the picker navigates back to a fresh chat document.
+                    page.wait_for_load_state("domcontentloaded")
                     page.get_by_role("button", name="Open settings").click()
                     settings = page.get_by_role("navigation", name="Settings pages")
                     expect(settings).to_be_visible()
