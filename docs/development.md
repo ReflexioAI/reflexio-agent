@@ -118,3 +118,27 @@ lists from these files. Missing messages fall back to the English source text.
 Use `localize(englishMessage)` for labels created in JavaScript. Static labels
 and accessibility attributes are bound before conversation content is loaded.
 For layout and interaction patterns, see [UI conventions](ui-conventions.md).
+
+## Mac desktop preview
+
+On a Mac with the Command Line Tools and uv, build for the current CPU with
+`uv run --managed-python --python 3.12 --locked python packaging/macos/build.py`.
+The builder packages the pinned Electron runtime, a copy of uv-managed Python,
+the locked runtime dependencies and the shared UI in `dist/Reflexio-Agent-<arch>-preview.dmg`.
+The preview uses an ad hoc signature for local testing. Public distribution still
+requires Developer ID signing of nested code, hardened runtime configuration,
+notarization and stapling. Do not distribute the preview as a signed release.
+
+Mount the image, copy the app to a test folder and eject the volume before launching.
+Verify the copy with `codesign --verify --deep --strict "Reflexio Agent.app"`.
+Use a temporary profile to avoid touching your own tasks and accounts.
+
+```sh
+profile=$(mktemp -d)
+open -n --env REFLEXIO_HOME="$profile" "./Reflexio Agent.app" --args --user-data-dir="$profile/ui"
+```
+
+Check provider setup, close the window, reopen it from the menu bar, then quit.
+The profile's service.url should disappear. Repeat with a CLI service already
+running under the same REFLEXIO_HOME and confirm it survives app quit.
+The app and CLI share the same default profile at ~/.reflexio-agent.

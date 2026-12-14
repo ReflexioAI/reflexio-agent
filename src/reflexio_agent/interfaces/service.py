@@ -10,8 +10,8 @@ from reflexio_agent.configuration import home
 from reflexio_agent.interfaces.connection import read_link, verify_link
 
 
-def control(action: str):
-    previous = read_link("service.url")
+def control(action: str, *, link=None):
+    previous = link or read_link("service.url")
     try:
         service = urlsplit(verify_link(previous, local=True))
     except (ValueError, httpx.HTTPError):

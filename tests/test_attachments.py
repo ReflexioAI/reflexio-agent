@@ -261,6 +261,7 @@ def test_desktop_drop_and_send_image(tmp_path, monkeypatch):
             "service",
             "start",
             "--demo",
+            "--local-only",
             "--port",
             "0",
         ],

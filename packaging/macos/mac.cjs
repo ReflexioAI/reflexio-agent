@@ -1,0 +1,87 @@
+const { app, dialog, Menu, Tray, nativeImage } = require("electron");
+const { spawn } = require("node:child_process");
+const { join } = require("node:path");
+const { createInterface } = require("node:readline");
+
+let child, window, tray, quitting, restarting, setup;
+function show() {
+  if (!window) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+function start() {
+  return new Promise(resolve => {
+    child = spawn(join(process.resourcesPath, "python/bin/python3"), ["-I", "-B", "-u", join(__dirname, "host.py")], {
+      cwd: app.getPath("home"), stdio: ["pipe", "pipe", "ignore"],
+    });
+    const timeout = setTimeout(() => child.kill(), 60000);
+    child.stdin.on("error", () => {}); // A closed pipe is handled by the close event.
+    child.on("error", () => {});
+    child.once("close", () => {
+      clearTimeout(timeout);
+      child = null;
+      resolve(null);
+      if (!quitting) {
+        restarting = dialog.showMessageBoxSync({
+          type: "warning", message: "Reflexio could not stay connected to the local service.",
+          detail: "Try reopening Reflexio. If this keeps happening, check disk space and whether another service is starting.",
+          buttons: ["Reopen", "Quit"], cancelId: 1,
+        }) === 0;
+      }
+      if (restarting) app.relaunch();
+      app.exit(0);
+    });
+    createInterface({ input: child.stdout }).on("line", line => {
+      const message = JSON.parse(line);
+      if (message.error) {
+        quitting = restarting = false;
+        dialog.showErrorBox("Could not quit Reflexio", message.error);
+        return;
+      }
+      clearTimeout(timeout);
+      setup = message.setup;
+      tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
+      tray.setToolTip("Reflexio Agent");
+      tray.setContextMenu(Menu.buildFromTemplate([
+        {label: "Open Reflexio", click: show},
+        {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
+        {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
+          click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
+        {type: "separator"},
+        {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
+        {label: "Quit Reflexio", click: () => app.quit()},
+      ]));
+      resolve(message.url);
+    });
+  });
+}
+
+function attach(win) {
+  window = win;
+  win.on("close", event => {
+    if (!quitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+  if (setup) win.webContents.once("did-finish-load", () => {
+    void win.webContents.executeJavaScript('document.getElementById("connectionNav")?.click()');
+  });
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", show);
+  app.on("activate", show);
+  app.on("before-quit", event => {
+    if (!child) return;
+    event.preventDefault();
+    if (!quitting) child.stdin.write("q");
+    quitting = true;
+  });
+  app.reflexioLauncher = { start, attach };
+  require("./desktop_window.cjs");
+}

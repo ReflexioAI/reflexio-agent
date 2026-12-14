@@ -215,6 +215,7 @@ def serve(
     https_port=8766,
     host_commands=True,
     restartable=False,
+    on_ready=None,
 ):
     tls = None
     if https:
@@ -1584,5 +1585,7 @@ def serve(
 
             threading.Thread(target=track_tasks, name="tasks", daemon=True).start()
         with terminals.managed():
+            if on_ready:
+                on_ready(local_url)
             local.serve_forever()
     return shutdown_action == "restart"
