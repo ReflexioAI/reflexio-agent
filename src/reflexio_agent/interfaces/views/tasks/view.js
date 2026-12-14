@@ -547,7 +547,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         panel.onkeydown = event => {
           if (event.key === "ArrowLeft") { event.preventDefault(); back.click(); }
         };
-        if (focus) panel.querySelector("[aria-pressed=true]").focus();
+        if (focus) (panel.querySelector("[aria-pressed=true]") || back.nextElementSibling).focus();
       }
       function row(key, tag = "button") {
         const element = node(tag, localize(key));

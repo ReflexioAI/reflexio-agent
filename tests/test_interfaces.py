@@ -104,8 +104,16 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
         "```html\n<!DOCTYPE html><html><body><p>Static</p>"
         "<script>document.body.remove()</script></body></html>\n```\n\n/interface save my-page",
     )
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!DOCTYPE html><html><body>Later</body></html>\n```"
+        "\n\n```text\n/interface remove settings\n```",
+    )
     page.reload()
     proposal = page.get_by_role("button", name="save my-page")
+    expect(proposal).to_be_visible()
+    expect(page.get_by_role("button", name="remove settings")).to_have_count(0)
     proposal.click()
     page.keyboard.press("Escape")
     assert not (tmp_path / "interfaces/my-page.html").exists()
@@ -120,6 +128,19 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
         apply("restore " + name)
     expect(page.locator("#sidebarSettings")).to_be_visible()
     expect(page.locator("article")).to_contain_text("Offline demo: Hello")
+
+    # Recording starts after confirmation while the response is still in flight.
+    def start_recording(route):
+        response = route.fetch()
+        page.locator("#voiceBar").evaluate("bar => bar.hidden = false")
+        route.fulfill(response=response)
+
+    page.route("**/appearance", start_recording, times=1)
+    draft.fill("/interface theme light")
+    draft.press("Enter")
+    page.get_by_role("button", name="Apply", exact=True).click()
+    expect(page.locator(".message-popup")).to_contain_text("Change saved")
+    expect(page.locator("#voiceBar")).to_be_visible()
     assert not errors
 
 
@@ -153,6 +174,12 @@ def test_separate_release_media(tmp_path, monkeypatch):
         assert not (pages.directory() / "tasks").exists()
         with pytest.raises(ValueError):
             pages.change("remove", "unknown")
+        for damaged in ([], {}, {"tasks": ["invalid"]}, {"tasks": {"../file": None}}):
+            (lean / "release.json").write_text(json.dumps(damaged))
+            pages._index.cache_clear()
+            with pytest.raises(ValueError):
+                pages.change("restore", "tasks")
+            assert pages.render(b"<!-- view scripts -->") == b""
     finally:
         pages._index.cache_clear()
 

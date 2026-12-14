@@ -44,7 +44,16 @@ def _index(name):
     # a self-contained app can derive the same index from their factory files.
     index = SOURCE / "release.json"
     if index.is_file():
-        return json.loads(index.read_text())[name]
+        release = json.loads(index.read_text())
+        files = release.get(name) if isinstance(release, dict) else None
+        if not isinstance(files, dict) or not all(
+            re.fullmatch(r"[a-z]+\.(html|js|css)", filename)
+            and isinstance(checksum, str)
+            and re.fullmatch(r"[a-f0-9]{64}", checksum)
+            for filename, checksum in files.items()
+        ):
+            raise ValueError("Invalid interface release index.")
+        return files
     return {
         p.name: hashlib.sha256(p.read_bytes()).hexdigest()
         for p in (SOURCE / name).iterdir()

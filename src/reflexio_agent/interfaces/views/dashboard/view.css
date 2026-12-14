@@ -1,6 +1,5 @@
 /* The dashboard: a wide column with a title row, filters, stat cards, then a table or charts. */
 #dashboardPage { --chart: light-dark(hsl(228 38% 46%), hsl(228 70% 76%)); }
-.dashboard-content { width: min(calc(100% - 40px), 1120px); margin: 0 auto 48px; display: grid; gap: 20px; }
 .dashboard-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 16px; }
 .dashboard-head p { grid-column: 1 / -1; }
 .dashboard-head-actions { grid-area: 1 / 2; display: flex; gap: 8px; }

@@ -1589,6 +1589,7 @@
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
+      let latestPreview;
       let fallbackPosition = Infinity, sentPosition = Infinity;
       for (const [index, e] of rows.entries()) {
         if (retryPrompt && !newPrompt && index === retryPrompt.runStart) {
@@ -1823,10 +1824,14 @@
           }
         }
         if (e.kind === "assistant" && typeof e.data === "string") {
-          const proposal = e.data.split("\n").find(line => pageCommand.test(line));
+          // Only a standalone paragraph is actionable. Code examples stay inert.
+          latestPreview = previewSource(s) ?? latestPreview;
+          const proposal = Array.from(s.querySelectorAll(":scope > p"))
+            .find(p => !p.childElementCount && pageCommand.test(p.textContent.trim()))?.textContent.trim();
           if (local && proposal) {
             const apply = node("button", proposal.slice(11));
-            apply.onclick = () => runPageCommand(proposal);
+            const source = latestPreview;
+            apply.onclick = () => runPageCommand(proposal, source);
             s.append(apply);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
@@ -2155,20 +2160,25 @@
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
     const pageCommand = /^\/interface (remove|restore|save|theme|quiet) ([a-z][a-z0-9-]{0,47}|\d\d:\d\d-\d\d:\d\d)$/;
-    async function runPageCommand(command) {
+    function previewSource(root) {
+      return Array.from(root.querySelectorAll(".code-card:has(.document-preview) > pre")).at(-1)?.textContent;
+    }
+    async function runPageCommand(command, preview) {
       const input = el("#chat textarea");
       const [, action, name] = command.match(pageCommand);
-      const source = action === "save" ? Array.from(document.querySelectorAll("article .markdown .code-card:has(.document-preview) > pre")).at(-1)?.textContent : undefined;
+      const source = action === "save" ? preview : undefined;
+      const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden ||
+        el("#chat button[type=submit]").disabled;
       if (action === "save" && !source) return showMessagePopup("Ask for an HTML preview in this chat first.");
       const description = {
         remove: "Remove “" + name + "” from this server? This deletes the page files. Your chats and tasks stay. Custom pages have no built-in restore.",
         restore: "Restore “" + name + "” for everyone on this server?",
-        save: "Keep the latest HTML preview as “" + name + "” in this host’s sidebar?",
+        save: "Keep this HTML preview as “" + name + "” in this host’s sidebar?",
         theme: "Set the theme to " + name + "?",
         quiet: "Set the server’s notification quiet hours to " + name + "?",
       }[action];
       if (!await showMessagePopup(description, "Apply")) return;
-      if ((input.value && input.value.trim() !== command) || !el("#attachment").hidden || !el("#voiceBar").hidden)
+      if ((input.value && input.value.trim() !== command) || occupied())
         return showMessagePopup("Finish your draft before reloading chat.");
       try {
         if (action === "theme") await post("/appearance", {theme: name});
@@ -2180,7 +2190,8 @@
           input.value = "";
           input.dispatchEvent(new Event("input"));
         }
-        if (!input.value) location.reload();
+        if (!input.value && !occupied()) location.reload();
+        else void showMessagePopup("Change saved. Reopen chat after finishing your draft.");
       } catch (error) { void showMessagePopup(error.message); }
     }
     async function savedPages() {
@@ -2212,7 +2223,7 @@
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       const command = el("#chat textarea").value.trim();
-      if (local && pageCommand.test(command)) return runPageCommand(command);
+      if (local && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
       if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
