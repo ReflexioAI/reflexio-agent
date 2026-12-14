@@ -527,7 +527,10 @@ def run(
             session.write_draft(clean(text))
 
         def event(kind, data):
-            return session.add(identity, kind, clean(data))
+            safe = clean(data)
+            if kind == "workflow_checkpoint" and safe != data:
+                raise ValueError("Cannot checkpoint a result that requires redaction.")
+            return session.add(identity, kind, safe)
 
         def check():
             if session.cancelled(identity):

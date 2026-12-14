@@ -23,7 +23,7 @@ and that their sum matches the value in a separate note.
 ```json
 [
   {
-    "code": "entries = call('vault', op='list', path='Batch')['entries']\nvalues = [int(call('vault', op='read', path='Batch/'+e['name'])['content']) for e in entries if e['type']=='note']\nresult = dict(count=len(values), total=sum(values))",
+    "code": "page = call('vault', op='list', path='Batch')\nassert page['next_offset'] is None, 'Folder requires pagination'\nentries = page['entries']\nvalues = [int(call('vault', op='read', path='Batch/'+e['name'])['content']) for e in entries if e['type']=='note']\nresult = dict(count=len(values), total=sum(values))",
     "expect": {"count": 3}
   },
   {

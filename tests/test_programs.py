@@ -17,7 +17,9 @@ from reflexio_agent.workflows import steps
 
 PROGRAMS = [
     {
-        "code": """entries = call('vault', op='list', path='Batch')['entries']
+        "code": """page = call('vault', op='list', path='Batch')
+assert page['next_offset'] is None, 'Folder requires pagination'
+entries = page['entries']
 notes = [e['name'] for e in entries if e['type'] == 'note']
 values = [int(call('vault', op='read', path='Batch/'+n)['content']) for n in notes]
 result = dict(count=len(values), total=sum(values))""",
@@ -161,3 +163,36 @@ def test_program_deadline():
     with os.fdopen(reader, "rb"), os.fdopen(writer, "wb") as sink:
         with pytest.raises(ValueError, match="timed out"):
             program.exchange(SimpleNamespace(stdin=sink), {}, lambda: None, 0)
+
+
+@pytest.mark.integration
+def test_checkpoint_redaction_stops_before_persisting(env, monkeypatch):
+    from reflexio_agent.core import engine
+
+    def invoke(child, *_):
+        return act(child, name="audit-batch")["error"]
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    monkeypatch.setattr(program, "run", lambda *_: {"count": 3, "total": "fixture-private"})
+    engine.run(env.session, "Run the audit", demo=True, secret="fixture-private")
+    events = env.session.events()
+    assert [e["data"]["verified"] for e in events if e["kind"] == "workflow_checkpoint"] == [0]
+    assert any("requires redaction" in e["data"] for e in events if e["kind"] == "assistant")
+    assert "fixture-private" not in env.session.log.read_text()
+
+
+@pytest.mark.integration
+def test_cli_keeps_workflow_state_local(env, monkeypatch, capsys):
+    import sys
+
+    from reflexio_agent import cli
+
+    def send(session, *_args, **_kwargs):
+        session.add("test", "workflow_checkpoint", {"previous": "private result"})
+
+    monkeypatch.setattr(cli, "send", send)
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "ask", "Test", "--demo", "--json"])
+    cli.agent_main()
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["events"][0]["data"] is None
+    assert "private result" in Session(reply["session"]).log.read_text()

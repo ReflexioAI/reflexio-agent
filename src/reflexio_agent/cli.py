@@ -262,6 +262,9 @@ def dispatch(p, a):
                     elif run_failed(item):
                         print(item["data"], file=sys.stderr)
             else:
+                for item in events:
+                    if item["kind"] == "workflow_checkpoint":
+                        item["data"] = None
                 print(json.dumps({"session": s.id, "events": events}))
             if any(run_failed(e) for e in s.events()[offset:]):
                 raise SystemExit(1)
