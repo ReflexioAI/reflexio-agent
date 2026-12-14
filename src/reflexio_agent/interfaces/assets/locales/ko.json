@@ -967,10 +967,17 @@
     "Regenerate pairing code": "코드 재생성",
     "Server address": "서버 주소",
     "Copy server address": "서버 주소 복사",
-    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "스캔하여 브라우저에서 열거나 앱에 서버 주소를 입력한 다음 코드를 입력하세요.",
     "Disconnect this device and regenerate the pairing code?": "연결을 해제하고 코드를 다시 만들까요?",
     "Could not update sharing. Check your network and try again.": "공유를 업데이트할 수 없습니다. 네트워크를 확인하세요.",
     "Connect to a private network and turn sharing off and on again.": "개인 네트워크에 연결하고 공유를 껐다 켜세요.",
-    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "별도 서비스가 공유를 관리합니다. 서비스를 중지하고 Mac 앱을 다시 여세요."
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "별도 서비스가 공유를 관리합니다. 서비스를 중지하고 Mac 앱을 다시 여세요.",
+    "Manual pairing code": "수동 페어링 코드",
+    "Scan and confirm the matching number. Each QR code works once for five minutes.": "스캔하고 번호가 같은지 확인하세요. QR 코드는 5분 동안 한 번만 사용할 수 있습니다.",
+    "QR confirmation": "QR 확인 번호",
+    "Match this number with the one beside the QR code.": "QR 코드 옆의 번호와 비교하세요.",
+    "Enter a code manually": "코드 직접 입력",
+    "Confirm": "확인",
+    "Check the server address.": "서버 주소를 확인하세요.",
+    "Invitation expired or already used. Scan a new QR code.": "만료되었거나 이미 사용된 초대입니다. 새 QR 코드를 스캔하세요."
   }
 }

@@ -117,6 +117,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     page.get_by_role("button", name="Show nearby agents").click()
                     page.get_by_role("button", name="Office", exact=False).click()
                     expect(field).to_have_value(host_link)
+                    field.fill(host_link.removeprefix("http://"))
                     (client / "service.url").write_text((tmp_path / "host/service.url").read_text())
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
@@ -274,7 +275,9 @@ def test_picker_guards_requests_and_pairs_with_a_remote_agent(tmp_path, monkeypa
             outcomes["rate limited"] = connect(fake_agent.origin, "429429").status_code
             outcomes["pair failed"] = connect(fake_agent.origin, "500500").status_code
             outcomes["before"] = client.post("/state", headers=headers).json()
-            outcomes["connect"] = connect(fake_agent.origin + "/", " 123456 ").json()
+            outcomes["connect"] = connect(
+                fake_agent.origin.removeprefix("http://") + "/", " 123456 "
+            ).json()
             outcomes["after"] = client.post("/state", headers=headers).json()
             outcomes["back"] = client.post("/back", headers=headers).json()
         assert authority.startswith("127.0.0.1:")

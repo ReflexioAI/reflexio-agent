@@ -967,10 +967,17 @@
     "Regenerate pairing code": "Renouveler le code",
     "Server address": "Adresse du serveur",
     "Copy server address": "Copier l’adresse du serveur",
-    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "Scannez pour ouvrir dans le navigateur ou saisissez l’adresse dans l’app, puis le code.",
     "Disconnect this device and regenerate the pairing code?": "Déconnecter cet appareil et renouveler le code ?",
     "Could not update sharing. Check your network and try again.": "Échec de la mise à jour. Vérifiez le réseau et réessayez.",
     "Connect to a private network and turn sharing off and on again.": "Connectez-vous à un réseau privé et réactivez le partage.",
-    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "Le service indépendant gère le partage. Arrêtez-le et rouvrez l’app Mac pour gérer le partage ici."
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "Le service indépendant gère le partage. Arrêtez-le et rouvrez l’app Mac pour gérer le partage ici.",
+    "Manual pairing code": "Code manuel",
+    "Scan and confirm the matching number. Each QR code works once for five minutes.": "Scannez et vérifiez le numéro. Chaque QR code est valable cinq minutes pour un seul usage.",
+    "QR confirmation": "Confirmation QR",
+    "Match this number with the one beside the QR code.": "Comparez avec le numéro à côté du QR code.",
+    "Enter a code manually": "Saisir un code manuellement",
+    "Confirm": "Confirmer",
+    "Check the server address.": "Vérifiez l’adresse du serveur.",
+    "Invitation expired or already used. Scan a new QR code.": "Invitation expirée ou déjà utilisée. Scannez un nouveau QR code."
   }
 }

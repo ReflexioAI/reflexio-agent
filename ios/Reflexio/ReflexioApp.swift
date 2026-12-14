@@ -1,4 +1,5 @@
 import SwiftUI
+import VisionKit
 
 @main
 struct ReflexioApp: App {
@@ -13,6 +14,15 @@ struct Home: View {
     @State private var address = ""
     @State private var connection: Connection?
     @State private var permissions = false
+    @State private var scanning = false
+
+    private func open(_ server: Server, invitation: String? = nil) {
+        lastServer = server.url.absoluteString
+        address = lastServer
+        let session = Connection(server)
+        session.connect(invitation: invitation)
+        connection = session
+    }
 
     var body: some View {
         NavigationStack {
@@ -20,8 +30,17 @@ struct Home: View {
                 Session(connection: connection) { self.connection = nil }
             } else {
                 Form {
+                    if DataScannerViewController.isSupported {
+                        Section {
+                            Button { scanning = true } label: {
+                                Label("Scan QR code", systemImage: "qrcode.viewfinder")
+                            }
+                        } footer: {
+                            Text("On your Mac, open Settings → Devices. Scan only on trusted Wi-Fi. HTTP is unencrypted.")
+                        }
+                    }
                     Section {
-                        TextField("https://192.168.1.2:8766", text: $address)
+                        TextField("192.168.1.2:8765", text: $address)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -29,16 +48,12 @@ struct Home: View {
                     } header: {
                         Label("Server address", systemImage: "wifi")
                     } footer: {
-                        Text("Join the same Wi-Fi as your computer. Paste the HTTPS or Same network address from the service terminal. Enter its six-digit code on the next screen.")
+                        Text("Join the same Wi-Fi as your computer. Enter the address from Settings → Devices, then the six-digit code. Include https:// for secure servers.")
                     }
-                    if let server = Server(address) {
+                    let link = URL(string: address).flatMap(PairingLink.init)
+                    if let server = link?.server ?? Server(address) {
                         Section {
-                            Button("Connect") {
-                                lastServer = server.url.absoluteString
-                                let session = Connection(server)
-                                session.connect()
-                                connection = session
-                            }
+                            Button("Connect") { open(server, invitation: link?.invitation) }
                         } footer: {
                             if !server.secure {
                                 Text("HTTP exposes your code and chat to the network. Use only trusted Wi-Fi. For iPhone imports and microphone recording, use HTTPS.")
@@ -53,6 +68,12 @@ struct Home: View {
                     }
                 }
                 .sheet(isPresented: $permissions) { PhonePermissions(secure: nil) }
+                .sheet(isPresented: $scanning) {
+                    PairingScanner { link in
+                        scanning = false
+                        open(link.server, invitation: link.invitation)
+                    }
+                }
                 .navigationTitle("Reflexio")
                 .onAppear { address = lastServer }
             }

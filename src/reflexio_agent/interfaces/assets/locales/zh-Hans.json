@@ -967,10 +967,17 @@
     "Regenerate pairing code": "重新生成配对码",
     "Server address": "服务器地址",
     "Copy server address": "复制服务器地址",
-    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "扫码在浏览器中打开，或在应用中输入服务器地址。然后输入配对码。",
     "Disconnect this device and regenerate the pairing code?": "断开此设备并重新生成配对码？",
     "Could not update sharing. Check your network and try again.": "无法更新共享。请检查网络后重试。",
     "Connect to a private network and turn sharing off and on again.": "请连接专用网络，关闭并重新打开共享。",
-    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共享由独立服务控制。停止该服务并重新打开 Mac 应用即可在这里管理。"
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "共享由独立服务控制。停止该服务并重新打开 Mac 应用即可在这里管理。",
+    "Manual pairing code": "手动配对码",
+    "Scan and confirm the matching number. Each QR code works once for five minutes.": "扫码后确认号码一致。二维码五分钟内有效，仅限使用一次。",
+    "QR confirmation": "扫码确认码",
+    "Match this number with the one beside the QR code.": "请核对二维码旁的号码。",
+    "Enter a code manually": "手动输入配对码",
+    "Confirm": "确认",
+    "Check the server address.": "请检查服务器地址。",
+    "Invitation expired or already used. Scan a new QR code.": "邀请已过期或已使用。请扫描新二维码。"
   }
 }

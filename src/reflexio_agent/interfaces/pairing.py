@@ -2,6 +2,7 @@
 
 import json
 import secrets
+import time
 
 import httpx
 from cryptography.exceptions import InvalidTag
@@ -44,3 +45,32 @@ def pair_desktop(address: str, code: str):
         return AESGCM(key).decrypt(sealed[:12], sealed[12:], address.encode()).decode("ascii")
     except (InvalidTag, SPAKEError) as exc:
         raise ValueError("Could not verify host") from exc
+
+
+class Invitations:
+    """Short-lived QR credentials. The server holds pairing_lock across each operation."""
+
+    def __init__(self):
+        self.pending: dict[str, tuple[str, float]] = {}
+
+    def issue(self, origin: str):
+        now = time.monotonic()
+        if origin not in self.pending or self.pending[origin][1] <= now:
+            match = f"{secrets.randbelow(1000000):06d}"
+            self.pending[origin] = (match + "." + secrets.token_urlsafe(24), now + 300)
+        return self.pending[origin][0]
+
+    def consume(self, origin: str, value: object):
+        current = self.pending.get(origin)
+        if (
+            not current
+            or time.monotonic() >= current[1]
+            or not isinstance(value, str)
+            or not secrets.compare_digest(value.encode(), current[0].encode())
+        ):
+            return False
+        del self.pending[origin]
+        return True
+
+    def clear(self):
+        self.pending.clear()

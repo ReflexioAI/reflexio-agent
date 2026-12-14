@@ -32,6 +32,18 @@ final class ReflexioTests: XCTestCase {
         XCTAssertNotNil(PhoneAlert.proposal(["kind": "reminder", "title": "Read", "at": ""]))
     }
 
+    func testPairingLink() throws {
+        let token = "012345." + String(repeating: "a", count: 32)
+        let target = "http://192.168.1.4:8765/pair#invite="
+        let link = try XCTUnwrap(PairingLink(URL(string: target + token)!))
+        XCTAssertEqual(link.server, Server("192.168.1.4:8765"))
+        XCTAssertEqual(link.invitation, token)
+        for bad in ["https://other.test/pair#" + target + token, target + "bad",
+                    "http://8.8.8.8:80/pair#invite=" + token, target + token + "?extra"] {
+            XCTAssertNil(PairingLink(URL(string: bad)!))
+        }
+    }
+
     func testServerAddress() throws {
         let host = try XCTUnwrap(Server(" https://192.168.1.4:8766/ "))
         XCTAssertTrue(host.secure)

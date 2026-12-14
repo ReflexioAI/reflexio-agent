@@ -224,10 +224,10 @@
         </div>
         <div id="shareDetails" hidden>
           <div class="settings-row">
-            <div><h2>Pairing code</h2><output id="shareCode"></output></div>
+            <div><h2>Manual pairing code</h2><output id="shareCode"></output></div>
             <button type="button" id="rotateCode" title="Regenerate pairing code" aria-label="Regenerate pairing code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
           </div>
-          <p class="settings-hint">Scan to open in a browser or enter the server address in the app. Then enter the pairing code.</p>
+          <p class="settings-hint">Scan and confirm the matching number. Each QR code works once for five minutes.</p>
           <div id="shareLinks"></div>
         </div>
         <p class="settings-status" id="networkStatus" role="status"></p>
@@ -917,7 +917,7 @@
     <button data-action="delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg><span>Delete</span></button>
   </div>
   <dialog id="webSwitch" class="popup" aria-label="Switch agent" closedby="any">
-    <form method="dialog"><label>Agent URL<input type="url" required autofocus pattern="https?://.+" placeholder="http://192.0.2.10:8765"></label>
+    <form method="dialog"><label>Agent URL<input inputmode="url" required autofocus placeholder="192.168.1.10:8765"></label>
       <div><button value="connect">Open agent</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
   <dialog id="renameChat" class="popup" aria-label="Rename chat">
@@ -1067,8 +1067,19 @@
     };
     document.querySelector("#webSwitch form").onsubmit = event => {
       if (event.submitter?.value === "connect") {
-        const target = new URL(document.querySelector("#webSwitch input").value);
-        if (/^https?:$/.test(target.protocol)) location.assign(target.origin + "/" + target.hash);
+        const input = document.querySelector("#webSwitch input");
+        const raw = input.value.trim();
+        const address = raw.includes("://") ? raw : "http://" + raw;
+        if (!URL.canParse(address) || !/^https?:\/\//i.test(address) ||
+            (!raw.includes("://") && !/^[a-z0-9.-]+:[0-9]+\/?$/i.test(raw))) {
+          event.preventDefault();
+          input.setCustomValidity(localize("Check the server address."));
+          input.reportValidity();
+          input.oninput = () => input.setCustomValidity("");
+          return;
+        }
+        const target = new URL(address);
+        location.assign(target.origin + "/" + target.hash);
       }
     };
     const loginPath = local ? "/local-start" : "/pair";
@@ -2360,6 +2371,7 @@
     }
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
     let sharingBusy = false;
+    let lastQR = "";
     async function loadSharing(action, code) {
       if (!local || sharingBusy) return;
       sharingBusy = true;
@@ -2373,14 +2385,18 @@
         el("#shareDetails").hidden = !state.links.length;
         el("#shareCode").textContent = state.code.replace(/^(...)(...)/, "$1 $2");
         networkStatus.textContent = state.enabled && !state.links.length ? localize("Connect to a private network and turn sharing off and on again.") : "";
-        el("#shareLinks").replaceChildren(...state.links.map(({url, qr}) => {
+        const identity = JSON.stringify(state.links);
+        if (!action && identity === lastQR) return;
+        lastQR = identity;
+        el("#shareLinks").replaceChildren(...state.links.map(({url, qr, match}) => {
           const row = node("div", "");
           row.className = "settings-row";
           const image = node("img", "");
           image.alt = localize("Server address");
           image.src = qr;
           const address = node("div", "");
-          address.append(node("h2", localize("Server address")), node("span", url));
+          address.append(node("h2", localize("Server address")), node("span", url),
+            node("p", localize("QR confirmation") + " · " + match.slice(0, 3) + " " + match.slice(3)));
           const copy = node("button", "");
           copy.title = localize("Copy server address");
           copy.setAttribute("aria-label", copy.title);
@@ -2481,6 +2497,7 @@
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
         renderDevices(await response.json());
+        if (shareNetwork.checked) void loadSharing();
       } catch {
         if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
       } finally { checkingDevices = false; }

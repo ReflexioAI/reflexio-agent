@@ -55,7 +55,7 @@ from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
 from reflexio_agent.interfaces.locales import locale_script
-from reflexio_agent.interfaces.pairing import seal_access
+from reflexio_agent.interfaces.pairing import Invitations, seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
@@ -243,6 +243,7 @@ def serve(
     https_pairing_code = f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
     failed_pairs = []
     pairing_lock = threading.Lock()
+    invites = Invitations()
     active_chats: set[str] = set()
     devices = DevicePresence()
     terminals = Terminals()
@@ -1158,6 +1159,12 @@ def serve(
                 failed_pairs[:] = [t for t in failed_pairs if now - t < 60]
                 if len(failed_pairs) >= 5:
                     return self.reply(429, {})
+                if isinstance(args, dict) and "invite" in args:
+                    address, port = self.connection.getsockname()
+                    origin = f"{self.scheme()}://{address}:{port}"
+                    if not invites.consume(origin, args["invite"]):
+                        return self.reply(410, {})
+                    return self.reply(200, {"access": devices.pair(self.scheme())})
                 message = args.get("message") if isinstance(args, dict) else None
                 if message is not None:
                     failed_pairs.append(now)
@@ -1565,17 +1572,22 @@ def serve(
                         flush=True,
                     )
 
-        def sharing_status():
+        def sharing_link(url):
             import segno
 
+            invitation = invites.issue(url)
+            destination = url + "/pair#invite=" + invitation
+            return dict(
+                url=url, match=invitation[:6], qr=segno.make_qr(destination).png_data_uri(scale=5)
+            )
+
+        def sharing_status():
             with pairing_lock:
                 links = [f"http://{address}:{local.server_port}" for address in shared]
                 return dict(
                     managed=manage_sharing,
                     enabled=bool(shared) or (manage_sharing and marker.exists()),
-                    links=[
-                        dict(url=url, qr=segno.make_qr(url).png_data_uri(scale=5)) for url in links
-                    ],
+                    links=[sharing_link(url) for url in links] if manage_sharing else [],
                     code=pairing_code if links else "",
                 )
 
@@ -1607,6 +1619,7 @@ def serve(
                     devices.disconnect(args["code"])
                 elif action != "rotate":
                     raise ValueError()
+                invites.clear()
                 pairing_code = (
                     f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
                 )
