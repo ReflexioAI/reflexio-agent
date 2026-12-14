@@ -44,6 +44,13 @@ identifier in project.yml before generating. The generated project is ignored.
 6. Choose **Settings → General → Disconnect from server**. The last address is saved. The embedded browser uses
    temporary storage, so pair again after disconnecting or relaunching.
 
+During connection, check the displayed address and Wi-Fi network. Tap **Cancel**
+to edit the address. If the page doesn’t load within 20 seconds, tap **Retry**. If
+it still fails, check that the Mac is awake and the service is running.
+Tap **Open iPhone Settings** and check Local Network access. Use **Change
+server** if the computer’s address changed.
+See the [connecting screen](../docs/images/iphone-connecting.png) and [retry options](../docs/images/iphone-retry.png).
+
 ## Permissions
 
 Open **Permissions** on the connection screen or **Settings → Permissions**

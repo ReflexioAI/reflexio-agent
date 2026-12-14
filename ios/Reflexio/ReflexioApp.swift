@@ -34,7 +34,9 @@ struct Home: View {
                         Section {
                             Button("Connect") {
                                 lastServer = server.url.absoluteString
-                                connection = Connection(server)
+                                let session = Connection(server)
+                                session.connect()
+                                connection = session
                             }
                         } footer: {
                             if !server.secure {
@@ -60,26 +62,70 @@ struct Session: View {
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
 
+    private var serverLabel: some View {
+        Label(connection.server.url.absoluteString,
+              systemImage: connection.server.secure ? "lock" : "lock.open")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.secondary)
+    }
+
     var body: some View {
         Group {
             if let failure = connection.failure {
                 ContentUnavailableView {
                     Label("Couldn’t connect", systemImage: "wifi.exclamationmark")
                 } description: {
-                    Text(failure)
-                    Text("Check Wi-Fi, Local Network access and the server address.")
+                    VStack(spacing: 12) {
+                        Text(failure)
+                        Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.")
+                        serverLabel
+                    }
                 } actions: {
-                    Button("Retry") { connection.connect() }
+                    VStack(spacing: 4) {
+                        Button("Retry") { connection.connect() }.buttonStyle(.borderedProminent)
+                        Button {
+                            if let settings = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(settings)
+                            }
+                        } label: {
+                            Text("Open iPhone Settings").frame(minHeight: 44)
+                        }
+                        Button(action: disconnect) {
+                            Text("Change server").frame(minHeight: 44)
+                        }
+                    }
+                    .controlSize(.large)
                 }
             } else {
                 ChatBrowser(connection: connection)
-                    .overlay(alignment: .top) {
-                        if connection.loading { ProgressView().padding() }
+                    .accessibilityHidden(connection.loading)
+                    .overlay {
+                        if connection.loading {
+                            ContentUnavailableView {
+                                Label {
+                                    Text("Connecting to Reflexio…")
+                                } icon: {
+                                    Image(systemName: "wifi")
+                                        .foregroundStyle(.tint)
+                                        .symbolEffect(.variableColor.iterative, options: .repeating)
+                                }
+                            } description: {
+                                VStack(spacing: 12) {
+                                    Text("Make sure your iPhone and computer are on the same Wi-Fi network.")
+                                    serverLabel
+                                }
+                            } actions: {
+                                Button("Cancel", action: disconnect)
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.large)
+                            }
+                            .background(Color(.systemBackground))
+                        }
                     }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(connection.ready && connection.failure == nil ? .hidden : .visible, for: .navigationBar)
+        .toolbar(connection.ready || connection.loading || connection.failure != nil ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }

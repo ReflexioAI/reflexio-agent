@@ -42,6 +42,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
+    private let retired = NSHashTable<WKNavigation>.weakObjects()
+    private var activeNavigation: WKNavigation? {
+        willSet { if let activeNavigation { retired.add(activeNavigation) } }
+    }
+    private var deadline: Task<Void, Never>?
+    private static let timeoutMessage = String(localized: "The server took too long to load.")
 
     init(_ server: Server) {
         self.server = server
@@ -60,7 +66,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         config.userContentController.add(PhoneActions(self), contentWorld: .defaultClient, name: "phoneActions")
         browser.navigationDelegate = self
         browser.uiDelegate = self
-        connect()
     }
 
     // Keep the browser layout unchanged outside the app. The address is
@@ -184,10 +189,40 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         """
 
     func connect() {
+        guard let navigation = browser.load(URLRequest(url: server.url.appendingPathComponent("pair"), timeoutInterval: 20)) else {
+            fail(String(localized: "Couldn’t open the pairing page."))
+            return
+        }
+        begin(navigation)
+    }
+
+    func begin(_ navigation: WKNavigation, timeout: Duration = .seconds(20)) {
+        if activeNavigation === navigation || retired.contains(navigation) { return }
+        deadline?.cancel()
+        activeNavigation = navigation
         failure = nil
         loading = true
         ready = false
-        browser.load(URLRequest(url: server.url.appendingPathComponent("pair"), timeoutInterval: 20))
+        // URLRequest's timeout alone doesn't cover a stalled page or missing delegate callback.
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            guard let self, self.activeNavigation === navigation else { return }
+            self.fail(Self.timeoutMessage)
+            self.browser.stopLoading()
+        }
+    }
+
+    private func finishLoading() {
+        deadline?.cancel()
+        deadline = nil
+        activeNavigation = nil
+        loading = false
+    }
+
+    private func fail(_ message: String) {
+        finishLoading()
+        ready = false
+        failure = message
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -226,8 +261,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        ready = false
-        loading = true
+        // A replacement can start after WebKit reports the previous load as canceled.
+        if let navigation { begin(navigation) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
@@ -239,9 +274,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let http = response.response as? HTTPURLResponse,
               let url = http.url, server.permits(url), (200...299).contains(http.statusCode),
               http.mimeType == "text/html" else {
-            ready = false
-            loading = false
-            failure = String(localized: "The server did not return a Reflexio page. Check the address.")
+            fail(String(localized: "The server did not return a Reflexio page. Check the address."))
             decisionHandler(.cancel)
             return
         }
@@ -249,7 +282,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        loading = false
+        guard let navigation, navigation === activeNavigation else { return }
+        finishLoading()
         guard let url = webView.url, server.permits(url) else { return }
         guard url.path != "/pair" else { return }
         // Keep the native exit available if the service returned an unfamiliar page.
@@ -261,15 +295,20 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                  withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { failure = error.localizedDescription }
+        webViewFailed(navigation, error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        failure = error.localizedDescription
+        webViewFailed(navigation, error)
+    }
+
+    private func webViewFailed(_ navigation: WKNavigation?, _ error: Error) {
+        guard let navigation, navigation === activeNavigation else { return }
+        fail((error as? URLError)?.code == .timedOut ? Self.timeoutMessage : error.localizedDescription)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        failure = String(localized: "Chat closed unexpectedly. Connect again.")
+        fail(String(localized: "Chat closed unexpectedly. Connect again."))
     }
 
     // No handlers callable by page scripts. Stage through the
