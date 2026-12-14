@@ -914,6 +914,24 @@
     "This month": "本月",
     "Next 30 days": "未来 30 天",
     "Date added": "添加日期",
-    "Completed tasks": "已完成的任务"
+    "Completed tasks": "已完成的任务",
+    "Grant access": "授予访问权限",
+    "Revoke access": "撤销访问权限",
+    "Paired access": "已配对",
+    "Full workspace access": "工作区完整访问权限",
+    "Check again": "重新检查",
+    "Match the code in Settings → Devices on the other device before granting access.": "授权前，请核对另一台设备上“设置 → 设备”中的代码。",
+    "Match this code in Settings → Devices on the server. Check again after approval.": "请在服务器的“设置 → 设备”中核对代码，批准后重新检查。",
+    "Match this code on the other device.": "请在另一台设备上核对代码。",
+    "Allows reading, editing and deleting notes and tasks, and delegating work.": "可读取、编辑和删除笔记与任务，并委派工作。",
+    "Allows reading, editing and deleting notes.": "可读取、编辑和删除笔记。",
+    "Access ends when revoked or when the server restarts.": "撤销授权或重启服务器后，权限将失效。",
+    "This HTTP connection is unencrypted. Use HTTPS for privacy.": "此 HTTP 连接未加密。请使用 HTTPS 保护隐私。",
+    "Could not change access. Refresh Devices and try again.": "无法更改权限。请刷新设备列表并重试。",
+    "Ask Reflexio about your notes in chat. Manage the folder on the server.": "可在聊天中询问 Reflexio 有关笔记的问题。请在服务器上管理文件夹。",
+    "Access changed. Your draft is still here. Review it before saving.": "权限已更改。草稿已保留，请检查后再保存。",
+    "Restore workspace access to save this assignment.": "请恢复工作区访问权限以保存此委派。",
+    "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "请在服务器的“设置 → 设备”中授权，或在“设置 → 任务”中开启有限共享。",
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "允许所有已配对设备查看任务并管理个人任务。没有工作区完整访问权限时，委派的任务为只读。请使用 HTTPS 保护隐私。"
   }
 }

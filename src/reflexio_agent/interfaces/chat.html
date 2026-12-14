@@ -72,7 +72,7 @@
         <button id="computerUseNav" aria-controls="computerUsePage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4"/></svg>Computer Use</button>
         <button id="macPermissionsNav" aria-controls="macPermissionsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>Permissions</button>
         <button id="browserNav" aria-controls="browserPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/></svg>Browser</button>
-        <button id="devicesNav" aria-controls="devicesPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
+        <button id="devicesNav" aria-controls="devicesPage"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h5m-2-4v4"/><rect x="16" y="10" width="5" height="10" rx="1"/></svg>Devices</button>
         <button id="vaultNav" aria-controls="vaultPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes</button>
         <button id="tasksNav" aria-controls="taskSettingsPage" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4m3 2h9M3 16l2 2 4-4m3 2h9"/></svg>Tasks</button>
       </div>
@@ -212,8 +212,14 @@
     <section class="settings-content">
       <header class="page-intro">
         <h1>Devices</h1>
-        <p id="deviceListHint">See which devices have used this Reflexio server since it started.</p>
+        <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
       </header>
+      <section id="connectionAccess" class="settings-card" hidden>
+        <div class="settings-row">
+          <div><h2 id="connectionRole">Paired device</h2><p class="settings-hint" id="connectionCode"></p></div>
+          <button type="button" id="refreshAccess">Check again</button>
+        </div>
+      </section>
       <p id="devicesStatus" class="settings-status" role="status"></p>
       <ul id="deviceList" class="settings-card" aria-label="Devices" aria-describedby="deviceListHint"></ul>
     </section>
@@ -347,7 +353,7 @@
         <div class="settings-row">
           <div>
             <label for="shareTasks">Allow paired devices to access tasks</label>
-            <p class="settings-hint" id="shareTasksHint">Paired phones, browsers, and desktop apps can view tasks on this computer and add, edit, or complete your personal tasks. Tasks assigned to Reflexio are read-only. Use HTTPS for privacy. HTTP traffic is unencrypted.</p>
+            <p class="settings-hint" id="shareTasksHint">Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.</p>
           </div>
           <input id="shareTasks" type="checkbox" role="switch" class="settings-switch" aria-describedby="shareTasksHint" disabled>
         </div>
@@ -366,7 +372,7 @@
       </div>
       <section id="taskAccess" class="settings-card" hidden>
         <h2>Connect your tasks</h2>
-        <p>On the computer running Reflexio, open Settings → Tasks and turn on “Allow paired devices to access tasks”.</p>
+        <p>On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.</p>
         <button id="checkTaskAccess" type="button">Check again</button>
       </section>
       <div id="taskViews">
@@ -983,6 +989,7 @@
         sessionStorage.removeItem("access");
         launchExchange = exchangeLocalCode(access).catch(() => location.replace("/local-start"));
       } else {
+        sessionStorage.removeItem("reflexioConnection");
         sessionStorage.access = access;
       }
       if (pickerKey && location.hostname === "127.0.0.1") {
@@ -1048,7 +1055,9 @@
     if (!launchExchange && !sessionStorage.access) location.replace(loginPath);
     async function api(path, options = {}) {
       if (launchExchange) await launchExchange;
-      const response = await fetch(path, {...options, headers: {...options.headers, Authorization: "Bearer " + sessionStorage.access}});
+      const headers = {...options.headers, Authorization: "Bearer " + sessionStorage.access};
+      if (!local && sessionStorage.reflexioConnection) headers["X-Reflexio-Connection"] = sessionStorage.reflexioConnection;
+      const response = await fetch(path, {...options, headers});
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
     }
@@ -2277,6 +2286,70 @@
       }
     }
     const ipad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    function accessSummary() {
+      return localize(!openTasks.hidden
+        ? "Allows reading, editing and deleting notes and tasks, and delegating work."
+        : "Allows reading, editing and deleting notes.");
+    }
+    const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
+    let workspace = local, accessVersion = 0;
+    function applyAccess(enabled) {
+      if (local || workspace === enabled) return;
+      accessVersion++;
+      workspace = enabled;
+      linkedRevision = previous = "";
+      el("#deviceListHint").textContent = workspace ? accessSummary() : localize(pairedHint);
+      el("#chooseOwner").hidden = el("#taskOwner").parentElement.hidden = !workspace;
+      el("#vaultNav").hidden = !workspace;
+      if (workspace) {
+        if (taskEditor.open && taskEditor.dataset.owner) {
+          owner.value = taskEditor.dataset.owner;
+          owner.onchange();
+          if (editingTask) updateTaskChips();
+        }
+        commands.push(["/summarize", "Save a summary of this conversation as a note"]);
+      } else {
+        taskItems = [];
+        renderTaskLinks([]);
+        sessionNoteLink.hidden = true;
+        el("[data-scope=tasks]").hidden = true;
+        if (taskEditor.open) {
+          taskEditor.dataset.denied = "true";
+          capture++;
+          parseTask = false;
+          for (const control of el("#taskFields").elements) control.disabled = false;
+          taskEditor.dataset.owner = owner.value;
+          owner.value = "me";
+          owner.onchange();
+          if (editingTask) updateTaskChips();
+          el("#taskError").textContent = localize("Access changed. Your draft is still here. Review it before saving.");
+        } else {
+          el("#taskGroups").replaceChildren();
+        }
+        commands.splice(commands.findIndex(([name]) => name === "/summarize"), 1);
+        if (!el("#vaultPage").hidden || !sessionNotePage.hidden) {
+          el("#sessionNoteBody").replaceChildren();
+          el("#devicesNav").click();
+        }
+      }
+      if (!tasks.hidden && !tasksLoading && !taskEditor.open) void loadTasks();
+    }
+    async function changeAccess(device, button) {
+      const enabled = !device.workspace;
+      button.disabled = true;
+      try {
+        if (enabled) {
+          const warning = device.scheme === "http" ? localize("This HTTP connection is unencrypted. Use HTTPS for privacy.") : "";
+          const message = [localize("Match this code on the other device."), device.code,
+            accessSummary(), localize("Access ends when revoked or when the server restarts."), warning];
+          if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
+        }
+        await post("/device-access", {code: device.code, enabled});
+        await refreshDevices();
+      } catch {
+        devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");
+      } finally { button.disabled = false; }
+    }
     function renderDevices(devices) {
       const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
       const rows = devices.map(device => {
@@ -2293,23 +2366,51 @@
           localize("Last seen {time}").replace("{time}", dates.format(device.last_seen * 1000)),
         ].filter(Boolean).join(" · ");
         row.append(title, details);
+        if (device.code) {
+          const role = localize(device.workspace ? "Full workspace access" : "Paired access");
+          const line = node("div", "");
+          line.className = "device-access";
+          const label = node("span", [device.code, device.scheme.toUpperCase(), role].join(" · "));
+          const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
+          button.onclick = () => changeAccess(device, button);
+          line.append(label, button);
+          row.append(line);
+        }
         return row;
       });
       deviceList.replaceChildren(...rows);
       devicesStatus.textContent = rows.length ? "" : localize("No recent device activity.");
     }
+    let checkingDevices = false;
     async function refreshDevices() {
+      if (checkingDevices) return;
+      checkingDevices = true;
+      const version = accessVersion;
       try {
-        await post("/device-presence", {id: deviceId, ipad});
+        const state = await post("/device-presence", {id: deviceId, ipad});
+        if (!local) {
+          if (state.connection) sessionStorage.reflexioConnection = state.connection;
+          if (version === accessVersion) applyAccess(state.workspace === true);
+          el("#connectionCode").textContent = state.code || "";
+          el("#connectionRole").textContent = localize(workspace ? "Full workspace access" : "Paired access");
+          devicesStatus.textContent = "";
+          return;
+        }
         if (devicesPage.hidden) return;
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
         renderDevices(await response.json());
       } catch {
         if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
-      }
+      } finally { checkingDevices = false; }
     }
-    el("#devicesNav").hidden = !local;
+    if (!local) {
+      el("#deviceListHint").textContent = localize(pairedHint);
+      el("#connectionAccess").hidden = false;
+      el("#refreshAccess").onclick = refreshDevices;
+      el("#vaultManage").hidden = true;
+      el("#vaultPage .page-intro p").textContent = localize("Ask Reflexio about your notes in chat. Manage the folder on the server.");
+    }
     el("#devicesNav").onclick = () => {
       showSettingsPage(devicesPage);
       void refreshDevices();
@@ -2330,8 +2431,9 @@
     function renderVault() {
       const current = el("#vaultCurrent");
       current.textContent = vaultFolder || "";
-      el("#vaultAutomation").hidden = !vaultFolder;
+      el("#vaultAutomation").hidden = !local || !vaultFolder;
       current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      if (!local) el("#vaultObsidian").hidden = true;
       (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
       vaultCreate.classList.toggle("primary", !vaultFolder);
       vaultCreate.hidden = vaultIsDefault;
@@ -2536,7 +2638,7 @@
       ];
       taskChips.replaceChildren();
       for (const [field, label, source] of labels) {
-        if (!local && field === "Owner") continue;
+        if (!workspace && field === "Owner") continue;
         const chip = node("button", label);
         chip.title = field === "Location" ? label : field === "Priority" ? localize("Priority") : source.title;
         chip.type = "button";
@@ -2561,7 +2663,7 @@
       row?.querySelector(".task-body").focus({preventScroll:true});
     }
     function readonlyTask(item) {
-      return item.state === "Running" || (!local && item.owner === "reflexio");
+      return item.state === "Running" || (!workspace && item.owner === "reflexio");
     }
     function editTask(item) {
       if (taskEditor.open || tasksLoading) return;
@@ -2572,12 +2674,13 @@
       }
       capture++;
       editingTask = item;
+      delete taskEditor.dataset.owner;
       taskEditor.classList.toggle("quick", !item);
       el("#taskDetails").hidden = !item;
       el("#taskLocation").value = item?.location || "";
       el("#taskMic").hidden = el("#dictate").hidden || el("#dictate").disabled;
       manual.clear();
-      parseTask = local && !item;
+      parseTask = workspace && !item;
       el("#taskEditorHeading").textContent = localize(item ? "Task details" : "Add a task");
       el("#taskName").value = item?.title ?? "";
       el("#taskContent").value = item?.content || "";
@@ -2653,6 +2756,10 @@
     el("#taskFields").onsubmit = async event => {
       event.preventDefault();
       if (composer.recordingTask()) return;
+      if (!workspace && editingTask?.owner === "reflexio") {
+        el("#taskError").textContent = localize("Restore workspace access to save this assignment.");
+        return;
+      }
       const due = el("#taskDue").value, time = el("#taskTime").value;
       if (time && !due && !taskRepeat.value && !parseTask) {
         el("#taskError").textContent = localize("Choose a date for this time.");
@@ -2665,9 +2772,9 @@
           title: row.children[1].value.trim(), done: row.children[0].checked,
         })).filter(step => step.title),
       };
-      if (owner.value !== owner.defaultChoice) fields.owner = owner.value;
-      if (event.submitter === el("#taskRetry")) fields.retry_run = editingTask.run;
-      if (owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
+      if (workspace && owner.value !== owner.defaultChoice) fields.owner = owner.value;
+      if (workspace && event.submitter === el("#taskRetry")) fields.retry_run = editingTask.run;
+      if (workspace && owner.value === "reflexio" && (fields.owner || startTime.value !== startTime.defaultChoice)) fields.start = startTime.value;
       if (priority.value !== priority.defaultChoice) fields.priority = Number(priority.value);
       if (flag.checked !== flag.defaultChoice) fields.flagged = flag.checked;
       let title = el("#taskName").value;
@@ -2738,7 +2845,7 @@
     async function refreshTaskLinks(active, view, revision) {
       try {
         const data = await post("/tasks", {action: "read"});
-        if (active === id && view === chatView && revision === linkedRevision && tasks.hidden && !taskEditor.open) {
+        if (workspace && active === id && view === chatView && revision === linkedRevision && tasks.hidden && !taskEditor.open) {
           taskItems = data.items || [];
           renderTaskLinks(taskItems);
         }
@@ -2772,7 +2879,7 @@
       const edit = node("button", "");
       edit.className = "task-body";
       if (readonlyTask(item)) {
-        edit.disabled = local;
+        edit.disabled = workspace;
         checkbox.disabled = true;
         edit.title = checkbox.title = localize(item.state === "Running" ? "Running" : "Manage this task on your computer.");
       }
@@ -2849,11 +2956,11 @@
         }
       });
       if (!readonlyTask(item)) {
-        if (local) action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
+        if (workspace) action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
           {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
         action(item.done ? "Reopen" : "Complete", () => checkbox.click());
       }
-      if (!local || !readonlyTask(item)) action("Open task", () => editTask(item));
+      if (!workspace || !readonlyTask(item)) action("Open task", () => editTask(item));
       if (item.run) action("View run", () => select(item.run));
       if (item.session) action("Open chat", () => select(item.session));
       const meta = node("small", "");
@@ -2864,7 +2971,7 @@
       for (const tag of item.tags || []) meta.append(node("span", "#" + tag));
       if (item.created) meta.append(node("span", localize("Created {date}").replace("{date}", taskDate(item.created))));
       if (meta.childElementCount) taskOptions.append(meta);
-      if (local && item.state !== "Running") {
+      if (workspace && item.state !== "Running") {
         action("Delete", async () => {
           if (await showMessagePopup(localize("Delete task?") + " " + item.title, localize("Delete"))) {
             await loadTasks("delete", {item_id: item.id, fields: {revision: item.revision}});
@@ -3105,17 +3212,22 @@
       taskEditor.inert = taskAdd.inert = true;
       body.inert = true;
       status.textContent = localize("Loading…");
+      let version = accessVersion;
       try {
-        let data = await post("/tasks", {action, ...fields});
+        if (action !== "read") await post("/tasks", {action, ...fields});
         if (taskEditor.open) {
           delete taskEditor.dataset.denied;
           taskEditor.close();
           finishInlineEdit();
         }
-        if (action !== "read") {
+        // Only repeat reads. A permission change must never replay a write.
+        let data;
+        do {
+          version = accessVersion;
           data = await post("/tasks", {action: "read"});
-        }
+        } while (version !== accessVersion);
         body.replaceChildren();
+        if (!local) applyAccess(data.workspace === true);
         taskItems = data.items;
         el("#taskAccess").hidden = true;
         el("#taskViews").hidden = el("[data-scope=tasks]").hidden = false;
@@ -3125,9 +3237,17 @@
         renderTasks();
       } catch (error) {
         if (!local && error.detail?.task_access === false) {
+          if (version !== accessVersion) {
+            status.textContent = priorStatus;
+            if (!taskEditor.open) queueMicrotask(() => loadTasks());
+            else el("#taskError").textContent = localize("Access changed. Your draft is still here. Review it before saving.");
+            return;
+          }
+          const wasTrusted = workspace;
+          applyAccess(false);
           if (taskEditor.open) {
             status.textContent = priorStatus;
-            el("#taskError").textContent = localize("Task sharing is off. Turn it back on at the server and save again, or copy your changes before closing.");
+            if (!wasTrusted) el("#taskError").textContent = localize("Task sharing is off. Turn it back on at the server and save again, or copy your changes before closing.");
             taskEditor.dataset.denied = "true";
             return;
           }
@@ -4102,7 +4222,7 @@
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
       if (sameTranscript) return;
-      if (!tasksNav.hidden) {
+      if (workspace && !openTasks.hidden) {
         const lastTask = rows.findLast(row => row.kind === "tool_result" && row.data?.tool === "tasks");
         if (lastTask && lastTask.id !== linkedRevision) {
           linkedRevision = lastTask.id;
@@ -4618,7 +4738,7 @@
           run: async () => {
             if (tasks.hidden) await openTaskPage();
             const current = taskItems.find(task => task.id === item.id);
-            if (current && !tasks.hidden && (!local || current.state !== "Running")) editTask(current);
+            if (current && !tasks.hidden && (!workspace || current.state !== "Running")) editTask(current);
             else if (current?.run) select(current.run);
           },
         })),
@@ -4642,9 +4762,10 @@
         ...(!el("#dictationShortcut") ? [] : [
           settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
         ]),
-        ...(local ? [
-          settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
-        ] : []),
+        ...(el("#vaultNav").hidden ? [] : [
+          settingsItem("notes", "Notes", "Notes folder", ["markdown", "obsidian"], "#vaultNav"),
+        ]),
+        settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),

@@ -58,3 +58,31 @@ def test_device_presence_updates_expires_and_bounds_entries(monkeypatch):
     assert presence.snapshot(first)[0]["platform"] == "iPadOS"
     presence.observe(third, "Android Chrome/1 SamsungBrowser/1", False)
     assert presence.snapshot(first)[0]["client"] == "Samsung Internet"
+
+
+def test_workspace_grant_follows_only_approved_connection(monkeypatch):
+    monkeypatch.setattr(devices, "MAX_CLIENTS", 2)
+    presence = devices.DevicePresence()
+
+    def connect(key=""):
+        return presence.observe("a" * 32, "iPhone", False, scheme="https", connection=key)
+
+    first = connect("client-chosen")
+    key = first["connection"]
+    second = connect()
+    assert first["code"] != second["code"] and key != "client-chosen"
+    presence.approve(first["code"], True)
+    assert presence.access("https", key).workspace
+    assert not presence.access("http", key).workspace
+    assert not presence.access("https", second["connection"]).workspace
+    assert not presence.access("https", first["code"]).workspace
+    assert key not in str(presence.snapshot(None))
+    assert connect(key) == {"code": first["code"], "workspace": True}
+    presence.approve(first["code"], False)
+    assert not presence.access("https", key).workspace
+    presence.approve(first["code"], True)
+    connect()
+    connect()
+    assert not presence.access("https", key).workspace
+    with pytest.raises(ValueError):
+        presence.approve(first["code"], True)

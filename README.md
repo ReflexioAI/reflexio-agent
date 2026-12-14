@@ -63,7 +63,7 @@ if you changed the data directory). After connecting, use **Manage folder** to
 switch folders. Disconnect under **Folder options**. To edit the same files in Obsidian, choose **Open
 folder as vault** there.
 
-In chat on the host, ask Reflexio to create, read, update, or remove a Markdown
+In chat on the host or an approved workspace connection, ask Reflexio to create, read, update, or remove a Markdown
 note. For example, ask “Create a note at Projects/Launch.md with
 today’s decisions.” Removed notes and previous versions of edited notes move
 to `.trash` so you can recover them. Disconnecting the folder leaves its files
@@ -118,7 +118,7 @@ Weeks start Monday. Search task titles, descriptions, dates, locations and tags.
 Archiving pauses reminders and queued work until you unarchive the task.
 Click a title or choose **Open task** to edit in place. Select ✓ to save or × to cancel. Use **⋯** to copy the title and description,
 delete, archive, complete or open the task, or follow links to a chat or run.
-You can also manage tasks in local chat. Active tasks from the current
+You can also manage tasks in chat with full workspace access. Active tasks from the current
 conversation appear below the composer.
 
 Open **Settings → Tasks** for the path on the host. Each task is one UTF-8
@@ -162,8 +162,9 @@ Your AI provider may receive task details. Tasks requires host commands on the M
 To share your list, open **Settings → Tasks → Allow paired devices to access tasks**
 on that computer. Sharing starts off. When enabled, all paired phones, browsers
 and remote desktop clients can view the same list and create, edit, complete
-or reopen personal tasks. Only the host can delete, archive, assign work or
-change tasks assigned to Reflexio. Turning sharing off blocks new requests.
+or reopen personal tasks. Full workspace access also allows deleting, archiving
+and delegating tasks. Turning off limited sharing leaves individual workspace
+approvals in place. Revoke those in **Settings → Devices**.
 Use HTTPS to keep task details private on the network.
 
 ## Connect from a phone, iPad, or another computer
@@ -175,6 +176,13 @@ For the native [iPhone app](ios/README.md), build from Xcode and use the same pa
 1. Connect both devices to the same trusted private network, since pairing and chat use unencrypted HTTP. Keep the computer running the agent service awake.
 2. On the other device, open a browser and enter the **Same network** URL printed in the service terminal.
 3. Enter the six-digit **Pair code** from that terminal. Open **Sessions** or **Pinned** to continue an existing chat.
+
+For full workspace access, open **Settings → Devices** on both clients. Match
+the connection code, choose **Grant access** on the computer running Reflexio,
+then **Check again** on the paired device. This allows the connection to use
+Tasks, delegate work and manage notes in the connected folder. Prefer HTTPS.
+Use **Revoke access** on the host to return to paired access. See the
+[permission guide](docs/chat.md#workspace-access) for details.
 
 To pair another desktop app or troubleshoot a missing **Same network** link, see the [connection guide](docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop). To stop the service, press Ctrl+C in its terminal.
 

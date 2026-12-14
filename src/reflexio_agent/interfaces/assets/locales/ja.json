@@ -914,6 +914,24 @@
     "This month": "今月",
     "Next 30 days": "今後30日間",
     "Date added": "追加日",
-    "Completed tasks": "完了したタスク"
+    "Completed tasks": "完了したタスク",
+    "Grant access": "許可する",
+    "Revoke access": "許可を取り消す",
+    "Paired access": "ペアリング済み",
+    "Full workspace access": "ワークスペースへのフルアクセス",
+    "Check again": "再確認",
+    "Match the code in Settings → Devices on the other device before granting access.": "許可する前に、相手の端末の「設定 → デバイス」でコードを照合してください。",
+    "Match this code in Settings → Devices on the server. Check again after approval.": "サーバーの「設定 → デバイス」でコードを照合し、承認後に再確認してください。",
+    "Match this code on the other device.": "相手の端末でコードを照合してください。",
+    "Allows reading, editing and deleting notes and tasks, and delegating work.": "ノートとタスクの閲覧、編集、削除と作業の委任ができます。",
+    "Allows reading, editing and deleting notes.": "ノートの閲覧、編集、削除ができます。",
+    "Access ends when revoked or when the server restarts.": "許可の取り消しまたはサーバーの再起動でアクセスは終了します。",
+    "This HTTP connection is unencrypted. Use HTTPS for privacy.": "このHTTP接続は暗号化されていません。プライバシー保護にはHTTPSをご利用ください。",
+    "Could not change access. Refresh Devices and try again.": "権限を変更できません。デバイスを更新し、再試行してください。",
+    "Ask Reflexio about your notes in chat. Manage the folder on the server.": "チャットでノートについて質問できます。フォルダはサーバーで管理します。",
+    "Access changed. Your draft is still here. Review it before saving.": "権限が変更されました。保存前に下書きを確認してください。",
+    "Restore workspace access to save this assignment.": "この割り当てを保存するにはワークスペースへのアクセスを復元してください。",
+    "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "サーバーの「設定 → デバイス」で許可するか、「設定 → タスク」で制限付き共有を有効にしてください。",
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "ペアリング済みの全端末でタスクを表示し、個人タスクを管理できます。委任したタスクの変更にはフルアクセスが必要です。プライバシー保護にはHTTPSをご利用ください。"
   }
 }

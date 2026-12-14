@@ -379,6 +379,9 @@ footer { position: relative; }
 #deviceList:empty { display: none; }
 #deviceList li { padding-block: 10px; }
 #deviceList li + li { border-top: 1px solid var(--line); }
+.device-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-top: 8px; }
+.device-access span, #connectionCode { font-variant-numeric: tabular-nums; user-select: text; }
+.device-access button, #refreshAccess { min-height: 44px; }
 .device-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; justify-content: space-between; }
 .device-title span { color: var(--subtle); font-size: .8125rem; }
 .vault-path { overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }

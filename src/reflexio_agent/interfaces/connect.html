@@ -120,6 +120,7 @@ async function go(back) {
       target.searchParams.set("picker",location.port);
       location.replace(target.href);
     } else {
+      sessionStorage.removeItem("reflexioConnection");
       sessionStorage.access = data.access;
       location.replace("/");
     }

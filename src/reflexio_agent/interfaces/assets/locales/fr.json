@@ -914,6 +914,24 @@
     "This month": "Ce mois-ci",
     "Next 30 days": "30 prochains jours",
     "Date added": "Date d’ajout",
-    "Completed tasks": "Tâches terminées"
+    "Completed tasks": "Tâches terminées",
+    "Grant access": "Autoriser",
+    "Revoke access": "Révoquer",
+    "Paired access": "Accès jumelé",
+    "Full workspace access": "Accès complet à l’espace de travail",
+    "Check again": "Vérifier à nouveau",
+    "Match the code in Settings → Devices on the other device before granting access.": "Avant d’autoriser l’accès, vérifiez le code dans Réglages → Appareils sur l’autre appareil.",
+    "Match this code in Settings → Devices on the server. Check again after approval.": "Comparez le code dans Réglages → Appareils sur le serveur. Vérifiez à nouveau après autorisation.",
+    "Match this code on the other device.": "Comparez ce code sur l’autre appareil.",
+    "Allows reading, editing and deleting notes and tasks, and delegating work.": "Permet de lire, modifier et supprimer les notes et les tâches et de déléguer du travail.",
+    "Allows reading, editing and deleting notes.": "Permet de lire, modifier et supprimer les notes.",
+    "Access ends when revoked or when the server restarts.": "L’accès prend fin à la révocation ou au redémarrage du serveur.",
+    "This HTTP connection is unencrypted. Use HTTPS for privacy.": "Cette connexion HTTP n’est pas chiffrée. Utilisez HTTPS pour protéger vos données.",
+    "Could not change access. Refresh Devices and try again.": "Impossible de modifier l’accès. Actualisez Appareils et réessayez.",
+    "Ask Reflexio about your notes in chat. Manage the folder on the server.": "Interrogez Reflexio sur vos notes dans le chat. Gérez le dossier sur le serveur.",
+    "Access changed. Your draft is still here. Review it before saving.": "L’accès a changé. Vérifiez votre brouillon avant de l’enregistrer.",
+    "Restore workspace access to save this assignment.": "Rétablissez l’accès à l’espace de travail pour enregistrer cette affectation.",
+    "On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.": "Sur le serveur, autorisez l’accès dans Réglages → Appareils ou activez le partage limité dans Réglages → Tâches.",
+    "Let all paired devices view tasks and manage personal tasks. Assignments stay read-only unless you grant full workspace access. Use HTTPS for privacy.": "Les appareils jumelés peuvent voir les tâches et gérer les tâches personnelles. Les tâches déléguées restent en lecture seule sans accès complet. Utilisez HTTPS pour protéger vos données."
   }
 }
