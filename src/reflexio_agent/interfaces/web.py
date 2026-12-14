@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 from keyring.errors import KeyringError
 
-from reflexio_agent.components import FILES, digest
+from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
 from reflexio_agent.configuration.profile import read_profile, update_profile
@@ -128,6 +128,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/host-decision": SESSION_ID,
     "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
     "/retry": {**SESSION_ID, "reply": str},
+    "/undo-skill": {"id": str, "event": str},
     "/stop": SESSION_ID,
     "/new": SESSION_ID,
 }
@@ -812,6 +813,31 @@ def serve(
                 raise RequestTooLarge()
             return args, document_size
 
+        def undo_skill(self, session, event_id):
+            if not self.access().workspace:
+                return self.reply(403, {})
+            try:
+                with session.run_lock():
+                    # Resolve the change from the journal, never an arbitrary component target.
+                    events = session.events()
+                    if any(e["kind"] == "skill_undone" and e["data"] == event_id for e in events):
+                        return self.reply(200, True)
+                    event = next(
+                        (e for e in events if e["kind"] == "skill_updated" and e["id"] == event_id),
+                        None,
+                    )
+                    if not event:
+                        return self.reply(404, {})
+                    undo(str(UUID(event["data"]["change"])))
+                    session.add(event["run"], "skill_undone", event_id)
+            except Timeout:
+                return self.reply(409, {})
+            except (ValueError, FileNotFoundError):
+                return self.reply(410, {})
+            except OSError:
+                return self.reply(503, {})
+            return self.reply(200, True)
+
         def chat_input(self, session, args, document_size):
             if self.path == "/retry":
                 attachment = session.retry_document(args["reply"])
@@ -1378,6 +1404,8 @@ def serve(
                         },
                     )
                 s = Session(args.get("id") or str(uuid4()))
+                if self.path == "/undo-skill":
+                    return self.undo_skill(s, args["event"])
                 if self.path == "/terminal":
                     if not host_commands or args["action"] not in {"close", "send", "interrupt"}:
                         raise ValueError("Invalid terminal action")

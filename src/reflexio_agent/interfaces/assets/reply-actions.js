@@ -1,4 +1,48 @@
-/* exported copyChatText, createReplyActions */
+/* exported previewText, copyChatText, createReplyActions */
+// Sandboxed documents have no accessible live DOM. Extract labels for Find
+// and Read Aloud without mounting the markup or loading its resources.
+function previewText(card) {
+  const template = document.createElement("template");
+  template.innerHTML = card.querySelector(":scope > pre").textContent;
+  const fragment = template.content;
+  const hidden = style => style.display === "none" || ["hidden", "collapse"].includes(style.visibility);
+  const excluded = [...fragment.querySelectorAll("script, style, noscript, [hidden], [aria-hidden=true]")];
+  // Resolve simple author rules in source order, then apply inline overrides.
+  const styles = new Map();
+  function apply(element, style) {
+    const values = styles.get(element) || {};
+    for (const property of ["display", "visibility"]) {
+      if (style[property]) values[property] = style[property];
+    }
+    styles.set(element, values);
+  }
+  for (const style of fragment.querySelectorAll("style")) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(style.textContent);
+    for (const rule of sheet.cssRules) {
+      if (!rule.selectorText || !(rule.style.display || rule.style.visibility)) continue;
+      try {
+        for (const element of fragment.querySelectorAll(rule.selectorText)) apply(element, rule.style);
+      }
+      catch { /* Some stylesheet selectors cannot be queried in a fragment. */ }
+    }
+  }
+  for (const element of fragment.querySelectorAll("[style]")) apply(element, element.style);
+  for (const [element, style] of styles) {
+    if (hidden(style)) element.remove();
+  }
+  for (const element of excluded) element.remove();
+  for (const details of fragment.querySelectorAll("details:not([open])")) {
+    const summary = details.querySelector(":scope > summary");
+    details.replaceChildren(summary || "");
+  }
+  const label = fragment.querySelector("[aria-label]")?.getAttribute("aria-label") ||
+    fragment.querySelector("img[alt]")?.getAttribute("alt") || fragment.querySelector("svg title")?.textContent;
+  for (const title of fragment.querySelectorAll("title")) title.remove();
+  for (const block of fragment.querySelectorAll("text, div, p, li, h1, h2, h3, td, br")) block.append(" ");
+  return fragment.textContent.trim() || label || "";
+}
+
 async function copyChatText(value, trigger) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
   const text = document.createElement("textarea");
@@ -178,9 +222,16 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
-        for (const controls of content.querySelectorAll(".reply-actions, .code-toolbar, .code-preview-body, template")) controls.remove();
+        for (const card of content.querySelectorAll(".code-card:is(.previewing, .awaiting-preview):has(.document-preview)")) {
+          card.replaceWith(document.createTextNode(previewText(card) + " "));
+        }
+        for (const controls of content.querySelectorAll(
+          ".reply-actions, .code-toolbar, :is(.previewing, .awaiting-preview) > pre, template"
+        )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
-        speak(event.id, content.textContent.trim(), feedback);
+        const text = content.textContent.trim();
+        if (text || reading?.id === event.id) speak(event.id, text, feedback);
+        else feedback.textContent = localize("Read aloud unavailable");
       };
     }
     for (const button of row.querySelectorAll("button")) {

@@ -3538,6 +3538,70 @@
       } else chooseAccount(provider, slot, adding);
     };
     setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden);
+    function skillNotice(section, session, event, undone) {
+      const name = event.data.skill;
+      const label = node("small", localize(event.data.removed ? "Removed skill" : "Saved skill") + " · " + name);
+      section.append(label);
+      if (undone) {
+        label.textContent = localize("Skill change undone") + " · " + name;
+        return;
+      }
+      if (!workspace || !event.id || !event.data.change) return;
+      const button = node("button", localize("Undo"));
+      button.type = "button";
+      button.setAttribute("aria-label", localize("Undo") + " · " + name);
+      const status = node("span", "");
+      status.setAttribute("role", "status");
+      section.append(button, status);
+      button.onclick = async () => {
+        button.disabled = true;
+        status.textContent = localize("Undoing…");
+        try {
+          await post("/undo-skill", {id: session, event: event.id});
+          button.remove();
+          label.remove();
+          status.textContent = localize("Skill change undone") + " · " + name;
+          void loadSkillCommands();
+        } catch (error) {
+          const stale = error.status === 410 || error.status === 404;
+          button.hidden = stale;
+          button.disabled = false;
+          status.textContent = localize(stale ? "This change can no longer be undone."
+            : error.status === 409 ? "Wait for the current reply to finish." : "Couldn’t undo. Try again.");
+        }
+      };
+    }
+    function openCodePreview(card, automatic) {
+      const rendered = card.querySelector(".rendered-code");
+      const body = node("div", "");
+      body.className = "code-preview-body";
+      if (rendered?.classList.contains("document-preview")) {
+        const frame = document.createElement("iframe");
+        frame.title = localize("HTML document preview");
+        // Static previews never opt in to script execution, even when reopened.
+        const interactive = rendered.classList.contains("interactive") && !automatic;
+        frame.setAttribute("sandbox", interactive ? "allow-scripts" : "");
+        if (automatic) frame.loading = "lazy";
+        frame.referrerPolicy = "no-referrer";
+        frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
+        const policy = "default-src 'none'; " + (interactive ? "script-src 'unsafe-inline'; " : "") +
+          "style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
+        frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' +
+          '<style>img,svg{max-width:100%}body>svg:only-child{display:block;margin:auto;height:auto;max-height:calc(100vh - 16px)}</style>' +
+          card.querySelector(":scope > pre").textContent;
+        body.replaceChildren(frame);
+      } else {
+        body.replaceChildren(rendered ? rendered.content.cloneNode(true) : card.querySelector(":scope > pre").cloneNode(true));
+      }
+      for (const link of body.querySelectorAll("a")) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      }
+      card.append(body);
+      card.querySelector(".code-language").textContent = localize("Preview");
+      card.classList.add("previewing");
+      card.classList.toggle("automatic-preview", automatic);
+    }
     el("article").addEventListener("click", async event => {
       const button = event.target.closest("button[data-code]");
       if (!button) return;
@@ -3559,31 +3623,13 @@
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       } else if (button.dataset.code === "back") {
-        card.querySelector(".code-preview-body").remove();
-        card.classList.remove("previewing");
+        card.querySelector(".code-preview-body")?.remove();
+        card.classList.remove("previewing", "automatic-preview", "awaiting-preview");
+        card.querySelector(".code-language").textContent = card.dataset.language;
         card.querySelector('[data-code="preview"]').focus({preventScroll: true});
       } else {
-        const rendered = card.querySelector(".rendered-code");
-        const body = node("div", "");
-        body.className = "code-preview-body";
-        if (rendered?.classList.contains("document-preview")) {
-          const frame = document.createElement("iframe");
-          frame.title = localize("HTML document preview");
-          frame.setAttribute("sandbox", "allow-scripts");
-          frame.referrerPolicy = "no-referrer";
-          frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
-          const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
-          frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' + pre.textContent;
-          body.replaceChildren(frame);
-        } else {
-          body.replaceChildren(rendered ? rendered.content.cloneNode(true) : pre.cloneNode(true));
-        }
-        for (const link of body.querySelectorAll("a")) {
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-        }
-        card.append(body);
-        card.classList.add("previewing");
+        card.classList.remove("awaiting-preview");
+        openCodePreview(card, false);
         card.querySelector('[data-code="back"]').focus({preventScroll: true});
       }
       updateJumpToLatest();
@@ -3779,7 +3825,7 @@
     }, true);
     new ResizeObserver(() => {
       viewportHeight = transcriptView.clientHeight;
-      if (followLatest && !transcriptView.querySelector(".previewing")) scrollToLatest();
+      if (followLatest && !transcriptView.querySelector(".previewing:not(.automatic-preview)")) scrollToLatest();
       else updateJumpToLatest();
     }).observe(transcriptView);
     jumpToLatest.onclick = () => {
@@ -4265,6 +4311,7 @@
       const userTurns = new Map();
       const runStarts = new Map();
       const shownActivity = new Set();
+      const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
       let fallbackPosition = Infinity, sentPosition = Infinity;
@@ -4302,7 +4349,7 @@
         if (
           (activityKinds.has(e.kind) && !forecast) ||
           ["usage", "request", "learning_error", "title_error", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval"].includes(e.kind) ||
-          e.kind === "title_updated" ||
+          e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
         )
@@ -4412,6 +4459,19 @@
             }
             if (e.kind === "draft") toolbar.querySelector('[data-code="preview"]').hidden = true;
             card.prepend(toolbar);
+            const rendered = card.querySelector(".rendered-code");
+            if (!rendered || !["html", "htm", "svg"].includes(card.dataset.extension)) continue;
+            if (e.kind === "draft") {
+              // Never mount partial markup or flash a growing block of source.
+              card.replaceChildren(node("small", localize("Loading…")));
+            } else if (rendered.classList.contains("interactive")) {
+              card.classList.add("awaiting-preview");
+              const play = card.querySelector('[data-code="preview"]');
+              play.append(localize("Preview"));
+            } else if (rendered.classList.contains("document-preview") || rendered.content.textContent.trim() ||
+                       rendered.content.querySelector("progress, meter, [style]")) {
+              openCodePreview(card, true);
+            }
           }
           for (const link of s.querySelectorAll("a")) {
             link.target = "_blank";
@@ -4438,8 +4498,7 @@
         } else if (e.kind === "memory_updated") {
           s.append(node("small", (e.data.removed ? "Removed memory · " : "Saved memory · ") + e.data.memory));
         } else if (e.kind === "skill_updated") {
-          s.append(node("small", (e.data.removed ? "Removed skill · " : "Saved skill · ") + e.data.skill));
-          s.append(node("pre", "/undo " + e.data.change));
+          skillNotice(s, active, e, undoneSkills.has(e.id));
         } else if (e.kind === "candidates" && Array.isArray(e.data)) {
           s.append(node("small", "Proposed changes"));
           s.append(node("p", e.data.length ? "Review a proposal with /show before applying it." : "No changes proposed."));
@@ -4536,7 +4595,7 @@
         for (const section of a.children) {
           if (section.dataset.eventId &&
               (section.dataset.kind === "user" || (sameSession &&
-                (section.dataset.replyLanguage === document.documentElement.lang || section.querySelector(".previewing"))))) {
+                (section.dataset.replyLanguage === document.documentElement.lang || section.querySelector(".previewing:not(.automatic-preview)"))))) {
             connected.set(section.dataset.eventId, section);
           }
         }
@@ -4577,7 +4636,7 @@
       } else {
         a.replaceChildren(transcript);
       }
-      if (!a.querySelector(".previewing")) {
+      if (!a.querySelector(".previewing:not(.automatic-preview)")) {
         if (keepScroll) a.scrollTop = scrollTop;
         else scrollToLatest();
       }

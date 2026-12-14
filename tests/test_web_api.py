@@ -440,6 +440,7 @@ JSON_POSTS = [
     "/stop",
     "/send",
     "/retry",
+    "/undo-skill",
     "/new",
 ]
 
@@ -467,6 +468,7 @@ def test_malformed_post_bodies_are_client_errors(host):
         "/browser-decision": {"allow": True},
         "/send": {"text": "hi"},
         "/retry": {"reply": "turn"},
+        "/undo-skill": {"id": session, "event": "turn"},
     }
     for path, valid in required.items():
         known = {"id": session} if path in {"/browser-decision", "/send", "/retry"} else {}
@@ -654,6 +656,10 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
             == 403
         )
         assert client.post("/tasks", json={"action": "read"}).status_code == 403
+        assert (
+            client.post("/undo-skill", json={"id": str(uuid4()), "event": "unknown"}).status_code
+            == 403
+        )
         assert client.get("/keep-awake").status_code == 403
         assert client.post("/keep-awake", json={"mode": "always"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})

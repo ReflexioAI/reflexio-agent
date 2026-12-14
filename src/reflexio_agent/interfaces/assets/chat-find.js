@@ -1,3 +1,4 @@
+/* global previewText */
 /* exported createChatFind */
 function createChatFind(chat, transcript) {
   const bar = chat.querySelector("#chatFind");
@@ -6,7 +7,8 @@ function createChatFind(chat, transcript) {
   let matches = [], current = 0;
 
   function searchable(parent, getStyle) {
-    if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body, .previewing > pre, [hidden]")) return false;
+    if (parent.classList.contains("preview-caption")) return true;
+    if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body:not(.automatic-preview > *), :is(.previewing, .awaiting-preview) > pre, [hidden]")) return false;
     for (let detail = parent.closest("details:not([open])"); detail;
       detail = detail.parentElement.closest("details:not([open])")) {
       if (!detail.querySelector(":scope > summary")?.contains(parent)) return false;
@@ -25,6 +27,14 @@ function createChatFind(chat, transcript) {
     const escape = value => value.replace(/[.*+?^$\\{}()|[\]]/g, "\\$&");
     const literal = new RegExp(escape(text), "giu");
     const prose = new RegExp(text.split(/[ \t\r\n\f]+/).map(escape).join("[ \\t\\r\\n\\f]+"), "giu");
+    // Show the matching text beside the isolated frame during search.
+    for (const frame of transcript.querySelectorAll('.code-preview-body > iframe[sandbox=""]')) {
+      if (frame.nextElementSibling) continue;
+      const caption = document.createElement("div");
+      caption.className = "preview-caption";
+      caption.textContent = previewText(frame.closest(".code-card"));
+      frame.after(caption);
+    }
     const found = [];
     const styles = new WeakMap();
     const getStyle = element => {
@@ -79,6 +89,8 @@ function createChatFind(chat, transcript) {
 
   function draw(reveal) {
     const active = matches[current];
+    const caption = active?.startContainer.parentElement.closest(".preview-caption");
+    for (const item of transcript.querySelectorAll(".preview-caption")) item.hidden = item !== caption;
     for (const step of steps) step.disabled = matches.length < 2;
     const text = active
       ? localize("{current} of {total}").replace("{current}", current + 1).replace("{total}", matches.length)
@@ -120,6 +132,7 @@ function createChatFind(chat, transcript) {
   function close(restoreFocus = false) {
     if (bar.hidden) return;
     bar.hidden = true;
+    for (const item of transcript.querySelectorAll(".preview-caption")) item.remove();
     query.value = status.textContent = "";
     current = 0;
     matches = [];

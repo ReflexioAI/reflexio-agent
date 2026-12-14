@@ -1633,7 +1633,84 @@ def test_chat_command_menu_and_background_review(chat_page: Page):
     )
     expect(transcript.get_by_role("status")).to_have_count(0)
     expect(transcript).to_contain_text("Saved skill · answer-first")
-    expect(transcript).to_contain_text("/undo example-id")
+    expect(transcript).not_to_contain_text("/undo")
+    expect(transcript).not_to_contain_text("example-id")
+
+
+@pytest.mark.parametrize("removed", [False, True])
+def test_skill_notice_undo_reverses_only_recorded_change(chat_page, tmp_path, monkeypatch, removed):
+    from uuid import uuid4
+
+    from reflexio_agent.components import digest, install_learned_skill, target
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    name = "outfit-recommendation-images"
+    body = (
+        f"---\nname: {name}\ndescription: Use for outfit recommendations\n---\n"
+        "Show the recommended layers in a full-body illustration.\n"
+    )
+    path = target("skills", name)
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Next time I ask about outfits, show me pictures.")
+    session.add(run, "assistant", "I’ll show both looks.")
+    change = install_learned_skill(name, body, ["u"], None)
+    if removed:
+        change = install_learned_skill(name, None, ["u"], digest(body))
+    assert change
+    session.add(run, "skill_updated", {"skill": name, "removed": removed, "change": change})
+    session.add(run, "finished", "complete")
+    page = chat_page
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.evaluate("(id) => localStorage.session = id", session.id)
+    page.reload()
+    notice = page.locator("article [data-kind=skill_updated]")
+    expect(notice).to_contain_text(("Removed skill" if removed else "Saved skill") + " · " + name)
+    expect(page.locator("article")).not_to_contain_text(change)
+    undo = notice.get_by_role("button", name="Undo")
+    draft = page.locator("#chat textarea")
+    draft.fill("Unsent question")
+    with session.run_lock():
+        undo.click()
+        expect(notice).to_contain_text("Wait for the current reply to finish.")
+    expect(undo).to_be_enabled()
+    undo.click()
+    expect(notice).to_contain_text("Skill change undone")
+    expect(undo).to_have_count(0)
+    expect(draft).to_have_value("Unsent question")
+    assert (path.read_text() if path.exists() else None) == (body if removed else None)
+    page.reload()
+    expect(notice).to_have_text("Skill change undone · " + name)
+    expect(page.locator("article")).not_to_contain_text(change)
+    assert [row["kind"] for row in session.events()].count("skill_undone") == 1
+
+
+def test_skill_notice_preserves_newer_edits(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.components import install_learned_skill, target
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    name = "outfit-images"
+    body = f"---\nname: {name}\ndescription: When discussing layers\n---\nDraw the outfit.\n"
+    change = install_learned_skill(name, body, ["u"], None)
+    session = Session(str(uuid4()))
+    session.add("r", "skill_updated", {"skill": name, "removed": False, "change": change})
+    newer = body + "Include sneakers."
+    target("skills", name).write_text(newer)
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    row = chat_page.locator("[data-kind=skill_updated]")
+    button = row.get_by_role("button", name="Undo")
+    chat_page.route("**/undo-skill", lambda route: route.abort(), times=1)
+    button.click()
+    expect(row).to_contain_text("Couldn’t undo. Try again.")
+    button.click()
+    expect(row).to_contain_text("This change can no longer be undone.")
+    expect(button).to_be_hidden()
+    assert target("skills", name).read_text() == newer
 
 
 def test_sidebar_section_labels(chat_page: Page):
@@ -2251,6 +2328,10 @@ def test_model_composed_html_replays_in_chat(chat_page, tmp_path, monkeypatch):
     expect(visual.locator("img, script")).to_have_count(0)
     expect(chat_page.locator(".markdown pre")).to_contain_text("<p>Example code</p>")
     card = chat_page.locator(".code-card")
+    expect(card.locator(".code-language")).to_have_text("Preview")
+    expect(card.locator(".code-preview-body > p")).to_have_text("Example code")
+    expect(card.locator("pre")).to_be_hidden()
+    card.get_by_role("button", name="Back to code").click()
     expect(card.locator(".code-language")).to_have_text("HTML")
     expect(card.locator("code .nt").first).to_be_visible()
     wrap = card.get_by_role("button", name="Wrap lines")
@@ -2356,6 +2437,106 @@ def test_saved_rich_reply_grid_spacing_and_disclosure(chat_page, tmp_path, monke
     expect(visual.get_by_text("More focus")).to_be_visible()
 
 
+@pytest.mark.parametrize("width,theme", [(1100, "light"), (390, "dark")])
+def test_static_outfit_preview_streams_without_source_and_keeps_following(
+    chat_page, tmp_path, monkeypatch, width, theme
+):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Can you render a person with your recommended wearing?")
+    source = (
+        "<!doctype html><html><head><style>svg {display:block;margin:auto}</style></head>"
+        '<body><svg viewBox="0 0 150 240" aria-label="Tomorrow’s outfit">'
+        '<circle cx="75" cy="28" r="17" fill="#985c40"/>'
+        '<path fill="#ffffff" d="M52 52H98V120H52Z"/>'
+        '<path fill="#f3dfbd" d="M32 55L67 49V128H46V85L32 128L16 122Z"/>'
+        '<path fill="#4477aa" d="M47 127H103L99 215H80L75 150L70 215H51Z"/>'
+        "</svg></body></html>"
+    )
+    intro = "Here’s tomorrow’s outfit.\n\n```html\n"
+    session.write_draft(intro + source[:120])
+    page = chat_page
+    page.set_viewport_size({"width": width, "height": 780})
+    page.evaluate(
+        "([id, theme]) => {localStorage.session=id;localStorage.theme=theme}", [session.id, theme]
+    )
+    page.reload()
+    card = page.locator("article .code-card")
+    expect(card).to_contain_text("Loading…")
+    expect(card.locator("pre, iframe")).to_have_count(0)
+    draft = page.locator("#chat textarea")
+    draft.fill("Keep this draft")
+    session.clear_draft()
+    session.add(run, "assistant", intro + source + "\n```")
+    frame = card.frame_locator("iframe")
+    expect(frame.locator("svg")).to_be_visible()
+    expect(frame.locator("path").last).to_have_css("fill", "rgb(68, 119, 170)")
+    expect(card.locator("iframe")).to_have_attribute("sandbox", "")
+    expect(card.locator("pre")).to_be_hidden()
+    expect(draft).to_be_focused()
+    expect(draft).to_have_value("Keep this draft")
+    assert card.evaluate("n => n.getBoundingClientRect().width <= innerWidth")
+    session.add(str(uuid4()), "assistant", "Next reply. " * 200 + "Still visible.")
+    expect(page.get_by_text("Still visible.")).to_be_visible()
+    page.wait_for_function(
+        "() => {const a=document.querySelector('#chat article');"
+        "return a.scrollHeight-a.clientHeight-a.scrollTop < 3}"
+    )
+    card.get_by_role("button", name="Back to code").click()
+    assert card.locator("pre").text_content() == source + "\n"
+    session.add(str(uuid4()), "assistant", "Later reply.")
+    expect(page.get_by_text("Later reply.")).to_be_visible()
+    expect(card.locator("pre")).to_be_visible()
+    card.get_by_role("button", name="Preview", exact=True).click()
+    expect(frame.locator("svg")).to_be_visible()
+
+
+def test_styled_fragment_and_svg_preview_preserve_the_chat(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<style>p{color:#765432}.extra{display:none}"
+        ".extra.active{display:block}</style><p class='extra active'>Fleece</p>"
+        "<details><summary>More</summary>Hidden notes</details>"
+        "<div class='extra'>Hidden notes</div>"
+        "<span style='visibility:hidden'>Private</span>\n```\n\n"
+        "```svg\n<svg viewBox='0 0 30 30'><title>Badge</title>"
+        "<circle r='10' cx='15' cy='15'/></svg>\n```",
+    )
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    cards = chat_page.locator(".code-card")
+    expect(cards.first.frame_locator("iframe").locator("p")).to_have_css(
+        "color", "rgb(118, 84, 50)"
+    )
+    expect(cards.last.frame_locator("iframe").locator("circle")).to_be_visible()
+    expect(chat_page.locator("article style, article script")).to_have_count(0)
+    chat_page.route("**/speech", lambda route: route.abort())
+    with chat_page.expect_request("**/speech") as request:
+        chat_page.get_by_role("button", name="Read aloud", exact=True).click()
+    assert request.value.post_data_json["text"].split() == ["Fleece", "More", "Badge"]
+    chat_page.keyboard.press("Control+f")
+    find = chat_page.locator("#chatFind input")
+    find.fill("Fleece")
+    expect(chat_page.locator('#chatFind [role="status"]')).to_have_text("1 of 1")
+    expect(chat_page.locator(".preview-caption:visible")).to_have_text("Fleece More")
+    find.fill("Hidden notes")
+    expect(chat_page.locator('#chatFind [role="status"]')).to_have_text("No matches")
+    find.press("Escape")
+    expect(chat_page.locator(".preview-caption")).to_have_count(0)
+
+
 def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monkeypatch):
     from uuid import uuid4
 
@@ -2382,6 +2563,7 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     expect(button).to_be_visible()
     expect(chat_page.locator("iframe")).to_have_count(0)
     button.click()
+    expect(button).to_be_hidden()
     frame = chat_page.frame_locator(".code-card iframe")
     chat_page.evaluate("document.documentElement.dataset.theme = 'light'")
     frame.get_by_text("Calculate").click()
@@ -2399,6 +2581,9 @@ def test_full_html_document_runs_only_in_open_preview(chat_page, tmp_path, monke
     expect(frame.locator("output")).to_have_text("210 min")
     chat_page.get_by_role("button", name="Back to code").click()
     expect(chat_page.locator(".code-card iframe")).to_have_count(0)
+    button.click()
+    expect(button).to_be_hidden()
+    expect(chat_page.locator(".code-card iframe")).to_have_count(1)
 
 
 def test_reply_actions_copy_read_pause_resume_and_retry(chat_page, tmp_path, monkeypatch):

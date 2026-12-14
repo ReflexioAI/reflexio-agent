@@ -1,6 +1,14 @@
 {
   "label": "日本語",
   "messages": {
+    "Saved skill": "スキルを保存しました",
+    "Removed skill": "スキルを削除しました",
+    "Undo": "元に戻す",
+    "Undoing\u2026": "元に戻しています…",
+    "Skill change undone": "スキルの変更を元に戻しました",
+    "This change can no longer be undone.": "この変更はもう元に戻せません。",
+    "Couldn\u2019t undo. Try again.": "元に戻せませんでした。もう一度お試しください。",
+    "Wait for the current reply to finish.": "現在の返信が終わるまでお待ちください。",
     "Update your photo, contact details and personal introduction.": "写真や連絡先、Reflexio に伝える自己紹介を編集します。",
     "Choose your language and how Reflexio runs commands.": "言語と Reflexio のコマンド実行方法を選びます。",
     "Choose which updates you receive and when.": "受け取る通知とそのタイミングを選びます。",
