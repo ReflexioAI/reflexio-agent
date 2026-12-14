@@ -230,8 +230,13 @@ def _write(kind, name, body, expected, *, backup=False):
             _history_file(name, "pending.json"),
             json.dumps({"before": expected, "after": digest(body)}),
         )
+    if kind == "subagents" and old is None:
+        # A reused name can have orphaned state after a manual deletion.
+        path.with_name("activity.json").unlink(missing_ok=True)
     if body is None:
         path.unlink(missing_ok=True)
+        if kind == "subagents":
+            path.with_name("activity.json").unlink(missing_ok=True)
     else:
         _replace_text(path, body)
     if backup:

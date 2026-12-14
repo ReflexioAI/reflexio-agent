@@ -611,3 +611,46 @@ def test_dashboard_reports_load_and_delete_failures(chat_page: Page, tmp_path):
     page.route(f"**/{fragile}", lambda route: route.fulfill(status=500, json={}))
     rows.first.click()
     expect(page.locator("#drawerStatus")).to_have_text("Could not load this item.")
+
+
+def test_specialist_management(chat_page, tmp_path):
+    page = chat_page
+    path = tmp_path / "subagents" / "auditor" / "instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"Review totals\r\nCheck tax")
+    page.get_by_role("button", name="Open dashboard").click()
+    page.locator('[data-collection="subagents"]').click()
+    page.locator("#dashboardTable tbody tr").filter(has_text="auditor").click()
+    drawer = page.locator("#dashboardDrawer")
+
+    def click(name):
+        drawer.get_by_role("button", name=name, exact=True).click()
+
+    for action in ("Retire", "Restore", "Retire"):
+        expect(
+            drawer.locator("details summary").filter(has_text="Manage specialist")
+        ).to_be_visible()
+        expect(drawer.get_by_role("button", name=action, include_hidden=True)).to_be_hidden()
+        drawer.get_by_text("Manage specialist").click()
+        click(action)
+        expect(drawer.locator("#drawerActions details[open]")).to_have_count(0)
+    click("Edit")
+    click("Cancel")
+    click("Edit")
+    drawer.get_by_role("textbox").fill("Check dates")
+    page.keyboard.press("Escape")
+    confirm_dialog = page.get_by_role("dialog", name="Confirm action")
+    confirm_dialog.get_by_role("button", name="Cancel").click()
+    expect(drawer.get_by_role("textbox")).to_have_value("Check dates")
+    click("Save")
+    expect(drawer.locator("pre")).to_have_text("Check dates")
+    assert path.read_text() == "Check dates"
+    click("Edit")
+    path.write_text("External edit")
+    drawer.get_by_role("textbox").fill("Overwrite")
+    click("Save")
+    expect(drawer.get_by_role("status")).to_contain_text("changed")
+    assert path.read_text() == "External edit"
+    click("Close details")
+    confirm_dialog.get_by_role("button", name="Discard").click()
+    expect(drawer).to_be_hidden()

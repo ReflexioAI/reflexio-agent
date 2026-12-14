@@ -164,3 +164,26 @@ of an interactive program. Styling and complex full-screen interactions may
 differ from a native terminal. On service shutdown, managed processes are
 stopped. After an unexpected disconnect, ask for the job's status. An unknown
 outcome needs verification before retrying.
+
+## Delegating to specialists
+
+For example, ask “Split the release review between a rollback reviewer and a test
+reviewer. Have a third specialist combine their findings.” Expand **Activity**
+to see which assignments are waiting, running, complete, skipped or failed.
+Independent assignments run in parallel. A worker can use its own copy of the
+workspace and read installed resources. It cannot control the shared browser
+or host. Its files disappear when it finishes. The parent gets its answer.
+
+After successful work, a model review can propose a specialist for recurring
+tasks. This costs one model request when the budget allows. Use `/show ID` to
+review the proposed instructions and `/apply ID` to approve them. You can also
+ask directly to propose a specialist. In a new chat, ask for the saved name
+or let the agent choose a relevant role.
+
+Open **Dashboard → Subagents** on the host to edit a role, inspect its last
+50 recorded results, retire it from future delegation, restore it or delete it.
+Ratings reflect the model's assessment. They are not independent verification.
+Keep reusable lessons under `## Specialist memory` in the instructions.
+Review proposed refinements before applying them. A saved specialist starts
+each assignment with its instructions and the supplied context. Its history
+contains timestamps, ratings and instruction revisions, without transcripts.

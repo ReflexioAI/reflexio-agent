@@ -8,6 +8,7 @@ from reflexio_agent.components import FILES, digest, target
 from reflexio_agent.configuration import home
 from reflexio_agent.context.lexical import fuse, unicode_matches
 from reflexio_agent.skills import metadata
+from reflexio_agent.subagents import library
 
 
 def _memory_excerpt(body: str) -> str:
@@ -43,8 +44,10 @@ class Catalog:
                     entry = target(kind, name)
                     if not entry.is_file() or entry.stat().st_size > 200000:
                         continue
+                    if kind == "subagents" and library.info(name)["retired"]:
+                        continue
                     body = entry.read_text()
-                except (FileNotFoundError, ValueError):
+                except (OSError, ValueError):
                     continue
                 if kind == "skills":
                     try:
