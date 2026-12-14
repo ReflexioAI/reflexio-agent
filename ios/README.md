@@ -68,7 +68,39 @@ shares it immediately with the page over an unencrypted connection. Use HTTPS
 for the native review step and access to personal records.
 
 The notification test schedules a local alert ten seconds later. Return to
-the Home Screen to see it. Server pushes are not configured.
+the Home Screen to see it.
+
+## Alarms and reminders
+
+In iPhone chat, ask “Wake me up at 8 AM tomorrow.” Tap **Review alarm**,
+check the date and time, then **Set alarm**. Allow alarms the first time.
+Wait for the scheduling confirmation. On iOS 26 or later, AlarmKit rings
+on that iPhone with Stop and a nine-minute Snooze. Use Clock on older iPhones.
+A reminder is a local notification and can be silenced by Focus or sound settings.
+
+For an open task, choose **Set iPhone alert** from its menu. Check the
+time and choose Alarm or Reminder. Task due dates alone never ring.
+These are independent, one-time alerts. Changing or completing a task
+does not reschedule or cancel them. Manage them in **Alarms & reminders**
+from Settings or the connection screen, even offline. Chat history contains
+the proposal and does not track the phone’s current alarm state.
+
+## Optional chat updates
+
+Local alerts work without Apple Push Notification service (APNs).
+To receive a generic update when a chat sent from this iPhone finishes,
+add the Push Notifications capability to the signed app in Xcode and
+configure the server environment with `REFLEXIO_APNS_TEAM_ID`,
+`REFLEXIO_APNS_KEY_ID` and `REFLEXIO_APNS_KEY_FILE` (path to the private
+.p8 key outside the repository). The default topic is ai.reflexio.iphone.
+Override with `REFLEXIO_APNS_TOPIC` if needed. Use the default sandbox
+for development and `REFLEXIO_APNS_ENV=production` for distribution.
+
+Over HTTPS with workspace access, choose **Settings → Permissions →
+Enable chat updates**. The server keeps the push token in memory for
+this connection. Revoking access clears it. The server respects task
+notification preferences and skips updates during quiet hours.
+Chat text is excluded. This does not relay every desktop notification.
 
 ## Scope
 

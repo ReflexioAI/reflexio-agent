@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ReflexioApp: App {
+    @UIApplicationDelegateAdaptor(PhonePush.self) var push
     var body: some Scene {
         WindowGroup { Home() }
     }
@@ -46,6 +47,7 @@ struct Home: View {
                     } else if !address.isEmpty {
                         Text("Use the private IPv4 address and port printed by Reflexio.").foregroundStyle(.secondary)
                     }
+                    NavigationLink { PhoneAlerts(draft: PhoneAlert()) } label: { Label("Alarms & reminders", systemImage: "alarm") }
                     Button { permissions = true } label: {
                         Label("Permissions", systemImage: "hand.raised")
                     }
@@ -147,7 +149,17 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure) }
+        .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure, connection: connection) }
+        .sheet(item: $connection.phoneAlert) { draft in
+            NavigationStack {
+                PhoneAlerts(draft: draft)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { connection.phoneAlert = nil }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $connection.importing) { ImportSheet(connection: connection) }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {

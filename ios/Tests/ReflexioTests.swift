@@ -3,6 +3,35 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testIndependentAlarmLabels() {
+        let first = UUID().uuidString
+        let second = UUID().uuidString
+        defer {
+            PhoneAlert.alarmLabels.removeValue(forKey: first)
+            PhoneAlert.alarmLabels.removeValue(forKey: second)
+        }
+        PhoneAlert.alarmLabels[first] = "School"
+        PhoneAlert.alarmLabels[second] = "Flight"
+        XCTAssertEqual(PhoneAlert.alarmLabels[first], "School")
+        PhoneAlert.alarmLabels.removeValue(forKey: first)
+        XCTAssertEqual(PhoneAlert.alarmLabels[second], "Flight")
+    }
+
+    func testPhoneProposal() throws {
+        let id = UUID()
+        let args = ["kind": "alarm", "title": "Wake up", "at": "2030-01-17T08:00", "id": id.uuidString]
+        let alert = try XCTUnwrap(PhoneAlert.proposal(args))
+        XCTAssertEqual(alert.id, id)
+        XCTAssertEqual(alert.kind, .alarm)
+        XCTAssertEqual(Calendar.current.component(.hour, from: alert.date), 8)
+        for (key, value) in [("id", "bad"), ("at", ""), ("at", "2030-02-30T08:00"), ("kind", "other")] {
+            var invalid = args
+            invalid[key] = value
+            XCTAssertNil(PhoneAlert.proposal(invalid))
+        }
+        XCTAssertNotNil(PhoneAlert.proposal(["kind": "reminder", "title": "Read", "at": ""]))
+    }
+
     func testServerAddress() throws {
         let host = try XCTUnwrap(Server(" https://192.168.1.4:8766/ "))
         XCTAssertTrue(host.secure)

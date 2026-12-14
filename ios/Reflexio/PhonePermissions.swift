@@ -69,6 +69,8 @@ final class PhoneLocation: NSObject, ObservableObject, CLLocationManagerDelegate
 
 struct PhonePermissions: View {
     let secure: Bool?
+    var connection: Connection? = nil
+    @EnvironmentObject private var push: PhonePush
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var location = PhoneLocation()
@@ -136,6 +138,7 @@ struct PhonePermissions: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
+                    NavigationLink("Alarms & reminders") { PhoneAlerts(draft: PhoneAlert()) }
                     access("Notifications", "bell", notifications == .notDetermined,
                            notifications != .denied && notifications != .notDetermined, notification: true) {
                         _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -157,7 +160,19 @@ struct PhonePermissions: View {
                         }
                     }
                 } footer: {
-                    Text("This tests local alerts only. Server push notifications aren’t connected.")
+                    Text("The test checks local notifications. Alarms have a separate permission, requested when you first set one.")
+                }
+                if let connection, secure == true {
+                    Section {
+                        Button(connection.pushEnabled ? "Turn off chat updates" : "Enable chat updates") {
+                            run {
+                                let token = connection.pushEnabled ? "" : try await push.register()
+                                try await connection.setPush(token: token)
+                            }
+                        }
+                    } footer: {
+                        Text("Shares a push token with this server for this connection. Sends a generic alert when a chat finishes in the background. Requires Apple push setup on the server and in the app.")
+                    }
                 }
 
             }

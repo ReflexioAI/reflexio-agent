@@ -3575,3 +3575,27 @@ def test_specialist_progress(chat_page):
     header = chat_page.locator('details[data-activity-key^="activity-"] > summary')
     expect(header).to_contain_text("Skipped ×1")
     expect(header).to_contain_text("1 failed")
+
+
+def test_phone_alarm_confirmation(chat_page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+    from reflexio_agent.tools.notifications import phone_proposal
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    proposal = phone_proposal(
+        dict(op="alarm", message="Wake up", at="2030-01-01T08:00"), "2029-12-31T22:00"
+    )
+    session.add(str(uuid4()), "tool_result", dict(tool="notify", result=proposal))
+    chat_page.evaluate("(id) => localStorage.session = id", session.id)
+    chat_page.reload()
+    expect(chat_page.get_by_text("Confirm on iPhone", exact=False)).to_be_visible()
+    chat_page.add_init_script(
+        "document.addEventListener('DOMContentLoaded',()=>document.documentElement.setAttribute('data-phone-alerts',''))"
+    )
+    chat_page.reload()
+    button = chat_page.get_by_role("button", name=re.compile("Review alarm"))
+    expect(button).to_be_visible()
+    assert button.evaluate("el => JSON.parse(el.dataset.phoneAlert)") == proposal

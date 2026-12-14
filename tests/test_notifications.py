@@ -292,3 +292,67 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     page.locator("#alertRefresh").click()
     expect(master).to_be_enabled()
     expect(master).to_be_checked()
+
+
+@pytest.mark.unit
+def test_phone_proposal(clock):
+    cap = Capabilities(phone_time="2027-01-05T22:00")
+    assert "iPhone local time" in build_system_prompt([], cap)
+    assert not cap.delegated().phone_time
+    args = dict(op="alarm", message="Wake up", at="2027-01-06T08:00")
+    assert alerts.phone_proposal(args, cap.phone_time)["status"] == "needs confirmation on iPhone"
+    for bad in ({"at": cap.phone_time}, {"at": "invalid"}, {"message": ""}, {"op": "task"}):
+        with pytest.raises(ValueError):
+            alerts.phone_proposal(args | bad, cap.phone_time)
+
+
+@pytest.mark.unit
+def test_phone_push(clock, monkeypatch, tmp_path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from reflexio_agent.interfaces import apple_push, devices
+
+    registry = devices.DevicePresence()
+    state = registry.observe("a" * 32, "", False, scheme="https")
+    key = state["connection"]
+    token = "ab" * 32
+    assert not registry.phone_push(key, token)
+    registry.approve(state["code"], True)
+    with pytest.raises(ValueError):
+        registry.phone_push(key, "bad")
+    assert registry.phone_push(key, token) == registry.phone_push(key) == token
+    assert not registry.phone_push(key, "")
+    registry.phone_push(key, token)
+    registry.approve(state["code"], False)
+    assert not registry.phone_push(key)
+    apple_push.send("invalid")
+    path = tmp_path / "test.p8"
+    path.write_bytes(
+        ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    for field, value in (("KEY_FILE", str(path)), ("TEAM_ID", "TEST"), ("KEY_ID", "TEST")):
+        monkeypatch.setenv("REFLEXIO_APNS_" + field, value)
+    calls = []
+
+    def post(self, url, *, headers, json):
+        calls.append(json)
+        assert headers["authorization"].startswith("bearer ")
+        return httpx.Response(400)
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    monkeypatch.setattr(apple_push, "datetime", clock)
+    apple_push._provider_token.cache_clear()
+    apple_push.send(token)
+    assert not calls
+    clock.current += timedelta(hours=12)
+    apple_push.send(token)
+    assert calls == [{"aps": {"alert": "Reflexio has a chat update.", "sound": "default"}}]
+    apple_push._provider_token.cache_clear()
+    path.unlink()
+    apple_push.send(token)
+    assert len(calls) == 1

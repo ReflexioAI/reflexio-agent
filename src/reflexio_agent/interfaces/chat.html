@@ -1059,6 +1059,10 @@
       if (launchExchange) await launchExchange;
       const headers = {...options.headers, Authorization: "Bearer " + sessionStorage.access};
       if (!local && sessionStorage.reflexioConnection) headers["X-Reflexio-Connection"] = sessionStorage.reflexioConnection;
+      if (document.documentElement.hasAttribute("data-phone-alerts") && (path === "/send" || path === "/retry")) {
+        const now = new Date();
+        headers["X-Reflexio-Phone-Time"] = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
       const response = await fetch(path, {...options, headers});
       if (path === "/models" && response.status === 403) location.replace(loginPath);
       return response;
@@ -2929,6 +2933,7 @@
       Unarchive: "M4 10v10h16V10M12 15V3m-5 5 5-5 5 5",
       Complete: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
       Reopen: "M4 4v6h6M4 10a8 8 0 1 1 1 7",
+      "Set iPhone alert": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2",
       "Open task": "M14 4h6v6m0-6-10 10M10 5H4v15h15v-6",
       "View run": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 8l6 4-6 4z",
       "Open chat": "M3 4h18v13H9l-6 4z",
@@ -2948,6 +2953,14 @@
           run();
         };
         taskOptions.append(button);
+        return button;
+      }
+      if (!item.done && document.documentElement.hasAttribute("data-phone-alerts")) {
+        const alert = action("Set iPhone alert", () => {});
+        alert.dataset.phoneAlert = JSON.stringify({
+          kind: "reminder", title: Array.from(item.title).slice(0,120).join(""),
+          at: item.due ? item.due + "T" + (item.time || "08:00") : "",
+        });
       }
       action("Copy", async () => {
         const text = [item.title, item.content].filter(Boolean).join("\n");
@@ -4271,6 +4284,18 @@
             working && lastRun?.kind === "started" && lastRun.run === e.run ? "In progress" :
               "No result recorded";
           transcript.append(activitySection(steps, unresolvedStatus, active));
+        }
+        if (e.kind === "tool_result" && e.data?.tool === "notify" && e.data.result?.type === "iphone.alert") {
+          const proposal = e.data.result;
+          const label = proposal.kind === "alarm" ? "Review alarm" : "Review reminder";
+          const phone = document.documentElement.hasAttribute("data-phone-alerts");
+          const card = node(phone ? "button" : "p", [phone ? label : "Confirm on iPhone", proposal.title, proposal.at.replace("T", " ")].join(" · "));
+          if (phone) {
+            card.type = "button";
+            card.dataset.phoneAlert = JSON.stringify(proposal);
+          }
+          transcript.append(card);
+          continue;
         }
         const forecast = e.kind === "tool_result" && (e.forecast ||
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));

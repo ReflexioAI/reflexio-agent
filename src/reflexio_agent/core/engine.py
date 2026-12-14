@@ -188,6 +188,8 @@ class Environment:
             outcomes = plan.execute(jobs, self.requests, self.event, self.run_assignment)
             proposals = library.evaluate(self, jobs, outcomes, source)
             return {"results": outcomes, "proposals": proposals}
+        if tool == "notify" and self.capabilities.phone_time:
+            return notifications.phone_proposal(args, self.capabilities.phone_time)
         if tool == "notify" and self.capabilities.notifications:
             self.requests.check()
             return notifications.execute(self.session.id, args)
