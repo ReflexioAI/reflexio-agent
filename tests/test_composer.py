@@ -84,3 +84,32 @@ def test_scoped_model_switches_and_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_MODEL", base["model"])
     with pytest.raises(ValueError, match="REFLEXIO_MODEL"):
         save_default(base, {**base, "model": "gpt-5"})
+
+
+@pytest.mark.unit
+def test_live_default_and_custom_endpoint_undo(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import settings, setup
+    from reflexio_agent.models.choices import options, resolve, save_default
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    endpoint = "http://localhost:8010/v1"
+    setup.write_config({"provider": "openai", "model": "local-model", "base_url": endpoint})
+    monkeypatch.setattr(
+        setup,
+        "credential",
+        lambda action, key: "saved" if key in {endpoint, setup.ENDPOINTS["anthropic"]} else "",
+    )
+    base = choices(settings())
+    claude = options()["anthropic"]
+    changed = save_default(base, claude)
+    assert options()["openai"] == base
+    with pytest.raises(ValueError, match="connection changed"):
+        resolve(settings(), {**base, "followDefault": True}, host=True)
+    assert save_default(changed, base) == base
+    save_default(base, {**base, "model": "new-local"})
+    assert resolve(settings(), {**base, "followDefault": True}, host=True)["model"] == "new-local"
+    assert resolve(settings(), base, host=True)["model"] == "local-model"
+    monkeypatch.setenv("REFLEXIO_MODEL", "gpt-5")
+    assert options()["anthropic"]["model"] == claude["model"]
+    with pytest.raises(ValueError, match="REFLEXIO_MODEL"):
+        save_default(choices(settings()), claude)

@@ -17,7 +17,7 @@ def read_config() -> dict:
     return (yaml.safe_load(path.read_text()) or {}) if path.exists() else {}
 
 
-def settings(config: dict | None = None) -> dict:
+def settings(config: dict | None = None, *, model_override: bool = True) -> dict:
     root = home()
     config = read_config() if config is None else config
     env = dotenv_values(root / ".env", interpolate=False)
@@ -45,6 +45,8 @@ def settings(config: dict | None = None) -> dict:
     }
     values["endpoint_override"] = os.getenv("REFLEXIO_BASE_URL") or env.get("REFLEXIO_BASE_URL")
     for key in ("model", "base_url", "otlp_endpoint", "calls"):
+        if key == "model" and not model_override:
+            continue
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
     if provider == "anthropic" and values["base_url"].rstrip("/") != "https://api.anthropic.com/v1":

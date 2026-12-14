@@ -1365,6 +1365,8 @@ def serve(
                         )
                     try:
                         return self.reply(200, save_default(args["base"], args["selection"]))
+                    except OSError:
+                        return self.reply(500, {"error": "Could not save the default model."})
                     except ValueError as exc:
                         return self.reply(400, {"error": str(exc)})
                 if self.path == "/settings":

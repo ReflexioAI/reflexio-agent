@@ -94,7 +94,7 @@ def overview():
     }
 
 
-def selection(provider):
+def selection(provider, *, allow_saved_endpoint=False):
     config = read_config()
     old = config.get("provider", "openai")
     if old != provider:
@@ -106,7 +106,12 @@ def selection(provider):
     if effective["provider"] != provider:
         raise ValueError("Change REFLEXIO_PROVIDER in your environment or .env before switching.")
     endpoint = ENDPOINTS.get(provider, chatgpt.API)
-    if effective["base_url"].rstrip("/") != endpoint:
+    saved_endpoint = (
+        allow_saved_endpoint
+        and provider == "openai"
+        and effective["base_url"] == config.get("base_url")
+    )
+    if effective["base_url"].rstrip("/") != endpoint and not saved_endpoint:
         raise ValueError("Setup uses the official endpoint. Check your base_url overrides.")
     return config
 

@@ -290,8 +290,9 @@ function setupModels(api, post, current, local, refreshSettings) {
   const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
   let menu, model, effort, currentRow;
   const levelLabel = value => localize(value === "default" ? "Auto" : value[0].toUpperCase() + value.slice(1));
-  const modelLabel = id => (!menu.custom && names[id]) || id || localize("Model ID");
-  const levels = () => menu.models[model] || [];
+  const knownName = id => Object.hasOwn(names, id) && names[id];
+  const modelLabel = id => (!menu.custom && knownName(id)) || id || localize("Model ID");
+  const levels = () => Object.hasOwn(menu.models, model) ? menu.models[model] : [];
 
   function updateSummary() {
     byId("modelName").textContent = modelLabel(model);
@@ -356,12 +357,12 @@ function setupModels(api, post, current, local, refreshSettings) {
   const notice = byId("modelNotice"), error = byId("modelError"), save = byId("saveModel");
   const providers = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
   const next = new Map();
-  let base, menus, source, loading = 0, opening = 0;
+  let base, snapshot, menus, source, loading = 0, opening = 0;
   const reset = byId("resetModel");
   const key = id => "chat-model." + id;
   const same = (a, b) => a && b && a.provider === b.provider && a.endpoint === b.endpoint && a.account === b.account;
   const compact = m => ({provider: m.provider, endpoint: m.endpoint, account: m.account, model: m.model,
-    effort: m.effort ?? (m.models?.[m.model]?.includes("medium") ? "medium" : "default")});
+    effort: m.effort ?? (m.models && Object.hasOwn(m.models, m.model) && m.models[m.model].includes("medium") ? "medium" : "default")});
   function stored(id) {
     try { return JSON.parse(localStorage.getItem(key(id))); }
     catch { return null; }
@@ -374,17 +375,23 @@ function setupModels(api, post, current, local, refreshSettings) {
       if (choice.switchFrom && same(choice.switchFrom, base)) return {...choice, switchFrom: compact(base)};
     }
     // Let the server reject a stale override instead of silently routing to another provider.
-    return choice || (base && compact(base));
+    return choice || (base && {...compact(base), followDefault: true});
   }
   function describe(choice) {
     if (!choice) return localize("Model unavailable");
-    return [providers[choice.provider], names[choice.model] || choice.model,
+    return [providers[choice.provider], knownName(choice.model) || choice.model,
       choice.effort !== "default" && levelLabel(choice.effort)].filter(Boolean).join(" · ");
   }
   function sync() {
     byId("defaultModelName").textContent = describe(base && compact(base));
     byId("chatModel").textContent = describe(selection());
     if (notice.dataset.session !== current()) notice.hidden = true;
+  }
+  function unavailable() {
+    closePanel();
+    scope.disabled = provider.disabled = modelRow.disabled = save.disabled = true;
+    effortRow.hidden = reset.hidden = true;
+    error.textContent = localize("Model unavailable");
   }
   async function loadModels() {
     const version = ++loading;
@@ -399,7 +406,7 @@ function setupModels(api, post, current, local, refreshSettings) {
       if (version !== loading) return;
       base = null;
       byId("modelName").textContent = localize("Model unavailable");
-      modelRow.disabled = effortRow.hidden = true;
+      unavailable();
       byId("composerStatus").textContent = err.message;
     }
     sync();
@@ -414,16 +421,16 @@ function setupModels(api, post, current, local, refreshSettings) {
     custom.value = model;
     closePanel();
     updateSummary();
-    byId("modelWarning").textContent = same(menu, base) ? "" :
+    byId("modelWarning").textContent = same(menu, picker.open ? snapshot : base) ? "" :
       localize("This provider will receive your messages and relevant chat history.");
   }
   function selectScope() {
-    const choice = scope.value === "default" ? compact(base) :
-      scope.value === "session" ? stored(current()) || compact(base) : selection();
+    const choice = scope.value === "default" ? compact(snapshot) :
+      scope.value === "session" ? stored(current()) || compact(snapshot) : selection();
     const available = menus[choice.provider];
-    const valid = same(available, choice) && (!choice.switchFrom || same(choice.switchFrom, base));
-    provider.value = valid ? choice.provider : base.provider;
-    setChoice(menus[provider.value], valid ? choice : compact(base));
+    const valid = same(available, choice) && (!choice.switchFrom || same(choice.switchFrom, snapshot));
+    provider.value = valid ? choice.provider : snapshot.provider;
+    setChoice(menus[provider.value], valid ? choice : compact(snapshot));
   }
   provider.onchange = () => setChoice(menus[provider.value], compact(menus[provider.value]));
   scope.onchange = selectScope;
@@ -446,28 +453,28 @@ function setupModels(api, post, current, local, refreshSettings) {
       }
     };
   }
-  async function changeDefault(value, expected = compact(base)) {
+  async function changeDefault(value, expected) {
     const result = await post("/model-default", {base: expected, selection: value});
     ++loading;
     base = result;
     if (!byId("preferences").hidden) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
   }
   async function apply(clear = false) {
-    if (save.disabled || !model.trim()) return;
+    if (save.disabled || !model.trim() || !snapshot || !base) return;
     picker.inert = true;
     save.disabled = true;
     const id = current(), mode = scope.value;
-    const old = compact(base), prior = stored(id), pending = next.get(id);
+    const old = compact(snapshot), prior = stored(id), pending = next.get(id);
     const value = clear ? old : {...compact(menu), model, effort};
-    if (!clear && !same(menu, base)) value.switchFrom = old;
+    if (!clear && !same(menu, snapshot)) value.switchFrom = old;
     try {
       if (mode === "default") {
-        await changeDefault(value);
+        await changeDefault(value, old);
       } else if (mode === "once") next.set(id, value);
       else {
-        next.delete(id);
         if (clear) localStorage.removeItem(key(id));
         else localStorage.setItem(key(id), JSON.stringify(value));
+        next.delete(id);
       }
       if (source && source === draft.value) {
         draft.value = "";
@@ -509,7 +516,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     const requested = query.includes("faster model") ? {chatgpt:"sol",openai:"gpt-5-mini",anthropic:"sonnet"}[menu.provider] :
       query.replace(/^(?:please )?(?:\/model|switch to|use|make|set)\s*/, "").replace(/ (?:for |my default).*$/, "").replace(/[.!?]$/, "");
     const candidates = Object.values(menus).flatMap(m => Object.keys(m.models).map(id => ({m, id})));
-    const target = candidates.find(({id}) => [id, names[id]].some(x => x && normalize(x) === normalize(requested))) ||
+    const target = candidates.find(({id}) => [id, knownName(id)].some(x => x && normalize(x) === normalize(requested))) ||
       candidates.find(({m,id}) => /^(claude|opus|sonnet|chatgpt|sol|astra)$/.test(requested) && (normalize(id).includes(normalize(requested)) || providers[m.provider].toLowerCase() === requested));
     if (match && levels().includes(match[1])) {
       effort = match[1];
@@ -536,7 +543,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     picker.showModal();
     await loadModels();
     if (!picker.open || token !== opening) return;
-    if (!base) { error.textContent = localize("Model unavailable"); return; }
+    if (!base) return unavailable();
     let extra;
     if (local) {
       try {
@@ -545,6 +552,8 @@ function setupModels(api, post, current, local, refreshSettings) {
       } catch { /* Session choices still work without account management. */ }
     }
     if (!picker.open || token !== opening) return;
+    if (!base) return unavailable();
+    snapshot = base;
     menus = {...extra, [base.provider]: base};
     provider.replaceChildren(...Object.keys(menus).map(k => new Option(providers[k], k)));
     byId("providerChoice").hidden = provider.length < 2;
@@ -583,7 +592,7 @@ function setupModels(api, post, current, local, refreshSettings) {
   byId("modelSettingsButton").onclick = () => void open("default");
   byId("cancelModel").onclick = () => picker.close();
   save.onclick = () => apply();
-  reset.onclick = () => { setChoice(base, compact(base)); void apply(true); };
+  reset.onclick = () => { setChoice(snapshot, compact(snapshot)); void apply(true); };
   picker.onclose = () => { if (!picker.open) { ++opening; closePanel(); source = ""; } };
   document.addEventListener("interface-language-change", () => { if (menu) updateSummary(); sync(); });
   return {open, command, sent, sync, selection, loadModels};

@@ -2,7 +2,14 @@
 
 from filelock import FileLock
 
-from reflexio_agent.configuration import home, read_config, selected_slot, settings, setup
+from reflexio_agent.configuration import (
+    credential_slot,
+    home,
+    read_config,
+    selected_slot,
+    settings,
+    setup,
+)
 
 EFFORTS = ("low", "medium", "high")
 MODELS = {
@@ -53,10 +60,10 @@ def connection(provider, current):
         raise ValueError("Choose a configured provider.")
     if provider == current["provider"]:
         return current
-    config = settings(setup.selection(provider))
-    slot = config.get("selected_accounts", {}).get(provider, "")
+    config = settings(setup.selection(provider, allow_saved_endpoint=True), model_override=False)
+    key = setup.account(provider) if provider == "chatgpt" else config["base_url"]
     try:
-        saved = setup.credential("get", setup.setup_key(provider, slot, config))
+        saved = setup.credential("get", credential_slot(config, provider, key))
     except Exception as exc:
         raise ValueError("Could not access the saved account.") from exc
     if not saved:
@@ -80,6 +87,10 @@ def resolve(current, selection, *, host):
     if host and isinstance(selection, dict) and "switchFrom" in selection:
         check_base(current, selection["switchFrom"])
         current = connection(selection.get("provider"), current)
+    elif isinstance(selection, dict) and selection.get("followDefault") is True:
+        # Resolve the latest model without letting a stale page silently change accounts.
+        menu = choices(current)
+        selection = {**selection, "model": menu["model"], "effort": menu["effort"]}
     return for_turn(current, selection)
 
 
@@ -97,7 +108,11 @@ def save_default(base, selection):
         check_base(current, base)
         provider = selection.get("provider")
         selected = for_turn(connection(provider, current), selection)
-        config = read_config() if provider == current["provider"] else setup.selection(provider)
+        config = (
+            read_config()
+            if provider == current["provider"]
+            else setup.selection(provider, allow_saved_endpoint=True)
+        )
         config.update(model=selected["model"], effort=selected["effort"])
         result = settings(config)
         if result["model"] != selected["model"]:

@@ -884,6 +884,8 @@ def test_custom_model_and_failed_send_keep_draft(chat_page: Page):
     page.locator("#chat textarea").press("Enter")
     page.locator("#pickModel").click()
     model = page.get_by_role("textbox", name="Model ID")
+    model.fill("constructor")
+    expect(page.locator("#pickEffort")).to_be_hidden()
     model.fill("local-chat")
     model.press("Enter")
     expect(page.locator("#modelName")).to_have_text("local-chat")
