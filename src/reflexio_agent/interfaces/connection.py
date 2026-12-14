@@ -78,7 +78,7 @@ def verify_link(url: str, local=False):
     return f"{origin}/?client=desktop#{key}"
 
 
-def open_client():
+def open_client(launch=None):
     key = secrets.token_urlsafe(32)
 
     active_link = ""
@@ -189,7 +189,7 @@ def open_client():
                 active_link = local
                 # Only the verified local renderer bootstraps the loopback picker capability.
                 start = target.replace("#", f"&picker={server.server_port}#") + "." + key
-            desktop.open_window(start)
+            (launch or desktop.open_window)(start)
         finally:
             server.shutdown()
             thread.join()

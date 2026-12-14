@@ -11,6 +11,12 @@ Reflexio is a self-improving personal AI agent you can use from a web browser on
 
 ## Install
 
+**Mac preview** · If you have a [locally built disk image](docs/development.md#mac-desktop-preview), open it, drag **Reflexio Agent** into **Applications**, eject the image, and open the app. The app starts a local service automatically or connects to one already running. On a new profile, choose an account under **Settings → AI providers**.
+
+Closing the window keeps Reflexio running. Use the menu bar icon to reopen, restart, turn on **Open at Login**, or quit. Quitting stops only the service the app started. The bundled service accepts connections from this Mac only. To share with your phone, start the CLI service first using the network instructions below.
+
+### Terminal installation
+
 Install the agent service once on a Mac or Linux computer. On that computer, open a terminal with Git installed and run:
 
 ```sh

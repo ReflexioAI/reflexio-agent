@@ -12,9 +12,14 @@ if (process.platform === "linux") {
 
 app.whenReady().then(async () => {
   // The launcher passes the private connection-screen URL via stdin.
-  process.stdin.setEncoding("utf8");
   let url = "";
-  for await (const chunk of process.stdin) url += chunk;
+  if (app.reflexioLauncher) {
+    url = await app.reflexioLauncher.start();
+    if (!url) return;
+  } else {
+    process.stdin.setEncoding("utf8");
+    for await (const chunk of process.stdin) url += chunk;
+  }
   if (!/^http:\/\/127\.0\.0\.1:\d+\/(?:\?client=desktop&picker=\d+)?#[-_A-Za-z0-9]{43}(?:\.[-_A-Za-z0-9]{43})?$/.test(url)) {
     dialog.showErrorBox("reflexio agent", "Start the desktop app with reflexio-agent desktop.");
     app.exit(1);
@@ -121,7 +126,7 @@ app.whenReady().then(async () => {
     if (!mac || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return {code: 1};
     // The helper lives alongside the versioned Electron runtime directories.
-    const helper = join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
+    const helper = app.reflexioLauncher ? join(process.resourcesPath, "Reflexio Location.app/Contents/MacOS/applet") : join(process.execPath, "../../../../../Reflexio Location.app/Contents/MacOS/applet");
     return new Promise(resolve => {
       execFile(helper, [], {timeout: 65000, maxBuffer: 4096}, (error, output) => {
         if (error) return resolve({code: 2});
@@ -269,6 +274,7 @@ app.whenReady().then(async () => {
         isChatTarget(next)) return;
     event.preventDefault();
   });
+  app.reflexioLauncher?.attach(win);
   win.once("ready-to-show", () => win.show());
   try {
     await win.loadURL(url);
