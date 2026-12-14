@@ -63,10 +63,17 @@ final class ReflexioTests: XCTestCase {
                 const rect = document.querySelector(selector).getBoundingClientRect();
                 return rect.width >= 44 && rect.height >= 44;
             };
-            return [large('#sidebarToggle'), large('footer .phone-action'),
+            let submitted = false;
+            document.querySelector('#chat form').onsubmit = event => {
+                event.preventDefault();
+                submitted = true;
+            };
+            document.querySelector('textarea').value = 'Unfinished draft';
+            document.querySelector('footer .phone-action').click();
+            return [!submitted, large('#sidebarToggle'), large('footer .phone-action'),
                     !!document.querySelector('.sidebar-toolbar #agentHost')];
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Bool], [true, true, true])
+        XCTAssertEqual(result as? [Bool], [true, true, true, true])
     }
 
     @MainActor func testSidebarSwipe() async throws {

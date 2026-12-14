@@ -142,6 +142,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         const shortcuts = document.querySelector('#chat > header #shortcuts');
         function action(label, symbol, onTap) {
             const button = document.createElement('button');
+            button.type = 'button';
             button.className = 'phone-action';
             button.setAttribute('aria-label', label);
             button.textContent = symbol;
