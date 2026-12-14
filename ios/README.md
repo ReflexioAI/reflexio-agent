@@ -29,7 +29,8 @@ identifier in project.yml before generating. The generated project is ignored.
    to your own service. HTTP **Same network** links use a separate code and
    expose chat and pairing to the network. Avoid sensitive content over HTTP.
 3. Open a conversation. The **+** beside the message box on HTTPS opens **From iPhone**.
-   Choose a source, grant access when prompted and review the copy. Edit text
+   Choose **Camera**, **Photos**, or **Files**. Tap **More from iPhone** for
+   records such as calendar events. Grant access when prompted and review the copy. Edit text
    to remove anything private. **Attach to draft** gives the server-provided
    page the copy. **Send** stores it in chat and can share it with the AI
    provider. Use **Cancel** before attaching to keep the copy on the phone.
@@ -51,7 +52,9 @@ change previous choices. Returning to the app refreshes the status.
 Apple keeps Health read access private. Review step access in Health.
 To dictate with the keyboard, enable **Settings → General → Keyboard → Enable
 Dictation** on iPhone. Web microphone recording and native imports need HTTPS.
-Over HTTP the **+** explains this requirement.
+On HTTP, **+** opens the ordinary WebKit upload picker. Selecting a file
+shares it immediately with the page over an unencrypted connection. Use HTTPS
+for the native review step and access to personal records.
 
 The notification test schedules a local alert ten seconds later. Return to
 the Home Screen to see it. Server pushes are not configured.
@@ -67,10 +70,11 @@ the Home Screen to see it. Server pushes are not configured.
   CSV up to 16,000 bytes. Direct Wallet queries require a separate
   [FinanceKit entitlement](https://developer.apple.com/financekit/).
 - Device info includes model family, OS version, locale and time zone.
-  Use **Take photo** or **Choose photo** to review a resized JPEG.
+  Use **Camera** or **Photos** to review a resized JPEG.
   The system picker shares only the selected photo. **Approximate location**
-  requests one location and rounds it to two decimal places for preview. The ordinary web file picker remains
-  separate from the native import menu.
+  requests one location and rounds it to two decimal places for preview. **Files** accepts
+  PDF and DOCX up to 10 MB, text up to 16 KB, and PNG, JPEG or WebP up to
+  20 MB. Images are converted to JPEG before attaching.
 - Tap a web reference in a reply to open the system browser. Use desktop or web chat for snippet and task downloads.
 - All native imports are initiated on the phone. There is no background
   polling or agent-initiated access to phone records.
@@ -80,7 +84,7 @@ the Home Screen to see it. Server pushes are not configured.
 Use a disposable server and test data. Verify a wrong code stays on the
 pairing screen and the matching code opens chat. Confirm a conversation
 appears on the computer too. Disconnect and reconnect. Try an unreachable
-address and retry. Check that **+** on HTTP opens Permissions without offering imports.
+address and retry. Check that **+** on HTTP opens the system upload picker. Cancel and verify the draft is unchanged.
 
 On HTTPS, deny Calendar access and expect a permissions message. Enable it
 in Settings, preview a test event, cancel and check that the draft is unchanged.

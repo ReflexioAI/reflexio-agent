@@ -3,7 +3,7 @@ import HealthKit
 import UIKit
 
 enum ImportError: LocalizedError {
-    case denied, unavailable, empty, busy, invalidFile
+    case denied, unavailable, empty, busy, invalidFile, fileSize(Int)
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +11,8 @@ enum ImportError: LocalizedError {
         case .unavailable: return String(localized: "This source is unavailable on this device or connection.")
         case .empty: return String(localized: "No readable records. Check the source app and its permissions.")
         case .busy: return String(localized: "Open chat, wait for any reply to finish and remove any existing attachment first.")
+        case .fileSize(let maximum):
+            return String(localized: "Choose a nonempty file up to \(ByteCountFormatter.string(fromByteCount: Int64(maximum), countStyle: .file)).")
         case .invalidFile: return String(localized: "Choose a UTF-8 CSV up to 16 KB.")
         }
     }
@@ -20,24 +22,27 @@ struct Records {
     static let limit = 16_000
 
     static func csv(_ url: URL) throws -> String {
+        let data = try read(url, maximum: limit)
+        guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { throw ImportError.invalidFile }
+        return text
+    }
+
+    static func read(_ url: URL, maximum: Int) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         var failure: NSError?
-        var result: Result<String, Error> = .failure(ImportError.invalidFile)
+        var result: Result<Data, Error> = .failure(ImportError.invalidFile)
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { local in
-            result = Result { try readCSV(local) }
+            result = Result {
+                let file = try FileHandle(forReadingFrom: local)
+                defer { try? file.close() }
+                guard let data = try file.read(upToCount: maximum + 1), !data.isEmpty,
+                      data.count <= maximum else { throw ImportError.fileSize(maximum) }
+                return data
+            }
         }
         if let failure { throw failure }
         return try result.get()
-    }
-
-    private static func readCSV(_ url: URL) throws -> String {
-        let file = try FileHandle(forReadingFrom: url)
-        defer { try? file.close() }
-        guard let data = try file.read(upToCount: limit + 1), data.count <= limit,
-              !data.contains(0), let text = String(data: data, encoding: .utf8),
-              !text.isEmpty else { throw ImportError.invalidFile }
-        return text
     }
 
     static func requestSteps() async throws -> HKHealthStore {
