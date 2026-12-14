@@ -1,5 +1,6 @@
 """Recent authenticated client activity for the running service."""
 
+import hashlib
 import re
 import secrets
 import threading
@@ -56,11 +57,59 @@ class DevicePresence:
         # The client-provided display ID never authorizes a request. Bind grants to
         # a separate server-issued key, kept only for this connection's lifetime.
         self.grants: dict[tuple[str, str], tuple[str, Access]] = {}
+        self.pairs: dict[tuple[str, str], str] = {}
+        self.owners: dict[tuple[str, str], str] = {}
         self.push_tokens: dict[str, str] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
-    def access(self, scheme: str, key: str) -> Access:
+    def pair(self, scheme: str) -> str:
+        bearer = secrets.token_urlsafe(32)
         with self.lock:
+            if len(self.pairs) >= MAX_CLIENTS:
+                self._forget(*next(iter(self.pairs)))
+            self.pairs[scheme, bearer] = hashlib.sha256(bearer.encode()).hexdigest()
+        return bearer
+
+    def paired(self, scheme, bearer):
+        with self.lock:
+            return (scheme, bearer) in self.pairs
+
+    def proof_key(self, scheme, selector):
+        with self.lock:
+            return next(
+                (
+                    key
+                    for (protocol, key), digest in self.pairs.items()
+                    if scheme == protocol and digest == selector
+                ),
+                None,
+            )
+
+    def _forget(self, scheme, bearer):
+        self.pairs.pop((scheme, bearer))
+        for client, owner in list(self.owners.items()):
+            if owner == bearer and client[0] == scheme:
+                self.owners.pop(client)
+                self.grants.pop(client)
+                self.push_tokens.pop(client[1], None)
+                self.devices.pop((False, client[1]), None)
+
+    def disconnect(self, code=None):
+        with self.lock:
+            if code is None:
+                for pair in list(self.pairs):
+                    self._forget(*pair)
+                return
+            for client, (label, _) in self.grants.items():
+                if label == code:
+                    self._forget(client[0], self.owners[client])
+                    return
+            raise ValueError("Connection expired.")
+
+    def access(self, scheme: str, key: str, bearer="") -> Access:
+        with self.lock:
+            if self.owners.get((scheme, key)) != bearer:
+                return Access.PAIRED
             return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
 
     def phone_push(self, key: str, token: str | None = None) -> str:
@@ -92,6 +141,7 @@ class DevicePresence:
         ipad=False,
         scheme="",
         connection="",
+        bearer="",
     ) -> dict:
         if not isinstance(device_id, str) or not re.fullmatch(r"[a-f0-9]{32}", device_id):
             raise ValueError("Invalid device identifier.")
@@ -105,8 +155,11 @@ class DevicePresence:
         result = {}
         with self.lock:
             if not local and scheme:
-                if (scheme, connection) not in self.grants:
+                if bearer and (scheme, bearer) not in self.pairs:
+                    raise ValueError("Connection expired.")
+                if self.owners.get((scheme, connection)) != bearer:
                     connection = secrets.token_urlsafe(32)
+                    self.owners[scheme, connection] = bearer
                     result["connection"] = connection
                     self.grants[scheme, connection] = (secrets.token_hex(6).upper(), Access.PAIRED)
                 code, role = self.grants[scheme, connection]
@@ -124,6 +177,7 @@ class DevicePresence:
                 if not oldest[0]:
                     self.push_tokens.pop(oldest[1], None)
                     for protocol in ("http", "https"):
+                        self.owners.pop((protocol, oldest[1]), None)
                         self.grants.pop((protocol, oldest[1]), None)
         return result
 

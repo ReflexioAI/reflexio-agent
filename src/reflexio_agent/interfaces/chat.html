@@ -214,6 +214,24 @@
         <h1>Devices</h1>
         <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
       </header>
+      <p class="settings-hint" id="externalService" hidden>Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.</p>
+      <section id="networkSharing" class="settings-card settings-group" hidden>
+        <div class="settings-row">
+          <div><label for="shareNetwork">Allow connections on local network</label>
+            <p class="settings-hint" id="networkHint">Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.</p>
+          </div>
+          <input id="shareNetwork" class="settings-switch" type="checkbox" role="switch" aria-describedby="networkHint">
+        </div>
+        <div id="shareDetails" hidden>
+          <div class="settings-row">
+            <div><h2>Pairing code</h2><output id="shareCode"></output></div>
+            <button type="button" id="rotateCode" title="Regenerate pairing code" aria-label="Regenerate pairing code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+          </div>
+          <p class="settings-hint">Scan to open in a browser or enter the server address in the app. Then enter the pairing code.</p>
+          <div id="shareLinks"></div>
+        </div>
+        <p class="settings-status" id="networkStatus" role="status"></p>
+      </section>
       <section id="connectionAccess" class="settings-card" hidden>
         <div class="settings-row">
           <div><h2 id="connectionRole">Paired device</h2><p class="settings-hint" id="connectionCode"></p></div>
@@ -2340,6 +2358,54 @@
       }
       if (!tasks.hidden && !tasksLoading && !taskEditor.open) void loadTasks();
     }
+    const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
+    let sharingBusy = false;
+    async function loadSharing(action, code) {
+      if (!local || sharingBusy) return;
+      sharingBusy = true;
+      shareNetwork.disabled = el("#rotateCode").disabled = true;
+      try {
+        const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
+        el("#networkSharing").hidden = !state.managed;
+        el("#externalService").hidden = state.managed !== false;
+        if (!state.managed) return;
+        shareNetwork.checked = state.enabled;
+        el("#shareDetails").hidden = !state.links.length;
+        el("#shareCode").textContent = state.code.replace(/^(...)(...)/, "$1 $2");
+        networkStatus.textContent = state.enabled && !state.links.length ? localize("Connect to a private network and turn sharing off and on again.") : "";
+        el("#shareLinks").replaceChildren(...state.links.map(({url, qr}) => {
+          const row = node("div", "");
+          row.className = "settings-row";
+          const image = node("img", "");
+          image.alt = localize("Server address");
+          image.src = qr;
+          const address = node("div", "");
+          address.append(node("h2", localize("Server address")), node("span", url));
+          const copy = node("button", "");
+          copy.title = localize("Copy server address");
+          copy.setAttribute("aria-label", copy.title);
+          copy.append(lineIcon(taskIcons.Copy));
+          copy.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(url);
+              networkStatus.textContent = localize("Copied");
+            } catch { void showMessagePopup(url); }
+          };
+          row.append(image, address, copy);
+          return row;
+        }));
+        if (action) await refreshDevices();
+      } catch {
+        if (action) {
+          if (action === "disable" || action === "enable") shareNetwork.checked = action === "disable";
+          networkStatus.textContent = localize("Could not update sharing. Check your network and try again.");
+        }
+      } finally {
+        sharingBusy = shareNetwork.disabled = el("#rotateCode").disabled = false;
+      }
+    }
+    shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");
+    el("#rotateCode").onclick = () => loadSharing("rotate");
     async function changeAccess(device, button) {
       const enabled = !device.workspace;
       button.disabled = true;
@@ -2380,6 +2446,15 @@
           const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
           button.onclick = () => changeAccess(device, button);
           line.append(label, button);
+          if (!el("#networkSharing").hidden) {
+            const disconnect = node("button", localize("Disconnect"));
+            disconnect.onclick = async () => {
+              if (await showMessagePopup(localize("Disconnect this device and regenerate the pairing code?"), localize("Disconnect"))) {
+                await loadSharing("disconnect", device.code);
+              }
+            };
+            line.append(disconnect);
+          }
           row.append(line);
         }
         return row;
@@ -2419,7 +2494,7 @@
     }
     el("#devicesNav").onclick = () => {
       showSettingsPage(devicesPage);
-      void refreshDevices();
+      void loadSharing().then(() => refreshDevices());
     };
     const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
     const vaultDialogStatus = el("#vaultDialogStatus"), vaultCancel = el("#vaultCancel");

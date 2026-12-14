@@ -57,7 +57,7 @@ def main():
         threading.Thread(target=client, args=(link,), daemon=True).start()
 
     try:
-        serve(0, False, "", lan=False, on_ready=ready)
+        serve(0, False, "", lan=False, on_ready=ready, manage_sharing=True)
     except SystemExit:
         # Another launcher can win the service lock during imports.
         if not running():

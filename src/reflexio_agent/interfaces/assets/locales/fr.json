@@ -961,6 +961,16 @@
     "Removed specialist": "Spécialiste supprimé",
     "Specialist change undone": "Modification du spécialiste annulée",
     "Reviewing memories, skills and specialists…": "Révision des souvenirs, compétences et spécialistes…",
-    "Refine memories, skills and specialists": "Améliorer les souvenirs, compétences et spécialistes"
+    "Refine memories, skills and specialists": "Améliorer les souvenirs, compétences et spécialistes",
+    "Allow connections on local network": "Autoriser les connexions sur le réseau local",
+    "Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.": "Utilisez uniquement un réseau de confiance. HTTP est en clair. Le partage reste actif après redémarrage.",
+    "Regenerate pairing code": "Renouveler le code",
+    "Server address": "Adresse du serveur",
+    "Copy server address": "Copier l’adresse du serveur",
+    "Scan to open in a browser or enter the server address in the app. Then enter the pairing code.": "Scannez pour ouvrir dans le navigateur ou saisissez l’adresse dans l’app, puis le code.",
+    "Disconnect this device and regenerate the pairing code?": "Déconnecter cet appareil et renouveler le code ?",
+    "Could not update sharing. Check your network and try again.": "Échec de la mise à jour. Vérifiez le réseau et réessayez.",
+    "Connect to a private network and turn sharing off and on again.": "Connectez-vous à un réseau privé et réactivez le partage.",
+    "Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.": "Le service indépendant gère le partage. Arrêtez-le et rouvrez l’app Mac pour gérer le partage ici."
   }
 }
