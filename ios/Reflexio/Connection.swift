@@ -42,7 +42,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
-    private var activeNavigation: WKNavigation?
+    private let retired = NSHashTable<WKNavigation>.weakObjects()
+    private var activeNavigation: WKNavigation? {
+        willSet { if let activeNavigation { retired.add(activeNavigation) } }
+    }
     private var deadline: Task<Void, Never>?
     private static let timeoutMessage = String(localized: "The server took too long to load.")
 
@@ -194,7 +197,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func begin(_ navigation: WKNavigation, timeout: Duration = .seconds(20)) {
-        if activeNavigation === navigation { return }
+        if activeNavigation === navigation || retired.contains(navigation) { return }
         deadline?.cancel()
         activeNavigation = navigation
         failure = nil

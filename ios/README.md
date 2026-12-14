@@ -49,6 +49,7 @@ to edit the address. If the page doesn’t load within 20 seconds, tap **Retry**
 it still fails, check that the Mac is awake and the service is running.
 Tap **Open iPhone Settings** and check Local Network access. Use **Change
 server** if the computer’s address changed.
+See the [connecting screen](../docs/images/iphone-connecting.png) and [retry options](../docs/images/iphone-retry.png).
 
 ## Permissions
 

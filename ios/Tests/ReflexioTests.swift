@@ -37,8 +37,12 @@ final class ReflexioTests: XCTestCase {
         }
         XCTAssertFalse(connection.loading)
         XCTAssertNotNil(connection.failure)
+        connection.webView(browser, didStartProvisionalNavigation: first)
+        XCTAssertFalse(connection.loading)
+        XCTAssertNotNil(connection.failure)
         let retry = try XCTUnwrap(browser.loadHTMLString("retry", baseURL: nil))
         connection.begin(retry)
+        connection.webView(browser, didStartProvisionalNavigation: first)
         connection.webView(browser, didFailProvisionalNavigation: first, withError: URLError(.cancelled))
         XCTAssertTrue(connection.loading)
         XCTAssertNil(connection.failure)
