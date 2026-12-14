@@ -1,5 +1,18 @@
 # Accounts and configuration
 
+## Profile
+
+In **Settings → Profile**, enter a **Home address** or **Work address** and
+choose **Save profile**. Both fields are optional and accept multiple lines.
+Clear either field and save again to remove that address.
+
+The service computer stores your profile. Paired devices can view and edit
+it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
+and **About you** from your profile in chat prompts.
+
+See the form on [desktop](images/profile-addresses.png) and
+[mobile](images/profile-addresses-narrow.png).
+
 ## Choose how to pay for the model
 
 In desktop or web chat on the host, open **Settings → AI providers**. Choose **Connect ChatGPT** or **Set up API key** to connect a provider for the first time. Use **Add account** to connect another login. Select a saved login and choose **Use this account** to switch. Open **Manage account** to change credentials or disconnect. Credentials set up through the CLI appear under **System default**. Paired devices can view the host’s current connections.

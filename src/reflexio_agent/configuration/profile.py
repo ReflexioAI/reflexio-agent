@@ -7,14 +7,22 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 
-LIMITS = {"name": 100, "email": 254, "about": 2000, "avatar": 180000}
+LIMITS = {
+    "name": 100,
+    "email": 254,
+    "home_address": 500,
+    "work_address": 500,
+    "about": 2000,
+    "avatar": 180000,
+}
 
 
 def read_profile() -> dict[str, str]:
+    defaults = dict.fromkeys(LIMITS, "")
     try:
-        return json.loads((home() / "profile.json").read_text())
+        return defaults | json.loads((home() / "profile.json").read_text())
     except FileNotFoundError:
-        return dict.fromkeys(LIMITS, "")
+        return defaults
 
 
 def update_profile(changes: dict) -> dict[str, str]:
