@@ -73,6 +73,7 @@ struct PhonePermissions: View {
     @Environment(\.scenePhase) private var phase
     @StateObject private var location = PhoneLocation()
     @State private var notifications: UNAuthorizationStatus = .notDetermined
+    @State private var banners = false
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var events = EKEventStore.authorizationStatus(for: .event)
@@ -140,7 +141,10 @@ struct PhonePermissions: View {
                            notifications != .denied && notifications != .notDetermined, notification: true) {
                         _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
                     }
-                    if notifications == .authorized || notifications == .provisional {
+                    if notifications == .provisional || (notifications == .authorized && !banners) {
+                        Text("Banners are off or delivered quietly. Tap Notifications to change alert delivery.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if notifications == .authorized {
                         Button("Send test notification") {
                             run {
                                 let content = UNMutableNotificationContent()
@@ -204,6 +208,8 @@ struct PhonePermissions: View {
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
         events = EKEventStore.authorizationStatus(for: .event)
         reminders = EKEventStore.authorizationStatus(for: .reminder)
-        notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        notifications = settings.authorizationStatus
+        banners = settings.alertSetting == .enabled && settings.alertStyle != .none
     }
 }

@@ -291,12 +291,13 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
     init(_ connection: Connection) { self.connection = connection }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let connection, connection.ready,
-              !connection.importing, !connection.permissions, let action = message.body as? String else { return }
+        guard message.frameInfo.isMainFrame, let connection, let action = message.body as? String,
+              let url = connection.browser.url, connection.server.permits(url), url.path != "/pair" else { return }
         if action == "usageOn" || action == "usageOff" {
             UserDefaults.standard.set(action == "usageOn", forKey: "showUsageBar")
             return
         }
+        guard connection.ready, !connection.importing, !connection.permissions else { return }
         if action == "permissions" {
             connection.permissions = true
             return
