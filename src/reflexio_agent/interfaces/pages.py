@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import re
+import sys
+from contextlib import suppress
 from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -26,33 +28,38 @@ def directory():
 
 
 def _write(path: Path, data: bytes):
-    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-        file.write(data)
-    Path(file.name).replace(path)
+    file = NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with file:
+            file.write(data)
+        Path(file.name).replace(path)
+    except OSError:
+        Path(file.name).unlink(missing_ok=True)
+        raise
 
 
 @cache
-def _index():
+def _index(name):
     # A lean wheel carries only the release checksums. A source checkout and
     # a self-contained app can derive the same index from their factory files.
     index = SOURCE / "release.json"
     if index.is_file():
-        return json.loads(index.read_text())
+        return json.loads(index.read_text())[name]
     return {
-        name: {
-            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in (SOURCE / name).iterdir()
-            if p.suffix in {".js", ".html", ".css"}
-        }
-        for name in BUILTINS
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (SOURCE / name).iterdir()
+        if p.suffix in {".js", ".html", ".css"} and p.is_file()
     }
 
 
 def _verified(folder: Path, name: str):
     if folder.is_symlink():
         return None
+    checksums = _index(name)
+    if not {"view.js", "view.css", "page.html", "button.html"} <= checksums.keys():
+        return None
     files = {}
-    for filename, checksum in _index()[name].items():
+    for filename, checksum in checksums.items():
         path = folder / filename
         if path.is_symlink() or not path.is_file():
             return None
@@ -73,25 +80,41 @@ def _install(root, name):
     folder.mkdir(exist_ok=True)
     for filename, data in sources.items():
         target = folder / filename
+        if target.exists() and not target.is_file():
+            raise ValueError("Move the conflicting directory or special file before restoring.")
         if target.is_symlink() or not target.exists() or target.read_bytes() != data:
             _write(target, data)
     (root / f".{name}.removed").unlink(missing_ok=True)
 
 
 def initialize():
-    root = directory()
-    with FileLock(str(root / ".lock")):
-        for name in BUILTINS:
-            if (SOURCE / name).is_dir() and not _removed(name):
-                _install(root, name)
+    try:
+        root = directory()
+        with FileLock(str(root / ".lock")):
+            for name in BUILTINS:
+                try:
+                    if (SOURCE / name).is_dir() and not _removed(name):
+                        _install(root, name)
+                except (OSError, ValueError):
+                    print(f"Could not initialize optional page {name}.", file=sys.stderr)
+    except (OSError, ValueError):
+        print("Optional interfaces directory unavailable.", file=sys.stderr)
 
 
 def _removed(name):
     return (home() / "interfaces" / f".{name}.removed").exists()
 
 
+def _installed(name):
+    # A missing or damaged page must never block chat, including during an update.
+    with suppress(OSError, ValueError):
+        if not _removed(name):
+            return _verified(directory() / name, name)
+    return None
+
+
 def enabled(name):
-    return not _removed(name) and bool(_verified(directory() / name, name))
+    return bool(_installed(name))
 
 
 def _custom(name):
@@ -100,11 +123,17 @@ def _custom(name):
     return directory() / (name + ".html")
 
 
+def _documents():
+    with suppress(OSError, ValueError):
+        yield from directory().glob("*.html")
+
+
 def names():
     return [name for name in BUILTINS if enabled(name)] + sorted(
         p.stem
-        for p in directory().glob("*.html")
+        for p in _documents()
         if not p.is_symlink()
+        and p.is_file()
         and re.fullmatch(r"[a-z][a-z0-9-]{0,47}", p.stem)
         and p.stem not in BUILTINS
     )
@@ -121,8 +150,10 @@ def change(action, name, document=""):
                 if folder.is_symlink():
                     raise ValueError("Cannot remove a linked directory.")
                 _write(root / f".{name}.removed", b"")
-                for filename in _index()[name]:
-                    (folder / filename).unlink(missing_ok=True)
+                for filename in _index(name):
+                    path = folder / filename
+                    if path.is_symlink() or path.is_file():
+                        path.unlink()
                 if folder.is_dir() and not any(folder.iterdir()):
                     folder.rmdir()
             else:
@@ -152,12 +183,7 @@ def custom(name):
 
 def render(template: bytes):
     """Never run edited profile files with the privileges of the host UI."""
-    root = directory()
-    pages = {}
-    with FileLock(str(root / ".lock")):
-        for name in BUILTINS:
-            if not _removed(name) and (files := _verified(root / name, name)):
-                pages[name] = files
+    pages = {name: files for name in BUILTINS if (files := _installed(name))}
 
     def slot(match):
         name, part = match[1].decode().split(".")

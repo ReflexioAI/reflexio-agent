@@ -61,8 +61,9 @@ def test_installation(tmp_path, monkeypatch, capsys):
             pages.change(action, "dashboard")
     root.rename(tmp_path / "other")
     root.symlink_to(tmp_path / "other")
-    with pytest.raises(ValueError):
-        pages.initialize()
+    pages.initialize()
+    assert not pages.names()
+    assert pages.render(template) == b""
 
 
 @pytest.mark.browser
@@ -130,7 +131,9 @@ def test_separate_release_media(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     lean = tmp_path / "lean"
     lean.mkdir()
-    (lean / "release.json").write_text(json.dumps(pages._index()))
+    (lean / "release.json").write_text(
+        json.dumps({name: pages._index(name) for name in pages.BUILTINS})
+    )
     media = tmp_path / "media"
     shutil.copytree(pages.SOURCE / "tasks", media / "tasks")
     monkeypatch.setattr(pages, "SOURCE", lean)
@@ -180,3 +183,22 @@ def test_agent_task_links_after_page_restored(chat_page, tmp_path, monkeypatch):
     with page.expect_response("**/tasks"):
         page.reload()
     expect(page.locator("#sessionTasks")).to_be_hidden()
+
+
+@pytest.mark.integration
+def test_damaged_page_does_not_block_recovery(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    broken = pages.directory() / "dashboard/view.js"
+    broken.mkdir(parents=True)
+    personal = broken / "keep.txt"
+    personal.write_text("mine")
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "interface", "list"])
+    cli.agent_main()
+    assert "Installed pages: tasks, settings" in capsys.readouterr().out
+    scripts = pages.render(b"<!-- view scripts -->")
+    assert b"mountDashboard" not in scripts
+    assert b"mountSettings" in scripts and b"mountTasks" in scripts
+    pages.change("remove", "dashboard")
+    assert personal.read_text() == "mine"
+    broken.rename(tmp_path / "recovered")
+    assert "dashboard" in pages.change("restore", "dashboard")
