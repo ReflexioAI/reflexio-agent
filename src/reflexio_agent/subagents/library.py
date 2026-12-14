@@ -4,7 +4,6 @@ import json
 import time
 from contextlib import suppress
 
-import httpx
 from filelock import FileLock
 
 from reflexio_agent.components import _replace_text, _write, digest, propose, target
@@ -151,7 +150,7 @@ def evaluate(env, jobs, results, source):
             reviews = {r["id"]: r for r in response["reviews"] if isinstance(r, dict)}
         except InterruptedError:
             raise
-        except (KeyError, TypeError, ValueError, RuntimeError, OSError, httpx.HTTPError):
+        except Exception:  # Provider failures must not lose completed assignments.
             env.event("learning_warning", "Could not evaluate specialist work.")
     requests.check()
     proposals = {}

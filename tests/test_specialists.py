@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from reflexio_agent.components import apply, digest, target
+from reflexio_agent.components import apply, digest, propose, target
 from reflexio_agent.configuration import settings
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import engine
@@ -49,6 +49,7 @@ def test_reject(tasks, env):
         plan.validate(tasks, env.catalog, 4)
 
 
+@pytest.mark.evaluation
 def test_parallel(env, monkeypatch):
     join = Barrier(2, timeout=5)
     original = Requests.ask
@@ -78,7 +79,7 @@ def test_parallel(env, monkeypatch):
 def test_failure(env):
     def run(child, job, inputs):
         if job["id"] == "one":
-            raise RuntimeError("failure")
+            raise AttributeError("failure")
         return "ok"
 
     result = plan.execute(plan.validate([A, B, C], env.catalog, 4), env.requests, env.event, run)
@@ -145,3 +146,12 @@ def test_invalid_history(env):
     apply(apply_id)
     library.metadata("audit").write_text("{}")
     assert ("subagents", "audit") not in Catalog.load().entries
+
+
+def test_reinstall_retired_role(env):
+    apply(propose("subagents", "audit", "Review", []))
+    library.manage("audit", digest("Review"), "retire")
+    apply(propose("subagents", "audit", None, []))
+    assert not library.metadata("audit").exists()
+    apply(propose("subagents", "audit", "Review again", []))
+    assert Catalog.load().entries["subagents", "audit"] == "Review again"

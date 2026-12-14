@@ -3568,3 +3568,10 @@ def test_specialist_progress(chat_page):
     expect(summary).to_have_text("check · auditor · In progress")
     state("completed")
     expect(summary).to_have_text("check · auditor · Completed")
+    for key, status in [("broken", "failed"), ("downstream", "skipped")]:
+        rows.append(
+            dict(kind="specialist", run="r", id=key, data=dict(batch="a", id=key, status=status))
+        )
+    header = chat_page.locator('details[data-activity-key^="activity-"] > summary')
+    expect(header).to_contain_text("Skipped ×1")
+    expect(header).to_contain_text("1 failed")

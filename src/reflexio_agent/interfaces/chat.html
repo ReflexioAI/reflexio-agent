@@ -3889,7 +3889,7 @@
           calls.set(key, step);
           step.worker = data;
           step.done = ["completed", "failed", "skipped"].includes(data.status);
-          step.result = { ...data, error: ["failed", "skipped"].includes(data.status) };
+          step.result = { ...data, error: data.status === "failed" };
         } else if (kind === "tool_started") {
           const step = add(data);
           if (event.id) calls.set(event.id, step);
@@ -3945,8 +3945,10 @@
         }
         const labels = Array.from(counts, ([label, count]) => localize(label) + (count > 1 ? " ×" + count : ""));
         const failed = actions.filter(({result, tool}) => activityFailed(result, tool)).length;
+        const skipped = actions.filter(step => step.worker?.status === "skipped").length;
         summary.append(node("span", " · " + labels.slice(0, 2).join(", ") +
           (labels.length > 2 ? " +" + (labels.length - 2) : "") +
+          (skipped ? " · " + localize("Skipped") + " ×" + skipped : "") +
           (failed ? " · " + localize("{count} failed").replace("{count}", failed) : "")));
       }
       activity.append(summary);

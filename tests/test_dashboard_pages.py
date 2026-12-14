@@ -617,7 +617,7 @@ def test_specialist_management(chat_page, tmp_path):
     page = chat_page
     path = tmp_path / "subagents" / "auditor" / "instructions.md"
     path.parent.mkdir(parents=True)
-    path.write_text("Review totals")
+    path.write_bytes(b"Review totals\r\nCheck tax")
     page.get_by_role("button", name="Open dashboard").click()
     page.locator('[data-collection="subagents"]').click()
     page.locator("#dashboardTable tbody tr").filter(has_text="auditor").click()

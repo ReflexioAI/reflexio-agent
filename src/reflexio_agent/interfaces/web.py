@@ -480,9 +480,12 @@ def serve(
                 if item is None:
                     return self.reply(404, {"error": "This item is no longer available."})
                 if kind == "subagents" and self.local():
+                    # Match Path.read_text() and the editor for CRLF instructions.
+                    item["body"] = item["body"].replace("\r\n", "\n").replace("\r", "\n")
                     try:
                         item["specialist"] = dict(
-                            library.info(query["name"]), revision=digest(item["body"])
+                            library.info(query["name"]),
+                            revision=digest(item["body"]),
                         )
                     except (ValueError, OSError):
                         return self.reply(409, {"error": "Cannot read the specialist history."})

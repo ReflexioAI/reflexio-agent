@@ -6,8 +6,6 @@ from copy import copy
 from threading import Lock
 from uuid import uuid4
 
-import httpx
-
 from reflexio_agent.subagents import assignment
 
 
@@ -82,7 +80,7 @@ def execute(plan, requests, event, worker):
             outcome = {"reply": reply}
         except InterruptedError:
             raise
-        except (KeyError, TypeError, ValueError, OSError, RuntimeError, httpx.HTTPError) as error:
+        except Exception as error:  # One worker failure must not discard sibling answers.
             requests.check()
             outcome = {"error": str(error)[:300]}
         progress(key, "failed" if "error" in outcome else "completed")
