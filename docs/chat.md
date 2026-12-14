@@ -78,7 +78,7 @@ Browser and Linux sound settings can also block access.
 
 macOS grants privacy access to the app that started a process, not to Reflexio itself. When you run `reflexio-agent service start` in Terminal, Wave or another terminal app, the service and its host commands use that app’s access. The desktop app uses the access of the terminal that ran `reflexio-agent desktop`. Reflexio asks only when a feature needs access.
 
-When you open a system pane, the status message identifies the app macOS checks when available.
+Each service permission shows the responsible app beside its name. For example, **Full Disk Access · Wave** reports whether a service started from Wave can read protected files. Enabling Reflexio Agent.app separately does not change that check. Only grant access if you need it, as it applies to other commands launched from that app too. Microphone and notification rows refer to the desktop client.
 
 | Access | Used for | Status | Action |
 | --- | --- | --- | --- |

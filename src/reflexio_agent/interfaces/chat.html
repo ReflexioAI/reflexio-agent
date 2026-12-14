@@ -2051,7 +2051,7 @@
       granted: "Granted", denied: "Denied", "not-determined": "Not requested",
       restricted: "Restricted", unknown: "Check manually",
     };
-    let permissionsLoad = 0, macPermissionsApp = "", permissionBusy = false;
+    let permissionsLoad = 0, permissionBusy = false;
     const linuxPermissions = local && hostOS === "Linux";
     let networkRequested = false;
     function permissionRows(state) {
@@ -2082,7 +2082,7 @@
           hint: "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status."});
       }
       rows.push({kind: "files", label: "Full Disk Access", status: state.files,
-        hint: "Lets host commands and notes folders read protected locations without asking for each folder. After you grant it, quit and reopen the app, then restart the service."});
+        hint: "Lets the service read protected files. If you change access for {app}, quit and reopen it, then restart the service."});
       if (desktopClient && desktopNotifications) {
         rows.push({kind: "notifications", label: "Notifications", status: "unknown",
           hint: "Alerts when a task finishes, stops or needs your attention."});
@@ -2090,7 +2090,7 @@
       return rows;
     }
     function renderPermissions(state, focus) {
-      macPermissionsApp = state.app || "";
+      const serviceApp = state.app || localize("the app that started Reflexio");
       const list = el("#macPermissionList");
       const focused = document.activeElement?.closest?.("#macPermissionList [data-kind]");
       focus ||= focused?.dataset.kind;
@@ -2104,8 +2104,14 @@
           ? "Managed by macOS" : badgeLabels[row.status] || "Check manually"));
         badge.className = "status-badge" + (row.status === "granted" ? ""
           : ["denied", "restricted"].includes(row.status) ? " attention" : " neutral");
-        title.append(node("strong", localize(row.label)), badge);
-        const hint = node("p", localize(row.hint));
+        // Service operations use the launcher's grants. The desktop client
+        // checks its own microphone and handles its own notifications.
+        const owner = linuxPermissions || row.kind === "microphone" ? ""
+          : row.kind === "notifications" ? "Reflexio Agent" : serviceApp;
+        const name = localize(row.label);
+        const target = owner ? name + " · " + owner : name;
+        title.append(node("strong", target), badge);
+        const hint = node("p", localize(row.hint).replace("{app}", () => serviceApp));
         hint.className = "settings-hint";
         text.append(title, hint);
         const actions = node("div", "");
@@ -2121,7 +2127,7 @@
         button.type = "button";
         if (request) button.className = "primary";
         button.dataset.kind = row.kind;
-        button.setAttribute("aria-label", label + " · " + localize(row.label));
+        button.setAttribute("aria-label", label + " · " + target);
         button.disabled = permissionBusy;
         button.onclick = () => void changePermission(row, canPrompt ? "request" : "open");
         actions.append(button);
@@ -2143,7 +2149,7 @@
           return {microphone: "unknown"};
         }
       }
-      const response = await api("/mac-permissions");
+      const response = await api("/mac-permissions", {cache: "no-store"});
       if (!response.ok) throw Error();
       const state = await response.json();
       if (microphoneAccess) state.microphone = await microphoneAccess.microphone();
@@ -2171,6 +2177,8 @@
         el(row.kind === "notifications" ? "#alertsNav" : "#voiceNav").click();
         return;
       }
+      // Ignore any older focus/refresh response while the request is active.
+      ++permissionsLoad;
       permissionBusy = true;
       el("#refreshMacPermissions").disabled = true;
       for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = true;
@@ -2188,7 +2196,9 @@
         if (!linuxPermissions && (row.kind !== "microphone" || action === "open")) {
           const result = await post("/mac-permissions", {action, kind: row.kind});
           // The desktop app can start from a different terminal than the service.
-          if (result.opened && row.kind === "microphone") {
+          if (result.opened && row.status === "granted") {
+            message = "Opened System Settings.";
+          } else if (result.opened && row.kind === "microphone") {
             message = "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.";
           } else if (result.opened) message = "Opened System Settings. Allow {app} there, then return here.";
           else if (row.kind === "local_network") {
@@ -2208,12 +2218,13 @@
       // Whichever reading rendered the list, its actions were blocked only for this request.
       for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = false;
       // Keep the load error visible instead of reporting success over a stale list.
-      if (state === null) return;
+      if (!state) return;
+      if (state[row.kind] === "granted" && row.status !== "granted") message = "Access granted.";
       focusPermission(row.kind);
       // Notifications belong to the desktop app itself, not the app that started the service.
       const app = row.kind === "notifications" ? "Reflexio Agent"
-        : state?.app || macPermissionsApp || localize("the app that started Reflexio");
-      macPermissionsStatus.textContent = localize(message).replace("{app}", app);
+        : state.app || localize("the app that started Reflexio");
+      macPermissionsStatus.textContent = localize(message).replace("{app}", () => app);
     }
     el("#macPermissionsNav").hidden = !local || !["macOS", "Linux"].includes(hostOS);
     el("#macPermissionsNav").onclick = () => {
@@ -2227,13 +2238,17 @@
       macPermissionsStatus.textContent = "";
       if (await loadPermissions()) macPermissionsStatus.textContent = localize("Permissions updated.");
     };
-    // Show changes made in System Settings without polling macOS in the background.
-    window.addEventListener("focus", () => {
+    // A return from System Settings can restore a tab without focusing its window.
+    function refreshVisiblePermissions() {
       if (macPermissionsPage.hidden || permissionBusy) return;
       // A fresh reading replaces messages about an earlier one.
       void loadPermissions().then(state => {
         if (state && !permissionBusy) macPermissionsStatus.textContent = "";
       });
+    }
+    window.addEventListener("focus", refreshVisiblePermissions);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshVisiblePermissions();
     });
     const devicesPage = el("#devicesPage"), devicesStatus = el("#devicesStatus"), deviceList = el("#deviceList");
     let deviceId = localStorage.reflexioDeviceId;

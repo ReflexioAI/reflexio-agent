@@ -3321,6 +3321,55 @@ def test_chat_pastes_image_data_as_an_attachment(chat_page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_permissions_follow_service_owner_and_recheck_grants(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+        window.reflexioPrivacy = {microphone: async () => "granted"};
+        window.reflexioNotifications = {show() {}, onOpen() {}, onMinimized() {}};
+        history.replaceState(null, "", "/?client=desktop" + location.hash);
+    """)
+    page.reload()
+    page.locator("#sidebarSettings").click()
+    page.locator("#macPermissionsNav").click()
+    rows = page.locator("#macPermissionList li")
+    expect(rows.filter(has_text="Wave")).to_have_count(5)
+    expect(rows.filter(has_text="Microphone")).not_to_contain_text("Wave")
+    expect(rows.filter(has_text="Notifications")).to_contain_text("Reflexio Agent")
+    files = rows.filter(has_text="Full Disk Access")
+    expect(files.get_by_role("button")).to_have_accessible_name(
+        "Request access · Full Disk Access · Wave"
+    )
+    expect(files.locator(".status-badge")).to_have_text("Denied")
+    state: dict[str, str | None] = {
+        "app": "Terminal",
+        "files": "granted",
+        "capture": "denied",
+        "accessibility": "granted",
+        "local_network": "unknown",
+        "automation": "unknown",
+    }
+    page.route("**/mac-permissions", lambda route: route.fulfill(json={**state, "opened": True}))
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    expect(files.get_by_role("button")).to_have_accessible_name(
+        "Open settings · Full Disk Access · Terminal"
+    )
+    expect(files.locator(".status-badge")).to_have_text("Granted")
+    expect(rows.filter(has_text="Accessibility").get_by_role("button")).to_have_text(
+        "Open settings"
+    )
+    expect(rows.filter(has_text="Screen Recording").get_by_role("button")).to_have_text(
+        "Request access"
+    )
+    files.get_by_role("button").click()
+    expect(page.locator("#macPermissionsStatus")).to_have_text("Opened System Settings.")
+    state.update(files="denied", app=None)
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(files.locator(".status-badge")).to_have_text("Denied")
+    expect(files.get_by_role("button")).to_have_text("Request access")
+    expect(files).not_to_contain_text("Terminal")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page):
     page = chat_page
     page.get_by_role("button", name="Open settings").click()
