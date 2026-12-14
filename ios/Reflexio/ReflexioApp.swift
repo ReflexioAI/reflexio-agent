@@ -34,7 +34,9 @@ struct Home: View {
                         Section {
                             Button("Connect") {
                                 lastServer = server.url.absoluteString
-                                connection = Connection(server)
+                                let session = Connection(server)
+                                session.connect()
+                                connection = session
                             }
                         } footer: {
                             if !server.secure {
@@ -67,14 +69,25 @@ struct Session: View {
                     Label("Couldn’t connect", systemImage: "wifi.exclamationmark")
                 } description: {
                     Text(failure)
-                    Text("Check Wi-Fi, Local Network access and the server address.")
+                    Text("Check that Reflexio is running on your computer, both devices are on the same Wi-Fi, and Local Network is enabled for Reflexio.")
                 } actions: {
-                    Button("Retry") { connection.connect() }
+                    Button("Retry") { connection.connect() }.buttonStyle(.borderedProminent)
+                    Button("Open iPhone Settings") {
+                        if let settings = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(settings)
+                        }
+                    }
+                    Button("Change server", action: disconnect)
                 }
             } else {
                 ChatBrowser(connection: connection)
-                    .overlay(alignment: .top) {
-                        if connection.loading { ProgressView().padding() }
+                    .overlay {
+                        if connection.loading {
+                            ZStack {
+                                Color(.systemBackground)
+                                ProgressView("Connecting to Reflexio…")
+                            }
+                        }
                     }
             }
         }

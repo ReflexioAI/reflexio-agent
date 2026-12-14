@@ -25,6 +25,28 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testInterruptedConnection() async throws {
+        let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
+        let browser = connection.browser
+        // Hold delegate callbacks to model a load that never completes.
+        browser.navigationDelegate = nil
+        let first = try XCTUnwrap(browser.loadHTMLString("first", baseURL: nil))
+        connection.begin(first, timeout: .zero)
+        for _ in 0..<100 where connection.loading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(connection.loading)
+        XCTAssertNotNil(connection.failure)
+        let retry = try XCTUnwrap(browser.loadHTMLString("retry", baseURL: nil))
+        connection.begin(retry)
+        connection.webView(browser, didFailProvisionalNavigation: first, withError: URLError(.cancelled))
+        XCTAssertTrue(connection.loading)
+        XCTAssertNil(connection.failure)
+        connection.webView(browser, didFailProvisionalNavigation: retry, withError: URLError(.cancelled))
+        XCTAssertFalse(connection.loading)
+        XCTAssertNotNil(connection.failure)
+    }
+
     @MainActor func testPhoneLayout() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 375, height: 812))
         for secure in [false, true] {
