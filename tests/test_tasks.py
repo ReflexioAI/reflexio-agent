@@ -632,7 +632,8 @@ def test_task_view_keyboard_filters_and_stale_edits(chat_page):
     menu.click()
     page.locator("#taskReset").click()
     box = page.locator("#taskGroups input").first
-    box.check()
+    # A stale completion reverts the checkbox, sometimes before the click returns.
+    box.click()
     expect(page.locator("#taskStatus")).to_contain_text("This task changed")
     expect(box).not_to_be_checked()
     titles.first.click()
