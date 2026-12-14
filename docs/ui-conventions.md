@@ -127,3 +127,5 @@ ID stable across updates and show the saved name when present. In a role drawer,
 replace management actions with Save and Cancel during editing. Keep edits visible
 on a conflict and reload the current row after a successful change.
 Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.
+
+Show automatic specialist changes in the same compact notice as learned skills. Offer **Undo** on the notice and keep manual editing and deletion in Dashboard.
