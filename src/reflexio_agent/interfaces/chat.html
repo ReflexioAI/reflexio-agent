@@ -2292,15 +2292,21 @@
         : "Allows reading, editing and deleting notes.");
     }
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
-    let workspace = local;
+    let workspace = local, accessVersion = 0;
     function applyAccess(enabled) {
       if (local || workspace === enabled) return;
+      accessVersion++;
       workspace = enabled;
       linkedRevision = previous = "";
       el("#deviceListHint").textContent = workspace ? accessSummary() : localize(pairedHint);
       el("#chooseOwner").hidden = el("#taskOwner").parentElement.hidden = !workspace;
       el("#vaultNav").hidden = !workspace;
       if (workspace) {
+        if (taskEditor.open && taskEditor.dataset.owner) {
+          owner.value = taskEditor.dataset.owner;
+          owner.onchange();
+          if (editingTask) updateTaskChips();
+        }
         commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       } else {
         taskItems = [];
@@ -2309,7 +2315,10 @@
         el("[data-scope=tasks]").hidden = true;
         if (taskEditor.open) {
           taskEditor.dataset.denied = "true";
+          capture++;
           parseTask = false;
+          for (const control of el("#taskFields").elements) control.disabled = false;
+          taskEditor.dataset.owner = owner.value;
           owner.value = "me";
           owner.onchange();
           if (editingTask) updateTaskChips();
@@ -2376,11 +2385,12 @@
     async function refreshDevices() {
       if (checkingDevices) return;
       checkingDevices = true;
+      const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad});
         if (!local) {
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
-          applyAccess(state.workspace === true);
+          if (version === accessVersion) applyAccess(state.workspace === true);
           el("#connectionCode").textContent = state.code || "";
           el("#connectionRole").textContent = localize(workspace ? "Full workspace access" : "Paired access");
           devicesStatus.textContent = "";
@@ -2664,6 +2674,7 @@
       }
       capture++;
       editingTask = item;
+      delete taskEditor.dataset.owner;
       taskEditor.classList.toggle("quick", !item);
       el("#taskDetails").hidden = !item;
       el("#taskLocation").value = item?.location || "";
@@ -3201,16 +3212,20 @@
       taskEditor.inert = taskAdd.inert = true;
       body.inert = true;
       status.textContent = localize("Loading…");
+      let version = accessVersion;
       try {
-        let data = await post("/tasks", {action, ...fields});
+        if (action !== "read") await post("/tasks", {action, ...fields});
         if (taskEditor.open) {
           delete taskEditor.dataset.denied;
           taskEditor.close();
           finishInlineEdit();
         }
-        if (action !== "read") {
+        // Only repeat reads. A permission change must never replay a write.
+        let data;
+        do {
+          version = accessVersion;
           data = await post("/tasks", {action: "read"});
-        }
+        } while (version !== accessVersion);
         body.replaceChildren();
         if (!local) applyAccess(data.workspace === true);
         taskItems = data.items;
@@ -3222,6 +3237,12 @@
         renderTasks();
       } catch (error) {
         if (!local && error.detail?.task_access === false) {
+          if (version !== accessVersion) {
+            status.textContent = priorStatus;
+            if (!taskEditor.open) queueMicrotask(() => loadTasks());
+            else el("#taskError").textContent = localize("Access changed. Your draft is still here. Review it before saving.");
+            return;
+          }
           const wasTrusted = workspace;
           applyAccess(false);
           if (taskEditor.open) {

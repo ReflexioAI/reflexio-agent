@@ -56,6 +56,11 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     page.locator("#chooseOwner").click()
     page.locator("#taskOwner").select_option("reflexio")
     expect(page.locator("#taskStart")).to_be_visible()
+    # Let the server parse this draft, but delay the response until after revocation.
+    pending = []
+    page.route("**/tasks", lambda route: pending.append((route, route.fetch())), times=1)
+    page.locator("#taskSubmit").click()
+    expect(page.locator("#taskName")).to_be_disabled()
     row.get_by_text("Revoke access").click()
     expect(row).to_contain_text("Grant access")
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
@@ -67,6 +72,16 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     expect(page.locator("#taskStart")).to_be_hidden()
     expect(page.locator("#connectionRole")).to_have_text("Paired access")
     expect(page.locator("#vaultNav")).to_be_hidden()
+    expect(page.locator("#taskName")).to_be_enabled()
+    route, parsed = pending.pop()
+    assert route.request.post_data_json["action"] == "parse"
+    route.fulfill(response=parsed)
+    row.get_by_text("Grant access").click()
+    host.locator(".message-popup [value=accept]").click()
+    expect(row).to_contain_text("Revoke access")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(page.locator("#taskOwner")).to_have_value("reflexio")
+    expect(page.locator("#taskName")).to_have_value("Keep my draft")
     host.close()
 
 
