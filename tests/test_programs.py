@@ -166,14 +166,15 @@ def test_program_deadline():
 
 
 @pytest.mark.integration
-def test_checkpoint_redaction_stops_before_persisting(env, monkeypatch):
+@pytest.mark.parametrize("value", ["fixture-private", [{"nested-fixture-private-key": 0}]])
+def test_checkpoint_redaction_stops_before_persisting(env, monkeypatch, value):
     from reflexio_agent.core import engine
 
     def invoke(child, *_):
         return act(child, name="audit-batch")["error"]
 
     monkeypatch.setattr(engine, "invoke", invoke)
-    monkeypatch.setattr(program, "run", lambda *_: {"count": 3, "total": "fixture-private"})
+    monkeypatch.setattr(program, "run", lambda *_: {"count": 3, "total": value})
     engine.run(env.session, "Run the audit", demo=True, secret="fixture-private")
     events = env.session.events()
     assert [e["data"]["verified"] for e in events if e["kind"] == "workflow_checkpoint"] == [0]

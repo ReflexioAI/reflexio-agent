@@ -508,13 +508,18 @@ def run(
             _, secret = chatgpt.grant(plan_identity, account=plan_account)
             return secret
 
-        def clean(value):
+        def clean(value, *, checkpoint=False):
             if isinstance(value, str) and isinstance(secret, str) and secret:
+                if checkpoint and secret in value:
+                    raise ValueError("Cannot checkpoint a result that requires redaction.")
                 return value.replace(secret, "[redacted]")
             if isinstance(value, dict):
-                return {k: clean(v) for k, v in value.items()}
+                if checkpoint:
+                    for key in value:
+                        clean(key, checkpoint=True)
+                return {k: clean(v, checkpoint=checkpoint) for k, v in value.items()}
             if isinstance(value, list):
-                return [clean(v) for v in value]
+                return [clean(v, checkpoint=checkpoint) for v in value]
             return value
 
         def preview(text):
@@ -527,10 +532,9 @@ def run(
             session.write_draft(clean(text))
 
         def event(kind, data):
-            safe = clean(data)
-            if kind == "workflow_checkpoint" and safe != data:
-                raise ValueError("Cannot checkpoint a result that requires redaction.")
-            return session.add(identity, kind, safe)
+            return session.add(
+                identity, kind, clean(data, checkpoint=kind == "workflow_checkpoint")
+            )
 
         def check():
             if session.cancelled(identity):
