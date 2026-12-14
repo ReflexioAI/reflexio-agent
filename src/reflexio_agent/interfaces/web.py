@@ -635,7 +635,7 @@ def serve(
                         )
                     # Keep journal offsets stable without exposing private review context.
                     for row in rows:
-                        if row["kind"] == "host_review_approval":
+                        if row["kind"] in {"host_review_approval", "workflow_checkpoint"}:
                             row["data"] = None
                     if (draft := s.draft()) is not None:
                         rows.append({"kind": "draft", "data": draft})

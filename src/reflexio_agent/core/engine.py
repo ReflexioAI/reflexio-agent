@@ -37,6 +37,7 @@ from reflexio_agent.tools import (
     host,
     notifications,
     personal,
+    program,
     reusable,
     tasks,
     vault,
@@ -44,6 +45,7 @@ from reflexio_agent.tools import (
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import clear_scratch, disposable_workspace
+from reflexio_agent.workflows import programs
 from reflexio_agent.workflows import steps as workflow_steps
 
 
@@ -102,6 +104,8 @@ class Environment:
         try:
             with span(self.requests.config["otlp_endpoint"], "tool.execute"):
                 value = self.dispatch(tool, args, record["id"])
+        except InterruptedError:
+            raise
         except (ValueError, KeyError, OSError, TypeError) as e:
             value = {"error": str(e)[:500]}
         journal = (
@@ -109,6 +113,8 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
+        if tool == "run_code" or (tool == "workflow" and isinstance(value, dict)):
+            journal = {"error": True} if "error" in value else {"status": "completed"}
         if tool == "terminal" and isinstance(value, dict):
             journal = {k: v for k, v in value.items() if k != "output"}
         if tool in {"personal", "computer"}:
@@ -229,6 +235,8 @@ class Environment:
                 self.workspace,
                 args["script"] if tool == "shell" else self.catalog.entries["tools", args["name"]],
             )
+        if tool == "run_code":
+            return {"output": program.run(args["code"], None, self.requests.check, self.execute)}
         if tool == "list_tools":
             return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
         if tool == "save_tool":
@@ -292,6 +300,12 @@ class Environment:
                         args["steps"] if inline else self.catalog.entries["workflows", args["name"]]
                     ),
                 )
+                if isinstance(steps[0], dict):
+                    if inline or type(args.get("resume", False)) is not bool:
+                        raise ValueError("Use a saved program workflow and a boolean resume flag.")
+                    return programs.execute(self, args["name"], steps, args.get("resume", False))
+                if "resume" in args:
+                    raise ValueError("Only saved program workflows support resume.")
             workspace = (
                 disposable_workspace(self.workspace, self.scratch_root)
                 if inline

@@ -120,3 +120,28 @@ specialist through the existing approval flow. Each role lives in
 `subagents/<name>/instructions.md`, including any specialist memory.
 Adjacent `activity.json` stores bounded ratings and retirement state.
 Retirement excludes a role from subsequent catalog snapshots.
+
+### Program actions and verified checkpoints
+
+The model still chooses one reply or action per decision. A Python program
+can combine bounded reads without another model turn. The host launches a
+fresh offline container using the shell sandbox profile, without workspace
+transfer. A request and response stream connects it to an allowlist in
+`tools/program.py`. Each allowed call goes through the same environment,
+cancellation check, capability gates and activity records as a direct call.
+The program receives the raw tool value. The model receives only its final
+JSON output or an error. Ordinary tool records for program output expose
+success or failure. Nested calls retain their ordinary recording rules.
+
+Saved program workflows use the existing workflow registry. Each step runs
+in a new container. The host compares required JSON fields before recording
+a checkpoint with the verified result in the local session journal. New
+starts reset progress. Explicit resume reads the latest checkpoint for the
+name and checks the definition and selected notes path. This preserves a
+snapshot across interruptions, including completed runs. A fresh run is
+needed to incorporate edits to previously read inputs. No host operation
+or note mutation is replayed. Chat clients omit checkpoint data.
+
+Planning, exploring alternatives, review and reflection remain procedures
+in skills and workflows. A skill can choose direct tools, programs or the
+existing delegation graph. Changing a procedure requires no loop changes.

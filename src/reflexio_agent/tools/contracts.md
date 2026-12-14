@@ -26,3 +26,13 @@ or an HTTPS JSON GET endpoint without a query string (inputs become query parame
 Temporary shell tools operate on a disposable copy of the workspace. Use shell
 when the user wants files to remain in the conversation workspace. Keep user data
 in inputs. JSON connector calls accept an optional label to identify their result.
+
+run_code(code) runs Python 3.12 in an empty, offline Docker sandbox (25 seconds).
+Use for computation or combining reads. Assign a compact JSON value to result
+(16 KiB, no print). call("read",kind="memory",name="...") and call("list_tools")
+return tool values directly. Up to 16 calls, read-only. A failed call stops the program.
+Saved workflows may instead contain a JSON list of {"code":"...","expect":{"ok":true}}
+steps. Each uses the same Python runtime. previous is the preceding result or None.
+Expected fields must match exactly before the result is saved in the local session.
+Keep checkpoints compact and omit private source content. Only on a request to resume,
+use workflow(name,resume=true) to continue from the latest verified step of that version.

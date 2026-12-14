@@ -6,7 +6,7 @@ import signal
 import subprocess
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -110,18 +110,9 @@ def command(
         }
 
 
-def shell(workspace, script):
-    backup = workspace.with_name(workspace.name + ".previous")
-    if backup.exists():
-        if workspace.exists():
-            shutil.rmtree(backup)
-        else:
-            backup.rename(workspace)
-    workspace.mkdir(exist_ok=True)
-    initial = snapshot(workspace)
+@contextmanager
+def sandbox():
     name = "reflexio-" + uuid4().hex
-    helper = Path(__file__).with_name("workspace.py").read_text()
-    transfer = ["docker", "exec", "-i", name, "python", "-I", "-c", helper]
     # Check the daemon before attempting creation. An offline daemon cannot confirm removal.
     try:
         subprocess.run(
@@ -166,6 +157,35 @@ def shell(workspace, script):
             capture_output=True,
             timeout=180,  # Allow the daemon to download the image on first use.
         )
+        yield name
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            "Docker could not start the task sandbox. Check the host daemon and "
+            "that it can pull python:3.12-slim."
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Docker timed out starting the task sandbox.") from exc
+    finally:
+        try:
+            removed = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError("Docker could not confirm sandbox cleanup") from exc
+        if removed.returncode and b"No such container" not in removed.stderr:
+            raise RuntimeError("Docker could not confirm sandbox cleanup")
+
+
+def shell(workspace, script):
+    backup = workspace.with_name(workspace.name + ".previous")
+    if backup.exists():
+        if workspace.exists():
+            shutil.rmtree(backup)
+        else:
+            backup.rename(workspace)
+    workspace.mkdir(exist_ok=True)
+    initial = snapshot(workspace)
+    helper = Path(__file__).with_name("workspace.py").read_text()
+    with sandbox() as name:
+        transfer = ["docker", "exec", "-i", name, "python", "-I", "-c", helper]
         imported = command(
             [*transfer, "load"], stdin=json.dumps(initial), timeout=10, limit=16 << 20
         )
@@ -202,17 +222,3 @@ def shell(workspace, script):
                 raise
             shutil.rmtree(backup)
         return result
-    except subprocess.CalledProcessError as exc:
-        raise ValueError(
-            "Docker could not start the task sandbox. Check the host daemon and "
-            "that it can pull python:3.12-slim."
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError("Docker timed out starting the task sandbox.") from exc
-    finally:
-        try:
-            removed = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=15)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise RuntimeError("Docker could not confirm sandbox cleanup") from exc
-        if removed.returncode and b"No such container" not in removed.stderr:
-            raise RuntimeError("Docker could not confirm sandbox cleanup")
