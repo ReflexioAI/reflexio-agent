@@ -91,7 +91,7 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
     page.locator("#cancelModel").click()
     draft.fill("Hello")
     draft.press("Enter")
-    expect(page.locator("article")).to_contain_text("Hello")
+    expect(page.locator("article")).to_contain_text("Offline demo: Hello")
     apply("theme dark")
     assert (tmp_path / "appearance").read_text() == "dark"
     apply("quiet 20:00-07:00")
@@ -118,7 +118,7 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
     for name in pages.BUILTINS:
         apply("restore " + name)
     expect(page.locator("#sidebarSettings")).to_be_visible()
-    expect(page.locator("article")).to_contain_text("Hello")
+    expect(page.locator("article")).to_contain_text("Offline demo: Hello")
     assert not errors
 
 
