@@ -255,7 +255,9 @@ def test_older_sessions_can_be_pinned_renamed_archived_and_unarchived(chat_page:
 
     menu.click()
     page.locator("#sessionOptions").get_by_role("button", name="Pin").click()
-    expect(sidebar).to_contain_text("Old notes")
+    links = sidebar.locator(".session-link")
+    expect(links).to_have_count(11)
+    expect(links.first).to_have_text("Old notes")
     assert (tmp_path / "pins" / old).exists()
 
     menu.click()
@@ -275,6 +277,8 @@ def test_older_sessions_can_be_pinned_renamed_archived_and_unarchived(chat_page:
     drawer.get_by_role("button", name="Manage chat").click()
     options.get_by_role("button", name="Unpin").click()
     expect(drawer).to_contain_text("Active")
+    expect(links).to_have_count(10)
+    expect(sidebar).not_to_contain_text("Trip notes")
     assert not (tmp_path / "pins" / old).exists()
     drawer.get_by_role("button", name="Manage chat").click()
     expect(options.get_by_role("button", name="Pin")).to_be_visible()

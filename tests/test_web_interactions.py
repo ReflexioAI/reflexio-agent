@@ -1526,7 +1526,7 @@ def test_pin_failure_preserves_the_chat_and_allows_retry(chat_page: Page):
     message.get_by_role("button", name="Close").click()
     page.get_by_role("button", name="Quarterly notes", exact=True).hover()
     pin.click()
-    page.locator("#pinned .session-link").hover()
+    page.locator("#recents .session-row:has([aria-pressed=true]) .session-link").hover()
     expect(page.get_by_role("button", name="Unpin Quarterly notes")).to_be_visible()
 
 
@@ -1740,7 +1740,7 @@ def test_sidebar_section_labels(chat_page: Page):
     page = chat_page
     labels = page.locator("#history summary, #settingsSidebar h2, #dashboardSidebar h2")
     expect(labels).to_have_text(
-        ["Pinned", "Sessions", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
+        ["Sessions", "Preferences", "Connections & storage", "Monitor", "Agent knowledge"]
     )
     expect(labels.locator("svg")).to_have_count(0)
     styles = labels.evaluate_all("""headings => headings.map(heading => {
@@ -1781,8 +1781,8 @@ def test_conversation_options(chat_page: Page):
         expect(action).to_have_css("opacity", "1")
     more.click()
     menu.get_by_text("Pin", exact=True).click()
-    page.locator("#pinned .session-link").hover()
-    page.locator("#pinned").get_by_role("button", name="More options for Dinner plans").click()
+    page.locator("#recents .session-row:has([aria-pressed=true]) .session-link").hover()
+    page.locator("#recents").get_by_role("button", name="More options for Dinner plans").click()
     expect(menu.get_by_text("Unpin")).to_be_visible()
     menu.get_by_text("Rename").click()
     page.get_by_label("Chat name").fill("Sushi night")
@@ -1798,7 +1798,7 @@ def test_conversation_options(chat_page: Page):
     page.get_by_role("button", name="Sushi night", exact=True).hover()
     more.click()
     menu.get_by_text("Archive").click()
-    expect(page.locator("#pinned")).not_to_contain_text("Sushi night")
+    expect(page.locator("#recents")).not_to_contain_text("Sushi night")
     page.get_by_role("button", name="Search", exact=True).click()
     page.get_by_role("combobox", name="Search").fill("Sushi night")
     page.locator("#searchResults").get_by_role("option", name="Sushi night").click()

@@ -414,15 +414,21 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
                 title = "Hello from the browser"
                 page.locator("#recents").get_by_role("button", name=title, exact=True).hover()
                 page.get_by_role("button", name=f"Pin {title}", exact=True).click()
-                pinned = page.locator("#pinned").get_by_role("button", name=title, exact=True)
+                pinned = page.locator(
+                    "#recents .session-row:has([aria-pressed=true]) .session-link"
+                )
                 pinned.wait_for()
-                assert page.locator("#recents").is_hidden()
+                assert pinned.inner_text() == title
                 page.reload()
                 pinned.click()
                 assert pinned.get_attribute("aria-current") == "true"
                 page.get_by_role("button", name=f"Unpin {title}", exact=True).click()
-                page.locator("#recents").get_by_role("button", name=title, exact=True).wait_for()
-                assert page.locator("#pinned").is_hidden()
+                pinned.wait_for(state="detached")
+                assert (
+                    page.locator("#recents")
+                    .get_by_role("button", name=title, exact=True)
+                    .is_visible()
+                )
                 page.get_by_role("button", name="Search", exact=True).click()
                 dialog = page.get_by_role("dialog", name="Search")
                 query = dialog.get_by_role("combobox", name="Search")
