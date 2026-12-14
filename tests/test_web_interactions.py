@@ -297,6 +297,8 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     expect(page.get_by_role("textbox", name="Message")).to_have_value("Hello")
 
     # A microphone that stays silent still lets the user record after a short wait.
+    expect(page.locator("#dictate")).to_be_hidden()
+    page.get_by_role("textbox", name="Message").fill("")
     page.evaluate("window.listeningAfter = undefined")
     page.get_by_role("button", name="Start recording").click()
     expect(finish).to_be_enabled(timeout=6000)
