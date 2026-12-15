@@ -108,10 +108,11 @@ the app is running. Replies are silent by default. Connect AirPods to the
 Watch. Press the side button and select the AirPods in Control Center
 under AirPlay. **Settings** shows the current output. **Test audio** plays
 the fixed phrase “Reflexio is ready” there, including on the Watch speaker.
-It never plays a chat message. Choose **Speak on** for the named headphones
-to remember them, or tap **Play reply** and choose the device after an answer.
-The Watch reads up to 420 characters on that
-output. Removing it stops playback. Use **Stop using** in Settings to forget
+It never plays a chat message. Choose **Speak on** for the named output
+to remember it, or tap **Play reply** and choose the device after an answer.
+Choose **Speak on Speaker** only if people nearby can hear your replies.
+The Watch reads up to 420 characters on the selected output. Removing
+headphones stops playback. Use **Stop using** in Settings to forget
 that preference even when the device is disconnected. For hands-free use, try
 “Siri, ask Reflexio.” The system handles Siri audio independently.
 

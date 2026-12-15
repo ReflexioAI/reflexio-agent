@@ -20,12 +20,22 @@ final class VoiceCapture: ObservableObject {
     var busy: Bool { preparing || recording }
 
     // The port type alone cannot distinguish headphones from a speaker.
-    static var output: AVAudioSessionPortDescription? {
+    struct Output {
+        let uid: String
+        let portName: String
+        let builtIn: Bool
+    }
+
+    static var output: Output? {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        guard outputs.count == 1, let port = outputs.first, !port.uid.isEmpty,
+        guard outputs.count == 1, let port = outputs.first else { return nil }
+        if port.portType == .builtInSpeaker {
+            return Output(uid: "local:watch", portName: port.portName, builtIn: true)
+        }
+        guard !port.uid.isEmpty,
               [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones].contains(port.portType)
         else { return nil }
-        return port
+        return Output(uid: port.uid, portName: port.portName, builtIn: false)
     }
 
     func begin() {

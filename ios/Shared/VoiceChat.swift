@@ -31,7 +31,7 @@ import WatchKit
 
     func prepare(_ text: String, automatic: Bool = false, test: Bool = false) {
         guard !preparing, !reading else { return }
-        if automatic && (allowed.isEmpty || VoiceCapture.output?.uid != allowed) { return }
+        if automatic && allowed.isEmpty { return }
         problem = ""
         preparing = true
         let id = generation
@@ -40,10 +40,11 @@ import WatchKit
             do {
                 // Short speech should follow the route selected in Control Center.
                 // Long-form activation can choose the Series 10 speaker instead.
-                try session.setCategory(.playback, mode: .default)
+                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try session.setActive(true)
                 active = true
-                for _ in 0..<8 where VoiceCapture.output == nil {
+                for _ in 0..<8 {
+                    if let route = VoiceCapture.output, !automatic || route.uid == allowed { break }
                     try await Task.sleep(for: .milliseconds(125))
                     guard id == generation else { return }
                 }
@@ -56,7 +57,7 @@ import WatchKit
                 }
                 guard let route = VoiceCapture.output else {
                     stop()
-                    problem = "Select AirPods in Control Center → AirPlay."
+                    if !automatic { problem = "Choose an output in Control Center → AirPlay." }
                     return
                 }
                 if route.uid == allowed {
@@ -76,8 +77,8 @@ import WatchKit
         }
     }
 
-    func useCurrentOutput() {
-        guard let route = VoiceCapture.output, route.portName == destination else {
+    func useCurrentOutput(_ displayedUID: String) {
+        guard let route = VoiceCapture.output, route.uid == displayedUID else {
             refreshOutput()
             return
         }
@@ -170,7 +171,7 @@ struct VoiceChat: View {
         } else if speaker.reading {
             Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
         } else {
-            Button(test ? "Test audio" : "Play reply", systemImage: "headphones") {
+            Button(test ? "Test audio" : "Play reply", systemImage: "speaker.wave.2") {
                 speaker.prepare(text, test: test)
             }
         }
@@ -225,6 +226,7 @@ struct VoiceChat: View {
             try VoicePairing.save(nil)
             #if os(watchOS)
             pairingPaused = true
+            speaker.disable()
             #endif
             speaker.stop()
             link = nil
@@ -390,9 +392,10 @@ struct VoiceChat: View {
                             audioButton("", test: true)
                             if let route = VoiceCapture.output, route.portName == speaker.destination {
                                 if route.uid != speaker.allowed {
-                                    Button("Speak on \(route.portName)") { speaker.useCurrentOutput() }
+                                    Button("Speak on \(route.portName)") { speaker.useCurrentOutput(route.uid) }
                                 }
-                            } else {
+                            }
+                            if VoiceCapture.output?.builtIn != false {
                                 Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
                             }
                             if !speaker.allowed.isEmpty {
