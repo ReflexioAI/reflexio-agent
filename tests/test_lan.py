@@ -93,7 +93,9 @@ def check_workspace(browser, local_link, page, client, lan, headers):
         host.evaluate("args => post('/interfaces', args)", change)
     page.reload()
     expect(page.locator("#chat textarea")).to_be_visible()
-    expect(page.locator("#sidebarSettings,#openTasks,#openNotes,#sidebarDashboard")).to_have_count(0)
+    expect(page.locator("#sidebarSettings,#openTasks,#openNotes,#sidebarDashboard")).to_have_count(
+        0
+    )
     assert client.get(lan + "/dashboard?kind=overview", headers=trusted).status_code == 404
     host.close()
 

@@ -84,7 +84,9 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
     for name in pages.BUILTINS:
         apply("remove " + name)
         assert not (tmp_path / "interfaces" / name).exists()
-    expect(page.locator("#openTasks,#openNotes,#sidebarSettings,#sidebarDashboard")).to_have_count(0)
+    expect(page.locator("#openTasks,#openNotes,#sidebarSettings,#sidebarDashboard")).to_have_count(
+        0
+    )
     assert page.evaluate("async () => (await api('/dashboard?kind=overview')).status") == 404
     draft.fill("/model")
     draft.press("Enter")
