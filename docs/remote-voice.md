@@ -103,13 +103,12 @@ At the time limit the recording waits for your decision. Tap **Ask more**
 to continue in the same chat. The circular **Talk to Reflexio** complication
 opens the app from the watch face. Recording requires a deliberate gesture.
 
-The Watch displays the answer and signals completion with a haptic while
-the app is running. Replies are silent by default. Connect AirPods to the
-Watch. Press the side button and select the AirPods in Control Center
-under AirPlay. In **Settings**, turn on **Speak replies** for the device
-shown beneath the switch. **Play reply** reads the answer once on the
-current output without changing that switch. The Watch prefers a higher-quality
-installed voice matching the reply language when available. If the device is **Speaker**, people nearby can hear your replies.
+The Watch displays each answer. By default, it taps your wrist while the
+app is active. Turn on **Speak replies** in **Settings** to hear new answers
+on the output shown under the switch. To change outputs, use AirPlay in
+Control Center. **Play reply** reads one answer on the current output
+without changing the switch. People nearby can hear the Watch speaker.
+The Watch prefers a higher-quality installed voice in the reply language.
 The Watch reads up to 420 characters on the selected output. Removing
 headphones stops playback. Turn the switch off to silence automatic replies.
 If the saved device is disconnected, use **Turn off for [device]** instead.

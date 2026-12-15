@@ -110,11 +110,11 @@ enum ReplyOutput {
         stop()
     }
 
-    func routeChanged(_ notification: Notification) {
-        let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+    func routeChanged() {
+        // A queued removal can describe the earlier microphone route.
+        // Only the live output determines whether speech can continue.
         refreshOutput()
-        if reading && (reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue ||
-                       destination?.uid != playbackUID) {
+        if reading && destination?.uid != playbackUID {
             stop()
             problem = "Playback stopped. Audio output changed."
         }
@@ -217,9 +217,6 @@ private struct WatchAudioSettings: View {
                 }
             }
             .disabled(route == nil)
-            if route?.builtIn != false {
-                Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
-            }
             if !speaker.allowed.isEmpty && route?.uid != speaker.allowed {
                 Button(speaker.savedName.isEmpty ? "Clear saved output" : "Turn off for " + speaker.savedName) {
                     speaker.disable()
@@ -372,8 +369,11 @@ struct VoiceChat: View {
             clearTurn()
             message = ""
             #if os(watchOS)
-            WKInterfaceDevice.current().play(.success)
-            speaker.prepare(answer, automatic: true)
+            if speaker.allowed.isEmpty {
+                WKInterfaceDevice.current().play(.success)
+            } else {
+                speaker.prepare(answer, automatic: true)
+            }
             #else
             if aloud { speaker.read(answer) }
             #endif
@@ -508,8 +508,9 @@ struct VoiceChat: View {
             issue = ""
         }
         #if os(watchOS)
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
-            speaker.routeChanged(notification)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+            .receive(on: DispatchQueue.main)) { _ in
+            speaker.routeChanged()
         }
         .onChange(of: phase) { _, state in
             if state == .background && capture.busy { capture.cancel() }

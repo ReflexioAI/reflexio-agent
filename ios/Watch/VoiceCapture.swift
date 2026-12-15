@@ -23,19 +23,18 @@ final class VoiceCapture: ObservableObject {
     struct Output {
         let uid: String
         let portName: String
-        let builtIn: Bool
     }
 
     static var output: Output? {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         guard outputs.count == 1, let port = outputs.first else { return nil }
         if port.portType == .builtInSpeaker {
-            return Output(uid: "local:watch", portName: port.portName, builtIn: true)
+            return Output(uid: "local:watch", portName: port.portName)
         }
         guard !port.uid.isEmpty,
               [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones].contains(port.portType)
         else { return nil }
-        return Output(uid: port.uid, portName: port.portName, builtIn: false)
+        return Output(uid: port.uid, portName: port.portName)
     }
 
     func begin() {
