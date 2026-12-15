@@ -27,6 +27,9 @@ body { font-family: system-ui, sans-serif; }
 /* Keep the filled pin visible. The conversation menu handles new pins. */
 body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=false],
 #recents .session-link .icon { display: none; }
+/* Phone rows have no leading icons. Keep their titles flush and the pin trailing. */
+#sidebar .pin-action[aria-pressed=true] { order: 0; }
+#sidebar .session-row .session-link { padding-inline-start: 10px; }
 
 @media (max-width: 700px) {
   .sidebar-toolbar, #chat > header { height: 60px; }

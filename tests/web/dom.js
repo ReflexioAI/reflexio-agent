@@ -4,7 +4,10 @@ import { JSDOM } from "jsdom";
 const interfaces = new URL("../../src/reflexio_agent/interfaces/", import.meta.url);
 
 export function chatDocument(script) {
-  const dom = new JSDOM(readFileSync(new URL("chat.html", interfaces), "utf8"), {
+  const html = readFileSync(new URL("chat.html", interfaces), "utf8").replace(
+    /<!-- ([a-z]+)\.([a-z]+) -->/g, (_, page, part) =>
+      readFileSync(new URL("views/" + page + "/" + part + ".html", interfaces), "utf8"));
+  const dom = new JSDOM(html, {
     runScripts: "outside-only",
     url: "http://localhost/",
   });

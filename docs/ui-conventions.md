@@ -16,8 +16,10 @@ the native `summary` inside `details`. Keep the label free of arrows and icons
 while preserving hover, focus, and keyboard controls.
 
 In chat, use one collapsible **Sessions** group. Show all pinned chats first,
-then up to ten unpinned chats. Keep each set in recent activity order. Leave
-the filled pin visible without hover and keep **View all** below the list.
+then up to ten unpinned chats. Keep each set in recent activity order. Use one
+leading icon per chat. A filled pin replaces the chat bubble and unpins on
+click. Keep titles aligned and **View all** below the list. The native phone
+layout omits chat bubbles and keeps its pin at the end of the row.
 
 See the [desktop sidebar](images/sidebar-headings.png) and the
 [narrow sidebar](images/sidebar-headings-narrow.png).
@@ -145,3 +147,28 @@ on a conflict and reload the current row after a successful change.
 Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.
 
 Show automatic specialist changes in the same compact notice as learned skills. Offer **Undo** on the notice and keep manual editing and deletion in Dashboard.
+
+### Live work in chat
+
+Use one compact thumbnail above the composer. Label it with the app and latest
+action, and pair the status dot with text. Enlarge in a keyboard-dismissible
+read-only dialog that follows the same image. Keep approvals in the chat flow.
+Clear the viewer on handoff, session change, backgrounding or turn end.
+Never add a preview for each step to the conversation history.
+
+## Optional pages
+
+Give a page a single entry point. Keep the navigation button, markup, page styles
+and event bindings together. Removing it must leave no dead links, search results
+or keyboard shortcuts. Keep shared controls in chat, including session search,
+connection recovery and native device actions. Test the smallest layout with
+all optional pages absent. Show the scope and data consequences before a host
+change. A suggested action in a transcript always needs a separate user action.
+
+### Device pairing
+
+On a newly provisioned host, introduce pairing once with a focused dialog.
+Keep a direct way to reopen it from chat, even when Settings is removed.
+Accept a grouped code in one input so paste and leading zeros work. Confirm
+with Enter, cancel with Escape, and show errors inside the dialog. Place
+disconnection under a management disclosure and confirm before revoking.

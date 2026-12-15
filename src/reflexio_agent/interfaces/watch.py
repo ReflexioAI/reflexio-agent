@@ -82,10 +82,13 @@ class Watch:
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code == 404:
                     self.code = ""
+                    return {
+                        "state": "idle",
+                        "error": "Code expired or canceled. Get a new code on the Watch.",
+                    }
                 return {
                     "error": {
                         403: "This Mac isn’t approved for the private relay.",
-                        404: "Code unavailable. Get a new code on the Watch.",
                         429: "Wait ten seconds before trying again.",
                     }.get(exc.response.status_code, "Pairing interrupted. Get a new code.")
                 }
@@ -116,8 +119,15 @@ class Watch:
             self.code = code
             self.match = ""
         if not self.code:
+            if action == "status":
+                try:
+                    self.pilot.with_suffix(".prompted").touch(exist_ok=False)
+                except FileExistsError:
+                    pass
+                else:
+                    return {"state": "idle", "prompt": True}
             return {"state": "idle"}
-        if action == "status" and not self.match:
+        if action == "status":
             answer = self.relay("check", self.code)
             if answer:
                 peer = bytes.fromhex(answer[:64])

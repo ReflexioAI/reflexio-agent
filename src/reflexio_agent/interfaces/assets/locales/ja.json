@@ -985,6 +985,22 @@
     "Default model": "既定のモデル",
     "Use default": "既定に戻す",
     "This provider will receive your messages and relevant chat history.": "メッセージと関連するチャット履歴がこのプロバイダーに送信されます。",
-    "Provider": "プロバイダー"
+    "Provider": "プロバイダー",
+    "Expand live preview": "ライブプレビューを拡大",
+    "Close live preview": "ライブプレビューを閉じる",
+    "Latest task snapshot": "最新のタスク画像",
+    "Live preview": "ライブプレビュー",
+    "Allow once with window preview": "今回のみ許可してウインドウをプレビュー",
+    "Opened page": "ページを開きました",
+    "Clicked": "クリックしました",
+    "Filled field": "入力しました",
+    "Scrolled": "スクロールしました",
+    "Inspected": "確認しました",
+    "Captured window": "ウインドウを撮影しました",
+    "Checked window": "ウインドウを確認しました",
+    "Brought window forward": "ウインドウを前面に移動しました",
+    "Updated field": "項目を更新しました",
+    "Inserted text": "テキストを挿入しました",
+    "Activated control": "コントロールを有効にしました"
   }
 }

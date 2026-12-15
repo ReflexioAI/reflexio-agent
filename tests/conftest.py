@@ -59,12 +59,25 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
             )
         else:
             if action == "computer":
-                target = {"app":"TextEdit","operation":"set_value",
+                target = {"app":"TextEdit","operation":"set_value","can_preview":True,
                           "value":target,"control":{"Value":"Draft"}}
             if action == "personal":
                 target = ({"name": "browser"} if target == "location" else
                           {"name": "Reflexio Update Health", "text": target})
             browser_prompt(action, target, lambda: None, None)
+            if action == "computer" and target.get("preview"):
+                import base64
+                image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"
+                                         "AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+                import os, time
+                from pathlib import Path
+                resume = Path(os.environ["REFLEXIO_HOME"]) / "next-approval"
+                capabilities.show_frame("TextEdit","set_value",image)
+                for _ in range(400):
+                    if resume.exists():
+                        break
+                    time.sleep(0.05)
+                browser_prompt("personal", {"name":"browser"}, lambda: None, None)
     except ValueError as exc:
         session.add("fixture", "assistant", str(exc))
     else:

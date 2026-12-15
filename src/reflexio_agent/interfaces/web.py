@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import cast
+from typing import NamedTuple, cast
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
@@ -48,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, dashboard, mac_privacy, places
+from reflexio_agent.interfaces import apple_push, mac_privacy, pages, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import Access, DevicePresence
@@ -74,6 +74,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/interfaces",
         "/specialist",
         "/sharing",
         "/watch",
@@ -98,6 +99,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
     "/watch": {"action": str, "code?": str},
@@ -130,7 +132,13 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/appearance": {"theme": str},
     "/keep-awake": {"mode": str},
     "/credential": {"action": str, "value?": str},
-    "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
+    "/browser-decision": {
+        "preview?": bool,
+        **SESSION_ID,
+        "allow": bool,
+        "remember?": bool,
+        "scope?": str,
+    },
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
     "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
@@ -212,6 +220,14 @@ def perform_task(identity, item, secret):
     )
 
 
+class LiveFrame(NamedTuple):
+    key: str
+    app: str
+    operation: str
+    image: bytes
+    viewer: str
+
+
 def serve(
     port,
     demo,
@@ -250,6 +266,8 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: set[str] = set()
+    # Only the originating remote client may also see an isolated browser frame.
+    frames: dict[str, LiveFrame] = {}
     devices = DevicePresence()
     terminals = Terminals()
     host_requests = BrowserRequests()
@@ -269,6 +287,7 @@ def serve(
     shutdown_action = ""
 
     ui = Path(__file__).parent
+    pages.initialize()
     themes = ("system", "light", "dark")
     preference = home() / "appearance"
     root = preference.parent
@@ -308,7 +327,6 @@ def serve(
         "/assets/palette.js": "text/javascript",
         "/assets/shortcuts.js": "text/javascript",
         "/assets/chat-find.js": "text/javascript",
-        "/assets/dashboard.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
         "/assets/weather.js": "text/javascript",
@@ -436,12 +454,19 @@ def serve(
                     theme = "system"
                 return self.reply(
                     200,
-                    (ui / ("connect.html" if path == "/pair" else "chat.html"))
-                    .read_bytes()
+                    (
+                        (ui / "connect.html").read_bytes()
+                        if path == "/pair"
+                        else pages.render((ui / "chat.html").read_bytes())
+                    )
                     .replace(b"{{conditions}}", profile_conditions)
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
                     .replace(b"{{theme}}", theme.encode())
                     .replace(b"{{pairing}}", b"browser")
+                    .replace(
+                        b"{{watch_ready}}",
+                        str(self.local() and watch.pilot.exists()).lower().encode(),
+                    )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
@@ -488,7 +513,15 @@ def serve(
                         "hostCommands": host_commands,
                     },
                 )
+            if path == "/interfaces":
+                if not access.administer:
+                    return self.reply(403, {})
+                return self.reply(200, pages.names())
             if path == "/dashboard":
+                if not pages.enabled("dashboard"):
+                    return self.reply(404, {})
+                from reflexio_agent.interfaces import dashboard
+
                 query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 kind = query.get("kind", "")
                 if kind == "overview":
@@ -621,9 +654,24 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                with activity_lock:
+                    working = s.id in active_chats
+                    frame = frames.get(s.id)
+                if (
+                    frame
+                    and not access.administer
+                    and (not frame.viewer or frame.viewer != self.bearer())
+                ):
+                    frame = None
+                if len(parts) == 3 and parts[1] == "preview":
+                    if not frame or frame.key != parts[2]:
+                        return self.reply(404, {})
+                    return self.reply(
+                        200,
+                        frame.image,
+                        "image/jpeg" if frame.image.startswith(b"\xff\xd8") else "image/png",
+                    )
                 if len(parts) == 1:
-                    with activity_lock:
-                        working = s.id in active_chats
                     rows = s.events()
                     if cursor := self.headers.get("X-Reflexio-Task-After"):
                         if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 16:
@@ -688,6 +736,17 @@ def serve(
                                     "local": access.administer,
                                 }
                             )
+                        if frame:
+                            rows.append(
+                                {
+                                    "kind": "live_frame",
+                                    "data": {
+                                        "key": frame.key,
+                                        "app": frame.app,
+                                        "operation": frame.operation,
+                                    },
+                                }
+                            )
                         if access.administer and (jobs := terminals.snapshots(s)):
                             rows.append({"kind": "terminal_jobs", "data": jobs})
                         linked_note = False
@@ -728,6 +787,10 @@ def serve(
                     request["site"]["position"] = {
                         k: round(position[k], 2) for k in ("latitude", "longitude")
                     }
+                elif action == "computer" and args.get("preview") and scope == "turn":
+                    if not request["site"].get("can_preview"):
+                        raise ValueError()
+                    request["site"]["preview"] = True
                 elif action == "chrome":
                     chrome.approve_website(s.id, request["site"], request["pairing"], scope)
                 elif scope == "always" and action == "app":
@@ -927,12 +990,28 @@ def serve(
                 return self.reply(409, {"error": "Conversation is busy"})
 
             def request_host(details, check):
+                show_frame("", "", b"")
                 queue = terminal_requests if "job" in details else host_requests
                 queue.request(s.id, details, check)
 
             opened_panes = set()
+            viewer = "" if self.local() else self.bearer()
+
+            def show_frame(app, operation, image):
+                with activity_lock:
+                    if not image or len(image) > 12 * 1024 * 1024:
+                        frames.pop(s.id, None)
+                    elif s.id in active_chats:
+                        frames[s.id] = LiveFrame(
+                            uuid4().hex,
+                            app,
+                            operation,
+                            image,
+                            viewer if app == "Browser" else "",
+                        )
 
             def request_access(action, target, check, pump, *, pairing=None):
+                show_frame("", "", b"")
                 if action == "chrome":
 
                     def check_website():
@@ -990,6 +1069,7 @@ def serve(
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
                 else "",
                 html_preview=True,
+                show_frame=show_frame,
                 browser_prompt=request_access,
                 paired_chrome=chrome,
                 host_prompt=request_host
@@ -1001,6 +1081,7 @@ def serve(
                 review_host=access.administer and terminal_mode == "review",
                 app_access=access.administer and mac_apps,
                 personal_access=access.administer and personal_host,
+                interface_commands=access.administer,
                 notifications=access.administer and alert_host,
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
@@ -1034,6 +1115,7 @@ def serve(
                 finally:
                     with activity_lock:
                         active_chats.discard(s.id)
+                        frames.pop(s.id, None)
                     reservation.release()
                 if push and devices.phone_push(key) == push:
                     apple_push.send(push)
@@ -1216,6 +1298,34 @@ def serve(
                     return self.reply(403, {})
             return self.reply(200, {"access": browser_key})
 
+        def delete_dashboard_items(self, args):
+            if not pages.enabled("dashboard"):
+                return self.reply(404, {})
+            from reflexio_agent.interfaces import dashboard
+
+            kind = args["kind"]
+            if kind != "sessions" and kind not in FILES:
+                return self.reply(400, {"error": "Unknown dashboard page."})
+            ids = args.get("ids")
+            if ids is not None and not all(isinstance(item, str) for item in ids):
+                return self.reply(400, {"error": "Invalid ids."})
+            try:
+                outcome = dashboard.delete(kind, ids, args.get("filters"), args.get("expected"))
+            except dashboard.StaleSelection as exc:
+                return self.reply(409, {"error": str(exc)})
+            return self.reply(200, outcome)
+
+        def manage_interface(self, args):
+            try:
+                if args["action"] == "open":
+                    return self.reply(200, {"document": pages.custom(args["name"])})
+                return self.reply(
+                    200,
+                    pages.change(args["action"], args["name"], args.get("document", "")),
+                )
+            except (ValueError, OSError) as exc:
+                return self.reply(400, {"error": str(exc)})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1275,6 +1385,8 @@ def serve(
                         )
                     return self.reply(200, {"text": transcript})
                 args, document_size = self.read_post_body(size)
+                if self.path == "/interfaces":
+                    return self.manage_interface(args)
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
@@ -1417,19 +1529,7 @@ def serve(
                         return self.reply(409, {"error": str(exc)})
                     return self.reply(200, True)
                 if self.path == "/dashboard-delete":
-                    kind = args["kind"]
-                    if kind != "sessions" and kind not in FILES:
-                        return self.reply(400, {"error": "Unknown dashboard page."})
-                    ids = args.get("ids")
-                    if ids is not None and not all(isinstance(item, str) for item in ids):
-                        return self.reply(400, {"error": "Invalid ids."})
-                    try:
-                        outcome = dashboard.delete(
-                            kind, ids, args.get("filters"), args.get("expected")
-                        )
-                    except dashboard.StaleSelection as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    return self.reply(200, outcome)
+                    return self.delete_dashboard_items(args)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

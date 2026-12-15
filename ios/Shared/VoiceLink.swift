@@ -86,7 +86,8 @@ struct VoiceLink {
             let (stream, response) = try await session.bytes(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
             case 202: continue
-            case 409, 503:
+            // A sponsored route can briefly have no slot between listener polls.
+            case 403, 409, 503:
                 if attempt >= 2 { throw Failure.offline }
                 try await Task.sleep(for: .seconds(1))
                 continue
@@ -186,7 +187,7 @@ struct WatchInvite {
     mutating func poll() async throws {
         let value = try await call("poll", code)
         if !value.isEmpty {
-            guard value.count == 64 else { throw Failure.invalid }
+            guard value.count == 64, peer.isEmpty || peer == value else { throw Failure.invalid }
             peer = value
         }
     }

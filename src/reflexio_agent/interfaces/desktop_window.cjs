@@ -265,6 +265,9 @@ app.whenReady().then(async () => {
   win.webContents.on("will-redirect", event => event.preventDefault());
   win.webContents.on("will-navigate", event => {
     const next = new URL(event.url);
+    // Applying a page change reloads the current host chat after its launch hash is gone.
+    if (next.href === win.webContents.getURL() && next.pathname === "/" && !next.hash &&
+        next.protocol === "http:" && next.hostname === "127.0.0.1") return;
     if (next.origin === picker && next.pathname === "/") {
       event.preventDefault();
       void showPicker(next.searchParams.get("theme") || "system", next.searchParams.get("language"));

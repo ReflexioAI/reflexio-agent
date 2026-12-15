@@ -277,7 +277,7 @@ private struct PairWatch: View {
                 ProgressView("Getting code…")
             } else {
                 number(invite.code)
-                Text("On your Mac, open Reflexio → Settings → Devices → Connect Apple Watch.").font(.footnote)
+                Text("Enter this code in Reflexio on your Mac. Tap the Watch icon in chat if needed.").font(.footnote)
                 Text(invite.deadline, style: .timer).foregroundStyle(.secondary)
             }
             if !invite.code.isEmpty && error.isEmpty {
@@ -299,7 +299,7 @@ private struct PairWatch: View {
                 }
                 while Date() < current.deadline {
                     try await Task.sleep(for: .seconds(2))
-                    if current.peer.isEmpty {
+                    if approval == nil {
                         try await current.poll()
                         invite = current
                     } else if let approval, try await current.accepted(approval) {

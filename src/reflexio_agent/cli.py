@@ -98,7 +98,28 @@ def agent_main():
     export.add_argument("name")
     actions.add_parser("import").add_argument("file", type=Path)
 
+    interface = modes.add_parser("interface", help="Manage optional pages on this host")
+    interface.add_argument("operation", choices=("list", "remove", "restore", "save"))
+    interface.add_argument("page", nargs="?")
+    interface.add_argument("document", nargs="?", type=Path)
     a = p.parse_args(sys.argv[1:] or ["chat"])
+    if a.mode == "interface":
+        from reflexio_agent.interfaces import pages
+
+        try:
+            pages.initialize()
+            if a.operation == "list":
+                installed = pages.names()
+            else:
+                if not a.page or (a.operation == "save") != bool(a.document):
+                    p.error("Provide a page name. Only save requires an HTML file.")
+                installed = pages.change(
+                    a.operation, a.page, a.document.read_text() if a.document else ""
+                )
+            print("Installed pages:", ", ".join(installed) or "none")
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return
     if a.mode == "ask" and not a.message.strip():
         p.error("ask requires a non-empty message")
     if a.mode == "chat" and not a.demo and not a.session_key and sys.stdin.isatty():

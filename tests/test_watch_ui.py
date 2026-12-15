@@ -4,7 +4,7 @@ from playwright.sync_api import Page, expect
 pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 
 
-def test_watch_settings(chat_page: Page):
+def test_watch_popup(chat_page: Page, tmp_path):
     page = chat_page
     actions = []
     states = {
@@ -23,12 +23,22 @@ def test_watch_settings(chat_page: Page):
             route.fulfill(json={"error": "Enter all six digits shown on the Watch."})
             return
         route.fulfill(json=states[action])
+        if action == "confirm":
+            states["status"] = states["confirm"]
         if action == "claim":
             states["status"] = {"state": "verify", "match": "007654"}
 
     page.route("**/watch", bridge)
-    page.locator("#sidebarSettings").click()
-    page.locator("#devicesNav").click()
+    (tmp_path / "remote").mkdir(exist_ok=True)
+    (tmp_path / "remote/watch.json").write_text("{}")
+    states["status"]["prompt"] = True
+    page.reload()
+    dialog = page.get_by_role("dialog", name="Connect Apple Watch")
+    expect(dialog).to_be_visible()
+    expect(page.locator("#watchDigits")).to_be_focused()
+    states["status"].pop("prompt")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
     connect = page.get_by_role("button", name="Connect Apple Watch")
     connect.click()
     page.locator("#watchCancel").click()
@@ -42,8 +52,9 @@ def test_watch_settings(chat_page: Page):
     expect(page.locator("#watchHint")).to_contain_text("Tap Allow")
     expect(page.locator("#watchMatch")).to_have_text("007 654")
     page.locator("#watchSubmit").click()
-    expect(page.locator("#watchHint")).to_contain_text("Paired")
+    expect(page.locator("#watchTitle")).to_have_text("Apple Watch paired")
     assert {"action": "confirm", "code": "007654"} in actions
+    page.get_by_text("Manage Watch", exact=True).click()
     page.get_by_role("button", name="Disconnect Watch").click()
     page.get_by_role("button", name="Disconnect", exact=True).click()
     expect(connect).to_be_visible()

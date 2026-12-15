@@ -577,3 +577,100 @@ def test_paired_task_limits(tmp_path, monkeypatch):
     assert not tasks.sharing(False)
     with pytest.raises(tasks.SharingDenied):
         tasks.sidebar("create", "Disabled", paired=True)
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_task_view_keyboard_filters_and_stale_edits(chat_page):
+    page = chat_page
+    items = [
+        {"id": "1", "title": "Today", "due": "2027-01-31", "priority": 5, "tags": ["Plan"]},
+        {"id": "2", "title": "Later", "due": "2027-02-02", "priority": 1, "owner": "reflexio"},
+        {"id": "3", "title": "Unscheduled", "created": "2027-01-30"},
+    ]
+
+    def handle(route):
+        action = route.request.post_data_json["action"]
+        if action == "read":
+            return route.fulfill(json={"items": items, "today": "2027-01-31"})
+        if action == "parse":
+            return route.fulfill(json={"title": "Draft"})
+        route.fulfill(status=409, json={"stale": True})
+
+    page.route("**/tasks", handle)
+    page.locator("#openTasks").click()
+    titles = page.locator(".task-body strong")
+    expect(titles).to_have_count(3)
+    menu = page.locator("#taskFilter")
+
+    def choose(category, value):
+        menu.click()
+        option = page.locator(f'[data-filter="{category}"]')
+        option.press("ArrowRight")
+        page.locator("#taskChoices").get_by_text(value, exact=True).click()
+
+    menu.click()
+    page.locator("[data-filter=Date]").press("ArrowRight")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator("[data-filter=Date]")).to_be_focused()
+    page.keyboard.press("Escape")
+    for period in ("Today", "This month"):
+        choose("Date", period)
+        expect(titles).to_have_text(["Today"])
+    choose("Date", "Next 30 days")
+    expect(titles).to_have_count(2)
+    choose("Date", "All")
+    choose("Sort by", "Due date")
+    expect(titles).to_have_text(["Today", "Later", "Unscheduled"])
+    choose("Sort by", "Priority")
+    expect(titles).to_have_text(["Later", "Today", "Unscheduled"])
+    choose("Sort by", "Owner")
+    expect(titles.last).to_have_text("Later")
+    for key in ("Date", "Date added", "Status", "Owner", "Tags"):
+        choose("Group by", key)
+        expect(page.locator("#taskGroups > h3").first).to_be_visible()
+    menu.click()
+    page.locator("#taskReset").click()
+    box = page.locator("#taskGroups input").first
+    # A stale completion reverts the checkbox, sometimes before the click returns.
+    box.click()
+    expect(page.locator("#taskStatus")).to_contain_text("This task changed")
+    expect(box).not_to_be_checked()
+    titles.first.click()
+    page.locator("#taskName").fill("Unsaved")
+    page.locator("#taskFields .primary").click()
+    expect(page.locator("#taskError")).to_contain_text("This task changed")
+    expect(page.locator("#taskName")).to_have_value("Unsaved")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_running_and_archived_task_actions(chat_page):
+    page = chat_page
+    page.evaluate("""() => {
+        document.documentElement.setAttribute("data-phone-alerts", "");
+        navigator.clipboard.writeText = async () => { throw Error("Permission denied"); };
+    }""")
+    items = [
+        {"id": "1", "title": "Run report", "state": "Running", "due": "2028-06-12"},
+        {"id": "2", "title": "Past report", "archived": True},
+    ]
+    page.route(
+        "**/tasks", lambda route: route.fulfill(json={"items": items, "today": "2028-06-11"})
+    )
+    page.locator("#openTasks").click()
+    expect(page.locator(".task-body")).to_be_disabled()
+    expect(page.locator("#taskGroups input")).to_be_disabled()
+    page.locator(".task-more").click()
+    menu = page.locator("#taskOptions")
+    expect(menu.get_by_text("Delete", exact=True)).to_have_count(0)
+    alert = menu.locator("[data-phone-alert]").evaluate("b => JSON.parse(b.dataset.phoneAlert)")
+    assert alert == {"kind": "reminder", "title": "Run report", "at": "2028-06-12T08:00"}
+    menu.get_by_text("Copy", exact=True).click()
+    expect(page.locator(".message-popup")).to_contain_text("Select the text to copy it.")
+    expect(page.locator(".message-popup")).to_contain_text("Run report")
+    page.keyboard.press("Escape")
+    page.locator("#taskSearch").click()
+    page.locator("#searchQuery").fill("Past report")
+    page.locator("#searchResults [role=option]").first.click()
+    expect(page.locator("#taskName")).to_have_value("Past report")

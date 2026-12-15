@@ -985,6 +985,22 @@
     "Default model": "預設模型",
     "Use default": "使用預設模型",
     "This provider will receive your messages and relevant chat history.": "此供應商將收到你的訊息和相關對話記錄。",
-    "Provider": "供應商"
+    "Provider": "供應商",
+    "Expand live preview": "展開即時預覽",
+    "Close live preview": "關閉即時預覽",
+    "Latest task snapshot": "最新工作截圖",
+    "Live preview": "即時預覽",
+    "Allow once with window preview": "允許一次並預覽視窗",
+    "Opened page": "已開啟頁面",
+    "Clicked": "已點擊",
+    "Filled field": "已填寫",
+    "Scrolled": "已捲動",
+    "Inspected": "已檢視",
+    "Captured window": "已擷取視窗",
+    "Checked window": "已檢查視窗",
+    "Brought window forward": "已將視窗移到最前面",
+    "Updated field": "已更新欄位",
+    "Inserted text": "已插入文字",
+    "Activated control": "已啟用控制項"
   }
 }

@@ -58,7 +58,7 @@ class Computer:
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
-    def execute(self, args, approve, check):
+    def execute(self, args, approve, check, show_frame=None):
         op = args["op"]
         self.image = None
         if op == "help":
@@ -126,6 +126,13 @@ class Computer:
             details["operation"] = page or "conversation"
         if query:
             details["query"] = query
+        if (
+            show_frame
+            and op in ACTIONS | {"inspect", "wait", "raise"}
+            and details["app"] not in WECHAT_APPS
+            and not missing_permission("screenshot")
+        ):
+            details["can_preview"] = True
         missing = missing_permission(op)
         if missing:
             details["permission"] = missing
@@ -154,6 +161,21 @@ class Computer:
                     uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
                 }
                 return {"windows": {key: entry[3] for key, entry in self.windows.items()}}
+
+            def observed(result):
+                if show_frame and details.get("can_preview") and details.get("preview"):
+                    # A preview is optional. Never retry a delivered action if capture fails.
+                    try:
+                        self.validate_window(mac, check)
+                        frame = mac.capture(pid, self.window)
+                        self.validate_window(mac, check)
+                    except InterruptedError:
+                        raise
+                    except Exception:
+                        frame = b""
+                    show_frame(app, op, frame)
+                return result
+
             if op == "inspect":
                 _, owner, window, title = self.windows[args["window"]]
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
@@ -173,7 +195,7 @@ class Computer:
                     )
                     self.validate_window(mac, check)
                     return result
-                return self.observe(mac, check, query)
+                return observed(self.observe(mac, check, query))
             if (
                 pid != self.pid
                 or self.window not in windows
@@ -186,17 +208,19 @@ class Computer:
                 image = mac.capture(pid, self.window)
                 self.validate_window(mac, check)
                 self.image = image
+                if show_frame:
+                    show_frame(app, op, image)
                 return {"captured": self.title}
             if op == "wait":
                 deadline = time.monotonic() + 5
                 while True:
                     state = self.observe(mac, check, query, until=deadline)
                     if state["elements"] or time.monotonic() >= deadline:
-                        return {**state, "matched": bool(state["elements"])}
+                        return observed({**state, "matched": bool(state["elements"])})
                     time.sleep(0.2)
                     if time.monotonic() >= deadline:
                         self.validate_window(mac, check)
-                        return {**state, "matched": False}
+                        return observed({**state, "matched": False})
             item = self.window
             if op in ACTIONS:
                 index = args["element"]
@@ -240,7 +264,7 @@ class Computer:
                 result.update(self.observe(mac, check, "", diff=True))
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
-            return result
+            return observed(result)
 
     def describe(self, mac, item):
         subrole = mac.get(item, "Subrole")

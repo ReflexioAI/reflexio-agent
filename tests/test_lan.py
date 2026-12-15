@@ -84,6 +84,15 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
     expect(page.locator("#taskOwner")).to_have_value("reflexio")
     expect(page.locator("#taskName")).to_have_value("Keep my draft")
+    assert client.get(lan + "/interfaces", headers=trusted).status_code == 403
+    for name in ("dashboard", "settings", "tasks"):
+        change = {"action": "remove", "name": name}
+        assert client.post(lan + "/interfaces", headers=trusted, json=change).status_code == 403
+        host.evaluate("args => post('/interfaces', args)", change)
+    page.reload()
+    expect(page.locator("#chat textarea")).to_be_visible()
+    expect(page.locator("#sidebarSettings,#openTasks,#sidebarDashboard")).to_have_count(0)
+    assert client.get(lan + "/dashboard?kind=overview", headers=trusted).status_code == 404
     host.close()
 
 

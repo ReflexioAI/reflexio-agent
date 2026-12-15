@@ -122,6 +122,18 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testPhoneWithoutSettings() async throws {
+        let browser = WKWebView(frame: .zero)
+        let result = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = `<div id="hostDetails"><button id="switchAgent"></button></div>
+                <main id="chat"><div id="shortcuts"></div><textarea></textarea></main>`;
+            \(Connection.phoneLayout)
+            return ['phoneDisconnect', 'phonePermissions'].every(id =>
+                document.querySelector('#hostDetails #' + id) !== null);
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     @MainActor func testPhoneControls() async throws {
         XCTAssertFalse(Connection.phoneStyles.isEmpty)
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))

@@ -1,0 +1,87 @@
+  <main id="tasks" class="settings-page" aria-labelledby="tasksTitle" hidden>
+    <div class="settings-content">
+      <div class="tasks-heading">
+        <h1 id="tasksTitle" tabindex="-1">Tasks</h1>
+      </div>
+      <section id="taskAccess" class="settings-card" hidden>
+        <h2>Connect your tasks</h2>
+        <p>On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.</p>
+        <button id="checkTaskAccess" type="button">Check again</button>
+      </section>
+      <div id="taskViews">
+        <button id="taskAdd" aria-label="Add a task" aria-haspopup="dialog" aria-controls="taskEditor">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6v12M6 12h12" stroke="var(--page)" stroke-width="2"/></svg>
+          <span>Add task</span>
+        </button>
+        <button data-view="all" aria-pressed="true">All</button>
+        <button data-view="today">Today</button>
+        <button data-view="upcoming">Upcoming</button>
+        <button id="taskFilter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
+        <button id="taskSearch" type="button" title="Search tasks" aria-label="Search tasks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
+      </div>
+      <div id="taskFilters" popover></div>
+      <p id="taskStatus" role="status"></p>
+      <dialog id="taskEditor" aria-labelledby="taskEditorHeading">
+        <form id="taskFields">
+          <h2 id="taskEditorHeading">Task details</h2>
+          <label for="taskName">Title</label>
+          <div id="taskEntry">
+            <button id="taskSubmit" type="submit" title="Add" aria-label="Add"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <input id="taskName" placeholder="Add a task" maxlength="500" required pattern=".*\S.*" autofocus>
+            <button id="taskClose" type="button" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+            <button id="taskMic" type="button" title="Start recording" aria-label="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></button>
+          </div>
+          <div id="taskTools">
+            <button id="chooseDue" type="button" title="Due date" aria-label="Due date"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4"/></svg></button>
+            <button id="chooseLocation" type="button" title="Location" aria-label="Location"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg></button>
+            <button id="chooseTags" type="button" title="Tags" aria-label="Tags"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/></svg></button>
+            <button id="chooseOwner" type="button" title="Owner" aria-label="Owner"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0"/></svg></button>
+            <button id="choosePriority" type="button" title="Priority" aria-label="Priority"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 5v1"/></svg></button>
+            <button id="chooseFlag" type="button" title="Flag" aria-label="Flag"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4l14 1v10L5 14"/></svg></button>
+            <button id="chooseContent" type="button" title="Description" aria-label="Description"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+          </div>
+          <div id="taskDetails">
+          <label for="taskContent">Description</label>
+          <textarea id="taskContent" placeholder="Description" rows="3" maxlength="8000"></textarea>
+          <div id="taskChips"></div>
+          <div id="taskExtras">
+          <label for="taskLocation">Location</label>
+          <input id="taskLocation" maxlength="500">
+          <div class="task-schedule">
+            <div><label for="taskDue">Due date</label><input type="date" id="taskDue"></div>
+            <div><label for="taskTime">Time</label><input type="time" id="taskTime"></div>
+            <div><label for="taskRepeat">Repeat</label>
+              <select id="taskRepeat">
+                <option value="">Never</option><option value="daily">Daily</option>
+                <option value="weekdays">Weekdays</option><option value="weekends">Weekends</option>
+              </select>
+            </div>
+          </div>
+          <div class="task-schedule">
+            <div><label for="taskOwner">Owner</label><select id="taskOwner"><option value="me">Me</option><option value="reflexio">Reflexio</option></select></div>
+            <div><label for="taskPriority">Priority</label><select id="taskPriority"><option value="0">None</option><option value="1">High</option><option value="5">Medium</option><option value="9">Low</option></select></div>
+            <div><label for="taskFlag">Flag</label><input type="checkbox" id="taskFlag"></div>
+          </div>
+          <div id="taskDelegation" hidden>
+            <label for="taskStart">Start time</label><input type="datetime-local" id="taskStart">
+            <small>Leave blank to start immediately in a separate workspace.</small>
+          </div>
+          <label for="taskTags">Tags</label>
+          <input id="taskTags" placeholder="Separate tags with commas">
+          <h3>Subtasks</h3>
+          <div id="taskSteps"></div>
+          <button type="button" id="addStep" class="text-button">+ Add subtask</button>
+          </div>
+          </div>
+          <p id="taskError" class="settings-status" role="alert"></p>
+          <div class="settings-actions">
+            <button type="button" id="taskCancel">Cancel</button>
+            <button class="primary">Save</button>
+            <button type="submit" id="taskRetry" class="text-button">Retry</button>
+          </div>
+        </form>
+      </dialog>
+      <div id="taskGroups"></div>
+      <div id="taskOptions" popover></div>
+    </div>
+  </main>

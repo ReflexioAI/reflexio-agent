@@ -41,7 +41,16 @@ def test_view_all_opens_the_sessions_dashboard(chat_page: Page, launch_link: str
     expect(links).to_have_text(
         [f"Recent topic {n}" for n in (4, 12, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11)]
     )
-    expect(chat_page.locator("#recents [aria-pressed=true]").first).to_have_css("opacity", "1")
+    pinned = chat_page.locator("#recents .session-row:has([aria-pressed=true])")
+    expect(pinned).to_have_count(2)
+    expect(pinned.locator("svg")).to_have_count(2)
+    expect(links.nth(2).locator("svg")).to_have_count(1)
+    pin = pinned.first.locator("[aria-pressed=true]")
+    expect(pin).to_have_css("opacity", "1")
+    assert pin.evaluate(
+        "p => p.getBoundingClientRect().right <= "
+        "p.parentElement.querySelector('.session-link').getBoundingClientRect().left"
+    )
     chat_page.get_by_role("button", name="View all").click()
     expect(chat_page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
     expect(

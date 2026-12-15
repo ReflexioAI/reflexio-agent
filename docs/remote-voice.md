@@ -46,11 +46,12 @@ Reflexio service. Leave the Mac awake, online and signed in to a provider.
 The Watch uses Wi-Fi or cellular. You can leave the iPhone at home.
 
 1. Open Reflexio on the Watch. It shows six digits for five minutes.
-2. On the Mac, choose **Settings → Devices → Connect Apple Watch**.
-   Type those digits, including any initial zeros, and choose **Continue**.
+2. On the Mac, enter the digits in the **Connect Apple Watch** pop-up and
+   press **Confirm** or Enter. Keep any initial zeros. The pop-up opens once
+   on an approved, unpaired Mac. Reopen it using the Watch icon in chat.
 3. Tap **Allow** on the Watch only if you started this request. Compare the
    new number on both screens. If they differ, cancel. If they agree, choose
-   **Numbers match · Connect** on the Mac. Keep the Watch app open until
+   **Numbers match** on the Mac. Keep the Watch app open until
    the message field appears.
 4. Send a short message. The service maintains the outbound connection,
    retries after network interruptions and restores it after restart.
@@ -58,7 +59,7 @@ The Watch uses Wi-Fi or cellular. You can leave the iPhone at home.
    connection, regardless of whether the Watch is currently online.
 
 Each approved Mac has one Watch slot. To change Watches or stop access,
-choose **Disconnect Watch** on the Mac. Previously accepted work can finish.
+open the Watch icon and choose **Manage Watch → Disconnect Watch**. Previously accepted work can finish.
 Chats stay on the Mac. **Forget this Mac** on the Watch removes the local
 Keychain item and pending message. Use both steps before pairing again.
 If an invitation expires, request a new code. If a final confirmation is
@@ -67,7 +68,7 @@ interrupted and only one side shows paired, disconnect it before retrying.
 ## Operator setup
 
 See the [pilot runbook](../cloud/apps/relay/README.md) for host approval.
-The Devices card appears on the host after provisioning. Existing clients
+The Watch icon appears in chat on the host after provisioning. Existing clients
 paired with private setup text can continue using their original CLI bridge.
 The new Watch interface never asks for that text. For a self-hosted build,
 set the Watch Info.plist key `ReflexioRelay` to the HTTPS origin approved
