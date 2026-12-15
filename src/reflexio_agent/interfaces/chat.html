@@ -2604,11 +2604,12 @@
             if (canPromptWatch()) void updateWatch("present");
           }, Math.ceil((data.retry || 10) * 1000));
         }
-        if (action === "cancel" || (action === "disconnect" && !failed)) watchDialog.close();
+        if (action === "disconnect" && !failed) watchDialog.close();
       } catch {
         failed = true;
         watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
       } finally {
+        if (action === "cancel") watchDialog.close();
         watchBusy = false;
         const present = watchPresentPending && canPromptWatch();
         watchPresentPending = false;

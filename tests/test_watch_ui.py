@@ -16,6 +16,8 @@ def test_watch_popup(chat_page: Page, tmp_path):
         actions.append(action)
         if action == "present":
             route.fulfill(json={"state": "idle", "prompt": True})
+        elif action == "cancel" and "error" in state:
+            route.abort()
         elif action in {"cancel", "disconnect"}:
             route.fulfill(json={"state": "idle"})
         else:
@@ -30,13 +32,15 @@ def test_watch_popup(chat_page: Page, tmp_path):
     expect(dialog.get_by_role("textbox")).to_have_count(0)
     expect(page.locator("#watchMatch")).to_have_text("007 654")
     expect(dialog.get_by_role("button")).to_have_text(["Cancel"])
-    page.keyboard.press("Escape")
+    with page.expect_response(lambda r: r.url.endswith("/watch")):
+        page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     assert "cancel" in actions
     state = {"error": "Pairing interrupted. Try again."}
     page.locator("#watchOpen").click()
     expect(page.locator("#watchHint")).to_have_text(state["error"])
-    page.keyboard.press("Escape")
+    with page.expect_event("requestfailed", predicate=lambda r: r.url.endswith("/watch")):
+        page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     assert actions.count("cancel") == 2
     state = {"state": "verify", "match": "007654"}
