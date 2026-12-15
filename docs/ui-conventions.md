@@ -171,8 +171,10 @@ On a newly provisioned host, introduce pairing once with a focused dialog.
 Keep a direct way to reopen it from chat, even when Settings is removed.
 Show the same grouped number on both screens, including leading zeros.
 Use a single **Pair** action on the Watch. Keep Cancel and Escape available
-on the Mac and close automatically after approval. Place
-disconnection under a management disclosure and confirm before revoking.
+on the Mac and close automatically after approval. Keep **Unpair Watch**
+under **Manage Watch**. One click revokes access without another prompt.
+Disable the button while the request is pending. Close on success or show
+the error and let the user retry.
 
 ### File editors
 
