@@ -97,11 +97,16 @@ record, detach and release the static IP and delete the pilot instance.
 
 ## Watch invitations
 
+After installing and launching the Watch app, the pilot operator runs
+`ios/register-watch.sh <trusted-watch-identifier>` from the repository root.
+Check the identifier in Xcode first. The Mac stores the public verification
+key in `remote/watch.pub`. Keep the signing key on the Watch. Discovery uses
+a stable public key hash, and only the pinned signature is accepted.
 Run the updated Mac service and follow [Connect Apple Watch](../../../docs/remote-voice.md#connect-apple-watch).
 The Mac sponsors its Watch route while listening. The relay accepts
 unauthenticated invitation creation with a random poll token. It limits
-creation to four per second globally and claims to one per host per ten
-seconds. Neither a poll token nor an invitation authorizes chat. Keep
+creation to four per second globally. Discovery shares the host budget.
+Legacy numeric claims are limited to one per host per ten seconds. Neither a poll token nor an invitation authorizes chat. Keep
 X-Admission, Authorization, request bodies and replies out of logs.
 Disconnect a Watch from Devices. To revoke the Mac too, remove the
 operator admission, recreate the relay and run `reflexio-agent remote watch --revoke`.

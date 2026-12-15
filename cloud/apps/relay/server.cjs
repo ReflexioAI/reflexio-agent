@@ -37,12 +37,13 @@ function invitations(admit, capacity, now) {
     const [code, value = "", extra] = data.toString("utf8").split(":");
     if (extra !== undefined) return end(400);
     if (action === "open") {
-      if (!hex.test(code) || value) return end(400);
+      if (!hex.test(code) || (value && !/^[a-f0-9]{256}$/.test(value))) return end(400);
+      if (value && createHash("sha256").update(Buffer.from(value.slice(64, 128), "hex")).digest("hex") !== code) return end(400);
       if (time < nextOpen || pending.size >= capacity) return end(429);
       nextOpen = time + 250;
       let digits;
       do { digits = String(randomInt(1000000)).padStart(6, "0"); } while (pending.has(digits));
-      pending.set(digits, { watch: token, commitment: code, until: time + 300000 });
+      pending.set(digits, { watch: token, signed: value, commitment: code, until: time + 300000 });
       return end(200, digits);
     }
     const entry = pending.get(code);
@@ -62,10 +63,20 @@ function invitations(admit, capacity, now) {
     }
     const denial = admit?.(token);
     if (denial) return end(denial);
+    // Discovery returns a signed public offer. Only the pinned Mac-side
+    // verifier can decide which Watch is trusted.
+    if (action === "discover" && hex.test(code)) {
+      for (const [digits, candidate] of pending) {
+        if (candidate.host || !candidate.signed.startsWith(code)) continue;
+        candidate.host = token;
+        return end(200, digits + candidate.signed.slice(64));
+      }
+      return end(204);
+    }
     if (action === "claim") {
       if (claims.has(token) || claims.size >= capacity) return end(429);
       claims.set(token, time + 10000);
-      if (!entry || entry.host) return end(404);
+      if (!entry || entry.host || entry.signed) return end(404);
       entry.host = token;
       return end(200, entry.commitment);
     }

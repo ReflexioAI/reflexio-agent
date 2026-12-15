@@ -45,15 +45,12 @@ Use the standalone watchOS 11+ app and an approved Mac running the updated
 Reflexio service. Leave the Mac awake, online and signed in to a provider.
 The Watch uses Wi-Fi or cellular. You can leave the iPhone at home.
 
-1. Open Reflexio on the Watch. It shows six digits for five minutes.
-2. On the Mac, enter the digits in the **Connect Apple Watch** pop-up and
-   press **Confirm** or Enter. Keep any initial zeros. The pop-up opens once
-   on an approved, unpaired Mac. Reopen it using the Watch icon in chat.
-3. Tap **Allow** on the Watch only if you started this request. Compare the
-   new number on both screens. If they differ, cancel. If they agree, choose
-   **Numbers match** on the Mac. Keep the Watch app open until
-   the message field appears.
-4. Send a short message. The service maintains the outbound connection,
+1. Open Reflexio on your registered Watch and Mac. The pairing window
+   opens on first setup. Click the Watch icon in chat to reopen it.
+2. Compare the number on both screens. If they match, tap **Pair** on
+   your Watch. Otherwise tap **Cancel**. Keep Reflexio open until the
+   message field appears. Pairing expires after five minutes.
+3. Send a short message. The service maintains the outbound connection,
    retries after network interruptions and restores it after restart.
    **Paired** describes the saved link. Relay status describes the Mac’s
    connection, regardless of whether the Watch is currently online.
@@ -62,13 +59,22 @@ Each approved Mac has one Watch slot. To change Watches or stop access,
 open the Watch icon and choose **Manage Watch → Disconnect Watch**. Previously accepted work can finish.
 Chats stay on the Mac. **Forget this Mac** on the Watch removes the local
 Keychain item and pending message. Use both steps before pairing again.
-If an invitation expires, request a new code. If a final confirmation is
+If an invitation expires, choose **Try again**. If a final confirmation is
 interrupted and only one side shows paired, disconnect it before retrying.
 
 ## Operator setup
 
 See the [pilot runbook](../cloud/apps/relay/README.md) for host approval.
-The Watch icon appears in chat on the host after provisioning. Existing clients
+The private pilot requires a trusted Watch registration. Install the signed
+app, launch it on the unlocked Watch, and run
+`ios/register-watch.sh <trusted-watch-identifier>` on the Mac. Use the
+physical Watch identifier from `xcrun devicectl list devices`. This copies
+only the public key from the app container through the paired Xcode
+connection. Complete registration before opening the Mac pairing window.
+The installer refuses to replace a different key. Disconnect ends the
+current chat link. For a lost or replaced Watch, revoke the registration
+and admission as described in the runbook before enrolling another device.
+Existing paired devices continue working without re-pairing. Existing clients
 paired with private setup text can continue using their original CLI bridge.
 The new Watch interface never asks for that text. For a self-hosted build,
 set the Watch Info.plist key `ReflexioRelay` to the HTTPS origin approved
@@ -94,16 +100,19 @@ again if a request times out. Siri requests have no persistent retry.
 
 ## Pairing protocol
 
-The short code locates a single-use invitation held in memory for five
-minutes. Only an approved host can claim it on the private pilot. The relay
-limits claims per host and bounds open invitations. The Watch commits to
-its ephemeral X25519 public key with SHA-256 before the Mac offers its key.
-After Allow, the Watch reveals its public key and a proof. Both endpoints
+Each Watch creates a device-only Ed25519 signing key in Keychain. The
+Mac pins its public key at installation. For each attempt the Watch signs
+a new ephemeral X25519 public key with the prefix `rx3:invite`. The relay
+stores the public offer against the hash of the registered public key for
+five minutes. That tag is stable across attempts. A pilot-approved Mac
+requests the offer and checks its signature before providing a fresh
+X25519 public key. The relay lookup identifier stays internal. Both endpoints
 derive a secret with HKDF-SHA256 over the X25519 exchange, using both public
-keys in Watch-first order as salt and `rx2:` plus the code as context.
+keys in Watch-first order as salt and `rx2:` plus the internal invitation identifier as context.
 Separate HMAC-SHA256 labels derive the two proofs, the comparison number
 and a fresh chat key. Comparing numbers is necessary to authenticate the
-exchange. Never approve mismatched numbers. The Watch saves the result in
+exchange. Never approve mismatched numbers. The Watch releases the approval proof
+only after **Pair**. The Mac verifies it before saving the new link. The Watch saves the result in
 its device-only Keychain after verifying the Mac proof. The Mac stores its
 link in an owner-only file. The host sponsors the new chat route with its
 existing admission, without giving that credential to the Watch.

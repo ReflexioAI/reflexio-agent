@@ -11,7 +11,9 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
@@ -32,6 +34,7 @@ def proof(secret, label):
 class Watch:
     def __init__(self, root: Path, demo: bool):
         self.pilot = root / "remote/watch.json"
+        self.identity = root / "remote/watch.pub"
         self.path = root / "remote/watch.link"
         self.demo = demo
         self.lock = threading.Lock()
@@ -78,27 +81,30 @@ class Watch:
         res.raise_for_status()
         return res.text
 
-    def handle(self, action, code=""):
+    def handle(self, action):
         with self.lock:
             try:
-                return self.update(action, code)
+                return self.update(action)
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code == 404:
                     self.code = ""
                     return {
                         "state": "idle",
-                        "error": "Code expired or canceled. Get a new code on the Watch.",
+                        "error": "Pairing expired or canceled.",
                     }
                 return {
                     "error": {
                         403: "This Mac isn’t approved for the private relay.",
                         429: "Wait ten seconds before trying again.",
-                    }.get(exc.response.status_code, "Pairing interrupted. Get a new code.")
+                    }.get(exc.response.status_code, "Pairing interrupted. Try again.")
                 }
+            except InvalidSignature:
+                self.code = ""
+                return {"state": "idle", "error": "Couldn’t verify this Watch."}
             except (httpx.HTTPError, OSError, ValueError, KeyError):
                 return {"error": "Couldn’t connect. Check the Mac and Watch connections and retry."}
 
-    def update(self, action, code):
+    def update(self, action):
         if action == "disconnect":
             self.path.unlink(missing_ok=True)
             self.online = False
@@ -113,15 +119,28 @@ class Watch:
         if action == "cancel" and self.code:
             previous, self.code = self.code, ""
             self.relay("abort", previous)
-        if action == "claim" and not self.code:
-            if not re.fullmatch("[0-9]{6}", code):
-                return {"error": "Enter all six digits shown on the Watch."}
-            self.commitment = self.relay("claim", code)
-            self.private = X25519PrivateKey.generate()
-            self.relay("offer", code + ":" + self.private.public_key().public_bytes_raw().hex())
+        if action == "scan" and not self.code:
+            if not self.identity.exists():
+                return {"state": "idle", "error": "This Mac has no registered Watch."}
+            identity = self.identity.read_bytes()
+            invitation = self.relay("discover", hashlib.sha256(identity).hexdigest())
+            if not invitation:
+                return {"state": "waiting"}
+            if not re.fullmatch("[0-9]{6}[0-9a-f]{192}", invitation):
+                raise ValueError
+            code = invitation[:6]
+            self.peer = bytes.fromhex(invitation[6:70])
+            signature = bytes.fromhex(invitation[70:])
+            Ed25519PublicKey.from_public_bytes(identity).verify(
+                signature, b"rx3:invite" + self.peer
+            )
+            private = X25519PrivateKey.generate()
+            self.secret = derive(private, self.peer, code)
+            self.match = f"{int(proof(self.secret, b'match')[:8], 16) % 1000000:06d}"
+            self.relay("offer", code + ":" + private.public_key().public_bytes_raw().hex())
             self.deadline = time.monotonic() + 300
             self.code = code
-            self.match = ""
+            return {"state": "verify", "match": self.match}
         if not self.code:
             marker = self.pilot.with_suffix(".prompted")
             if action == "shown":
@@ -135,20 +154,12 @@ class Watch:
                 self.prompt_until = now + 10
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
-        if action in {"status", "present"}:
+        if action == "scan":
             answer = self.relay("check", self.code)
-            if answer:
-                peer = bytes.fromhex(answer[:64])
-                if hashlib.sha256(peer).hexdigest() != self.commitment:
-                    raise ValueError
-                secret = derive(self.private, peer, self.code)
-                if not hmac.compare_digest(proof(secret, b"watch"), answer[64:]):
-                    raise ValueError
-                self.secret = secret
-                self.match = f"{int(proof(secret, b'match')[:8], 16) % 1000000:06d}"
-        if not self.match:
-            return {"state": "waiting"}
-        if action == "confirm" and self.match == code:
+            if not answer:
+                return {"state": "verify", "match": self.match}
+            if not hmac.compare_digest(self.peer.hex() + proof(self.secret, b"watch"), answer):
+                raise InvalidSignature
             url, token = self.credential()
             session = str(uuid4())
             Session(session)

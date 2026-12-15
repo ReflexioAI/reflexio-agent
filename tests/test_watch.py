@@ -1,9 +1,9 @@
-import hashlib
 import json
 from argparse import Namespace
 
 import httpx
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from reflexio_agent.interfaces import remote, watch
@@ -23,8 +23,16 @@ def host(tmp_path, monkeypatch, capsys):
     return mac
 
 
-def test_watch_approval(host, monkeypatch):
+def invite(host):
     peer = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    signer = Ed25519PrivateKey.generate()
+    host.identity.write_bytes(signer.public_key().public_bytes_raw())
+    return "001234" + peer.hex() + signer.sign(b"rx3:invite" + peer).hex()
+
+
+def test_watch_approval(host, monkeypatch):
+    assert "error" in host.handle("scan")
+    invitation = invite(host)
     requests = []
 
     def respond(url, *, content, headers, **kwargs):
@@ -32,27 +40,25 @@ def test_watch_approval(host, monkeypatch):
         assert headers["Authorization"] == "Bearer " + host.credential()[1]
         requests.append(action)
         body = ""
-        if action == "claim":
-            body = hashlib.sha256(peer).hexdigest()
+        if action == "discover" and requests.count("discover") > 1:
+            body = invitation
         if action == "check" and requests.count("check") > 1:
-            secret = watch.derive(host.private, peer, host.code)
-            body = peer.hex() + watch.proof(secret, b"watch")
+            body = host.peer.hex() + watch.proof(host.secret, b"watch")
         return httpx.Response(200, text=body, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(httpx, "post", respond)
-    assert "error" in host.handle("claim", "123")
-    assert host.handle("claim", "001234")["state"] == "waiting"
-    assert host.handle("status")["state"] == "waiting"
-    verify = host.handle("status")
+    assert host.handle("scan")["state"] == "waiting"
+    verify = host.handle("scan")
     assert len(verify["match"]) == 6
-    assert host.handle("confirm", "mismatch") == verify
+    assert host.handle("scan") == verify
+    assert host.handle("confirm") == verify
     assert not host.path.exists()
     monkeypatch.setattr(watch.threading.Thread, "start", lambda thread: thread.run())
     monkeypatch.setattr(
         remote, "listen", lambda path, device, demo, stop, status: status("Voice relay connected.")
     )
-    assert host.handle("confirm", verify["match"])["state"] == "paired"
-    assert requests == ["claim", "offer", "check", "check", "finish"]
+    assert host.handle("scan")["state"] == "paired"
+    assert requests == ["discover", "discover", "offer", "check", "check", "finish"]
     assert host.path.stat().st_mode & 0o077 == 0
     assert json.loads(host.path.read_text())["key"] != json.loads(host.pilot.read_text())["key"]
     host.online = False
@@ -63,16 +69,19 @@ def test_watch_approval(host, monkeypatch):
 
 
 def test_cancel_expiry_and_tampering(host, monkeypatch):
-    replies = {"claim": "a" * 64, "check": "f" * 128}
+    signed = invite(host)
+    replies = {"discover": "bad", "check": "f" * 128}
     monkeypatch.setattr(host, "relay", lambda action, data: replies.get(action))
-    host.handle("claim", "123456")
-    assert "error" in host.handle("status")
-    peer = bytes.fromhex("f" * 64)
-    host.commitment = hashlib.sha256(peer).hexdigest()
-    assert "error" in host.handle("status")
+    assert "error" in host.handle("scan")
+    replies["discover"] = signed[:70] + "0" * 128
+    assert "error" in host.handle("scan")
+    replies["discover"] = signed
+    assert host.handle("scan")["state"] == "verify"
+    assert "error" in host.handle("scan")
     assert not host.path.exists()
+    host.handle("scan")
     assert host.handle("cancel")["state"] == "idle"
-    host.handle("claim", "321654")
+    host.handle("scan")
     host.deadline = 0
     assert host.handle("status")["state"] == "idle"
     host.path.write_text("{}")
@@ -88,7 +97,8 @@ def test_pilot_error(host, monkeypatch, status):
     monkeypatch.setattr(
         httpx, "post", lambda url, **kw: httpx.Response(status, request=httpx.Request("POST", url))
     )
-    assert host.handle("claim", "012345")["error"]
+    invite(host)
+    assert host.handle("scan")["error"]
 
 
 def test_popup_display_and_relay_failure(host, monkeypatch):

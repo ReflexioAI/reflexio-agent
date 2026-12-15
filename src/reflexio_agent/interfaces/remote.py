@@ -192,6 +192,7 @@ def remote(args):
             if args.device == "watch":
                 path.with_suffix(".link").unlink(missing_ok=True)
                 path.with_suffix(".prompted").unlink(missing_ok=True)
+                path.with_suffix(".pub").unlink(missing_ok=True)
         print("Remote access removed. Work already accepted may finish.")
         return
     prepare = getattr(args, "prepare", False)

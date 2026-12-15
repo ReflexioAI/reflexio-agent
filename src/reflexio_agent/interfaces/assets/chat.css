@@ -478,8 +478,6 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 @supports (bottom: anchor(top)) {
   .header-account { anchor-name: --account-header; }
   .sidebar-account { anchor-name: --account-sidebar; }
-  #accountMenu { position-anchor: --account-header; top: calc(anchor(bottom) + 4px); right: anchor(right); }
-  #accountMenu[data-from="sidebar"] { position-anchor: --account-sidebar; inset: auto auto calc(anchor(top) + 6px) anchor(left); }
 }
 
 
@@ -767,13 +765,13 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #shortcuts { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
 #watchOpen { -webkit-app-region: no-drag; background: transparent; border: 0; color: var(--subtle); padding: 7px; }
 #watchOpen:hover { color: var(--ink); background: var(--accent); }
-#watchDialog { width: 24rem; padding: 24px; }
-#watchTitle { margin: 0; font-size: 1.2rem; }
-#watchHint { color: var(--subtle); margin: 8px 0 18px; }
-#watchError:empty, #watchMatch:empty { display: none; }
-#watchMatch, #watchDigits { display: block; width: 100%; text-align: center; font-size: 1.6rem; letter-spacing: .18em; font-variant-numeric: tabular-nums; padding: 12px; }
-#watchForm > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-#watchSubmit { background: var(--ink); color: var(--card); }
+#watchDialog { width: 21rem; padding: 24px; text-align: center; }
+#watchTitle { margin: 0; font-size: 1.15rem; }
+#watchHint { color: var(--subtle); margin: 10px 0 18px; text-wrap: balance; }
+#watchHint:empty, #watchMatch:empty { display: none; }
+#watchMatch { display: block; margin: 18px 0 8px; font-size: 2.1rem; font-weight: 600; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+#watchCancel { min-width: 6rem; }
+#watchManage { margin-bottom: 16px; }
 #watchManage summary { cursor: pointer; color: var(--subtle); }
 #watchDisconnect { margin-top: 8px; }
 .account-toggle { border-radius: 50%; padding: 4px; -webkit-app-region: no-drag; }
@@ -781,6 +779,10 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 #accountMenu { position: fixed; inset: 48px 18px auto auto; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
 #accountMenu[data-from="sidebar"] { inset: auto auto 64px 12px; }
+@supports (bottom: anchor(top)) {
+  #accountMenu { position-anchor: --account-header; top: calc(anchor(bottom) + 4px); right: anchor(right); }
+  #accountMenu[data-from="sidebar"] { position-anchor: --account-sidebar; inset: auto auto calc(anchor(top) + 6px) anchor(left); }
+}
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -169,6 +169,7 @@ change. A suggested action in a transcript always needs a separate user action.
 
 On a newly provisioned host, introduce pairing once with a focused dialog.
 Keep a direct way to reopen it from chat, even when Settings is removed.
-Accept a grouped code in one input so paste and leading zeros work. Confirm
-with Enter, cancel with Escape, and show errors inside the dialog. Place
+Show the same grouped number on both screens, including leading zeros.
+Use a single **Pair** action on the Watch. Keep Cancel and Escape available
+on the Mac and close automatically after approval. Place
 disconnection under a management disclosure and confirm before revoking.

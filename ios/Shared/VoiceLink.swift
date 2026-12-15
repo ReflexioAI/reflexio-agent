@@ -143,9 +143,36 @@ enum VoicePairing {
 #if os(watchOS) || os(macOS)
 import CryptoKit
 
-// A random lookup code locates the invitation. The Watch commits its key
-// before the Mac offers one. Compare the independently derived number on
-// both screens before trusting this exchange, even on a private relay.
+// Register only this device's public signing key through the trusted
+// installer. Each invitation still uses a fresh X25519 agreement key.
+enum WatchIdentity {
+    static func load() throws -> Curve25519.Signing.PrivateKey {
+        let item: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "ai.reflexio.watch.signing.v1",
+            kSecAttrAccount as String: "watch"
+        ]
+        var query = item
+        query[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let identity: Curve25519.Signing.PrivateKey
+        if status == errSecItemNotFound {
+            identity = Curve25519.Signing.PrivateKey()
+            var entry = item
+            entry[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            entry[kSecValueData as String] = identity.rawRepresentation
+            guard SecItemAdd(entry as CFDictionary, nil) == errSecSuccess else { throw VoiceLink.Failure.storage }
+        } else {
+            guard status == errSecSuccess, let data = result as? Data else { throw VoiceLink.Failure.storage }
+            identity = try Curve25519.Signing.PrivateKey(rawRepresentation: data)
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("watch.pub")
+        try identity.publicKey.rawRepresentation.write(to: file, options: .atomic)
+        return identity
+    }
+}
+
 struct WatchInvite {
     private let key = Curve25519.KeyAgreement.PrivateKey()
     private let token = SHA256.hash(data: UUID().uuidString.data(using: .utf8)!).hex
@@ -175,8 +202,12 @@ struct WatchInvite {
         return String(decoding: body, as: UTF8.self)
     }
 
-    mutating func open() async throws {
-        code = try await call("open", SHA256.hash(data: key.publicKey.rawRepresentation).hex)
+    mutating func open(identity: Curve25519.Signing.PrivateKey) async throws {
+        let publicKey = key.publicKey.rawRepresentation
+        let tag = SHA256.hash(data: identity.publicKey.rawRepresentation).hex
+        let signature = try identity.signature(for: Data("rx3:invite".utf8) + publicKey)
+        let payload = tag + publicKey.hex + signature.hex
+        code = try await call("open", SHA256.hash(data: publicKey).hex + ":" + payload)
         guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw Failure.invalid }
     }
 

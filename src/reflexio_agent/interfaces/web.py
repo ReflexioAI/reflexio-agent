@@ -102,7 +102,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
-    "/watch": {"action": str, "code?": str},
+    "/watch": {"action": str},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
@@ -1400,7 +1400,7 @@ def serve(
                         return self.reply(503, {})
                     return self.reply(200, sharing_status())
                 if self.path == "/watch":
-                    return self.reply(200, watch.handle(args["action"], args.get("code", "")))
+                    return self.reply(200, watch.handle(args["action"]))
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})

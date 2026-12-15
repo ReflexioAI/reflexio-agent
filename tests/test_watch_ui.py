@@ -7,55 +7,39 @@ pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 def test_watch_popup(chat_page: Page, tmp_path):
     page = chat_page
     actions = []
-    states = {
-        "status": {"state": "idle"},
-        "claim": {"state": "waiting"},
-        "cancel": {"state": "idle"},
-        "shown": {},
-        "confirm": {"state": "paired", "online": False},
-        "disconnect": {"state": "idle"},
-    }
+    state = {"state": "verify", "match": "007654"}
 
     def bridge(route):
         request = route.request.post_data_json
+        assert set(request) == {"action"}
         action = request["action"]
-        actions.append(request)
-        if action == "claim" and request["code"] != "012345":
-            route.fulfill(json={"error": "Enter all six digits shown on the Watch."})
-            return
-        route.fulfill(json=states[action])
-        if action == "confirm":
-            states["status"] = states["confirm"]
-        if action == "claim":
-            states["status"] = {"state": "verify", "match": "007654"}
+        actions.append(action)
+        if action == "present":
+            route.fulfill(json={"state": "idle", "prompt": True})
+        elif action in {"cancel", "disconnect"}:
+            route.fulfill(json={"state": "idle"})
+        else:
+            route.fulfill(json=state)
 
     page.route("**/watch", bridge)
     (tmp_path / "remote").mkdir(exist_ok=True)
     (tmp_path / "remote/watch.json").write_text("{}")
-    states["present"] = {"state": "idle", "prompt": True}
     page.reload()
-    dialog = page.get_by_role("dialog", name="Connect Apple Watch")
+    dialog = page.get_by_role("dialog", name="Pair Apple Watch")
     expect(dialog).to_be_visible()
-    expect(page.locator("#watchDigits")).to_be_focused()
-    states["present"].pop("prompt")
+    expect(dialog.get_by_role("textbox")).to_have_count(0)
+    expect(page.locator("#watchMatch")).to_have_text("007 654")
+    expect(dialog.get_by_role("button")).to_have_text(["Cancel"])
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
-    connect = page.get_by_role("button", name="Connect Apple Watch")
-    connect.click()
-    page.locator("#watchCancel").click()
-    connect.click()
-    digits = page.get_by_label("Apple Watch code")
-    digits.fill("12")
-    digits.press("Enter")
-    expect(page.locator("#watchError")).to_contain_text("six digits")
-    digits.fill("012 345")
-    digits.press("Enter")
-    expect(page.locator("#watchHint")).to_contain_text("Tap Allow")
+    assert "cancel" in actions
+    page.locator("#watchOpen").click()
     expect(page.locator("#watchMatch")).to_have_text("007 654")
-    page.locator("#watchSubmit").click()
-    expect(page.locator("#watchTitle")).to_have_text("Apple Watch paired")
-    assert {"action": "confirm", "code": "007654"} in actions
+    state = {"state": "paired", "online": True}
+    expect(page.locator("#watchDialog")).to_be_hidden(timeout=8000)
+    assert "confirm" not in actions and "claim" not in actions
+    page.locator("#watchOpen").click()
     page.get_by_text("Manage Watch", exact=True).click()
     page.get_by_role("button", name="Disconnect Watch").click()
     page.get_by_role("button", name="Disconnect", exact=True).click()
-    expect(connect).to_be_visible()
+    expect(page.get_by_role("button", name="Connect Apple Watch")).to_be_visible()

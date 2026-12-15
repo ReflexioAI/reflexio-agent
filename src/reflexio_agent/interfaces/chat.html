@@ -190,22 +190,14 @@
       <div><button value="connect">Open agent</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
   <dialog id="watchDialog" class="popup" aria-labelledby="watchTitle" aria-describedby="watchHint">
-    <form id="watchForm">
-      <h2 id="watchTitle">Connect Apple Watch</h2>
-      <p id="watchHint" role="status"></p>
-      <input id="watchDigits" type="text" aria-label="Apple Watch code" aria-describedby="watchHint"
-        inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000 000" autofocus>
-      <output id="watchMatch"></output>
-      <p id="watchError" role="alert"></p>
-      <details id="watchManage" hidden>
-        <summary>Manage Watch</summary>
-        <button type="button" id="watchDisconnect">Disconnect Watch</button>
-      </details>
-      <div>
-        <button type="button" id="watchCancel">Cancel</button>
-        <button type="submit" id="watchSubmit">Confirm</button>
-      </div>
-    </form>
+    <h2 id="watchTitle">Pair Apple Watch</h2>
+    <output id="watchMatch"></output>
+    <p id="watchHint" role="status"></p>
+    <details id="watchManage" hidden>
+      <summary>Manage Watch</summary>
+      <button type="button" id="watchDisconnect">Disconnect Watch</button>
+    </details>
+    <button type="button" id="watchCancel">Cancel</button>
   </dialog>
   <dialog id="renameChat" class="popup" aria-label="Rename chat">
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
@@ -2558,38 +2550,30 @@
     };
     const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
-    const watchDialog = el("#watchDialog"), watchDigits = el("#watchDigits"), watchSubmit = el("#watchSubmit");
+    const watchDialog = el("#watchDialog"), watchOpen = el("#watchOpen");
     const watchHint = el("#watchHint"), watchCancel = el("#watchCancel"), watchMatch = el("#watchMatch");
-    const watchOpen = el("#watchOpen"), watchError = el("#watchError");
-    let watchPresentPending = false;
-    let watchTimer, watchClosing = false, watchDisconnecting = false, watchBusy = false, watchState = "";
-    function renderWatch({state, match, online, failure}) {
+    const watchManage = el("#watchManage");
+    let watchTimer, watchPresentPending = false, watchClosing = false, watchDisconnecting = false;
+    let watchBusy = false, watchState = "";
+    function renderWatch({state, match, online, failure, error}) {
       const paired = state === "paired";
       watchState = state;
       watchOpen.hidden = state === "unavailable";
       watchOpen.title = watchOpen.ariaLabel = localize(paired ? "Manage Apple Watch" : "Connect Apple Watch");
-      el("#watchTitle").textContent = localize(paired ? "Apple Watch paired" : "Connect Apple Watch");
-      el("#watchManage").hidden = !paired;
-      watchDigits.hidden = state !== "idle";
+      el("#watchTitle").textContent = localize(paired ? "Apple Watch paired" : "Pair Apple Watch");
+      watchManage.hidden = !paired;
       watchMatch.textContent = match ? match.slice(0, 3) + " " + match.slice(3) : "";
-      watchSubmit.hidden = state === "waiting";
-      watchCancel.hidden = paired;
-      watchSubmit.textContent = localize(paired ? "Done" : state === "verify" ? "Numbers match" : "Confirm");
-      watchHint.textContent = localize({
-        idle: "Enter the six-digit code shown in Reflexio on your Watch.",
-        waiting: "Tap Allow on your Watch, then compare the numbers on both screens.",
-        verify: "Only continue if your Watch shows this same number.",
-        paired: failure || (online ? "Your Mac is connected to the relay." : "Your Mac is connecting to the relay…"),
-      }[state] || "");
-      if (state !== "idle") watchDigits.value = "";
+      watchCancel.textContent = localize(paired || error ? "Close" : "Cancel");
+      watchHint.textContent = localize(error || failure || (paired
+        ? (online ? "Connected to relay" : "Connecting to relay…")
+        : match ? "If the numbers match, tap Pair on your Watch." : "Open Reflexio on your Watch."));
     }
     function showWatch() {
       if (!watchDialog.open) {
         watchDialog.showModal();
         if (watchState === "idle") void post("/watch", {action: "shown"}).catch(() => {});
       }
-      if (!watchDigits.hidden) watchDigits.focus();
-      else void updateWatch("status");
+      if (!watchBusy) void updateWatch(watchState === "paired" ? "status" : "scan");
     }
     function canPromptWatch() {
       return !document.hidden && !document.querySelector("dialog[open]") && !draft.value;
@@ -2602,14 +2586,14 @@
         return;
       }
       clearTimeout(watchTimer);
-      watchBusy = watchSubmit.disabled = true;
-      watchCancel.disabled = action !== "status";
-      watchError.textContent = "";
+      watchBusy = true;
+      let failed = false, completed = false;
       try {
-        const code = action === "confirm" ? watchMatch.textContent : watchDigits.value;
-        const data = await post("/watch", {action, code: code.replace(/\s/g, "")});
+        const data = await post("/watch", {action});
+        failed = Boolean(data.error);
+        completed = action === "scan" && data.state === "paired";
         if (data.state) renderWatch(data);
-        if (data.error) watchError.textContent = localize(data.error);
+        else if (failed) watchHint.textContent = localize(data.error);
         if (data.prompt && canPromptWatch()) {
           showWatch();
         } else if (data.retry || data.prompt) {
@@ -2617,43 +2601,43 @@
             if (canPromptWatch()) void updateWatch("present");
           }, Math.ceil((data.retry || 10) * 1000));
         }
-        if (action === "cancel" || (action === "disconnect" && !data.error)) watchDialog.close();
+        if (action === "cancel" || (action === "disconnect" && !failed)) watchDialog.close();
       } catch {
-        watchError.textContent = localize("Couldn’t reach the Mac. Close this window and try again.");
+        failed = true;
+        watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
       } finally {
-        watchBusy = watchSubmit.disabled = watchCancel.disabled = false;
+        watchBusy = false;
         const present = watchPresentPending && canPromptWatch();
         watchPresentPending = false;
         if (watchDisconnecting) { watchDisconnecting = false; void updateWatch("disconnect"); }
         else if (watchClosing) { watchClosing = false; closeWatch(); }
         else if (present) void updateWatch("present");
-        else if (watchDialog.open && ["waiting", "verify", "paired"].includes(watchState)) {
-          watchTimer = setTimeout(() => updateWatch("status"), watchState === "paired" ? 5000 : 2000);
+        else if (completed) {
+          watchManage.hidden = true;
+          watchHint.textContent = watchCancel.textContent = "";
+          watchCancel.hidden = true;
+          watchTimer = setTimeout(() => watchDialog.close(), 1200);
+        } else if (watchDialog.open && !failed) {
+          const paired = watchState === "paired";
+          watchTimer = setTimeout(() => updateWatch(paired ? "status" : "scan"),
+            paired ? 5000 : action === "present" ? 0 : 2000);
         }
       }
     }
     watchOpen.onclick = showWatch;
-    el("#watchForm").onsubmit = event => {
-      event.preventDefault();
-      if (watchBusy) return;
-      if (watchState === "paired") watchDialog.close();
-      else if (watchState === "idle") void updateWatch("claim");
-      else if (watchState === "verify") void updateWatch("confirm");
-    };
     function closeWatch() {
-      if (watchCancel.disabled) return;
-      if (["waiting", "verify"].includes(watchState)) {
-        if (watchBusy) { watchClosing = true; return; }
-        void updateWatch("cancel");
-      } else watchDialog.close();
+      if (watchBusy) { watchClosing = true; return; }
+      if (watchState === "verify") void updateWatch("cancel");
+      else watchDialog.close();
     }
     watchCancel.onclick = closeWatch;
     watchDialog.oncancel = event => { event.preventDefault(); closeWatch(); };
     watchDialog.onclose = () => {
       if (watchDialog.open) return;
       clearTimeout(watchTimer);
-      watchDigits.value = watchError.textContent = "";
-      el("#watchManage").open = false;
+      watchCancel.hidden = false;
+      watchManage.open = false;
+      if (watchState === "paired") renderWatch({state: "paired"});
     };
     el("#watchDisconnect").onclick = async () => {
       if (await showMessagePopup(localize("Disconnect this Apple Watch? Your chat stays on this Mac."), localize("Disconnect"))) {

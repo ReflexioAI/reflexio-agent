@@ -130,3 +130,26 @@ test("watch invitations expire, require host approval and pin one key per side",
   await post(peer, "reply", "sealed", {"X-Admission": host, "X-Request": digest(peer)});
   assert.equal(await (await delivery).text(), "sealed");
 });
+
+test("signed Watch discovery is host-only, scoped and single use", async t => {
+  const host = "a".repeat(64), watch = "b".repeat(64), peer = "c".repeat(64);
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const server = relay({ admit: pilot(digest(host)) });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const post = (route, path, body) => fetch("http://127.0.0.1:" + server.address().port + "/v1/pair/" + path, {
+    method: "POST", headers: { Authorization: "Bearer " + route }, body,
+  });
+  const tag = digest(watch);
+  const signed = peer + "e".repeat(128);
+  const commitment = digest(Buffer.from(peer, "hex"));
+  assert.equal((await post(watch, "open", host + ":" + tag + signed)).status, 400);
+  const code = await (await post(watch, "open", commitment + ":" + tag + signed)).text();
+  assert.match(code, /^\d{6}$/);
+  assert.equal((await post(watch, "discover", tag)).status, 403);
+  assert.equal((await post(host, "discover", peer)).status, 204);
+  assert.equal((await post(host, "claim", code)).status, 404);
+  assert.equal(await (await post(host, "discover", tag)).text(), code + signed);
+  assert.equal((await post(host, "discover", tag)).status, 204);
+});
