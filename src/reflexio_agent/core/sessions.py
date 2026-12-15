@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.tools.workspace import clear_scratch
 
@@ -318,7 +319,7 @@ def sidebar_sessions(
                         if include_preview and not needle and opening and opening != title
                         else {}
                     ),
-                    "pinned": (root / "pins" / folder.name).is_file(),
+                    "pinned": (internal(root, "pins") / folder.name).is_file(),
                 },
             )
         )
@@ -332,7 +333,7 @@ def pin_session(identity, pinned):
     root = home()
     if not (root / "sessions" / identity).is_dir():
         raise FileNotFoundError(identity)
-    marker = root / "pins" / identity
+    marker = internal(root, "pins") / identity
     if pinned:
         marker.parent.mkdir(exist_ok=True)
         marker.touch()
@@ -344,7 +345,7 @@ def write_title(folder, title):
     with NamedTemporaryFile(dir=folder, mode="w", encoding="utf-8", delete=False) as tmp:
         tmp.write(title)
     Path(tmp.name).replace(folder / TITLE_FILE)
-    (folder.parent.parent / TITLE_REVISION_FILE).touch()
+    internal(folder.parent.parent, TITLE_REVISION_FILE).touch()
 
 
 def change_session(identity, action, title=None):
@@ -368,7 +369,7 @@ def change_session(identity, action, title=None):
         elif action == "unarchive":
             (folder / "archived").unlink(missing_ok=True)
         elif action == "delete":
-            workspaces = home() / "workspaces"
+            workspaces = internal(home(), "workspaces")
             items = (workspaces / identity, workspaces / (identity + ".previous"))
             if workspaces.is_symlink():
                 if any(item.exists() or item.is_symlink() for item in items):

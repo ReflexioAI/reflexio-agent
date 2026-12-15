@@ -16,6 +16,7 @@ from reflexio_agent.configuration import (
     read_config,
     settings,
 )
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.models.codex_quota import host_reading, matching_usage, provider_usage
 from reflexio_agent.models.usage import connection_id, record, response_limits, snapshot
 from reflexio_agent.secrets import NoKeychain, chatgpt, credential
@@ -123,7 +124,7 @@ def configure(provider, action, value: str | bool = "", account_id=None, name=""
         or action not in {"activate", "connect", "remove", "add"}
     ):
         raise ValueError("Unknown connection or action")
-    with FileLock(str(home() / "accounts.lock")):
+    with FileLock(internal(home(), "accounts.lock")):
         current = settings()
         if custom_endpoint(provider, current):
             raise ValueError(CUSTOM)
@@ -144,7 +145,7 @@ def configure(provider, action, value: str | bool = "", account_id=None, name=""
         warning = None
         if action == "add":
             # Publish the slot first so even a process exit leaves a manageable account.
-            with FileLock(str(home() / "config.lock")):
+            with FileLock(internal(home(), "config.lock")):
                 config = read_config()
                 config.setdefault("accounts", {}).setdefault(provider, {})[slot] = name
                 write_config(config)
@@ -166,7 +167,7 @@ def configure(provider, action, value: str | bool = "", account_id=None, name=""
         elif not credential("get", key):
             raise ValueError("Set up this connection before selecting it.")
         try:
-            with FileLock(str(home() / "config.lock")):
+            with FileLock(internal(home(), "config.lock")):
                 config = read_config() if action == "remove" else selection(provider)
                 accounts = config.setdefault("accounts", {}).setdefault(provider, {})
                 if action == "remove":
@@ -199,7 +200,7 @@ def configure(provider, action, value: str | bool = "", account_id=None, name=""
 
 
 def release_slot(provider, slot):
-    with FileLock(str(home() / "config.lock")):
+    with FileLock(internal(home(), "config.lock")):
         config = read_config()
         config.get("accounts", {}).get(provider, {}).pop(slot, None)
         write_config(config)

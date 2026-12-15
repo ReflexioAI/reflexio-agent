@@ -66,7 +66,7 @@ def test_restart_waits_until_the_new_service_answers(local_service, capsys):
 
 def test_stop_waits_until_the_service_releases_its_lock(local_service, tmp_path, capsys):
     local_service["links"] = [OLD, ""]
-    held = FileLock(str(tmp_path / "service.lock"))
+    held = FileLock(str(tmp_path / ".internal/locks/service.lock"))
     held.acquire()
     local_service["on_sleep"] = [held.release]
     service.control("stop")

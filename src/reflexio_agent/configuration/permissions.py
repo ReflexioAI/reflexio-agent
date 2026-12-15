@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 
 from filelock import FileLock
 
+from reflexio_agent.configuration.storage import internal
+
 SYSTEM_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
 WECHAT_APPS = ("WeChat", "WeChat 2")
 OPTIONAL_APPS = WECHAT_APPS + ("Notion",)
@@ -78,8 +80,8 @@ def website_origin(url):
 
 class PermissionRules:
     def __init__(self, root):
-        self.path = root / "permissions.json"
-        self.lock = FileLock(str(self.path) + ".lock")
+        self.path = internal(root, "permissions.json")
+        self.lock = FileLock(internal(root, "permissions.json.lock"))
 
     def read(self):
         try:

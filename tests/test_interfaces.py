@@ -96,7 +96,7 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
     draft.press("Enter")
     expect(page.locator("article")).to_contain_text("Offline demo: Hello")
     apply("theme dark")
-    assert (tmp_path / "appearance").read_text() == "dark"
+    assert (tmp_path / ".internal/state/appearance").read_text() == "dark"
     apply("quiet 20:00-07:00")
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(page.evaluate("localStorage.session"))

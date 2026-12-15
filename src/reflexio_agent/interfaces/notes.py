@@ -9,6 +9,7 @@ from uuid import UUID
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.tools import vault
 
 TAG = re.compile(r"(?<!\S)#([\w/-]+)")
@@ -47,7 +48,7 @@ def files(root, parts=()):
 
 
 def favorite(scope, path):
-    return home() / "note-stars" / vault.revision((scope + "/" + path).encode())
+    return internal(home(), "note-stars") / vault.revision((scope + "/" + path).encode())
 
 
 def catalog(root, scope, query):
@@ -88,7 +89,7 @@ def handle(args):
     path = args.get("path", "")
     if op == "create":
         return vault.execute(root, args)
-    with FileLock(str(home() / "config.lock")):
+    with FileLock(internal(home(), "config.lock")):
         if vault.selected() != root:
             raise ValueError("The notes folder changed. Reopen Notes.")
         current = vault.operate(root, {"op": "read", "path": path})

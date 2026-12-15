@@ -159,7 +159,7 @@ def test_model_tool_and_extraction(tmp_path, monkeypatch, previous_title_failure
         assert (s.path / "title.txt").read_text() == "CSV workflow setup"
         assert len(calls) == 4
     assert calls[1]["model"] == "gpt-5"
-    assert len(list((tmp_path / "learning" / "candidates").iterdir())) == 1
+    assert len(list((tmp_path / ".internal/learning" / "candidates").iterdir())) == 1
     assert (tmp_path / "memory" / "format.md").read_text() == "Use CSV."
     assert "fixture" not in s.log.read_text()
 

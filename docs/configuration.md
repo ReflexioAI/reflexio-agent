@@ -67,3 +67,32 @@ web and terminal. Personal instructions are sent to your configured chat model. 
 extraction and tuning use their own prompts.
 
 [Back to the quickstart](../README.md)
+
+## Profile storage
+
+Stop older clients and the service before upgrading. Make a complete backup,
+including hidden files and any separately connected Notes folder. The first
+command that opens the profile migrates it automatically. Use
+`reflexio-agent interface list` to open it without starting chat.
+
+| Location under the profile | Contents |
+| --- | --- |
+| `AGENTS.md`, `config.yaml`, `.env` | Instructions, preferences and overrides |
+| `sessions/`, `memory/`, `skills/`, `tools/`, `workflows/`, `subagents/` | Conversations and reusable components |
+| `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
+| `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
+| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Memory revisions, learning candidates and chat working files |
+| `.internal/trash/` | Previous and removed task files |
+| `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
+| `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
+
+Notes and personal collections keep their own trash. Existing certificate paths,
+`personal-integrations.json` and unrecognized entries stay in place. Paired
+clients use the service computer's data. No manual move on the iPhone is needed.
+
+If interrupted, reopen the profile to resume. If Reflexio reports a conflict,
+stop all processes, back up both versions and move the conflicting entry aside
+before retrying. Check your data before discarding any copy. Update scripts that
+read internal paths. Avoid running older releases against an upgraded profile.
+To roll back, restore your complete pre-upgrade backup in a separate directory
+and point the older version there with `REFLEXIO_HOME`.

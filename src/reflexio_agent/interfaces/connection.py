@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from reflexio_agent.configuration import home
+from reflexio_agent.configuration import home, profile_root
+from reflexio_agent.configuration.storage import LegacyBusy, internal
 from reflexio_agent.interfaces import desktop
 from reflexio_agent.interfaces.discovery import find_agents
 from reflexio_agent.interfaces.locales import locale_script
@@ -29,7 +30,14 @@ def save_link(path: Path, url: str):
 
 def read_link(name: str):
     try:
-        return (home() / name).read_text()
+        try:
+            path = internal(home(), name)
+        except LegacyBusy:
+            # Allow service stop to reach the old process before migration.
+            if name != "service.url":
+                raise
+            path = profile_root() / name
+        return path.read_text()
     except (OSError, UnicodeError):
         return ""
 
@@ -170,7 +178,7 @@ def open_client(launch=None):
                     return self.reply(404, b"{}")
                 target = verify_link(link)
                 if self.path == "/connect":
-                    save_link(home() / "last-agent.url", link.partition("/#")[0])
+                    save_link(internal(home(), "last-agent.url"), link.partition("/#")[0])
                     active_link = link
                 self.reply(200, json.dumps({"target": target}).encode())
             except (ValueError, KeyError, AttributeError, TypeError, httpx.HTTPError, OSError):

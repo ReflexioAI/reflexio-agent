@@ -14,6 +14,7 @@ from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.search import search_catalog
@@ -85,7 +86,9 @@ class Environment:
         self.vault_root = vault_root if capabilities.vault_access else None
         self.instructions = instructions
         self.catalog = catalog
-        self.workspace = workspace if workspace is not None else home() / "workspaces" / session.id
+        self.workspace = (
+            workspace if workspace is not None else internal(home(), "workspaces") / session.id
+        )
         self.scratch_root = session.path / "scratch"
         self.temporary_tools = {} if temporary_tools is None else temporary_tools
         self.session, self.event, self.requests, self.browser, self.depth = (

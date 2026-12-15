@@ -27,6 +27,7 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import configure, overview, usage_report
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
@@ -299,8 +300,8 @@ def serve(
     ui = Path(__file__).parent
     pages.initialize()
     themes = ("system", "light", "dark")
-    preference = home() / "appearance"
-    root = preference.parent
+    root = home()
+    preference = internal(root, "appearance")
     watch = Watch(root, demo)
     chrome = Chrome(root)
     permissions = PermissionRules(root)
@@ -310,7 +311,7 @@ def serve(
         with activity_lock:
             return bool(active_chats) or terminals.working()
 
-    awake = KeepAwake(root, working) if mac_host else None
+    awake = KeepAwake(preference.parent, working) if mac_host else None
 
     class LocalServer(ThreadingHTTPServer):
         def service_actions(self):
@@ -323,7 +324,7 @@ def serve(
     personal_host = host_commands and operating_system() in {"macOS", "Linux"}
     # Reflexio Desktop delivers alerts through Notification Center or a freedesktop daemon.
     alert_host = operating_system() in {"macOS", "Linux"}
-    star_seen = root / "github-star-seen"
+    star_seen = internal(root, "github-star-seen")
     prompt_after = 0
     profile_conditions = json.dumps(
         {code: pair for codes, pair in CONDITIONS.items() for code in codes}
@@ -455,7 +456,7 @@ def serve(
             if path in {"/", "/pair"}:
                 desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
                 if desktop and STAR_INVITATION_ENABLED and not prompt_after:
-                    prompt_after = star_prompt_after(root)
+                    prompt_after = star_prompt_after(preference.parent)
                 try:
                     theme = preference.read_text()
                 except FileNotFoundError:
@@ -602,9 +603,14 @@ def serve(
                 now = time.time()
                 # Recheck keychain-only changes at least every five minutes.
                 revisions = [str(int(now // 300))]
-                for name in ("usage.sqlite3", "config.yaml", ".env", "credentials.changed"):
+                for item in (
+                    internal(root, "usage.sqlite3"),
+                    root / "config.yaml",
+                    root / ".env",
+                    internal(root, "credentials.changed"),
+                ):
                     try:
-                        revisions.append(str((root / name).stat().st_mtime_ns))
+                        revisions.append(str(item.stat().st_mtime_ns))
                     except FileNotFoundError:
                         revisions.append("0")
                 revision = "-".join(revisions)
@@ -652,7 +658,7 @@ def serve(
             if path == "/sidebar":
                 revision = "0"
                 with suppress(FileNotFoundError):
-                    revision = str((root / TITLE_REVISION_FILE).stat().st_mtime_ns)
+                    revision = str(internal(root, TITLE_REVISION_FILE).stat().st_mtime_ns)
                 query = parse_qs(urlsplit(self.path).query)
                 if query.get("title_revision") == [revision]:
                     return self.reply(200, None)
@@ -1570,7 +1576,7 @@ def serve(
                     Path(tmp.name).replace(preference)
                     return self.reply(200, theme)
                 if self.path == "/credential":
-                    with FileLock(str(home() / "accounts.lock")):
+                    with FileLock(internal(home(), "accounts.lock")):
                         config = settings()
                         if config["provider"] == "chatgpt":
                             return self.reply(409, {"status": "Use reflexio-agent chatgpt login."})
@@ -1670,7 +1676,7 @@ def serve(
     with ExitStack() as stack:
         stack.callback(chrome.close)
         try:
-            stack.enter_context(FileLock(str(root / "service.lock"), timeout=0))
+            stack.enter_context(FileLock(internal(root, "service.lock"), timeout=0))
         except Timeout as exc:
             raise SystemExit("An agent is already running. Open reflexio-agent desktop.") from exc
         learning_worker = stack.enter_context(
@@ -1688,7 +1694,7 @@ def serve(
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
         secure_links = []
-        marker = root / "share-network"
+        marker = internal(root, "share-network")
         listeners = stack.enter_context(ExitStack())
 
         def start_sharing(stack):
@@ -1784,7 +1790,7 @@ def serve(
                 print("Network sharing unavailable.", flush=True)
         else:
             start_sharing(listeners)
-        record = root / "service.url"
+        record = internal(root, "service.url")
         save_link(record, local_url)
         stack.callback(record.unlink, missing_ok=True)
         print(

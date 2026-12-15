@@ -37,6 +37,10 @@ with real data in a disposable profile. State exactly which files survive remova
 including any factory copies. Never silently remove personal records, credentials,
 scheduled work or user-authored components when removing a page.
 
+Keep user-authored content and portable records visible in the profile. Route
+app-owned state through `configuration/storage.py`. Create folders on demand.
+Test upgrades against existing data and keep the profile storage guide current.
+
 ## Live testing
 
 For every feature or fix that changes Reflexio Agent behavior, draft test

@@ -9,6 +9,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.permissions import COLLECTIONS
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.tools import vault
 
 LIMIT = 8192
@@ -84,7 +85,7 @@ def execute(source, record):
     root = home() / "personal"
     suffix = COLLECTIONS[source]
     with (
-        FileLock(str(home() / "personal.lock")),
+        FileLock(internal(home(), "personal.lock")),
         vault.directory(home(), ("personal", source), create=True) as fd,
     ):
         if record["op"] == "list":

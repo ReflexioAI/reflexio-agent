@@ -6,6 +6,7 @@ from tempfile import NamedTemporaryFile
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 LIMITS = {
     "name": 100,
@@ -20,7 +21,7 @@ LIMITS = {
 def read_profile() -> dict[str, str]:
     defaults = dict.fromkeys(LIMITS, "")
     try:
-        return defaults | json.loads((home() / "profile.json").read_text())
+        return defaults | json.loads(internal(home(), "profile.json").read_text())
     except FileNotFoundError:
         return defaults
 
@@ -39,8 +40,8 @@ def update_profile(changes: dict) -> dict[str, str]:
             ).startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValueError("Invalid avatar image.")
         updates[key] = value.strip()
-    path = home() / "profile.json"
-    with FileLock(str(path) + ".lock"):
+    path = internal(home(), "profile.json")
+    with FileLock(internal(home(), "profile.json.lock")):
         profile = read_profile() | updates
         with NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as tmp:
             json.dump(profile, tmp)

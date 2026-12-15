@@ -10,6 +10,7 @@ from reflexio_agent.configuration import (
     settings,
     setup,
 )
+from reflexio_agent.configuration.storage import internal
 
 EFFORTS = ("low", "medium", "high")
 MODELS = {
@@ -103,7 +104,10 @@ def check_base(current, base):
 
 
 def save_default(base, selection):
-    with FileLock(str(home() / "accounts.lock")), FileLock(str(home() / "config.lock")):
+    with (
+        FileLock(internal(home(), "accounts.lock")),
+        FileLock(internal(home(), "config.lock")),
+    ):
         current = settings()
         check_base(current, base)
         provider = selection.get("provider")

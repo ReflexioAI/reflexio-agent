@@ -10,6 +10,7 @@ from uuid import uuid4
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.tools import task_files
 from reflexio_agent.tools.task_files import WEEKDAYS
 
@@ -143,8 +144,8 @@ def _validated_fields(args):
 
 
 def sharing(enabled=None):
-    path = home() / "paired-tasks"
-    with FileLock(str(home() / "tasks.lock")):
+    path = internal(home(), "paired-tasks")
+    with FileLock(internal(home(), "tasks.lock")):
         if enabled is True:
             path.touch()
         elif enabled is False:
@@ -172,10 +173,10 @@ def execute(args, check=None, session=None, *, paired=False):
         raise StaleTask("List tasks first and pass the current revision.")
     if op == "create" and session:
         extra["session"] = session
-    with FileLock(str(home() / "tasks.lock")):
+    with FileLock(internal(home(), "tasks.lock")):
         if check:
             check()
-        if paired and not (home() / "paired-tasks").is_file():
+        if paired and not internal(home(), "paired-tasks").is_file():
             raise SharingDenied
         result = _apply(op, data, extra, args.get("revision"), check, paired=paired)
     if op == "list" and check:
@@ -204,13 +205,13 @@ def execute(args, check=None, session=None, *, paired=False):
 
 
 def _save(path, store):
-    with NamedTemporaryFile("w", dir=home(), delete=False) as temp:
+    with NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
         json.dump(store, temp)
     Path(temp.name).replace(path)
 
 
 def _state():
-    path = home() / "task-state.json"
+    path = internal(home(), "task-state.json")
     return path, json.loads(path.read_text()) if path.exists() else {}
 
 
@@ -345,13 +346,13 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
 
 
 def work_once(perform):
-    with FileLock(str(home() / "task-worker.lock"), timeout=0):
+    with FileLock(internal(home(), "task-worker.lock"), timeout=0):
         _work_once(perform)
 
 
 def _work_once(perform):
     """Only local assignments can launch work. Never trust imported task fields."""
-    lock = FileLock(str(home() / "tasks.lock"))
+    lock = FileLock(internal(home(), "tasks.lock"))
     with lock:
         path, store = _state()
         now = datetime.now().isoformat(timespec="minutes")

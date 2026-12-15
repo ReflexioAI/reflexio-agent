@@ -247,7 +247,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
             second = pair_desktop(lan, code)
             assert second != key
             verify_link(lan + "#" + second)
-            host_key = (tmp_path / "service.url").read_text().split("#")[1]
+            host_key = (tmp_path / ".internal/state/service.url").read_text().split("#")[1]
             headers = {"Authorization": "Bearer " + key, "Origin": lan}
             assert (
                 client.get(
@@ -509,7 +509,7 @@ web.serve(0,True,"",manage_sharing=True,on_ready=lambda _:print("ready",flush=Tr
             try:
                 assert proc.stdout
                 assert any(line.strip() == "ready" for line in proc.stdout)
-                local, key = (tmp_path / "service.url").read_text().split("/#")
+                local, key = (tmp_path / ".internal/state/service.url").read_text().split("/#")
                 host = {"Origin": local, "Authorization": "Bearer " + key}
 
                 def change(action, local=local, host=host, **extra):

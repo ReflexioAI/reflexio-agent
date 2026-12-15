@@ -90,7 +90,7 @@ def test_credential_lifecycle_uses_native_backend(tmp_path, monkeypatch):
         secrets.credential("set", "work")
     secrets.credential("set", "work", "fixture")
     backend.set_password.assert_called_once_with("reflexio-agent", "work", "fixture")
-    assert (tmp_path / "credentials.changed").exists()
+    assert (tmp_path / ".internal/state/credentials.changed").exists()
     backend.get_password.return_value = "fixture"
     assert secrets.credential("get", "work") == "fixture"
     secrets.credential("delete", "work")
