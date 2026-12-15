@@ -475,6 +475,8 @@ struct VoiceChat: View {
             try VoicePairing.save(nil)
             #if os(watchOS)
             pairingPaused = true
+            showingSettings = false
+            faceTalk = WatchTalk()
             speaker.disable()
             speaker.useSpeech(nil)
             #endif
@@ -712,7 +714,9 @@ struct VoiceChat: View {
         }
         #endif
         .task {
+            #if os(watchOS)
             guard !restored else { return }
+            #endif
             restore()
             #if DEBUG && targetEnvironment(simulator)
             #if os(watchOS)
