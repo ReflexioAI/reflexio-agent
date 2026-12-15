@@ -1,3 +1,4 @@
+/* global localize, showMessagePopup */
 /* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
 function createDashboard({ api, post, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
@@ -694,3 +695,40 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   }
   return { open, refresh, close: () => drawer.open && dismiss() };
 }
+
+window.mountDashboard = function ({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation }) {
+    const dashboard = createDashboard({
+      api, post,
+      confirmAction: showMessagePopup,
+      openSession: sessionId => {
+        showChat();
+        void select(sessionId);
+        el("#chat textarea").focus();
+      },
+      sessionOptions: (session, anchor, done, remove) => showSessionOptions(session, anchor, done, {remove, stay: true}),
+      sessionsChanged: () => list(),
+      // Deleting the open chat clears it without leaving the dashboard.
+      sessionsDeleted: deleted => deleted.includes(session.id) ? resetDeletedConversation({stay: true}) : list(),
+    });
+    function openDashboard(name) {
+      if (compact.matches) toggleNavigation(false);
+      composer.discard();
+      showChat();
+      el("#chat").hidden = true;
+      el("#dashboardSidebar").hidden = el("#dashboardPage").hidden = false;
+      dashboard.open(name);
+      el(`#dashboardSidebar [data-collection="${name}"]`).focus();
+    }
+    el("#dashboardSidebar").addEventListener("click", event => {
+      if (event.target.closest("[data-collection]")) {
+        sessionNotePage.hidden = true;
+        el("#dashboardPage").hidden = false;
+      }
+    });
+    el("#sidebarDashboard").onclick = () => openDashboard("overview");
+    el("#dashboardBack").onclick = () => {
+      showChat();
+      (compact.matches ? navToggle : el("#sidebarDashboard")).focus();
+    };
+    return {open: openDashboard};
+};

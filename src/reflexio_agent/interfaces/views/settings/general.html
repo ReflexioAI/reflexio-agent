@@ -1,0 +1,62 @@
+  <main id="generalPage" class="settings-page settings-pane" aria-labelledby="generalNav" hidden>
+    <div class="settings-content">
+      <header class="page-intro">
+        <h1>General</h1>
+        <p>Choose your language and how Reflexio runs commands.</p>
+      </header>
+      <section class="settings-card settings-group settings-choices" aria-labelledby="generalNav">
+        <div class="settings-choice">
+          <div>
+            <label for="interfaceLanguage">Language</label>
+            <p id="languageStatus" class="settings-status" role="status"></p>
+          </div>
+          <select id="interfaceLanguage" aria-describedby="languageStatus">
+            <option value="system">System</option>
+          </select>
+        </div>
+        <div class="settings-choice">
+          <div>
+            <label for="terminalMode">Terminal permissions</label>
+            <p id="terminalHint" class="settings-hint"></p>
+          </div>
+          <select id="terminalMode" aria-describedby="terminalHint">
+            <option value="ask">Ask for approval</option>
+            <option value="review" id="reviewTerminalMode">Review commands with AI</option>
+            <option value="workspace">Workspace only</option>
+          </select>
+        </div>
+        <div id="awakeRow" class="settings-choice" hidden>
+          <div>
+            <label for="awakeMode">Keep Mac awake</label>
+            <p id="awakeHint" class="settings-hint">The display can turn off. For overnight work, plug in your Mac and leave the lid open.</p>
+            <p id="awakeStatus" class="settings-status" role="status"></p>
+          </div>
+          <select id="awakeMode" aria-describedby="awakeHint awakeStatus" disabled>
+            <option value="off">Off</option>
+            <option value="working">While working</option>
+            <option value="always">While service runs</option>
+          </select>
+        </div>
+      </section>
+    </div>
+  </main>
+  <main id="profilePage" class="settings-page settings-pane" aria-labelledby="profileNav" hidden>
+    <div class="settings-content">
+      <header class="page-intro">
+        <h1>Profile</h1>
+        <p>Update your photo, contact details and personal introduction.</p>
+      </header>
+      <form id="profileForm" class="settings-card">
+        <fieldset id="profileFields" aria-describedby="profilePrivacy" disabled>
+          <p id="profilePrivacy" class="settings-hint">Paired devices can view and edit your profile. Only your name and About you are shared with your chat model.</p>
+          <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
+          <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
+          <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
+          <label for="profileHomeAddress">Home address</label><textarea id="profileHomeAddress" maxlength="500" rows="2" autocomplete="section-home street-address"></textarea>
+          <label for="profileWorkAddress">Work address</label><textarea id="profileWorkAddress" maxlength="500" rows="2" autocomplete="section-work street-address"></textarea>
+          <label for="profileAbout">About you</label><textarea id="profileAbout" maxlength="2000" rows="4" placeholder="What should reflexio agent know about you?"></textarea>
+          <div class="settings-actions"><button type="submit" class="primary" hidden>Save profile</button><span id="profileStatus" class="settings-status" role="status"></span></div>
+        </fieldset>
+      </form>
+    </div>
+  </main>

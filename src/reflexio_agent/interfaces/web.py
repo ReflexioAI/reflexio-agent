@@ -48,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, dashboard, mac_privacy, places
+from reflexio_agent.interfaces import apple_push, mac_privacy, pages, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import Access, DevicePresence
@@ -73,6 +73,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/interfaces",
         "/specialist",
         "/sharing",
         "/device-access",
@@ -96,6 +97,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
     "/device-access": {"code": str, "enabled": bool},
@@ -266,6 +268,7 @@ def serve(
     shutdown_action = ""
 
     ui = Path(__file__).parent
+    pages.initialize()
     themes = ("system", "light", "dark")
     preference = home() / "appearance"
     root = preference.parent
@@ -304,7 +307,6 @@ def serve(
         "/assets/palette.js": "text/javascript",
         "/assets/shortcuts.js": "text/javascript",
         "/assets/chat-find.js": "text/javascript",
-        "/assets/dashboard.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
         "/assets/weather.js": "text/javascript",
@@ -432,8 +434,11 @@ def serve(
                     theme = "system"
                 return self.reply(
                     200,
-                    (ui / ("connect.html" if path == "/pair" else "chat.html"))
-                    .read_bytes()
+                    (
+                        (ui / "connect.html").read_bytes()
+                        if path == "/pair"
+                        else pages.render((ui / "chat.html").read_bytes())
+                    )
                     .replace(b"{{conditions}}", profile_conditions)
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
                     .replace(b"{{theme}}", theme.encode())
@@ -484,7 +489,15 @@ def serve(
                         "hostCommands": host_commands,
                     },
                 )
+            if path == "/interfaces":
+                if not access.administer:
+                    return self.reply(403, {})
+                return self.reply(200, pages.names())
             if path == "/dashboard":
+                if not pages.enabled("dashboard"):
+                    return self.reply(404, {})
+                from reflexio_agent.interfaces import dashboard
+
                 query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 kind = query.get("kind", "")
                 if kind == "overview":
@@ -997,6 +1010,7 @@ def serve(
                 review_host=access.administer and terminal_mode == "review",
                 app_access=access.administer and mac_apps,
                 personal_access=access.administer and personal_host,
+                interface_commands=access.administer,
                 notifications=access.administer and alert_host,
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
@@ -1193,6 +1207,34 @@ def serve(
                 )
             return self.reply(200, {"access": paired_key})
 
+        def delete_dashboard_items(self, args):
+            if not pages.enabled("dashboard"):
+                return self.reply(404, {})
+            from reflexio_agent.interfaces import dashboard
+
+            kind = args["kind"]
+            if kind != "sessions" and kind not in FILES:
+                return self.reply(400, {"error": "Unknown dashboard page."})
+            ids = args.get("ids")
+            if ids is not None and not all(isinstance(item, str) for item in ids):
+                return self.reply(400, {"error": "Invalid ids."})
+            try:
+                outcome = dashboard.delete(kind, ids, args.get("filters"), args.get("expected"))
+            except dashboard.StaleSelection as exc:
+                return self.reply(409, {"error": str(exc)})
+            return self.reply(200, outcome)
+
+        def manage_interface(self, args):
+            try:
+                if args["action"] == "open":
+                    return self.reply(200, {"document": pages.custom(args["name"])})
+                return self.reply(
+                    200,
+                    pages.change(args["action"], args["name"], args.get("document", "")),
+                )
+            except (ValueError, OSError) as exc:
+                return self.reply(400, {"error": str(exc)})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1268,6 +1310,8 @@ def serve(
                         )
                     return self.reply(200, {"text": transcript})
                 args, document_size = self.read_post_body(size)
+                if self.path == "/interfaces":
+                    return self.manage_interface(args)
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
@@ -1408,19 +1452,7 @@ def serve(
                         return self.reply(409, {"error": str(exc)})
                     return self.reply(200, True)
                 if self.path == "/dashboard-delete":
-                    kind = args["kind"]
-                    if kind != "sessions" and kind not in FILES:
-                        return self.reply(400, {"error": "Unknown dashboard page."})
-                    ids = args.get("ids")
-                    if ids is not None and not all(isinstance(item, str) for item in ids):
-                        return self.reply(400, {"error": "Invalid ids."})
-                    try:
-                        outcome = dashboard.delete(
-                            kind, ids, args.get("filters"), args.get("expected")
-                        )
-                    except dashboard.StaleSelection as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    return self.reply(200, outcome)
+                    return self.delete_dashboard_items(args)
                 if self.path == "/pin":
                     try:
                         pin_session(args["id"], args["pinned"])

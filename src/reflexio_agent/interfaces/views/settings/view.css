@@ -1,0 +1,133 @@
+.settings-pane :is(.settings-actions, .settings-inline, .settings-action-row) > button:not(.text-button) { padding-inline: 11px; }
+.settings-steps { display: grid; gap: 8px; margin: 0; padding-left: 1.3em; font-size: .9375rem; }
+.settings-page :is(.settings-steps, .settings-hint) a { color: inherit; text-underline-offset: 3px; }
+.settings-card code { padding: 1px 5px; border-radius: 5px; background: var(--accent); font-size: .85em; overflow-wrap: anywhere; }
+.settings-disclosure { margin-top: 14px; }
+.settings-disclosure summary { width: fit-content; color: var(--subtle); font-size: .875rem; }
+#vaultOptions .vault-actions { margin: 10px 0; }
+.settings-connected { margin-bottom: 4px; }
+#chromeHeading + .settings-hint, #profilePrivacy { margin-block-end: 12px; }
+.settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
+.settings-connected .settings-actions { margin-top: 14px; }
+.settings-connected + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.settings-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
+  background: light-dark(hsl(140 40% 88%), hsl(140 30% 18%)); color: light-dark(hsl(140 50% 22%), hsl(140 45% 72%)); font-size: .8125rem; font-weight: 500;
+}
+.settings-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+.settings-row > div:first-child { min-width: 0; }
+.settings-row :is(label, h2) { margin: 0; }
+.settings-action-row > button { flex: none; max-width: 100%; }
+.settings-page .settings-action-row > :is(select, input) { width: auto; max-width: 100%; }
+.settings-row .settings-status:empty { display: block; }
+.settings-group { padding-block: 0; }
+.settings-group > :is(.settings-group-heading, .settings-choice, .settings-row) { padding-block: 10px; }
+.settings-group > :not([hidden]) ~ :is(.settings-choice, .settings-row) { border-block-start: 1px solid var(--line); }
+.settings-group-heading h2 { margin: 0; }
+.settings-choice { display: grid; align-items: center; gap: 8px 16px; }
+.settings-choice > div { min-width: 0; }
+.settings-choice :is(h2, label) { margin: 0; }
+/* A single column sized by the widest choice, including rows inside forms and lists. */
+.settings-content:has(.settings-choices) { container-type: inline-size; }
+.settings-choices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, max-content); column-gap: 16px; }
+.settings-choices > *, .settings-choices form > * { grid-column: 1 / -1; }
+.settings-choices :is(.settings-choice, .site-rule-form, #sitePermissions) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-width: 0;
+}
+.settings-choices .settings-choice { margin: 0; overflow-wrap: anywhere; }
+.settings-page .settings-choice > select { width: auto; min-width: 0; justify-self: stretch; }
+@container (max-width: 28rem) {
+  /* Short CJK labels can still sit beside the General selectors on phones. */
+  .settings-choices:not(:lang(zh), :lang(ja), :lang(ko)), #sitePermissionsCard { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 22rem) {
+  .settings-choices { grid-template-columns: minmax(0, 1fr); }
+}
+.settings-choice:has(> .settings-inline) { grid-template-columns: minmax(0, 1fr) minmax(0, min(57%, 22rem)); }
+.settings-choice > .settings-inline { flex-wrap: wrap; justify-content: flex-end; }
+.settings-choice > .settings-inline select { flex-basis: 10rem; }
+@media (max-width: 560px) {
+  .settings-choice:has(> .settings-inline) { grid-template-columns: minmax(0, 1fr); }
+  .settings-action-row { flex-wrap: wrap; row-gap: 8px; }
+}
+.settings-page .upload { margin: 0; font-weight: 400; }
+.avatar-editor { margin-bottom: 4px; }
+
+#profileFields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.avatar-editor .avatar { width: 54px; height: 54px; font-size: 1.15rem; }
+.upload { position: relative; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
+.upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.access-rule span { min-width: 0; overflow-wrap: anywhere; }
+.site-rule-form .settings-choice { margin-top: 12px; }
+#sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--line); }
+#addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
+/* Status first, like a health check: icon, one-line state with a badge, then what it means. */
+.status-card { display: flex; align-items: flex-start; gap: 12px; }
+.status-card .icon { margin-top: 2px; color: var(--subtle); }
+.status-card h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: .9375rem; }
+.status-badge { padding: 1px 8px; border: 1px solid color-mix(in srgb, #16a34a 45%, transparent); border-radius: 999px; background: color-mix(in srgb, #16a34a 12%, transparent); color: light-dark(#15803d, #4ade80); font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.status-badge.neutral { border-color: var(--line); background: transparent; color: var(--subtle); }
+.status-badge.attention { border-color: color-mix(in srgb, #dc2626 45%, transparent); background: color-mix(in srgb, #dc2626 12%, transparent); color: light-dark(#b91c1c, #f87171); }
+.status-card > div { flex: 1; min-width: 0; }
+.status-card > button { flex: none; }
+.permission-toolbar { display: flex; align-items: center; gap: 12px; }
+.permission-toolbar .settings-status { min-width: 0; overflow-wrap: anywhere; }
+#refreshMacPermissions { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; padding: 5px 10px; font-size: .875rem; color: var(--subtle); }
+#refreshMacPermissions .icon { width: 14px; height: 14px; }
+/* Rows stack by the pane's own width, which a wide settings sidebar can narrow. */
+#macPermissionList { display: grid; list-style: none; padding: 0 14px; margin: 0; container-type: inline-size; }
+#macPermissionList:empty { display: none; }
+.permission-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+.permission-row + .permission-row { border-top: 1px solid var(--line); }
+.permission-row > div:first-child { min-width: 0; }
+.permission-row .settings-hint { margin: 2px 0 0; }
+.permission-title strong { overflow-wrap: anywhere; }
+.permission-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.permission-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@container (max-width: 600px) {
+  .permission-row { flex-direction: column; align-items: stretch; }
+  .permission-actions { justify-content: flex-start; }
+}
+.settings-page .app-rule > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.settings-page .app-rule small { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
+#shortcutsPage .settings-content { container-type: inline-size; }
+#shortcutsPage #shortcutSearch { width: 100%; border-radius: 24px; padding-inline: 36px 12px; }
+.shortcut-search { position: relative; }
+.shortcut-search .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--subtle); pointer-events: none; }
+#shortcutGroups { display: flex; flex-wrap: wrap; gap: 6px; }
+#shortcutGroups button { border-radius: 20px; padding: 5px 11px; font-size: .8125rem; }
+#shortcutGroups [aria-pressed=true] { background: var(--primary); color: var(--on-primary); }
+#dictationShortcutStatus { position: sticky; top: 6px; margin: 0; background: var(--card); border-radius: 8px; padding: 6px 12px; }
+#dictationShortcutStatus:empty { display: none; }
+#shortcutList { margin-top: 12px; }
+#shortcutList[inert] .shortcut-controls { opacity: .55; }
+.shortcut-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.shortcut-row h2 { margin: 0; font-size: .875rem; font-weight: 600; }
+.shortcut-row .settings-hint { margin: 4px 0 0; }
+.shortcut-controls { display: flex; align-items: center; gap: 4px; }
+.shortcut-controls > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; min-width: 32px; padding: 4px; color: var(--subtle); border: 0; background: transparent; }
+.shortcut-controls > button:last-child:not(:first-child) { margin-left: auto; }
+.shortcut-controls button:hover, .shortcut-controls .recording { background: var(--accent); color: var(--ink); }
+.shortcut-controls .icon { width: 15px; height: 15px; }
+.shortcut-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 3px 7px; border-radius: 6px; background: var(--accent); color: var(--ink); font-size: .8125rem; }
+.shortcut-keys kbd { font-family: inherit; }
+@container (max-width: 570px) {
+  .shortcut-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+#dictationUsage .shortcut-keys { vertical-align: middle; }
+@media (max-width: 560px) {
+  .settings-page .app-rule { flex-direction: column; align-items: flex-start; }
+}
+
+
+#alertsPage .settings-row { flex-wrap: wrap; gap: 8px; }
+#alertsPage .settings-row > div { flex: 1 1 155px; min-width: 0; overflow-wrap: anywhere; }
+#alertsPage input[type=time] { width: auto; color-scheme: light dark; }
+#alertsPage .settings-group > p { padding: 10px 14px; color: var(--subtle); }
+#alertsPage .settings-row p { margin: 3px 0 0; font-size: 13px; color: var(--subtle); }
+#alertsPage h2.settings-group-heading { margin: 0; }
+#alertPanel { display: contents; }
+#alertRecover { justify-self: start; }
+#taskFolder { user-select: text; }

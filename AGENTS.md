@@ -22,6 +22,21 @@ general mechanism to the core only when a local component needs it to work.
   particular use of it. For example, sandboxed HTML preview belongs in the
   renderer. A recurring evening planner belongs in the user's local components.
 
+## Keep the installation small
+
+Start with the smallest useful lifetime. Solve a one-off request with a temporary
+tool or preview. Keep a reusable component when the user asks or has opted in to
+learning. A capability can combine existing tools, skills, workflows and subagents.
+Use their existing storage, discovery, versioning and undo. Do not create a second
+capability tree or duplicate a user's data for a view.
+
+Keep chat, recovery and permission enforcement independent of optional pages.
+A removable page owns its markup, scripts and specific styles. Verify the operation
+through chat with the page absent. Test removal, restart, replacement and recovery
+with real data in a disposable profile. State exactly which files survive removal,
+including any factory copies. Never silently remove personal records, credentials,
+scheduled work or user-authored components when removing a page.
+
 ## Live testing
 
 For every feature or fix that changes Reflexio Agent behavior, draft test

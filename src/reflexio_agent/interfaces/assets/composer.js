@@ -383,7 +383,7 @@ function setupModels(api, post, current, local, refreshSettings) {
       choice.effort !== "default" && levelLabel(choice.effort)].filter(Boolean).join(" · ");
   }
   function sync() {
-    byId("defaultModelName").textContent = describe(base && compact(base));
+    if (byId("defaultModelName")) byId("defaultModelName").textContent = describe(base && compact(base));
     byId("chatModel").textContent = describe(selection());
     if (notice.dataset.session !== current()) notice.hidden = true;
   }
@@ -457,7 +457,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     const result = await post("/model-default", {base: expected, selection: value});
     ++loading;
     base = result;
-    if (!byId("preferences").hidden) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
+    if (byId("preferences")?.hidden === false) await refreshSettings().catch(err => { byId("feedback").textContent = err.message; });
   }
   async function apply(clear = false) {
     if (save.disabled || !model.trim() || !snapshot || !base) return;
@@ -481,7 +481,7 @@ function setupModels(api, post, current, local, refreshSettings) {
         draft.dispatchEvent(new Event("input"));
       }
       picker.close();
-      const fromSettings = !byId("preferences").hidden;
+      const fromSettings = byId("preferences")?.hidden === false;
       if (fromSettings) byId("modelSettings").after(notice);
       else byId("sessionLinks").before(notice);
       announce(value, scope.selectedOptions[0].textContent, async () => {
@@ -559,7 +559,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     byId("providerChoice").hidden = provider.length < 2;
     scope.querySelector('[value="default"]').disabled = !extra;
     scope.value = mode;
-    scope.disabled = !byId("preferences").hidden;
+    scope.disabled = byId("preferences")?.hidden === false;
     selectScope();
     provider.disabled = save.disabled = modelRow.disabled = false;
     if (text && suggest) preselect(text.trim());
@@ -589,7 +589,7 @@ function setupModels(api, post, current, local, refreshSettings) {
     sync();
   }
   byId("chatModel").onclick = () => { byId("hostDetails").hidePopover(); void open(); };
-  byId("modelSettingsButton").onclick = () => void open("default");
+  if (byId("modelSettingsButton")) byId("modelSettingsButton").onclick = () => void open("default");
   byId("cancelModel").onclick = () => picker.close();
   save.onclick = () => apply();
   reset.onclick = () => { setChoice(snapshot, compact(snapshot)); void apply(true); };

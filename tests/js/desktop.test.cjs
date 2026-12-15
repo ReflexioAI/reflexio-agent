@@ -370,6 +370,15 @@ test("the chat window opens its project, plan and extension links in the system 
   assert.equal(navigate(win.webContents, target, "will-redirect"), true);
 });
 
+test("host chat can refresh its pages without navigating away", async () => {
+  const { windows: [win] } = await start(launch);
+  const current = launch.split("#")[0];
+  win.webContents.url = current;
+  assert.equal(navigate(win.webContents, current), false);
+  assert.equal(navigate(win.webContents, current + "&unexpected"), true);
+  assert.equal(navigate(win.webContents, current, "will-redirect"), true);
+});
+
 test("the picker tracks window geometry and restores the chat after dismissal or selection", async () => {
   const { windows: [win], views } = await start(launch);
   const chat = win.webContents;
