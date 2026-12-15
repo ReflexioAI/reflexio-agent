@@ -285,8 +285,23 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(sound).to_be_disabled()
     master.check()
     expect(sound).to_be_enabled()
-    page.route("**/notifications", lambda r: r.fulfill(status=400, json={}), times=1)
-    sound.uncheck()
+    # Hold the failed save until Playwright has observed the attempted change.
+    pending = []
+
+    def hold_save(route):
+        if route.request.post_data_json["action"] == "save":
+            pending.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/notifications", hold_save)
+    with page.expect_request(
+        lambda r: r.url.endswith("/notifications") and r.post_data_json["action"] == "save"
+    ):
+        sound.uncheck()
+    expect(sound).to_be_disabled()
+    pending.pop().fulfill(status=400, json={})
+    expect(page.locator("#alertStatus")).to_contain_text("Check your settings")
     expect(sound).to_be_checked()
     expect(sound).to_be_enabled()
     page.locator("#alertRefresh").click()

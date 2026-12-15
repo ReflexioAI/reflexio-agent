@@ -319,9 +319,14 @@ def test_load_more_waits_for_results_of_changed_filters(chat_page: Page, tmp_pat
     load_more = page.get_by_role("button", name="Load more")
     expect(load_more).to_be_enabled()
     # The next page would continue the old result, so it waits for the new one.
-    page.get_by_role("searchbox", name="Search").fill("Chat 07")
+    pending = []
+    route_pattern = "**/dashboard?kind=sessions*"
+    page.route(route_pattern, lambda route: pending.append(route), times=1)
+    with page.expect_request(route_pattern):
+        page.get_by_role("searchbox", name="Search").fill("Chat 07")
     expect(load_more).to_be_disabled()
     page.evaluate("document.getElementById('dashboardLoadMore').click()")
+    pending.pop().continue_()
     expect(rows).to_have_count(1)
     expect(page.locator("#dashboardStatus")).to_have_text("Showing 1 of 1")
 
