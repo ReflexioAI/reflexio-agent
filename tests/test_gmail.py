@@ -57,6 +57,7 @@ def test_gmail_read_and_propose(monkeypatch):
     answers.append({"thread": {"messages": [msg]}})
     assert call("read", thread=THREAD)["messages"][0]["body"] == "Hi"
     assert gmail._text(html) == "Hello"
+    assert gmail._text({"mimeType": "text/plain", "body": {"data": "SGk"}}) == "Hi"
     assert not gmail._text({**html, "filename": "attachment"})
     assert not gmail._text({})
     assert call("draft", thread=THREAD, **DRAFT)["reply"] == "2"

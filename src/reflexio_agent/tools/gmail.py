@@ -59,7 +59,7 @@ def _text(part):
         return ""
     data = part.get("body", {}).get("data")
     if data and part["mimeType"] in ("text/plain", "text/html"):
-        text = base64.urlsafe_b64decode(data).decode(errors="replace")
+        text = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode(errors="replace")
         return unescape(nh3.clean(text, tags=set())) if part["mimeType"] == "text/html" else text
     for child in sorted(part.get("parts", []), key=lambda p: p["mimeType"] != "text/plain"):
         if text := _text(child):
