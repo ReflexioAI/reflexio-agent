@@ -99,7 +99,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             assert service.stdout
             private_link = service.stdout.readline().split()[-1]
             host_link = private_link.partition("/#")[0]
-            assert (tmp_path / "host/service.url").stat().st_mode & 0o077 == 0
+            assert (tmp_path / "host/.internal/state/service.url").stat().st_mode & 0o077 == 0
 
             monkeypatch.setattr(
                 connection, "find_agents", lambda: [{"name": "Office", "url": host_link}]
@@ -118,12 +118,14 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
                     page.get_by_role("button", name="Office", exact=False).click()
                     expect(field).to_have_value(host_link)
                     field.fill(host_link.removeprefix("http://"))
-                    (client / "service.url").write_text((tmp_path / "host/service.url").read_text())
+                    (client / ".internal/state/service.url").write_text(
+                        (tmp_path / "host/.internal/state/service.url").read_text()
+                    )
                     page.get_by_role("button", name="Connect", exact=True).click()
                     expect(page.get_by_label("Message", exact=True)).to_be_visible()
                     # The chat markup can appear before the Agent details listener loads.
                     page.wait_for_load_state("domcontentloaded")
-                    (client / "last-agent.url").write_text("http://127.0.0.1:1")
+                    (client / ".internal/state/last-agent.url").write_text("http://127.0.0.1:1")
                     page.get_by_role("button", name="Agent details").click()
                     expect(page.locator("#machineStatus")).to_have_text("Connected")
                     page.get_by_role("button", name="Switch agent").click()
@@ -162,7 +164,7 @@ def test_picker_recovers_from_stale_record_and_switches_host(tmp_path, monkeypat
             monkeypatch.setattr(desktop, "open_window", window)
             connection.open_client()
             assert service.poll() is None
-            connection.verify_link((tmp_path / "host/service.url").read_text())
+            connection.verify_link((tmp_path / "host/.internal/state/service.url").read_text())
         finally:
             service.terminate()
 
@@ -306,4 +308,4 @@ def test_picker_guards_requests_and_pairs_with_a_remote_agent(tmp_path, monkeypa
         "back": target,
     }
     assert pairings == [(fake_agent.origin, c) for c in ("429429", "500500", "123456")]
-    assert (tmp_path / "last-agent.url").read_text() == fake_agent.origin
+    assert (tmp_path / ".internal/state/last-agent.url").read_text() == fake_agent.origin

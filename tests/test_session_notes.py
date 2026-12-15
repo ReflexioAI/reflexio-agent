@@ -282,7 +282,7 @@ def test_summary_can_be_stopped_while_waiting_to_save(workspace, monkeypatch):
     root = vault.configure("create")
     turn(workspace)
     waiting = Event()
-    path = str(notes.home() / "config.lock")
+    path = str(notes.home() / ".internal/locks/config.lock")
     lock = FileLock(path)
     worker_lock = FileLock(path)
     acquire = worker_lock.acquire

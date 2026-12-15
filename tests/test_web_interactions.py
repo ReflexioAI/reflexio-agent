@@ -3741,7 +3741,7 @@ def test_local_mac_awake_setting(chat_page, tmp_path):
     picker.select_option("working")
     expect(picker).to_be_focused()
     expect(page.locator("#awakeStatus")).to_contain_text("Waiting for")
-    assert (tmp_path / "keep-awake").read_text() == "working"
+    assert (tmp_path / ".internal/state/keep-awake").read_text() == "working"
     page.reload()
     page.locator("#sidebarSettings").click()
     page.locator("#generalNav").click()

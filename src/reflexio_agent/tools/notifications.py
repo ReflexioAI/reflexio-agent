@@ -11,6 +11,7 @@ import httpx
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.tools import tasks as task_store
 
 DEFAULTS = dict(
@@ -30,8 +31,8 @@ DEFAULTS = dict(
 
 @contextmanager
 def store():
-    path = home() / "notifications.json"
-    with FileLock(str(path.with_suffix(".lock"))):
+    path = internal(home(), "notifications.json")
+    with FileLock(internal(home(), "notifications.lock")):
         original = path.read_text() if path.exists() else "{}"
         state = json.loads(original)
         state["prefs"] = DEFAULTS | state.get("prefs", {})

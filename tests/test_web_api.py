@@ -272,7 +272,7 @@ def wait_for(read, predicate, timeout=5):
 
 
 def test_page_and_dashboard_requests_fall_back_or_fail_clearly(host, tmp_path):
-    (tmp_path / "appearance").write_text("neon")
+    (tmp_path / ".internal/state/appearance").write_text("neon")
     assert 'data-theme="system"' in host.get("/").text
     unknown = host.get("/dashboard", params={"kind": "secrets"})
     assert unknown.status_code == 400
@@ -331,17 +331,18 @@ def test_requests_with_invalid_sizes_or_credentials_are_rejected(host):
 
 
 def test_settings_endpoints_report_configuration_and_keychain_failures(host, tmp_path):
-    (tmp_path / "chrome-paired").write_text("")
+    (tmp_path / ".internal/state/chrome-paired").write_text("")
     chrome = host.post("/chrome", json={"action": "disconnect"})
     assert chrome.status_code == 503
     assert chrome.json() == {"error": "Unlock the host keychain and try again."}
-    assert (tmp_path / "chrome-paired").exists()
+    assert (tmp_path / ".internal/state/chrome-paired").exists()
     assert host.post("/chrome", json={"action": "unknown"}).json() == {
         "error": "Unknown Chrome setting."
     }
+    apps = host.post("/access-rules", json={"group": "apps"})
+    assert apps.status_code == (200 if sys.platform == "darwin" else 400)
     for rule in (
         {"group": "unknown"},
-        {"group": "apps"},
         {"group": "apps", "browser_default": "allow"},
         {"group": "sites", "browser_default": "allow", "decision": "allow"},
     ):
@@ -365,16 +366,16 @@ def test_settings_endpoints_report_configuration_and_keychain_failures(host, tmp
 def test_star_invitation_waits_for_desktop_and_survives_readonly_home(host, tmp_path):
     assert host.post("/star-prompt", json={}).json() is False
     assert host.get("/", headers={"User-Agent": "Electron/45"}).status_code == 200
-    tmp_path.chmod(0o500)
+    (tmp_path / ".internal/state").chmod(0o500)
     try:
         failed = host.post("/star-prompt", json={})
         visited = host.post("/visit-repository", json={})
     finally:
-        tmp_path.chmod(0o700)
+        (tmp_path / ".internal/state").chmod(0o700)
     assert failed.status_code == 503
     assert failed.json() == {"error": "Invitation preference unavailable."}
     assert visited.json() is True
-    assert not (tmp_path / "github-star-seen").exists()
+    assert not (tmp_path / ".internal/state/github-star-seen").exists()
 
 
 def test_session_actions_report_busy_missing_and_invalid_sessions(host, tmp_path):
@@ -771,10 +772,10 @@ def test_second_service_refuses_to_start(tmp_path, monkeypatch):
     from filelock import FileLock
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    with FileLock(str(tmp_path / "service.lock")):
+    with FileLock(str(tmp_path / ".internal/locks/service.lock")):
         with pytest.raises(SystemExit, match="An agent is already running"):
             refused_start(0, True, "", lan=False)
-    assert not (tmp_path / "service.url").exists()
+    assert not (tmp_path / ".internal/state/service.url").exists()
 
 
 def test_required_sharing_stops_when_no_listener_opens(tmp_path, monkeypatch, capsys):
@@ -800,7 +801,7 @@ def test_busy_https_port_stops_startup(tmp_path, monkeypatch):
         port = busy.getsockname()[1]
         with pytest.raises(SystemExit, match=f"Could not open Wi-Fi HTTPS on 127.0.0.2:{port}"):
             refused_start(0, True, "", lan=True, https=write_certificate(tmp_path), https_port=port)
-    assert not (tmp_path / "service.url").exists()
+    assert not (tmp_path / ".internal/state/service.url").exists()
 
 
 def test_device_presence_requires_authentication_and_returns_brief_details(host):

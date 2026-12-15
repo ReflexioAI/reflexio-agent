@@ -112,7 +112,7 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
     result = search_catalog(Catalog(entries, {}), requests, "Where am I based?")
     assert "上海" in result and "森尼韦尔" not in result and "skills/export" not in result
     assert calls[-1] == ["passage: home\n我住在上海。"]
-    with closing(sqlite3.connect(tmp_path / "memory-search.sqlite3")) as db:
+    with closing(sqlite3.connect(tmp_path / ".internal/indexes/memory-search.sqlite3")) as db:
         assert db.execute("SELECT count(*) FROM embeddings").fetchone() == (1,)
 
     unavailable = True
@@ -138,7 +138,7 @@ def test_semantic_catalog_cache_and_keyword_fallback(tmp_path, monkeypatch):
     requests.event.assert_called_with("request", {"purpose": "memory_embedding", "remaining": 3})
     assert requests.left == 3
     assert search_catalog(Catalog({}, {}), requests, "Where am I based?") == ""
-    with closing(sqlite3.connect(tmp_path / "memory-search.sqlite3")) as db:
+    with closing(sqlite3.connect(tmp_path / ".internal/indexes/memory-search.sqlite3")) as db:
         assert db.execute("SELECT count(*) FROM embeddings").fetchone() == (0,)
 
 

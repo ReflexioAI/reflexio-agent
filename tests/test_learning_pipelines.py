@@ -67,7 +67,7 @@ def test_learning_filters_unsupported_changes_and_skips_replays(local):
     assert json.loads(show(installed["change"]))["evidence"] == ["u"]
     assert target("skills", "garden-inventory").read_text() == SKILL
     assert extract(events, requests, Catalog.load()) == []
-    assert len(list((local / "learning/candidates").iterdir())) == 1
+    assert len(list((local / ".internal/learning/candidates").iterdir())) == 1
     assert not target("memory", "location").exists()
     assert "metric units" in Catalog.load().retrieve("garden inventories")
 
@@ -329,7 +329,7 @@ def test_late_skill_edit_wins_and_replay_ignores_invalid_candidate_files(local):
     assert path.read_text() == TUNED
 
     path.unlink()
-    folder = local / "learning/candidates"
+    folder = local / ".internal/learning/candidates"
     folder.mkdir(parents=True)
     (folder / "partial.tmp").touch()
     (folder / str(uuid4())).write_text("{")
@@ -540,13 +540,13 @@ def test_learned_skill_install_and_memory_undo_guards(local):
         undo("memory/units")
     save_memory("units", "Metric.", None)
     save_memory("units", "Imperial.", digest("Metric."))
-    latest = local / "history/memory/units/latest.json"
+    latest = local / ".internal/history/memory/units/latest.json"
     record = json.loads(latest.read_text())
     latest.write_text(json.dumps({**record, "before": "not-a-digest"}))
     with pytest.raises(ValueError, match="Invalid memory history"):
         undo("memory/units")
     latest.write_text(json.dumps(record))
-    (local / "history/memory/units" / (record["before"] + ".md")).write_text("Edited")
+    (local / ".internal/history/memory/units" / (record["before"] + ".md")).write_text("Edited")
     with pytest.raises(ValueError, match="Saved memory revision has changed"):
         undo("memory/units")
 
@@ -673,7 +673,7 @@ def test_candidates_skip_malformed_records(local):
     pending = propose("tools", "weather", "#!/bin/sh\necho sunny\n", [])
     from uuid import uuid4
 
-    (local / "learning/candidates" / str(uuid4())).write_text("[]")
+    (local / ".internal/learning/candidates" / str(uuid4())).write_text("[]")
     session = ChatSession("9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d")
     shared.send(session, "/candidates")
     assert pending in session.events()[-1]["data"]
@@ -736,7 +736,7 @@ def test_candidates_skip_unreadable_records(local):
     from reflexio_agent.interfaces import shared
 
     pending = propose("tools", "weather", "#!/bin/sh\necho sunny\n", [])
-    (local / "learning/candidates" / str(uuid4())).write_text("{not json")
+    (local / ".internal/learning/candidates" / str(uuid4())).write_text("{not json")
     session = ChatSession("4f3e2d1c-0b9a-4e8d-9c7b-6a5f4e3d2c1b")
     shared.send(session, "/candidates")
     assert pending in session.events()[-1]["data"]
@@ -858,7 +858,7 @@ def test_candidates_skip_records_missing_fields(local):
     from reflexio_agent.interfaces import shared
 
     pending = propose("tools", "weather", "#!/bin/sh\necho sunny\n", [])
-    (local / "learning/candidates" / str(uuid4())).write_text("{}")
+    (local / ".internal/learning/candidates" / str(uuid4())).write_text("{}")
     session = ChatSession("9e8d7c6b-5a4f-4e3d-9c2b-1a0f9e8d7c6b")
     shared.send(session, "/candidates")
     assert pending in session.events()[-1]["data"]
@@ -1134,10 +1134,10 @@ def test_failed_undo_leaves_no_record(local):
     installed = install_learned_skill("garden-inventory", SKILL, ["u"], None, turn=1.0)
     assert installed
     target("skills", "garden-inventory").write_text(TUNED)  # Superseded by a manual edit.
-    before = sorted((local / "learning/candidates").iterdir())
+    before = sorted((local / ".internal/learning/candidates").iterdir())
     with pytest.raises(ValueError):
         undo(installed)
-    assert sorted((local / "learning/candidates").iterdir()) == before
+    assert sorted((local / ".internal/learning/candidates").iterdir()) == before
 
 
 @pytest.mark.evaluation

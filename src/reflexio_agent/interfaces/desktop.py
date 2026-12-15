@@ -16,6 +16,7 @@ import httpx
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.interfaces import mac_location
 
 # SHA-256 digests published with the official Electron release assets.
@@ -76,7 +77,7 @@ def electron_runtime() -> Path:
         raise RuntimeError(f"Desktop is unavailable on {target}. Use reflexio-agent service start.")
     mac = sys.platform == "darwin"
     binary = Path("Reflexio Agent.app/Contents/MacOS/Electron" if mac else "electron")
-    root = home() / "runtimes"
+    root = internal(home(), "runtimes")
     root.mkdir(exist_ok=True)
     release = root / f"electron-{VERSION}-{target}{'-reflexio-2' if mac else ''}"
     if mac:

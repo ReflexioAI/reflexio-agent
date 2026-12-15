@@ -12,6 +12,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home, read_config
 from reflexio_agent.configuration.setup import write_config
+from reflexio_agent.configuration.storage import internal
 
 MAX_NOTE_BYTES = 256_000
 DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -37,7 +38,7 @@ def auto_capture(root: Path | None = None) -> bool:
 
 
 def set_automation(setting: str, enabled: bool):
-    with FileLock(str(home() / "config.lock")):
+    with FileLock(internal(home(), "config.lock")):
         if selected() is None:
             raise ValueError("Choose a notes folder first.")
         config = read_config()
@@ -52,7 +53,7 @@ def set_auto_capture(enabled: bool):
 def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path | None:
     workspace = home()
     default = workspace / "notes"
-    with FileLock(str(workspace / "config.lock")):
+    with FileLock(internal(workspace, "config.lock")):
         config = read_config()
         if action == "disconnect":
             config.pop("vault_path", None)
@@ -229,7 +230,8 @@ def write_note(fd, name, content, mode):
 
 def move_revision(root, parents, fd, name, expected, replacement=None):
     try:
-        return move_to_trash(root, (".trash",), fd, name, expected, replacement)
+        trash = (".internal", "trash") if root == home() else (".trash",)
+        return move_to_trash(root, trash, fd, name, expected, replacement)
     except OSError as exc:
         if exc.errno != errno.EXDEV or not parents:
             raise
@@ -285,7 +287,7 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
 
 
 def execute(root: Path, args: dict) -> dict:
-    with FileLock(str(home() / "config.lock")):
+    with FileLock(internal(home(), "config.lock")):
         if selected() != root:
             raise ValueError("The notes folder changed. Start a new turn.")
         # The model reads these messages, so say what to do next instead of quoting errno text.

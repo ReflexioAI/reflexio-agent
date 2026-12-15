@@ -132,8 +132,8 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     old = write_session(tmp_path, hours_ago=24 * 10, title="Budget review")
     archived = write_session(tmp_path, hours_ago=2.5, title="Archived plan")
     (tmp_path / "sessions" / archived / "archived").touch()
-    (tmp_path / "pins").mkdir()
-    (tmp_path / "pins" / old).touch()
+    (tmp_path / ".internal/state/pins").mkdir()
+    (tmp_path / ".internal/state/pins" / old).touch()
 
     page.get_by_role("button", name="Open dashboard").click()
     page.get_by_role("navigation", name="Dashboard pages").get_by_role(
@@ -258,7 +258,7 @@ def test_older_sessions_can_be_pinned_renamed_archived_and_unarchived(chat_page:
     links = sidebar.locator(".session-link")
     expect(links).to_have_count(11)
     expect(links.first).to_have_text("Old notes")
-    assert (tmp_path / "pins" / old).exists()
+    assert (tmp_path / ".internal/state/pins" / old).exists()
 
     menu.click()
     page.locator("#sessionOptions").get_by_role("button", name="Rename").click()
@@ -279,7 +279,7 @@ def test_older_sessions_can_be_pinned_renamed_archived_and_unarchived(chat_page:
     expect(drawer).to_contain_text("Active")
     expect(links).to_have_count(10)
     expect(sidebar).not_to_contain_text("Trip notes")
-    assert not (tmp_path / "pins" / old).exists()
+    assert not (tmp_path / ".internal/state/pins" / old).exists()
     drawer.get_by_role("button", name="Manage chat").click()
     expect(options.get_by_role("button", name="Pin")).to_be_visible()
     options.get_by_role("button", name="Archive").click()
@@ -478,7 +478,7 @@ def test_component_pages_share_the_table_filters_and_drawer(chat_page: Page, tmp
     page.get_by_role("button", name="Delete preferences").click()
     confirm(page, "“preferences”")
     expect(page.locator("#dashboardEmpty")).to_be_visible()
-    assert (tmp_path / "history" / "memory" / "preferences" / "latest.json").is_file()
+    assert (tmp_path / ".internal/history" / "memory" / "preferences" / "latest.json").is_file()
 
     nav.get_by_role("button", name="Skills", exact=True).click()
     page.get_by_role("button", name="More actions").click()

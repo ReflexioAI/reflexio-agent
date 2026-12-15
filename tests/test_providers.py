@@ -565,7 +565,7 @@ def test_multi_provider_usage(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "host_reading", lambda refresh: ({}, {}))
     config = {"provider": "openai", "base_url": setup.account("openai")}
     connection = usage.connection_id("openai", config["base_url"], "first-key")
-    (tmp_path / "usage.sqlite3").touch()
+    (tmp_path / ".internal/state/usage.sqlite3").touch()
     assert setup.usage_report(config)["observed"] is None
     limits = [{"label": "Requests", "used": 40, "reset": None}]
     usage.record(connection, 1, limits)
@@ -652,7 +652,7 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
     assert events[-1]["data"] == "complete"
     assert (session.path / "title.txt").read_text() == "Favorite Japanese and Korean Foods"
     path = target("memory", "food-preferences")
-    assert not (tmp_path / "learning" / "candidates").exists()
+    assert not (tmp_path / ".internal/learning" / "candidates").exists()
     assert path.read_text() == preference
 
 

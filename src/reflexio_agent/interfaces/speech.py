@@ -15,6 +15,7 @@ import numpy as np
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 MODEL = "kokoro-int8-multi-lang-v1_0"
 ARCHIVE_SHA256 = "72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653"
@@ -86,7 +87,7 @@ def synthesize(engine, text):
                 raise ValueError(f"ElevenLabs returned HTTP {response.status_code}.")
             return response.content, "audio/mpeg"
 
-        audio = local_voice(home() / "voices").generate(text, sid=3)
+        audio = local_voice(internal(home(), "voices")).generate(text, sid=3)
         if not len(audio.samples):
             raise ValueError("The local voice could not read this passage.")
         buf = io.BytesIO()

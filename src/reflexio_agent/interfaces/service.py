@@ -7,6 +7,7 @@ import httpx
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import LegacyBusy, internal
 from reflexio_agent.interfaces.connection import read_link, verify_link
 
 
@@ -40,10 +41,10 @@ def control(action: str, *, link=None):
         if action == "stop":
             if current != previous:
                 try:
-                    with FileLock(str(home() / "service.lock"), timeout=0):
+                    with FileLock(internal(home(), "service.lock"), timeout=0):
                         print("Reflexio service stopped.")
                         return
-                except Timeout:
+                except (Timeout, LegacyBusy):
                     pass
         elif current and current != previous:
             try:

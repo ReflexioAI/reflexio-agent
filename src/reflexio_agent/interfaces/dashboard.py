@@ -12,6 +12,7 @@ from filelock import FileLock, Timeout
 
 from reflexio_agent.components import FILES, digest, save_memory, target
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.sessions import TITLE_FILE, change_session, run_failed
 from reflexio_agent.tools.reusable import inventory, tool_path
 
@@ -169,7 +170,7 @@ def session_rows():
                 "id": folder.name,
                 "title": title or summary["preview"],
                 **summary,
-                "pinned": (root / "pins" / folder.name).is_file(),
+                "pinned": (internal(root, "pins") / folder.name).is_file(),
                 "archived": (folder / "archived").exists(),
             }
         )
@@ -311,7 +312,7 @@ def _delete_component(kind, identity):
         # Memory keeps an undo history, so remove it the same way an edit would.
         save_memory(name, None, digest(path.read_text()))
         return
-    with FileLock(str(home() / "changes.lock"), timeout=5):
+    with FileLock(internal(home(), "changes.lock"), timeout=5):
         if source == "generated":
             path.unlink()
             return
