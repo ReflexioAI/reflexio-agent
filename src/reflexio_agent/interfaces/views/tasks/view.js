@@ -634,7 +634,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
       if (t.planned) info.append(node("span", t.planned.replace("T", " ")));
       if (t.minutes) info.append(node("span", t.minutes + " min"));
-      if (t.review_on) info.append(node("span", localize("Review") + " · " + t.review_on));
+      if (t.review_on && (t.review_on > taskToday || t.state || t.done))
+        info.append(node("span", localize("Review") + " · " + taskDate(t.review_on)));
       if (t.repeat && t.weekly) {
         const monday = new Date(taskToday + "T00:00:00Z");
         monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
@@ -663,7 +664,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const line = node("div", "");
         line.className = "task-followup";
         line.append(
-          node("span", t.activity || t.report || (label ? localize(label) : localize("Review date") + " · " + t.review_on)),
+          node("span", t.activity || t.report || (label ? localize(label) : localize("Review date") + " · " + taskDate(t.review_on))),
           button(
             label === "Needs input"
               ? "Respond"

@@ -160,6 +160,38 @@ session notes up to date** to let the selected AI provider review existing
 linked notes alongside new completed turns. Reflexio appends meaningful
 changes to the same file and preserves your edits.
 
+### Search, capture and review
+
+Use **Search notes** for phrases, headings and keywords. For English paraphrases,
+turn on **Settings → Notes → Semantic search**. The host downloads the pinned
+[model2vec weights](https://huggingface.co/minishlab/potion-base-8M) once
+(about 30 MB). Subsequent searches combine local vectors with SQLite full-text
+ranking. Chat can also search the connected folder with the vault tool.
+
+In **Ask Notes**, choose a question, a topic update or a conflict check. Select
+up to eight notes. **Generate** sends the question, relative paths and excerpts
+to the configured provider. Check the numbered citations against the original
+text. A citation identifies a passage and the model can still misinterpret it.
+For a topic, review the draft before saving it in `Topics/`. Reusing the title
+appends a dated update. Earlier text stays editable.
+
+Select part of an assistant reply or use the entire reply with **Save to Notes**.
+Choose Inbox, a new path or an existing note. Review suggested tags and links
+before saving. Open **Read** for related notes and backlinks from `[[wiki links]]`.
+The library infers tags from words in your notes that match existing tags.
+Inferred tags affect filtering without changing Markdown.
+
+**Review** checks for duplicate files, repeated passages, conflicting fields,
+broken links, isolated notes, older material, completed projects and newer topic
+sources. Check the proposed destination before archiving a project or repairing a
+link. Dismissals apply to this browser. Undo is available immediately after these
+changes. Revisions remain in the folder’s hidden trash.
+
+To get suggestions while typing, open **Notes → Filter → Suggest related notes
+in chat** on each device. After you pause, the client sends up to 500 characters
+of your unsent draft to the agent host for local search. Use **Include** to add
+a quoted excerpt to the draft, or dismiss it. You decide when to send it.
+
 ## Personal data on Mac and Linux
 
 Open **Settings → Personal data** on the service computer. Choose which

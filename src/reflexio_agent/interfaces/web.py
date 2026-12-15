@@ -123,6 +123,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "active?": bool,
     },
     "/notes": {
+        "sources?": dict,
         "op": str,
         "scope?": str,
         "path?": str,
@@ -863,7 +864,7 @@ def serve(
 
         def change_vault(self, args):
             try:
-                if args["action"] in {"auto_capture", "auto_update"}:
+                if args["action"] in {"auto_capture", "auto_update", "semantic"}:
                     vault.set_automation(args["action"], args["enabled"])
                     folder = vault.selected()
                 else:
@@ -888,6 +889,7 @@ def serve(
                     "path": str(folder or ""),
                     "is_default": folder == home() / "notes",
                     "auto_capture": vault.auto_capture(folder),
+                    "semantic": vault.automation_enabled("semantic", folder),
                     "auto_update": vault.automation_enabled("auto_update", folder),
                 },
             )
@@ -1524,7 +1526,9 @@ def serve(
                     if not self.access().workspace:
                         return self.reply(403, {"error": "Full workspace access required."})
                     try:
-                        result = notes.handle(args)
+                        result = notes.handle(
+                            args, secret=secret, check=lambda: self.access().workspace and not demo
+                        )
                     except (OSError, KeyError, ValueError) as exc:
                         return self.reply(
                             409,

@@ -935,7 +935,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
     }
     document.addEventListener("interface-language-change", renderVault);
-    const vaultAutomation = {auto_capture: "vaultCapture", auto_update: "vaultUpdate"};
+    const vaultAutomation = {auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
     function renderVaultAutomation(result) {
       for (const [setting, control] of Object.entries(vaultAutomation)) {
         el("#" + control).checked = result[setting] === true;

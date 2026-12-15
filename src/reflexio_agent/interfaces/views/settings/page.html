@@ -133,6 +133,14 @@
         <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Automatic session notes</h2></div>
         <div class="settings-row">
           <div>
+            <label for="vaultSemantic">Semantic search</label>
+            <p id="vaultSemanticHint" class="settings-hint">Find related ideas in English. Downloads a 30 MB model on first use. Search runs locally.</p>
+            <p id="vaultSemanticStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultSemantic" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultSemanticHint">
+        </div>
+        <div class="settings-row">
+          <div>
             <label for="vaultCapture">Save notes for useful attachments</label>
             <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
             <p id="vaultCaptureStatus" class="settings-status" role="status"></p>

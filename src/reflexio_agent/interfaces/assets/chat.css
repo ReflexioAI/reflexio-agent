@@ -475,14 +475,6 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageFeedback:empty { display: none; }
 #refreshUsage svg { width: 15px; height: 15px; }
 #refreshUsage:disabled { opacity: .5; }
-@supports (bottom: anchor(top)) {
-  .header-account { anchor-name: --account-header; }
-  .sidebar-account { anchor-name: --account-sidebar; }
-  #accountMenu { position-anchor: --account-header; top: calc(anchor(bottom) + 4px); right: anchor(right); }
-  #accountMenu[data-from="sidebar"] { position-anchor: --account-sidebar; inset: auto auto calc(anchor(top) + 6px) anchor(left); }
-}
-
-
 #voiceBar { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 #voiceBar button { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
 #voiceBar #finishRecording[data-send] { width: auto; padding-inline: 12px; border-radius: 18px; }
@@ -770,6 +762,12 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 #accountMenu { position: fixed; inset: 48px 18px auto auto; margin: 0; width: min(268px, calc(100vw - 24px)); padding: 6px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--card); box-shadow: 0 8px 26px #0002; }
 #accountMenu[data-from="sidebar"] { inset: auto auto 64px 12px; }
+@supports (bottom: anchor(top)) {
+  .header-account { anchor-name: --account-header; }
+  .sidebar-account { anchor-name: --account-sidebar; }
+  #accountMenu { position-anchor: --account-header; top: calc(anchor(bottom) + 4px); right: anchor(right); }
+  #accountMenu[data-from="sidebar"] { position-anchor: --account-sidebar; inset: auto auto calc(anchor(top) + 6px) anchor(left); }
+}
 .account-card { width: 100%; text-align: left; padding: 10px; }
 .account-card span:last-child { min-width: 0; }
 .account-card strong, .account-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

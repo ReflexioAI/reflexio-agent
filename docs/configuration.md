@@ -86,6 +86,14 @@ command that opens the profile migrates it automatically. Use
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
 
+The connected Notes folder holds Markdown, including optional `Inbox/`,
+`Topics/` and `Archive/` folders. The passage index lives in service memory.
+Enabling semantic search stores the model in the host Hugging Face cache.
+Changing folders clears that preference. Review dismissals and the draft
+suggestion preference live in browser storage. Removing the Notes page
+removes its installed view files. The standard package retains the factory
+view for offline restoration. The folder, settings and chat history survive.
+
 Notes and personal collections keep their own trash. Existing certificate paths,
 `personal-integrations.json` and unrecognized entries stay in place. Paired
 clients use the service computer's data. No manual move on the iPhone is needed.
