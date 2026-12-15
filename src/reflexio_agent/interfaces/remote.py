@@ -1,0 +1,145 @@
+"""An opt-in, outbound-only bridge for one paired voice client."""
+
+import hashlib
+import json
+import os
+import re
+import time
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import httpx
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from filelock import FileLock, Timeout
+
+from reflexio_agent.configuration import home
+from reflexio_agent.core.engine import run
+from reflexio_agent.core.sessions import Session
+
+
+def endpoint(value):
+    url = httpx.URL(value)
+    if (
+        not url.host
+        or url.userinfo
+        or url.query
+        or url.fragment
+        or url.path != "/"
+        or not (url.scheme == "https" or (url.scheme == "http" and url.host == "127.0.0.1"))
+    ):
+        raise ValueError("Choose an HTTPS relay origin.")
+    return str(url).rstrip("/")
+
+
+def pair(path: Path, address):
+    with FileLock(str(path) + ".lock"):
+        if path.exists():
+            return json.loads(path.read_text())
+        device = dict(url=endpoint(address), key=os.urandom(32).hex(), session=str(uuid4()))
+        Session(device["session"])
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
+            json.dump(device, file)
+        print("Private setup text. Enter only in Reflexio on one device.", flush=True)
+        print(device["url"] + "#rx1-" + device["key"], flush=True)
+        return device
+
+
+def respond(session, identity, text, demo):
+    with session.run_lock():
+
+        def events():
+            return [row for row in session.events() if row["run"] == identity]
+
+        if not events():
+            run(session, text, demo=demo, reservation=True, request_id=identity)
+        rows = events()
+        for row in rows:
+            if row["kind"] == "assistant":
+                return {"reply": row["data"][:6000]}
+        return {"error": "The turn did not complete. Check the conversation on your Mac."}
+
+
+def answer(device, packet, demo=False):
+    cipher = AESGCM(bytes.fromhex(device["key"]))
+    digest = hashlib.sha256(packet).digest()
+    try:
+        raw = cipher.decrypt(packet[:12], packet[12:], b"rx1:ask")
+        request = json.loads(raw)
+        text = request["text"]
+        if not isinstance(text, str) or not text.strip() or len(text) > 1500:
+            raise ValueError
+        if abs(time.time() - int(request["time"])) > 300:
+            raise ValueError
+        text.encode()
+    except (InvalidTag, ValueError, KeyError, TypeError, RecursionError, OverflowError):
+        return b""
+    session = device["session"]
+    if not (home() / "sessions" / session).is_dir():
+        result = {"error": "This chat was removed. Pair again on your Mac."}
+    else:
+        try:
+            result = respond(Session(session), str(UUID(bytes=digest[:16])), text, demo)
+        except Timeout:
+            result = {"error": "The conversation is busy. Try again shortly."}
+        except FileNotFoundError:
+            result = {"error": "The chat is unavailable."}
+    nonce = os.urandom(12)
+    body = json.dumps(result, ensure_ascii=False).encode()
+    return nonce + cipher.encrypt(nonce, body, b"rx1:reply" + digest)
+
+
+def listen(path, device, demo):
+    key = bytes.fromhex(device["key"])
+    route = hashlib.sha256(b"rx1:route" + key).hexdigest()
+    with httpx.Client(
+        base_url=device["url"],
+        headers={"Authorization": "Bearer " + route},
+        timeout=26,
+        trust_env=False,
+    ) as client:
+
+        def active():
+            try:
+                return json.loads(path.read_text()) == device
+            except (FileNotFoundError, ValueError):
+                return False
+
+        print("Listening for remote voice chat. Press Ctrl-C to stop.", flush=True)
+        while active():
+            try:
+                with client.stream("POST", "/v1/receive") as response:
+                    response.raise_for_status()
+                    if response.status_code == 204:
+                        continue
+                    packet = next(response.iter_raw(chunk_size=8193), b"")
+                if not active():
+                    break
+                reply = answer(device, packet, demo) if len(packet) <= 8192 else b""
+                if active():
+                    with client.stream(
+                        "POST",
+                        "/v1/reply",
+                        headers={"X-Request": hashlib.sha256(packet).hexdigest()},
+                        content=reply,
+                    ) as response:
+                        response.raise_for_status()
+            except httpx.HTTPError:
+                time.sleep(2)
+
+
+def remote(args):
+    if not re.fullmatch("[a-z0-9-]{1,40}", args.device):
+        raise ValueError("Choose a short device name using lowercase letters, digits or hyphens.")
+    path = home() / "remote" / (args.device + ".json")
+    path.parent.mkdir(exist_ok=True, mode=0o700)
+    if args.revoke:
+        with FileLock(str(path) + ".lock"):
+            path.unlink(missing_ok=True)
+        print("Remote access removed. Work already accepted may finish.")
+        return
+    with FileLock(str(path) + ".listener", timeout=0):
+        device = pair(path, args.relay)
+        if endpoint(args.relay) != device["url"]:
+            raise ValueError("This device uses a different relay. Revoke it before pairing again.")
+        listen(path, device, args.demo)

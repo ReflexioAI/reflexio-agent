@@ -1,0 +1,173 @@
+import SwiftUI
+import AVFoundation
+import AppIntents
+
+@MainActor private final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let synth = AVSpeechSynthesizer()
+    @Published private(set) var reading = false
+
+    func read(_ answer: String) {
+        synth.delegate = self
+        reading = true
+        synth.speak(AVSpeechUtterance(string: answer))
+    }
+
+    func stop() {
+        synth.stopSpeaking(at: .immediate)
+        reading = false
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { self.reading = false }
+    }
+}
+
+struct VoiceChat: View {
+    @State private var setup = ""
+    @State private var link: VoiceLink?
+    @State private var message = ""
+    @State private var answer = ""
+    @State private var issue = ""
+    @State private var pending: VoiceLink.Turn?
+    @State private var waiting = false
+    @State private var confirmForget = false
+    @StateObject private var speaker = VoiceReader()
+    @AppStorage("voiceReadAloud") private var aloud = false
+    @AppStorage("voicePending") private var savedTurn: Data = Data()
+
+    private func pair() {
+        do {
+            let candidate = try VoiceLink(setup)
+            try VoicePairing.save(setup)
+            link = candidate
+            setup = ""
+            issue = ""
+        } catch { issue = error.localizedDescription }
+    }
+
+    @MainActor private func submit() async {
+        guard let link, !waiting else { return }
+        speaker.stop()
+        waiting = true
+        defer { waiting = false }
+        issue = ""
+        do {
+            let turn = try pending ?? link.request(message)
+            savedTurn = try JSONEncoder().encode(turn)
+            pending = turn
+            let response = try await link.reply(to: turn)
+            answer = response
+            pending = nil
+            savedTurn = Data()
+            message = ""
+            if aloud { speaker.read(answer) }
+        } catch {
+            issue = error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        List {
+            if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
+            if let link {
+                if waiting {
+                    ProgressView("Waiting for Mac…")
+                } else if pending != nil {
+                    Button("Check reply") { Task { await submit() } }
+                    Button("Dismiss request") {
+                        pending = nil
+                        savedTurn = Data()
+                        message = ""
+                        issue = ""
+                    }
+                    Text("Dismissing won’t stop work on your Mac.").font(.footnote)
+                } else {
+                    if !answer.isEmpty {
+                        Text(answer)
+                        if speaker.reading {
+                            Button("Stop reading", systemImage: "stop.fill") { speaker.stop() }
+                        } else {
+                            Button("Read aloud", systemImage: "speaker.wave.2") { speaker.read(answer) }
+                        }
+                    }
+                    TextField("Dictate or type", text: $message)
+                    Button("Send", systemImage: "arrow.up.circle.fill") { Task { await submit() } }
+                        .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Section {
+                    Toggle("Speak replies", isOn: $aloud)
+                    Text("Uses the current audio output, including the speaker.").font(.footnote)
+                    Text(link.origin.host ?? "").font(.footnote)
+                    Button("Forget this Mac", role: .destructive) { confirmForget = true }.disabled(waiting)
+                }
+            } else {
+                Section {
+                    SecureField("Setup text", text: $setup)
+                    Button("Pair Mac") { pair() }.disabled(setup.isEmpty)
+                } footer: {
+                    Text("Enter the private setup text from Reflexio’s remote command. Use a separate pairing for each device.")
+                }
+            }
+        }
+        .navigationTitle("Reflexio")
+        .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
+            Button("Forget", role: .destructive) {
+                do {
+                    try VoicePairing.save(nil)
+                    speaker.stop()
+                    link = nil
+                    answer = ""
+                    message = ""
+                    issue = ""
+                    savedTurn = Data()
+                    pending = nil
+                } catch { issue = error.localizedDescription }
+            }
+        }
+        .task {
+            do { link = try VoicePairing.read() } catch { issue = error.localizedDescription }
+            pending = try? JSONDecoder().decode(VoiceLink.Turn.self, from: savedTurn)
+            #if DEBUG && targetEnvironment(simulator)
+            if let input = ProcessInfo.processInfo.environment["RX_SIM_PROMPT"] {
+                if link == nil, let value = ProcessInfo.processInfo.environment["RX_SIM_SETUP"] {
+                    setup = value
+                    pair()
+                }
+                if ProcessInfo.processInfo.environment["RX_SIM_INTENT"] == "1" {
+                    let intent = AskReflexio()
+                    intent.message = input
+                    do {
+                        _ = try await intent.perform()
+                        answer = "Shortcut completed"
+                    } catch { issue = error.localizedDescription }
+                    return
+                }
+                aloud = ProcessInfo.processInfo.environment["RX_SIM_SPEAK"] == "1"
+                message = input
+                await submit()
+            }
+            #endif
+        }
+    }
+}
+
+struct AskReflexio: AppIntent {
+    static var title: LocalizedStringResource = "Ask Reflexio"
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: "Message", requestValueDialog: "What would you like to ask?")
+    var message: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard let link = try VoicePairing.read() else {
+            return .result(dialog: "Pair your Mac in Reflexio first.")
+        }
+        let answer = try await link.reply(to: link.request(message))
+        return .result(dialog: "\(answer)")
+    }
+}
+
+struct VoiceShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: AskReflexio(), phrases: ["Ask \(.applicationName)"], shortTitle: "Ask Reflexio", systemImageName: "waveform")
+    }
+}

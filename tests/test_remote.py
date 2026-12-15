@@ -1,0 +1,109 @@
+import hashlib
+import json
+import os
+import time
+from argparse import Namespace
+from uuid import uuid4
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from reflexio_agent.interfaces import remote
+
+URL = "https://relay.example"
+
+
+@pytest.fixture
+def paired(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    path = tmp_path / "watch.json"
+    device = remote.pair(path, URL)
+    return path, device, AESGCM(bytes.fromhex(device["key"]))
+
+
+def seal(cipher, text="Hello", age=0):
+    nonce = os.urandom(12)
+    data = json.dumps({"time": time.time() - age, "text": text}).encode()
+    return nonce + cipher.encrypt(nonce, data, b"rx1:ask")
+
+
+@pytest.mark.integration
+def test_retry_and_removal(paired):
+    path, device, cipher = paired
+    packet = seal(cipher)
+
+    def send():
+        reply = remote.answer(device, packet, demo=True)
+        aad = b"rx1:reply" + hashlib.sha256(packet).digest()
+        return json.loads(cipher.decrypt(reply[:12], reply[12:], aad))
+
+    session = remote.Session(device["session"])
+    with session.run_lock():
+        assert "busy" in send()["error"]
+    first = send()
+    assert first["reply"] and send() == first
+    assert [e["data"] for e in session.events() if e["kind"] == "user"] == ["Hello"]
+    assert remote.pair(path, URL) == device
+    (session.path / "deleted").touch()
+    assert "unavailable" in send()["error"]
+    device["session"] = str(uuid4())
+    assert "removed" in send()["error"]
+
+
+@pytest.mark.unit
+def test_invalid_packets(paired):
+    _, device, cipher = paired
+    for packet in [b"", seal(cipher)[:-1], seal(cipher, " "), seal(cipher, age=400)]:
+        assert not remote.answer(device, packet, demo=True)
+    session = remote.Session(device["session"])
+    session.add("test", "started", {})
+    assert "error" in remote.respond(session, "test", "Hello", True)
+
+
+@pytest.mark.unit
+def test_command_and_polling(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    args = Namespace(device="../", relay=URL, revoke=False, demo=True)
+    with pytest.raises(ValueError):
+        remote.remote(args)
+    args.device = "watch"
+    args.relay = "http://relay.example"
+    with pytest.raises(ValueError):
+        remote.remote(args)
+    args.relay = URL
+    path = tmp_path / "remote/watch.json"
+    calls = []
+    waits = []
+
+    def handle(req):
+        calls.append(req.url.path)
+        assert req.headers["authorization"].startswith("Bearer ")
+        if len(calls) == 1:
+            return httpx.Response(503)
+        if len(calls) == 2:
+            return httpx.Response(204)
+        if len(calls) == 3:
+            cipher = AESGCM(bytes.fromhex(json.loads(path.read_text())["key"]))
+            return httpx.Response(200, stream=httpx.ByteStream(seal(cipher)))
+        if len(calls) == 4:
+            assert req.content and b"Hello" not in req.content
+            return httpx.Response(204)
+        path.unlink()
+        return httpx.Response(200, stream=httpx.ByteStream(b"ignored"))
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(handle), **kw)
+    )
+    monkeypatch.setattr(remote.time, "sleep", waits.append)
+    remote.remote(args)
+    assert waits == [2]
+    assert calls == ["/v1/receive"] * 3 + ["/v1/reply", "/v1/receive"]
+    remote.pair(path, URL)
+    args.relay = "https://other.example"
+    with pytest.raises(ValueError):
+        remote.remote(args)
+    args.revoke = True
+    remote.remote(args)
+    assert not path.exists()

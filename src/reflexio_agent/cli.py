@@ -38,6 +38,11 @@ def agent_main():
             sub.add_argument(
                 "--json", action="store_true", help="Print the session ID and events as JSON"
             )
+    remote = modes.add_parser("remote", help="Connect a voice device to a self-hosted relay")
+    remote.add_argument("device")
+    remote.add_argument("--relay", help="HTTPS origin for the relay")
+    remote.add_argument("--revoke", action="store_true")
+    remote.add_argument("--demo", action="store_true")
     actions = modes.add_parser("service", help="Run the agent service").add_subparsers(
         dest="action", required=True
     )
@@ -121,7 +126,21 @@ def setup(p):
 def dispatch(p, a):
     if a.mode in {"chat", "ask"}:
         reap_scratch()
-    if a.mode == "desktop":
+    if a.mode == "remote":
+        from filelock import Timeout
+        from httpx import InvalidURL
+
+        from reflexio_agent.interfaces.remote import remote
+
+        if not a.revoke and not a.relay:
+            p.error("Specify --relay with an HTTPS origin.")
+        try:
+            remote(a)
+        except KeyboardInterrupt:
+            return
+        except (ValueError, OSError, InvalidURL, Timeout) as exc:
+            p.error(str(exc))
+    elif a.mode == "desktop":
         from reflexio_agent.interfaces.connection import open_client
 
         open_client()

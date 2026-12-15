@@ -184,6 +184,8 @@ Use HTTPS to keep task details private on the network.
 
 For the native [iPhone app](ios/README.md), build from Xcode and use the same pairing flow. For iPhone records and camera capture, use the HTTPS link.
 
+For Apple Watch and remote iPhone voice chat, see the [self-hosted developer preview](docs/remote-voice.md).
+
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)
 
 1. Connect both devices to the same trusted private network, since pairing and chat use unencrypted HTTP. Keep the computer running the agent service awake.
