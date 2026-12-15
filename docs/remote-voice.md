@@ -71,6 +71,6 @@ Messages are limited to 1,500 Unicode scalars and replies to 6,000.
 
 The relay sees IPs, timing, sizes and stable routes. It can delay, drop or
 replay packets. It holds one packet and response per active route in memory
-for up to three minutes. The Mac and its configured model provider process
+for up to five minutes. The Mac and its configured model provider process
 plaintext as usual. This preview has no automatic LAN switching, background
 push, file transfer, or unattended availability guarantee.

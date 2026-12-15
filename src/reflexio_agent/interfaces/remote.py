@@ -113,17 +113,16 @@ def listen(path, device, demo):
                     if response.status_code == 204:
                         continue
                     packet = next(response.iter_raw(chunk_size=8193), b"")
-                if not active():
-                    break
-                reply = answer(device, packet, demo) if len(packet) <= 8192 else b""
-                if active():
-                    with client.stream(
-                        "POST",
-                        "/v1/reply",
-                        headers={"X-Request": hashlib.sha256(packet).hexdigest()},
-                        content=reply,
-                    ) as response:
-                        response.raise_for_status()
+                # A revoke can arrive during the poll or the turn. Release the
+                # waiting client without forwarding any content after revocation.
+                reply = answer(device, packet, demo) if active() and len(packet) <= 8192 else b""
+                with client.stream(
+                    "POST",
+                    "/v1/reply",
+                    headers={"X-Request": hashlib.sha256(packet).hexdigest()},
+                    content=reply if active() else b"",
+                ) as response:
+                    response.raise_for_status()
             except httpx.HTTPError:
                 time.sleep(2)
 

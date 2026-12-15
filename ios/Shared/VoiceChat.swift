@@ -30,6 +30,7 @@ struct VoiceChat: View {
     @State private var issue = ""
     @State private var pending: VoiceLink.Turn?
     @State private var waiting = false
+    @State private var submission: UUID?
     @State private var confirmForget = false
     @StateObject private var speaker = VoiceReader()
     @AppStorage("voiceReadAloud") private var aloud = false
@@ -56,12 +57,19 @@ struct VoiceChat: View {
             savedTurn = try JSONEncoder().encode(turn)
             pending = turn
             let response = try await link.reply(to: turn)
+            try Task.checkCancellation()
             answer = response
             pending = nil
             savedTurn = Data()
             message = ""
             if aloud { speaker.read(answer) }
+        } catch VoiceLink.Failure.host(let error) {
+            guard !Task.isCancelled else { return }
+            pending = nil
+            savedTurn = Data()
+            issue = error
         } catch {
+            guard !Task.isCancelled else { return }
             issue = error.localizedDescription
         }
     }
@@ -73,7 +81,7 @@ struct VoiceChat: View {
                 if waiting {
                     ProgressView("Waiting for Mac…")
                 } else if pending != nil {
-                    Button("Check reply") { Task { await submit() } }
+                    Button("Check reply") { submission = UUID() }
                     Button("Dismiss request") {
                         pending = nil
                         savedTurn = Data()
@@ -91,7 +99,7 @@ struct VoiceChat: View {
                         }
                     }
                     TextField("Dictate or type", text: $message)
-                    Button("Send", systemImage: "arrow.up.circle.fill") { Task { await submit() } }
+                    Button("Send", systemImage: "arrow.up.circle.fill") { submission = UUID() }
                         .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Section {
@@ -110,6 +118,12 @@ struct VoiceChat: View {
             }
         }
         .navigationTitle("Reflexio")
+        .task(id: submission) {
+            guard submission != nil else { return }
+            defer { submission = nil }
+            await submit()
+        }
+        .onDisappear { speaker.stop() }
         .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
             Button("Forget", role: .destructive) {
                 do {
@@ -144,7 +158,7 @@ struct VoiceChat: View {
                 }
                 aloud = ProcessInfo.processInfo.environment["RX_SIM_SPEAK"] == "1"
                 message = input
-                await submit()
+                submission = UUID()
             }
             #endif
         }

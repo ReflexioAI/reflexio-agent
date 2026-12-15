@@ -3,7 +3,7 @@
 const http = require("node:http");
 const { createHash } = require("node:crypto");
 
-function relay({ wait = 18000, ttl = 180000, capacity = 512 } = {}) {
+function relay({ wait = 18000, ttl = 300000, capacity = 512 } = {}) {
   const slots = new Map();
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -41,7 +41,13 @@ function relay({ wait = 18000, ttl = 180000, capacity = 512 } = {}) {
       return;
     }
     if (req.url === "/v1/reply") {
-      if (!slot?.packet || req.headers["x-request"] !== slot.id) return end(404);
+      if (!slot?.packet || slot.answer || req.headers["x-request"] !== slot.id) return end(404);
+      if (!size) {
+        clearTimeout(slot.expiry);
+        slots.delete(route);
+        slot.notify?.(503);
+        return end(204);
+      }
       slot.answer = data;
       slot.notify?.();
       return end(204);
@@ -68,7 +74,7 @@ function relay({ wait = 18000, ttl = 180000, capacity = 512 } = {}) {
     if (slot.answer) return end(200, slot.answer);
     if (slot.notify) return end(409);
     const timer = setTimeout(() => end(202), wait);
-    slot.notify = () => end(200, slot.answer);
+    slot.notify = (status = 200) => end(status, slot.answer);
     res.once("close", () => {
       clearTimeout(timer);
       delete slot.notify;

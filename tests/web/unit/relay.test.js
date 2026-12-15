@@ -33,4 +33,14 @@ test("relay matches a single outstanding packet, retries and replies", async t =
   assert.equal(await (await post("receive")).text(), packet);
   assert.equal((await post("reply", "sealed", { "x-request": id })).status, 204);
   assert.equal(await (await post("send", packet)).text(), "sealed");
+  const next = once(server, "request");
+  const waiting = post("receive");
+  await next;
+  const other = packet + "2";
+  const pending = post("send", other);
+  assert.equal(await (await waiting).text(), other);
+  const digest = createHash("sha256").update(other).digest("hex");
+  assert.equal((await post("reply", "", { "x-request": digest })).status, 204);
+  assert.equal((await pending).status, 503);
+  assert.equal((await post("send", other)).status, 503);
 });

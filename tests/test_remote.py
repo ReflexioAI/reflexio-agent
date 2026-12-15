@@ -89,6 +89,9 @@ def test_command_and_polling(tmp_path, monkeypatch):
         if len(calls) == 4:
             assert req.content and b"Hello" not in req.content
             return httpx.Response(204)
+        if len(calls) == 6:
+            assert not req.content
+            return httpx.Response(204)
         path.unlink()
         return httpx.Response(200, stream=httpx.ByteStream(b"ignored"))
 
@@ -99,7 +102,7 @@ def test_command_and_polling(tmp_path, monkeypatch):
     monkeypatch.setattr(remote.time, "sleep", waits.append)
     remote.remote(args)
     assert waits == [2]
-    assert calls == ["/v1/receive"] * 3 + ["/v1/reply", "/v1/receive"]
+    assert calls == ["/v1/receive"] * 3 + ["/v1/reply", "/v1/receive", "/v1/reply"]
     remote.pair(path, URL)
     args.relay = "https://other.example"
     with pytest.raises(ValueError):
