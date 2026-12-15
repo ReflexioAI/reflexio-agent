@@ -56,6 +56,12 @@ mutations to the pilot where supported.
 - For rollback, the operator needs DetachStaticIp, ReleaseStaticIp and
   DeleteInstance. Keep a separate administrator recovery path for maintenance.
 
+For a restricted deployment role, reserve CreateInstances and AllocateStaticIp
+for a separate provisioning identity. Scope AttachStaticIp and
+PutInstancePublicPorts to the provisioned instance ARN, and restrict inventory
+reads to us-west-2. Use the provisioning identity for the initial `--create`
+run. The restricted role can run the read-only checks before provisioning.
+
 Verify the intended AWS account number independently. Preflight reads DNS and
 inventory and checks an active Ubuntu 24.04 IPv4 bundle. It does not prove
 permission to create resources. The second command incurs charges.

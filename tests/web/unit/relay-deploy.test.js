@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +75,14 @@ test("Lightsail pilot refuses unsafe plans and only creates on explicit request"
   ]);
   const launch = changes[0].at(-1);
   assert.match(launch, /RELAY_HOST=relay.reflexio.ai/);
+  // Lightsail runs user data after a /bin/sh prologue. Exercise only the
+  // interpreter boundary, without running the package installer.
+  const probe = launch.replace(/export DEBIAN_FRONTEND=[\s\S]*\nREFLEXIO_BOOTSTRAP\n$/,
+    'echo "$BASH_VERSION"\nfalse | true\nREFLEXIO_BOOTSTRAP\n');
+  assert.ok(!probe.includes("apt-get"));
+  const result = spawnSync("/bin/sh", { input: "#!/bin/sh\n:\n" + probe, encoding: "utf8" });
+  assert.match(result.stdout, /^\d+\./);
+  assert.equal(result.status, 1);
   const payloads = Array.from(launch.matchAll(/echo '([^']+)'/g), match =>
     gunzipSync(Buffer.from(match[1], "base64")).toString());
   assert.equal(payloads.length, 4);

@@ -13,7 +13,10 @@ function bootstrap(file) {
   const writes = files.map(([name, bytes]) =>
     `echo '${gzipSync(bytes).toString("base64")}' | base64 -d | gzip -d > ${name}`);
   const script = [
-    "#!/bin/bash",
+    // Lightsail prepends its own /bin/sh setup, so the shebang can be ignored.
+    "#!/bin/sh",
+    "set -eu",
+    "/bin/bash <<'REFLEXIO_BOOTSTRAP'",
     "set -euo pipefail",
     "export DEBIAN_FRONTEND=noninteractive",
     "apt-get -o Acquire::Retries=3 update",
@@ -30,6 +33,7 @@ function bootstrap(file) {
     "RELAY_ADMISSIONS_FILE=/opt/reflexio-relay/admissions",
     "ENV",
     "docker compose up -d --wait --wait-timeout 120",
+    "REFLEXIO_BOOTSTRAP",
     "",
   ].join("\n");
   if (Buffer.byteLength(script) > 16384) throw new Error("Pilot launch script too large");
