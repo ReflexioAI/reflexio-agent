@@ -66,8 +66,9 @@ function invitations(admit, capacity, now) {
     // Discovery returns a signed public offer. Only the pinned Mac-side
     // verifier can decide which Watch is trusted.
     if (action === "discover" && hex.test(code)) {
-      for (const [digits, candidate] of pending) {
-        if (candidate.host || !candidate.signed.startsWith(code)) continue;
+      for (const [digits, candidate] of [...pending].reverse()) {
+        if (!candidate.signed.startsWith(code)) continue;
+        if (candidate.offer || (candidate.host && candidate.host !== token)) break;
         candidate.host = token;
         return end(200, digits + candidate.signed.slice(64));
       }
@@ -85,8 +86,22 @@ function invitations(admit, capacity, now) {
       pending.delete(code);
       return end(204);
     }
-    if (action === "offer" && !entry.offer && hex.test(value)) entry.offer = value;
-    else if (action === "finish" && entry.answer && hex.test(value) && (!entry.done || entry.done === value)) entry.done = value;
+    if (action === "check" && entry.signed && !entry.answer) {
+      for (const candidate of [...pending.values()].reverse()) {
+        if (candidate === entry) break;
+        if (candidate.signed.startsWith(entry.signed.slice(0, 64))) return end(200, "refresh");
+      }
+    }
+    if (action === "offer" && (!entry.offer || entry.offer === value) && hex.test(value)) {
+      entry.offer = value;
+      // Retire older attempts only once the Mac has verified the new signature.
+      if (entry.signed) {
+        for (const [digits, previous] of pending) {
+          if (previous === entry) break;
+          if (!previous.done && previous.signed.startsWith(entry.signed.slice(0, 64))) pending.delete(digits);
+        }
+      }
+    } else if (action === "finish" && entry.answer && hex.test(value) && (!entry.done || entry.done === value)) entry.done = value;
     else if (action !== "check") return end(409);
     return end(200, entry.answer || "");
   };

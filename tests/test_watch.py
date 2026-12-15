@@ -118,3 +118,26 @@ def test_popup_display_and_relay_failure(host, monkeypatch):
     )
     host.bridge({})
     assert host.handle("status")["failure"] == "Pairing not approved."
+
+
+def test_retry_offer_and_superseded_attempt(host, monkeypatch):
+    signed = invite(host)
+    offers = []
+
+    def request(action, value):
+        if action == "discover":
+            return signed
+        if action == "offer":
+            offers.append(value)
+            if len(offers) == 1:
+                raise httpx.ReadTimeout("lost response")
+            return ""
+        assert action == "check"
+        return "refresh"
+
+    monkeypatch.setattr(host, "relay", request)
+    assert "error" in host.handle("scan")
+    assert host.handle("scan")["state"] == "verify"
+    assert offers[0] == offers[1]
+    assert host.handle("scan") == {"state": "waiting"}
+    assert not host.path.exists()

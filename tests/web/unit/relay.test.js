@@ -134,7 +134,8 @@ test("watch invitations expire, require host approval and pin one key per side",
 test("signed Watch discovery is host-only, scoped and single use", async t => {
   const host = "a".repeat(64), watch = "b".repeat(64), peer = "c".repeat(64);
   const digest = value => createHash("sha256").update(value).digest("hex");
-  const server = relay({ admit: pilot(digest(host)) });
+  let now = 0;
+  const server = relay({ admit: pilot(digest(host)), now: () => now });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -151,5 +152,18 @@ test("signed Watch discovery is host-only, scoped and single use", async t => {
   assert.equal((await post(host, "discover", peer)).status, 204);
   assert.equal((await post(host, "claim", code)).status, 404);
   assert.equal(await (await post(host, "discover", tag)).text(), code + signed);
+  // Interrupted discovery resumes for the same host, until it makes an offer.
+  assert.equal(await (await post(host, "discover", tag)).text(), code + signed);
+  assert.equal((await post(host, "offer", code + ":" + host)).status, 200);
+  assert.equal((await post(host, "offer", code + ":" + host)).status, 200);
   assert.equal((await post(host, "discover", tag)).status, 204);
+  now += 1000;
+  const next = await (await post(watch, "open", commitment + ":" + tag + signed)).text();
+  now += 1000;
+  const latest = await (await post(watch, "open", commitment + ":" + tag + signed)).text();
+  assert.equal(await (await post(host, "check", code)).text(), "refresh");
+  assert.equal(await (await post(host, "discover", tag)).text(), latest + signed);
+  assert.equal((await post(host, "offer", latest + ":" + host)).status, 200);
+  assert.equal((await post(watch, "poll", code)).status, 404);
+  assert.equal((await post(watch, "poll", next)).status, 404);
 });

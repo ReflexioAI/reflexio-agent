@@ -137,10 +137,9 @@ class Watch:
             private = X25519PrivateKey.generate()
             self.secret = derive(private, self.peer, code)
             self.match = f"{int(proof(self.secret, b'match')[:8], 16) % 1000000:06d}"
-            self.relay("offer", code + ":" + private.public_key().public_bytes_raw().hex())
+            self.offer = private.public_key().public_bytes_raw().hex()
             self.deadline = time.monotonic() + 300
             self.code = code
-            return {"state": "verify", "match": self.match}
         if not self.code:
             marker = self.pilot.with_suffix(".prompted")
             if action == "shown":
@@ -155,7 +154,14 @@ class Watch:
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
         if action == "scan":
+            if self.offer:
+                self.relay("offer", self.code + ":" + self.offer)
+                self.offer = ""
+                return {"state": "verify", "match": self.match}
             answer = self.relay("check", self.code)
+            if answer == "refresh":
+                self.code = ""
+                return {"state": "waiting"}
             if not answer:
                 return {"state": "verify", "match": self.match}
             if not hmac.compare_digest(self.peer.hex() + proof(self.secret, b"watch"), answer):
