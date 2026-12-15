@@ -117,11 +117,22 @@ class Watch:
             return {"state": "unavailable"}
         if self.code and time.monotonic() >= self.deadline:
             self.code = ""
-        if action in ("cancel", "disconnect"):
+        if self.pending and time.monotonic() >= self.pending_deadline:
             self.pending = None
-        if action == "cancel" and self.code:
-            previous, self.code = self.code, ""
-            self.relay("abort", previous)
+        if action in ("cancel", "disconnect"):
+            attempts = [self.pending[0] if self.pending else "", self.code]
+            self.pending, self.code = None, ""
+            failure = None
+            for code in filter(None, attempts):
+                try:
+                    self.relay("abort", code)
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code != 404:
+                        failure = exc
+                except httpx.RequestError as exc:
+                    failure = exc
+            if failure:
+                raise failure
         if action == "scan" and (self.pending or not self.code):
             return self.discover()
         if not self.code:
@@ -183,6 +194,7 @@ class Watch:
                 )
                 private = X25519PrivateKey.generate()
                 secret = derive(private, peer, code)
+                self.pending_deadline = time.monotonic() + 300
                 self.pending = (code, peer, secret, private.public_key().public_bytes_raw().hex())
             code, peer, secret, offer = self.pending
             self.relay("offer", code + ":" + offer)
@@ -191,14 +203,15 @@ class Watch:
                 return self.verify_status()
             raise
         except httpx.HTTPStatusError as exc:
-            self.pending = None
+            if exc.response.status_code in (404, 409):
+                self.pending = None
             if self.code and exc.response.status_code == 404:
                 return self.verify_status()
             raise
         self.pending = None
         self.code, self.peer, self.secret = code, peer, secret
         self.match = f"{int(proof(secret, b'match')[:8], 16) % 1000000:06d}"
-        self.deadline = time.monotonic() + 300
+        self.deadline = self.pending_deadline
         return self.verify_status()
 
     def verify_status(self):

@@ -157,3 +157,45 @@ def test_retry_offer_and_superseded_attempt(host, monkeypatch):
     assert host.code == "002345"
     assert len(offers) == 4
     assert not host.path.exists()
+
+
+@pytest.mark.parametrize("next_action", ["retry", "expire", "cancel"])
+def test_pending_replacement(host, monkeypatch, next_action):
+    signed = invite(host)
+    offers, aborted = [], []
+
+    def request(action, value):
+        if action == "discover":
+            return signed
+        if action == "check":
+            return "refresh"
+        if action == "abort":
+            aborted.append(value)
+            if value == "001234":
+                httpx.Response(
+                    404, request=httpx.Request("POST", "https://relay.example")
+                ).raise_for_status()
+        if action == "offer":
+            offers.append(value)
+            if len(offers) == 2:
+                httpx.Response(
+                    502, request=httpx.Request("POST", "https://relay.example")
+                ).raise_for_status()
+        return ""
+
+    monkeypatch.setattr(host, "relay", request)
+    assert host.handle("scan")["state"] == "verify"
+    signed = "002345" + invite(host)[6:]
+    assert "error" in host.handle("scan")
+    if next_action == "cancel":
+        assert host.handle("cancel") == {"state": "idle"}
+        assert aborted == ["002345", "001234"]
+        return
+    signed = "003456" + invite(host)[6:]
+    if next_action == "expire":
+        host.pending_deadline = 0
+    assert host.handle("scan")["state"] == "verify"
+    if next_action == "expire":
+        assert host.code == "003456"
+    else:
+        assert offers[1] == offers[2]
