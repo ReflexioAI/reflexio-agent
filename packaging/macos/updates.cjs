@@ -108,4 +108,14 @@ function updates({app, autoUpdater, dialog, shell}, restart, verify = signed, re
   ];
 }
 
-module.exports = {updates, newer};
+// Preserve Electron's standard menus, shortcuts and native macOS roles.
+function addUpdateCheck({Menu, MenuItem}, manual) {
+  const menu = Menu.getApplicationMenu();
+  const application = menu?.items.find(item => item.role === "appmenu")?.submenu;
+  if (!application) return;
+  const about = application.items.findIndex(item => item.role === "about");
+  application.insert(about + 1, new MenuItem(manual));
+  Menu.setApplicationMenu(menu);
+}
+
+module.exports = {updates, newer, addUpdateCheck};

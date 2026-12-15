@@ -17,7 +17,7 @@ Reflexio is a self-improving personal AI agent you can use from a web browser on
 
 Closing the window keeps Reflexio running. Use the menu bar icon to reopen, restart, turn on **Open at Login**, or quit. Quitting stops only the service the app started. The bundled service accepts connections from this Mac only. To share with your phone, start the CLI service first using the network instructions below.
 
-Use **Check for Updates…** from the Mac menu bar icon at any time. **Automatic Updates** is on by default. It checks GitHub 15 seconds after opening and every six hours. Signed releases download updates in the background and offer to restart or install on quit. Local previews open the release page for a manual download when you accept the prompt. Turning off automatic updates stops future background checks.
+Choose **Reflexio Agent → Check for Updates…** below **About Reflexio Agent**. The Reflexio icon near the clock also offers **Check for Updates…** and **Automatic Updates**. **Automatic Updates** is on by default. It checks GitHub 15 seconds after opening and every six hours. Signed releases download updates in the background and offer to restart or install on quit. Local previews open the release page for a manual download when you accept the prompt. Turning off automatic updates stops future background checks.
 
 ### Terminal installation
 

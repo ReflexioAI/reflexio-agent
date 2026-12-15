@@ -4,7 +4,7 @@ import {EventEmitter} from "node:events";
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {updates, newer} from "../../../packaging/macos/updates.cjs";
+import {updates, newer, addUpdateCheck} from "../../../packaging/macos/updates.cjs";
 
 test("only strictly newer stable versions qualify", () => {
   assert.ok(newer("1.10.0", "1.9.9"));
@@ -66,4 +66,25 @@ test("disabled setting persists and a manual preview check only opens GitHub", a
   await manual.click();
   assert.match(calls.at(-1),/No newer/);
   assert.ok(!calls.includes("download"));
+});
+
+test("application menu shares the tray check and preserves native actions", async t => {
+  const {menu, calls} = fixture(t, true);
+  const [manual] = menu();
+  const submenu = {
+    items: [{role:"about"}, {type:"separator"}, {role:"quit"}],
+    insert(index, item) { this.items.splice(index, 0, item); },
+  };
+  const original = {items:[{role:"appmenu", submenu}, {role:"editmenu"}]};
+  const Menu = {
+    getApplicationMenu: () => original,
+    setApplicationMenu: value => assert.equal(value, original),
+  };
+  addUpdateCheck({Menu, MenuItem: class { constructor(item) { Object.assign(this, item); } }}, manual);
+  assert.deepEqual(submenu.items.map(i => i.role || i.label || i.type),
+    ["about", "Check for Updates…", "separator", "quit"]);
+  await submenu.items[1].click();
+  await manual.click();
+  assert.equal(calls.filter(c => c === "request").length, 1);
+  assert.match(calls.at(-1), /already in progress/);
 });
