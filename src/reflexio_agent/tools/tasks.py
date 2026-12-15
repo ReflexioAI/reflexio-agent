@@ -11,6 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import task_files, task_progress
 from reflexio_agent.tools.task_files import WEEKDAYS
 
@@ -276,8 +277,6 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             if not paired and not check and meta.get("state") == "Running" and meta.get("run"):
                 from contextlib import suppress
 
-                from reflexio_agent.core.sessions import Session
-
                 with suppress(OSError, ValueError):
                     item["activity"] = (Session(meta["run"]).draft() or "")[-220:]
             if paired:
@@ -323,11 +322,9 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     if op == "pause_run":
         if saved.get("state") != "Running" or saved.get("run") != data.get("run"):
             raise StaleTask("Refresh Tasks.")
-        from reflexio_agent.core.sessions import Session
-
         saved["pause_requested"] = True
         _save(path, store)
-        Session(saved["run"]).cancel_latest_run()
+        TaskSession(saved["run"]).pause_signal.touch()
         return {"action": op}
     if saved.get("state") == "Running" and op != "finish":
         raise StaleTask("Stop the task run before editing.")
@@ -481,6 +478,17 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
     return execute(args, paired=paired)
 
 
+class TaskSession(Session):
+    """A pause can arrive before the engine allocates its turn ID."""
+
+    @property
+    def pause_signal(self):
+        return self.path / "task-paused"
+
+    def cancelled(self, run):
+        return self.pause_signal.exists() or super().cancelled(run)
+
+
 def work_once(perform):
     with FileLock(internal(home(), "task-worker.lock"), timeout=0):
         return _work_once(perform)
@@ -528,6 +536,14 @@ def _work_once(perform):
             # A follow-up is another turn in the same isolated session. The engine
             # still allocates a fresh turn ID, including its own cancellation marker.
             run_id = (record.get("run") if record.get("reply") else None) or str(uuid4())
+            # Clear the previous pause only while claiming a new turn under the task lock.
+            if record.get("reply"):
+                try:
+                    TaskSession(run_id).pause_signal.unlink(missing_ok=True)
+                except (ValueError, OSError):
+                    record["state"] = "Blocked"
+                    _save(path, store)
+                    continue
             record.update(state="Running", run=run_id)
             _save(path, store)
             break

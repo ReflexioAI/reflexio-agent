@@ -224,7 +224,7 @@ def lan_interfaces():
 def perform_task(identity, item, secret):
     from datetime import datetime
 
-    session = Session(identity)
+    session = tasks.TaskSession(identity)
     before = len(session.events())
     session.set_title(item["title"][:100])
     send(

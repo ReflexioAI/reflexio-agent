@@ -678,3 +678,34 @@ def test_clock_moves_during_planning(monkeypatch):
     )
     assert plan["capacity"] == 57
     assert plan["rows"][0]["planned"] == "2026-01-01T09:01"
+
+
+@pytest.mark.integration
+def test_pause_before_engine_start(monkeypatch):
+    from reflexio_agent.core import engine
+    from reflexio_agent.interfaces import web
+
+    uid = add("Delay startup", owner="reflexio")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Paused worker reached the provider")
+
+    monkeypatch.setattr(engine, "Requests", unexpected)
+
+    def start(sid, task):
+        change(uid, "pause_run")
+        result = web.perform_task(sid, task, "test")
+        assert "Run cancelled" in Session(sid).events()[-1]["data"]
+        return result
+
+    tasks.work_once(start)
+    paused = item(uid)
+    assert paused["state"] == "Paused"
+    change(uid, "respond", answer="Resume")
+
+    def resume(sid, task):
+        assert sid == paused["run"] and not tasks.TaskSession(sid).cancelled("fresh")
+        return "Completed", "Done"
+
+    tasks.work_once(resume)
+    assert item(uid)["done"]

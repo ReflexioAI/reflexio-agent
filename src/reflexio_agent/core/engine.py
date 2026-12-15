@@ -591,6 +591,7 @@ def run(
         turn_started = time.time()
         event("started", started)
         try:
+            check()
             if not demo and config["provider"] == "chatgpt":
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
