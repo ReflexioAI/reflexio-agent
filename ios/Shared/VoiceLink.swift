@@ -83,7 +83,64 @@ struct VoiceLink {
         return draft.text
     }
 
+    struct Answer {
+        let text: String
+        let speech: Speech?
+    }
+
+    struct Speech {
+        let link: VoiceLink
+        let digest: Data
+
+        func load() async throws -> Data {
+            let start = Date()
+            var clip = Data()
+            var checksum: Data?
+            var count = 1
+            var index = 0
+            while index < count {
+                try Task.checkCancellation()
+                var body = Data("AUD1".utf8)
+                var seconds = UInt64(start.timeIntervalSince1970).bigEndian
+                withUnsafeBytes(of: &seconds) { body.append(contentsOf: $0) }
+                body.append(digest)
+                body.append(UInt8(index))
+                let box = try AES.GCM.seal(body, using: link.key, authenticating: Data("rx1:ask".utf8))
+                guard let packet = box.combined else { throw Failure.invalid }
+                let chunk = try await link.exchange(Turn(packet: packet, sent: start), timeout: 35)
+                guard (38...64037).contains(chunk.count), chunk.starts(with: "AUD1".utf8),
+                      (1...6).contains(chunk[36]) else { throw Failure.invalid }
+                if index == 0 {
+                    checksum = chunk.subdata(in: 4..<36)
+                    count = Int(chunk[36])
+                }
+                guard count == Int(chunk[36]), checksum == chunk.subdata(in: 4..<36) else {
+                    throw Failure.invalid
+                }
+                clip.append(chunk.dropFirst(37))
+                index += 1
+            }
+            guard checksum == Data(SHA256.hash(data: clip)) else { throw Failure.invalid }
+            return clip
+        }
+    }
+
     func reply(to turn: Turn) async throws -> String {
+        try await answer(to: turn).text
+    }
+
+    func answer(to turn: Turn) async throws -> Answer {
+        let body = try await exchange(turn)
+        guard let result = try? JSONDecoder().decode([String: String].self, from: body) else {
+            throw Failure.invalid
+        }
+        if let error = result["error"] { throw Failure.host(error) }
+        guard let text = result["reply"] else { throw Failure.invalid }
+        let available = turn.voice == true && ["local", "elevenlabs"].contains(result["speech"] ?? "")
+        return Answer(text: text, speech: available ? Speech(link: self, digest: Data(SHA256.hash(data: turn.packet))) : nil)
+    }
+
+    private func exchange(_ turn: Turn, timeout: TimeInterval = 270) async throws -> Data {
         var request = URLRequest(url: origin.appendingPathComponent("v1/send"))
         request.httpMethod = "POST"
         request.httpBody = turn.packet
@@ -93,7 +150,7 @@ struct VoiceLink {
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         for attempt in 0..<12 {
             try Task.checkCancellation()
-            let remaining = turn.remaining
+            let remaining = timeout + turn.sent.timeIntervalSinceNow
             guard remaining > 0 else { throw Failure.expired }
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForResource = remaining
@@ -116,12 +173,9 @@ struct VoiceLink {
                 data.append(byte)
             }
             let aad = Data("rx1:reply".utf8) + SHA256.hash(data: turn.packet)
-            guard let body = try? AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key, authenticating: aad),
-                  let result = try? JSONDecoder().decode([String: String].self, from: body)
+            guard let body = try? AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key, authenticating: aad)
             else { throw Failure.invalid }
-            if let error = result["error"] { throw Failure.host(error) }
-            guard let text = result["reply"] else { throw Failure.invalid }
-            return text
+            return body
         }
         throw Failure.offline
     }

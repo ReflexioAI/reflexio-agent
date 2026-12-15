@@ -25,7 +25,8 @@ enum ReplyOutput {
 @MainActor final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private let synth: AVSpeechSynthesizer
     @Published private var current: AVSpeechUtterance?
-    var reading: Bool { current != nil }
+    @Published private var player: AVAudioPlayer?
+    var reading: Bool { current != nil || player != nil }
 
     init(synth: AVSpeechSynthesizer = AVSpeechSynthesizer()) {
         self.synth = synth
@@ -40,6 +41,14 @@ enum ReplyOutput {
     private var playbackUID: String?
     private var active = false
     private var probe: AVAudioPlayer?
+    private var loading: Task<Void, Never>?
+    private var clip: Data?
+    private var speech: VoiceLink.Speech?
+
+    func useSpeech(_ source: VoiceLink.Speech?) {
+        speech = source
+        clip = nil
+    }
     private var generation = UUID()
     @AppStorage("watchSpokenOutput") var allowed = ""
     @AppStorage("watchSpokenName") var savedName = ""
@@ -112,7 +121,7 @@ enum ReplyOutput {
         let target: ReplyOutput = automatic ? .automatic(allowed) : .once(initial)
         preparing = true
         let id = generation
-        Task {
+        loading = Task {
             guard id == generation else { return }
             defer {
                 if automatic && !reading && !problem.isEmpty {
@@ -138,6 +147,17 @@ enum ReplyOutput {
                     }
                     return
                 }
+                if let speech, clip == nil {
+                    let data = try? await speech.load()
+                    guard id == generation else { return }
+                    clip = data
+                    self.speech = nil
+                }
+                guard VoiceCapture.output?.uid == route.uid else {
+                    stop()
+                    problem = "Audio output changed. Tap Play reply to retry."
+                    return
+                }
                 if route.uid != "local:watch" {
                     // Only request long-form playback after confirming the selected
                     // external device. Revalidate it after asynchronous activation.
@@ -147,6 +167,16 @@ enum ReplyOutput {
                 }
                 preparing = false
                 playbackUID = route.uid
+                if let clip, let audio = try? AVAudioPlayer(data: clip),
+                   audio.prepareToPlay(), VoiceCapture.output?.uid == route.uid {
+                    audio.delegate = self
+                    if audio.play() {
+                        player = audio
+                        probe?.stop()
+                        probe = nil
+                        return
+                    }
+                }
                 read(String(text.prefix(420)))
             } catch {
                 guard id == generation else { return }
@@ -224,13 +254,17 @@ enum ReplyOutput {
     }
 
     func stop() {
-        if reading { synth.stopSpeaking(at: .immediate) }
+        if current != nil { synth.stopSpeaking(at: .immediate) }
+        player?.stop()
         resetPlayback()
     }
 
     private func resetPlayback() {
         current = nil
+        player = nil
         #if os(watchOS)
+        loading?.cancel()
+        loading = nil
         generation = UUID()
         preparing = false
         playbackUID = nil
@@ -270,6 +304,25 @@ enum ReplyOutput {
 }
 
 #if os(watchOS)
+extension VoiceReader: AVAudioPlayerDelegate {
+    private struct FinishedPlayer: @unchecked Sendable {
+        let player: AVAudioPlayer
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let finished = FinishedPlayer(player: player)
+        DispatchQueue.main.async {
+            guard self.player === finished.player else { return }
+            self.resetPlayback()
+            if !flag { self.problem = "Audio interrupted. Tap Play reply to retry." }
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        audioPlayerDidFinishPlaying(player, successfully: false)
+    }
+}
+
 private struct WatchAudioSettings: View {
     @Environment(\.scenePhase) private var phase
     @ObservedObject var speaker: VoiceReader
@@ -323,7 +376,7 @@ private struct WatchAudioButton: View {
 
     var body: some View {
         if speaker.preparing {
-            ProgressView("Connecting…")
+            Button("Cancel audio", systemImage: "xmark") { speaker.stop() }
         } else if speaker.reading {
             Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
         } else {
@@ -403,6 +456,7 @@ struct VoiceChat: View {
             #if os(watchOS)
             pairingPaused = true
             speaker.disable()
+            speaker.useSpeech(nil)
             #endif
             speaker.stop()
             link = nil
@@ -447,12 +501,13 @@ struct VoiceChat: View {
             savedTurn = try JSONEncoder().encode(turn)
             #endif
             pending = turn
-            let response = try await link.reply(to: turn)
+            let response = try await link.answer(to: turn)
             try Task.checkCancellation()
-            answer = response
+            answer = response.text
             clearTurn()
             message = ""
             #if os(watchOS)
+            speaker.useSpeech(response.speech)
             if speaker.allowed.isEmpty {
                 WKInterfaceDevice.current().play(.success)
             } else {

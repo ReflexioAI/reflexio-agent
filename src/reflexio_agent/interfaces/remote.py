@@ -19,6 +19,7 @@ from filelock import FileLock, Timeout
 from reflexio_agent.configuration import home
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces.remote_speech import SpokenReply
 
 MAX_VOICE_PACKET = 30 * 16000 * 2 + 40
 
@@ -86,11 +87,20 @@ def respond(session, identity, text, demo, worker=None):
     return {"error": "The turn did not complete. Check the conversation on your Mac."}
 
 
-def answer(device, packet, demo=False, worker=None):
+def answer(device, packet, demo=False, worker=None, speech=None):
     cipher = AESGCM(bytes.fromhex(device["key"]))
     digest = hashlib.sha256(packet).digest()
     try:
         raw = cipher.decrypt(packet[:12], packet[12:], b"rx1:ask")
+        if raw.startswith(b"AUD1"):
+            if len(raw) != 45 or abs(time.time() - int.from_bytes(raw[4:12], "big")) > 300:
+                return b""
+            folder = home() / "sessions" / device["session"]
+            audio = b""
+            if speech and folder.is_dir() and not (folder / "deleted").exists():
+                audio = speech.fetch(raw[12:44], raw[44])
+            nonce = os.urandom(12)
+            return nonce + cipher.encrypt(nonce, audio, b"rx1:reply" + digest)
         if raw.startswith(b"PCM1"):
             if len(raw) < 12 + 8000 or len(raw) % 2 or len(packet) > MAX_VOICE_PACKET:
                 raise ValueError
@@ -122,11 +132,14 @@ def answer(device, packet, demo=False, worker=None):
         except FileNotFoundError:
             result = {"error": "The chat is unavailable."}
     nonce = os.urandom(12)
+    if speech and isinstance(text, bytes):
+        speech.offer(digest, result)
     body = json.dumps(result, ensure_ascii=False).encode()
     return nonce + cipher.encrypt(nonce, body, b"rx1:reply" + digest)
 
 
 def listen(path, device, demo, stop=None, status_changed=None):
+    speech = SpokenReply()
     key = bytes.fromhex(device["key"])
     route = hashlib.sha256(b"rx1:route" + key).hexdigest()
     fingerprint = hashlib.sha256(route.encode("ascii")).hexdigest()
@@ -174,7 +187,7 @@ def listen(path, device, demo, stop=None, status_changed=None):
                 # A revoke can arrive during the poll or the turn. Release the
                 # waiting client without forwarding any content after revocation.
                 reply = (
-                    answer(device, packet, demo, worker)
+                    answer(device, packet, demo, worker, speech)
                     if active() and len(packet) <= MAX_VOICE_PACKET
                     else b""
                 )

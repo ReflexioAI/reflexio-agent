@@ -234,3 +234,97 @@ def test_audio_is_transcribed_once_and_bounded(paired, monkeypatch):
 
     monkeypatch.setattr(dictation, "transcribe", busy)
     assert "Transcription unavailable" in send(recording(pcm))["error"]
+
+
+@pytest.mark.integration
+def test_watch_speech_is_lazy_encrypted_and_bound_to_one_reply(paired, monkeypatch):
+    from reflexio_agent.interfaces import remote_speech
+
+    _, device, cipher = paired
+    sound = os.urandom(135000)
+    rendered = []
+    monkeypatch.delenv("REFLEXIO_WATCH_VOICE", raising=False)
+    speech = remote_speech.SpokenReply()
+    monkeypatch.setattr(
+        remote_speech, "render", lambda engine, text: rendered.append((engine, text)) or sound
+    )
+    monkeypatch.setattr(remote, "respond", lambda *args: {"reply": "hello" * 100})
+
+    def ask(raw):
+        nonce = os.urandom(12)
+        packet = nonce + cipher.encrypt(nonce, raw, b"rx1:ask")
+        digest = hashlib.sha256(packet).digest()
+        response = remote.answer(device, packet, speech=speech)
+        assert len(response) <= 65536
+        if not response:
+            return digest, None
+        return digest, cipher.decrypt(response[:12], response[12:], b"rx1:reply" + digest)
+
+    stamp = int(time.time()).to_bytes(8, "big")
+    turn, body = ask(b"PCM1" + stamp + bytes(8000))
+    assert json.loads(body)["speech"] == "local" and not rendered
+    fetch = b"AUD1" + stamp + turn
+    assert ask(fetch)[1] is None
+    assert ask(b"AUD1" + bytes(8) + turn + b"\0")[1] is None
+    assert ask(b"AUD1" + stamp + bytes(33))[1] == b""
+    assert ask(fetch + b"\1")[1] == b""
+    assert not rendered
+    pieces = [ask(fetch + bytes([n]))[1] for n in [0, 1, 2, 0]]
+    assert pieces[0] == pieces[3]
+    assert all(piece[:37] == b"AUD1" + hashlib.sha256(sound).digest() + b"\3" for piece in pieces)
+    assert b"".join(piece[37:] for piece in pieces[:3]) == sound
+    assert rendered == [("local", ("hello" * 100)[:420])]
+    assert ask(fetch + b"\3")[1] == b""
+    ask(b"PCM1" + stamp + bytes(8002))
+    assert ask(fetch + b"\0")[1] == b""
+
+
+@pytest.mark.unit
+def test_speech_engine_opt_in_and_fallback(monkeypatch):
+    from reflexio_agent.interfaces import remote_speech
+
+    monkeypatch.setenv("REFLEXIO_WATCH_VOICE", "system")
+    result = {"reply": "hello"}
+    remote_speech.SpokenReply().offer(b"id", result)
+    assert "speech" not in result
+    monkeypatch.setenv("REFLEXIO_WATCH_VOICE", "elevenlabs")
+    speech = remote_speech.SpokenReply()
+    calls = []
+
+    def fail(engine, text):
+        calls.append(engine)
+        raise TimeoutError
+
+    monkeypatch.setattr(remote_speech, "render", fail)
+    for _ in range(2):
+        speech.offer(b"id", result)
+        assert speech.fetch(b"id", 0) == b""
+    assert calls == ["elevenlabs"]
+    monkeypatch.setattr(remote_speech, "render", lambda *_: bytes(384001))
+    speech.offer(b"next", result)
+    assert not speech.fetch(b"next", 0)
+    speech.expires = 0
+    assert not speech.fetch(b"next", 0)
+
+
+@pytest.mark.unit
+def test_watch_compresses_wav_and_preserves_mp3(monkeypatch):
+    from pathlib import Path
+
+    from reflexio_agent.interfaces import remote_speech, speech
+
+    monkeypatch.setattr(speech, "synthesize", lambda *_: (b"mp3", "audio/mpeg"))
+    assert remote_speech.render("elevenlabs", "hello") == b"mp3"
+    monkeypatch.setattr(speech, "synthesize", lambda *_: (b"pcm", "audio/wav"))
+    monkeypatch.setattr(Path, "is_file", lambda _: True)
+    paths = []
+
+    def convert(args, **kwargs):
+        source, output = args[-2:]
+        assert source.read_bytes() == b"pcm"
+        output.write_bytes(b"aac")
+        paths.append(output)
+
+    monkeypatch.setattr(remote_speech.subprocess, "run", convert)
+    assert remote_speech.render("local", "hello") == b"aac"
+    assert not paths[0].exists()

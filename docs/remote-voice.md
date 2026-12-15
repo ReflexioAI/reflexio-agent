@@ -72,6 +72,32 @@ appears for setup or connection errors. If only the Mac still shows a
 pairing, start again from **Pair Mac**. The previous link stays valid
 until the registered Watch approves its replacement.
 
+## Watch reply voice
+
+The Watch receives the answer as text before requesting any audio.
+**Speak replies** requests audio automatically on the enabled output.
+**Play reply** requests it once. Replay uses the clip in memory. **Cancel
+audio** stops waiting, but a synthesis request already sent may finish.
+The Watch checks the output before requesting audio and again before playing.
+
+Set `REFLEXIO_WATCH_VOICE` in the Mac host process environment and restart
+the host to change the provider. This setting is independent of desktop
+Read aloud. No key is needed for the default.
+
+| Value | Behavior |
+| --- | --- |
+| `local` (default) | Kokoro on the Mac. The first request may download the verified voice model. The Mac uses afconvert to compress WAV to AAC. |
+| `elevenlabs` | Sends up to 420 characters of the answer to ElevenLabs. Provider charges may apply. Set `ELEVENLABS_API_KEY` and optionally `ELEVENLABS_VOICE_ID` on the host only. |
+| `system` | Leave synthesis to the Watch. |
+
+The relay never synthesizes or decrypts speech. Siri and iPhone continue
+to use their own voices. Older hosts and clients still exchange text.
+For a live check, send a recorded question with speech off. Verify the answer
+appears without generating audio. Tap **Play reply**, check playback through
+the last word and replay. Repeat with automatic speech enabled. Stop mid-clip,
+disconnect the headphones, and check the answer remains readable. Test a
+provider failure with a synthetic reply and verify on-device speech.
+
 ## Operator setup
 
 See the [pilot runbook](../cloud/apps/relay/README.md) for host approval.
@@ -112,8 +138,9 @@ app is active. Turn on **Speak replies** in **Settings** to hear new answers
 on the output shown under the switch. To change outputs, use AirPlay in
 Control Center. **Play reply** reads one answer on the current output
 without changing the switch. People nearby can hear the Watch speaker.
-The Watch prefers a higher-quality installed voice in the reply language.
-The Watch reads up to 420 characters on the selected output. Removing
+For recorded questions the Mac generates up to 420 characters of speech
+when playback is requested. Text appears first. If the Mac cannot generate
+or deliver the audio in time, the Watch tries its installed voice instead. Removing
 headphones stops playback. Turn the switch off to silence automatic replies.
 If the saved device is disconnected, use **Turn off for [device]** instead.
 For hands-free use, try
@@ -165,6 +192,19 @@ or canceling and stores the encrypted retry packet with file protection.
 The Mac transcribes locally using the same model as desktop dictation.
 The transcript goes into the conversation and to the selected AI provider.
 The voice header reveals the kind of input to the relay.
+
+A host can offer speech by returning a `speech` provider name alongside
+`reply`. A playback request uses the same encrypted envelope with plaintext
+`AUD1`, an eight-byte big-endian timestamp, the original recording packet's
+32-byte SHA-256 digest, and a zero-based part byte. It cannot specify text
+or a provider. The host serves only the latest offered recording for up
+to five minutes in the same listener. It caches the result for retries.
+The decrypted response is empty if unavailable. Otherwise it contains
+`AUD1`, a 32-byte SHA-256 of the full audio, a one-byte part count and up to
+64,000 audio bytes. The client verifies the assembled digest across at most
+six parts. Each encrypted response stays under the 65,536-byte relay limit.
+The Mac bounds synthesis waiting to 25 seconds and the Watch bounds the
+whole transfer to 35 seconds.
 
 The relay sees IPs, timing, sizes and stable routes. It can delay, drop or
 replay packets. It holds one packet and response per active route in memory
