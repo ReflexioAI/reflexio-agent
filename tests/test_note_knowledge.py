@@ -1,5 +1,6 @@
 """Knowledge features against real vault files, an offline encoder and the shared browser."""
 
+import json
 import os
 from types import SimpleNamespace
 
@@ -126,18 +127,18 @@ def test_answers_only_use_selected_revisions(library, monkeypatch):
         scope=data["scope"],
         sources={selected["path"]: selected["revision"]},
     )
-    result = {"answer": "April [1]"}
+    result = {"claims": [{"text": "April", "quote": "Launch date: April 1"}]}
 
     def ask(messages, purpose):
         assert "April" in messages[-1]["content"] and "May" not in messages[-1]["content"]
-        return result
+        return result if "sources" in json.loads(messages[-1]["content"]) else {"1": True}
 
     model = SimpleNamespace(ask=ask, secret="secret")
     monkeypatch.setattr(note_answers, "single_request", lambda *_: model)
     for op in ("ask", "audit", "topic"):
         assert notes.handle(dict(args, op=op))["answer"] == "April [1]"
     for invalid in ["Unsupported", "[0]", "[2]", None]:
-        result["answer"] = invalid
+        result["claims"] = invalid
         with pytest.raises(ValueError, match="supported"):
             notes.handle(args)
     with pytest.raises(ValueError, match="Reopen"):
@@ -148,6 +149,68 @@ def test_answers_only_use_selected_revisions(library, monkeypatch):
     (library / "Launch.md").write_text("later edit")
     with pytest.raises(ValueError, match="eight"):
         notes.handle(args)
+
+
+@pytest.mark.evaluation
+@pytest.mark.integration
+def test_launch_history_citations(library, monkeypatch):
+    first = "The launch moved from April 1 to May 2."
+    second = "The launch moved from May 2 to June 3."
+    evidence = [
+        {"path": "Revised.md", "passage": second},
+        {"path": "Previous.md", "passage": first},
+    ]
+    claims = [{"text": first, "quote": first}, {"text": second, "quote": second}]
+    verdict = {"1": True, "2": True}
+    calls = []
+
+    def ask(messages, purpose):
+        data = json.loads(messages[-1]["content"])
+        calls.append(data)
+        if "sources" in data:
+            return {"claims": claims}
+        return verdict
+
+    monkeypatch.setattr(
+        note_answers, "single_request", lambda *_: SimpleNamespace(ask=ask, secret=None)
+    )
+
+    def generate():
+        return note_answers.generate(
+            library, dict(op="topic", query="Launch"), evidence, None, lambda: True
+        )
+
+    assert generate()["answer"] == f"{first} [2]\n\n{second} [1]"
+    assert len(calls) == 2
+    assert calls[1]["1"]["context"] == first
+    assert calls[1]["2"]["context"] == second
+    evidence.append({"path": "Copy.md", "passage": first})
+    assert generate()["answer"] == f"{first} [2] [3]\n\n{second} [1]"
+    evidence.pop()
+    for invalid in [
+        None,
+        {},
+        {"text": first, "quote": second},
+        {"text": "Launch [1]", "quote": first},
+        {"text": "Launch", "quote": "invented"},
+        {"text": "Launch", "quote": "May 2"},
+    ]:
+        claims[0] = invalid
+        with pytest.raises(ValueError, match="supported"):
+            generate()
+        assert "sources" in calls[-1]
+    claims[0] = {"text": "The launch moved from May 2 to April 1.", "quote": first}
+    for invalid_verdict in [
+        {"1": False, "2": True},
+        {"2": True},
+        {"1": "true", "2": True},
+        {"1": 1, "2": True},
+        {"1": True, "2": True, "3": True},
+    ]:
+        verdict = invalid_verdict
+        with pytest.raises(ValueError, match="supported"):
+            generate()
+        assert calls[-1]["1"]["claim"] == claims[0]["text"]
 
 
 @pytest.mark.e2e

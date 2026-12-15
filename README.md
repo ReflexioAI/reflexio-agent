@@ -170,8 +170,10 @@ ranking. Chat can also search the connected folder with the vault tool.
 
 In **Ask Notes**, choose a question, a topic update or a conflict check. Select
 up to eight notes. **Generate** sends the question, relative paths and excerpts
-to the configured provider. Check the numbered citations against the original
-text. A citation identifies a passage and the model can still misinterpret it.
+to the configured provider. Reflexio matches each claim’s exact quote to a
+passage, then asks the same provider to check all claims in one more request.
+If any check fails, Reflexio withholds the draft. Open the numbered citations
+to check important details. Models can still misinterpret a passage.
 For a topic, review the draft before saving it in `Topics/`. Reusing the title
 appends a dated update. Earlier text stays editable.
 

@@ -90,3 +90,21 @@ to index and search. The warm p95 for 20 exact-title searches was 186 ms.
 This excludes rendering the library. The live checks above demonstrate edit
 preservation, citations and changed decisions on a small fixture. They do
 not establish general citation accuracy or superseded-fact detection rates.
+
+## Claim-level citation checks
+
+1. Generate separate claims with verbatim supporting quotes. Resolve each quote
+   to a selected passage locally. Reject missing, ambiguous or invented quotes,
+   extra citation markers and numbers missing from the quote.
+2. Check all claims in one additional request to the same provider. Require
+   explicit support for every claim. Build the displayed citations locally.
+   Withhold the entire draft if any check fails.
+3. Live cases in an isolated profile with a real provider
+   - Save “The launch moved from April 1 to May 2.” in Previous.md and
+     “The launch moved from May 2 to June 3.” in Revised.md. Ask “How did
+     the launch date change?” and check both references against the files.
+     Repeat for a topic draft and conflict review. Inspect the saved topic.
+   - Select only Revised.md and ask for the original April date. Expect no
+     invented history or saveable unsupported answer.
+   - Exercise a reversed claim and a wrong date against the same evidence.
+     Verify rejection, including when a citation number would have been valid.
