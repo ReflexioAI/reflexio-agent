@@ -32,7 +32,11 @@ a local development option.
    enabling automatic speech. Use only synthetic content for this test.
 3. Open the Watch app, dictate “What word did I ask you to remember?” and
    send. Expect juniper both on screen and in the AirPods. Confirm one new
-   turn on the Mac. Lower the wrist during another reply and raise it again.
+   turn on the Mac. With **Speak replies** enabled, dictate “Count from one
+   to ten in words.” Expect all ten words over the headphones without tapping
+   **Play reply**. Replay it, then disconnect the headphones mid-count. Check
+   that speech stops without continuing on the Watch speaker.
+   Reconnect, lower the wrist during another reply and raise it again.
    Check the result or use Retry delivery once. Verify no duplicate user turn.
 4. Disconnect cellular, send a short test, and relaunch. Expect the draft
    to stay encrypted with Retry delivery and Dismiss. Reconnect and retry. Confirm one answer.

@@ -13,7 +13,10 @@ enum ReplyOutput {
 
     func accepts(_ uid: String, saved: String) -> Bool {
         switch self {
-        case .once(let initial): return uid == initial
+        case .once(let initial):
+            // An idle Watch can report Speaker until Bluetooth starts rendering.
+            // Only permit that handoff to the user's explicitly saved output.
+            return uid == initial || (initial == "local:watch" && !saved.isEmpty && uid == saved)
         case .automatic(let target): return !target.isEmpty && uid == target && target == saved
         }
     }
@@ -36,6 +39,7 @@ enum ReplyOutput {
     @Published var problem = ""
     private var playbackUID: String?
     private var active = false
+    private var probe: AVAudioPlayer?
     private var generation = UUID()
     @AppStorage("watchSpokenOutput") var allowed = ""
     @AppStorage("watchSpokenName") var savedName = ""
@@ -44,6 +48,56 @@ enum ReplyOutput {
 
     func refreshOutput() {
         destination = VoiceCapture.output
+    }
+
+    // watchOS can report Speaker until the first audio frames reach Bluetooth.
+    // Start with silence so no reply content leaves before the output check.
+    private func activateOutput() throws {
+        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try session.setActive(true)
+        active = true
+        // 100 ms of unsigned 8-bit mono PCM at 8 kHz.
+        var wave = Data("RIFF".utf8)
+        func append(_ n: UInt32) {
+            withUnsafeBytes(of: n.littleEndian) { wave.append(contentsOf: $0) }
+        }
+        append(836)
+        wave.append(contentsOf: "WAVEfmt ".utf8)
+        append(16)
+        append(0x00010001)
+        append(8000)
+        append(8000)
+        append(0x00080001)
+        wave.append(contentsOf: "data".utf8)
+        append(800)
+        wave.append(Data(repeating: 128, count: 800))
+        let player = try AVAudioPlayer(data: wave)
+        player.numberOfLoops = -1
+        guard player.play() else { throw VoiceLink.Failure.invalid }
+        probe = player
+    }
+
+    func inspectOutput() async {
+        guard !reading, !preparing else { return }
+        let id = generation
+        preparing = true
+        do {
+            try activateOutput()
+            for _ in 0..<24 {
+                try await Task.sleep(for: .milliseconds(125))
+                guard id == generation else { return }
+                if let route = VoiceCapture.output, route.uid != "local:watch" { break }
+            }
+        } catch {
+            guard id == generation else { return }
+            stop()
+            destination = nil
+            return
+        }
+        refreshOutput()
+        preparing = false
+        probe?.stop()
+        probe = nil
     }
 
     func prepare(_ text: String, automatic: Bool = false) {
@@ -66,16 +120,13 @@ enum ReplyOutput {
                 }
             }
             do {
-                // Short speech should follow the route selected in Control Center.
-                // Long-form activation can choose the Series 10 speaker instead.
-                try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-                try session.setActive(true)
-                active = true
-                // Bluetooth may still be switching from microphone to playback.
-                for _ in 0..<(automatic ? 32 : 8) {
-                    if let route = VoiceCapture.output, target.accepts(route.uid, saved: allowed) { break }
+                try activateOutput()
+                for step in 0..<32 {
                     try await Task.sleep(for: .milliseconds(125))
                     guard id == generation else { return }
+                    if let route = VoiceCapture.output,
+                       route.uid != "local:watch" || step >= 23,
+                       target.accepts(route.uid, saved: allowed) { break }
                 }
                 refreshOutput()
                 preparing = false
@@ -159,6 +210,10 @@ enum ReplyOutput {
         #endif
         current = utterance
         synth.speak(utterance)
+        #if os(watchOS)
+        probe?.stop()
+        probe = nil
+        #endif
     }
 
     func stop() {
@@ -172,6 +227,8 @@ enum ReplyOutput {
         generation = UUID()
         preparing = false
         playbackUID = nil
+        probe?.stop()
+        probe = nil
         if active { try? session.setActive(false); active = false }
         #endif
     }
@@ -224,13 +281,13 @@ private struct WatchAudioSettings: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Speak replies")
-                    Text(route?.portName ?? "No active output")
+                    Text(speaker.preparing ? "Connecting…" : route?.portName ?? "No active output")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .disabled(route == nil)
-            if !speaker.allowed.isEmpty && route?.uid != speaker.allowed {
+            .disabled(route == nil || speaker.preparing)
+            if !speaker.preparing && !speaker.allowed.isEmpty && route?.uid != speaker.allowed {
                 Button(speaker.savedName.isEmpty ? "Clear saved output" : "Turn off for " + speaker.savedName) {
                     speaker.disable()
                 }
@@ -241,7 +298,7 @@ private struct WatchAudioSettings: View {
                 }
         }
         .navigationTitle("Settings")
-        .onAppear { speaker.refreshOutput() }
+        .task { await speaker.inspectOutput() }
         .onDisappear { speaker.stop() }
     }
 }
