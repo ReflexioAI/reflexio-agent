@@ -262,6 +262,7 @@ def test_watch_speech_is_lazy_encrypted_and_bound_to_one_reply(paired, monkeypat
 
     stamp = int(time.time()).to_bytes(8, "big")
     turn, body = ask(b"PCM1" + stamp + bytes(8000))
+    assert body is not None
     assert json.loads(body)["speech"] == "local" and not rendered
     fetch = b"AUD1" + stamp + turn
     assert ask(fetch)[1] is None
@@ -269,7 +270,11 @@ def test_watch_speech_is_lazy_encrypted_and_bound_to_one_reply(paired, monkeypat
     assert ask(b"AUD1" + stamp + bytes(33))[1] == b""
     assert ask(fetch + b"\1")[1] == b""
     assert not rendered
-    pieces = [ask(fetch + bytes([n]))[1] for n in [0, 1, 2, 0]]
+    pieces: list[bytes] = []
+    for n in [0, 1, 2, 0]:
+        _, piece = ask(fetch + bytes([n]))
+        assert piece is not None
+        pieces.append(piece)
     assert pieces[0] == pieces[3]
     assert all(piece[:37] == b"AUD1" + hashlib.sha256(sound).digest() + b"\3" for piece in pieces)
     assert b"".join(piece[37:] for piece in pieces[:3]) == sound
@@ -328,3 +333,31 @@ def test_watch_compresses_wav_and_preserves_mp3(monkeypatch):
     monkeypatch.setattr(remote_speech.subprocess, "run", convert)
     assert remote_speech.render("local", "hello") == b"aac"
     assert not paths[0].exists()
+
+
+@pytest.mark.unit
+def test_voice_poll_releases_listener_and_does_not_resubmit(monkeypatch):
+    from concurrent.futures import Future
+
+    from reflexio_agent.interfaces import remote_speech
+
+    monkeypatch.setenv("REFLEXIO_WATCH_VOICE", "local")
+    jobs = []
+
+    def submit(*args):
+        job = Future()
+        jobs.append(job)
+        return job
+
+    monkeypatch.setattr(remote_speech._renderers, "submit", submit)
+    monkeypatch.setattr(remote_speech, "wait", lambda *a, **kw: SimpleNamespace(done=set()))
+    speech = remote_speech.SpokenReply()
+    speech.offer(b"a", {"reply": "first"})
+    assert speech.fetch(b"a", 0) == speech.fetch(b"a", 0) == b"WAIT"
+    assert len(jobs) == 1
+    speech.offer(b"b", {"reply": "second"})
+    assert jobs[0].cancelled()
+    assert speech.fetch(b"b", 0) == b"WAIT"
+    speech.deadline = 0
+    assert speech.fetch(b"b", 0) == b""
+    assert jobs[1].cancelled()

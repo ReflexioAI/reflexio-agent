@@ -4,7 +4,7 @@ import hashlib
 import os
 import subprocess
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -45,11 +45,16 @@ class SpokenReply:
         self.text = ""
         self.parts = None
         self.expires = 0
+        self.job: Future[bytes] | None = None
+        self.deadline = 0.0
 
     def offer(self, turn: bytes, result: dict):
         if self.engine not in ("local", "elevenlabs") or not result.get("reply"):
             return
         if turn != self.turn:
+            if self.job is not None:
+                self.job.cancel()
+                self.job = None
             self.turn = turn
             self.text = result["reply"][:420]
             self.expires = time.monotonic() + 300
@@ -62,13 +67,23 @@ class SpokenReply:
         if self.parts is None:
             if index != 0:
                 return b""
-            # Remember failures too. Delivery retries must not repeat paid synthesis.
+            if self.job is None:
+                self.job = _renderers.submit(render, self.engine, self.text)
+                self.deadline = time.monotonic() + 25
+            # Release the single-slot relay between polls so cancelling playback
+            # never holds up the next recording for the entire render.
+            if not self.job.done() and time.monotonic() < self.deadline:
+                if not wait([self.job], timeout=1.5).done:
+                    return b"WAIT"
+            # Cache failures too. Retries must not repeat a paid synthesis.
             self.parts = []
-            job = _renderers.submit(render, self.engine, self.text)
-            try:
-                data = job.result(timeout=25)
-            except Exception:
+            job, self.job = self.job, None
+            if not job.done():
                 job.cancel()
+                return b""
+            try:
+                data = job.result()
+            except Exception:
                 return b""
             if 0 < len(data) <= MAX_PARTS * PART:
                 count = (len(data) + PART - 1) // PART

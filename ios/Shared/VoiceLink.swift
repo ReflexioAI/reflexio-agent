@@ -108,6 +108,10 @@ struct VoiceLink {
                 let box = try AES.GCM.seal(body, using: link.key, authenticating: Data("rx1:ask".utf8))
                 guard let packet = box.combined else { throw Failure.invalid }
                 let chunk = try await link.exchange(Turn(packet: packet, sent: start), timeout: 35)
+                if index == 0 && chunk == Data("WAIT".utf8) {
+                    try await Task.sleep(for: .milliseconds(500))
+                    continue
+                }
                 guard (38...64037).contains(chunk.count), chunk.starts(with: "AUD1".utf8),
                       (1...6).contains(chunk[36]) else { throw Failure.invalid }
                 if index == 0 {

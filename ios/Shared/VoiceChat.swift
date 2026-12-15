@@ -647,6 +647,14 @@ struct VoiceChat: View {
             issue = ""
         }
         #if os(watchOS)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: DispatchQueue.main)) { event in
+            guard let type = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  type == AVAudioSession.InterruptionType.began.rawValue,
+                  speaker.reading || speaker.preparing else { return }
+            speaker.stop()
+            speaker.problem = "Audio interrupted. Tap Play reply to retry."
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
             .receive(on: DispatchQueue.main)) { _ in
             speaker.routeChanged()

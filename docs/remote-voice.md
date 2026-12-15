@@ -199,6 +199,8 @@ A host can offer speech by returning a `speech` provider name alongside
 32-byte SHA-256 digest, and a zero-based part byte. It cannot specify text
 or a provider. The host serves only the latest offered recording for up
 to five minutes in the same listener. It caches the result for retries.
+While rendering, the encrypted response can carry `WAIT`. The Watch then
+polls with a fresh nonce, leaving the link available for another recording.
 The decrypted response is empty if unavailable. Otherwise it contains
 `AUD1`, a 32-byte SHA-256 of the full audio, a one-byte part count and up to
 64,000 audio bytes. The client verifies the assembled digest across at most
