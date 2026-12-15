@@ -99,6 +99,11 @@ def test_program_reads_and_isolation(env):
     assert all("content" not in e["result"] for e in events)
     assert events[-1]["result"] == {"status": "completed"}
     assert not env.workspace.exists()
+    assert act(
+        env,
+        "run_code",
+        code="result=call('vault',op='search',query='Expected')['content'][0]['path']",
+    ) == {"output": "Expected.md"}
     env.vault_root = None
     assert "error" in act(env, "run_code", code=PROGRAMS[0]["code"])
 

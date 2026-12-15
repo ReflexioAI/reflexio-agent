@@ -1,5 +1,5 @@
 /* global localize, showMessagePopup */
-window.mountNotes = function ({ el, node, openOptions, post, session, select, showChat, chatFind }) {
+window.mountNotes = function ({ draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
   const open = el("#openNotes"), page = el("#notesPage"), list = el("#noteList");
   const find = el("#findNotes"), folder = el("#noteFolder"), tag = el("#noteTag");
   const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("[aria-pressed]")];
@@ -11,12 +11,405 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
   const reader = el("#noteReader"), editButton = el("#noteEdit"), readButton = el("#noteRead");
   let scope, items = [], generation = 0, tab = 0, searchTimer, timer, current;
 
+  const flow = el("#noteFlow"), body = el("#flowBody"), feedback = el("#flowState");
+  const connections = el("#noteConnections"), collections = el("#noteCollections");
+  const hint = node("div",""), ask = el("#askNotes"), review = el("#reviewNotes");
+  hint.id = "noteHint";
+  draft.after(hint);
+  let flowVersion = 0, hintTimer, dismissed = false;
+  const request = (op, fields = {}) => post("/notes",{op,scope,...fields});
+  function button(title, action, primary = false) {
+    const control = node("button",localize(title));
+    control.type = "button";
+    control.classList.toggle("primary",primary);
+    control.onclick = async () => {
+      const version = flowVersion;
+      control.disabled = true;
+      try { await action(); }
+      catch (error) { if (version === flowVersion) feedback.textContent = localize(error.message); }
+      finally { control.disabled = false; }
+    };
+    return control;
+  }
+  function field(title, control) {
+    const label = node("label",localize(title));
+    label.append(control);
+    return label;
+  }
+  function resetFlow() {
+    flowVersion++;
+    body.replaceChildren();
+    feedback.textContent = "";
+  }
+  function start(title) {
+    resetFlow();
+    el("#flowTitle").textContent = localize(title);
+    if (!flow.open) flow.showModal();
+    flow.scrollTop = 0;
+    return flowVersion;
+  }
+  el("#flowClose").onclick = () => flow.close();
+  flow.onclose = () => { resetFlow(); void updateReviewCount(); };
+  function row(...children) {
+    const group = node("div","");
+    group.className = "notes-row";
+    group.append(...children);
+    return group;
+  }
+  function wiki(name) { return "[[" + name.replace(/\.md$/i,"") + "]]"; }
+  async function showPassage(hit) {
+    await edit(hit.path,"read",hit.scope || scope);
+    if (current?.path !== hit.path || reader.hidden) return;
+    if (hit.revision && current.revision !== hit.revision) {
+      state.textContent = localize("The note changed. Reopen it before editing.");
+    } else if (hit.passage) {
+      const excerpt = node("blockquote",hit.passage);
+      reader.prepend(excerpt);
+      excerpt.scrollIntoView({block:"nearest"});
+    }
+  }
+
+  async function connect(entry) {
+    connections.hidden = true;
+    try {
+      const info = await request("suggest",{scope:entry.scope,path:entry.path});
+      if (entry !== current || reader.hidden) return;
+      connections.replaceChildren();
+      for (const [title,names] of [["Backlinks",info.backlinks],["Related notes",info.related]]) {
+        if (names.length) connections.append(row(node("strong",localize(title)),
+          ...names.map(name => button(name,() => edit(name,"read",entry.scope)))));
+      }
+      const inferred = items.find(item => item.path === entry.path)?.inferred || [];
+      const additions = [...new Set([...info.tags,...inferred])].map(t => "#" + t).concat(info.related.map(wiki))
+        .filter(value => !entry.content.includes(value));
+      if (additions.length) connections.append(row(node("strong",localize("Add")),
+        ...additions.map(value => button(value,() => {
+          showEditor();
+          text.value += "\n\n" + value;
+          text.dispatchEvent(new Event("input"));
+        }))));
+      connections.hidden = !connections.childElementCount;
+    } catch (error) { if (current === entry) state.textContent = localize(error.message); }
+  }
+
+  function addCapture(section,event) {
+    const saveButton = button("Save to Notes",() => {
+      const selection = window.getSelection();
+      const selected = section.contains(selection?.anchorNode) && section.contains(selection.focusNode)
+        ? selection.toString().trim() : "";
+      return capture(selected || event.data,session.id);
+    });
+    saveButton.title = saveButton.textContent;
+    saveButton.setAttribute("aria-label",saveButton.title);
+    saveButton.dataset.saveNote = "";
+    saveButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-7-5-7 5z"/></svg>';
+    saveButton.onmousedown = e => e.preventDefault();
+    saveButton.hidden = !session.workspace;
+    section.querySelector(".reply-actions").append(saveButton);
+  }
+  async function capture(content,sourceId) {
+    const version = start("Save to Notes");
+    feedback.textContent = localize("Loading…");
+    const data = await request("list");
+    if (version !== flowVersion) return;
+    if (!data.scope) {
+      feedback.textContent = localize("Choose a folder in Settings → Notes on the host.");
+      return;
+    }
+    const info = await request("suggest",{scope:data.scope,content});
+    if (version !== flowVersion) return;
+    feedback.textContent = "";
+    const target = node("select",""), name = node("input",""), snippet = node("textarea","");
+    target.add(new Option(localize("Inbox"),""));
+    target.add(new Option(localize("New note"),"new"));
+    for (const item of data.items) target.add(new Option(item.path,item.path));
+    name.value = info.target;
+    snippet.value = content;
+    const newPath = field("Note path",name);
+    const saveButton = button("Save",async () => {
+      const selected = data.items.find(item => item.path === target.value);
+      const dest = selected?.path || (target.value ? name.value : "Inbox/" + new Date().toISOString().replace(/:/g,"-") + ".md");
+      const excerpt = snippet.value + (sourceId ? "\n\n" + localize("Source chat") + " · " + sourceId : "");
+      if (selected) {
+        const previous = await request("read",{scope:data.scope,path:dest,render:false});
+        if (version !== flowVersion) return;
+        await request("update",{scope:data.scope,path:dest,revision:selected.revision,content:previous.content+"\n\n"+excerpt});
+      } else await request("create",{scope:data.scope,path:dest,content:excerpt});
+      if (version === flowVersion) {
+        body.replaceChildren(node("strong",localize("Saved") + " · " + dest));
+        if (!page.hidden) void load();
+      }
+    },true);
+    target.onchange = () => { newPath.hidden = target.value !== "new"; };
+    newPath.hidden = true;
+    snippet.oninput = () => { saveButton.disabled = !snippet.value.trim(); };
+    body.append(field("Save to",target),newPath,field("Excerpt",snippet),
+      row(...[...info.tags.map(t => "#"+t),...info.related.map(wiki)].map(value =>
+        button("+ " + value,() => { if (!snippet.value.includes(value)) snippet.value += "\n\n"+value; }))),saveButton);
+  }
+
+  async function askNotes(initial = "", mode = "ask", preselect = []) {
+    const version = start("Ask Notes");
+    const existingTopic = mode === "topic" ? preselect[0] : null;
+    feedback.textContent = localize("Loading…");
+    let catalog;
+    try { catalog = await request("list"); }
+    catch (error) {
+      if (version === flowVersion) feedback.textContent = error.message;
+      return;
+    }
+    if (version !== flowVersion) return;
+    if (catalog.scope !== scope || preselect.some(path => !catalog.items.some(item => item.path === path))) {
+      feedback.textContent = localize("Reopen Notes and try again.");
+      return;
+    }
+    feedback.textContent = "";
+    const question = node("input",""), choices = node("div",""), output = node("div","");
+    const operation = node("select","");
+    for (const [key,title] of [["ask","Ask a question"],["topic","Update a topic"],["audit","Check for conflicts"]]) {
+      operation.add(new Option(localize(title),key));
+    }
+    operation.value = mode;
+    question.value = initial;
+    const selected = new Map();
+    let pending = false;
+    function validate() {
+      run.disabled = pending || !selected.size || selected.size>8 || !question.value.trim();
+    }
+    const run = button("Generate",async () => {
+      const op = operation.value, query = question.value.trim();
+      const sources = Object.fromEntries(selected);
+      feedback.textContent = localize("Loading…");
+      output.replaceChildren();
+      pending = true;
+      choices.inert = question.disabled = operation.disabled = true;
+      const result = await request(op,{sources,query}).finally(() => {
+        choices.inert = question.disabled = operation.disabled = pending = false;
+      });
+      if (version !== flowVersion) return;
+      feedback.textContent = "";
+      const answer = node("p","");
+      for (const piece of result.answer.split(/(\[\d\])/)) {
+        const hit = result.sources[Number(piece[1])-1];
+        answer.append(/^\[\d\]$/.test(piece) && hit ? button(piece,() => showPassage(hit)) : piece);
+      }
+      if (op !== "topic") output.append(answer);
+      for (const [i,hit] of result.sources.entries()) output.append(button("["+(i+1)+"] "+hit.path,() => showPassage(hit)));
+      const title = query.replace(/[^\p{L}\p{N} -]/gu,"").trim().slice(0,80);
+      const target = existingTopic || "Topics/"+title+".md";
+      const prior = catalog.items.find(item => item.path === target);
+      const markdown = result.answer + "\n\n" + result.sources.map((hit,i) =>
+        "["+(i+1)+"] "+(op === "topic" && hit.path === target ? localize("Previous version") : wiki(hit.path))).join("\n");
+      if (op === "topic") topicDraft(title,target,prior,markdown,output,version);
+      else output.append(button("Save to Notes",() => capture(markdown,"")));
+      output.scrollIntoView({block:"nearest"});
+    },true);
+    const refresh = () => {
+      selected.clear();
+      choices.replaceChildren();
+      const query = question.value.trim().toLowerCase();
+      const matches = new Set(catalog.items.filter(item => (item.path+" "+item.preview).toLowerCase().includes(query)));
+      const candidates = [...matches,...catalog.items.filter(item => !matches.has(item))];
+      for (const item of candidates) {
+        const box = node("input","");
+        box.type = "checkbox";
+        box.onchange = () => {
+          if (box.checked) selected.set(item.path,item.revision);
+          else selected.delete(item.path);
+          validate();
+        };
+        box.value = item.path;
+        if (preselect.includes(item.path)) {
+          box.checked = true;
+          selected.set(item.path,item.revision);
+        }
+        const label = field(item.title,box);
+        label.prepend(box);
+        label.title = item.path;
+        if (item.path.includes("/")) label.append(node("small",item.path.slice(0,item.path.lastIndexOf("/"))));
+        choices.append(label);
+      }
+      validate();
+    };
+    refresh();
+    choices.className = "note-sources";
+    let searchTimer;
+    question.oninput = () => {
+      validate();
+      clearTimeout(searchTimer);
+      const query = question.value.trim();
+      if (query.length < 3) return;
+      searchTimer = setTimeout(async () => {
+        if (version !== flowVersion) return;
+        try {
+          const hits = await request("find",{query});
+          if (hits.scope !== scope || version !== flowVersion || query !== question.value.trim()) return;
+          const order = new Map(hits.items.map((hit,i) => [hit.path,i]));
+          for (const label of choices.children) {
+            const rank = order.get(label.querySelector("input").value);
+            label.style.order = rank ?? 9;
+            label.classList.toggle("suggested",rank !== undefined);
+          }
+          choices.scrollTop = 0;
+        } catch (error) { if (version === flowVersion) feedback.textContent = error.message; }
+      },350);
+    };
+    body.append(field("Action",operation),field("Question or topic",question),
+      node("small",localize("Choose up to eight notes. Generate sends the question and matching excerpts to your AI provider.")),
+      choices,run,output);
+    question.focus();
+  }
+
+  function topicDraft(title,target,prior,markdown,output,version) {
+    if (!prior && !title) {
+      feedback.textContent = localize("Enter a topic name.");
+      return;
+    }
+    const proposal = node("textarea","");
+    proposal.value = markdown;
+    output.append(field(target,proposal),button(prior ? "Append update" : "Create topic",async () => {
+      let previous;
+      if (prior) previous = await request("read",{path:target,render:false});
+      if (version !== flowVersion) return;
+      const content = (previous ? previous.content+"\n\n## "+new Date().toISOString().slice(0,10) : "# "+title)+"\n\n"+proposal.value;
+      const result = await request(prior ? "update" : "create",{path:target,revision:prior?.revision,content});
+      if (version === flowVersion) saved(target,result.revision,previous);
+    },true));
+  }
+  function saved(name,revision,previous) {
+    body.replaceChildren(node("strong",localize("Saved")+" · "+name),button("Undo",async () => {
+      await request(previous ? "update" : "delete",{path:name,revision,content:previous?.content});
+      flow.close();
+      void load();
+    }));
+    void load();
+  }
+
+  async function reviewNotes() {
+    const version = start("Review");
+    feedback.textContent = localize("Loading…");
+    const data = await request("review");
+    if (version !== flowVersion) return;
+    feedback.textContent = "";
+    body.append(button("Check for conflicts",() => askNotes("","audit")));
+    const low = issue => Number(issue.kind === "Unlinked note");
+    for (const issue of data.items.sort((a,b) => low(a)-low(b))) {
+      const key = "note-dismissed/"+issue.id;
+      if (localStorage.getItem(key)) continue;
+      const card = node("section","");
+      card.append(node("strong",localize(issue.kind)),node("p",issue.path));
+      if (issue.detail) card.append(node("small",issue.detail));
+      const controls = row(button("Open note",() => edit(issue.path)),
+        button("Dismiss",() => {
+          localStorage.setItem(key,"1");
+          card.replaceChildren(button("Undo",() => { localStorage.removeItem(key); return reviewNotes(); }));
+        }));
+      if (issue.other) controls.prepend(button(issue.other,() => edit(issue.other,"read")));
+      if (issue.kind === "Updated source") {
+        controls.prepend(button("Update a topic",() =>
+          askNotes(issue.path.slice(7,-3),"topic",[issue.path,issue.other])));
+      } else if (issue.kind === "Ready to archive") {
+        const target = "Archive/"+issue.path;
+        controls.prepend(button("Archive",async () => {
+          await request("move",{path:issue.path,revision:issue.revision,target});
+          body.replaceChildren(node("strong",target),button("Undo",async () => {
+            await request("move",{path:target,revision:issue.revision,target:issue.path});
+            flow.close();
+            void load();
+          }));
+          void load();
+        }));
+      } else if (issue.kind === "Broken link" && issue.other) {
+        controls.prepend(button("Repair link",async () => {
+          const previous = await request("read",{path:issue.path,render:false});
+          if (version !== flowVersion) return;
+          if (previous.revision !== issue.revision) throw new Error("The note changed. Reopen it before editing.");
+          const content = previous.content.replace(/(?<!!)\[\[([^\]\n|#]+)([#|][^\]\n]*)?\]\]/g,
+            (match,name,suffix) => {
+              if (name.replace(/\.md$/,"") !== issue.detail) return match;
+              const target = name.endsWith(".md") ? issue.other : issue.other.replace(/\.md$/,"");
+              return "[[" + target + (suffix || "") + "]]";
+            });
+          if (content===previous.content) return edit(issue.path);
+          const result = await request("update",{path:issue.path,revision:issue.revision,content});
+          if (version === flowVersion) saved(issue.path,result.revision,previous);
+        }));
+      } else if (["Duplicate","Repeated passage","Possible conflict"].includes(issue.kind)) {
+        controls.prepend(button("Review merge",() => askNotes(localize("Compare these notes and suggest a consolidated version."),"audit",[issue.path,issue.other])));
+      }
+      card.append(controls);
+      body.append(card);
+    }
+    if (body.childElementCount === 1) feedback.textContent = localize("Nothing to review.");
+  }
+  async function updateReviewCount() {
+    const active = scope;
+    if (!active || page.hidden || !session.workspace || document.hidden) return;
+    try {
+      const data = await request("review");
+      if (active !== scope || !session.workspace) return;
+      const count = data.items.filter(issue => !localStorage.getItem("note-dismissed/"+issue.id)).length;
+      review.textContent = localize("Review") + (count ? " · "+count : "");
+    } catch { review.textContent = localize("Review"); }
+  }
+  setInterval(updateReviewCount, 300000);
+  review.onclick = () => reviewNotes().catch(error => { feedback.textContent = error.message; });
+  ask.onclick = () => askNotes(find.value);
+  for (const [i,name] of ["Inbox","Topics","Archive"].entries()) {
+    const tabButton = collections.children[i];
+    tabButton.onclick = () => {
+      folder.value = folder.value === name ? "" : name;
+      tag.value = "";
+      tabs[0].click();
+    };
+    tabButton.dataset.folder = name;
+  }
+  const opt = el("#suggestDraft");
+  opt.checked = localStorage.noteHints === "on";
+  opt.onchange = () => {
+    localStorage.noteHints = opt.checked ? "on" : "off";
+    hint.replaceChildren();
+    clearTimeout(hintTimer);
+  };
+  draft.addEventListener("input",() => {
+    clearTimeout(hintTimer);
+    hint.replaceChildren();
+    const query = draft.value.trim(), view = session.view;
+    if (!query) dismissed = false;
+    if (!opt.checked || !session.workspace || dismissed || query.length < 12 || query.startsWith("/") || query.includes("[[")) return;
+    hintTimer = setTimeout(async () => {
+      try {
+        const result = await request("find",{query:query.slice(0,500)});
+        if (!opt.checked || view !== session.view || query !== draft.value.trim() || !session.workspace || dismissed) return;
+        const hit = result.items[0];
+        if (!hit || hit.score < .78 || !hit.passage) return;
+        hint.replaceChildren(node("span",localize("Related note")),
+          button(hit.path,() => showPassage({...hit,scope:result.scope})),
+          button("Include",async () => {
+            const data = await request("read",{scope:result.scope,path:hit.path,render:false});
+            if (!session.workspace || view !== session.view || query !== draft.value.trim() || data.revision !== hit.revision || dismissed) return;
+            dismissed = true;
+            draft.value += "\n\n"+wiki(hit.path)+"\n> "+hit.passage.replaceAll("\n","\n> ");
+            draft.dispatchEvent(new Event("input"));
+            draft.focus();
+          }),button("Dismiss",() => { dismissed = true; hint.replaceChildren(); }));
+      } catch { /* A disconnected vault must never interrupt typing. */ }
+    },650);
+  });
+
   function access() {
+    for (const control of document.querySelectorAll("[data-save-note]")) control.hidden = !session.workspace;
     open.hidden = !session.workspace;
     if (!session.workspace) {
       generation++;
+      flow.close();
+      resetFlow();
+      clearTimeout(hintTimer);
+      hint.replaceChildren();
+      connections.replaceChildren();
       clearTimeout(searchTimer);
       items = [];
+      scope = undefined;
       actions.hidePopover();
       list.replaceChildren();
       find.value = "";
@@ -37,7 +430,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     el("#chat").hidden = true;
     page.hidden = false;
     el("#notesTitle").focus();
-    void load();
+    void load().then(updateReviewCount);
   };
   function options(control, values) {
     const selected = control.value;
@@ -51,19 +444,22 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     const request = ++generation;
     status.textContent = localize("Loading…");
     add.disabled = true;
+    ask.hidden = review.hidden = collections.hidden = true;
     actions.hidePopover();
     list.replaceChildren();
     try {
       const data = await post("/notes", {op:"list", query:find.value});
       if (request !== generation) return;
+      if (scope !== data.scope && flow.open && !page.hidden) flow.close();
       scope = data.scope;
       items = data.items;
+      ask.hidden = review.hidden = !items.length;
       add.disabled = !scope;
       options(folder, items.flatMap(item => {
         const parts = item.path.split("/").slice(0,-1);
         return parts.map((_, i) => parts.slice(0,i+1).join("/"));
       }));
-      options(tag, items.flatMap(item => item.tags));
+      options(tag, items.flatMap(item => [...item.tags,...item.inferred]));
       render();
     } catch (error) {
       if (request === generation) status.textContent = error.message;
@@ -102,10 +498,15 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
   });
   folder.onchange = tag.onchange = render;
   function render() {
+    for (const control of collections.children) {
+      control.hidden = !items.some(item => item.path.startsWith(control.dataset.folder+"/"));
+      control.classList.toggle("active",folder.value === control.dataset.folder);
+    }
+    collections.hidden = !collections.querySelector("button:not([hidden])");
     filter.classList.toggle("active", !!(folder.value || tag.value));
     const visible = items.filter(item => (!folder.value || item.path.startsWith(folder.value + "/")) &&
-      (!tag.value || item.tags.includes(tag.value)) && (tab !== 2 || item.starred));
-    visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
+      (!tag.value || item.tags.includes(tag.value) || item.inferred.includes(tag.value)) && (tab !== 2 || item.starred));
+    if (!find.value || tab === 1) visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
     status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Notes on the host.");
     actions.hidePopover();
     list.replaceChildren();
@@ -113,7 +514,8 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
       const row = node("div",""), read = node("button",""), star = node("button",item.starred ? "★" : "☆");
       read.append(node("strong",item.title));
       if (item.preview) read.append(node("small",item.preview));
-      read.append(node("small",new Date(item.modified * 1000).toLocaleDateString() + " · " + item.path));
+      const inferred = item.inferred.map(t => "  #"+t).join("");
+      read.append(node("small",new Date(item.modified * 1000).toLocaleDateString() + " · " + item.path + inferred));
       read.onclick = () => edit(item.path);
       star.setAttribute("aria-label",localize("Favorites") + " · " + item.title);
       star.setAttribute("aria-pressed",String(item.starred));
@@ -164,6 +566,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     path.value = text.value = state.textContent = "";
   }
   function showReader(data) {
+    void connect(current);
     reader.innerHTML = data.html;
     if (!reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
     text.hidden = move.hidden = remove.hidden = readButton.hidden = true;
@@ -173,6 +576,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     state.textContent = "";
   }
   function showEditor() {
+    connections.hidden = true;
     reader.hidden = editButton.hidden = true;
     text.hidden = remove.hidden = readButton.hidden = false;
     move.hidden = current.linked;
@@ -180,10 +584,11 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
   }
   editButton.onclick = showEditor;
   add.onclick = () => edit("");
-  async function edit(name, mode = "edit") {
+  async function edit(name, mode = "edit", activeScope = scope) {
     clearTimeout(searchTimer);
     path.disabled = false;
-    const entry = {scope, path:name, content:"", revision:""};
+    const entry = {scope:activeScope, path:name, content:"", revision:""};
+    connections.hidden = true;
     current = entry;
     path.value = name || (folder.value ? folder.value + "/" : "");
     path.readOnly = !!name;
@@ -197,7 +602,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     editor.showModal();
     if (!name) return path.focus();
     try {
-      const data = await post("/notes",{op:"read",scope,path:name,render:mode === "read"});
+      const data = await post("/notes",{op:"read",scope:activeScope,path:name,render:mode === "read"});
       if (current !== entry) return;
       text.value = data.content;
       text.setSelectionRange(0, 0);
@@ -293,7 +698,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
       if (entry !== current) return;
       close();
       if (action === "source") await select(entry.source);
-      else void load();
+      else if (!page.hidden) void load();
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
     finally {
       entry.busy = false;
@@ -304,5 +709,5 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     button.onclick = () => finish(action);
   }
   editor.oncancel = event => { event.preventDefault(); void finish("close"); };
-  return {access};
+  return {access,addCapture};
 };
