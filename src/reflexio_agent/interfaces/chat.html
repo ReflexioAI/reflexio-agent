@@ -2630,7 +2630,7 @@
     watchOpen.onclick = showWatch;
     function closeWatch() {
       if (watchBusy) { watchClosing = true; return; }
-      if (watchState === "verify") void updateWatch("cancel");
+      if (watchState !== "paired") void updateWatch("cancel");
       else watchDialog.close();
     }
     watchCancel.onclick = closeWatch;

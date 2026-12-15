@@ -159,7 +159,7 @@ def test_retry_offer_and_superseded_attempt(host, monkeypatch):
     assert not host.path.exists()
 
 
-@pytest.mark.parametrize("next_action", ["retry", "expire", "cancel"])
+@pytest.mark.parametrize("next_action", ["retry", "expire", "cancel", "disconnect"])
 def test_pending_replacement(host, monkeypatch, next_action):
     signed = invite(host)
     offers, aborted = [], []
@@ -187,8 +187,8 @@ def test_pending_replacement(host, monkeypatch, next_action):
     assert host.handle("scan")["state"] == "verify"
     signed = "002345" + invite(host)[6:]
     assert "error" in host.handle("scan")
-    if next_action == "cancel":
-        assert host.handle("cancel") == {"state": "idle"}
+    if next_action in ("cancel", "disconnect"):
+        assert host.handle(next_action) == {"state": "idle"}
         assert aborted == ["002345", "001234"]
         return
     signed = "003456" + invite(host)[6:]

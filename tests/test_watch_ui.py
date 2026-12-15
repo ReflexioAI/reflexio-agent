@@ -33,6 +33,13 @@ def test_watch_popup(chat_page: Page, tmp_path):
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     assert "cancel" in actions
+    state = {"error": "Pairing interrupted. Try again."}
+    page.locator("#watchOpen").click()
+    expect(page.locator("#watchHint")).to_have_text(state["error"])
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    assert actions.count("cancel") == 2
+    state = {"state": "verify", "match": "007654"}
     page.locator("#watchOpen").click()
     expect(page.locator("#watchMatch")).to_have_text("007 654")
     state = {"state": "paired", "online": True}

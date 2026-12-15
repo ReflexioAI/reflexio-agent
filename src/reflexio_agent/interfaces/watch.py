@@ -110,7 +110,6 @@ class Watch:
             self.path.unlink(missing_ok=True)
             self.online = False
             self.failure = ""
-            self.code = ""
         if self.path.exists():
             return {"state": "paired", "online": self.online, "failure": self.failure}
         if not self.pilot.exists():
