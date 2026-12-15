@@ -95,6 +95,15 @@ smaller secondary text for descriptions.
   focus visibility, light and dark themes, and any pending or disabled state
   the change touches. Include desktop and narrow screenshots in the review.
 
+## Notes and Tasks
+
+Use [`.library-toolbar`](images/notes-toolbar.png) beneath the title. Place the coral create action first,
+then three view pills, with Filter and Search aligned to the trailing edge.
+On narrow screens the actions stay together above the views. Keep search and
+filters collapsed until requested and indicate active filters. Open documents
+in [reading mode](images/notes-reader.png) with a visible **Edit** action. Keep the source intact when
+switching modes.
+
 ## Task lists and conversation links
 
 Place **⊕ Add task** before the view buttons. Open a compact dialog for

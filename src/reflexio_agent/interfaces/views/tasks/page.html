@@ -8,16 +8,16 @@
         <p>On the server, grant access in Settings → Devices or enable limited sharing in Settings → Tasks.</p>
         <button id="checkTaskAccess" type="button">Check again</button>
       </section>
-      <div id="taskViews">
-        <button id="taskAdd" aria-label="Add a task" aria-haspopup="dialog" aria-controls="taskEditor">
+      <div id="taskViews" class="library-toolbar">
+        <button id="taskAdd" class="library-create" aria-label="Add a task" aria-haspopup="dialog" aria-controls="taskEditor">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6v12M6 12h12" stroke="var(--page)" stroke-width="2"/></svg>
           <span>Add task</span>
         </button>
         <button data-view="all" aria-pressed="true">All</button>
         <button data-view="today">Today</button>
         <button data-view="upcoming">Upcoming</button>
-        <button id="taskFilter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
-        <button id="taskSearch" type="button" title="Search tasks" aria-label="Search tasks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
+        <button id="taskFilter" class="library-filter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
+        <button id="taskSearch" class="library-search" type="button" title="Search tasks" aria-label="Search tasks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
       </div>
       <div id="taskFilters" popover></div>
       <p id="taskStatus" role="status"></p>

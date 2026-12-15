@@ -2672,7 +2672,7 @@
       });
     }
 
-    const notesView = window.mountNotes?.({ el, node, post, session, select, showChat, chatFind });
+    const notesView = window.mountNotes?.({ el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ watchReady, showWatch, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;

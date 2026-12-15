@@ -1,11 +1,13 @@
 /* global localize, showMessagePopup */
-window.mountNotes = function ({ el, node, post, session, select, showChat, chatFind }) {
+window.mountNotes = function ({ el, node, openOptions, post, session, select, showChat, chatFind }) {
   const open = el("#openNotes"), page = el("#notesPage"), list = el("#noteList");
   const find = el("#findNotes"), folder = el("#noteFolder"), tag = el("#noteTag");
   const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("[aria-pressed]")];
   const editor = el("#noteEditor"), path = el("#notePath"), text = el("#noteText"), state = el("#noteState");
   const apply = el("#noteApply"), move = el("#noteMove"), source = el("#noteSource");
   const remove = el("#noteDelete"), discard = el("#noteDiscard");
+  const filter = el("#noteFilter"), optionsPanel = el("#noteOptions"), search = el("#noteSearch");
+  const reader = el("#noteReader"), editButton = el("#noteEdit"), readButton = el("#noteRead");
   let scope, items = [], generation = 0, tab = 0, searchTimer, timer, current;
 
   function access() {
@@ -64,6 +66,28 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
       if (request === generation) status.textContent = error.message;
     }
   }
+  filter.onclick = () => openOptions(optionsPanel, filter);
+  el("#noteReset").onclick = () => {
+    folder.value = tag.value = "";
+    optionsPanel.hidePopover();
+    render();
+  };
+  search.onclick = () => {
+    find.hidden = !find.hidden;
+    search.setAttribute("aria-expanded", String(!find.hidden));
+    if (!find.hidden) find.focus();
+    else if (find.value) {
+      find.value = "";
+      void load();
+    }
+  };
+  find.onkeydown = event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      search.click();
+      search.focus();
+    }
+  };
   find.oninput = () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(load, 250);
@@ -75,6 +99,7 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
   });
   folder.onchange = tag.onchange = render;
   function render() {
+    filter.classList.toggle("active", !!(folder.value || tag.value));
     const visible = items.filter(item => (!folder.value || item.path.startsWith(folder.value + "/")) &&
       (!tag.value || item.tags.includes(tag.value)) && (tab !== 2 || item.starred));
     visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
@@ -104,8 +129,24 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     clearTimeout(timer);
     current = null;
     editor.close();
+    reader.replaceChildren();
     path.value = text.value = state.textContent = "";
   }
+  function showReader(data) {
+    reader.innerHTML = data.html;
+    if (!reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
+    text.hidden = move.hidden = remove.hidden = readButton.hidden = true;
+    reader.hidden = editButton.hidden = false;
+    reader.scrollTop = 0;
+    reader.focus();
+    state.textContent = "";
+  }
+  editButton.onclick = () => {
+    reader.hidden = editButton.hidden = true;
+    text.hidden = remove.hidden = readButton.hidden = false;
+    move.hidden = current.linked;
+    text.focus();
+  };
   add.onclick = () => edit("");
   async function edit(name) {
     clearTimeout(searchTimer);
@@ -115,7 +156,8 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     path.value = name || (folder.value ? folder.value + "/" : "");
     path.readOnly = !!name;
     text.value = "";
-    text.disabled = !!name;
+    reader.hidden = editButton.hidden = readButton.hidden = true;
+    text.hidden = text.disabled = !!name;
     apply.hidden = !!name;
     apply.textContent = localize("Create");
     source.hidden = remove.hidden = move.hidden = discard.hidden = true;
@@ -125,14 +167,12 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     try {
       const data = await post("/notes",{op:"read",scope,path:name});
       if (current !== entry) return;
-      Object.assign(entry,data);
       text.value = data.content;
+      // Compare against the textarea's normalized line endings, even on a read-only visit.
+      Object.assign(entry,{revision:data.revision, linked:data.linked, source:data.source, content:text.value});
       text.disabled = false;
-      move.hidden = data.linked;
-      remove.hidden = false;
       source.hidden = !data.source;
-      state.textContent = "";
-      text.focus();
+      showReader(data);
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
   }
   function changed() {
@@ -171,7 +211,7 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     if (changed() || current?.pending) event.preventDefault();
   });
   move.onclick = () => {
-    move.hidden = true;
+    readButton.hidden = move.hidden = true;
     path.readOnly = apply.hidden = false;
     apply.textContent = localize("Save");
     path.select();
@@ -186,13 +226,22 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     if (action === "close" && !entry.path && !text.value && !path.value) return close();
     entry.busy = true;
     const disabled = text.disabled;
-    text.disabled = path.disabled = true;
+    move.disabled = readButton.disabled = editButton.disabled = text.disabled = path.disabled = true;
     try {
       if (action === "discard" || (action === "close" && !entry.path)) {
         if (!await showMessagePopup(localize("Discard changes") + "?", localize("Discard changes"))) return;
       } else if (entry.revision && !await save()) return;
       if (entry !== current) return;
       const request = {scope:entry.scope,path:entry.path,revision:entry.revision};
+      if (action === "read") {
+        const data = await post("/notes",{...request,op:"read"});
+        if (current !== entry) return;
+        if (data.revision !== entry.revision) {
+          state.textContent = localize("The note changed. Reopen it before editing.");
+          return;
+        }
+        return showReader(data);
+      }
       if (action === "delete") {
         if (!await showMessagePopup(localize("Delete") + " " + entry.path + "?",localize("Delete")) || current !== entry) return;
         await post("/notes",{...request,op:"delete"});
@@ -209,10 +258,10 @@ window.mountNotes = function ({ el, node, post, session, select, showChat, chatF
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
     finally {
       entry.busy = false;
-      if (current === entry || !current) { text.disabled = disabled; path.disabled = false; }
+      if (current === entry || !current) { text.disabled = disabled; move.disabled = readButton.disabled = editButton.disabled = path.disabled = false; }
     }
   }
-  for (const [button,action] of [[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
+  for (const [button,action] of [[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
     button.onclick = () => finish(action);
   }
   editor.oncancel = event => { event.preventDefault(); void finish("close"); };
