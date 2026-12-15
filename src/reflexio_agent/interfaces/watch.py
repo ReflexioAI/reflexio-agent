@@ -128,12 +128,11 @@ class Watch:
                 marker.touch(mode=0o600)
             # Reserve one visible window under the host lock. A closed window
             # cannot suppress the first-run prompt permanently.
-            if (
-                action == "present"
-                and not marker.exists()
-                and time.monotonic() >= self.prompt_until
-            ):
-                self.prompt_until = time.monotonic() + 10
+            if action == "present" and not marker.exists():
+                now = time.monotonic()
+                if now < self.prompt_until:
+                    return {"state": "idle", "retry": self.prompt_until - now}
+                self.prompt_until = now + 10
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
         if action in {"status", "present"}:

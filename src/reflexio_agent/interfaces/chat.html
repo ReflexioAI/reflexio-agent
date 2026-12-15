@@ -2561,6 +2561,7 @@
     const watchDialog = el("#watchDialog"), watchDigits = el("#watchDigits"), watchSubmit = el("#watchSubmit");
     const watchHint = el("#watchHint"), watchCancel = el("#watchCancel"), watchMatch = el("#watchMatch");
     const watchOpen = el("#watchOpen"), watchError = el("#watchError");
+    let watchPresentPending = false;
     let watchTimer, watchClosing = false, watchDisconnecting = false, watchBusy = false, watchState = "";
     function renderWatch({state, match, online, failure}) {
       const paired = state === "paired";
@@ -2597,6 +2598,7 @@
       if (!local) return;
       if (watchBusy) {
         if (action === "disconnect") watchDisconnecting = true;
+        if (action === "present") watchPresentPending = true;
         return;
       }
       clearTimeout(watchTimer);
@@ -2610,14 +2612,21 @@
         if (data.error) watchError.textContent = localize(data.error);
         if (data.prompt && canPromptWatch()) {
           showWatch();
+        } else if (data.retry || data.prompt) {
+          watchTimer = setTimeout(() => {
+            if (canPromptWatch()) void updateWatch("present");
+          }, Math.ceil((data.retry || 10) * 1000));
         }
         if (action === "cancel" || (action === "disconnect" && !data.error)) watchDialog.close();
       } catch {
         watchError.textContent = localize("Couldn’t reach the Mac. Close this window and try again.");
       } finally {
         watchBusy = watchSubmit.disabled = watchCancel.disabled = false;
+        const present = watchPresentPending && canPromptWatch();
+        watchPresentPending = false;
         if (watchDisconnecting) { watchDisconnecting = false; void updateWatch("disconnect"); }
         else if (watchClosing) { watchClosing = false; closeWatch(); }
+        else if (present) void updateWatch("present");
         else if (watchDialog.open && ["waiting", "verify", "paired"].includes(watchState)) {
           watchTimer = setTimeout(() => updateWatch("status"), watchState === "paired" ? 5000 : 2000);
         }

@@ -94,7 +94,7 @@ def test_pilot_error(host, monkeypatch, status):
 def test_popup_display_and_relay_failure(host, monkeypatch):
     assert host.handle("status") == {"state": "idle"}
     assert host.handle("present")["prompt"]
-    assert host.handle("present") == {"state": "idle"}
+    assert 0 < host.handle("present")["retry"] <= 10
     host.prompt_until = 0
     assert host.handle("present")["prompt"]
     host.handle("shown")
