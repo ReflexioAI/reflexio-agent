@@ -9,7 +9,7 @@ final class ReflexioTests: XCTestCase {
         XCTAssertTrue(manual.accepts("watch", saved: ""))
         XCTAssertTrue(manual.accepts("watch", saved: "buds"))
         XCTAssertFalse(manual.accepts("buds", saved: "buds"))
-        XCTAssertTrue(ReplyOutput.once(nil).accepts("buds", saved: ""))
+        XCTAssertFalse(ReplyOutput.once(nil).accepts("watch", saved: ""))
         let automatic = ReplyOutput.automatic("buds")
         XCTAssertFalse(automatic.accepts("watch", saved: "buds"))
         XCTAssertFalse(automatic.accepts("buds", saved: ""))

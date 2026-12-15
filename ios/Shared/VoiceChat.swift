@@ -13,7 +13,7 @@ enum ReplyOutput {
 
     func accepts(_ uid: String, saved: String) -> Bool {
         switch self {
-        case .once(let initial): return initial == nil || uid == initial
+        case .once(let initial): return uid == initial
         case .automatic(let target): return !target.isEmpty && uid == target && target == saved
         }
     }
@@ -50,7 +50,12 @@ enum ReplyOutput {
         guard !preparing, !reading else { return }
         problem = ""
         if automatic && allowed.isEmpty { return }
-        let target: ReplyOutput = automatic ? .automatic(allowed) : .once(VoiceCapture.output?.uid)
+        let initial = VoiceCapture.output?.uid
+        guard automatic || initial != nil else {
+            problem = "Choose an output in Control Center → AirPlay."
+            return
+        }
+        let target: ReplyOutput = automatic ? .automatic(allowed) : .once(initial)
         preparing = true
         let id = generation
         Task {
