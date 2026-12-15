@@ -106,6 +106,8 @@ def answer(device, packet, demo=False, worker=None):
 def listen(path, device, demo):
     key = bytes.fromhex(device["key"])
     route = hashlib.sha256(b"rx1:route" + key).hexdigest()
+    fingerprint = hashlib.sha256(route.encode("ascii")).hexdigest()
+    print(f"Relay admission fingerprint: {fingerprint}", flush=True)
     with (
         ThreadPoolExecutor(max_workers=1, thread_name_prefix="remote") as worker,
         httpx.Client(

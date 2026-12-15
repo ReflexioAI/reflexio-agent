@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { relay } from "../../../cloud/apps/relay/server.cjs";
+import { pilot, relay } from "../../../cloud/apps/relay/server.cjs";
 
 test("relay matches a single outstanding packet, retries and replies", async t => {
   const server = relay({ wait: 800 });
@@ -43,4 +43,45 @@ test("relay matches a single outstanding packet, retries and replies", async t =
   assert.equal((await post("reply", "", { "x-request": digest })).status, 204);
   assert.equal((await pending).status, 503);
   assert.equal((await post("send", other)).status, 503);
+});
+
+test("pilot rejects missing or malformed approvals and budgets each pairing independently", () => {
+  let now = 100;
+  const a = "a".repeat(64);
+  const b = "b".repeat(64);
+  const fingerprint = route => createHash("sha256").update(route).digest("hex");
+  for (const invalid of ["", " ", "bad", a + "\ninvalid", (a + "\n").repeat(513)]) {
+    assert.throws(() => pilot(invalid));
+  }
+  const admit = pilot(Buffer.from([fingerprint(a), fingerprint(b)].join("\n")), () => now);
+  assert.equal(admit(fingerprint(a)), 403);
+  for (let i = 0; i < 30; i++) assert.equal(admit(a), 0);
+  assert.equal(admit(a), 429);
+  assert.equal(admit(b), 0);
+  now += 1000;
+  assert.equal(admit(a), 0);
+  assert.equal(admit(a), 429);
+  assert.equal(pilot(fingerprint(b))(a), 403);
+});
+
+test("pilot readiness exposes no data and admission precedes delivery", async t => {
+  const route = "c".repeat(64);
+  const admit = pilot(createHash("sha256").update(route).digest("hex"));
+  const server = relay({ admit, wait: 25 });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const ready = await fetch(origin + "/ready");
+  assert.equal(ready.status, 204);
+  assert.equal(await ready.text(), "");
+  for (const [token, status] of [["b".repeat(64), 403], [route, 204]]) {
+    const response = await fetch(origin + "/v1/receive", {
+      method: "POST", headers: { authorization: "Bearer " + token },
+    });
+    assert.equal(response.status, status);
+  }
 });

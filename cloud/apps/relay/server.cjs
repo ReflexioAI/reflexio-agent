@@ -3,7 +3,27 @@
 const http = require("node:http");
 const { createHash } = require("node:crypto");
 
-function relay({ wait = 18000, ttl = 300000, capacity = 512 } = {}) {
+// Hash the route again so the operator never needs a usable bearer token.
+function pilot(contents, now = Date.now) {
+  const ids = contents.toString("utf8").trim().split(/\s+/);
+  if (ids.length > 512 || ids.some(id => !/^[a-f0-9]{64}$/.test(id))) {
+    throw new Error("Expected 1–512 relay admission fingerprints");
+  }
+  const approved = new Map(ids.map(id => [id, { tokens: 30, updated: now() }]));
+  return route => {
+    const id = createHash("sha256").update(route).digest("hex");
+    const bucket = approved.get(id);
+    if (!bucket) return 403;
+    const time = now();
+    bucket.tokens = Math.min(30, bucket.tokens + Math.max(0, time - bucket.updated) / 1000);
+    bucket.updated = time;
+    if (bucket.tokens < 1) return 429;
+    bucket.tokens--;
+    return 0;
+  };
+}
+
+function relay({ admit, wait = 18000, ttl = 300000, capacity = 512 } = {}) {
   const slots = new Map();
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -12,8 +32,11 @@ function relay({ wait = 18000, ttl = 300000, capacity = 512 } = {}) {
       res.writeHead(status);
       res.end(data);
     }
+    if (req.method === "GET" && req.url === "/ready") return end(204);
     const route = req.headers.authorization;
     if (req.method !== "POST" || !/^Bearer [a-f0-9]{64}$/.test(route)) return end(403);
+    const denial = admit?.(route.slice(7));
+    if (denial) return end(denial);
     const parts = [];
     let size = 0;
     try {
@@ -83,9 +106,11 @@ function relay({ wait = 18000, ttl = 300000, capacity = 512 } = {}) {
   server.maxConnections = capacity * 3;
   return server;
 }
-module.exports = { relay };
+module.exports = { relay, pilot };
 if (require.main === module) {
-  const server = relay();
+  const file = process.env.RELAY_ADMISSIONS;
+  const admit = file === undefined ? undefined : pilot(require("node:fs").readFileSync(file));
+  const server = relay({ admit });
   server.listen(Number(process.env.PORT || 8787), "127.0.0.1", () => {
     console.log("Relay listening on 127.0.0.1:" + server.address().port);
   });

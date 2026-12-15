@@ -16,6 +16,29 @@ the selected audio route and continue the same conversation on the Mac.
    actual Watch cellular and AirPods with the iPhone off, and verify background
    delivery across real networks. A simulator cannot establish these results.
 
+## Private deployment and device acceptance
+
+Use the [private pilot runbook](../cloud/apps/relay/README.md) to deploy
+the HTTPS service with a required pairing list. Direct Node startup remains
+a local development option.
+
+1. With the paired phone nearby, enable Watch Developer Mode, choose the
+   Watch in Xcode, select the signing team and run the ReflexioWatch scheme.
+   Pair using the Mac setup text. Verify that a short message reaches the
+   expected Mac chat. Verify cellular service and connect the AirPods.
+2. Turn off the iPhone and disable Watch Wi-Fi. Verify cellular connectivity.
+   Say “Siri, Ask Reflexio”, then “Remember juniper in this chat. Reply ready.”
+   Expect Ready in the AirPods. Check the Watch audio destination before
+   enabling automatic speech. Use only synthetic content for this test.
+3. Open the Watch app, dictate “What word did I ask you to remember?” and
+   send. Expect juniper both on screen and in the AirPods. Confirm one new
+   turn on the Mac. Lower the wrist during another reply and raise it again.
+   Check the result or use Retry delivery once. Verify no duplicate user turn.
+4. Disconnect cellular, send a short test, and relaunch. Expect the draft
+   with Retry delivery and Dismiss. Reconnect and retry. Confirm one answer.
+   Restore the phone and Wi-Fi. Record OS, route, network, observed results
+   and any interruptions without including pairing data.
+
 ## Run the developer preview
 
 The standalone watchOS 11+ app and iOS 18+ **Remote voice chat** share a
