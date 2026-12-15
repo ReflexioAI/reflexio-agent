@@ -193,7 +193,10 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 .session-row button { background: transparent; border: 0; }
 .session-link { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .pin-action { display: grid; place-items: center; padding: 4px; width: 28px; height: 28px; font-size: 1rem; color: var(--subtle); }
-.pin-action[aria-pressed=true] svg { fill: currentColor; }
+/* The unpin button occupies the same leading slot as a chat bubble. */
+.session-row:has([aria-pressed=true]) .session-link { padding-inline-start: 0; }
+.pin-action[aria-pressed=true] { order: -1; width: 33px; padding-inline: 10px 8px; }
+.pin-action[aria-pressed=true] svg { fill: currentColor; width: 15px; height: 15px; }
 :is(#sessionOptions, #taskOptions, #taskFilters, #taskChoices) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
 .pin-action svg, :is(#sessionOptions, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 :is(#sessionOptions, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }

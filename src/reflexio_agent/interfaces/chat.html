@@ -4882,7 +4882,7 @@
         row.className = "session-row";
         const link = node("button", s.title);
         link.className = "session-link";
-        link.prepend(el("#chatRowIcon").content.cloneNode(true));
+        if (!s.pinned) link.prepend(el("#chatRowIcon").content.cloneNode(true));
         link.title = s.title;
         link.dataset.id = s.id;
         link.setAttribute("aria-current", String(s.id === id));
