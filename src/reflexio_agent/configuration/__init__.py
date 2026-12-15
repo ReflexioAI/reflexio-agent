@@ -4,6 +4,14 @@ from pathlib import Path
 import yaml
 from dotenv import dotenv_values
 
+_HOST_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+
+
+def host_search_path() -> str:
+    """Keep absolute PATH entries first and include tools outside the desktop launch PATH."""
+    paths = [part for part in os.get_exec_path() if os.path.isabs(part)]
+    return os.pathsep.join(dict.fromkeys([*paths, *_HOST_BIN_DIRS]))
+
 
 def home() -> Path:
     path = Path(os.environ.get("REFLEXIO_HOME", "~/.reflexio-agent")).expanduser().resolve()

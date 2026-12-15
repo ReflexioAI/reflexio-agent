@@ -84,7 +84,9 @@ def test_optional_pages(chat_page, tmp_path, monkeypatch):
     for name in pages.BUILTINS:
         apply("remove " + name)
         assert not (tmp_path / "interfaces" / name).exists()
-    expect(page.locator("#openTasks,#sidebarSettings,#sidebarDashboard")).to_have_count(0)
+    expect(page.locator("#openTasks,#openNotes,#sidebarSettings,#sidebarDashboard")).to_have_count(
+        0
+    )
     assert page.evaluate("async () => (await api('/dashboard?kind=overview')).status") == 404
     draft.fill("/model")
     draft.press("Enter")
@@ -221,7 +223,7 @@ def test_damaged_page_does_not_block_recovery(tmp_path, monkeypatch, capsys):
     personal.write_text("mine")
     monkeypatch.setattr(sys, "argv", ["reflexio-agent", "interface", "list"])
     cli.agent_main()
-    assert "Installed pages: tasks, settings" in capsys.readouterr().out
+    assert "Installed pages: tasks, notes, settings" in capsys.readouterr().out
     scripts = pages.render(b"<!-- view scripts -->")
     assert b"mountDashboard" not in scripts
     assert b"mountSettings" in scripts and b"mountTasks" in scripts

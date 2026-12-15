@@ -1001,6 +1001,21 @@
     "Brought window forward": "已将窗口置前",
     "Updated field": "已更新字段",
     "Inserted text": "已插入文本",
-    "Activated control": "已激活控件"
+    "Activated control": "已激活控件",
+    "New note": "新建笔记",
+    "Search notes": "搜索笔记",
+    "Favorites": "收藏",
+    "All folders": "所有文件夹",
+    "All tags": "所有标签",
+    "Folder": "文件夹",
+    "Note path": "笔记路径",
+    "Folder/Title.md": "文件夹/标题.md",
+    "Rename or move": "重命名或移动",
+    "Create": "创建",
+    "Discard changes": "放弃更改",
+    "No notes found": "未找到笔记",
+    "Choose a folder in Settings → Notes on the host.": "请在主机的设置 → 笔记中选择文件夹。",
+    "The note changed. Reopen it before editing.": "笔记已更改。请重新打开后再编辑。",
+    "Could not open or save this note. Check the path and folder.": "无法打开或保存笔记。请检查路径和文件夹。"
   }
 }

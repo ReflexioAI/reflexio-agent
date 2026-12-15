@@ -1001,6 +1001,21 @@
     "Brought window forward": "Fenêtre au premier plan",
     "Updated field": "Champ mis à jour",
     "Inserted text": "Texte inséré",
-    "Activated control": "Commande activée"
+    "Activated control": "Commande activée",
+    "New note": "Nouvelle note",
+    "Search notes": "Rechercher des notes",
+    "Favorites": "Favoris",
+    "All folders": "Tous les dossiers",
+    "All tags": "Toutes les étiquettes",
+    "Folder": "Dossier",
+    "Note path": "Chemin de la note",
+    "Folder/Title.md": "Dossier/Titre.md",
+    "Rename or move": "Renommer ou déplacer",
+    "Create": "Créer",
+    "Discard changes": "Abandonner les modifications",
+    "No notes found": "Aucune note trouvée",
+    "Choose a folder in Settings → Notes on the host.": "Choisissez un dossier dans Réglages → Notes sur l’hôte.",
+    "The note changed. Reopen it before editing.": "La note a changé. Rouvrez-la avant de la modifier.",
+    "Could not open or save this note. Check the path and folder.": "Impossible d’ouvrir ou d’enregistrer la note. Vérifiez le chemin."
   }
 }

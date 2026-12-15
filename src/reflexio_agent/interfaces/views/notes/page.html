@@ -1,0 +1,33 @@
+<main id="notesPage" class="settings-page settings-pane" aria-labelledby="notesTitle" hidden>
+  <section class="settings-content">
+    <div class="notes-row">
+      <h1 id="notesTitle" tabindex="-1">Notes</h1>
+      <button id="newNote" class="primary" disabled>New note</button>
+    </div>
+    <input id="findNotes" type="search" aria-label="Search notes" placeholder="Search notes">
+    <div class="notes-row" id="noteFilters">
+      <div class="notes-row">
+        <button aria-pressed="true">All</button><button aria-pressed="false">Recent</button><button aria-pressed="false">Favorites</button>
+      </div>
+      <select id="noteFolder" aria-label="Folder"><option value="">All folders</option></select>
+      <select id="noteTag" aria-label="Tags"><option value="">All tags</option></select>
+    </div>
+    <div id="notesStatus" role="status"></div>
+    <div id="noteList"></div>
+  </section>
+</main>
+<dialog id="noteEditor" aria-label="Notes">
+  <div class="notes-row">
+    <input id="notePath" placeholder="Folder/Title.md" aria-label="Note path" autocomplete="off">
+    <button id="noteMove" hidden>Rename or move</button>
+    <button id="noteApply" class="primary">Create</button>
+    <button id="noteClose" aria-label="Close">×</button>
+  </div>
+  <textarea id="noteText" aria-label="Markdown" placeholder="Markdown" dir="auto"></textarea>
+  <div class="notes-row">
+    <span role="status" id="noteState"></span>
+    <button id="noteSource" hidden>Open source chat</button>
+    <button id="noteDiscard" hidden>Discard changes</button>
+    <button id="noteDelete" hidden>Delete</button>
+  </div>
+</dialog>

@@ -1001,6 +1001,21 @@
     "Brought window forward": "Ventana en primer plano",
     "Updated field": "Campo actualizado",
     "Inserted text": "Texto insertado",
-    "Activated control": "Control activado"
+    "Activated control": "Control activado",
+    "New note": "Nueva nota",
+    "Search notes": "Buscar notas",
+    "Favorites": "Favoritos",
+    "All folders": "Todas las carpetas",
+    "All tags": "Todas las etiquetas",
+    "Folder": "Carpeta",
+    "Note path": "Ruta de la nota",
+    "Folder/Title.md": "Carpeta/Título.md",
+    "Rename or move": "Renombrar o mover",
+    "Create": "Crear",
+    "Discard changes": "Descartar cambios",
+    "No notes found": "No se encontraron notas",
+    "Choose a folder in Settings → Notes on the host.": "Elige una carpeta en Ajustes → Notas en el equipo anfitrión.",
+    "The note changed. Reopen it before editing.": "La nota cambió. Vuelve a abrirla antes de editar.",
+    "Could not open or save this note. Check the path and folder.": "No se pudo abrir o guardar la nota. Comprueba la ruta."
   }
 }

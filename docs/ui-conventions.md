@@ -173,3 +173,11 @@ Show the same grouped number on both screens, including leading zeros.
 Use a single **Pair** action on the Watch. Keep Cancel and Escape available
 on the Mac and close automatically after approval. Place
 disconnection under a management disclosure and confirm before revoking.
+
+### File editors
+
+Keep filenames, search results and file contents in the original language.
+Show save progress next to the editor. Wait for changes to save on close.
+On a revision conflict keep the draft available to copy and require an explicit
+discard. Confirm deletion with the file path. On narrow screens let editor
+controls wrap and reserve the remaining height for the document.

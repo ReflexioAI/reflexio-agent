@@ -217,7 +217,7 @@ window.mountSettings = function ({ watchReady, showWatch, api, models, canReview
     });
     function showSettingsPage(page) {
       taskView?.hide();
-      for (const panel of document.querySelectorAll("#dashboardSidebar, #dashboardPage, #sessionNotePage")) panel.hidden = true;
+      for (const panel of document.querySelectorAll("#dashboardSidebar, #dashboardPage, #sessionNotePage, #notesPage")) panel.hidden = true;
       el("#accountMenu").hidePopover();
       starPrompt.hidden = true;
       composer.discard();

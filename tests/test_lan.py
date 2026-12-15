@@ -33,9 +33,11 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     expect(page.locator("#vaultManage")).to_be_hidden()
     connection = page.evaluate("sessionStorage.reflexioConnection")
     trusted = {**headers, "X-Reflexio-Connection": connection}
+    assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 403
     assert client.get(lan + "/vault", headers=trusted).status_code == 403
     trusted["Authorization"] = "Bearer " + page.evaluate("sessionStorage.access")
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
+    assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403
     for route in ("/watch", "/device-access", "/settings", "/vault", "/access-rules"):
         assert client.post(lan + route, headers=trusted, json={}).status_code == 403
@@ -85,13 +87,15 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     expect(page.locator("#taskOwner")).to_have_value("reflexio")
     expect(page.locator("#taskName")).to_have_value("Keep my draft")
     assert client.get(lan + "/interfaces", headers=trusted).status_code == 403
-    for name in ("dashboard", "settings", "tasks"):
+    for name in ("dashboard", "settings", "tasks", "notes"):
         change = {"action": "remove", "name": name}
         assert client.post(lan + "/interfaces", headers=trusted, json=change).status_code == 403
         host.evaluate("args => post('/interfaces', args)", change)
     page.reload()
     expect(page.locator("#chat textarea")).to_be_visible()
-    expect(page.locator("#sidebarSettings,#openTasks,#sidebarDashboard")).to_have_count(0)
+    expect(page.locator("#sidebarSettings,#openTasks,#openNotes,#sidebarDashboard")).to_have_count(
+        0
+    )
     assert client.get(lan + "/dashboard?kind=overview", headers=trusted).status_code == 404
     host.close()
 

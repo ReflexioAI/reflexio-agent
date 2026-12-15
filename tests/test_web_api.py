@@ -423,6 +423,7 @@ def test_decisions_and_sends_validate_their_arguments(host):
 JSON_POSTS = [
     "/device-presence",
     "/vault",
+    "/notes",
     "/tasks",
     "/access-rules",
     "/mac-permissions",
@@ -459,6 +460,7 @@ def test_malformed_post_bodies_are_client_errors(host):
     # A missing or mistyped field is a 400 even where the route maps its own failures to 409.
     required = {
         "/vault": {"action": "create"},
+        "/notes": {"op": "list"},
         "/tasks": {"action": "read"},
         "/chrome": {"action": "disconnect"},
         "/settings": {"provider": "openai", "action": "activate"},

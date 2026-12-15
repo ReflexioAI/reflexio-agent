@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import os
 import time
 from threading import Lock
 
 import jwt
 
+from reflexio_agent.configuration import host_search_path
 from reflexio_agent.models.usage import stream_limits
 
 _lock = Lock()
@@ -20,6 +22,8 @@ async def _read():
         "--listen",
         "stdio://",
         cwd="/",
+        # npm-installed Codex also needs Node on the child process search path.
+        env={**os.environ, "PATH": host_search_path()},
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,

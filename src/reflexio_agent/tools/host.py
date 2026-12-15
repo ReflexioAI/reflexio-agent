@@ -1,7 +1,6 @@
 """Prepare a bounded host command batch for the active approval policy."""
 
 import json
-import os
 import platform
 import shutil
 import socket
@@ -9,6 +8,7 @@ from pathlib import Path
 
 import httpx
 
+from reflexio_agent.configuration import host_search_path
 from reflexio_agent.tools.shell import command
 
 
@@ -62,13 +62,7 @@ def prepare(args):
     cwd = Path(args.get("cwd", str(Path.home()))).expanduser().resolve(strict=True)
     if not cwd.is_dir():
         raise ValueError("Choose an existing host directory.")
-    paths = [part for part in os.get_exec_path() if os.path.isabs(part)]
-    env = {
-        "HOME": str(Path.home()),
-        "PATH": os.pathsep.join(
-            dict.fromkeys([*paths, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
-        ),
-    }
+    env = {"HOME": str(Path.home()), "PATH": host_search_path()}
     batch = args.get("commands")
     if not isinstance(batch, list) or not 1 <= len(batch) <= 8:
         raise ValueError("Provide one to eight commands as argument lists.")
