@@ -198,8 +198,9 @@ private struct WatchAudioSettings: View {
                 Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
             }
             if !speaker.allowed.isEmpty && route?.uid != speaker.allowed {
-                Button("Clear saved output") { speaker.disable() }
-                    .accessibilityHint("Stop automatic replies on " + speaker.savedName)
+                Button(speaker.savedName.isEmpty ? "Clear saved output" : "Turn off for " + speaker.savedName) {
+                    speaker.disable()
+                }
             }
             Button("Forget this Mac", role: .destructive) { confirmForget = true }
                 .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {

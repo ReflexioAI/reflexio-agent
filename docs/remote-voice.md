@@ -111,7 +111,7 @@ shown beneath the switch, or tap **Play reply** and choose the device after
 an answer. If the device is **Speaker**, people nearby can hear your replies.
 The Watch reads up to 420 characters on the selected output. Removing
 headphones stops playback. Turn the switch off to silence automatic replies.
-If the saved device is disconnected, use **Clear saved output** instead.
+If the saved device is disconnected, use **Turn off for [device]** instead.
 For hands-free use, try
 “Siri, ask Reflexio.” The system handles Siri audio independently.
 
