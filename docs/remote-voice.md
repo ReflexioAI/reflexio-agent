@@ -60,8 +60,10 @@ open the Watch icon and choose **Manage Watch → Unpair Watch**. One click
 revokes access on the Mac without another prompt. Previously accepted work can finish.
 Chats stay on the Mac. **Forget this Mac** on the Watch removes the local
 Keychain item and pending message. Use both steps before pairing again.
-If an invitation expires, choose **Try again**. If a final confirmation is
-interrupted and only one side shows paired, disconnect it before retrying.
+Canceling, forgetting the Mac, or letting an invitation expire returns
+the Watch to **Pair Mac**. Tap it to start a fresh pairing. **Try again**
+appears for setup or connection errors. If only the Mac still shows a
+pairing, choose **Unpair Watch** there before starting again.
 
 ## Operator setup
 

@@ -35,6 +35,9 @@ struct VoiceChat: View {
     @State private var submission: UUID?
     @State private var expired = false
     @State private var confirmForget = false
+    #if os(watchOS)
+    @AppStorage("watchPairingPaused") private var pairingPaused = false
+    #endif
     @StateObject private var speaker = VoiceReader()
     @AppStorage("voiceReadAloud") private var aloud = false
     @AppStorage("voicePending") private var savedTurn: Data = Data()
@@ -143,7 +146,7 @@ struct VoiceChat: View {
                 Button("Retry loading pairing") { restore() }
             } else {
                 #if os(watchOS)
-                PairWatch { value in
+                PairWatch(paused: $pairingPaused) { value in
                     setup = value
                     pair()
                     return link != nil
@@ -181,6 +184,9 @@ struct VoiceChat: View {
             Button("Forget", role: .destructive) {
                 do {
                     try VoicePairing.save(nil)
+                    #if os(watchOS)
+                    pairingPaused = true
+                    #endif
                     speaker.stop()
                     link = nil
                     answer = ""
@@ -240,6 +246,7 @@ struct VoiceShortcuts: AppShortcutsProvider {
 
 #if os(watchOS)
 private struct PairWatch: View {
+    @Binding var paused: Bool
     let connected: (String) -> Bool
     private static func newInvite() -> WatchInvite {
         if let origin = Bundle.main.object(forInfoDictionaryKey: "ReflexioRelay") as? String,
@@ -264,7 +271,11 @@ private struct PairWatch: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            if !error.isEmpty {
+            if paused {
+                Button("Pair Mac") { reset() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+            } else if !error.isEmpty {
                 Text(error).font(.footnote)
                 Button("Try again") { reset() }
                     .buttonStyle(.bordered)
@@ -279,13 +290,12 @@ private struct PairWatch: View {
                         .tint(.blue)
                 } else {
                     ProgressView("Looking for Mac…")
-                    Text("Open Reflexio on your Mac.").font(.footnote)
+                    Text("Click the Watch icon in Reflexio on your Mac.").font(.footnote)
                 }
                 if !invite.code.isEmpty {
                     Button("Cancel", role: .cancel) {
                         let old = invite
-                        error = "Pairing canceled."
-                        attempt = UUID()
+                        pause()
                         Task { await old.cancel() }
                     }
                     .buttonStyle(.plain)
@@ -297,7 +307,7 @@ private struct PairWatch: View {
         .multilineTextAlignment(.center)
         .listRowBackground(Color.clear)
         .task(id: attempt) {
-            guard error.isEmpty else { return }
+            guard !paused, error.isEmpty else { return }
             do {
                 var current = invite
                 if current.code.isEmpty {
@@ -313,20 +323,31 @@ private struct PairWatch: View {
                             approval = try current.approval()
                         }
                     } else if let approval, try await current.accepted(approval) {
-                        if !connected(approval.setup) { error = "Couldn’t save pairing. Disconnect on Mac and retry." }
+                        if !connected(approval.setup) { error = "Couldn’t save pairing. Unpair on Mac and retry." }
                         return
                     }
                 }
                 throw WatchInvite.Failure.expired
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = error as? WatchInvite.Failure == .expired
-                    ? "Pairing expired or canceled." : "Can’t pair. Check your connection."
+                if error as? WatchInvite.Failure == .expired {
+                    pause()
+                } else {
+                    self.error = "Can’t pair. Check your connection."
+                }
             }
         }
     }
 
+    private func pause() {
+        paused = true
+        approval = nil
+        approved = false
+        attempt = UUID()
+    }
+
     private func reset() {
+        paused = false
         invite = Self.newInvite()
         approval = nil
         approved = false
