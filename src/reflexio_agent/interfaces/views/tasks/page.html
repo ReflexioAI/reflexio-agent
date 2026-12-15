@@ -16,10 +16,15 @@
         <button data-view="all" aria-pressed="true">All</button>
         <button data-view="today">Today</button>
         <button data-view="upcoming">Upcoming</button>
+        <button id="taskSuggested" data-view="suggested" hidden>Suggested</button>
         <button id="taskFilter" class="library-filter" type="button" title="Filter" aria-label="Filter"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M6 12h12M9 18h6"/></svg></button>
         <button id="taskSearch" class="library-search" type="button" title="Search tasks" aria-label="Search tasks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg></button>
       </div>
       <div id="taskFilters" popover></div>
+      <div id="taskActions" hidden>
+        <button class="text-button" id="taskCapture">Capture tasks</button>
+        <button class="text-button" id="planDay">Plan my day</button>
+      </div>
       <p id="taskStatus" role="status"></p>
       <dialog id="taskEditor" aria-labelledby="taskEditorHeading">
         <form id="taskFields">
@@ -68,6 +73,29 @@
           </div>
           <label for="taskTags">Tags</label>
           <input id="taskTags" placeholder="Separate tags with commas">
+          <details id="taskPlanning">
+            <summary>Planning and automation</summary>
+            <div class="task-plan-grid">
+              <label>Estimated minutes<input type="number" name="minutes" min="0"></label>
+              <label>Minutes spent<input type="number" name="actual" min="0"></label>
+              <label>Planned time<input type="datetime-local" name="planned"></label>
+              <label>Parent task<select name="parent"><option value="">None</option></select></label>
+              <label>After<select name="after"><option value="">None</option></select></label>
+              <label>Weekly target<input type="number" name="weekly" min="0"></label>
+              <label>Pause until<input type="date" name="until"></label>
+              <label>Goal target<input type="number" name="target" min="0"></label>
+              <label>Unit<input type="text" name="unit"></label>
+              <label>Progress<input type="number" name="progress" min="0"></label>
+              <label>Note path<input type="text" name="note"></label>
+              <label>Review date<input type="date" name="review_on"></label>
+              <label>Review every (days)<input type="number" name="review_days" min="0"></label>
+              <label>Personal context<textarea name="context" maxlength="2000"></textarea></label>
+              <label>Monitor until<input type="text" name="condition"></label>
+              <label>Check interval in minutes<input type="number" name="interval" min="0"></label>
+              <label>Review before completion<input type="checkbox" name="review"></label>
+            </div>
+            <small>Monitoring requires Reflexio as owner and a minimum interval of 15 minutes.</small>
+          </details>
           <h3>Subtasks</h3>
           <div id="taskSteps"></div>
           <button type="button" id="addStep" class="text-button">+ Add subtask</button>
@@ -85,3 +113,9 @@
       <div id="taskOptions" popover></div>
     </div>
   </main>
+  <dialog id="taskPanel" aria-labelledby="taskPanelTitle">
+    <div class="tasks-heading"><h2 id="taskPanelTitle"></h2><button id="taskPanelClose" aria-label="Close">×</button></div>
+    <div id="taskPanelBody"></div>
+    <p id="taskPanelError" role="status"></p>
+  </dialog>
+  <button id="captureSelection" hidden>Capture tasks</button>

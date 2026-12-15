@@ -130,6 +130,7 @@ def update(todo, op, data, now):
         if value:
             todo.add(key).value = value
 
+    put("sequence", str(int(todo.getChildValue("sequence", "0")) + 1))
     put("dtstamp", now)
     put("last-modified", now)
     for field, key in (

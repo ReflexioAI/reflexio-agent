@@ -277,9 +277,9 @@ def test_task_editor_and_links(chat_page, launch_link):
     expect(more).to_have_css("opacity", "1")
     more.click()
     expect(menu.locator("button")).to_have_text(
-        ["Copy", "Archive", "Complete", "Open task", "Delete"]
+        ["Copy", "Archive", "Complete", "Open task", "Ask Reflexio", "Task activity", "Delete"]
     )
-    expect(menu.locator("button > svg[aria-hidden=true]")).to_have_count(5)
+    expect(menu.locator("button > svg[aria-hidden=true]")).to_have_count(7)
     expect(menu.locator("[data-action=delete]:last-child")).to_be_visible()
     expect(menu).to_contain_text("#garden")
     expect(menu).to_contain_text("High")
@@ -392,7 +392,7 @@ def test_task_outcome_requires_success(monkeypatch, tmp_path):
             session.add("test", "finished", status)
 
         monkeypatch.setattr(web, "send", send)
-        assert web.perform_task(str(uuid4()), {"title": "Test"}, "") == expected
+        assert (web.perform_task(str(uuid4()), {"title": "Test"}, "")[0] == "Completed") == expected
 
 
 @pytest.mark.integration

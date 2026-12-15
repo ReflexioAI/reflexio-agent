@@ -1,0 +1,393 @@
+import base64
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools import day_plan, task_assist, task_progress, tasks, vault
+
+
+@pytest.fixture(autouse=True)
+def profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+
+def add(title, **kw):
+    return tasks.sidebar("create", title, fields=kw)["created"]
+
+
+def item(uid):
+    return next(t for t in tasks.sidebar("read")["items"] if t["id"] == uid)
+
+
+def change(uid, action="edit", **kw):
+    t = item(uid)
+    return tasks.sidebar(
+        action, item_id=uid, fields={"run": t.get("run"), "revision": t["revision"], **kw}
+    )
+
+
+@pytest.mark.unit
+def test_task_run_decisions(tmp_path):
+    uid = add("Work", owner="reflexio", review=True)
+
+    def run(message):
+        return tasks.work_once(lambda _, t: task_progress.outcome(message, True, t))
+
+    response = run("What color?\nTASK_INPUT")
+    assert response and response[2] == "Needs input"
+    t = item(uid)
+    for action in ("accept", "approve", "respond"):
+        with pytest.raises(ValueError):
+            change(uid, action)
+    with pytest.raises(ValueError):
+        change(uid, "respond", run="x", answer="yes")
+    change(uid, "respond", answer="blue")
+    assert item(uid)["reply"] == "blue" and t["revision"] != item(uid)["revision"]
+    response = run("Print blue?\nTASK_APPROVAL")
+    assert response and response[2] == "Needs approval"
+    with pytest.raises(ValueError):
+        change(uid, "approve", revision=t["revision"])
+    change(uid, "approve")
+    assert "specific" in item(uid)["reply"]
+    run("blue\nTASK_COMPLETED")
+    assert not item(uid)["done"]
+    change(uid, "accept")
+    assert item(uid)["done"] and item(uid)["report"] == "blue"
+    assert (
+        not (task_progress.PRIVATE & tasks.sidebar("read", paired=False)["items"][0].keys())
+        == set()
+    )
+    tasks.sharing(True)
+    assert not (task_progress.PRIVATE & tasks.sidebar("read", paired=True)["items"][0].keys())
+    with pytest.raises(tasks.SharingDenied):
+        tasks.sidebar("approve", item_id=uid, paired=True)
+    assert "blue" not in (tmp_path / "tasks" / (uid + ".ics")).read_text()
+    change(uid, "reopen")
+    run("Verify?\nTASK_APPROVAL")
+    change(uid, title="New instructions")
+    assert item(uid)["state"] == "Blocked"
+    with pytest.raises(ValueError):
+        change(uid, "approve")
+    change(uid, "respond", answer="Try again")
+
+    def pause(run_id, t):
+        change(uid, "pause_run")
+        return False
+
+    tasks.work_once(pause)
+    assert item(uid)["state"] == "Paused"
+    with pytest.raises(ValueError):
+        change(uid, "pause_run")
+    change(uid, "respond", answer="Continue")
+    run("No evidence")
+    assert item(uid)["state"] == "Blocked"
+
+
+@pytest.mark.unit
+def test_monitor_trigger_and_goal():
+    today = date.today()
+    root = add(
+        "Study", target=100, unit="pages", context="Books", review_on=str(today), review_days=7
+    )
+    uid = add("Check", after=root, parent=root, owner="reflexio", condition="True", interval=15)
+    assert not tasks.work_once(lambda *_: pytest.fail("Waiting"))
+    for key in ("parent", "after"):
+        with pytest.raises(ValueError):
+            change(root, **{key: uid})
+    change(root, progress=10, actual=30)
+    change(root, "reviewed", answer="Easy")
+    assert item(root)["review_on"] == str(today + timedelta(days=7))
+    change(root, "complete")
+    tasks.work_once(lambda _, t: task_progress.outcome("No\nTASK_WAIT", True, t))
+    assert item(uid)["state"] == "Monitoring"
+    assert not tasks.work_once(lambda *_: pytest.fail("Too soon"))
+    change(uid, start="", paused=True)
+    assert not tasks.work_once(lambda *_: pytest.fail("Paused"))
+    change(uid, paused=False)
+    response = tasks.work_once(lambda _, t: task_progress.outcome("Yes\nTASK_MATCH", True, t))
+    assert response and response[2] == "Completed"
+    assert item(uid)["done"]
+    assert [e["event"] for e in item(uid)["history"]] == ["Monitoring", "Result", "Completed"]
+    assert task_progress.outcome("Yes\nTASK_COMPLETED", True, item(uid))[0] == "Blocked"
+    assert task_progress.outcome("Bad\nTASK_ERROR", True, {})[0] == "Blocked"
+    for fields in (
+        dict(progress=-1),
+        dict(actual=0),
+        dict(unit=False),
+        dict(interval=4),
+        dict(paused=1),
+        dict(condition="x", owner="reflexio", interval=30, repeat="daily"),
+    ):
+        with pytest.raises(ValueError):
+            add("Invalid", **fields)
+    with pytest.raises(ValueError):
+        change(root, "reviewed")
+    with pytest.raises(ValueError):
+        change(root, "skip")
+    with pytest.raises(ValueError):
+        tasks.sidebar("approve")
+    daily = add("Read", repeat="daily", due=str(today - timedelta(days=3)), weekly=5)
+    change(daily, "skip")
+    assert [e["event"] for e in item(daily)["history"]] == ["Skipped", "Missed", "Missed"]
+
+
+def model(**result):
+    return SimpleNamespace(ask=lambda messages, purpose: result)
+
+
+@pytest.mark.integration
+def test_task_sources_and_private_decisions(monkeypatch):
+    text = "Buy oats"
+    session = Session(str(uuid4()))
+    session.add("r", "user", text)
+    session.set_title("Groceries")
+    session.add("r", "assistant", "Sure")
+    session.add("r", "finished", "complete")
+    task_assist.review_chat(session, lambda: pytest.fail("Opt in first"))
+    assert task_assist.automatic(True)
+    task_assist.review_chat(session, lambda: model(tasks=[dict(title=text)]))
+    assert task_assist.inbox()["items"][0]["session"] == session.id
+    assert not task_assist.automatic(False)
+    assert text in task_assist.sources({"scan": "chats"})[0][1]
+    assert tasks.execute(dict(op="suggest", title=text), lambda: None, session.id)["suggested"]
+    entry = task_assist.inbox()["items"][0]
+    assert task_assist.inbox("dismiss", identity=entry["id"])["items"] == []
+    assert not task_assist.propose({"text": "  Buy   OATS "}, None)["items"]
+    assert not task_assist.propose({"scan": "notes"}, None)["items"]
+    root = vault.configure("create")
+    assert root is not None
+    vault.execute(root, dict(path="Reading.md", op="create", content="Read a book"))
+    rows = task_assist.propose(
+        {"scan": "notes"},
+        model(tasks=[dict(title="Read", owner="reflexio", reason="A book"), dict(title="Read")]),
+    )["items"]
+    task_assist.advise(
+        dict(title="Read", include_note=True, include_memory=True, note="Reading.md"),
+        model(steps=[], minutes=5, description="Read pages", next="Open", plan="Read"),
+    )
+    assert len(rows) == 1 and rows[0]["note"] == "Reading.md"
+    add("Taken")
+    with pytest.raises(ValueError):
+        task_assist.inbox("accept", identity=rows[0]["id"], changes={"title": "taken"})
+    task_assist.inbox(
+        "accept", identity=rows[0]["id"], changes=dict(owner="reflexio", title="Read tonight")
+    )
+    t = next(t for t in tasks.sidebar("read")["items"] if t["title"] == "Read tonight")
+    assert t.get("owner", "me") == "me" and t["note"] == "Reading.md"
+    monkeypatch.setattr(task_assist, "extract_text", lambda *_: "Take a break")
+    data = dict(suffix=".pdf", file="YQ==", session=session.id, note="Reading.md")
+    first = task_assist.propose(data, None)["items"][0]
+    task_assist.inbox("accept", identity=first["id"])
+    image = Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes()
+    data = dict(file=base64.b64encode(image).decode(), suffix=".png")
+    assert task_assist.propose(data, model(tasks=[dict(title="Calendar")]))["items"]
+    assert (
+        len(tasks.parse_task("two", model(tasks=[dict(title="A"), dict(title="B")]))["items"]) == 3
+    )
+    assert (
+        task_assist.advise(
+            {}, model(steps=["Next"], minutes=10, next="go", description="", plan="")
+        )["minutes"]
+        == 10
+    )
+    with pytest.raises(ValueError):
+        task_assist.advise({}, None)
+
+
+@pytest.mark.unit
+def test_day_planning(monkeypatch):
+    class Morning(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, 7)
+
+    monkeypatch.setattr(day_plan, "datetime", Morning)
+    goal = add("Goal", due="2026-01-02", time="10:30", planned="2026-01-02T09:00")
+    change(goal, actual=30)
+    add("Practice", minutes=60)
+    add("Later", after=goal)
+    add("Vacation", until="2026-02-01")
+    data = {"from": "09:00", "to": "11:00", "busy": "09:10-09:45", "default": 10}
+    plan = day_plan.plan(tasks.sidebar("read")["items"], data, model(order=[0, 1], reason="test"))
+    assert plan["capacity"] == 85 and len(plan["rows"]) == 2
+    assert [r["planned"] for r in plan["rows"]] == ["2026-01-02T09:45", ""]
+    assert item(goal)["planned"] == "2026-01-02T09:00"
+    for bad in (dict(busy="12:00-10:00"), dict(calendar="bad"), dict(default=0)):
+        with pytest.raises(ValueError):
+            day_plan.plan([item(add("Extra"))], data | bad)
+    monkeypatch.setattr(day_plan, "datetime", datetime)
+
+    def calendar(props):
+        return day_plan.calendar_blocks(
+            "BEGIN:VCALENDAR\nBEGIN:VEVENT\n" + props + "\nEND:VEVENT\nEND:VCALENDAR",
+            date(2026, 1, 2),
+        )
+
+    event = "DTSTART:20260102T110000\nDTEND:20260102T120000"
+    assert calendar(event) == [(660, 720)]
+    assert calendar(event + "\nSTATUS:CANCELLED") == []
+    assert calendar("DTSTART;VALUE=DATE:20260102\nDTEND;VALUE=DATE:20260103") == [(0, 1440)]
+    with pytest.raises(ValueError):
+        calendar(event + "\nRRULE:FREQ=DAILY")
+
+
+def panel(page):
+    def button(label, scope="#taskPanel"):
+        return page.locator(scope).get_by_role("button", name=label, exact=True)
+
+    def menu(title, action="Task activity"):
+        row = page.locator("#taskGroups li").filter(has=page.locator("strong", has_text=title))
+        row.hover()
+        row.locator(".task-more").click()
+        button(action, "#taskOptions").click()
+
+    def field(label):
+        return page.locator("#taskPanel").get_by_label(label, exact=True)
+
+    return button, menu, field
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_suggested_tasks(chat_page):
+    page = chat_page
+    button, menu, field = panel(page)
+    q = page.locator
+    root = vault.configure("create")
+    assert root is not None
+    vault.execute(root, dict(op="create", path="Garden.md", content="Plant herbs"))
+    q("#openTasks").click()
+    q("#taskSuggested").click()
+    q("#taskCapture").click()
+    field("Text or corrections").fill("Buy milk\nRead books")
+    field("Image or document").set_input_files(
+        dict(name="list.txt", mimeType="text/plain", buffer=b"Buy hats")
+    )
+    button("Find tasks").click()
+    expect(q("#taskGroups .task-section")).to_have_count(3)
+    button("Dismiss", "#taskGroups").first.click()
+    expect(q("#taskGroups .task-section")).to_have_count(2)
+    button("Edit", "#taskGroups").first.click()
+    field("Title").fill("Read a book")
+    field("Tags").fill("fun")
+    button("Accept").click()
+    expect(q("#taskGroups .task-section")).to_have_count(1)
+    button("Accept", "#taskGroups").click()
+    expect(q("#taskGroups")).to_have_text("No suggestions")
+    q("#taskCapture").click()
+    button("Scan notes").click()
+    button("Open note", "#taskGroups").click()
+    q("#noteTasks").click()
+    expect(field("Text or corrections")).to_have_value("Plant herbs")
+    button("Find tasks").click()
+    button("Accept", "#taskGroups").click()
+    expect(q("#taskGroups")).to_have_text("No suggestions")
+    q("[data-view=all]").click()
+    menu("Plant herbs")
+    button("Open note").click()
+    expect(q("#noteTasks")).to_be_visible()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_collaboration_page(chat_page):
+    page = chat_page
+    button, menu, field = panel(page)
+    q = page.locator
+    today = str(date.today())
+    goal = add(
+        "Goal",
+        target=10,
+        progress=1,
+        unit="m",
+        review_on=today,
+        context="garden",
+        subtasks=[{"title": "Measure"}],
+    )
+    daily = add("Read", repeat="daily", due=today, weekly=2, minutes=15, parent=goal)
+    agent = add("Draft", review=True, owner="reflexio")
+
+    def work(state):
+        tasks.work_once(lambda *_: (state, "Report"))
+        q("#openTasks").click()
+        expect(q("#taskGroups")).to_contain_text(state)
+        menu("Draft")
+
+    work("Needs input")
+    field("Response or new instructions").fill("Go")
+    button("Respond").click()
+    expect(q("#taskGroups")).to_contain_text("Queued")
+    work("Needs approval")
+    button("Approve this step").click()
+    expect(q("#taskGroups")).to_contain_text("Queued")
+    work("Ready for review")
+    button("Accept result").click()
+    expect(q("#taskGroups")).not_to_contain_text("Draft")
+    assert item(agent)["done"]
+    menu("Read")
+    button("Skip once").click()
+    expect(q("#taskPanel")).not_to_be_visible()
+    assert item(daily)["due"] > today
+    menu("Read")
+    button("Pause").click()
+    expect(q("#taskGroups")).to_contain_text("Paused")
+    button("Resume", "#taskGroups").click()
+    button("Resume").click()
+    expect(q("#taskGroups")).not_to_contain_text("Paused")
+    menu("Goal")
+    field("Review notes").fill("OK")
+    button("Mark reviewed").click()
+    expect(q("#taskPanel")).not_to_be_visible()
+    menu("Goal")
+    button("Measure").click()
+    button("Add task").click()
+    expect(q("#taskGroups strong").filter(has_text="Measure")).to_be_visible()
+    menu("Measure")
+    button("Delegate to Reflexio").click()
+    field("Monitor until").fill("Done")
+    button("Delegate to Reflexio").click()
+    expect(q("#taskGroups")).to_contain_text("60 min")
+    menu("Goal")
+    button("Open task").click()
+    q("#taskChips button").first.click()
+    q("#taskPlanning summary").click()
+    q("[name=minutes]").fill("17")
+    q("#taskFields .primary").click()
+    expect(q("#taskGroups")).to_contain_text("17 min")
+
+    def assist(route):
+        action = route.request.post_data_json["action"]
+        if action == "advise":
+            return route.fulfill(
+                json=dict(plan="Plan", next="Next", steps=["Verify"], description="new", minutes=22)
+            )
+        if action == "plan":
+            return route.fulfill(
+                json=dict(
+                    capacity=10,
+                    reason="Busy day",
+                    rows=[
+                        dict(id=goal, minutes=10, planned=today + "T09:10"),
+                        dict(id=daily, minutes=20, planned=""),
+                    ],
+                )
+            )
+        route.continue_()
+
+    page.route("**/tasks", assist)
+    for label in ["Use description", "Use estimate", "Add selected steps"]:
+        menu("Goal", "Ask Reflexio")
+        button("Suggest next steps").click()
+        button(label).click()
+        expect(q("#taskPanel")).not_to_be_visible()
+    assert item(goal)["subtasks"][-1]["title"] == "Verify"
+    q("[data-view=today]").click()
+    q("#planDay").click()
+    button("Preview plan").click()
+    button("Apply plan").click()
+    expect(q("#taskGroups")).to_contain_text("09:10")

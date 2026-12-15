@@ -207,12 +207,17 @@ def daily(state, now, task_access):
         items = task_store.sidebar("read").get("items", [])
     except (ValueError, OSError):
         return
+    for item in items:
+        if item.get("review_on") and (not item["due"] or item["review_on"] <= item["due"]):
+            item.update(due=item["review_on"], time="", title="Review · " + item["title"])
     tasks = sorted(
         (
             item
             for item in items
             if item.get("owner") != "reflexio"
             and not item.get("archived")
+            and not item.get("paused")
+            and item.get("until", "") <= today
             and not item["done"]
             and item["due"]
             and item["due"] <= today
