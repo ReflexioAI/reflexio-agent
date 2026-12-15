@@ -257,7 +257,7 @@ app.whenReady().then(async () => {
       "https://github.com/ReflexioAI/reflexio-agent",
       "https://chatgpt.com/settings/usage",
       "https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm",
-    ].includes(url)) {
+    ].includes(url) || /^https:\/\/mail\.google\.com\/mail\/\?authuser=[^&#]+#all\/[a-f0-9]{8,32}$/.test(url)) {
       void shell.openExternal(url);
     }
     return { action: "deny" };

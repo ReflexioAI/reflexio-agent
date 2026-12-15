@@ -3,7 +3,7 @@ from importlib.resources import files
 
 from reflexio_agent.configuration.permissions import installed_apps
 from reflexio_agent.core.capabilities import Capabilities
-from reflexio_agent.tools import personal
+from reflexio_agent.tools import gmail, personal
 from reflexio_agent.tools.browser import display_available
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
@@ -94,7 +94,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
     if host_commands and capabilities.terminals:
         execution += "\n\n" + resources.joinpath("tools", "terminal.md").read_text(encoding="utf-8")
     if capabilities.personal_access:
-        tools += personal.instructions()
+        tools += personal.instructions() + gmail.INSTRUCTIONS
     if app_access:
         execution += (
             '\n\nUse {"tool":"open_app","args":{"name":"Calculator"}} to open a supported '

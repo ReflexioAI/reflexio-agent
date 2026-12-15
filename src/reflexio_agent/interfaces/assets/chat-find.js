@@ -138,7 +138,7 @@ function createChatFind(chat, transcript) {
     matches = [];
     CSS.highlights?.delete("chat-matches");
     CSS.highlights?.delete("chat-current-match");
-    if (restoreFocus) chat.querySelector("textarea").focus();
+    if (restoreFocus) chat.querySelector("form textarea").focus();
   }
   function open() {
     bar.hidden = false;
