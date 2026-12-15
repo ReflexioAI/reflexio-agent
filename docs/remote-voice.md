@@ -9,7 +9,7 @@ the selected audio route and continue the same conversation on the Mac.
    disconnection, bounded retries and confidentiality of message contents.
 2. Give each remote client its own pairing material and chat. Let the host
    revoke it. Verify that a lost response cannot cause duplicate work.
-3. Use one native client on iPhone and watchOS. Verify system text input,
+3. Use one native client on iPhone and watchOS. Verify Watch voice capture, iPhone text input,
    speech controls, relaunch and Siri intent support. Existing LAN chat stays
    available separately.
 4. Before public availability, provision a reviewed HTTPS deployment, test
@@ -35,7 +35,7 @@ a local development option.
    turn on the Mac. Lower the wrist during another reply and raise it again.
    Check the result or use Retry delivery once. Verify no duplicate user turn.
 4. Disconnect cellular, send a short test, and relaunch. Expect the draft
-   with Retry delivery and Dismiss. Reconnect and retry. Confirm one answer.
+   to stay encrypted with Retry delivery and Dismiss. Reconnect and retry. Confirm one answer.
    Restore the phone and Wi-Fi. Record OS, route, network, observed results
    and any interruptions without including pairing data.
 
@@ -96,12 +96,22 @@ app. Keep it out of chat, history, screenshots and logs. Revoke with
 
 ## Talk to the agent
 
-Tap **Dictate or type** to open the system input screen. On Apple Watch,
-if the keyboard opens, tap the input button at the bottom right and choose
-the microphone. Speak, review the text, and tap **Send**. Dictation depends
-on the selected language. For hands-free use, try “Siri, ask Reflexio.”
-Select **Read aloud** or enable **Speak replies** after checking
-the audio destination. Speech can play on the speaker. The **Ask Reflexio**
+On Apple Watch, tap the microphone, allow access, and speak for up to
+30 seconds. Tap **Send** or **Cancel**. For a short question, hold the
+microphone until you see **Release to send**. Slide away to cancel.
+At the time limit the recording waits for your decision. Tap **Ask more**
+to continue in the same chat. The circular **Talk to Reflexio** complication
+opens the app from the watch face. Recording requires a deliberate gesture.
+
+The Watch displays the answer and signals completion with a haptic while
+the app is running. With headphones connected it reads the first 420
+characters by default. Use the gear to turn off **Speak with headphones**.
+Removing the audio device stops playback. For hands-free use, try
+“Siri, ask Reflexio.” The system handles Siri audio independently.
+
+On iPhone, tap **Dictate or type**, enter your message, then tap **Send**.
+Select **Read aloud** or enable **Speak replies** after checking the
+audio destination. Speech can play on the speaker. The **Ask Reflexio**
 App Intent also accepts a message and returns a dialog. Siri and the OS
 may interrupt a long request. Foreground **Retry delivery** retries the same
 encrypted packet for up to 270 seconds. Check the Mac chat before sending
@@ -136,6 +146,15 @@ the raw request packet's SHA-256 digest. The host checks a five-minute
 clock window and reuses the first 16 digest bytes as the run UUID under
 the session lock. This deduplicates retries while the run events exist.
 Messages are limited to 1,500 Unicode scalars and replies to 6,000.
+
+Watch recordings use the same encrypted request envelope. Its plaintext
+contains the four bytes PCM1, an eight-byte big-endian Unix timestamp,
+then 16 kHz mono signed 16-bit little-endian PCM. The maximum packet is
+960,040 bytes. The Watch deletes the temporary recording after sending
+or canceling and stores the encrypted retry packet with file protection.
+The Mac transcribes locally using the same model as desktop dictation.
+The transcript goes into the conversation and to the selected AI provider.
+The voice header reveals the kind of input to the relay.
 
 The relay sees IPs, timing, sizes and stable routes. It can delay, drop or
 replay packets. It holds one packet and response per active route in memory

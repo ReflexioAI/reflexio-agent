@@ -47,6 +47,7 @@ struct VoiceLink {
     struct Turn: Codable {
         let packet: Data
         let sent: Date
+        var voice: Bool? = nil
         var remaining: TimeInterval { 270 + sent.timeIntervalSinceNow }
     }
 
@@ -58,6 +59,20 @@ struct VoiceLink {
         let box = try AES.GCM.seal(data, using: key, authenticating: Data("rx1:ask".utf8))
         guard let packet = box.combined, packet.count <= 8192 else { throw Failure.host("Shorten your message.") }
         return Turn(packet: packet, sent: now)
+    }
+
+    func recording(_ pcm: Data) throws -> Turn {
+        guard (8000...960000).contains(pcm.count), pcm.count.isMultiple(of: 2) else {
+            throw Failure.host("Speak for up to 30 seconds.")
+        }
+        let now = Date()
+        var seconds = UInt64(now.timeIntervalSince1970).bigEndian
+        var body = Data("PCM1".utf8)
+        withUnsafeBytes(of: &seconds) { body.append(contentsOf: $0) }
+        body.append(pcm)
+        let box = try AES.GCM.seal(body, using: key, authenticating: Data("rx1:ask".utf8))
+        guard let packet = box.combined else { throw Failure.invalid }
+        return Turn(packet: packet, sent: now, voice: true)
     }
 
     func draft(for turn: Turn) -> String? {
@@ -72,6 +87,7 @@ struct VoiceLink {
         var request = URLRequest(url: origin.appendingPathComponent("v1/send"))
         request.httpMethod = "POST"
         request.httpBody = turn.packet
+        if turn.voice == true { request.setValue("1", forHTTPHeaderField: "X-Reflexio-Voice") }
         request.timeoutInterval = 26
         request.setValue("Bearer " + route, forHTTPHeaderField: "Authorization")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")

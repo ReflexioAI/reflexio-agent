@@ -109,6 +109,10 @@ function invitations(admit, capacity, now) {
 
 function relay({ admit, wait = 18000, ttl = 300000, capacity = 512, now = Date.now } = {}) {
   const slots = new Map();
+  // Thirty seconds of mono PCM plus the encrypted envelope. Bound both
+  // in-flight uploads and retained retry packets within the pilot budget.
+  const maxVoice = 960040;
+  let uploads = 0;
   const pair = invitations(admit, capacity, now);
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -129,15 +133,19 @@ function relay({ admit, wait = 18000, ttl = 300000, capacity = 512, now = Date.n
       const denial = admit?.(sponsor || parent || route.slice(7));
       if (denial) return end(denial);
     }
+    const voice = req.url === "/v1/send" && req.headers["x-reflexio-voice"] === "1";
+    if (voice && uploads >= 8) return end(503);
+    if (voice) uploads++;
     const parts = [];
     let size = 0;
     try {
       for await (const part of req) {
         size += part.length;
-        if (size > 65536) return end(413);
+        if (size > (voice ? maxVoice : 65536)) return end(413);
         parts.push(part);
       }
     } catch { return end(400); }
+    finally { if (voice) uploads--; }
     const data = Buffer.concat(parts);
     if (pairing) return pair(req.url.slice(9), route.slice(7), data, end);
     const slot = slots.get(route);
@@ -168,17 +176,20 @@ function relay({ admit, wait = 18000, ttl = 300000, capacity = 512, now = Date.n
       slot.notify?.();
       return end(204);
     }
-    if (req.url !== "/v1/send" || size < 28 || size > 8192) return end(400);
+    if (req.url !== "/v1/send" || size < 28 || (!voice && size > 8192)) return end(400);
     if (!slot) return end(503);
     const id = createHash("sha256").update(data).digest("hex");
     if (slot.id !== id) {
       if (slot.packet && !slot.answer) return end(409);
       if (!slot.listener) return end(503);
+      if (voice && !slot.voice && [...slots.values()].filter(s => s.voice).length >= 16) return end(503);
       clearTimeout(slot.expiry);
+      slot.voice = voice;
       slot.packet = data;
       slot.id = id;
       delete slot.answer;
       slot.expiry = setTimeout(() => {
+        delete slot.voice;
         delete slot.packet;
         delete slot.id;
         delete slot.answer;

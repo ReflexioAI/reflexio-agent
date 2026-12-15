@@ -1,6 +1,9 @@
 import SwiftUI
 import AVFoundation
 import AppIntents
+#if os(watchOS)
+import WatchKit
+#endif
 
 @MainActor private final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private let synth = AVSpeechSynthesizer()
@@ -36,6 +39,23 @@ struct VoiceChat: View {
     @State private var expired = false
     @State private var confirmForget = false
     #if os(watchOS)
+    @StateObject private var capture = VoiceCapture()
+    @AppStorage("watchSpeakPrivately") private var speakPrivately = true
+    @Environment(\.scenePhase) private var phase
+    private var packetFile: URL {
+        URL.applicationSupportDirectory.appending(path: "pending-voice")
+    }
+
+    private func sendRecording() {
+        guard let link, capture.recording, pending == nil else { return }
+        do {
+            pending = try link.recording(capture.finish())
+            submission = UUID()
+        } catch {
+            issue = "No recording. Tap and speak again."
+        }
+    }
+
     @AppStorage("watchPairingPaused") private var pairingPaused = false
     #endif
     @StateObject private var speaker = VoiceReader()
@@ -52,12 +72,40 @@ struct VoiceChat: View {
             link = try VoicePairing.read()
             pairingUnavailable = false
             issue = ""
-            pending = try? JSONDecoder().decode(VoiceLink.Turn.self, from: savedTurn)
+            #if os(watchOS)
+            let stored = (try? Data(contentsOf: packetFile)) ?? savedTurn
+            #else
+            let stored = savedTurn
+            #endif
+            pending = try? JSONDecoder().decode(VoiceLink.Turn.self, from: stored)
             if let pending { message = link?.draft(for: pending) ?? "" }
         } catch {
             pairingUnavailable = true
             issue = error.localizedDescription
         }
+    }
+
+    private func forget() {
+        do {
+            try VoicePairing.save(nil)
+            #if os(watchOS)
+            pairingPaused = true
+            #endif
+            speaker.stop()
+            link = nil
+            answer = ""
+            message = ""
+            issue = ""
+            clearTurn()
+        } catch { issue = error.localizedDescription }
+    }
+
+    private func clearTurn() {
+        pending = nil
+        savedTurn = Data()
+        #if os(watchOS)
+        try? FileManager.default.removeItem(at: packetFile)
+        #endif
     }
 
     private func pair() {
@@ -79,19 +127,29 @@ struct VoiceChat: View {
         issue = ""
         do {
             let turn = try pending ?? link.request(message)
+            #if os(watchOS)
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(turn).write(to: packetFile, options: [.atomic, .completeFileProtection])
+            #else
             savedTurn = try JSONEncoder().encode(turn)
+            #endif
             pending = turn
             let response = try await link.reply(to: turn)
             try Task.checkCancellation()
             answer = response
-            pending = nil
-            savedTurn = Data()
+            clearTurn()
             message = ""
+            #if os(watchOS)
+            WKInterfaceDevice.current().play(.success)
+            if speakPrivately && VoiceCapture.headphones {
+                speaker.read(String(answer.prefix(420)))
+            }
+            #else
             if aloud { speaker.read(answer) }
+            #endif
         } catch VoiceLink.Failure.host(let error) {
             guard !Task.isCancelled else { return }
-            pending = nil
-            savedTurn = Data()
+            clearTurn()
             issue = error
         } catch {
             guard !Task.isCancelled else { return }
@@ -103,6 +161,32 @@ struct VoiceChat: View {
         List {
             if !issue.isEmpty { Text(issue).foregroundStyle(.orange) }
             if let link {
+                #if os(watchOS)
+                if waiting {
+                    ProgressView("Thinking…")
+                } else if pending != nil {
+                    if expired {
+                        Text(VoiceLink.Failure.expired.localizedDescription)
+                    } else {
+                        Button("Retry delivery") { submission = UUID() }
+                    }
+                    Button("Dismiss") { clearTurn(); issue = "" }
+                    Text("Dismissing won’t stop work on your Mac.").font(.footnote)
+                } else {
+                    if !capture.problem.isEmpty { Text(capture.problem).font(.footnote) }
+                    TalkControl(capture: capture, followUp: !answer.isEmpty, start: {
+                        issue = ""
+                        speaker.stop()
+                        capture.begin()
+                    }, send: sendRecording)
+                    if !capture.busy {
+                        if speaker.reading {
+                            Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
+                        }
+                        if !answer.isEmpty { Text(answer) }
+                    }
+                }
+                #else
                 if waiting {
                     ProgressView("Waiting for Mac…")
                 } else if pending != nil {
@@ -140,6 +224,7 @@ struct VoiceChat: View {
                     Text(link.origin.host ?? "").font(.footnote)
                     Button("Forget this Mac", role: .destructive) { confirmForget = true }.disabled(waiting)
                 }
+                #endif
             } else if !restored {
                 ProgressView("Checking pairing…")
             } else if pairingUnavailable {
@@ -162,6 +247,25 @@ struct VoiceChat: View {
             }
         }
         .navigationTitle("Reflexio")
+        #if os(watchOS)
+        .toolbar {
+            if link != nil && !capture.busy && !waiting {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        List {
+                            Toggle("Speak with headphones", isOn: $speakPrivately)
+                            Button("Forget this Mac", role: .destructive) { confirmForget = true }
+                                .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
+                                    Button("Forget", role: .destructive) { forget() }
+                                }
+                        }.navigationTitle("Settings")
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                }
+            }
+        }
+        #endif
         .task(id: submission) {
             guard submission != nil else { return }
             defer { submission = nil }
@@ -179,27 +283,34 @@ struct VoiceChat: View {
             waiting = false
             issue = ""
         }
-        .onDisappear { speaker.stop() }
-        .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
-            Button("Forget", role: .destructive) {
-                do {
-                    try VoicePairing.save(nil)
-                    #if os(watchOS)
-                    pairingPaused = true
-                    #endif
-                    speaker.stop()
-                    link = nil
-                    answer = ""
-                    message = ""
-                    issue = ""
-                    savedTurn = Data()
-                    pending = nil
-                } catch { issue = error.localizedDescription }
+        #if os(watchOS)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
+            let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || !VoiceCapture.headphones {
+                speaker.stop()
             }
         }
+        .onChange(of: phase) { _, state in
+            if state == .background && capture.busy { capture.cancel() }
+        }
+        .onDisappear { capture.cancel() }
+        #endif
+        .onDisappear { speaker.stop() }
+        #if !os(watchOS)
+        .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
+            Button("Forget", role: .destructive) { forget() }
+        }
+        #endif
         .task {
             restore()
             #if DEBUG && targetEnvironment(simulator)
+            #if os(watchOS)
+            if ProcessInfo.processInfo.environment["RX_SIM_VOICE"] == "ready" {
+                link = try? VoiceLink("https://example.invalid#rx1-" + String(repeating: "0", count: 64))
+                pending = nil
+                return
+            }
+            #endif
             if let input = ProcessInfo.processInfo.environment["RX_SIM_PROMPT"] {
                 if link == nil, let value = ProcessInfo.processInfo.environment["RX_SIM_SETUP"] {
                     setup = value

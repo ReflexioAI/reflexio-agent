@@ -20,6 +20,8 @@ from reflexio_agent.configuration import home
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
 
+MAX_VOICE_PACKET = 30 * 16000 * 2 + 40
+
 
 def endpoint(value):
     url = httpx.URL(value)
@@ -59,6 +61,15 @@ def respond(session, identity, text, demo, worker=None):
     if not rows:
         with session.run_lock():
             if not events():
+                if isinstance(text, bytes):
+                    from reflexio_agent.interfaces.dictation import transcribe
+
+                    try:
+                        text = transcribe(text).strip()
+                    except Exception:
+                        return {"error": "Transcription unavailable. Check dictation on the Mac."}
+                    if not text or len(text) > 1500:
+                        return {"error": "No clear message. Please speak again."}
                 run(
                     session,
                     text,
@@ -80,13 +91,22 @@ def answer(device, packet, demo=False, worker=None):
     digest = hashlib.sha256(packet).digest()
     try:
         raw = cipher.decrypt(packet[:12], packet[12:], b"rx1:ask")
-        request = json.loads(raw)
-        text = request["text"]
-        if not isinstance(text, str) or not text.strip() or len(text) > 1500:
+        if raw.startswith(b"PCM1"):
+            if len(raw) < 12 + 8000 or len(raw) % 2 or len(packet) > MAX_VOICE_PACKET:
+                raise ValueError
+            sent = int.from_bytes(raw[4:12], "big")
+            text = raw[12:]
+        else:
+            if len(packet) > 8192:
+                raise ValueError
+            request = json.loads(raw)
+            text = request["text"]
+            if not isinstance(text, str) or not text.strip() or len(text) > 1500:
+                raise ValueError
+            text.encode()
+            sent = int(request["time"])
+        if abs(time.time() - sent) > 300:
             raise ValueError
-        if abs(time.time() - int(request["time"])) > 300:
-            raise ValueError
-        text.encode()
     except (InvalidTag, ValueError, KeyError, TypeError, RecursionError, OverflowError):
         return b""
     session = device["session"]
@@ -150,12 +170,12 @@ def listen(path, device, demo, stop=None, status_changed=None):
                     if response.status_code == 204:
                         report("Voice relay connected.")
                         continue
-                    packet = next(response.iter_raw(chunk_size=8193), b"")
+                    packet = next(response.iter_raw(chunk_size=MAX_VOICE_PACKET + 1), b"")
                 # A revoke can arrive during the poll or the turn. Release the
                 # waiting client without forwarding any content after revocation.
                 reply = (
                     answer(device, packet, demo, worker)
-                    if active() and len(packet) <= 8192
+                    if active() and len(packet) <= MAX_VOICE_PACKET
                     else b""
                 )
                 with client.stream(

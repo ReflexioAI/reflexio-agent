@@ -3,6 +3,22 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testVoicePacketAndRetryBounds() throws {
+        let link = try VoiceLink("https://example.invalid#rx1-" + String(repeating: "4", count: 64))
+        let recording = Data(repeating: 1, count: 960000)
+        let turn = try link.recording(recording)
+        XCTAssertEqual(turn.packet.count, recording.count + 40)
+        XCTAssertEqual(turn.voice, true)
+        XCTAssertNil(link.draft(for: turn))
+        let retry = try JSONDecoder().decode(VoiceLink.Turn.self, from: JSONEncoder().encode(turn))
+        XCTAssertEqual(turn.packet, retry.packet)
+        XCTAssertEqual(retry.voice, true)
+        XCTAssertThrowsError(try link.recording(Data()))
+        XCTAssertThrowsError(try link.recording(recording.dropLast()))
+        XCTAssertThrowsError(try link.recording(recording + Data([0, 0])))
+        XCTAssertNil(try link.request("Hello").voice)
+    }
+
     @MainActor func testIndependentAlarmLabels() {
         let first = UUID().uuidString
         let second = UUID().uuidString

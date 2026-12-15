@@ -190,3 +190,47 @@ def test_admission_status_changes(paired, monkeypatch, capsys):
     assert "relay unavailable" not in errors
     assert errors.count("relay connected") == 1
     assert device["key"] not in errors
+
+
+@pytest.mark.integration
+def test_audio_is_transcribed_once_and_bounded(paired, monkeypatch):
+    from reflexio_agent.interfaces import dictation
+
+    _, device, cipher = paired
+    seen = []
+
+    def transcribe(data):
+        seen.append(data)
+        return "Hello from the Watch"
+
+    def recording(data, age=0):
+        raw = b"PCM1" + int(time.time() - age).to_bytes(8, "big") + data
+        nonce = os.urandom(12)
+        return nonce + cipher.encrypt(nonce, raw, b"rx1:ask")
+
+    def send(packet):
+        reply = remote.answer(device, packet, demo=True)
+        aad = b"rx1:reply" + hashlib.sha256(packet).digest()
+        return json.loads(cipher.decrypt(reply[:12], reply[12:], aad))
+
+    monkeypatch.setattr(dictation, "transcribe", transcribe)
+    pcm = b"\x01\x02" * 480000
+    for packet in [
+        recording(pcm, 310),
+        recording(pcm[:-1]),
+        recording(pcm + b"00"),
+        recording(b""),
+    ]:
+        assert not remote.answer(device, packet, demo=True)
+    packet = recording(pcm)
+    result = send(packet)
+    assert "reply" in result and result == send(packet)
+    assert seen == [pcm]
+    monkeypatch.setattr(dictation, "transcribe", lambda _: "")
+    assert "No clear message" in send(recording(pcm))["error"]
+
+    def busy(_):
+        raise BlockingIOError
+
+    monkeypatch.setattr(dictation, "transcribe", busy)
+    assert "Transcription unavailable" in send(recording(pcm))["error"]

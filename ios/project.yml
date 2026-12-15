@@ -50,13 +50,33 @@ targets:
     platform: watchOS
     deploymentTarget: "11.0"
     sources: [Watch, Shared]
+    dependencies:
+      - target: ReflexioTalk
+        embed: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.watch
       PRODUCT_NAME: ReflexioWatch
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_CFBundleDisplayName: Reflexio
+      CURRENT_PROJECT_VERSION: 1
+      MARKETING_VERSION: "1.0"
       INFOPLIST_KEY_WKApplication: YES
       INFOPLIST_KEY_WKWatchOnly: YES
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record your question and send it encrypted to your Mac for transcription."
+  ReflexioTalk:
+    type: app-extension
+    platform: watchOS
+    deploymentTarget: "11.0"
+    sources: [WatchWidget]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.watch.talk
+      SKIP_INSTALL: YES
+    info:
+      path: WatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Talk to Reflexio
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   ReflexioTests:
     type: bundle.unit-test
     platform: iOS

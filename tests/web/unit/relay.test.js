@@ -167,3 +167,23 @@ test("signed Watch discovery is host-only, scoped and single use", async t => {
   assert.equal((await post(watch, "poll", code)).status, 404);
   assert.equal((await post(watch, "poll", next)).status, 404);
 });
+
+test("voice packets have a dedicated 30 second bound and preserve exact bytes", async t => {
+  const server = relay({ wait: 1500 });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const url = "http://127.0.0.1:" + server.address().port + "/v1/";
+  const headers = { authorization: "Bearer " + "a".repeat(64) };
+  const send = body => fetch(url + "send", { method: "POST", body, headers: { ...headers, "x-reflexio-voice": "1" } });
+  const packet = Buffer.alloc(960040, 31);
+  assert.equal((await send(Buffer.alloc(960041))).status, 413);
+  const ready = once(server, "request");
+  const receive = fetch(url + "receive", { method: "POST", headers });
+  await ready;
+  const pending = send(packet);
+  assert.deepEqual(Buffer.from(await (await receive).arrayBuffer()), packet);
+  const id = createHash("sha256").update(packet).digest("hex");
+  await fetch(url + "reply", { method: "POST", headers: { ...headers, "x-request": id }, body: "ok" });
+  assert.equal(await (await pending).text(), "ok");
+});
