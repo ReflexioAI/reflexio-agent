@@ -101,8 +101,10 @@ def test_background_probe_keeps_prompt_retry_and_paired_status(chat_page: Page, 
             route.fulfill(json={"state": "idle", "prompt": True})
         elif action == "cancel":
             route.fulfill(json={"state": "paired", "online": False})
+        elif action == "status" and calls.count("status") == 1:
+            route.abort()
         elif action == "status":
-            route.fulfill(json={"state": "paired", "online": calls.count("status") > 1})
+            route.fulfill(json={"state": "paired", "online": True})
         else:
             route.fulfill(json={"state": "waiting"})
 

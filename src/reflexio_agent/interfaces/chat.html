@@ -2630,9 +2630,9 @@
           watchHint.textContent = watchCancel.textContent = "";
           watchCancel.hidden = true;
           watchTimer = setTimeout(() => watchDialog.close(), 1200);
-        } else if (watchDialog.open && (!failed || action === "probe")) {
+        } else if (watchDialog.open && (!failed || action === "probe" || action === "status")) {
           const paired = watchState === "paired";
-          watchTimer = setTimeout(() => updateWatch(paired ? "probe" : "scan"),
+          watchTimer = setTimeout(() => updateWatch(!paired ? "scan" : document.hidden ? "status" : "probe"),
             paired ? 5000 : action === "present" ? 0 : 2000);
         }
       }
