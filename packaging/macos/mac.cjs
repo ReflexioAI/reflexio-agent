@@ -1,4 +1,5 @@
-const { app, dialog, Menu, Tray, nativeImage } = require("electron");
+const electron = require("electron");
+const { app, dialog, Menu, Tray, nativeImage } = electron;
 const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
@@ -31,7 +32,7 @@ function start() {
           buttons: ["Reopen", "Quit"], cancelId: 1,
         }) === 0;
       }
-      if (installing) return require("electron").autoUpdater.quitAndInstall();
+      if (installing) return electron.autoUpdater.quitAndInstall();
       if (restarting) app.relaunch();
       app.exit(0);
     });
@@ -46,16 +47,19 @@ function start() {
       setup = message.setup;
       tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
       tray.setToolTip("Reflexio Agent");
+      const {updates, addUpdateCheck} = require("./updates.cjs");
+      const updateItems = updates(electron, () => {
+        installing = true;
+        app.quit();
+      });
+      addUpdateCheck(electron, updateItems[0]);
       tray.setContextMenu(Menu.buildFromTemplate([
         {label: "Open Reflexio", click: show},
         {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
         {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
           click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
         {type: "separator"},
-        ...require("./updates.cjs").updates(require("electron"), () => {
-          installing = true;
-          app.quit();
-        }),
+        ...updateItems,
         {type: "separator"},
         {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},

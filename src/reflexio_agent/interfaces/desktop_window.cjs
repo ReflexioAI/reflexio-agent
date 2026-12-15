@@ -2,7 +2,7 @@ const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcu
 const { join } = require("node:path");
 const { execFile } = require("node:child_process");
 const icon = join(__dirname, "assets", "app-icon.png");
-app.setName("reflexio agent");
+app.setName(app.reflexioLauncher ? "Reflexio Agent" : "reflexio agent");
 if (process.platform === "linux") {
   // Chromium leaves speech-dispatcher off unless asked, so device voices never load without it.
   app.commandLine.appendSwitch("enable-speech-dispatcher");
