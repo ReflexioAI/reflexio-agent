@@ -4,7 +4,6 @@ from pathlib import Path
 import yaml
 from dotenv import dotenv_values
 
-
 _HOST_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
 
 
