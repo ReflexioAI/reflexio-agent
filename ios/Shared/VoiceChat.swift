@@ -406,6 +406,26 @@ struct VoiceChat: View {
     #endif
     #if os(watchOS)
     @StateObject private var capture = VoiceCapture()
+    @State private var faceTalk = WatchTalk()
+    @State private var showingSettings = false
+    @State private var chatVisible = false
+
+    private func startTalking() {
+        issue = ""
+        speaker.stop()
+        capture.begin()
+    }
+
+    private func handleFaceTap() {
+        guard faceTalk.consume(
+            active: phase == .active && chatVisible && !showingSettings,
+            restored: restored,
+            ready: link != nil && !pairingUnavailable && pending == nil &&
+                submission == nil && !waiting && !capture.busy
+        ) else { return }
+        startTalking()
+    }
+
     @Environment(\.scenePhase) private var phase
     private var packetFile: URL {
         URL.applicationSupportDirectory.appending(path: "pending-voice")
@@ -543,11 +563,8 @@ struct VoiceChat: View {
                     Text("Dismissing won’t stop work on your Mac.").font(.footnote)
                 } else {
                     if !capture.problem.isEmpty { Text(capture.problem).font(.footnote) }
-                    TalkControl(capture: capture, followUp: !answer.isEmpty, start: {
-                        issue = ""
-                        speaker.stop()
-                        capture.begin()
-                    }, send: sendRecording)
+                    TalkControl(capture: capture, followUp: !answer.isEmpty,
+                                start: startTalking, send: sendRecording)
                     if !capture.busy {
                         if !answer.isEmpty {
                             WatchAudioButton(speaker: speaker, text: answer)
@@ -620,14 +637,28 @@ struct VoiceChat: View {
         .toolbar {
             if link != nil && !capture.busy && !waiting {
                 ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        WatchAudioSettings(speaker: speaker, forget: forget)
+                    Button {
+                        showingSettings = true
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
                 }
             }
         }
+        .navigationDestination(isPresented: $showingSettings) {
+            WatchAudioSettings(speaker: speaker, forget: forget)
+        }
+        .onOpenURL { url in
+            guard url == WatchTalk.url else { return }
+            faceTalk.request(url)
+            showingSettings = false
+            handleFaceTap()
+        }
+        .onAppear {
+            chatVisible = true
+            handleFaceTap()
+        }
+        .onChange(of: restored) { _, _ in handleFaceTap() }
         #endif
         .task(id: submission) {
             guard submission != nil else { return }
@@ -660,10 +691,19 @@ struct VoiceChat: View {
             speaker.routeChanged()
         }
         .onChange(of: phase) { _, state in
-            if state == .background && capture.busy { capture.cancel() }
-            if state == .active { speaker.refreshOutput() }
+            if state == .background {
+                faceTalk = WatchTalk()
+                if capture.busy { capture.cancel() }
+            }
+            if state == .active {
+                speaker.refreshOutput()
+                handleFaceTap()
+            }
         }
-        .onDisappear { capture.cancel() }
+        .onDisappear {
+            chatVisible = false
+            capture.cancel()
+        }
         #endif
         .onDisappear { speaker.stop() }
         #if !os(watchOS)
@@ -672,6 +712,7 @@ struct VoiceChat: View {
         }
         #endif
         .task {
+            guard !restored else { return }
             restore()
             #if DEBUG && targetEnvironment(simulator)
             #if os(watchOS)

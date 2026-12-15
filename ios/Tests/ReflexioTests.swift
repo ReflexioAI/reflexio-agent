@@ -4,6 +4,24 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testFaceTapRequiresOneFreshRequestAndActiveRestoredChat() {
+        let now = Date()
+        var tap = WatchTalk()
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url, at: now)
+        XCTAssertFalse(tap.consume(active: false, restored: true, ready: true))
+        XCTAssertFalse(tap.consume(active: true, restored: false, ready: true))
+        XCTAssertTrue(tap.consume(active: true, restored: true, ready: true))
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: false))
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url, at: now)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true, at: now.addingTimeInterval(11)))
+        tap.request(URL(string: "reflexio-watch://other")!)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+    }
+
     func testReplyOutputAuthorization() {
         let manual = ReplyOutput.once("watch")
         XCTAssertTrue(manual.accepts("watch", saved: ""))

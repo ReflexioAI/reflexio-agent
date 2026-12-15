@@ -130,8 +130,16 @@ On Apple Watch, tap the microphone, allow access, and speak for up to
 30 seconds. Tap **Send** or **Cancel**. For a short question, hold the
 microphone until you see **Release to send**. Slide away to cancel.
 At the time limit the recording waits for your decision. Tap **Ask more**
-to continue in the same chat. The circular **Talk to Reflexio** complication
-opens the app from the watch face. Recording requires a deliberate gesture.
+to continue in the same chat. To start from the watch face, touch and hold the face, tap
+**Edit**, swipe to **Complications**, select a slot and choose **Reflexio →
+Talk to Reflexio**. Press the Digital Crown to save. Circular, corner,
+rectangular and inline slots are supported on compatible faces.
+
+Tap the complication to open voice chat and start listening. Allow microphone
+access on first use. Tap **Send** or **Cancel**. Opening the app from the app
+grid leaves the microphone off. If pairing is required or delivery is pending,
+resolve that first and tap the microphone when ready. A face tap never sends
+a recording or discards a pending question.
 
 The Watch displays each answer. By default, it taps your wrist while the
 app is active. Turn on **Speak replies** in **Settings** to hear new answers

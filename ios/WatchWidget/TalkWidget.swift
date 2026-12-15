@@ -10,17 +10,43 @@ private struct Source: TimelineProvider {
     }
 }
 
+private struct TalkFace: View {
+    @Environment(\.widgetFamily) private var family
+
+    private var mark: some View {
+        Image("ReflexioMark").resizable().scaledToFit().widgetAccentable()
+    }
+
+    var body: some View {
+        Group {
+            switch family {
+            case .accessoryInline:
+                Label("Talk to Reflexio", systemImage: "mic.fill")
+            case .accessoryRectangular:
+                HStack(spacing: 7) {
+                    mark.frame(width: 28)
+                    Text("Talk to Reflexio").font(.headline).minimumScaleFactor(0.8)
+                }
+            case .accessoryCorner:
+                mark.widgetLabel("Reflexio")
+            default:
+                mark.padding(5)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Talk to Reflexio")
+        .widgetURL(WatchTalk.url)
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+}
+
 @main struct TalkWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ReflexioTalk", provider: Source()) { _ in
-            Image(systemName: "mic.fill")
-                .font(.title2)
-                .widgetAccentable()
-                .accessibilityLabel("Talk to Reflexio")
-                .containerBackground(.fill.tertiary, for: .widget)
+            TalkFace()
         }
         .configurationDisplayName("Talk to Reflexio")
-        .description("Open the microphone on your Watch.")
-        .supportedFamilies([.accessoryCircular])
+        .description("Tap to start listening. Choose Send when ready.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
