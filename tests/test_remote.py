@@ -159,10 +159,15 @@ def test_remote_cli(tmp_path, monkeypatch, capsys):
 @pytest.mark.unit
 def test_admission_status_changes(paired, monkeypatch, capsys):
     path, device, _ = paired
-    statuses = iter([403, 403, 429, 204, 403])
+    statuses = iter([403, 403, 429, 409, 204, 403, 200, 404])
 
     def handle(request):
-        return httpx.Response(next(statuses))
+        status = next(statuses)
+        if status == 200:
+            return httpx.Response(status, stream=httpx.ByteStream(b"invalid"))
+        if status == 404:
+            assert request.url.path == "/v1/reply"
+        return httpx.Response(status)
 
     client = httpx.Client
     monkeypatch.setattr(
@@ -172,7 +177,7 @@ def test_admission_status_changes(paired, monkeypatch, capsys):
 
     def pause(seconds):
         waits.append(seconds)
-        if len(waits) == 4:
+        if len(waits) == 6:
             path.unlink()
 
     monkeypatch.setattr(remote, "time", SimpleNamespace(time=time.time, sleep=pause))
@@ -180,5 +185,8 @@ def test_admission_status_changes(paired, monkeypatch, capsys):
     errors = capsys.readouterr().err
     assert errors.count("not approved") == 2
     assert errors.count("rate limit") == 1
+    assert "duplicate listener" in errors
+    assert "expired or missing" in errors
+    assert "relay unavailable" not in errors
     assert errors.count("relay connected") == 1
     assert device["key"] not in errors

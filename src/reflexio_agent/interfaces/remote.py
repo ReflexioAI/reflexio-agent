@@ -160,9 +160,13 @@ def listen(path, device, demo):
                 status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
                 reason = {
                     403: "Pairing not approved. Check the relay admission fingerprint.",
+                    409: "Another bridge is listening. Stop the duplicate listener.",
                     429: "Voice relay rate limit reached.",
                 }.get(status, "Voice relay unavailable. Check the address and connection.")
-                report(reason + " Retrying automatically.")
+                if status == 404 and exc.request.url.path == "/v1/reply":
+                    report("Relay request expired or missing. Check the answer on your Mac.")
+                else:
+                    report(reason + " Continuing to poll.")
                 time.sleep(2)
             else:
                 report("Voice relay connected.")
