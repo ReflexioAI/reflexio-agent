@@ -5,9 +5,16 @@ import AppIntents
 import WatchKit
 #endif
 
-@MainActor private final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
-    private let synth = AVSpeechSynthesizer()
-    @Published private(set) var reading = false
+@MainActor final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let synth: AVSpeechSynthesizer
+    @Published private var current: AVSpeechUtterance?
+    var reading: Bool { current != nil }
+
+    init(synth: AVSpeechSynthesizer = AVSpeechSynthesizer()) {
+        self.synth = synth
+        super.init()
+        synth.delegate = self
+    }
 
     #if os(watchOS)
     private let session = AVAudioSession.sharedInstance()
@@ -122,14 +129,19 @@ import WatchKit
         guard testing || VoiceCapture.output?.uid == allowed else { stop(); return }
         synth.usesApplicationAudioSession = true
         #endif
-        synth.delegate = self
-        reading = true
-        synth.speak(AVSpeechUtterance(string: answer))
+        guard !reading else { return }
+        let utterance = AVSpeechUtterance(string: answer)
+        current = utterance
+        synth.speak(utterance)
     }
 
     func stop() {
-        synth.stopSpeaking(at: .immediate)
-        reading = false
+        if reading { synth.stopSpeaking(at: .immediate) }
+        resetPlayback()
+    }
+
+    private func resetPlayback() {
+        current = nil
         #if os(watchOS)
         testing = false
         generation = UUID()
@@ -142,9 +154,53 @@ import WatchKit
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async { if !self.synth.isSpeaking { self.stop() } }
+        completed(utterance)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        completed(utterance)
+    }
+
+    // Retain the reference until the main queue compares identity. No speech
+    // properties cross threads, and the address cannot be reused meanwhile.
+    private struct Completion: @unchecked Sendable {
+        let utterance: AVSpeechUtterance
+    }
+
+    private nonisolated func completed(_ utterance: AVSpeechUtterance) {
+        // isSpeaking can lag the delegate. Ignore callbacks from an earlier play.
+        let completion = Completion(utterance: utterance)
+        DispatchQueue.main.async {
+            guard self.current === completion.utterance else { return }
+            self.resetPlayback()
+        }
     }
 }
+
+#if os(watchOS)
+private struct WatchAudioButton: View {
+    @ObservedObject var speaker: VoiceReader
+    let text: String
+    var test = false
+
+    var body: some View {
+        if speaker.preparing {
+            ProgressView("Connecting…")
+        } else if !speaker.outputName.isEmpty {
+            Button("Speak on \(speaker.outputName)") { speaker.allow() }
+            Text("Use this device for future replies.").font(.footnote)
+            Button("Cancel") { speaker.stop() }
+        } else if speaker.reading {
+            Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
+        } else {
+            Button(test ? "Test audio" : "Play reply", systemImage: "speaker.wave.2") {
+                speaker.prepare(text, test: test)
+            }
+        }
+        if !speaker.problem.isEmpty { Text(speaker.problem).font(.footnote) }
+    }
+}
+#endif
 
 struct VoiceChat: View {
     @State private var restored = false
@@ -161,22 +217,6 @@ struct VoiceChat: View {
     @State private var confirmForget = false
     #if os(watchOS)
     @StateObject private var capture = VoiceCapture()
-    @ViewBuilder private func audioButton(_ text: String, test: Bool = false) -> some View {
-        if speaker.preparing {
-            ProgressView("Connecting…")
-        } else if !speaker.outputName.isEmpty {
-            Button("Speak on \(speaker.outputName)") { speaker.allow() }
-            Text("Use this device for future replies.").font(.footnote)
-            Button("Cancel") { speaker.stop() }
-        } else if speaker.reading {
-            Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
-        } else {
-            Button(test ? "Test audio" : "Play reply", systemImage: "speaker.wave.2") {
-                speaker.prepare(text, test: test)
-            }
-        }
-        if !speaker.problem.isEmpty { Text(speaker.problem).font(.footnote) }
-    }
     @Environment(\.scenePhase) private var phase
     private var packetFile: URL {
         URL.applicationSupportDirectory.appending(path: "pending-voice")
@@ -316,7 +356,7 @@ struct VoiceChat: View {
                     }, send: sendRecording)
                     if !capture.busy {
                         if !answer.isEmpty {
-                            audioButton(answer)
+                            WatchAudioButton(speaker: speaker, text: answer)
                             Text(answer)
                         }
                     }
@@ -389,7 +429,7 @@ struct VoiceChat: View {
                     NavigationLink {
                         List {
                             Text(speaker.destination).font(.footnote)
-                            audioButton("", test: true)
+                            WatchAudioButton(speaker: speaker, text: "", test: true)
                             if let route = VoiceCapture.output, route.portName == speaker.destination {
                                 if route.uid != speaker.allowed {
                                     Button("Speak on \(route.portName)") { speaker.useCurrentOutput(route.uid) }

@@ -1,8 +1,38 @@
+import AVFoundation
 import XCTest
 import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    @MainActor func testSpeechCompletionAndReplay() async throws {
+        final class Speech: AVSpeechSynthesizer {
+            var last: AVSpeechUtterance?
+            override var isSpeaking: Bool { true }
+            override func speak(_ utterance: AVSpeechUtterance) { last = utterance }
+            override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
+        }
+        let synth = Speech()
+        let reader = VoiceReader(synth: synth)
+        reader.read("Sample")
+        let first = try XCTUnwrap(synth.last)
+        XCTAssertTrue(reader.reading)
+        reader.speechSynthesizer(synth, didFinish: first)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertFalse(reader.reading)
+
+        reader.read("Sample")
+        let second = try XCTUnwrap(synth.last)
+        reader.speechSynthesizer(synth, didCancel: first)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertTrue(reader.reading)
+        reader.speechSynthesizer(synth, didCancel: second)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertFalse(reader.reading)
+        reader.read("Replay")
+        reader.stop()
+        XCTAssertFalse(reader.reading)
+    }
+
     func testVoicePacketAndRetryBounds() throws {
         let link = try VoiceLink("https://example.invalid#rx1-" + String(repeating: "4", count: 64))
         let recording = Data(repeating: 1, count: 960000)
