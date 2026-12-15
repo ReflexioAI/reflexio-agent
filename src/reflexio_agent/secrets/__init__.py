@@ -3,6 +3,7 @@ from contextlib import suppress
 import keyring
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 _NATIVE = {
     "keyring.backends." + name
@@ -28,6 +29,6 @@ def credential(action: str, account: str, value: str = "") -> str:
         else:
             return backend.get_password("reflexio-agent", account) or ""
         with suppress(OSError):
-            (home() / "credentials.changed").touch()
+            internal(home(), "credentials.changed").touch()
         return ""
     raise NoKeychain("Unlock or configure the operating system credential store.")

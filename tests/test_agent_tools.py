@@ -81,7 +81,7 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     shell = Mock(return_value={"returncode": 0})
     monkeypatch.setattr(engine, "shell", shell)
     assert execute("run_tool", name="count") == {"returncode": 0}
-    shell.assert_called_once_with(tmp_path / "workspaces" / session.id, "wc -l")
+    shell.assert_called_once_with(tmp_path / ".internal/workspaces" / session.id, "wc -l")
     monkeypatch.setattr(engine, "invoke", lambda child, task, context: task.splitlines()[0])
     assert execute("workflow", name="weekly") == ["Collect", "Summarize"]
     assert execute("delegate", name="editor", task="Proofread") == ["Proofread"]
@@ -236,7 +236,9 @@ def test_memory_extraction_preserves_newer_edits(tmp_path, monkeypatch):
         save_memory("food", "Likes soup.", base)
     assert target("memory", "food").read_text() == "Likes sushi and tofu."
     assert base is not None
-    assert (tmp_path / "history" / "memory" / "food" / (base + ".md")).read_text() == "Likes sushi."
+    assert (
+        tmp_path / ".internal/history" / "memory" / "food" / (base + ".md")
+    ).read_text() == "Likes sushi."
 
 
 @pytest.mark.unit
@@ -275,7 +277,10 @@ def test_extraction_updates_only_visible_notes_with_user_evidence(tmp_path, monk
         {"memory": "food", "removed": True}
     ]
     assert not target("memory", "food").exists()
-    assert next((tmp_path / "history" / "memory" / "food").glob("*.md")).read_text() == "Sushi"
+    assert (
+        next((tmp_path / ".internal/history" / "memory" / "food").glob("*.md")).read_text()
+        == "Sushi"
+    )
     assert catalog.retrieve("!!!") == ""
     with pytest.raises(ValueError, match="text query"):
         catalog.retrieve(None)
@@ -509,7 +514,7 @@ def test_named_memory_show_and_undo(tmp_path, monkeypatch):
     save_memory("food-preferences", None, digest("Soup"))
     undo(name)
     assert path.read_text() == "Soup"
-    assert not (tmp_path / "learning").exists()
+    assert not (tmp_path / ".internal/learning").exists()
 
 
 @pytest.mark.parametrize("installed", [False, True])
@@ -521,7 +526,7 @@ def test_interrupted_memory_write_keeps_last_successful_undo(tmp_path, monkeypat
     save("topic", "A", None)
     save("topic", "B", components.digest("A"))
     note = target("memory", "topic")
-    interrupted = tmp_path / "history/memory/topic/latest.json" if installed else note
+    interrupted = tmp_path / ".internal/history/memory/topic/latest.json" if installed else note
     replace = components.os.replace
 
     def interrupt(source, destination):

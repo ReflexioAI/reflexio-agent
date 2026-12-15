@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.skills import metadata
 from reflexio_agent.workflows import steps
 
@@ -50,7 +51,7 @@ def propose(
         if kind == "workflows":
             steps(body)
     old = path.read_text() if path.exists() else None
-    folder = home() / "learning" / "candidates"
+    folder = internal(home(), "learning") / "candidates"
     identity = str(uuid4())
     record: dict[str, Any] = dict(
         id=identity,
@@ -79,7 +80,7 @@ def learned_revision(name, revision, before=None):
     overwrite it. Deletions count: a learned revocation leaves the revision None. The
     install must come from a turn that started `before` the turn now learning.
     """
-    folder = home() / "learning" / "candidates"
+    folder = internal(home(), "learning") / "candidates"
     latest = None
     for path in folder.iterdir() if folder.is_dir() else ():
         try:
@@ -118,7 +119,7 @@ def learned_revision(name, revision, before=None):
 
 def undone_since(name, since, kind="skills"):
     """Whether the user undid an automatic change to this component after `since`."""
-    folder = home() / "learning" / "candidates"
+    folder = internal(home(), "learning") / "candidates"
     for path in folder.iterdir() if folder.is_dir() else ():
         try:
             record = json.loads(path.read_text())
@@ -147,7 +148,7 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
 
     `turn` is the source turn's start time, so a later job can tell which turn came first.
     """
-    with FileLock(str(home() / "changes.lock")):
+    with FileLock(internal(home(), "changes.lock")):
         path = target(kind, name)
         old = path.read_text() if path.exists() else None
         if guard is not None:
@@ -161,14 +162,16 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
             _write(kind, name, body, expected)
         except Exception:
             # The component did not change, so its record must not count as installed.
-            (home() / "learning" / "candidates" / identity).unlink(missing_ok=True)
+            (internal(home(), "learning") / "candidates" / identity).unlink(missing_ok=True)
             raise
         return identity
 
 
 def apply(identity, *, restore_activity=None):
-    with FileLock(str(home() / "changes.lock")):
-        item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
+    with FileLock(internal(home(), "changes.lock")):
+        item = json.loads(
+            (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
+        )
         _write(
             item["kind"],
             item["name"],
@@ -183,13 +186,13 @@ def apply(identity, *, restore_activity=None):
 def show(identity):
     if identity.startswith("memory/"):
         return target("memory", identity.removeprefix("memory/")).read_text()
-    return (home() / "learning" / "candidates" / str(UUID(identity))).read_text()
+    return (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
 
 
 def undo(identity):
     if identity.startswith("memory/"):
         name = identity.removeprefix("memory/")
-        with FileLock(str(home() / "changes.lock")):
+        with FileLock(internal(home(), "changes.lock")):
             path = target("memory", name)
             _recover_history(name, digest(path.read_text() if path.exists() else None))
             marker = _history_file(name, "latest.json")
@@ -208,7 +211,9 @@ def undo(identity):
             marker.unlink()
             return {"kind": "memory", "name": name}
 
-    item = json.loads((home() / "learning" / "candidates" / str(UUID(identity))).read_text())
+    item = json.loads(
+        (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
+    )
     reverse = propose(
         item["kind"],
         item["name"],
@@ -222,7 +227,7 @@ def undo(identity):
         return apply(reverse, restore_activity=item.get("previous_activity"))
     except Exception:
         # A failed undo leaves no record, so it cannot affect later revision checks.
-        (home() / "learning" / "candidates" / reverse).unlink(missing_ok=True)
+        (internal(home(), "learning") / "candidates" / reverse).unlink(missing_ok=True)
         raise
 
 
@@ -268,7 +273,7 @@ def _recover_history(name, current):
 
 
 def _history_file(name, filename):
-    path = home() / "history" / "memory" / name / filename
+    path = internal(home(), "history") / "memory" / name / filename
     if path.resolve() != path:
         raise ValueError("Memory history must use local files")
     return path
@@ -287,5 +292,5 @@ def _replace_text(path, text):
 def save_memory(name, body, expected):
     if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
         raise ValueError("Invalid memory text")
-    with FileLock(str(home() / "changes.lock")):
+    with FileLock(internal(home(), "changes.lock")):
         _write("memory", name, body, expected, backup=True)

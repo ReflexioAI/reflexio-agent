@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from reflexio_agent.components import apply, show, undo
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.engine import run
@@ -33,7 +34,7 @@ def _record(path):
 
 def candidates():
     return sorted(
-        (home() / "learning" / "candidates").glob("*"),
+        (internal(home(), "learning") / "candidates").glob("*"),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )

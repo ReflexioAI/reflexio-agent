@@ -16,6 +16,7 @@ from keyring.errors import KeyringError
 from playwright._impl._driver import compute_driver_executable
 
 from reflexio_agent.configuration.permissions import PermissionRules, website_origin
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -298,7 +299,7 @@ def open_bridge(token, profile, *, background=True):
 
 class Chrome:
     def __init__(self, root):
-        self.enabled = root / "chrome-paired"
+        self.enabled = internal(root, "chrome-paired")
         self.rules = PermissionRules(root)
         self.tabs = {}
         self.conversation_sites: dict[str, set[str]] = {}

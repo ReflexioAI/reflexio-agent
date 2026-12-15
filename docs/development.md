@@ -139,7 +139,7 @@ open -n --env REFLEXIO_HOME="$profile" "./Reflexio Agent.app" --args --user-data
 ```
 
 Check provider setup, close the window, reopen it from the menu bar, then quit.
-The profile's service.url should disappear. Repeat with a CLI service already
+The profile's `.internal/state/service.url` should disappear. Repeat with a CLI service already
 running under the same REFLEXIO_HOME and confirm it survives app quit.
 The app and CLI share the same default profile at ~/.reflexio-agent.
 

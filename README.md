@@ -50,6 +50,20 @@ In the app or browser, open **Settings → AI providers** and connect an eligibl
 
 On a Mac, use **Settings → General → Keep Mac awake** for long runs with the display off. Choose **While service runs** for overnight availability, including gaps between scheduled tasks. [Mac sleep settings](docs/chat.md#keep-mac-awake)
 
+## Where your files live
+
+Open `~/.reflexio-agent/` on the service computer, or the folder selected by
+`REFLEXIO_HOME`. Your instructions, configuration, conversations, memory,
+skills, tools, tasks and optional pages stay at the top level. Folders appear
+as needed. Your connected Notes folder stays where you chose it.
+
+Before upgrading, quit older apps and stop the service with
+`reflexio-agent service stop`. Back up the whole folder, including hidden
+files. The first launch moves recognized bookkeeping files into `.internal/`.
+Keep this folder with your profile. It holds permissions, reminders, task
+details, file history and other state needed to restore your workspace.
+[Upgrade and recovery details](docs/configuration.md#profile-storage).
+
 ## Choose which pages to keep
 
 In desktop or web chat on the service computer, ask “Remove Dashboard and keep
@@ -180,7 +194,7 @@ CalDAV server or Markdown need a separate bridge.
 
 Click Tasks again or press Cmd/Ctrl+R or F5 to pick up external changes.
 Keep the UID when editing. Invalid files and conflicting UIDs are skipped.
-Reflexio keeps replaced and deleted files under `~/.reflexio-agent/.trash/`.
+Reflexio keeps replaced and deleted files under `~/.reflexio-agent/.internal/trash/`.
 Chat can read and change these tasks and may send task details to your AI
 provider. Share only the tasks folder with other apps. **Personal data**
 collections retain their own permissions and directory.
@@ -189,7 +203,7 @@ Existing Apple Reminders stay in Apple Reminders. To bring tasks across,
 export them as individual VTODO files into the folder. Reassign any work
 you want Reflexio to perform. Previous Apple assignments no longer run.
 Checklists, ownership, start time, chat links and run state stay private
-to this host in `task-state.json`. Imported tasks default to **Me**.
+to this host in `.internal/state/task-state.json`. Imported tasks default to **Me**.
 
 Check a task to finish it or reopen it under **Completed**. Completing a
 routine in Reflexio advances its due date and resets the checklist. Reflexio

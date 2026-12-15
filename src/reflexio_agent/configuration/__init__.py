@@ -4,6 +4,8 @@ from pathlib import Path
 import yaml
 from dotenv import dotenv_values
 
+from .storage import prepare
+
 _HOST_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
 
 
@@ -13,10 +15,16 @@ def host_search_path() -> str:
     return os.pathsep.join(dict.fromkeys([*paths, *_HOST_BIN_DIRS]))
 
 
-def home() -> Path:
+def profile_root() -> Path:
     path = Path(os.environ.get("REFLEXIO_HOME", "~/.reflexio-agent")).expanduser().resolve()
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
+
+
+def home() -> Path:
+    root = profile_root()
+    prepare(root)
+    return root
 
 
 def read_config() -> dict:

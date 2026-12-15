@@ -10,6 +10,7 @@ from contextlib import closing
 from datetime import datetime
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h|d)")
 _SECONDS = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -97,7 +98,7 @@ def record(connection, observed, limits, tokens=None, *, accepted=False):
     if not samples and not accepted:
         return
     try:
-        with closing(sqlite3.connect(home() / "usage.sqlite3")) as db, db:
+        with closing(sqlite3.connect(internal(home(), "usage.sqlite3"))) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS samples (
                 connection TEXT, metric TEXT, observed REAL, value TEXT,
                 PRIMARY KEY (connection, metric))""")
@@ -123,7 +124,7 @@ def record(connection, observed, limits, tokens=None, *, accepted=False):
 
 def snapshot(provider, connection):
     result = {"provider": provider, "tokens": None, "limits": [], "observed": None}
-    path = home() / "usage.sqlite3"
+    path = internal(home(), "usage.sqlite3")
     if connection and path.exists():
         try:
             with closing(sqlite3.connect(path)) as db:

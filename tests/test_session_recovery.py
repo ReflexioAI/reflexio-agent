@@ -57,7 +57,7 @@ def test_deleting_chat_reports_workspace_on_a_symlink(tmp_path, monkeypatch):
     folder = external / session.id
     folder.mkdir(parents=True)
     (folder / "draft.txt").write_text("keep")
-    (tmp_path / "workspaces").symlink_to(external, target_is_directory=True)
+    (tmp_path / ".internal/workspaces").symlink_to(external, target_is_directory=True)
     with pytest.raises(ValueError, match="workspace to a local directory"):
         change_session(session.id, "delete")
     assert not (session.path / "deleted").exists()
@@ -169,7 +169,7 @@ def test_delete_removes_transcript_and_attachments(tmp_path, monkeypatch):
     session = Session(str(uuid4()))
     session.add("1", "user", "My conversation")
     artifact = session.artifact(b"image", ".png")
-    workspace = tmp_path / "workspaces" / session.id
+    workspace = tmp_path / ".internal/workspaces" / session.id
     workspace.mkdir(parents=True)
     (workspace / "draft.txt").write_text("draft")
     backup = workspace.with_suffix(".previous")

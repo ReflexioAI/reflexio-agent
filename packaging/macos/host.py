@@ -7,6 +7,7 @@ import threading
 import httpx
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.interfaces.connection import open_client, read_link, verify_link
 from reflexio_agent.interfaces.service import control
 
@@ -25,8 +26,8 @@ def main():
     output = os.fdopen(os.dup(1), "w", buffering=1)
     with open(os.devnull, "w") as sink:
         os.dup2(sink.fileno(), 1)
-    first = not any(
-        (home() / name).exists() for name in ("config.yaml", ".env", "first-desktop-launch")
+    first = not internal(home(), "first-desktop-launch").exists() and not any(
+        (home() / name).exists() for name in ("config.yaml", ".env")
     )
 
     def client(owned=None):

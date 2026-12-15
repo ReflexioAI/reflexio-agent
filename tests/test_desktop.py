@@ -201,7 +201,7 @@ def test_linux_download_without_executable_is_rejected(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="missing the application executable"):
         desktop.open_window("private-url")
     assert commands == ["unzip"]
-    assert not any((tmp_path / "runtimes").glob("electron-*-linux-arm64"))
+    assert not any((tmp_path / ".internal/runtimes").glob("electron-*-linux-arm64"))
 
 
 @pytest.mark.unit

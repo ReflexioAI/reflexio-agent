@@ -153,8 +153,8 @@ def test_session_pages_filter_sort_and_count(tmp_path, monkeypatch):
     beta = _session(tmp_path, [("started", {"model": "b"}, 1), ("user", "beta", 1)], mtime=2_000)
     gamma = _session(tmp_path, [("user", "gamma", 1)], title="Gamma", mtime=3_000)
     (tmp_path / "sessions" / gamma / "archived").touch()
-    (tmp_path / "pins").mkdir()
-    (tmp_path / "pins" / beta).touch()
+    (tmp_path / ".internal/state/pins").mkdir(parents=True)
+    (tmp_path / ".internal/state/pins" / beta).touch()
 
     def ids(**params):
         return [row["id"] for row in dashboard.matches("sessions", params)]

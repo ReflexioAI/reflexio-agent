@@ -77,4 +77,4 @@ def test_title_is_set_once_under_its_lock(session):
         session.set_title("Trip plan")
     assert session.has_title()
     assert (session.path / "title.txt").read_text() == "Trip plan"
-    assert (session.path.parent.parent / "titles.changed").exists()
+    assert (session.path.parent.parent / ".internal/state/titles.changed").exists()

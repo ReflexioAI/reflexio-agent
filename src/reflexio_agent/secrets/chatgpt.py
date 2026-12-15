@@ -15,6 +15,7 @@ import jwt
 from filelock import FileLock
 
 from reflexio_agent.configuration import credential_slot, home, read_config
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
 
 ISSUER = "https://auth.openai.com"
@@ -23,8 +24,8 @@ SCOPE = "chatgpt.tokens.use.direct"
 
 
 def host():
-    path = home() / "chatgpt-host"
-    with FileLock(str(path) + ".lock"):
+    path = internal(home(), "chatgpt-host")
+    with FileLock(internal(home(), "chatgpt-host.lock")):
         if not path.exists():
             path.write_text("urn:uuid:" + str(uuid4()))
         return path.read_text().strip()
@@ -76,7 +77,7 @@ def login(account=None):
             self.wfile.write(b"Return to reflexio agent to finish sign-in.")
 
     with (
-        FileLock(str(home() / "chatgpt-auth.lock")),
+        FileLock(internal(home(), "chatgpt-auth.lock")),
         ThreadingHTTPServer(("127.0.0.1", 0), Callback) as srv,
     ):
         previous = json.loads(
@@ -138,7 +139,7 @@ def access_token() -> str:
 
 def grant(expected: tuple[str, str] | None = None, account=None) -> tuple[tuple[str, str], str]:
     account = account or selected_account()
-    with FileLock(str(home() / "chatgpt-auth.lock")):
+    with FileLock(internal(home(), "chatgpt-auth.lock")):
         stored = credential("get", account)
         if not stored:
             raise ValueError("Run reflexio-agent chatgpt login first")
@@ -158,7 +159,7 @@ def grant(expected: tuple[str, str] | None = None, account=None) -> tuple[tuple[
 
 
 def logout(account=None, *, forget=False):
-    with FileLock(str(home() / "chatgpt-auth.lock")):
+    with FileLock(internal(home(), "chatgpt-auth.lock")):
         account = account or selected_account()
         if forget and credential("get", account + ":registration"):
             credential("delete", account + ":registration")

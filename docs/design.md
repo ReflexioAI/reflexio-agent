@@ -45,13 +45,19 @@ are stored on the user's machine under `REFLEXIO_HOME`, which defaults to
 | Subagents | `subagents/` prepares delegated assignments. `core/` runs them. | `subagents/<name>/instructions.md` |
 | Workflows | `workflows/` validates workflow steps. `core/` runs them. | `workflows/<name>/workflow.json` |
 | Tools | `tools/` implements built-in tools and runs temporary and saved tool definitions. | Installed scripts in `tools/<name>/tool.sh` and explicitly saved generated definitions in `tools/<name>.json`. |
-| Personal data | `tools/personal.py` checks permissions for device context, file collections and approved integrations. File changes reuse Notes revision handling. | `permissions.json`, `personal/`, optional `personal-integrations.json` |
-| Notifications | The local Mac desktop polls the service for due alerts. Only local top-level chat can use the notify tool. | Preferences, schedules, watch baselines and the last 30 alerts in `notifications.json`. |
-| Tasks | `tools/tasks.py` handles local tasks and delegation. `tools/task_files.py` shares the Personal Data VTODO validator and Notes revision and trash operations. | `tasks/*.ics` stores one VTODO per UID, including dates, categories, priority, status and recurrence. `task-state.json` holds private checklists, conversation links and assignment state by UID. Host and approved workspace connections can delegate work. Changed instructions or interrupted runs require explicit retry. |
+| Personal data | `tools/personal.py` checks permissions for device context, file collections and approved integrations. File changes reuse Notes revision handling. | `.internal/state/permissions.json`, `personal/`, optional `personal-integrations.json` |
+| Notifications | The local Mac desktop polls the service for due alerts. Only local top-level chat can use the notify tool. | Preferences, schedules, watch baselines and the last 30 alerts in `.internal/state/notifications.json`. |
+| Tasks | `tools/tasks.py` handles local tasks and delegation. `tools/task_files.py` shares the Personal Data VTODO validator and Notes revision and trash operations. | `tasks/*.ics` stores one VTODO per UID, including dates, categories, priority, status and recurrence. `.internal/state/task-state.json` holds private checklists, conversation links and assignment state by UID. Host and approved workspace connections can delegate work. Changed instructions or interrupted runs require explicit retry. |
 | Notes | `tools/vault.py` reads and writes Markdown in the selected folder. | The connected folder, or `notes/` under the agent home if created in Reflexio. |
 
 The [capability pipeline plan](capability-pipelines.md) defines the proposed
 handler responsibilities and their starting interfaces.
+
+The [profile layout](configuration.md#profile-storage) keeps app-owned state
+under `.internal/`. The path registry in `configuration/storage.py` doubles as
+the migration allowlist. The first access in each process serializes migration
+with a profile lock, checks destinations and old locks, then renames entries
+in place. Sessions, components, Notes and portable task files stay in place.
 
 Each session records JSONL events and PNG artifacts. Workspaces are independent
 of session journals. Temporary shell tools and inline assignments work in
@@ -103,7 +109,7 @@ window. Remote clients and delegated runs receive no desktop controls.
 
 ### Mac sleep prevention
 
-The local service stores the host preference in `REFLEXIO_HOME/keep-awake`.
+The local service stores the host preference in `REFLEXIO_HOME/.internal/state/keep-awake`.
 It owns at most one `caffeinate -i -s -w <service-pid>` helper. Chat and task
 starts apply the policy immediately. The local HTTP server loop reconciles
 finished runs, terminal jobs and helper exits independently of client polling.

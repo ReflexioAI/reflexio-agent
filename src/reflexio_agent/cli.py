@@ -11,6 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session, reap_scratch, run_failed
 from reflexio_agent.interfaces.shared import send
@@ -167,7 +168,7 @@ def dispatch(p, a):
                 if model.get("visibility") == "list":
                     print(model["slug"], model.get("display_name", ""))
         else:
-            with FileLock(str(home() / "accounts.lock")):
+            with FileLock(internal(home(), "accounts.lock")):
                 warning = (chatgpt.login if a.action == "login" else chatgpt.logout)()
             if warning:
                 print(warning)
@@ -180,7 +181,7 @@ def dispatch(p, a):
         slot = selected_slot(config, provider, endpoint)
         name = config.get("accounts", {}).get(provider, {}).get(slot, "System default")
         value = getpass.getpass(f"API key for {name} ({endpoint}): ") if a.action == "set" else ""
-        with FileLock(str(home() / "accounts.lock")):
+        with FileLock(internal(home(), "accounts.lock")):
             if slot and slot not in read_config().get("accounts", {}).get(provider, {}):
                 p.error("The selected account was removed.")
             result = credential(a.action, credential_slot(config, provider, endpoint), value)

@@ -10,6 +10,7 @@ import numpy as np
 
 from reflexio_agent.components import digest
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 logger = logging.getLogger(__name__)
 MODEL = "local/multilingual-e5-small"
@@ -97,7 +98,7 @@ def semantic_matches(entries, query, requests, *, expansion=""):
     if not isinstance(base, str) or not base:
         return []
     try:
-        cache = home() / "memory-search.sqlite3"
+        cache = internal(home(), "memory-search.sqlite3")
         if not entries:
             if cache.is_file():
                 with closing(sqlite3.connect(cache, timeout=1)) as db, db:

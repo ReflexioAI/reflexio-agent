@@ -12,6 +12,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import credential_slot, home, settings
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, split_document_turn
 from reflexio_agent.core.sessions import RUN_COMPLETE, Session, run_completed
@@ -45,7 +46,7 @@ def linked_note(session: Session, root):
 
 @contextmanager
 def note_commit(session: Session):
-    config = FileLock(str(home() / "config.lock"))
+    config = FileLock(internal(home(), "config.lock"))
     while True:
         with session.learning_commit():
             try:

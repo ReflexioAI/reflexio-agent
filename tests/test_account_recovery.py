@@ -79,4 +79,4 @@ def test_failed_atomic_write_preserves_original(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="read only"):
         setup.write_config({"model": "new"})
     assert read_config() == {"model": "old"}
-    assert list(tmp_path.iterdir()) == [tmp_path / "config.yaml"]
+    assert {p.name for p in tmp_path.iterdir()} == {"config.yaml", ".internal"}

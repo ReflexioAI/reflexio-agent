@@ -40,8 +40,8 @@ def launcher(root):
 
 @pytest.mark.integration
 def test_packaged_service_lifecycle(tmp_path):
-    record = tmp_path / "service.url"
-    record.write_text("stale")
+    record = tmp_path / ".internal/state/service.url"
+    (tmp_path / "service.url").write_text("stale")
     with launcher(tmp_path) as owner:
         assert owner["managed"] and owner["setup"]
         link = record.read_text()
