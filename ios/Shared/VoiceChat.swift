@@ -40,7 +40,8 @@ struct VoiceChat: View {
     @State private var confirmForget = false
     #if os(watchOS)
     @StateObject private var capture = VoiceCapture()
-    @AppStorage("watchSpeakPrivately") private var speakPrivately = true
+    @AppStorage("watchSpokenOutput") private var spokenOutput = ""
+    @State private var output = VoiceCapture.output
     @Environment(\.scenePhase) private var phase
     private var packetFile: URL {
         URL.applicationSupportDirectory.appending(path: "pending-voice")
@@ -141,7 +142,7 @@ struct VoiceChat: View {
             message = ""
             #if os(watchOS)
             WKInterfaceDevice.current().play(.success)
-            if speakPrivately && VoiceCapture.headphones {
+            if VoiceCapture.output?.uid == spokenOutput {
                 speaker.read(String(answer.prefix(420)))
             }
             #else
@@ -253,12 +254,23 @@ struct VoiceChat: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         List {
-                            Toggle("Speak with headphones", isOn: $speakPrivately)
+                            if let output {
+                                Toggle("Speak on \(output.portName)", isOn: Binding(
+                                    get: { spokenOutput == output.uid },
+                                    set: { enabled in
+                                        spokenOutput = enabled ? output.uid : ""
+                                        if !enabled { speaker.stop() }
+                                    }
+                                ))
+                            } else {
+                                Text("Connect headphones to enable spoken replies.").font(.footnote)
+                            }
                             Button("Forget this Mac", role: .destructive) { confirmForget = true }
                                 .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
                                     Button("Forget", role: .destructive) { forget() }
                                 }
                         }.navigationTitle("Settings")
+                            .onAppear { output = VoiceCapture.output }
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
@@ -286,7 +298,8 @@ struct VoiceChat: View {
         #if os(watchOS)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
             let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || !VoiceCapture.headphones {
+            output = VoiceCapture.output
+            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || output?.uid != spokenOutput {
                 speaker.stop()
             }
         }

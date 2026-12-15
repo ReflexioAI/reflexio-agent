@@ -19,11 +19,13 @@ final class VoiceCapture: ObservableObject {
     private let session = AVAudioSession.sharedInstance()
     var busy: Bool { preparing || recording }
 
-    static var headphones: Bool {
+    // The port type alone cannot distinguish headphones from a speaker.
+    static var output: AVAudioSessionPortDescription? {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        return !outputs.isEmpty && outputs.allSatisfy {
-            [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones].contains($0.portType)
-        }
+        guard outputs.count == 1, let port = outputs.first, !port.uid.isEmpty,
+              [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones].contains(port.portType)
+        else { return nil }
+        return port
     }
 
     func begin() {
@@ -101,10 +103,14 @@ final class VoiceCapture: ObservableObject {
 
     func finish() throws -> Data {
         defer { cancel() }
-        guard let recorder, recorder.isRecording || finished else { throw VoiceLink.Failure.invalid }
+        guard let recorder else { throw VoiceLink.Failure.invalid }
+        // The recorder can finish between meter ticks. Accept the full clip
+        // even before the next tick, but never send a partial interruption.
+        let stopped = !recorder.isRecording && !finished
         recorder.stop()
         let source = try AVAudioFile(forReading: file, commonFormat: .pcmFormatInt16, interleaved: false)
-        guard source.processingFormat.sampleRate == 16000, source.length >= 4000,
+        guard !stopped || source.length >= 480000,
+              source.processingFormat.sampleRate == 16000, source.length >= 4000,
               let buffer = AVAudioPCMBuffer(pcmFormat: source.processingFormat,
                                             frameCapacity: AVAudioFrameCount(min(source.length, 480000)))
         else { throw VoiceLink.Failure.invalid }
@@ -169,10 +175,10 @@ struct TalkControl: View {
             }
             .onEnded { value in
                 defer { pressed = nil; holding = false }
-                guard let pressed, capture.recording else { return }
+                guard let pressed else { return }
                 if abs(value.translation.height) > 45 || abs(value.translation.width) > 65 {
                     capture.cancel()
-                } else if holding && value.time.timeIntervalSince(pressed) >= 0.5 {
+                } else if capture.recording && holding && value.time.timeIntervalSince(pressed) >= 0.5 {
                     send()
                 }
             })
