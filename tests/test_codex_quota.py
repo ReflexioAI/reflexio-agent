@@ -79,9 +79,15 @@ def test_cli_protocol_reads_quota_without_starting_a_turn(tmp_path, monkeypatch)
     import os
     import sys
 
+    from reflexio_agent import configuration
+
+    # A Finder launch has neither the npm launcher nor its interpreter on PATH.
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(configuration, "_HOST_BIN_DIRS", (str(tmp_path),))
+    (tmp_path / "quota-runtime").symlink_to(sys.executable)
     cli = tmp_path / "codex"
     cli.write_text(
-        f"#!{sys.executable}\n"
+        "#!/usr/bin/env quota-runtime\n"
         """import json, sys
 assert sys.argv[1:] == ["app-server", "--listen", "stdio://"]
 def receive(method):
@@ -99,8 +105,8 @@ sys.stdin.read()
 """
     )
     cli.chmod(0o755)
-    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
     account, report = asyncio.run(quota._read())
+    assert os.environ["PATH"] == "/usr/bin:/bin"
     assert account["type"] == "chatgpt"
     assert quota.quota_windows(report) == [{"label": "Primary", "reset": None, "used": 8}]
 
