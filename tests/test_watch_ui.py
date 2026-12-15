@@ -18,6 +18,8 @@ def test_watch_popup(chat_page: Page, tmp_path):
             route.fulfill(json={"state": "idle", "prompt": True})
         elif action == "cancel" and "error" in state:
             route.abort()
+        elif action == "disconnect" and actions.count("disconnect") == 1:
+            route.fulfill(json={"error": "Couldn’t unpair. Try again."})
         elif action in {"cancel", "disconnect"}:
             route.fulfill(json={"state": "idle"})
         else:
@@ -51,6 +53,12 @@ def test_watch_popup(chat_page: Page, tmp_path):
     assert "confirm" not in actions and "claim" not in actions
     page.locator("#watchOpen").click()
     page.get_by_text("Manage Watch", exact=True).click()
-    page.get_by_role("button", name="Disconnect Watch").click()
-    page.get_by_role("button", name="Disconnect", exact=True).click()
+    unpair = page.get_by_role("button", name="Unpair Watch")
+    unpair.click()
+    expect(page.locator("#watchHint")).to_have_text("Couldn’t unpair. Try again.")
+    expect(unpair).to_be_enabled()
+    assert actions.count("disconnect") == 1
+    unpair.click()
+    expect(dialog).to_be_hidden()
+    assert actions.count("disconnect") == 2
     expect(page.get_by_role("button", name="Connect Apple Watch")).to_be_visible()

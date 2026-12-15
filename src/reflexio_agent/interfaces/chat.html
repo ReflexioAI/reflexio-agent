@@ -197,7 +197,7 @@
     <p id="watchHint" role="status"></p>
     <details id="watchManage" hidden>
       <summary>Manage Watch</summary>
-      <button type="button" id="watchDisconnect">Disconnect Watch</button>
+      <button type="button" id="watchDisconnect">Unpair Watch</button>
     </details>
     <button type="button" id="watchCancel">Cancel</button>
   </dialog>
@@ -2610,6 +2610,7 @@
         watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
       } finally {
         if (action === "cancel") watchDialog.close();
+        if (action === "disconnect") watchDisconnect.disabled = false;
         watchBusy = false;
         const present = watchPresentPending && canPromptWatch();
         watchPresentPending = false;
@@ -2643,10 +2644,10 @@
       watchManage.open = false;
       if (watchState === "paired") renderWatch({state: "paired"});
     };
-    el("#watchDisconnect").onclick = async () => {
-      if (await showMessagePopup(localize("Disconnect this Apple Watch? Your chat stays on this Mac."), localize("Disconnect"))) {
-        await updateWatch("disconnect");
-      }
+    const watchDisconnect = el("#watchDisconnect");
+    watchDisconnect.onclick = () => {
+      watchDisconnect.disabled = true;
+      void updateWatch("disconnect");
     };
     const watchReady = local && "{{watch_ready}}" === "true";
     if (watchReady) {

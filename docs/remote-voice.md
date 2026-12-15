@@ -56,7 +56,8 @@ The Watch uses Wi-Fi or cellular. You can leave the iPhone at home.
    connection, regardless of whether the Watch is currently online.
 
 Each approved Mac has one Watch slot. To change Watches or stop access,
-open the Watch icon and choose **Manage Watch → Disconnect Watch**. Previously accepted work can finish.
+open the Watch icon and choose **Manage Watch → Unpair Watch**. One click
+revokes access on the Mac without another prompt. Previously accepted work can finish.
 Chats stay on the Mac. **Forget this Mac** on the Watch removes the local
 Keychain item and pending message. Use both steps before pairing again.
 If an invitation expires, choose **Try again**. If a final confirmation is
