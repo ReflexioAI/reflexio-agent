@@ -31,15 +31,19 @@ def key(title):
     ).hexdigest()
 
 
-def inbox(action="list", entries=(), identity="", changes=None):
+def inbox(action="list", entries=(), identity="", changes=None, check=None):
     """Serialize decisions with task creation, including concurrent device submissions."""
     with FileLock(internal(home(), "tasks.lock")):
-        path = internal(home(), "task-state.json").with_name("task-suggestions.json")
+        if check:
+            check()
+        path = internal(home(), "task-suggestions.json")
         state = json.loads(path.read_text()) if path.exists() else {"items": {}, "dismissed": []}
         items = state["items"]
-        existing = {key(t["title"]) for t in tasks._apply("list", {}, {}, None, None)["items"]}
+        existing = {key(t["title"]) for t in tasks._apply("list", {}, {}, None, check)["items"]}
         for uid in existing:
             items.pop(uid, None)
+        if action in {"accept", "dismiss"} and identity not in items:
+            raise tasks.StaleTask("Refresh suggestions.")
         if action == "accept":
             entry = items[identity]
             draft = {**entry["fields"], **{k: v for k, v in (changes or {}).items() if k in KEYS}}
@@ -51,7 +55,7 @@ def inbox(action="list", entries=(), identity="", changes=None):
                 extra["session"] = entry["session"]
             if entry.get("note"):
                 extra["note"] = entry["note"]
-            tasks._apply("create", data, extra, None, None)
+            tasks._apply("create", data, extra, None, check)
         if action in {"accept", "dismiss"}:
             items.pop(identity)
             state["dismissed"] = [*state["dismissed"][-499:], identity]
@@ -150,7 +154,7 @@ def propose(data, model):
 
 
 def automatic(enabled=None):
-    path = internal(home(), "task-state.json").with_name("suggest-new-chats")
+    path = internal(home(), "suggest-new-chats")
     if enabled is True:
         path.touch()
     elif enabled is False:

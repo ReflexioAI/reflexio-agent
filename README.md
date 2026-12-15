@@ -292,7 +292,12 @@ visible it checks for changes every five seconds outside edits. Use **Task
 activity** to answer a question, approve a specific step, redirect, pause
 or inspect evidence and run history. A task approval grants no new tool
 permissions. A follow-up continues in the same isolated workspace so earlier files are available.
-You can also respond, approve a specific step or accept a result in chat.
+Chat can also list, accept or dismiss suggestions, preview a day plan,
+respond to questions, approve a specific step or accept a result even
+when the optional Tasks page is removed. Removing the page keeps the
+factory copy, task files, private state, scheduled work and existing
+preferences, including automatic suggestions. Restore it in Settings to
+change the automatic suggestion preference.
 Enable **Review before completion** to require acceptance of the result.
 A monitor checks a condition at intervals of at least 15 minutes while
 the service is running. Set **After** to begin checking on completion of

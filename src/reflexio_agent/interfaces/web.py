@@ -64,7 +64,6 @@ from reflexio_agent.models.choices import choices, options, resolve, save_defaul
 from reflexio_agent.secrets import credential
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
-    day_plan,
     gmail,
     notifications,
     personal,
@@ -1254,18 +1253,6 @@ def serve(
                     and type(fields.get("enabled")) is bool
                 ):
                     return self.reply(200, {"automatic": task_assist.automatic(fields["enabled"])})
-                if access.workspace and action in {"suggestions", "dismiss", "accept_suggestion"}:
-                    operation = {
-                        "suggestions": "list",
-                        "dismiss": "dismiss",
-                        "accept_suggestion": "accept",
-                    }[action]
-                    return self.reply(
-                        200,
-                        task_assist.inbox(
-                            operation, identity=args.get("item_id", ""), changes=fields
-                        ),
-                    )
                 if access.workspace and action in {"capture", "advise", "plan"}:
                     try:
                         model = (
@@ -1276,9 +1263,7 @@ def serve(
                         if action == "plan":
                             return self.reply(
                                 200,
-                                day_plan.plan(
-                                    tasks.execute({"op": "list"})["items"], fields, model
-                                ),
+                                tasks.execute({**fields, "op": "plan"}, model=model),
                             )
                         result = (
                             task_assist.advise if action == "advise" else task_assist.propose

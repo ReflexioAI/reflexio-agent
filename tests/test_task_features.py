@@ -504,3 +504,40 @@ def test_chat_continues_work_with_files():
     assert (
         internal(home(), "workspaces") / initial["run"] / "draft.txt"
     ).read_text() == "First Second"
+
+
+def test_chat_reviews_drafts_without_tasks_page():
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.engine import Environment
+    from reflexio_agent.interfaces import pages
+
+    pages.change("remove", "tasks")
+    session = Session(str(uuid4()))
+    env = Environment(
+        session,
+        None,
+        SimpleNamespace(check=lambda: None),
+        None,
+        None,
+        capabilities=Capabilities(task_access=True),
+    )
+
+    def chat(op, **fields):
+        return env.dispatch("tasks", {"op": op, **fields}, "")
+
+    for title in ("Mail card", "Water plants"):
+        chat("suggest", title=title, reason="From chat")
+    first, second = chat("suggestions")["items"]
+    assert "session" not in first
+    chat("accept_suggestion", id=first["id"], owner="reflexio", title="Send card")
+    chat("dismiss", id=second["id"])
+    assert not chat("suggestions")["items"]
+    assert "rows" in chat("plan", **{"from": "08:00", "to": "17:00"})
+    with pytest.raises(tasks.StaleTask):
+        tasks.sidebar("accept_suggestion", item_id=first["id"])
+    with pytest.raises(tasks.SharingDenied):
+        tasks.execute({"op": "suggestions"}, paired=True)
+    pages.change("restore", "tasks")
+    (item,) = tasks.sidebar("read")["items"]
+    assert item["title"] == "Send card" and item.get("owner", "me") == "me"
+    assert item["session"] == session.id

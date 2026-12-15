@@ -159,11 +159,34 @@ class SharingDenied(PermissionError):
     pass
 
 
+SUGGESTIONS = {"suggestions": "list", "accept_suggestion": "accept", "dismiss": "dismiss"}
 DECISIONS = {"reviewed", "respond", "approve", "accept", "skip", "pause_run"}
 
 
-def execute(args, check=None, session=None, *, paired=False):
-    if args.get("op") == "suggest" and session and not paired:
+def execute(args, check=None, session=None, *, paired=False, model=None):
+    op = args["op"]
+    if paired and (op in SUGGESTIONS or op in {"suggest", "plan"}):
+        raise SharingDenied
+    if op == "plan":
+        from reflexio_agent.tools.day_plan import plan
+
+        if check:
+            check()
+        return plan(execute({"op": "list"})["items"], {"default": 30, **args}, model)
+    if op in SUGGESTIONS:
+        from reflexio_agent.tools.task_assist import inbox
+
+        result = inbox(SUGGESTIONS[op], identity=args.get("id", ""), changes=args, check=check)
+        if not check:
+            return result
+        if op != "suggestions":
+            return {"action": op, "id": args["id"]}
+        drafts = [
+            {k: v for k, v in entry.items() if k in {"id", "source", "reason", "fields"}}
+            for entry in result["items"]
+        ]
+        return _page(drafts, args)
+    if op == "suggest" and session:
         from reflexio_agent.tools.task_assist import inbox, suggestion
 
         if check:
@@ -173,9 +196,8 @@ def execute(args, check=None, session=None, *, paired=False):
             {"session": session, "source": str(args.get("source", "Chat"))[:500]},
             args.get("reason", ""),
         )
-        inbox("add", [entry])
+        inbox("add", [entry], check=check)
         return {"suggested": True}
-    op = args["op"]
     if op in DECISIONS:
         if paired:
             raise SharingDenied
@@ -206,27 +228,30 @@ def execute(args, check=None, session=None, *, paired=False):
         result = _apply(op, data, extra, args.get("revision"), check, paired=paired)
     if op == "list" and check:
         items = sorted(result["items"], key=lambda item: item["done"])
-        revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
-        offset = 0
-        if cursor := args.get("cursor"):
-            version, _, position = str(cursor).partition(":")
-            if version != revision or not position.isdecimal():
-                raise ValueError("The list changed. Read it again from the first page.")
-            offset = int(position)
-        page = []
-        length = 0
-        for item in items[offset : offset + 25]:
-            length += len(json.dumps(item, ensure_ascii=False))
-            if length > 12000 and page:
-                break
-            page.append(item)
-        end = offset + len(page)
-        return {
-            "skipped": result["skipped"],
-            "items": page,
-            "next_cursor": f"{revision}:{end}" if end < len(items) else None,
-        }
+        return {"skipped": result["skipped"], **_page(items, args)}
     return result
+
+
+def _page(items, args):
+    revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
+    offset = 0
+    if cursor := args.get("cursor"):
+        version, _, position = str(cursor).partition(":")
+        if version != revision or not position.isdecimal():
+            raise ValueError("The list changed. Read it again from the first page.")
+        offset = int(position)
+    page = []
+    length = 0
+    for item in items[offset : offset + 25]:
+        length += len(json.dumps(item, ensure_ascii=False))
+        if length > 12000 and page:
+            break
+        page.append(item)
+    end = offset + len(page)
+    return {
+        "items": page,
+        "next_cursor": f"{revision}:{end}" if end < len(items) else None,
+    }
 
 
 def _save(path, store):
@@ -431,7 +456,7 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             raise SharingDenied
         if action in {"edit", "complete", "reopen"} and not (fields or {}).get("revision"):
             raise StaleTask("Refresh Tasks.")
-    if action in DECISIONS:
+    if action in DECISIONS or action in SUGGESTIONS:
         return execute({**(fields or {}), "op": action, "id": item_id}, paired=paired)
     if action == "download":
         return task_files.download(item_id)
