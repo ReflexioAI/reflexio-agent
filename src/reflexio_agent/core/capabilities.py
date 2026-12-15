@@ -18,6 +18,8 @@ class Capabilities:
 
     # The client renders fenced rich-html replies.
     html_preview: bool = False
+    # Observations for the running chat only. Never included in model messages.
+    show_frame: Callable[[str, str, bytes], None] | None = None
     # Asks the user to approve browser origins, private handoffs and apps.
     browser_prompt: Callable[..., Any] | None = None
     # The host's paired Chrome profile; used only while pairing is enabled.

@@ -985,6 +985,22 @@
     "Default model": "기본 모델",
     "Use default": "기본값 사용",
     "This provider will receive your messages and relevant chat history.": "메시지와 관련 채팅 기록이 이 제공업체에 전송됩니다.",
-    "Provider": "제공업체"
+    "Provider": "제공업체",
+    "Expand live preview": "실시간 미리보기 확대",
+    "Close live preview": "실시간 미리보기 닫기",
+    "Latest task snapshot": "최근 작업 화면",
+    "Live preview": "실시간 미리보기",
+    "Allow once with window preview": "이번만 허용하고 창 미리보기",
+    "Opened page": "페이지 열림",
+    "Clicked": "클릭함",
+    "Filled field": "입력함",
+    "Scrolled": "스크롤함",
+    "Inspected": "확인함",
+    "Captured window": "창 캡처됨",
+    "Checked window": "창 확인함",
+    "Brought window forward": "창을 앞으로 가져옴",
+    "Updated field": "필드 업데이트됨",
+    "Inserted text": "텍스트 삽입됨",
+    "Activated control": "컨트롤 활성화됨"
   }
 }

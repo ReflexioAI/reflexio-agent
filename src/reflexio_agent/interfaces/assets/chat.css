@@ -827,6 +827,20 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #commandMenu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #commandDescription { position: fixed; z-index: 4; overflow: auto; overflow-wrap: anywhere; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); box-shadow: 0 3px 14px rgb(0 0 0 / 12%); font-size: .8125rem; }
 
+#previewDock { flex: none; width: min(calc(100% - 32px), 740px); margin: 6px auto; }
+#previewOpen { display: flex; gap: 12px; align-items: center; text-align: start; max-width: 100%; padding: 6px 12px 6px 6px; border-radius: 14px; background: var(--card); }
+#previewOpen:hover { background: var(--accent); }
+#previewOpen img { width: clamp(86px, 24vw, 134px); aspect-ratio: 16 / 10; object-fit: contain; background: var(--page); border: 1px solid var(--line); border-radius: 9px; }
+#previewOpen span { display: grid; gap: 4px; min-width: 0; }
+#previewOpen strong, #previewViewer strong { font-size: 14px; font-weight: 600; }
+#previewOpen small, #previewViewer small { color: var(--subtle); font-size: 12px; overflow-wrap: anywhere; }
+#previewOpen small::before, #previewViewer small::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: light-dark(#218250, #6fd69a); }
+#previewOpen svg { color: var(--subtle); margin-inline-start: auto; }
+#previewViewer { padding: 0; background: var(--card); color: var(--ink); width: min(1120px, 96vw); max-height: 94dvh; border: 1px solid var(--line); border-radius: 16px; overflow: auto; }
+#previewViewer::backdrop { background: rgb(0 0 0 / 56%); }
+#previewViewer > div { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; }
+#previewViewer button { margin-inline-start: auto; width: 38px; height: 38px; font-size: 22px; padding: 0; background: transparent; border: 0; }
+#previewViewer img { display: block; width: 100%; max-height: calc(90dvh - 54px); object-fit: contain; background: var(--page); }
 #runActivity { flex: none; width: min(calc(100% - 48px), 740px); margin: 4px auto; color: var(--subtle); font-size: .875rem; }
 #runActivity::before { content: ""; display: inline-block; width: .55em; height: .55em; margin-inline-end: .65em; border-radius: 50%; background: currentColor; }
 @media (prefers-reduced-motion: no-preference) {

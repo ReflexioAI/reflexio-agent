@@ -147,3 +147,11 @@ on a conflict and reload the current row after a successful change.
 Confirm before discarding a modified draft. Group retirement, restoration and deletion under **Manage specialist**.
 
 Show automatic specialist changes in the same compact notice as learned skills. Offer **Undo** on the notice and keep manual editing and deletion in Dashboard.
+
+### Live work in chat
+
+Use one compact thumbnail above the composer. Label it with the app and latest
+action, and pair the status dot with text. Enlarge in a keyboard-dismissible
+read-only dialog that follows the same image. Keep approvals in the chat flow.
+Clear the viewer on handoff, session change, backgrounding or turn end.
+Never add a preview for each step to the conversation history.

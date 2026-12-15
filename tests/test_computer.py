@@ -27,11 +27,27 @@ def desktop(monkeypatch):
     computer = Computer()
     approve = Mock()
 
-    def run(op, **kwargs):
+    def run(op, *, show_frame=None, **kwargs):
         args = {"op": op, "snapshot": computer.snapshot, **kwargs}
-        return computer.execute(args, approve, Mock())
+        return computer.execute(args, approve, Mock(), show_frame)
 
     return run, mac, attributes, approve
+
+
+@pytest.mark.unit
+def test_window_preview_requires_opt_in(desktop):
+    run, mac, _, approve = desktop
+    show = Mock()
+    (window,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=window, show_frame=show)
+    mac.capture.assert_not_called()
+    assert approve.call_args.args[1]["can_preview"]
+    approve.side_effect = lambda _, details, *args: details.update(preview=True)
+    run("inspect", app="TextEdit", window=window, show_frame=show)
+    show.assert_called_once_with("TextEdit", "inspect", b"image")
+    mac.capture.side_effect = ValueError("unavailable")
+    assert run("raise", show_frame=show)["verification"] == "unverified"
+    show.assert_called_with("TextEdit", "raise", b"")
 
 
 @pytest.mark.unit
@@ -189,8 +205,22 @@ def test_computer_approval(chat_page):
     expect(chat_page.get_by_text("Replace field contents", exact=True)).to_be_visible()
     expect(chat_page.get_by_text('"New agenda"', exact=True)).to_be_visible()
     expect(chat_page.get_by_role("button", name="Always allow this app")).to_have_count(0)
-    chat_page.get_by_role("button", name="Decline").click()
+    chat_page.get_by_role("button", name="Decline", exact=True).click()
     expect(chat_page.get_by_text("Computer use request declined.")).to_be_visible()
+    message.fill("computer Update")
+    message.press("Enter")
+    with chat_page.expect_response("**/preview/*") as fetched:
+        chat_page.get_by_role("button", name="Allow once with window preview").click()
+    assert fetched.value.headers["cache-control"] == "no-store"
+    chat_page.locator("#previewOpen").click()
+    expect(chat_page.locator("#previewViewer strong")).to_have_text("TextEdit")
+    chat_page.keyboard.press("Escape")
+    chat_page.get_by_role("button", name="Decline", exact=True).click()
+    expect(chat_page.locator("#previewOpen")).to_be_hidden()
+    assert (
+        chat_page.request.get(fetched.value.url, headers=fetched.value.request.headers).status
+        == 404
+    )
 
 
 @pytest.mark.unit

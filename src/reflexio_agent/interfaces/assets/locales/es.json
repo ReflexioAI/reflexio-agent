@@ -985,6 +985,22 @@
     "Default model": "Modelo predeterminado",
     "Use default": "Usar predeterminado",
     "This provider will receive your messages and relevant chat history.": "Este proveedor recibirá tus mensajes y el historial de chat pertinente.",
-    "Provider": "Proveedor"
+    "Provider": "Proveedor",
+    "Expand live preview": "Ampliar vista en directo",
+    "Close live preview": "Cerrar vista en directo",
+    "Latest task snapshot": "Última captura de la tarea",
+    "Live preview": "Vista en directo",
+    "Allow once with window preview": "Permitir una vez con vista de la ventana",
+    "Opened page": "Página abierta",
+    "Clicked": "Clic realizado",
+    "Filled field": "Campo rellenado",
+    "Scrolled": "Desplazamiento",
+    "Inspected": "Inspección realizada",
+    "Captured window": "Ventana capturada",
+    "Checked window": "Ventana revisada",
+    "Brought window forward": "Ventana en primer plano",
+    "Updated field": "Campo actualizado",
+    "Inserted text": "Texto insertado",
+    "Activated control": "Control activado"
   }
 }

@@ -1,6 +1,6 @@
 import sys
 
-from reflexio_agent.configuration.permissions import WECHAT_APPS, app_path, installed_apps
+from reflexio_agent.configuration.permissions import OPTIONAL_APPS, app_path, installed_apps
 from reflexio_agent.tools.shell import command
 
 
@@ -10,7 +10,7 @@ def open_app(name, approve, check):
     approve("app", name, None)
     check()
     target = app_path(name)
-    if name in WECHAT_APPS:
+    if name in OPTIONAL_APPS:
         from reflexio_agent.tools.mac_control import validate_bundle
 
         validate_bundle(name)
