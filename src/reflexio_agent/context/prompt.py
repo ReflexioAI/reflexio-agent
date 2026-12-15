@@ -76,6 +76,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "\n\nThe vault tool accesses the Markdown notes folder selected in Settings → Notes. "
             'In run_code use call("vault", op="list", path="")["entries"] for name/type '
             'pairs (note or folder) or call("vault", op="read", path="...")["content"]. '
+            'call("vault", op="search", query="...")["content"] returns matching passages. '
             "Use vault(op=search, query) to find relevant passages. Cite paths and headings. "
             "Use vault(op=list, optional path, optional offset) to list a folder, following "
             "next_offset when needed. Use vault(op=read, path) for a note's content and revision. "

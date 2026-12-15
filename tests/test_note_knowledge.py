@@ -93,10 +93,12 @@ def test_review_and_suggestions(library):
     (library / "Very old.md").write_text("repetition " * 12)
     os.utime(library / "Very old.md", (1, 1))
     (library / "Other.md").write_text("repetition " * 12 + "\n[[Projects/Complete]]")
+    (library / "Single.md").write_text(("long text " * 12 + "\n") * 2 + "Color: blue\nColor: red")
     (library / "Archive").mkdir()
     (library / "Archive/Old.md").write_text("archived")
     scope = notes.handle({"op": "list"})["scope"]
     issues = notes.handle(dict(op="review", scope=scope))["items"]
+    assert all(row["path"] != row["other"] for row in issues)
     assert {row["kind"] for row in issues} == {
         "Possible conflict",
         "Repeated passage",
@@ -151,6 +153,8 @@ def test_answers_only_use_selected_revisions(library, monkeypatch):
 @pytest.mark.e2e
 @pytest.mark.browser
 def test_review_and_link_controls(library, chat_page):
+    original = "[[Launch]] [[Launc]] [[Launc.md#Date|Schedule]] ![[Launc]]"
+    (library / "Update.md").write_text(original)
     p = chat_page
     q = p.locator
     q("#openNotes").click()
@@ -160,10 +164,12 @@ def test_review_and_link_controls(library, chat_page):
     p.get_by_text("Undo", exact=True).first.click()
     p.get_by_text("Repair link", exact=True).click()
     expect(q("#flowBody")).to_contain_text("Saved")
-    assert "[[Launc]]" not in (library / "Update.md").read_text()
+    assert (
+        library / "Update.md"
+    ).read_text() == "[[Launch]] [[Launch]] [[Launch.md#Date|Schedule]] ![[Launc]]"
     q("#flowBody button").click()
     expect(q("#noteFlow")).to_be_hidden()
-    assert "[[Launc]]" in (library / "Update.md").read_text()
+    assert (library / "Update.md").read_text() == original
     q("#noteList button:first-child").filter(has_text="Launch.md").click()
     q("#noteRead").click()
     expect(q("#noteConnections")).to_contain_text("Backlinks")
@@ -194,6 +200,9 @@ def test_resurface_capture_and_topic(library, chat_page):
     q("#newChat").click()
     draft.fill("When is the launch date?")
     expect(q("#noteHint")).to_contain_text("Related note")
+    q("#noteHint button").first.click()
+    expect(q("#noteReader blockquote")).to_contain_text("Launch date")
+    q("#noteClose").click()
     q("#noteHint button").last.click()
     draft.fill("")
     draft.fill("Tell me the launch date")
@@ -230,6 +239,9 @@ def test_resurface_capture_and_topic(library, chat_page):
     q("#askNotes").click()
     q("#flowBody input:not([type=checkbox])").fill("Launch")
     p.get_by_label("Launch", exact=True).check()
+    p.get_by_label("Launch", exact=True).uncheck()
+    expect(q("#flowBody > button")).to_be_disabled()
+    p.get_by_label("Launch", exact=True).check()
     q("#flowBody > button").click()
     q("#flowBody p button").click()
     expect(q("#noteReader blockquote")).to_have_text("April")
@@ -239,6 +251,20 @@ def test_resurface_capture_and_topic(library, chat_page):
     p.get_by_text("Create topic", exact=True).click()
     expect(q("#flowBody")).to_contain_text("Saved")
     assert "[[Launch]]" in (library / "Topics/Launch.md").read_text()
+    q("#flowClose").click()
+    q("#reviewNotes").click()
+    q("#flowBody").get_by_text("Check for conflicts", exact=True).click()
+    expect(q("#flowBody select")).to_have_value("audit")
+    q("#flowBody select").select_option("ask")
+    q("#flowBody input:not([type=checkbox])").fill("When?")
+    q('.note-sources input[value="Launch.md"]').check()
+    q("#flowBody > button").click()
+    q("#flowBody").get_by_text("Save to Notes", exact=True).click()
+    q("#flowBody select").select_option("new")
+    q("#flowBody input").fill("Evidence.md")
+    q("#flowBody button.primary").click()
+    expect(q("#flowBody")).to_contain_text("Saved")
+    assert "April [1]" in (library / "Evidence.md").read_text()
 
 
 @pytest.mark.e2e
@@ -247,8 +273,8 @@ def test_review_refresh_and_archive(library, chat_page):
     root = library
     (root / "Projects").mkdir()
     (root / "Projects/Project.md").write_text("Status: done")
-    (root / "Topics").mkdir()
-    topic = root / "Topics/Schedule.md"
+    (root / "Topics/Team").mkdir(parents=True)
+    topic = root / "Topics/Team/Schedule (2026).md"
     topic.write_text("Keep my changes\n[[Launch]]")
     os.utime(topic, (1, 1))
     p = chat_page
@@ -261,6 +287,9 @@ def test_review_refresh_and_archive(library, chat_page):
     q("#flowBody").get_by_text("Undo", exact=True).click()
     expect(q("#noteFlow")).to_be_hidden()
     assert (root / "Projects/Project.md").exists()
+    q("#noteSearch").click()
+    q("#findNotes").fill("Project")
+    expect(q("#noteList > div")).to_have_count(1)
     q("#reviewNotes").click()
     p.get_by_text("Review merge", exact=True).first.click()
     expect(q(".note-sources input:checked")).to_have_count(2)
@@ -269,7 +298,19 @@ def test_review_refresh_and_archive(library, chat_page):
     p.get_by_text("Update a topic", exact=True).first.click()
     expect(q(".note-sources input:checked")).to_have_count(2)
     expect(q("#flowBody select")).to_have_value("topic")
+
+    def generate(route):
+        if route.request.post_data_json["op"] == "topic":
+            route.fulfill(json={"answer": "April [1]", "sources": [{"path": "Launch.md"}]})
+        else:
+            route.continue_()
+
+    p.route("**/notes", generate)
+    q("#flowBody > button").click()
+    p.get_by_text("Append update", exact=True).click()
+    expect(q("#flowBody")).to_contain_text("Saved")
     assert topic.read_text().startswith("Keep my changes")
+    assert "April [1]" in topic.read_text()
     q("#flowClose").click()
     q("#reviewNotes").click()
     p.get_by_text("Repair link", exact=True).wait_for()

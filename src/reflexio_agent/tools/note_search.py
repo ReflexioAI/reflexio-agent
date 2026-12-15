@@ -163,7 +163,7 @@ class Index:
             vec = embed(query)
             for row, vector in self.vectors.items():
                 similarity = float(vector @ vec)
-                if similarity >= 0.48 or row in scores:
+                if similarity >= 0.33 or row in scores:
                     scores[row] = scores.get(row, 0) + similarity
         hits = []
         for path, doc in self.docs.items():
@@ -177,9 +177,11 @@ class Index:
                 "SELECT heading,body FROM chunks WHERE rowid=?", (best,)
             ).fetchone() or ("", "")
             if exact and query.casefold() not in piece.casefold():
-                start = max(0, doc["text"].casefold().find(query.casefold()) - 200)
-                piece = doc["text"][start : start + 1200]
-                heading = ""
+                offset = doc["text"].casefold().find(query.casefold())
+                if offset >= 0:
+                    start = max(0, offset - 200)
+                    piece = doc["text"][start : start + 1200]
+                    heading = ""
             hits.append(
                 dict(
                     path=path,

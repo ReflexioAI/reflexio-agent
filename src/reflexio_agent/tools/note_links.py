@@ -74,7 +74,7 @@ def review(docs):
         seen[key] = path
         for line in text.splitlines():
             paragraph = " ".join(line.casefold().split())
-            if len(paragraph) >= 80 and paragraph in paragraphs:
+            if len(paragraph) >= 80 and paragraph in paragraphs and paragraphs[paragraph] != path:
                 yield path, "Repeated passage", paragraphs[paragraph], line[:200]
                 break
             paragraphs[paragraph] = path
@@ -82,7 +82,7 @@ def review(docs):
             label, value = match[1].casefold(), match[2]
             if label in {"status", "reflexio_session", "aliases", "tags", "date", "title"}:
                 continue
-            if label in decisions and decisions[label][1] != value:
+            if label in decisions and decisions[label][0] != path and decisions[label][1] != value:
                 other, previous = decisions[label]
                 yield path, "Possible conflict", other, f"{match[1]} · {previous} / {value}"[:250]
             decisions[label] = (path, value)

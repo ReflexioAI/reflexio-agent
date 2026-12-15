@@ -148,8 +148,22 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
         button("+ " + value,() => { if (!snippet.value.includes(value)) snippet.value += "\n\n"+value; }))),saveButton);
   }
 
-  function askNotes(initial = "", mode = "ask", preselect = []) {
+  async function askNotes(initial = "", mode = "ask", preselect = []) {
     const version = start("Ask Notes");
+    const existingTopic = mode === "topic" ? preselect[0] : null;
+    feedback.textContent = localize("Loading…");
+    let catalog;
+    try { catalog = await request("list"); }
+    catch (error) {
+      if (version === flowVersion) feedback.textContent = error.message;
+      return;
+    }
+    if (version !== flowVersion) return;
+    if (catalog.scope !== scope || preselect.some(path => !catalog.items.some(item => item.path === path))) {
+      feedback.textContent = localize("Reopen Notes and try again.");
+      return;
+    }
+    feedback.textContent = "";
     const question = node("input",""), choices = node("div",""), output = node("div","");
     const operation = node("select","");
     for (const [key,title] of [["ask","Ask a question"],["topic","Update a topic"],["audit","Check for conflicts"]]) {
@@ -181,9 +195,12 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       }
       if (op !== "topic") output.append(answer);
       for (const [i,hit] of result.sources.entries()) output.append(button("["+(i+1)+"] "+hit.path,() => showPassage(hit)));
+      const title = query.replace(/[^\p{L}\p{N} -]/gu,"").trim().slice(0,80);
+      const target = existingTopic || "Topics/"+title+".md";
+      const prior = catalog.items.find(item => item.path === target);
       const markdown = result.answer + "\n\n" + result.sources.map((hit,i) =>
-        "["+(i+1)+"] "+(op === "topic" && hit.path === "Topics/"+query+".md" ? localize("Previous version") : wiki(hit.path))).join("\n");
-      if (op === "topic") topicDraft(query,markdown,output,version);
+        "["+(i+1)+"] "+(op === "topic" && hit.path === target ? localize("Previous version") : wiki(hit.path))).join("\n");
+      if (op === "topic") topicDraft(title,target,prior,markdown,output,version);
       else output.append(button("Save to Notes",() => capture(markdown,"")));
       output.scrollIntoView({block:"nearest"});
     },true);
@@ -191,8 +208,8 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       selected.clear();
       choices.replaceChildren();
       const query = question.value.trim().toLowerCase();
-      const matches = new Set(items.filter(item => (item.path+" "+item.preview).toLowerCase().includes(query)));
-      const candidates = [...matches,...items.filter(item => !matches.has(item))];
+      const matches = new Set(catalog.items.filter(item => (item.path+" "+item.preview).toLowerCase().includes(query)));
+      const candidates = [...matches,...catalog.items.filter(item => !matches.has(item))];
       for (const item of candidates) {
         const box = node("input","");
         box.type = "checkbox";
@@ -243,14 +260,11 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     question.focus();
   }
 
-  function topicDraft(query,markdown,output,version) {
-    const title = query.replace(/[^\p{L}\p{N} -]/gu,"").trim().slice(0,80);
-    if (!title) {
+  function topicDraft(title,target,prior,markdown,output,version) {
+    if (!prior && !title) {
       feedback.textContent = localize("Enter a topic name.");
       return;
     }
-    const target = "Topics/"+title+".md";
-    const prior = items.find(item => item.path===target);
     const proposal = node("textarea","");
     proposal.value = markdown;
     output.append(field(target,proposal),button(prior ? "Append update" : "Create topic",async () => {
@@ -310,7 +324,12 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
           const previous = await request("read",{path:issue.path,render:false});
           if (version !== flowVersion) return;
           if (previous.revision !== issue.revision) throw new Error("The note changed. Reopen it before editing.");
-          const content = previous.content.replaceAll(wiki(issue.detail),() => wiki(issue.other));
+          const content = previous.content.replace(/(?<!!)\[\[([^\]\n|#]+)([#|][^\]\n]*)?\]\]/g,
+            (match,name,suffix) => {
+              if (name.replace(/\.md$/,"") !== issue.detail) return match;
+              const target = name.endsWith(".md") ? issue.other : issue.other.replace(/\.md$/,"");
+              return "[[" + target + (suffix || "") + "]]";
+            });
           if (content===previous.content) return edit(issue.path);
           const result = await request("update",{path:issue.path,revision:issue.revision,content});
           if (version === flowVersion) saved(issue.path,result.revision,previous);

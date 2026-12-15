@@ -37,3 +37,56 @@ The optional local model handles English paraphrases. Keyword and substring
 search remain available for other languages. The browser asks for approval
 before sending selected excerpts for synthesis. Review flags are leads for
 inspection. Topic updates and suggested merges require a user decision.
+
+## Acceptance record, December 15, 2026
+
+I used an isolated agent profile, synthetic Markdown including this checklist,
+the local service, Chromium, Potion Base 8M and Qwen2.5 7B Instruct running
+through a local OpenAI-compatible endpoint. I compared saved files with the
+originals. These checks cover the shared application on Linux.
+
+- [x] **Search and Ask Notes.** “Car repair” surfaced an automobile maintenance
+  note. “Unicorn zoology” had no results. “When is the new launch date?”
+  returned May 2, replacing April 1. The inline reference opened the revised
+  passage. Uncited output was rejected. The validator checks reference numbers.
+  Users still need to verify the meaning of the cited text.
+- [x] **Capture.** Saved an assistant reply to Inbox with its conversation ID,
+  saved just “Launch decision” to a suggested path and appended to an existing
+  note. An intervening external edit blocked the stale append.
+- [x] **Connections.** Verified backlinks and suggestions in the reader.
+  The browser test applied a suggested tag and checked the saved Markdown.
+  Suggested links and tags require explicit acceptance.
+- [x] **Topics.** A brief included references to both sources. After a manual
+  edit and a new launch date, Review flagged a newer source. A dated update
+  included June 3 and retained the edit. Review compares modification times.
+  A source with an equal or older timestamp requires a manual refresh.
+- [x] **Review.** The seeded examples surfaced all seven issue types in step 5.
+  Conflict analysis identified April 1 versus May 2. Repairing a broken link
+  and archiving a completed project both allowed undo. Dismissal and stale
+  revision checks worked. Automatic checks run on opening Notes and every
+  five minutes while visible. A merge suggestion is an editable synthesis.
+  Originals stay in place.
+- [x] **Resurfacing.** With suggestions enabled, the draft showed a related
+  note. Include inserted a quoted passage. Dismiss and an unrelated draft
+  left the draft alone. Workspace access checks also run in the LAN suite.
+
+Checked desktop and 390-pixel layouts, light and dark appearances, Escape,
+switching folders during an edit and removing and restoring the page across
+service restarts. The Markdown survived. With the page absent, the CLI agent called vault
+search and reported the correct dates and filenames for both launch notes.
+
+### Evaluation boundaries
+
+I used three synthetic sets of 20 short English notes with one intended match
+per paraphrase. Recall at five on the first set improved from 15/20 to 19/20.
+The next set initially scored 15/20. After tuning the minimum vector similarity
+to 0.33, those development sets scored 20/20 and 18/20. The third, held-out
+set scored 20/20. All 60 exact duplicates were detected across the three runs
+with no false positives among the modified copies. This measures exact copies
+only. Repeated passages are reported separately.
+
+An initial local timing run on 10,000 short synthetic files took 2.84 seconds
+to index and search. The warm p95 for 20 exact-title searches was 186 ms.
+This excludes rendering the library. The live checks above demonstrate edit
+preservation, citations and changed decisions on a small fixture. They do
+not establish general citation accuracy or superseded-fact detection rates.

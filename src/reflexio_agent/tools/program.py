@@ -87,9 +87,11 @@ def drive(process, code, previous, check, execute):
             raise ValueError("Program exceeded 16 tool calls.")
         if not isinstance(args, dict) or not (
             tool in ("read", "list_tools")
-            or (tool == "vault" and args.get("op") in ("read", "list"))
+            or (tool == "vault" and args.get("op") in ("read", "list", "search"))
         ):
-            raise ValueError("Programs may only read components, list tools or list/read notes.")
+            raise ValueError(
+                "Programs may only read components, list tools or list, search or read notes."
+            )
         payload = execute({"tool": tool, "args": args})["result"]
         if isinstance(payload, dict) and "error" in payload:
             raise ValueError(str(payload["error"]))
