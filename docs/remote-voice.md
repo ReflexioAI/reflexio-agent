@@ -104,9 +104,12 @@ to continue in the same chat. The circular **Talk to Reflexio** complication
 opens the app from the watch face. Recording requires a deliberate gesture.
 
 The Watch displays the answer and signals completion with a haptic while
-the app is running. Replies are silent by default. Connect AirPods, open
-the gear and enable **Speak on** for that specific output. The Watch reads
-up to 420 characters on that output. Removing it stops playback. For hands-free use, try
+the app is running. Replies are silent by default. Connect AirPods to the
+Watch. Tap **Play reply**, or use **Settings → Test audio** without sending
+a question. Choose **Speak on** for the named output to play the sample or
+reply and remember the device. The Watch reads up to 420 characters on that
+output. Removing it stops playback. Use **Stop using** in Settings to forget
+that preference even when the device is disconnected. For hands-free use, try
 “Siri, ask Reflexio.” The system handles Siri audio independently.
 
 On iPhone, tap **Dictate or type**, enter your message, then tap **Send**.

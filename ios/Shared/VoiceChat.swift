@@ -9,7 +9,84 @@ import WatchKit
     private let synth = AVSpeechSynthesizer()
     @Published private(set) var reading = false
 
+    #if os(watchOS)
+    private let session = AVAudioSession.sharedInstance()
+    @Published private(set) var preparing = false
+    @Published var outputName = ""
+    @Published var problem = ""
+    private var candidate = ""
+    private var sample = ""
+    private var active = false
+    private var generation = UUID()
+    @AppStorage("watchSpokenOutput") var allowed = ""
+    @AppStorage("watchSpokenName") var savedName = ""
+
+    func prepare(_ text: String, automatic: Bool = false) {
+        guard !preparing, !reading, !automatic || !allowed.isEmpty else { return }
+        problem = ""
+        preparing = true
+        let id = generation
+        Task {
+            do {
+                try session.setCategory(.playback, mode: .default, policy: automatic ? .default : .longFormAudio)
+                let activated = try await session.activate(options: [])
+                guard id == generation else {
+                    if activated { try? session.setActive(false) }
+                    return
+                }
+                active = activated
+                preparing = false
+                guard activated, let route = VoiceCapture.output else { throw VoiceLink.Failure.offline }
+                if route.uid == allowed {
+                    read(String(text.prefix(420)))
+                } else if automatic {
+                    stop()
+                } else {
+                    sample = text
+                    candidate = route.uid
+                    outputName = route.portName
+                }
+            } catch {
+                guard id == generation else { return }
+                stop()
+                if !automatic { problem = "Connect your AirPods to the Watch and try again." }
+            }
+        }
+    }
+
+    func allow() {
+        guard let route = VoiceCapture.output, route.uid == candidate else { stop(); return }
+        allowed = route.uid
+        savedName = route.portName
+        let text = sample
+        candidate = ""
+        outputName = ""
+        sample = ""
+        read(String(text.prefix(420)))
+    }
+
+    func disable() {
+        allowed = ""
+        savedName = ""
+        stop()
+    }
+
+    func routeChanged(_ notification: Notification) {
+        let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        if reading || !candidate.isEmpty {
+            let expected = reading ? allowed : candidate
+            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || VoiceCapture.output?.uid != expected {
+                stop()
+            }
+        }
+    }
+    #endif
+
     func read(_ answer: String) {
+        #if os(watchOS)
+        guard VoiceCapture.output?.uid == allowed else { stop(); return }
+        synth.usesApplicationAudioSession = true
+        #endif
         synth.delegate = self
         reading = true
         synth.speak(AVSpeechUtterance(string: answer))
@@ -18,10 +95,18 @@ import WatchKit
     func stop() {
         synth.stopSpeaking(at: .immediate)
         reading = false
+        #if os(watchOS)
+        generation = UUID()
+        preparing = false
+        candidate = ""
+        outputName = ""
+        sample = ""
+        if active { try? session.setActive(false); active = false }
+        #endif
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async { self.reading = false }
+        DispatchQueue.main.async { if !self.synth.isSpeaking { self.stop() } }
     }
 }
 
@@ -40,8 +125,22 @@ struct VoiceChat: View {
     @State private var confirmForget = false
     #if os(watchOS)
     @StateObject private var capture = VoiceCapture()
-    @AppStorage("watchSpokenOutput") private var spokenOutput = ""
-    @State private var output = VoiceCapture.output
+    @ViewBuilder private func audioButton(_ text: String, test: Bool = false) -> some View {
+        if speaker.preparing {
+            ProgressView("Connecting…")
+        } else if !speaker.outputName.isEmpty {
+            Button("Speak on \(speaker.outputName)") { speaker.allow() }
+            Text("Use this device for future replies.").font(.footnote)
+            Button("Cancel") { speaker.stop() }
+        } else if speaker.reading {
+            Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
+        } else {
+            Button(test ? "Test audio" : "Play reply", systemImage: "headphones") {
+                speaker.prepare(text)
+            }
+        }
+        if !speaker.problem.isEmpty { Text(speaker.problem).font(.footnote) }
+    }
     @Environment(\.scenePhase) private var phase
     private var packetFile: URL {
         URL.applicationSupportDirectory.appending(path: "pending-voice")
@@ -142,9 +241,7 @@ struct VoiceChat: View {
             message = ""
             #if os(watchOS)
             WKInterfaceDevice.current().play(.success)
-            if VoiceCapture.output?.uid == spokenOutput {
-                speaker.read(String(answer.prefix(420)))
-            }
+            speaker.prepare(answer, automatic: true)
             #else
             if aloud { speaker.read(answer) }
             #endif
@@ -181,10 +278,10 @@ struct VoiceChat: View {
                         capture.begin()
                     }, send: sendRecording)
                     if !capture.busy {
-                        if speaker.reading {
-                            Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
+                        if !answer.isEmpty {
+                            audioButton(answer)
+                            Text(answer)
                         }
-                        if !answer.isEmpty { Text(answer) }
                     }
                 }
                 #else
@@ -254,23 +351,18 @@ struct VoiceChat: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         List {
-                            if let output {
-                                Toggle("Speak on \(output.portName)", isOn: Binding(
-                                    get: { spokenOutput == output.uid },
-                                    set: { enabled in
-                                        spokenOutput = enabled ? output.uid : ""
-                                        if !enabled { speaker.stop() }
-                                    }
-                                ))
-                            } else {
-                                Text("Connect headphones to enable spoken replies.").font(.footnote)
+                            audioButton("Reflexio is ready.", test: true)
+                            if !speaker.allowed.isEmpty {
+                                Button("Stop using \(speaker.savedName.isEmpty ? "saved device" : speaker.savedName)") {
+                                    speaker.disable()
+                                }
                             }
                             Button("Forget this Mac", role: .destructive) { confirmForget = true }
                                 .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
                                     Button("Forget", role: .destructive) { forget() }
                                 }
                         }.navigationTitle("Settings")
-                            .onAppear { output = VoiceCapture.output }
+                            .onDisappear { speaker.stop() }
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
@@ -297,11 +389,7 @@ struct VoiceChat: View {
         }
         #if os(watchOS)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
-            let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-            output = VoiceCapture.output
-            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || output?.uid != spokenOutput {
-                speaker.stop()
-            }
+            speaker.routeChanged(notification)
         }
         .onChange(of: phase) { _, state in
             if state == .background && capture.busy { capture.cancel() }
