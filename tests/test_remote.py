@@ -361,3 +361,16 @@ def test_voice_poll_releases_listener_and_does_not_resubmit(monkeypatch):
     speech.deadline = 0
     assert speech.fetch(b"b", 0) == b""
     assert jobs[1].cancelled()
+
+
+@pytest.mark.unit
+def test_speech_job_checks_deadline_without_polling(monkeypatch):
+    from reflexio_agent.interfaces import remote_speech
+
+    timeline = iter([12, 8, 11])
+    monkeypatch.setattr(remote_speech, "time", SimpleNamespace(monotonic=lambda: next(timeline)))
+    calls = []
+    monkeypatch.setattr(remote_speech, "render", lambda *args: calls.append(args) or b"late")
+    assert not remote_speech._render_before(10, "elevenlabs", "queued")
+    assert not remote_speech._render_before(10, "elevenlabs", "slow")
+    assert calls == [("elevenlabs", "slow")]

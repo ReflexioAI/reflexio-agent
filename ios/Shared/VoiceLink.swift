@@ -109,7 +109,9 @@ struct VoiceLink {
                 guard let packet = box.combined else { throw Failure.invalid }
                 let chunk = try await link.exchange(Turn(packet: packet, sent: start), timeout: 35)
                 if index == 0 && chunk == Data("WAIT".utf8) {
-                    try await Task.sleep(for: .milliseconds(500))
+                    // Each poll uses three relay admissions. Together with the
+                    // host's 1.5 s wait, this preserves capacity for the clip.
+                    try await Task.sleep(for: .milliseconds(1500))
                     continue
                 }
                 guard (38...64037).contains(chunk.count), chunk.starts(with: "AUD1".utf8),
