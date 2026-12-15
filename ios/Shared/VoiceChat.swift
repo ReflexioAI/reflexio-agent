@@ -56,6 +56,7 @@ struct VoiceChat: View {
             let candidate = try VoiceLink(setup)
             try VoicePairing.save(setup)
             link = candidate
+            if let pending { message = candidate.draft(for: pending) ?? "" }
             setup = ""
             issue = ""
         } catch { issue = error.localizedDescription }
