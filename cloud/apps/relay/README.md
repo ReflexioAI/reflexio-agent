@@ -48,7 +48,8 @@ Use a role approved for this account. The script needs the following Lightsail
 actions in us-west-2. Allow list operations as required by AWS and restrict
 mutations to the pilot where supported.
 
-- Read with GetInstances, GetInstance, GetStaticIps, GetBlueprints and GetBundles.
+- Read with GetInstances, GetInstance, GetOperation, GetInstancePortStates,
+  GetStaticIps, GetBlueprints and GetBundles.
 - Create with CreateInstances, PutInstancePublicPorts, AllocateStaticIp and
   AttachStaticIp. The names are `reflexio-voice-relay` and
   `reflexio-voice-relay-ip`. No IAM edits or other environment access are needed.

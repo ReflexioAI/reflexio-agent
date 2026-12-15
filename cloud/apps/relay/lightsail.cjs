@@ -39,6 +39,27 @@ async function deploy({ account, file, create, call = aws, check = unusedHost, s
   }
   const userData = bootstrap(file);
   const api = (...args) => call("lightsail", ...args);
+  async function apply(action, ...args) {
+    const result = api(action, ...args);
+    const operations = result.operations ?? [result.operation];
+    if (!operations.length || operations.some(op => !op?.id)) {
+      throw new Error(action + " returned no operation ID");
+    }
+    for (let attempt = 0; attempt <= 60; attempt++) {
+      const pending = operations.filter(op => !["Succeeded", "Completed"].includes(op.status));
+      if (!pending.length) return;
+      if (pending.some(op => op.status === "Failed" || op.isTerminal)) {
+        throw new Error(action + " failed. Inspect the pilot in Lightsail.");
+      }
+      if (attempt === 60) throw new Error(action + " timed out");
+      await sleep(5000);
+      for (const op of pending) {
+        const { operation } = api("get-operation", "--operation-id", op.id);
+        if (operation?.id !== op.id) throw new Error("Unexpected Lightsail operation");
+        operations[operations.indexOf(op)] = operation;
+      }
+    }
+  }
   const inventory = () => {
     if (api("get-instances").instances.some(i => i.name === name) ||
         api("get-static-ips").staticIps.some(i => i.name === ipName)) {
@@ -58,7 +79,7 @@ async function deploy({ account, file, create, call = aws, check = unusedHost, s
   console.log(region, name, plan.bundleId, "monthly base USD", plan.price);
   if (!create) return;
   inventory();
-  api("create-instances", "--instance-names", name, "--availability-zone", region + "a",
+  await apply("create-instances", "--instance-names", name, "--availability-zone", region + "a",
     "--blueprint-id", blueprint.blueprintId, "--bundle-id", plan.bundleId,
     "--ip-address-type", "ipv4", "--user-data", userData);
   console.log("Creation requested. Inspect Lightsail if setup stops here.");
@@ -66,10 +87,16 @@ async function deploy({ account, file, create, call = aws, check = unusedHost, s
   for (let i = 0; i < 60; i++) {
     await sleep(5000);
     if (instance().state.name !== "running") continue;
-    api("put-instance-public-ports", "--instance-name", name,
+    await apply("put-instance-public-ports", "--instance-name", name,
       "--port-infos", "fromPort=443,toPort=443,protocol=tcp,cidrs=0.0.0.0/0");
-    api("allocate-static-ip", "--static-ip-name", ipName);
-    api("attach-static-ip", "--static-ip-name", ipName, "--instance-name", name);
+    const { portStates } = api("get-instance-port-states", "--instance-name", name);
+    const open = portStates.filter(port => port.state === "open");
+    if (open.length !== 1 || open[0].fromPort !== 443 || open[0].toPort !== 443 ||
+        open[0].protocol !== "tcp" || !open[0].cidrs?.includes("0.0.0.0/0")) {
+      throw new Error("HTTPS-only firewall not confirmed");
+    }
+    await apply("allocate-static-ip", "--static-ip-name", ipName);
+    await apply("attach-static-ip", "--static-ip-name", ipName, "--instance-name", name);
     for (let n = 0; n < 30; n++) {
       await sleep(2000);
       const current = instance();

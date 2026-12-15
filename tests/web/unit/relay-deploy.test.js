@@ -14,6 +14,8 @@ test("Lightsail pilot refuses unsafe plans and only creates on explicit request"
   writeFileSync(file, fingerprint);
   const changes = [];
   const account = "123456789012";
+  let fail;
+  const polls = [];
   let price = 7;
   let occupied = false;
   const options = {
@@ -34,7 +36,19 @@ test("Lightsail pilot refuses unsafe plans and only creates on explicit request"
         case "get-instance": return { instance: {
           state: { name: "running" }, isStaticIp: true, publicIpAddress: "192.0.2.1",
         } };
-        default: changes.push([action, ...args]);
+        case "get-instance-port-states": return { portStates: [
+          { state: "open", fromPort: 443, toPort: 443, protocol: "tcp", cidrs: ["0.0.0.0/0"] },
+        ] };
+        case "get-operation": {
+          const id = args.at(-1);
+          polls.push(id);
+          return { operation: { id, status: fail === id ? "Failed" : "Succeeded" } };
+        }
+        default: {
+          changes.push([action, ...args]);
+          const operation = { id: action, status: "Started" };
+          return action === "put-instance-public-ports" ? { operation } : { operations: [operation] };
+        }
       }
     },
   };
@@ -47,7 +61,14 @@ test("Lightsail pilot refuses unsafe plans and only creates on explicit request"
   await assert.rejects(deploy({ ...options, create: true }), /already exists/);
   occupied = false;
   assert.deepEqual(changes, []);
+  fail = "put-instance-public-ports";
+  await assert.rejects(deploy({ ...options, create: true }), /public-ports failed/);
+  assert.deepEqual(changes.map(c => c[0]), ["create-instances", fail]);
+  changes.length = 0;
+  polls.length = 0;
+  fail = undefined;
   await deploy({ ...options, create: true });
+  assert.deepEqual(polls, changes.map(c => c[0]));
   assert.deepEqual(changes.map(c => c[0]), [
     "create-instances", "put-instance-public-ports", "allocate-static-ip", "attach-static-ip",
   ]);
