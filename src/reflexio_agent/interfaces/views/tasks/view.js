@@ -8,15 +8,20 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     const tasks = el("#tasks"), openTasks = el("#openTasks");
     // Only full workspace clients can see private sources and run controls.
-    const panel = el("#taskPanel"), content = el("#taskPanelBody"), panelError = el("#taskPanelError");
-    const suggested = el("#taskSuggested"), planning = el("#taskPlanning");
+    const panel = el("#taskPanel"),
+      content = el("#taskPanelBody"),
+      panelError = el("#taskPanelError");
+    const suggested = el("#taskSuggested"),
+      planning = el("#taskPlanning");
     const controls = [...planning.querySelectorAll("[name]")];
     const attention = ["Needs input", "Needs approval", "Ready for review", "Blocked"];
-    let suggestions = [], version = 0, pending = false;
+    let suggestions = [],
+      version = 0,
+      pending = false;
     const paused = t => t.paused || t.until > taskToday || t.state === "Paused";
     const children = t => taskItems.filter(child => child.parent === t.id && !child.archived);
     const byId = id => taskItems.find(t => t.id === id);
-    const request = (action, fields = {}, item_id = "", title = "") => post("/tasks", {action, fields, item_id, title});
+    const request = (action, fields = {}, item_id = "", title = "") => post("/tasks", { action, fields, item_id, title });
     function button(label, run, primary = false) {
       const b = node("button", localize(label));
       b.type = "button";
@@ -49,13 +54,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     function showPanel(title) {
       el("#taskPanelTitle").textContent = title;
-      content.ondragover=content.ondrop=null;
+      content.ondragover = content.ondrop = null;
       content.replaceChildren();
       panelError.textContent = "";
       if (!panel.open) panel.showModal();
       panel.scrollTop = 0;
     }
-    panel.oncancel = event => { if (pending) event.preventDefault(); };
+    panel.oncancel = event => {
+      if (pending) event.preventDefault();
+    };
     el("#taskPanelClose").onclick = () => panel.close();
     async function busy(run) {
       if (pending) return;
@@ -64,10 +71,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       panelError.textContent = localize("Loading…");
       try {
         await run();
-        panelError.textContent = "";
+        if (panelError.textContent === localize("Loading…")) panelError.textContent = "";
       } catch (error) {
-        panelError.textContent = localize(error.detail?.stale ? "This task changed. Refresh Tasks." :
-          "Could not finish. Check the details, connection and AI provider.");
+        panelError.textContent = localize(
+          error.detail?.stale
+            ? "This task changed. Refresh Tasks."
+            : "Could not finish. Check the details, connection and AI provider."
+        );
       } finally {
         pending = content.inert = el("#taskPanelClose").disabled = false;
         if (!session.workspace || snapshot !== session.accessVersion) panel.close();
@@ -87,7 +97,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       for (const c of controls) {
         if (c.tagName === "SELECT") {
           c.length = 1;
-          for (const t of taskItems) if (t !== item && !t.archived) c.add(new Option(t.title,t.id));
+          for (const t of taskItems) if (t !== item && !t.archived) c.add(new Option(t.title, t.id));
         }
         if (c.type === "checkbox") c.checked = !!item?.[c.name];
         else c.value = item?.[c.name] || "";
@@ -102,7 +112,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     function amend(item, changes, operation = "edit") {
       return busy(async () => {
-        await request(operation, {revision:item.revision, run:item.run, ...changes}, item.id);
+        await request(operation, { revision: item.revision, run: item.run, ...changes }, item.id);
         panel.close();
         await loadTasks();
       });
@@ -111,319 +121,598 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       showPanel(t.title);
       const state = stateLabel(t);
       const top = section(content);
-      if (state) top.append(node("strong",localize(state)));
-      if (t.activity || t.report || t.content) top.append(node("p",t.activity || t.report || t.content));
-      if (t.condition) top.append(node("p",t.condition + " · " + t.interval + " min"));
-      if (t.start && !t.done) top.append(node("small",localize("Start time") + " · " + t.start.replace("T"," ")));
-      if (t.after) top.append(node("p",localize("After") + " · " + (byId(t.after)?.title || localize("Missing task"))));
-      if (t.source || t.note) top.append(node("p",[t.source,t.note].filter(Boolean).join(" · ")));
+      if (state) top.append(node("strong", localize(state)));
+      if (t.activity || t.report || t.content) top.append(node("p", t.activity || t.report || t.content));
+      if (t.condition) top.append(node("p", t.condition + " · " + t.interval + " min"));
+      if (t.start && !t.done)
+        top.append(
+          node(
+            "small",
+            localize(t.state === "Monitoring" ? "Next check" : "Start time") + " · " + t.start.replace("T", " ")
+          )
+        );
+      if (t.after) top.append(node("p", localize("After") + " · " + (byId(t.after)?.title || localize("Missing task"))));
+      if (t.source || t.note) top.append(node("p", [...new Set([t.source, t.note].filter(Boolean))].join(" · ")));
       const bar = actions(top);
-      if (t.run) bar.append(button("View run", () => { panel.close(); select(t.run); }));
-      if (t.session) bar.append(button("Open chat", () => { panel.close(); select(t.session); }));
-      if (t.note && el("#openNotes")) bar.append(button("Open note", () => {
-        panel.close();
-        document.dispatchEvent(new CustomEvent("task-note",{detail:t.note}));
-      }));
-      if (t.context) top.append(node("p",t.context));
+      if (t.run)
+        bar.append(
+          button("View run", () => {
+            panel.close();
+            select(t.run);
+          })
+        );
+      if (t.session)
+        bar.append(
+          button("Open chat", () => {
+            panel.close();
+            select(t.session);
+          })
+        );
+      if (t.note && el("#openNotes"))
+        bar.append(
+          button("Open note", () => {
+            panel.close();
+            document.dispatchEvent(new CustomEvent("task-note", { detail: t.note }));
+          })
+        );
+      if (t.context) top.append(node("p", t.context));
       if (!t.done && !t.archived) {
         if (t.review_on && t.state !== "Running") {
-          const feedback=field(top,"Review notes","","textarea");
-          actions(top,button("Mark reviewed",()=>amend(t,{answer:feedback.value},"reviewed")));
+          const feedback = field(top, "Review notes", "", "textarea");
+          actions(
+            top,
+            button("Mark reviewed", () => amend(t, { answer: feedback.value }, "reviewed"))
+          );
         }
         if (t.state === "Running") {
-          if (!t.pause_requested) bar.append(button("Pause", () => amend(t,{},"pause_run")));
+          if (!t.pause_requested) bar.append(button("Pause", () => amend(t, {}, "pause_run")));
         } else {
           if (t.state === "Paused" || (!paused(t) && attention.includes(t.state))) {
-            const reply = field(top,"Response or new instructions","","textarea");
-            const decisions = actions(top,button("Respond", () => {
-              if (!reply.value.trim()) return reply.focus();
-              return amend(t,{answer:reply.value},"respond");
-            },state==="Needs input"));
-            if (state==="Needs approval") decisions.append(button("Approve this step",()=>amend(t,{},"approve"),true));
-            if (state==="Ready for review") decisions.append(button("Accept result",()=>amend(t,{},"accept"),true));
-            if (t.state==="Paused") decisions.append(button("Resume",()=>amend(t,{answer:localize("Continue from the previous result.")},"respond"),true));
-          } else bar.append(button(paused(t) ? "Resume" : "Pause",()=>amend(t,paused(t) ? {paused:false,until:""} : {paused:true})));
-          if (t.repeat) bar.append(button("Skip once",()=>amend(t,{},"skip")));
-          if (t.owner !== "reflexio") bar.append(button("Delegate to Reflexio",()=>delegate(t)));
-          bar.append(button("Ask Reflexio",()=>advice(t)),button("Open task",()=>{ panel.close(); editTask(t); }));
+            const reply = field(top, "Response or new instructions", "", "textarea");
+            const decisions = actions(
+              top,
+              button(
+                "Respond",
+                () => {
+                  if (!reply.value.trim()) return reply.focus();
+                  return amend(t, { answer: reply.value }, "respond");
+                },
+                state === "Needs input"
+              )
+            );
+            if (state === "Needs approval")
+              decisions.append(button("Approve this step", () => amend(t, {}, "approve"), true));
+            if (state === "Ready for review") decisions.append(button("Accept result", () => amend(t, {}, "accept"), true));
+            if (t.state === "Paused")
+              decisions.append(
+                button(
+                  "Resume",
+                  () => amend(t, { answer: localize("Continue from the previous result.") }, "respond"),
+                  true
+                )
+              );
+          } else
+            bar.append(
+              button(paused(t) ? "Resume" : "Pause", () =>
+                amend(t, paused(t) ? { paused: false, until: "" } : { paused: true })
+              )
+            );
+          if (t.repeat) bar.append(button("Skip once", () => amend(t, {}, "skip")));
+          if (t.owner !== "reflexio") bar.append(button("Delegate to Reflexio", () => delegate(t)));
+          bar.append(
+            button("Ask Reflexio", () => advice(t)),
+            button("Open task", () => {
+              panel.close();
+              editTask(t);
+            })
+          );
           const child = section(content);
-          const title = field(child,"New child task");
-          for (const step of t.subtasks||[]) if (!step.done && !children(t).some(c=>c.title===step.title))
-            child.append(button(step.title,()=>{title.value=step.title;title.focus();}));
-          const delegateChild = field(child,"Delegate to Reflexio",false,"checkbox");
-          actions(child,button("Add task",()=>busy(async()=>{
-            if (!title.value.trim()) return title.focus();
-            await request("create",{parent:t.id,owner:delegateChild.checked?"reflexio":"me",review:delegateChild.checked}, undefined, title.value);
-            panel.close();
-            await loadTasks();
-          })));
-          for (const task of children(t)) child.append(button((task.done?"✓ ":"○ ")+task.title,()=>reviewTask(task)));
+          const title = field(child, "New child task");
+          for (const step of t.subtasks || [])
+            if (!step.done && !children(t).some(c => c.title === step.title))
+              child.append(
+                button(step.title, () => {
+                  title.value = step.title;
+                  title.focus();
+                })
+              );
+          const delegateChild = field(child, "Delegate to Reflexio", false, "checkbox");
+          actions(
+            child,
+            button("Add task", () =>
+              busy(async () => {
+                if (!title.value.trim()) return title.focus();
+                await request(
+                  "create",
+                  { parent: t.id, owner: delegateChild.checked ? "reflexio" : "me", review: delegateChild.checked },
+                  undefined,
+                  title.value
+                );
+                panel.close();
+                await loadTasks();
+              })
+            )
+          );
+          for (const task of children(t))
+            child.append(button((task.done ? "✓ " : "○ ") + task.title, () => reviewTask(task)));
         }
       }
       if (t.history?.length) {
         const history = section(content);
-        history.append(node("strong",localize("History")));
+        history.append(node("strong", localize("History")));
         for (const h of [...t.history].reverse()) {
-          const line = node("p",h.at.replace("T"," ")+" · "+localize(h.event)+"\n"+h.detail);
-          if (h.run) line.append(button("View run",()=>{ panel.close(); select(h.run); }));
+          const line = node("p", h.at.replace("T", " ") + " · " + localize(h.event) + "\n" + h.detail);
+          if (h.run)
+            line.append(
+              button("View run", () => {
+                panel.close();
+                select(h.run);
+              })
+            );
           history.append(line);
         }
       }
     }
     function delegate(t) {
       showPanel(t.title);
-      const context = field(content,"Description",t.content || "","textarea");
-      const start = field(content,"Start time","","datetime-local");
-      content.append(node("small",localize("Leave blank to start immediately in a separate workspace.")));
-      const condition = field(content,"Monitor until");
-      const every = field(content,"Check interval in minutes",60,"number");
-      const review = field(content,"Review before completion",true,"checkbox");
-      actions(content,button("Delegate to Reflexio",()=>amend(t,{owner:"reflexio",content:context.value,start:start.value,
-        condition:condition.value,interval:condition.value?Number(every.value):0,review:review.checked}),true));
+      const context = field(content, "Description", t.content || "", "textarea");
+      const start = field(content, "Start time", "", "datetime-local");
+      content.append(node("small", localize("Leave blank to start immediately in a separate workspace.")));
+      const condition = field(content, "Monitor until");
+      const every = field(content, "Check interval in minutes", 60, "number");
+      const review = field(content, "Review before completion", true, "checkbox");
+      actions(
+        content,
+        button(
+          "Delegate to Reflexio",
+          () =>
+            amend(t, {
+              owner: "reflexio",
+              content: context.value,
+              start: start.value,
+              condition: condition.value,
+              interval: condition.value ? Number(every.value) : 0,
+              review: review.checked,
+            }),
+          true
+        )
+      );
     }
     function advice(t) {
       showPanel(t.title);
-      const goal = field(content,"What should Reflexio consider?","","textarea");
-      const memory=field(content,"Include related memories",false,"checkbox");
-      const note=t.note && field(content,"Include linked note",false,"checkbox");
-      content.append(node("small",localize("This sends task details and selected context to your AI provider.")));
-      actions(content,button("Suggest next steps",()=>busy(async()=>{
-        const result=await request("advise",{include_memory:memory.checked,include_note:!!note?.checked,note:t.note,title:t.title,content:t.content,subtasks:t.subtasks,history:t.history?.slice(-10),context:[t.context,goal.value],goal:[t.progress,t.target,t.unit,t.weekly,t.repeat],children:children(t).map(c=>[c.title,c.done]).slice(0,30)});
-        showPanel(t.title);
-        content.append(node("p",result.plan),node("strong",localize("Next step")),node("p",result.next));
-        if (result.memories) {
-          const details=node("details","");
-          details.append(node("summary",localize("Related memories")),node("p",result.memories));
-          content.append(details);
-        }
-        const desc=field(content,"Description",result.description,"textarea");
-        const minutes=field(content,"Estimated minutes",result.minutes,"number");
-        const steps=result.steps.map(title=>field(content,title,true,"checkbox"));
-        actions(content,button("Use description",()=>amend(t,{content:desc.value})),
-          button("Use estimate",()=>amend(t,{minutes:Number(minutes.value)})),
-          button("Add selected steps",()=>amend(t,{subtasks:[...(t.subtasks||[]),...result.steps.filter((_,i)=>steps[i].checked).map(title=>({title}))]}),true));
-      }),true));
+      const goal = field(content, "What should Reflexio consider?", "", "textarea");
+      const memory = field(content, "Include related memories", false, "checkbox");
+      const note = t.note && field(content, "Include linked note", false, "checkbox");
+      content.append(node("small", localize("This sends task details and selected context to your AI provider.")));
+      actions(
+        content,
+        button(
+          "Suggest next steps",
+          () =>
+            busy(async () => {
+              const result = await request("advise", {
+                include_memory: memory.checked,
+                include_note: !!note?.checked,
+                note: t.note,
+                title: t.title,
+                content: t.content,
+                subtasks: t.subtasks,
+                history: t.history?.slice(-10),
+                context: [t.context, goal.value],
+                goal: [t.progress, t.target, t.unit, t.weekly, t.repeat],
+                children: children(t)
+                  .map(c => [c.title, c.done])
+                  .slice(0, 30),
+              });
+              showPanel(t.title);
+              content.append(node("p", result.plan), node("strong", localize("Next step")), node("p", result.next));
+              if (result.memories) {
+                const details = node("details", "");
+                details.append(node("summary", localize("Related memories")), node("p", result.memories));
+                content.append(details);
+              }
+              const desc = field(content, "Description", result.description, "textarea");
+              const minutes = field(content, "Estimated minutes", result.minutes, "number");
+              const steps = result.steps.map(title => field(content, title, true, "checkbox"));
+              actions(
+                content,
+                button("Use description", () => amend(t, { content: desc.value })),
+                button("Use estimate", () => amend(t, { minutes: Number(minutes.value) })),
+                button(
+                  "Add selected steps",
+                  () =>
+                    amend(t, {
+                      subtasks: [
+                        ...(t.subtasks || []),
+                        ...result.steps.filter((_, i) => steps[i].checked).map(title => ({ title })),
+                      ],
+                    }),
+                  true
+                )
+              );
+            }),
+          true
+        )
+      );
     }
     function draftRow(entry) {
-      const box=section(el("#taskGroups")), data=entry.fields;
-      box.append(node("strong",data.title),node("small",entry.source),node("p",entry.reason));
-      if (data.content || data.due || data.time || data.repeat || data.tags) box.append(node("small",[data.content,data.due,data.time,data.repeat,...(data.tags||[])].filter(Boolean).join(" · ")));
-      const decide=(action,changes={})=>busy(async()=>{
-        suggestions=(await request(action,changes,entry.id)).items;
-        panel.close();
-        await loadTasks();
-      });
-      const resolve=(action,changes)=> {
+      const box = section(el("#taskGroups")),
+        data = entry.fields;
+      box.append(node("strong", data.title), node("small", entry.source), node("p", entry.reason));
+      const details = [
+        data.content,
+        data.due,
+        data.time,
+        data.repeat && repeatLabel(data.repeat),
+        data.location,
+        data.priority && localize(taskLevel(data.priority)),
+        data.minutes && data.minutes + " min",
+        ...(data.tags || []),
+      ].filter(Boolean);
+      if (details.length) box.append(node("small", details.join(" · ")));
+      const decide = (action, changes = {}) =>
+        busy(async () => {
+          suggestions = (await request(action, changes, entry.id)).items;
+          panel.close();
+          await loadTasks();
+        });
+      const resolve = (action, changes) => {
         showPanel(data.title);
-        return decide(action,changes);
+        return decide(action, changes);
       };
-      const bar=actions(box,button("Accept",()=>resolve("accept_suggestion"),true),button("Edit",()=>{
-        showPanel(data.title);
-        const title=field(content,"Title",data.title);
-        const desc=field(content,"Description",data.content,"textarea");
-        const due=field(content,"Due date",data.due,"date");
-        const time=field(content,"Time",data.time,"time");
-        const tags=field(content,"Tags",data.tags?.join(", "));
-        actions(content,button("Accept",()=>decide("accept_suggestion",{title:title.value,content:desc.value,due:due.value,time:time.value,tags:tags.value.split(",").map(t=>t.trim()).filter(Boolean)}),true));
-      }),button("Dismiss",()=>resolve("dismiss")));
-      if (entry.session) bar.append(button("Open chat",()=>select(entry.session)));
-      if (entry.note) bar.append(button("Open note",()=>document.dispatchEvent(new CustomEvent("task-note",{detail:entry.note}))));
+      const bar = actions(
+        box,
+        button("Accept", () => resolve("accept_suggestion"), true),
+        button("Edit", () => {
+          showPanel(data.title);
+          const title = field(content, "Title", data.title);
+          const desc = field(content, "Description", data.content, "textarea");
+          const due = field(content, "Due date", data.due, "date");
+          const time = field(content, "Time", data.time, "time");
+          const tags = field(content, "Tags", data.tags?.join(", "));
+          const location = field(content, "Location", data.location);
+          const minutes = field(content, "Estimated minutes", data.minutes, "number");
+          function choice(label, selector, value) {
+            const wrap = node("label", localize(label));
+            const select = el(selector).cloneNode(true);
+            select.removeAttribute("id");
+            select.value = value;
+            wrap.append(select);
+            content.append(wrap);
+            return select;
+          }
+          const priority = choice("Priority", "#taskPriority", data.priority || 0);
+          const repeat = choice("Repeat", "#taskRepeat", data.repeat || "");
+          actions(
+            content,
+            button(
+              "Accept",
+              () =>
+                decide("accept_suggestion", {
+                  title: title.value,
+                  content: desc.value,
+                  due: due.value,
+                  time: time.value,
+                  tags: tags.value
+                    .split(",")
+                    .map(t => t.trim())
+                    .filter(Boolean),
+                  location: location.value,
+                  minutes: Number(minutes.value),
+                  priority: Number(priority.value),
+                  repeat: repeat.value,
+                }),
+              true
+            )
+          );
+        }),
+        button("Dismiss", () => resolve("dismiss"))
+      );
+      if (entry.session) bar.append(button("Open chat", () => select(entry.session)));
+      if (entry.note)
+        bar.append(button("Open note", () => document.dispatchEvent(new CustomEvent("task-note", { detail: entry.note }))));
     }
     async function readSuggestions() {
-      const stamp=++version;
+      const stamp = ++version;
       try {
-        const data=await request("suggestions");
-        if (stamp!==version || !session.workspace || tasks.hidden) return;
-        suggestions=data.items;
-        autoSuggest=!!data.automatic;
-        suggested.textContent=localize("Suggested")+(suggestions.length?" "+suggestions.length:"");
-        if (taskView==="suggested") renderTasks();
-      } catch { if (taskView==="suggested") el("#taskStatus").textContent=localize("Could not load tasks."); }
+        const data = await request("suggestions");
+        if (stamp !== version || !session.workspace || tasks.hidden) return;
+        suggestions = data.items;
+        autoSuggest = !!data.automatic;
+        suggested.textContent = localize("Suggested") + (suggestions.length ? " " + suggestions.length : "");
+        if (taskView === "suggested") renderTasks();
+      } catch {
+        if (taskView === "suggested") el("#taskStatus").textContent = localize("Could not load tasks.");
+      }
     }
-    let autoSuggest=false;
-    function capturePanel(source={}) {
+    let autoSuggest = false;
+    function capturePanel(source = {}) {
       showPanel(localize("Capture tasks"));
-      const input=field(content,"Text or corrections",source.text,"textarea");
-      const file=field(content,"Image or document","","file");
-      file.accept=".pdf,.docx,.md,.txt,.png,.jpeg,.jpg,.webp";
+      const input = field(content, "Text or corrections", source.text, "textarea");
+      const file = field(content, "Image or document", "", "file");
+      file.accept = ".pdf,.docx,.md,.txt,.png,.jpeg,.jpg,.webp";
       input.onpaste = event => {
         if (event.clipboardData.files.length) {
-          file.files=event.clipboardData.files;
+          file.files = event.clipboardData.files;
           event.preventDefault();
         }
       };
       content.ondragover = e => e.preventDefault();
-      content.ondrop = e => { e.preventDefault(); file.files=e.dataTransfer.files; };
-      content.append(node("small",localize("Sends selected content and task titles to your AI provider. Review suggestions before adding them.")));
+      content.ondrop = e => {
+        e.preventDefault();
+        file.files = e.dataTransfer.files;
+      };
+      content.append(
+        node(
+          "small",
+          localize("Sends selected content and task titles to your AI provider. Review suggestions before adding them.")
+        )
+      );
       async function extract(scan) {
         if (composer.recordingTask()) return;
-        const data={...source,text:input.value,scan};
+        const data = { ...source, text: input.value, scan };
         if (file.files[0] && !scan) {
-          const selected=file.files[0];
-          if (selected.size>1000000) throw Error();
-          data.source=selected.name;
-          data.suffix=selected.name.slice(selected.name.lastIndexOf(".")).toLowerCase();
-          if ([".txt",".md"].includes(data.suffix)) data.text+="\n"+await selected.text();
-          else data.file=await new Promise((resolve,reject)=>{
-            const reader=new FileReader();
-            reader.onload=()=>resolve(reader.result.split(",")[1]);
-            reader.onerror=reject;
-            reader.readAsDataURL(selected);
-          });
+          const selected = file.files[0];
+          if (selected.size > 1000000) {
+            panelError.textContent = localize("Choose a file up to 1 MB.");
+            return;
+          }
+          data.source = selected.name;
+          data.suffix = selected.name.slice(selected.name.lastIndexOf(".")).toLowerCase();
+          if ([".txt", ".md"].includes(data.suffix)) data.text += "\n" + (await selected.text());
+          else
+            data.file = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result.split(",")[1]);
+              reader.onerror = reject;
+              reader.readAsDataURL(selected);
+            });
         }
         if (!scan && !data.file && !data.text.trim()) return input.focus();
-        const result=await request("capture",data);
+        const result = await request("capture", data);
         if (!session.workspace) return;
-        suggestions=result.items;
+        suggestions = result.items;
         panel.close();
         await openTaskPage();
         setTaskView("suggested");
       }
-      const bar=actions(content,button("Find tasks",()=>busy(()=>extract("")),true));
+      const bar = actions(
+        content,
+        button("Find tasks", () => busy(() => extract("")), true)
+      );
       if (!el("#dictate").hidden) {
-        const mic=button("Dictate",()=>{
-          composer.recordTask(input,panelError);
+        const mic = button("Dictate", () => {
+          composer.recordTask(input, panelError);
           syncMic();
         });
         function syncMic() {
-          const active=composer.recordingTask();
-          mic.disabled=active && el("#finishRecording").disabled;
-          mic.textContent=localize(active?"Finish recording":"Dictate");
-          for (const control of content.querySelectorAll("button")) if (control!==mic) control.disabled=active;
+          const active = composer.recordingTask();
+          mic.disabled = active && el("#finishRecording").disabled;
+          mic.textContent = localize(active ? "Finish recording" : "Dictate");
+          for (const control of content.querySelectorAll("button")) if (control !== mic) control.disabled = active;
         }
-        const observer=new MutationObserver(syncMic);
-        observer.observe(panelError,{childList:true});
-        panel.addEventListener("close",()=>observer.disconnect(),{once:true});
+        const observer = new MutationObserver(syncMic);
+        observer.observe(panelError, { childList: true });
+        panel.addEventListener("close", () => observer.disconnect(), { once: true });
         bar.append(mic);
       }
       if (!source.text) {
-        const scan=section(content);
+        const scan = section(content);
         if (local) {
-          const auto=field(scan,"Suggest tasks after each new chat turn",autoSuggest,"checkbox");
-          scan.append(node("small",localize("Uses an extra AI request for the latest exchange and existing task titles on this host.")));
-          auto.onchange=()=>busy(async()=>{
-            try {autoSuggest=(await request("auto_suggest",{enabled:auto.checked})).automatic;}
-            finally {auto.checked=autoSuggest;}
-          });
+          const auto = field(scan, "Suggest tasks after each new chat turn", autoSuggest, "checkbox");
+          scan.append(
+            node(
+              "small",
+              localize("Uses an extra AI request for the latest exchange and existing task titles on this host.")
+            )
+          );
+          auto.onchange = () =>
+            busy(async () => {
+              try {
+                autoSuggest = (await request("auto_suggest", { enabled: auto.checked })).automatic;
+              } finally {
+                auto.checked = autoSuggest;
+              }
+            });
         }
-        scan.append(node("small",localize("Find commitments in the five most recent chats or notes.")));
-        actions(scan,button("Scan chats",()=>busy(()=>extract("chats"))),button("Scan notes",()=>busy(()=>extract("notes"))));
+        scan.append(node("small", localize("Find commitments in the five most recent chats or notes.")));
+        actions(
+          scan,
+          button("Scan chats", () => busy(() => extract("chats"))),
+          button("Scan notes", () => busy(() => extract("notes")))
+        );
       }
     }
-    panel.onclose=()=>{
-      content.ondragover=content.ondrop=null;
+    panel.onclose = () => {
+      content.ondragover = content.ondrop = null;
       composer.cancelTask();
       content.replaceChildren();
     };
-    el("#taskCapture").onclick=()=>capturePanel();
-    document.addEventListener("task-selection",e=>{ if (session.workspace && !openTasks.hidden) capturePanel(e.detail); });
-    const selectionButton=el("#captureSelection");
-    document.addEventListener("selectionchange",()=>{
-      const selection=window.getSelection();
-      const text=selection.toString().trim();
-      selectionButton.hidden=true;
-      if (!text || !session.workspace || openTasks.hidden || !selection.anchorNode?.parentElement?.closest("#chat article")) return;
-      selectionButton.hidden=false;
-      selectionButton.onmousedown=e=>e.preventDefault();
-      selectionButton.onclick=()=>{
-        selectionButton.hidden=true;
-        capturePanel({text,session:el("#chat article").dataset.sessionId,source:localize("Chat")});
+    el("#taskCapture").onclick = () => capturePanel();
+    document.addEventListener("task-selection", e => {
+      if (session.workspace && !openTasks.hidden) capturePanel(e.detail);
+    });
+    const selectionButton = el("#captureSelection");
+    document.addEventListener("selectionchange", () => {
+      const selection = window.getSelection();
+      const text = selection.toString().trim();
+      selectionButton.hidden = true;
+      if (!text || !session.workspace || openTasks.hidden || !selection.anchorNode?.parentElement?.closest("#chat article"))
+        return;
+      selectionButton.hidden = false;
+      selectionButton.onmousedown = e => e.preventDefault();
+      selectionButton.onclick = () => {
+        selectionButton.hidden = true;
+        capturePanel({ text, session: el("#chat article").dataset.sessionId, source: localize("Chat") });
       };
     });
     function planDay() {
       showPanel(localize("Plan my day"));
-      const saved=JSON.parse(localStorage.getItem("task-hours") || "{}");
-      const times=section(content);
-      const start=field(times,"Start time",saved.from||"09:00","time");
-      const end=field(times,"End time",saved.to||"18:00","time");
-      const minutes=field(times,"Default minutes",saved.default||30,"number");
-      const busyTimes=field(times,"Busy times");
-      busyTimes.placeholder="12:00-13:00, 15:00-15:30";
-      const location=field(times,"Location");
-      const preferences=field(times,"Planning preferences (optional)","","textarea");
-      times.append(node("small",localize("Add preferences to ask your AI provider to prioritize eligible tasks. Leave blank to plan locally.")));
-      const file=field(times,"Calendar (.ics)","","file");
-      file.accept=".ics";
-      times.append(node("small",localize("Use one-off events. Enter recurring meetings as busy times.")));
-      actions(content,button("Preview plan",()=>busy(async()=>{
-        const prefs={from:start.value,to:end.value,default:Number(minutes.value)};
-        const result=await request("plan",{...prefs,preferences:preferences.value,location:location.value,busy:busyTimes.value,calendar:await file.files[0]?.text()});
-        localStorage.setItem("task-hours",JSON.stringify(prefs));
-        showPanel(localize("Plan my day"));
-        const total=result.rows.reduce((n,row)=>n+row.minutes,0);
-        content.append(node("strong",total+" / "+result.capacity+" min"),node("p",localize("Deadlines first, then priority and location. Applying keeps deadlines unchanged.")));
-        if (result.reason) content.append(node("p",result.reason));
-        const slots=[];
-        for (const row of result.rows) {
-          const item=byId(row.id);
-          if (!item) continue;
-          const box=section(content);
-          box.append(node("strong",item.title),node("small",[item.due,row.minutes+" min"].filter(Boolean).join(" · ")));
-          if (!row.planned) box.append(node("p",localize("No free block before the deadline or end of day.")));
-          else slots.push({item,input:field(box,"Planned time",row.planned,"datetime-local")});
-        }
-        if (slots.length) actions(content,button("Apply plan",()=>busy(async()=>{
-          for (const {item,input} of slots) await request("edit",{revision:item.revision,planned:input.value},item.id);
-          panel.close();
-          await loadTasks();
-        }),true));
-      }),true));
+      const saved = JSON.parse(localStorage.getItem("task-hours") || "{}");
+      const times = section(content);
+      const start = field(times, "Start time", saved.from || "09:00", "time");
+      const end = field(times, "End time", saved.to || "18:00", "time");
+      const minutes = field(times, "Default minutes", saved.default || 30, "number");
+      const busyTimes = field(times, "Busy times");
+      busyTimes.placeholder = "12:00-13:00, 15:00-15:30";
+      const location = field(times, "Location");
+      const preferences = field(times, "Planning preferences (optional)", "", "textarea");
+      times.append(
+        node(
+          "small",
+          localize("Add preferences to ask your AI provider to prioritize eligible tasks. Leave blank to plan locally.")
+        )
+      );
+      const file = field(times, "Calendar (.ics)", "", "file");
+      file.accept = ".ics";
+      times.append(node("small", localize("Use one-off events. Enter recurring meetings as busy times.")));
+      actions(
+        content,
+        button(
+          "Preview plan",
+          () =>
+            busy(async () => {
+              const prefs = { from: start.value, to: end.value, default: Number(minutes.value) };
+              const result = await request("plan", {
+                ...prefs,
+                preferences: preferences.value,
+                location: location.value,
+                busy: busyTimes.value,
+                calendar: await file.files[0]?.text(),
+              });
+              localStorage.setItem("task-hours", JSON.stringify(prefs));
+              showPanel(localize("Plan my day"));
+              const total = result.rows.reduce((n, row) => n + row.minutes, 0);
+              content.append(
+                node("strong", total + " / " + result.capacity + " min"),
+                node("p", localize("Deadlines first, then priority and location. Applying keeps deadlines unchanged."))
+              );
+              if (result.reason) content.append(node("p", result.reason));
+              const slots = [];
+              for (const row of result.rows) {
+                const item = byId(row.id);
+                if (!item) continue;
+                const box = section(content);
+                box.append(
+                  node("strong", item.title),
+                  node("small", [item.due, row.minutes + " min"].filter(Boolean).join(" · "))
+                );
+                if (!row.planned) box.append(node("p", localize("No free block before the deadline or end of day.")));
+                else slots.push({ item, input: field(box, "Planned time", row.planned, "datetime-local") });
+              }
+              if (slots.length)
+                actions(
+                  content,
+                  button(
+                    "Apply plan",
+                    () =>
+                      busy(async () => {
+                        for (const { item, input } of slots)
+                          await request("edit", { revision: item.revision, planned: input.value }, item.id);
+                        panel.close();
+                        await loadTasks();
+                      }),
+                    true
+                  )
+                );
+            }),
+          true
+        )
+      );
     }
-    el("#planDay").onclick=planDay;
-    let hostTime="";
+    el("#planDay").onclick = planDay;
+    let hostTime = "";
     function progress(t, row, info) {
-      const group=children(t);
-      if (group.length) info.append(node("span",group.filter(c=>c.done).length+"/"+group.length+" "+localize("Subtasks")));
+      const group = children(t);
+      if (group.length)
+        info.append(node("span", group.filter(c => c.done).length + "/" + group.length + " " + localize("Subtasks")));
       if (t.target) {
-        const meter=document.createElement("progress");
-        meter.max=t.target;
-        meter.value=t.progress||0;
-        info.append(meter,node("span",(t.progress||0)+" / "+t.target+" "+(t.unit||"")));
+        const meter = document.createElement("progress");
+        meter.max = t.target;
+        meter.value = t.progress || 0;
+        info.append(meter, node("span", (t.progress || 0) + " / " + t.target + " " + (t.unit || "")));
       }
-      if (t.planned) info.append(node("span",t.planned.replace("T"," ")));
-      if (t.minutes) info.append(node("span",t.minutes+" min"));
-      if (t.review_on) info.append(node("span",localize("Review")+" · "+t.review_on));
+      if (t.planned) info.append(node("span", t.planned.replace("T", " ")));
+      if (t.minutes) info.append(node("span", t.minutes + " min"));
+      if (t.review_on) info.append(node("span", localize("Review") + " · " + t.review_on));
       if (t.repeat && t.weekly) {
-        const monday=new Date(taskToday+"T00:00:00Z");
-        monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
-        const count=(t.history||[]).filter(h=>h.event==="Completed" && h.at.slice(0,10)>=monday.toISOString().slice(0,10)).length;
-        info.append(node("span",count+"/"+t.weekly+" "+localize("This week")));
-        if (count>=t.weekly) info.append(node("span",localize("Target reached")));
-        else if (t.due<taskToday) info.append(node("span",localize("Consider rescheduling")));
+        const monday = new Date(taskToday + "T00:00:00Z");
+        monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+        const count = (t.history || []).filter(
+          h => h.event === "Completed" && h.at.slice(0, 10) >= monday.toISOString().slice(0, 10)
+        ).length;
+        info.append(node("span", count + "/" + t.weekly + " " + localize("This week")));
+        if (count >= t.weekly) info.append(node("span", localize("Target reached")));
+        else if (t.due < taskToday) info.append(node("span", localize("Consider rescheduling")));
       }
-      const label=stateLabel(t);
-      if (t.owner==="reflexio" || paused(t) || label==="Waiting") info.append(node("span",(t.owner==="reflexio"?"Reflexio · ":"")+localize(label)));
-      if (t.condition) info.append(node("span",t.interval+" min ↻"));
-      if (t.parent) info.append(node("span",byId(t.parent)?.title||""));
-      if (!t.done && !t.archived && (t.activity || t.report || attention.includes(label) || label==="Paused" || label==="Running" || t.review_on && t.review_on<=taskToday)) {
-        const line=node("div","");
-        line.className="task-followup";
-        line.append(node("span",t.activity||t.report||localize(label)),button(label==="Needs input"?"Respond":label==="Paused"?"Resume":label==="Running"?"View run":"Review",()=>reviewTask(t)));
+      const label = stateLabel(t);
+      if (t.owner === "reflexio" || paused(t) || label === "Waiting")
+        info.append(node("span", (t.owner === "reflexio" ? "Reflexio · " : "") + localize(label)));
+      if (t.condition) info.append(node("span", t.interval + " min ↻"));
+      if (t.parent) info.append(node("span", byId(t.parent)?.title || ""));
+      if (
+        !t.done &&
+        !t.archived &&
+        (t.activity ||
+          t.report ||
+          attention.includes(label) ||
+          label === "Paused" ||
+          label === "Running" ||
+          (t.review_on && t.review_on <= taskToday))
+      ) {
+        const line = node("div", "");
+        line.className = "task-followup";
+        line.append(
+          node("span", t.activity || t.report || (label ? localize(label) : localize("Review date") + " · " + t.review_on)),
+          button(
+            label === "Needs input"
+              ? "Respond"
+              : label === "Paused"
+                ? "Resume"
+                : label === "Running"
+                  ? "View run"
+                  : "Review",
+            () => reviewTask(t)
+          )
+        );
         row.append(line);
       }
     }
-    let refreshing=false;
-    setInterval(async()=>{
-      const idle=()=>!tasks.hidden && !document.hidden && !tasksLoading && !taskEditor.open && !panel.open &&
-        !taskOptions.matches(":popover-open") && !el("#taskFilters").matches(":popover-open") && session.workspace && taskView!=="suggested";
+    let refreshing = false;
+    setInterval(async () => {
+      const idle = () =>
+        !tasks.hidden &&
+        !document.hidden &&
+        !tasksLoading &&
+        !taskEditor.open &&
+        !panel.open &&
+        !taskOptions.matches(":popover-open") &&
+        !el("#taskFilters").matches(":popover-open") &&
+        session.workspace &&
+        taskView !== "suggested";
       if (refreshing || !idle()) return;
-      refreshing=true;
-      const before=taskItems;
+      refreshing = true;
+      const before = taskItems;
       try {
-        const data=await request("read");
-        if (!idle() || before!==taskItems) return;
-        if (!local && !data.workspace) { applyAccess(false); return; }
-        hostTime=data.now;
-        if (data.today!==taskToday || JSON.stringify(data.items)!==JSON.stringify(taskItems)) {
-          taskItems=data.items;
-          taskToday=data.today;
+        const data = await request("read");
+        if (!idle() || before !== taskItems) return;
+        if (!local && !data.workspace) {
+          applyAccess(false);
+          return;
+        }
+        hostTime = data.now;
+        if (data.today !== taskToday || JSON.stringify(data.items) !== JSON.stringify(taskItems)) {
+          taskItems = data.items;
+          taskToday = data.today;
           renderTasks();
           renderTaskLinks(taskItems);
         }
       } catch (error) {
-        if (error.detail?.task_access===false) applyAccess(false);
-      } finally { refreshing=false; }
-    },5000);
+        if (error.detail?.task_access === false) applyAccess(false);
+      } finally {
+        refreshing = false;
+      }
+    }, 5000);
 
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
@@ -1190,11 +1479,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     function access() {
       version++;
       if (!session.workspace) {
+        taskItems=[];
         panel.close();
         content.replaceChildren();
         suggestions=[];
         suggested.hidden=planning.hidden=el("#taskActions").hidden=selectionButton.hidden=true;
-        if (taskView==="suggested") taskView="all";
+        if (taskView==="suggested") setTaskView("all");
+        for (const c of controls) { c.value=""; if(c.type==="checkbox") c.checked=false; }
       }
       linkedRevision = "";
       el("#chooseOwner").hidden = el("#taskOwner").parentElement.hidden = !session.workspace;

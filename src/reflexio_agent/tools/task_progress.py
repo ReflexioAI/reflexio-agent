@@ -87,14 +87,12 @@ def log(meta, event, detail="", run=""):
 def advance(saved, changes, current, skip, next_date):
     meta = saved | changes
     history = log(meta, "Skipped" if skip else "Completed", current["due"])
-    if (
-        current.get("repeat")
-        and current.get("due")
-        and not (saved.get("paused") or saved.get("until"))
-    ):
+    if current.get("repeat") and current.get("due") and not saved.get("paused"):
         day = date.fromisoformat(current["due"])
         # Avoid spending unbounded time on long-stale imports.
         day = max(day, date.today() - timedelta(days=100))
+        if saved.get("until", "") > day.isoformat():
+            day = date.fromisoformat(saved["until"]) - timedelta(days=1)
         while day < date.today() - timedelta(days=1):
             missed = next_date(current["repeat"], day + timedelta(days=1))
             if missed >= date.today().isoformat():
@@ -141,7 +139,7 @@ def decision(action, data, saved, changes):
 
 def outcome(message, ok, item):
     body, _, marker = message.strip().rpartition("\n")
-    if not ok or not body.strip():
+    if not ok or not body.strip() or (len(body) > 8000 and marker == "TASK_APPROVAL"):
         return "Blocked", message
     if marker == "TASK_INPUT":
         return "Needs input", body

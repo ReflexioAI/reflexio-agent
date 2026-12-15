@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import unicodedata
 from datetime import datetime
 from uuid import UUID
 
@@ -25,7 +26,9 @@ KEYS = {"title", "content", "due", "time", "tags", "location", "priority", "repe
 
 
 def key(title):
-    return hashlib.sha256(" ".join(title.casefold().split()).encode()).hexdigest()
+    return hashlib.sha256(
+        " ".join(unicodedata.normalize("NFKC", title).casefold().split()).encode()
+    ).hexdigest()
 
 
 def inbox(action="list", entries=(), identity="", changes=None):

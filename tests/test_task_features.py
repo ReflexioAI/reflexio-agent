@@ -391,3 +391,57 @@ def test_collaboration_page(chat_page):
     button("Preview plan").click()
     button("Apply plan").click()
     expect(q("#taskGroups")).to_contain_text("09:10")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_capture_selection_and_monitor_controls(chat_page):
+    page = chat_page
+    q = page.locator
+    button, menu, field = panel(page)
+    q("#chat textarea").fill("Read the manual")
+    page.get_by_role("button", name="Send", exact=True).click()
+    reply = page.get_by_text("Offline demo: Read the manual", exact=True)
+    expect(reply).to_be_visible()
+    reply.select_text()
+    q("#captureSelection").click()
+    expect(field("Text or corrections")).to_have_value("Offline demo: Read the manual")
+    field("Text or corrections").fill("Read")
+    button("Find tasks").click()
+    expect(q("#taskGroups")).to_contain_text("Read")
+    q("#taskCapture").click()
+    field("Suggest tasks after each new chat turn").check()
+    expect(q("#taskPanelBody")).not_to_have_attribute("inert", "")
+    assert task_assist.automatic()
+    button("Scan chats").click()
+    expect(q("#taskGroups .task-section").first).to_be_visible()
+    q("#taskCapture").click()
+    field("Image or document").set_input_files(
+        dict(
+            name="shot.png",
+            mimeType="image/png",
+            buffer=Path("src/reflexio_agent/interfaces/assets/app-icon.png").read_bytes(),
+        )
+    )
+    field("Text or corrections").fill("Check screenshot")
+    button("Find tasks").click()
+    expect(q("#taskGroups")).to_contain_text("Check screenshot")
+    uid = add("Monitor", owner="reflexio", condition="Check clock", interval=30)
+    tasks.work_once(lambda *_: ("Monitoring", "No change"))
+    q("[data-view=all]").click()
+    expect(q("#taskGroups")).to_contain_text("Monitoring", timeout=12000)
+    menu("Monitor")
+    button("Pause").click()
+    expect(q("#taskGroups")).to_contain_text("Paused")
+    assert item(uid)["paused"]
+    menu("Monitor")
+    button("Resume").click()
+    expect(q("#taskGroups")).to_contain_text("Monitoring")
+    menu("Monitor", "Ask Reflexio")
+    button("Suggest next steps").click()
+    expect(q("#taskPanelError")).to_contain_text("Could not finish")
+    q("#taskPanelClose").click()
+    menu("Monitor")
+    change(uid, paused=True)
+    button("Pause").click()
+    expect(q("#taskPanelError")).to_contain_text("This task changed")

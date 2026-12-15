@@ -345,11 +345,11 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             and ((extra.get("owner") and saved.get("owner") != "reflexio") or op == "reopen")
         )
     ):
-        extra.update(state="Queued", run="", reply="", report="")
+        extra.update(state="Queued", run="", reply="", report="", pause_requested=False)
         if current.get("done") and op != "reopen":
             raise StaleTask("Refresh Tasks.")
     elif not delegated and "owner" in extra:
-        extra.update(state="", start="", assigned_revision="", run="")
+        extra.update(state="", start="", assigned_revision="", run="", report="")
     elif delegated and saved.get("assigned_revision") != current["revision"]:
         # An outside app can change any field, including the recurrence or the instructions.
         # An ordinary edit must not implicitly authorize the new version.
@@ -377,7 +377,7 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             data["due"] = occurrence(current["repeat"], max(date.today(), due) + timedelta(days=1))
             if delegated and not blocked and extra.get("state") != "Blocked":
                 clock = (saved.get("start") or "T" + (data["time"] or "00:00")).split("T")[1]
-                extra.update(state="Queued", start=data["due"] + "T" + clock)
+                extra.update(state="Queued", start=data["due"] + "T" + clock, report="", run="")
             extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
             op = "schedule"
     if delegated and op == "complete":
@@ -424,7 +424,8 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
         if not fields or not fields.get("revision"):
             raise StaleTask("Refresh Tasks.")
         with FileLock(internal(home(), "tasks.lock")):
-            return _apply(action, {**fields, "id": item_id}, {}, fields["revision"], None)
+            data = {k: fields[k] for k in ("run", "answer") if k in fields}
+            return _apply(action, {**data, "id": item_id}, {}, fields["revision"], None)
     if action == "download":
         return task_files.download(item_id)
     if action == "folder":
@@ -454,6 +455,7 @@ def _work_once(perform):
     with lock:
         path, store = _state()
         now = datetime.now().isoformat(timespec="minutes")
+        files = None
         for identity, record in store.items():
             if (
                 record.get("archived")
@@ -476,7 +478,8 @@ def _work_once(perform):
                 continue
             if record.get("start", "") > now:
                 continue
-            files, _ = task_files.scan()
+            if files is None:
+                files, _ = task_files.scan()
             current = files[identity][0] if identity in files else None
             if not current or current["done"] or record["assigned_revision"] != current["revision"]:
                 record["state"] = "Blocked"
@@ -498,9 +501,13 @@ def _work_once(perform):
             for key in ("subtasks", "context", "review", "condition", "reply", "report")
             if key in record
         }
-        context["previous_decisions"] = [
-            h["detail"] for h in record.get("history", []) if h["event"] == "Responded"
-        ][-3:]
+        previous = []
+        for event in reversed(record.get("history", [])):
+            if event["event"] in ("Completed", "Skipped"):
+                break
+            if event["event"] == "Responded":
+                previous.append(event["detail"])
+        context["previous_decisions"] = previous[:3][::-1]
         result = perform(run_id, {**current, **context})
         if isinstance(result, tuple):
             state, report = result
@@ -512,6 +519,10 @@ def _work_once(perform):
             entry = store[identity]
             if entry.pop("pause_requested", False):
                 state = "Paused"
+            if state not in ("Completed", "Paused", "Blocked"):
+                latest = task_files.scan()[0].get(identity)
+                if not latest or latest[0]["revision"] != current["revision"]:
+                    state = "Blocked"
             entry.update(
                 report=report[:8000],
                 history=task_progress.log(
@@ -531,6 +542,7 @@ def _work_once(perform):
                     state = "Blocked"
             if state != "Completed":
                 entry["state"] = state
+                entry["reply"] = ""
                 if state == "Monitoring":
                     next_check = datetime.now() + timedelta(minutes=entry["interval"])
                     entry.update(start=next_check.isoformat(timespec="minutes"), reply="")
