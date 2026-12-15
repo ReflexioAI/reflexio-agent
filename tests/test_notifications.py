@@ -356,3 +356,24 @@ def test_phone_push(clock, monkeypatch, tmp_path):
     path.unlink()
     apple_push.send(token)
     assert len(calls) == 1
+
+
+@pytest.mark.unit
+def test_delegated_desktop_alerts(clock):
+    sid = str(uuid4())
+    alerts.delegated(sid, "Private", "Ready for review", "Draft")
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    (item,) = call()["alerts"]
+    assert (item["kind"], item["session"], item["body"]) == ("notice", sid, "")
+    assert not call()["alerts"]
+    call("save", changes={"previews": True})
+    for status in ("Needs approval", "Needs input", "Completed"):
+        alerts.delegated(sid, "Check", status, "Result")
+        (item,) = call()["alerts"]
+        assert item["kind"] == ("finished" if status == "Completed" else "notice")
+        assert status in item["body"] and "Result" in item["body"]
+    call("save", changes={"tasks": False})
+    alerts.delegated(sid, "Check", "Completed", "Result")
+    assert call("read")["recent"][0]["body"] == "Check · Completed\nResult"
+    assert not call()["alerts"]

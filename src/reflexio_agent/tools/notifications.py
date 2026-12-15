@@ -79,6 +79,17 @@ def record(state, kind, body, now, session="", interrupt=False):
     state["pending"] = [*state["pending"][-29:], item]
 
 
+def delegated(session, title, status, report):
+    # Chat attention alerts need a pending permission token. Task decisions
+    # live in task state instead, so use the desktop's ordinary update kind.
+    with store() as state:
+        prefs = state["prefs"]
+        if prefs["enabled"] and prefs["tasks"]:
+            kind = "finished" if status == "Completed" else "notice"
+            body = f"{title} · {status}\n{report}" if prefs["previews"] else ""
+            record(state, kind, body, datetime.now(), session)
+
+
 def phone_proposal(args, now: str):
     """A display-only proposal. The server cannot schedule an iPhone alert."""
     kind, at, title = args.get("op"), args.get("at"), args.get("message")

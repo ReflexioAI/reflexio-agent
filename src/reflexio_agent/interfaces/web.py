@@ -1893,18 +1893,7 @@ def serve(
                 while not stop_notes.wait(5):
                     try:
                         if update := tasks.work_once(perform):
-                            from datetime import datetime
-
-                            run_id, title, status, report = update
-                            with notifications.store() as inbox:
-                                if inbox["prefs"]["enabled"] and inbox["prefs"]["tasks"]:
-                                    notifications.record(
-                                        inbox,
-                                        "task",
-                                        f"{title} · {status}\n{report}",
-                                        datetime.now(),
-                                        run_id,
-                                    )
+                            notifications.delegated(*update)
                     except Exception as exc:
                         logging.getLogger(__name__).warning(
                             "Task check failed (%s)", type(exc).__name__
