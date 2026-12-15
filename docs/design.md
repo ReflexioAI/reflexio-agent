@@ -64,8 +64,13 @@ exist. The summary can still misrepresent what happened.
   Persist progress only when recovery requires it.
 
 These are design boundaries. The [current storage formats](#feature-code-and-user-files)
-and execution paths have specific limits. Reading a skill resource grants no
-execution permission. Text workflows enforce the order of model calls while
+and execution paths have specific limits. The shell sandbox receives the
+workspace only. To use a self-contained Bash helper, read its text with
+`read`, review it, and pass the script text to `shell` under the usual
+permissions. A skill-relative path such as `scripts/validate.sh` is unavailable
+unless the file has been placed in the workspace.
+
+Text workflows enforce the order of model calls while
 the model interprets each instruction. Only saved program workflows support
 [verified checkpoints and resume](#program-actions-and-verified-checkpoints).
 
