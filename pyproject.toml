@@ -1,6 +1,6 @@
 [project]
 name = "reflexio-agent"
-version = "0.1.3"
+version = "0.1.4"
 description = "Local personal agent"
 readme = "README.md"
 authors = [
