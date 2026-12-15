@@ -199,3 +199,32 @@ def test_pending_replacement(host, monkeypatch, next_action):
         assert host.code == "003456"
     else:
         assert offers[1] == offers[2]
+
+
+def test_late_invite_replaces_only_after_approval(host, monkeypatch):
+    host.handle("shown")
+    assert host.handle("probe") == {}
+    signed = invite(host)
+    host.path.write_text("old")
+    replies = {"discover": "", "offer": "", "check": "", "abort": "", "finish": ""}
+    monkeypatch.setattr(host, "relay", lambda action, data: replies[action])
+    monkeypatch.setattr(host, "start", lambda: None)
+    assert host.handle("probe")["state"] == "paired"
+    replies["discover"] = signed
+    assert host.handle("probe") == {}
+    host.next_probe = 0
+    assert host.handle("probe")["prompt"]
+    assert host.handle("scan")["state"] == "verify"
+    assert host.handle("cancel")["state"] == "paired"
+    assert host.path.read_text() == "old"
+    host.next_probe = 0
+    replies["discover"] = invite(host)
+    assert host.handle("probe")["prompt"]
+    assert host.path.read_text() == "old"
+    replies["check"] = host.peer.hex() + watch.proof(host.secret, b"watch")
+    assert host.handle("scan")["state"] == "paired"
+    assert json.loads(host.path.read_text())["key"] == watch.proof(host.secret, b"chat")
+    host.handle("disconnect")
+    host.next_probe = 0
+    replies["discover"] = ""
+    assert host.handle("probe") == {}

@@ -2593,13 +2593,18 @@
       let failed = false, completed = false;
       try {
         const data = await post("/watch", {action});
+        if (action === "probe" && !data.prompt) {
+          if (watchDialog.open && data.state === "paired") renderWatch(data);
+          return;
+        }
+        if (action === "probe" && !watchDialog.open && !canPromptWatch()) return;
         failed = Boolean(data.error);
         completed = action === "scan" && data.state === "paired";
         if (data.state) renderWatch(data);
         else if (failed) watchHint.textContent = localize(data.error);
         if (data.prompt && canPromptWatch()) {
           showWatch();
-        } else if (data.retry || data.prompt) {
+        } else if (data.retry || (data.prompt && !watchDialog.open)) {
           watchTimer = setTimeout(() => {
             if (canPromptWatch()) void updateWatch("present");
           }, Math.ceil((data.retry || 10) * 1000));
@@ -2607,7 +2612,7 @@
         if (action === "disconnect" && !failed) watchDialog.close();
       } catch {
         failed = true;
-        watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
+        if (action !== "probe") watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
       } finally {
         if (action === "cancel") watchDialog.close();
         if (action === "disconnect") watchDisconnect.disabled = false;
@@ -2653,6 +2658,12 @@
     if (watchReady) {
       const checkWatch = () => updateWatch(canPromptWatch() ? "present" : "status");
       void checkWatch();
+      // Invitations can arrive after first setup, even with a saved link.
+      setInterval(() => {
+        if (!watchBusy && !document.hidden && (canPromptWatch() || (watchDialog.open && watchState === "paired" && !watchCancel.hidden))) {
+          void updateWatch("probe");
+        }
+      }, 5000);
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden && !watchDialog.open) void checkWatch();
       });

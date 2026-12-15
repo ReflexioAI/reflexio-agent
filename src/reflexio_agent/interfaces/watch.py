@@ -43,6 +43,7 @@ class Watch:
         self.match = ""
         self.pending = None
         self.prompt_until = 0.0
+        self.next_probe = 0.0
         self.online = False
         self.failure = ""
 
@@ -110,8 +111,6 @@ class Watch:
             self.path.unlink(missing_ok=True)
             self.online = False
             self.failure = ""
-        if self.path.exists():
-            return {"state": "paired", "online": self.online, "failure": self.failure}
         if not self.pilot.exists():
             return {"state": "unavailable"}
         if self.code and time.monotonic() >= self.deadline:
@@ -132,6 +131,20 @@ class Watch:
                     failure = exc
             if failure:
                 raise failure
+        # A registered Watch may have forgotten its link while the Mac still
+        # has it. Keep that link working until the Watch approves a replacement.
+        if action == "probe":
+            now = time.monotonic()
+            if now < self.next_probe or not self.identity.exists():
+                return {}
+            self.next_probe = now + 4
+            result = self.verify_status() if self.code and not self.pending else self.discover()
+            if result.get("state") == "verify":
+                return dict(result, prompt=True)
+            if not self.path.exists():
+                return {}
+        if self.path.exists() and not (action == "scan" and (self.pending or self.code)):
+            return {"state": "paired", "online": self.online, "failure": self.failure}
         if action == "scan" and (self.pending or not self.code):
             return self.discover()
         if not self.code:
@@ -148,6 +161,7 @@ class Watch:
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
         if action == "scan":
+            self.next_probe = time.monotonic() + 6
             answer = self.relay("check", self.code)
             if answer == "refresh":
                 return self.discover()
@@ -167,6 +181,8 @@ class Watch:
             try:
                 self.relay("finish", self.code + ":" + proof(self.secret, b"mac"))
                 os.replace(temp, self.path)
+                self.online = False
+                self.failure = ""
             finally:
                 temp.unlink(missing_ok=True)
             self.code = ""

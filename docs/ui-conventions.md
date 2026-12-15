@@ -169,6 +169,8 @@ change. A suggested action in a transcript always needs a separate user action.
 
 On a newly provisioned host, introduce pairing once with a focused dialog.
 Keep a direct way to reopen it from chat, even when Settings is removed.
+Show the dialog again when the registered Watch requests a new pairing,
+even if the Mac has a saved link. Preserve that link until approval.
 Show the same grouped number on both screens, including leading zeros.
 Use a single **Pair** action on the Watch. Keep Cancel and Escape available
 on the Mac and close automatically after approval. Keep **Unpair Watch**

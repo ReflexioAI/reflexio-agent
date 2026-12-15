@@ -46,7 +46,9 @@ Reflexio service. Leave the Mac awake, online and signed in to a provider.
 The Watch uses Wi-Fi or cellular. You can leave the iPhone at home.
 
 1. Open Reflexio on your registered Watch and Mac. The pairing window
-   opens on first setup. Click the Watch icon in chat to reopen it.
+   opens on first setup. Keep the Mac window visible. It checks for
+   signed requests every five seconds while no dialog or draft is open.
+   You can also click the Watch icon in chat.
 2. Compare the number on both screens. If they match, tap **Pair** on
    your Watch. Otherwise tap **Cancel**. Keep Reflexio open until the
    message field appears. Pairing expires after five minutes.
@@ -59,11 +61,12 @@ Each approved Mac has one Watch slot. To change Watches or stop access,
 open the Watch icon and choose **Manage Watch → Unpair Watch**. One click
 revokes access on the Mac without another prompt. Previously accepted work can finish.
 Chats stay on the Mac. **Forget this Mac** on the Watch removes the local
-Keychain item and pending message. Use both steps before pairing again.
+Keychain item and pending message.
 Canceling, forgetting the Mac, or letting an invitation expire returns
 the Watch to **Pair Mac**. Tap it to start a fresh pairing. **Try again**
 appears for setup or connection errors. If only the Mac still shows a
-pairing, choose **Unpair Watch** there before starting again.
+pairing, start again from **Pair Mac**. The previous link stays valid
+until the registered Watch approves its replacement.
 
 ## Operator setup
 

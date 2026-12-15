@@ -62,3 +62,25 @@ def test_watch_popup(chat_page: Page, tmp_path):
     expect(dialog).to_be_hidden()
     assert actions.count("disconnect") == 2
     expect(page.get_by_role("button", name="Connect Apple Watch")).to_be_visible()
+
+
+def test_saved_watch_can_request_pairing_again(chat_page: Page, tmp_path):
+    page = chat_page
+
+    def bridge(route):
+        action = route.request.post_data_json["action"]
+        if action in {"probe", "scan"}:
+            route.fulfill(json={"state": "verify", "prompt": action == "probe", "match": "012345"})
+        else:
+            route.fulfill(json={"state": "paired", "online": True})
+
+    page.route("**/watch", bridge)
+    (tmp_path / "remote").mkdir(exist_ok=True)
+    (tmp_path / "remote/watch.json").write_text("{}")
+    page.reload()
+    expect(page.get_by_role("button", name="Manage Apple Watch")).to_be_visible()
+    expect(page.locator("#watchMatch")).to_have_text("012 345", timeout=12000)
+    expect(page.locator("#watchDialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#watchDialog")).to_be_hidden()
+    expect(page.get_by_role("button", name="Manage Apple Watch")).to_be_visible()
