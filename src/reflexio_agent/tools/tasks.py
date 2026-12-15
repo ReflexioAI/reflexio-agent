@@ -421,6 +421,11 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     if check:
         check()
     identity, version = task_files.save(record, op, data)
+    if advance and not skip:
+        # A dependency on a routine waits for its next real completion.
+        for dependent in store.values():
+            if dependent.get("after") == identity:
+                dependent.pop("after")
     if delegated and op != "delete":
         extra["assigned_revision"] = version
     if op == "delete":
@@ -581,7 +586,7 @@ def _work_once(perform):
     return None
 
 
-def parse_task(text, requests) -> dict:
+def parse_task(text, requests, *, single=False) -> dict:
     if not text.strip() or len(text) > 500:
         raise ValueError("Invalid task.")
     prompt = (
@@ -592,12 +597,17 @@ def parse_task(text, requests) -> dict:
         "5 medium, 9 low), due (YYYY-MM-DD), time (HH:MM, 24 hour), repeat (daily, weekdays, "
         "weekends or lowercase English weekday). Resolve relative dates. For time alone use "
         "the next occurrence. Omit due for routines without an explicit start date. "
-        'For multiple distinct tasks only return {"tasks":[task objects]}. Honor corrections.'
     )
+    if not single:
+        prompt += (
+            'For multiple distinct tasks only return {"tasks":[task objects]}. Honor corrections.'
+        )
     result = requests.ask(
         [{"role": "system", "content": prompt}, {"role": "user", "content": text}], "task_parse"
     )
     if result.get("tasks"):
+        if single:
+            raise ValueError("Review the configured task before saving.")
         from reflexio_agent.tools.task_assist import inbox, suggestion
 
         return inbox(

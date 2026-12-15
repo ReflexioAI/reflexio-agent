@@ -1277,7 +1277,7 @@ def serve(
                         return self.reply(200, {"title": text})
                     try:
                         model = session_notes.single_request(secret, settings(), lambda: None)
-                        parsed = tasks.parse_task(text, model)
+                        parsed = tasks.parse_task(text, model, single=bool(args.get("single")))
                     except Exception:
                         return self.reply(409, {})
                     return self.reply(200, parsed)

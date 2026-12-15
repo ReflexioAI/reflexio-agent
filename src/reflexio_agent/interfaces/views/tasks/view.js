@@ -607,8 +607,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
                     "Apply plan",
                     () =>
                       busy(async () => {
-                        for (const { item, input } of slots)
+                        for (const { item, input } of slots) {
+                          if (input.disabled) continue;
                           await request("edit", { revision: item.revision, planned: input.value }, item.id);
+                          input.disabled = true;
+                        }
                         panel.close();
                         await loadTasks();
                       }),
@@ -937,6 +940,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           title: row.children[1].value.trim(), done: row.children[0].checked,
         })).filter(step => step.title),
       };
+      const single = manual.size > 0 || fields.subtasks.length > 0;
       if (session.workspace) savePlanning(fields);
       if (session.workspace && owner.value !== owner.defaultChoice) fields.owner = owner.value;
       if (session.workspace && event.submitter === el("#taskRetry")) fields.retry_run = editingTask.run;
@@ -953,9 +957,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const form = el("#taskFields");
         for (const control of form.elements) if (control.id !== "taskClose") control.disabled = true;
         try {
-          const parsed = await post("/tasks", {action: "parse", title});
+          const parsed = await post("/tasks", {action: "parse", title, single});
           if (token !== capture || !taskEditor.open) return;
           if (parsed.items) {
+            if (single) throw Error();
             suggestions=parsed.items;
             taskEditor.close();
             setTaskView("suggested");
@@ -1486,12 +1491,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         suggestions=[];
         suggested.hidden=planning.hidden=el("#taskActions").hidden=selectionButton.hidden=true;
         if (taskView==="suggested") setTaskView("all");
-        for (const c of controls) { c.value=""; if(c.type==="checkbox") c.checked=false; }
+        if (!taskEditor.open) bindPlanning(null);
       }
       linkedRevision = "";
       el("#chooseOwner").hidden = el("#taskOwner").parentElement.hidden = !session.workspace;
       if (session.workspace) {
         if (taskEditor.open && taskEditor.dataset.owner) {
+          planning.hidden = false;
           owner.value = taskEditor.dataset.owner;
           owner.onchange();
           if (editingTask) updateTaskChips();

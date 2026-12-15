@@ -5,9 +5,9 @@ from datetime import datetime, time, timedelta
 import vobject
 
 
-def clock(value):
+def clock(value, *, ceil=False):
     t = time.fromisoformat(value)
-    return t.hour * 60 + t.minute
+    return t.hour * 60 + t.minute + int(ceil and bool(t.second or t.microsecond))
 
 
 def calendar_blocks(text, today):
@@ -42,7 +42,7 @@ def calendar_blocks(text, today):
                 blocks.append(
                     (
                         clock(start.time().isoformat()) if start.date() == today else 0,
-                        clock(end.time().isoformat()) if end.date() == today else 1440,
+                        clock(end.time().isoformat(), ceil=True) if end.date() == today else 1440,
                     )
                 )
         elif start <= today < end:
@@ -53,13 +53,13 @@ def calendar_blocks(text, today):
 def plan(items, fields, model=None):
     now = datetime.now()
     today = now.date().isoformat()
-    start = max(clock(fields["from"]), now.hour * 60 + now.minute + 1)
+    start = max(clock(fields["from"], ceil=True), now.hour * 60 + now.minute + 1)
     end = clock(fields["to"])
     busy = calendar_blocks(fields.get("calendar", ""), now.date())
     for block in fields.get("busy", "").split(","):
         if block.strip():
             left, right = block.strip().split("-")
-            busy.append((clock(left.strip()), clock(right.strip())))
+            busy.append((clock(left.strip()), clock(right.strip(), ceil=True)))
     if any(a > b for a, b in busy):
         raise ValueError("Invalid time range.")
     available = set(range(start, end))
@@ -118,6 +118,12 @@ Consider preferences, urgency, location and workload.""",
             if type(i) is int and 0 <= i < len(brief)
         }
         advice = str(result["reason"])[:1500]
+        current = datetime.now()
+        if current.date() != now.date():
+            raise ValueError("The day changed. Preview again.")
+        start = max(start, current.hour * 60 + current.minute + 1)
+        available.difference_update(range(start))
+        capacity = len(available)
 
     def order(t):
         return (

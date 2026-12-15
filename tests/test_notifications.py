@@ -377,3 +377,15 @@ def test_delegated_desktop_alerts(clock):
     alerts.delegated(sid, "Check", "Completed", "Result")
     assert call("read")["recent"][0]["body"] == "Check · Completed\nResult"
     assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_review_does_not_replace_deadline(clock, monkeypatch):
+    day = "2027-01-06"
+    items = [dict(id="a", done=False, due=day, time="17:00", review_on=day, title="Draft")]
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
+    call("save", changes={"brief": False})
+    clock.current += timedelta(hours=10)
+    assert call()["alerts"][0]["body"].endswith("Review · Draft")
+    clock.current += timedelta(hours=9)
+    assert call()["alerts"][0]["body"].endswith("overdue · Draft")

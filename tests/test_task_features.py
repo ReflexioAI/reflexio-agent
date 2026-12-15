@@ -269,9 +269,19 @@ def test_suggested_tasks(chat_page):
     q("#taskSuggested").click()
     q("#taskCapture").click()
     field("Text or corrections").fill("Buy milk\nRead books")
-    field("Image or document").set_input_files(
-        dict(name="list.txt", mimeType="text/plain", buffer=b"Buy hats")
-    )
+    field("Text or corrections").evaluate("""input=>{
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(1000001)],"large.png"));
+      input.dispatchEvent(new ClipboardEvent("paste",{clipboardData:dt}));
+    }""")
+    button("Find tasks").click()
+    expect(q("#taskPanelError")).to_contain_text("1 MB")
+    q("#taskPanelBody").evaluate("""el=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File(["Buy hats"],"list.txt"));
+      for(const type of ["dragover","drop"])
+        el.dispatchEvent(new DragEvent(type,{dataTransfer:dt}));
+    }""")
     button("Find tasks").click()
     expect(q("#taskGroups .task-section")).to_have_count(3)
     button("Dismiss", "#taskGroups").first.click()
@@ -364,8 +374,14 @@ def test_collaboration_page(chat_page):
     q("#taskFields .primary").click()
     expect(q("#taskGroups")).to_contain_text("17 min")
 
+    edits = []
+
     def assist(route):
         action = route.request.post_data_json["action"]
+        if action == "edit" and "planned" in route.request.post_data_json["fields"]:
+            edits.append(route.request.post_data_json["item_id"])
+            if len(edits) == 2:
+                return route.fulfill(status=503, json={})
         if action == "advise":
             return route.fulfill(
                 json=dict(plan="Plan", next="Next", steps=["Verify"], description="new", minutes=22)
@@ -377,7 +393,8 @@ def test_collaboration_page(chat_page):
                     reason="Busy day",
                     rows=[
                         dict(id=goal, minutes=10, planned=today + "T09:10"),
-                        dict(id=daily, minutes=20, planned=""),
+                        dict(id=daily, minutes=20, planned=today + "T10:00"),
+                        dict(id=agent, minutes=20, planned=""),
                     ],
                 )
             )
@@ -394,7 +411,11 @@ def test_collaboration_page(chat_page):
     q("#planDay").click()
     button("Preview plan").click()
     button("Apply plan").click()
+    expect(q("#taskPanelError")).to_contain_text("Could not finish")
+    expect(field("Planned time").first).to_be_disabled()
+    button("Apply plan").click()
     expect(q("#taskGroups")).to_contain_text("09:10")
+    assert edits == [goal, daily, daily]
 
 
 @pytest.mark.browser
@@ -545,3 +566,115 @@ def test_chat_reviews_drafts_without_tasks_page():
     (item,) = tasks.sidebar("read")["items"]
     assert item["title"] == "Send card" and item.get("owner", "me") == "me"
     assert item["session"] == session.id
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_configured_capture_and_access(chat_page):
+    p = chat_page
+    q = p.locator
+    drafts = task_assist.propose({"text": "Buy hats\nBuy oats"}, None)
+    q("#openTasks").click()
+
+    def parse(route):
+        if route.request.post_data_json["action"] == "parse":
+            return route.fulfill(json=drafts)
+        route.continue_()
+
+    p.route("**/tasks", parse)
+    q("#taskAdd").click()
+    q("#taskName").fill("Buy hats and oats")
+    q("#taskSubmit").click()
+    expect(q("#taskGroups .task-section")).to_have_count(2)
+    q("[data-view=all]").click()
+    q("#taskAdd").click()
+    q("#taskName").fill("Keep as one")
+    q("#chooseContent").click()
+    q("#taskPlanning summary").click()
+    q("[name=minutes]").fill("35")
+    q("#taskDue").fill("2030-02-01")
+    q("#taskSubmit").click()
+    expect(q("#taskError")).to_contain_text("Review and save manually")
+    p.evaluate("workspace=false; taskView.access()")
+    expect(q("#taskPlanning")).to_be_hidden()
+    p.evaluate("workspace=true; taskView.access()")
+    expect(q("[name=minutes]")).to_have_value("35")
+    q("#taskSubmit").click()
+    expect(q("#taskGroups")).to_contain_text("35 min")
+    assert tasks.sidebar("read")["items"][0]["due"] == "2030-02-01"
+
+
+def test_recurring_prerequisite():
+    routine = add("Routine", repeat="daily", due=str(date.today()))
+    job = add("After routine", owner="reflexio", after=routine)
+    change(routine, "skip")
+    assert item(job)["after"] == routine
+    change(routine, "complete")
+    assert not item(job).get("after")
+    tasks.work_once(lambda *_: ("Completed", "Verified"))
+    assert item(job)["done"]
+
+
+def test_retry_edited_acceptance(monkeypatch):
+    draft = task_assist.propose({"text": "Send letter"}, None)["items"][0]
+    original = tasks._save
+
+    def save(path, state):
+        if path.name == "task-suggestions.json":
+            raise OSError("disk full")
+        original(path, state)
+
+    monkeypatch.setattr(tasks, "_save", save)
+    with pytest.raises(OSError):
+        task_assist.inbox("accept", identity=draft["id"], changes={"title": "Send mail"})
+    monkeypatch.setattr(tasks, "_save", original)
+    assert not task_assist.inbox("accept", identity=draft["id"])["items"]
+    assert [t["title"] for t in tasks.sidebar("read")["items"]] == ["Send mail"]
+
+
+def test_capture_preserves_input_and_configured_single_task(monkeypatch):
+    import json
+
+    session = Session(str(uuid4()))
+    session.add("r", "user", "Buy oats")
+    session.add("r", "assistant", "x" * 10000)
+    session.add("r", "finished", "complete")
+    task_assist.automatic(True)
+
+    def ask(messages, purpose):
+        content = json.loads(messages[-1]["content"][1]["text"])[0]
+        assert content.startswith("Buy oats\n") and len(content) == 8000
+        return {"tasks": []}
+
+    task_assist.review_chat(session, lambda: SimpleNamespace(ask=ask))
+    monkeypatch.setattr(
+        task_assist, "sidebar_sessions", lambda _: [{"id": session.id, "title": "Shopping"}]
+    )
+
+    def missing(self):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(Session, "events", missing)
+    assert not task_assist.sources({"scan": "chats"})
+    with pytest.raises(ValueError):
+        tasks.parse_task("Buy oats", model(tasks=[{"title": "Oats"}]), single=True)
+    assert not task_assist.inbox()["items"]
+
+
+def test_clock_moves_during_planning(monkeypatch):
+    times = iter([datetime(2026, 1, 1, 8, 59, 50), datetime(2026, 1, 1, 9, 0, 10)])
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(times)
+
+    monkeypatch.setattr(day_plan, "datetime", Clock)
+    uid = add("Call", minutes=1)
+    plan = day_plan.plan(
+        [item(uid)],
+        {"from": "09:00", "to": "10:00", "busy": "09:02-09:03:30"},
+        model(order=[0], reason=""),
+    )
+    assert plan["capacity"] == 57
+    assert plan["rows"][0]["planned"] == "2026-01-01T09:01"

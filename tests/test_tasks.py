@@ -392,7 +392,9 @@ def test_task_outcome_requires_success(monkeypatch, tmp_path):
             session.add("test", "finished", status)
 
         monkeypatch.setattr(web, "send", send)
-        assert (web.perform_task(str(uuid4()), {"title": "Test"}, "")[0] == "Completed") == expected
+        assert web.perform_task(str(uuid4()), {"title": "Test"}, "")[0] == (
+            "Completed" if expected else "Blocked"
+        )
 
 
 @pytest.mark.integration

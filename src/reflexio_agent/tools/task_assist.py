@@ -39,7 +39,17 @@ def inbox(action="list", entries=(), identity="", changes=None, check=None):
         path = internal(home(), "task-suggestions.json")
         state = json.loads(path.read_text()) if path.exists() else {"items": {}, "dismissed": []}
         items = state["items"]
-        existing = {key(t["title"]) for t in tasks._apply("list", {}, {}, None, check)["items"]}
+        records = tasks._apply("list", {}, {}, None, check)["items"]
+        existing = {key(t["title"]) for t in records}
+        # Recover an edited acceptance if saving the inbox failed after creation.
+        accepted = {t["source_id"] for t in records if t.get("source_id")}
+        recovered = accepted.intersection(items)
+        for uid in recovered:
+            items.pop(uid)
+            state["dismissed"] = [*state["dismissed"][-499:], uid]
+        if action == "accept" and identity in recovered:
+            tasks._save(path, state)
+            return {"items": list(items.values()), "automatic": automatic()}
         for uid in existing:
             items.pop(uid, None)
         if action in {"accept", "dismiss"} and identity not in items:
@@ -51,6 +61,7 @@ def inbox(action="list", entries=(), identity="", changes=None, check=None):
                 raise ValueError("Duplicate task.")
             data, extra = tasks._validated_fields({**draft, "op": "create"})
             extra["source"] = entry["source"]
+            extra["source_id"] = identity
             if entry.get("session"):
                 extra["session"] = entry["session"]
             if entry.get("note"):
@@ -61,7 +72,12 @@ def inbox(action="list", entries=(), identity="", changes=None, check=None):
             state["dismissed"] = [*state["dismissed"][-499:], identity]
         for entry in entries:
             uid = key(entry["fields"]["title"])
-            if uid not in existing and uid not in state["dismissed"] and len(items) < 100:
+            if (
+                uid not in existing
+                and uid not in accepted
+                and uid not in state["dismissed"]
+                and len(items) < 100
+            ):
                 items.setdefault(uid, dict(entry, id=uid))
         if action != "list":
             tasks._save(path, state)
@@ -78,11 +94,11 @@ def sources(data):
     if data.get("scan") == "chats":
         rows = []
         for item in sidebar_sessions("")[:5]:
-            turns = [
-                str(e["data"])[:1200]
-                for e in Session(item["id"]).events()
-                if e["kind"] in {"user", "assistant"}
-            ]
+            try:
+                events = Session(item["id"]).events()
+            except FileNotFoundError:
+                continue
+            turns = [str(e["data"])[:1200] for e in events if e["kind"] in {"user", "assistant"}]
             rows.append(
                 ({"source": item["title"][:200], "session": item["id"]}, "\n".join(turns[-6:]))
             )
@@ -170,7 +186,7 @@ def review_chat(session, make_model):
     if not events or not run_completed(events[-1]):
         return
     texts = [
-        e["data"]
+        (e["kind"], e["data"])
         for e in events
         if e["kind"] in ("user", "assistant")
         and e["run"] == events[-1]["run"]
@@ -178,7 +194,13 @@ def review_chat(session, make_model):
     ]
     if not texts:
         return
-    data = {"session": session.id, "source": "Chat", "text": "\n".join(texts)[-8000:]}
+    user = "\n".join(text for role, text in texts if role == "user")[:6000]
+    reply = "\n".join(text for role, text in texts if role == "assistant")
+    data = {
+        "session": session.id,
+        "source": "Chat",
+        "text": user + "\n" + reply[: 7999 - len(user)],
+    }
     propose(data, make_model())
 
 
