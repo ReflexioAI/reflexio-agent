@@ -855,3 +855,22 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 @media (max-width: 450px) {
   .library-toolbar button { padding-inline: 6px; font-size: .8rem; }
 }
+
+article > .email-card {
+  border: 1px solid var(--line); border-radius: 18px; padding: 10px 18px;
+  background: var(--card); font-size: .92rem; line-height: 1.55; overflow-wrap: anywhere;
+}
+.email-card :is(div, label) { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.email-card > div:first-child { gap: 3px; margin-bottom: 6px; }
+.email-card strong { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--subtle); font-weight: 500; }
+.email-card :is(button, a) { border: 0; border-radius: 50%; background: transparent; color: inherit; padding: 8px; display: inline-flex; }
+.email-card :is(button, a):hover { background: var(--accent); }
+.email-card button:last-child { background: var(--primary); color: var(--on-primary); }
+.email-card svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.email-card label { border-top: 1px solid var(--line); }
+.email-card > div:nth-child(2) { padding: 8px 0; }
+.email-card span, .email-card small { color: var(--subtle); }
+.email-card :is(input,textarea) { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 0; }
+.email-card textarea { font: inherit; field-sizing: content; min-height: 9em; max-height: 50vh; resize: vertical; }
+.email-card :is(input,textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.email-card button:disabled { opacity: .45; }

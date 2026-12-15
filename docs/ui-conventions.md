@@ -181,3 +181,11 @@ Show save progress next to the editor. Wait for changes to save on close.
 On a revision conflict keep the draft available to copy and require an explicit
 discard. Confirm deletion with the file path. On narrow screens let editor
 controls wrap and reserve the remaining height for the document.
+
+## Editable proposals
+
+Keep the explanation in the assistant reply and render a typed proposal below
+it. Use native labeled fields, a compact toolbar with accessible icon names,
+and a visible status. Preserve edits during transcript updates. Show only
+applicable actions. Confirm the exact edited content before external delivery,
+then lock the submitted proposal and show its outcome. See [Gmail](gmail.md).

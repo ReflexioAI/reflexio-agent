@@ -251,6 +251,7 @@
   <script src="/assets/language.js"></script>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/popup.js"></script>
+  <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
@@ -1653,6 +1654,11 @@
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
+      const drafts = new Map(), deliveries = new Map();
+      for (const row of rows) {
+        if (row.kind === "tool_result" && row.data?.tool === "gmail" && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
+        if (row.kind === "email_delivery") deliveries.set(row.data.event, row.data);
+      }
       let latestPreview;
       let fallbackPosition = Infinity, sentPosition = Infinity;
       for (const [index, e] of rows.entries()) {
@@ -1662,7 +1668,7 @@
         if (index === pendingPrompt?.after) sentPosition = transcript.childElementCount;
         if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         // Tracing can start before the user message. Anchor its details with the turn's other activity.
-        if (e.kind === "trace" || e.kind === "document_attachment") continue;
+        if (e.kind === "email_delivery" || e.kind === "trace" || e.kind === "document_attachment") continue;
         const steps = turns.get(e.run);
         if (steps && !shownActivity.has(e.run) &&
             (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
@@ -1903,6 +1909,9 @@
           replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
         }
         transcript.append(s);
+        const mail = e.kind === "assistant" && drafts.get(e.run);
+        if (mail) transcript.append(window.emailCard(mail, deliveries.get(mail.id), active,
+          {post, node, lineIcon, localize, showMessagePopup, canSend: features.personal_access}));
       }
       if (previous !== key) return;
       if (view !== chatView || sendingView === view) {

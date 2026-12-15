@@ -1016,6 +1016,18 @@
     "No notes found": "Aucune note trouvée",
     "Choose a folder in Settings → Notes on the host.": "Choisissez un dossier dans Réglages → Notes sur l’hôte.",
     "The note changed. Reopen it before editing.": "La note a changé. Rouvrez-la avant de la modifier.",
-    "Could not open or save this note. Check the path and folder.": "Impossible d’ouvrir ou d’enregistrer la note. Vérifiez le chemin."
+    "Could not open or save this note. Check the path and folder.": "Impossible d’ouvrir ou d’enregistrer la note. Vérifiez le chemin.",
+    "Email draft": "Brouillon d’e-mail",
+    "Restore original draft": "Restaurer le brouillon initial",
+    "Copy email": "Copier l’e-mail",
+    "Open in Gmail": "Ouvrir dans Gmail",
+    "Send email": "Envoyer l’e-mail",
+    "Subject": "Objet",
+    "Message body": "Corps du message",
+    "Sent": "Envoyé",
+    "Check Sent in Gmail before trying again.": "Vérifiez les messages envoyés dans Gmail avant de réessayer.",
+    "Changed recipient or subject. This will start a new conversation.": "Le destinataire ou l’objet a changé. Une nouvelle conversation va commencer.",
+    "Sender": "De",
+    "Recipient": "À"
   }
 }

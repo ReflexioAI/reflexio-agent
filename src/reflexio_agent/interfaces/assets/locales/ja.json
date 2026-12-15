@@ -1016,6 +1016,18 @@
     "No notes found": "ノートが見つかりません",
     "Choose a folder in Settings → Notes on the host.": "ホストの設定 → ノートでフォルダを選択してください。",
     "The note changed. Reopen it before editing.": "ノートが変更されました。開き直してください。",
-    "Could not open or save this note. Check the path and folder.": "ノートを開くか保存できません。パスを確認してください。"
+    "Could not open or save this note. Check the path and folder.": "ノートを開くか保存できません。パスを確認してください。",
+    "Email draft": "メールの下書き",
+    "Restore original draft": "元の下書きに戻す",
+    "Copy email": "メールをコピー",
+    "Open in Gmail": "Gmail で開く",
+    "Send email": "メールを送信",
+    "Subject": "件名",
+    "Message body": "本文",
+    "Sent": "送信済み",
+    "Check Sent in Gmail before trying again.": "再試行する前に Gmail の送信済みを確認してください。",
+    "Changed recipient or subject. This will start a new conversation.": "宛先または件名を変更したため、新しいスレッドになります。",
+    "Sender": "差出人",
+    "Recipient": "宛先"
   }
 }

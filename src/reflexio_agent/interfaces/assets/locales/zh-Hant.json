@@ -1016,6 +1016,18 @@
     "No notes found": "找不到筆記",
     "Choose a folder in Settings → Notes on the host.": "請在主機的設定 → 筆記中選擇資料夾。",
     "The note changed. Reopen it before editing.": "筆記已變更。請重新開啟再編輯。",
-    "Could not open or save this note. Check the path and folder.": "無法開啟或儲存筆記。請檢查路徑和資料夾。"
+    "Could not open or save this note. Check the path and folder.": "無法開啟或儲存筆記。請檢查路徑和資料夾。",
+    "Email draft": "郵件草稿",
+    "Restore original draft": "還原原始草稿",
+    "Copy email": "複製郵件",
+    "Open in Gmail": "在 Gmail 中開啟",
+    "Send email": "傳送郵件",
+    "Subject": "主旨",
+    "Message body": "內文",
+    "Sent": "已傳送",
+    "Check Sent in Gmail before trying again.": "重試前請先查看 Gmail 的寄件備份。",
+    "Changed recipient or subject. This will start a new conversation.": "收件者或主旨已變更，將開始新對話。",
+    "Sender": "寄件者",
+    "Recipient": "收件者"
   }
 }
