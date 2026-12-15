@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -46,7 +47,7 @@ def pair(path: Path, address):
         return device
 
 
-def respond(session, identity, text, demo):
+def respond(session, identity, text, demo, worker=None):
     def events():
         return [row for row in session.events() if row["run"] == identity]
 
@@ -55,7 +56,15 @@ def respond(session, identity, text, demo):
     if not rows:
         with session.run_lock():
             if not events():
-                run(session, text, demo=demo, reservation=True, request_id=identity)
+                run(
+                    session,
+                    text,
+                    demo=demo,
+                    reservation=True,
+                    request_id=identity,
+                    learning_worker=worker,
+                    title_worker=worker,
+                )
             rows = events()
     for row in rows:
         if row["kind"] == "assistant":
@@ -63,7 +72,7 @@ def respond(session, identity, text, demo):
     return {"error": "The turn did not complete. Check the conversation on your Mac."}
 
 
-def answer(device, packet, demo=False):
+def answer(device, packet, demo=False, worker=None):
     cipher = AESGCM(bytes.fromhex(device["key"]))
     digest = hashlib.sha256(packet).digest()
     try:
@@ -82,7 +91,7 @@ def answer(device, packet, demo=False):
         result = {"error": "This chat was removed. Pair again on your Mac."}
     else:
         try:
-            result = respond(Session(session), str(UUID(bytes=digest[:16])), text, demo)
+            result = respond(Session(session), str(UUID(bytes=digest[:16])), text, demo, worker)
         except (ValueError, TypeError, AttributeError, yaml.YAMLError):
             result = {"error": "Check the provider settings on your Mac."}
         except Timeout:
@@ -97,12 +106,15 @@ def answer(device, packet, demo=False):
 def listen(path, device, demo):
     key = bytes.fromhex(device["key"])
     route = hashlib.sha256(b"rx1:route" + key).hexdigest()
-    with httpx.Client(
-        base_url=device["url"],
-        headers={"Authorization": "Bearer " + route},
-        timeout=26,
-        trust_env=False,
-    ) as client:
+    with (
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="remote") as worker,
+        httpx.Client(
+            base_url=device["url"],
+            headers={"Authorization": "Bearer " + route},
+            timeout=26,
+            trust_env=False,
+        ) as client,
+    ):
 
         def active():
             try:
@@ -120,7 +132,11 @@ def listen(path, device, demo):
                     packet = next(response.iter_raw(chunk_size=8193), b"")
                 # A revoke can arrive during the poll or the turn. Release the
                 # waiting client without forwarding any content after revocation.
-                reply = answer(device, packet, demo) if active() and len(packet) <= 8192 else b""
+                reply = (
+                    answer(device, packet, demo, worker)
+                    if active() and len(packet) <= 8192
+                    else b""
+                )
                 with client.stream(
                     "POST",
                     "/v1/reply",

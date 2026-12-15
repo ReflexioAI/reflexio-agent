@@ -67,11 +67,14 @@ struct VoiceLink {
         request.timeoutInterval = 26
         request.setValue("Bearer " + route, forHTTPHeaderField: "Authorization")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.invalidateAndCancel() }
         for attempt in 0..<12 {
             try Task.checkCancellation()
-            guard turn.remaining > 0 else { throw Failure.expired }
+            let remaining = turn.remaining
+            guard remaining > 0 else { throw Failure.expired }
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForResource = remaining
+            let session = URLSession(configuration: config)
+            defer { session.invalidateAndCancel() }
             let (stream, response) = try await session.bytes(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
             case 202: continue

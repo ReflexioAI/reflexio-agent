@@ -136,6 +136,8 @@ struct VoiceChat: View {
             }
             guard !Task.isCancelled else { return }
             expired = true
+            submission = nil
+            waiting = false
             issue = ""
         }
         .onDisappear { speaker.stop() }

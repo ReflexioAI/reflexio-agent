@@ -3,6 +3,7 @@ import json
 import os
 import time
 from argparse import Namespace
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -104,7 +105,7 @@ def test_command_and_polling(tmp_path, monkeypatch):
     monkeypatch.setattr(
         httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(handle), **kw)
     )
-    monkeypatch.setattr(remote.time, "sleep", waits.append)
+    monkeypatch.setattr(remote, "time", SimpleNamespace(time=time.time, sleep=waits.append))
     remote.remote(args)
     assert waits == [2]
     assert calls == ["/v1/receive"] * 3 + ["/v1/reply", "/v1/receive", "/v1/reply"]
