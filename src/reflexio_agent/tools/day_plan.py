@@ -1,6 +1,6 @@
 """Propose local time blocks without moving deadlines or writing to calendars."""
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 import vobject
 
@@ -24,9 +24,18 @@ def calendar_blocks(text, today):
             or entry.getChildValue("transp") == "TRANSPARENT"
         ):
             continue
-        start, end = entry.dtstart.value, entry.dtend.value
         if "rrule" in entry.contents:
             raise ValueError("Enter recurring meetings as busy intervals.")
+        start = entry.dtstart.value
+        end = entry.getChildValue("dtend")
+        if end is None:
+            duration = entry.getChildValue("duration")
+            # An implicit DATE spans one day. An implicit DATE-TIME is instantaneous.
+            if duration is None:
+                if isinstance(start, datetime):
+                    continue
+                duration = timedelta(days=1)
+            end = start + duration
         if isinstance(start, datetime):
             start, end = start.astimezone(), end.astimezone()
             if start.date() <= today <= end.date():

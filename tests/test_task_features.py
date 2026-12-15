@@ -230,6 +230,10 @@ def test_day_planning(monkeypatch):
 
     event = "DTSTART:20260102T110000\nDTEND:20260102T120000"
     assert calendar(event) == [(660, 720)]
+    assert calendar("DTSTART:20260102T110000\nDURATION:PT45M") == [(660, 705)]
+    assert calendar("DTSTART:20260101T233000\nDURATION:PT1H") == [(0, 30)]
+    assert calendar("DTSTART;VALUE=DATE:20260102") == [(0, 1440)]
+    assert calendar("DTSTART:20260102T110000") == []
     assert calendar(event + "\nSTATUS:CANCELLED") == []
     assert calendar("DTSTART;VALUE=DATE:20260102\nDTEND;VALUE=DATE:20260103") == [(0, 1440)]
     with pytest.raises(ValueError):
