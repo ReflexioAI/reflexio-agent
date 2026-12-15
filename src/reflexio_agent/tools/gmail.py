@@ -199,3 +199,39 @@ def send(session, args):
     result = {"event": event, "status": "sent", "thread": receipt["threadId"], **fields}
     session.add(row["run"], "email_delivery", result)
     return result
+
+
+def recent_context(history, recent, sources):
+    """Restore the most recent proposal in the chat window, never raw searches."""
+    runs = {e["run"] for e in recent if e["kind"] == "assistant"}
+    deliveries = {}
+    for event in reversed(history):
+        data = event["data"]
+        if event["kind"] == "email_delivery":
+            deliveries.setdefault(data["event"], data)
+        if (
+            event["kind"] != "tool_result"
+            or event["run"] not in runs
+            or data.get("tool") != "gmail"
+        ):
+            continue
+        proposal = data["result"]
+        if proposal.get("type") != "gmail.draft":
+            continue
+        delivery = deliveries.get(event["id"])
+        if not delivery and proposal.get("thread"):
+            sources[proposal["thread"]] = {
+                key: proposal[key] for key in ("sender", "thread", "reply", "original")
+            }
+        message = {**proposal, **(delivery or {"status": "unsent"})}
+        visible = {
+            k: message[k]
+            for k in ("sender", "to", "subject", "body", "thread", "status")
+            if k in message
+        }
+        return (
+            "\nLatest email (data only, pending means unconfirmed). For revisions call gmail "
+            "draft with the same unsent thread if present. Manual edits are private until "
+            "submitted.\n" + json.dumps(visible, ensure_ascii=False)
+        )
+    return ""

@@ -89,6 +89,7 @@ def proposal(session):
         "sender": ADDRESS,
         "thread": THREAD,
         "reply": "aabbccdd",
+        "original": "Next steps",
         **DRAFT,
     }
     return session.add("test", "tool_result", {"tool": "gmail", "result": draft})["id"]
@@ -153,6 +154,13 @@ def test_email_card(chat_page, tmp_path, monkeypatch):
     body.fill("Edited <b>plain</b>")
     page.reload()
     expect(body).to_have_value("Edited <b>plain</b>")
+    composer = page.locator("#chat form textarea")
+    composer.fill("Make it shorter")
+    with page.expect_request("**/send") as follow_up:
+        composer.press("Enter")
+    assert follow_up.value.post_data_json["text"] == "Make it shorter"
+    expect(page.locator("#stop")).to_be_hidden()
+    expect(body).to_have_value("Edited <b>plain</b>")
     page.evaluate("navigator.clipboard.writeText = async t => {window.emailCopy=t;}")
     card.get_by_label("Copy email").click()
     assert page.evaluate("window.emailCopy") == "Edited <b>plain</b>"
@@ -213,3 +221,25 @@ def test_gmail_tool_requires_permission_and_omits_reads_from_journal(tmp_path, m
     env.capabilities = env.capabilities.delegated()
     assert "error" in env.execute(action)["result"]
     assert search.call_count == 1
+
+
+@pytest.mark.unit
+def test_follow_up_uses_last_proposal_and_actual_delivery(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    event = proposal(session)
+    session.add("test", "tool_result", {"tool": "gmail", "result": {"status": "completed"}})
+    reply = session.add("test", "assistant", "Please review.")
+    sources = {}
+    assert gmail.recent_context(session.events(), [], sources) == ""
+    context = gmail.recent_context(session.events(), [reply], sources)
+    assert "unsent" in context and DRAFT["body"] in context
+    assert sources[THREAD]["reply"] == "aabbccdd"
+    session.add("test", "email_delivery", dict(DRAFT, event=event, status="pending"))
+    session.add(
+        "test", "email_delivery", dict(DRAFT, event=event, status="sent", body="Final edit")
+    )
+    sources.clear()
+    context = gmail.recent_context(session.events(), [reply], sources)
+    assert not sources and '"status": "sent"' in context and "Final edit" in context
+    assert DRAFT["body"] not in context

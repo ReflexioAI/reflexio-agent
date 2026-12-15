@@ -5,7 +5,7 @@ function createComposer(api, canSendDictation) {
   const discardButton = byId("discardRecording");
   const bar = byId("voiceBar"), finishButton = byId("finishRecording");
   const wave = byId("voiceWave"), voiceHint = byId("voiceHint");
-  const draft = document.querySelector("#chat textarea");
+  const draft = document.querySelector("#chat form textarea");
   if (!CSS.supports("field-sizing", "content")) {
     function fitDraft() {
       draft.style.height = "auto";
@@ -280,7 +280,7 @@ function createComposer(api, canSendDictation) {
 
 function setupModels(api, post, current, local, refreshSettings) {
   const byId = id => document.getElementById(id);
-  const custom = byId("customModel"), draft = document.querySelector("#chat textarea");
+  const custom = byId("customModel"), draft = document.querySelector("#chat form textarea");
   const picker = byId("modelPicker");
   const names = {
     "gpt-4o-mini": "GPT-4o mini", "gpt-5-mini": "GPT-5 mini", "gpt-5": "GPT-5",

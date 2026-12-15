@@ -839,6 +839,11 @@ def run(
                             if prior_document
                             else ""
                         )
+                        + (
+                            gmail.recent_context(history, recent, env.mail_sources)
+                            if capabilities.personal_access
+                            else ""
+                        )
                         + "\nCatalog:\n"
                         + search_catalog(
                             catalog,

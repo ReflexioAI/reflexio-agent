@@ -5,7 +5,9 @@ Review the proposed Gmail search and choose **Allow once** to share results with
 your AI provider. Check the dates and who sent the last message. The assistant
 can explain what happened and put a proposed reply below its answer.
 
-Edit the recipient, subject or body in the card. The toolbar restores the original
+Edit the recipient, subject or body in the card. You can also ask in chat
+to shorten or revise the latest proposed draft. This creates a new card using
+the previous proposal. Manual edits stay in the tab until you send. The toolbar restores the original
 draft, copies the body, opens the source thread in Gmail and lets you review the
 final email before sending. Opening Gmail does not transfer edits. For new mail,
 the link appears after delivery. Changing a reply's recipient or subject starts
