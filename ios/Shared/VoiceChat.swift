@@ -142,7 +142,7 @@ enum ReplyOutput {
                     // Only request long-form playback after confirming the selected
                     // external device. Revalidate it after asynchronous activation.
                     try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
-                    try await session.activate()
+                    guard try await session.activate() else { throw VoiceLink.Failure.invalid }
                     guard id == generation else { return }
                 }
                 preparing = false
