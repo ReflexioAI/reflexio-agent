@@ -159,6 +159,9 @@ class SharingDenied(PermissionError):
     pass
 
 
+DECISIONS = {"reviewed", "respond", "approve", "accept", "skip", "pause_run"}
+
+
 def execute(args, check=None, session=None, *, paired=False):
     if args.get("op") == "suggest" and session and not paired:
         from reflexio_agent.tools.task_assist import inbox, suggestion
@@ -172,8 +175,16 @@ def execute(args, check=None, session=None, *, paired=False):
         )
         inbox("add", [entry])
         return {"suggested": True}
-    data, extra = _validated_fields(args)
     op = args["op"]
+    if op in DECISIONS:
+        if paired:
+            raise SharingDenied
+        if not args.get("revision"):
+            raise StaleTask("Refresh Tasks.")
+        data = {k: args[k] for k in ("run", "answer") if k in args}
+        extra = {}
+    else:
+        data, extra = _validated_fields(args)
     if op not in {"list", "create"}:
         identity = args.get("id")
         if not isinstance(identity, str) or not identity or len(identity) > 500:
@@ -420,12 +431,8 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             raise SharingDenied
         if action in {"edit", "complete", "reopen"} and not (fields or {}).get("revision"):
             raise StaleTask("Refresh Tasks.")
-    if action in {"reviewed", "respond", "approve", "accept", "skip", "pause_run"}:
-        if not fields or not fields.get("revision"):
-            raise StaleTask("Refresh Tasks.")
-        with FileLock(internal(home(), "tasks.lock")):
-            data = {k: fields[k] for k in ("run", "answer") if k in fields}
-            return _apply(action, {**data, "id": item_id}, {}, fields["revision"], None)
+    if action in DECISIONS:
+        return execute({**(fields or {}), "op": action, "id": item_id}, paired=paired)
     if action == "download":
         return task_files.download(item_id)
     if action == "folder":
@@ -488,7 +495,9 @@ def _work_once(perform):
             dependency = record.get("after")
             if dependency and (dependency not in files or not files[dependency][0]["done"]):
                 continue
-            run_id = str(uuid4())
+            # A follow-up is another turn in the same isolated session. The engine
+            # still allocates a fresh turn ID, including its own cancellation marker.
+            run_id = (record.get("run") if record.get("reply") else None) or str(uuid4())
             record.update(state="Running", run=run_id)
             _save(path, store)
             break
@@ -501,13 +510,6 @@ def _work_once(perform):
             for key in ("subtasks", "context", "review", "condition", "reply", "report")
             if key in record
         }
-        previous = []
-        for event in reversed(record.get("history", [])):
-            if event["event"] in ("Completed", "Skipped"):
-                break
-            if event["event"] == "Responded":
-                previous.append(event["detail"])
-        context["previous_decisions"] = previous[:3][::-1]
         result = perform(run_id, {**current, **context})
         if isinstance(result, tuple):
             state, report = result

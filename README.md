@@ -291,7 +291,8 @@ has its own workspace without terminal access to the host. While Tasks is
 visible it checks for changes every five seconds outside edits. Use **Task
 activity** to answer a question, approve a specific step, redirect, pause
 or inspect evidence and run history. A task approval grants no new tool
-permissions. A follow-up starts a fresh workspace with the previous report.
+permissions. A follow-up continues in the same isolated workspace so earlier files are available.
+You can also respond, approve a specific step or accept a result in chat.
 Enable **Review before completion** to require acceptance of the result.
 A monitor checks a condition at intervals of at least 15 minutes while
 the service is running. Set **After** to begin checking on completion of

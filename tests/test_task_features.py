@@ -445,3 +445,62 @@ def test_capture_selection_and_monitor_controls(chat_page):
     change(uid, paused=True)
     button("Pause").click()
     expect(q("#taskPanelError")).to_contain_text("This task changed")
+
+
+@pytest.mark.integration
+def test_chat_continues_work_with_files():
+    from reflexio_agent.configuration import home
+    from reflexio_agent.configuration.storage import internal
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.engine import Environment
+
+    uid = add("Edit a file", owner="reflexio", review=True)
+    env = Environment(
+        Session(str(uuid4())),
+        None,
+        SimpleNamespace(check=lambda: None),
+        None,
+        None,
+        capabilities=Capabilities(task_access=True),
+    )
+
+    def decide(action, **args):
+        row = env.dispatch("tasks", {"op": "list"}, "")["items"][0]
+        return env.dispatch(
+            "tasks",
+            {"id": uid, "run": row["run"], "revision": row["revision"], "op": action, **args},
+            "",
+        )
+
+    def work(sid, t):
+        folder = internal(home(), "workspaces") / sid
+        folder.mkdir(parents=True, exist_ok=True)
+        draft = folder / "draft.txt"
+        if not t.get("reply"):
+            draft.write_text("First")
+            return "Needs input", "What should I append?"
+        assert draft.read_text() == "First"
+        if t["reply"] == "Second":
+            return "Needs approval", "Append Second?"
+        draft.write_text("First Second")
+        return "Ready for review", "Check draft.txt"
+
+    tasks.work_once(work)
+    initial = item(uid)
+    with pytest.raises(ValueError):
+        decide("respond", run="wrong", answer="Second")
+    with pytest.raises(tasks.SharingDenied):
+        tasks.execute(dict(op="approve", id=uid, revision=initial["revision"]), paired=True)
+    decide("respond", answer="Second")
+    tasks.work_once(work)
+    assert item(uid)["state"] == "Needs approval"
+    with pytest.raises(tasks.StaleTask):
+        decide("approve", revision=initial["revision"])
+    decide("approve")
+    tasks.work_once(work)
+    assert item(uid)["run"] == initial["run"]
+    decide("accept")
+    assert item(uid)["done"]
+    assert (
+        internal(home(), "workspaces") / initial["run"] / "draft.txt"
+    ).read_text() == "First Second"

@@ -127,7 +127,6 @@ def decision(action, data, saved, changes):
         reply=answer,
         state="Queued",
         start="",
-        run="",
         paused=False,
         until="",
         history=log(
