@@ -1,0 +1,1354 @@
+/* global localize, showMessagePopup, interfaceLanguageNames, setupProfile */
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+    const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
+    const awakeAvailable = features.mac_permissions;
+    el("#awakeRow").hidden = !awakeAvailable;
+    let awakeReading = 0, awakeSaving = false, awakeSaved = "";
+    function awakeMessage(message) {
+      const value = localize(message);
+      if (awakeStatus.textContent !== value) awakeStatus.textContent = value;
+    }
+    async function refreshAwake(save = false) {
+      if (!awakeAvailable || awakeSaving) return;
+      const request = ++awakeReading;
+      const focused = document.activeElement === awakeMode;
+      if (save) {
+        awakeSaving = true;
+        awakeMode.disabled = true;
+        awakeMessage("Saving preference…");
+      } else if (!awakeSaved) {
+        awakeMode.selectedIndex = -1;
+        awakeMessage("Loading…");
+      }
+      try {
+        const state = save ? await post("/keep-awake", {mode: awakeMode.value})
+          : await api("/keep-awake").then(response => {
+            if (!response.ok) throw new Error();
+            return response.json();
+          });
+        if (request !== awakeReading) return;
+        awakeSaved = state.mode;
+        if (awakeMode.value !== awakeSaved) awakeMode.value = awakeSaved;
+        awakeMessage(state.failed ? "Sleep prevention unavailable. Retrying…"
+          : state.active ? "Preventing idle sleep."
+          : state.mode === "working" ? "Waiting for a chat, task or terminal job." : "");
+      } catch {
+        if (request !== awakeReading) return;
+        awakeMode.value = awakeSaved;
+        awakeMessage(save ? "Couldn’t save. Try again." : "Couldn’t load this preference. Retrying…");
+      } finally {
+        if (request === awakeReading) {
+          awakeSaving = false;
+          awakeMode.disabled = !awakeSaved;
+          if (save && focused && document.activeElement === document.body && !el("#generalPage").hidden) awakeMode.focus();
+        }
+      }
+    }
+    awakeMode.onchange = () => refreshAwake(true);
+    if (awakeAvailable) {
+      setInterval(() => {
+        if (!document.hidden && !el("#generalPage").hidden) void refreshAwake();
+      }, 5000);
+      document.addEventListener("interface-language-change", () => {
+        if (!el("#generalPage").hidden) void refreshAwake();
+      });
+    }
+    const terminalMode = el("#terminalMode");
+    el("#reviewTerminalMode").hidden = !canReviewCommands;
+    function refreshTerminalSetting() {
+      terminalMode.value = terminalPreference();
+      el("#terminalHint").textContent = !hostCommandsEnabled
+        ? localize("Host commands are disabled on this agent.")
+        : localize({
+          ask: "Review each batch before it runs on the agent host.",
+          review: "Your model reviews the request, commands, and recent approvals in this chat. It can run, ask, or block.",
+          workspace: "Keep terminal commands in the isolated Docker workspace.",
+        }[terminalMode.value]) +
+          " " + localize("This preference is saved in this browser and applies to new messages and regenerated replies.");
+    }
+    terminalMode.disabled = !hostCommandsEnabled;
+    terminalMode.onchange = () => {
+      localStorage.terminalMode = terminalMode.value;
+      refreshTerminalSetting();
+    };
+    window.addEventListener("storage", event => {
+      if (event.key === "terminalMode") refreshTerminalSetting();
+    });
+    document.addEventListener("interface-language-change", refreshTerminalSetting);
+    let state, busy = false;
+    const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
+    let provider = "", slot = "", adding = false, replacing = false;
+    const editor = el("#accountEditor"), manageConnection = el("#manageConnection");
+    const accountFeedback = el("#accountFeedback");
+    function connectionStatus(id, key) {
+      return state?.statuses?.[id]?.[key] || state?.connections[id] || "";
+    }
+    function chooseAccount(next, id, add = false) {
+      const closing = provider === next && slot === id && adding === add;
+      provider = closing ? "" : next;
+      slot = id;
+      adding = !closing && add;
+      replacing = manageConnection.open = false;
+      el("#key").value = el("#accountName").value = accountFeedback.textContent = el("#feedback").textContent = "";
+      const trigger = renderConnection(next, add);
+      if (closing) trigger?.focus();
+      else el(add ? "#accountName" : "#editingAccount").focus();
+    }
+    function renderConnection(focusProvider = provider, focusAdd = adding) {
+      const cards = el("#accountCards");
+      cards.after(editor);
+      cards.replaceChildren();
+      let trigger;
+      for (const [id, title] of Object.entries(labels)) {
+        const providerLabel = localize(title);
+        const card = node("section", ""), header = node("header", ""), heading = node("h2", providerLabel);
+        heading.id = "account-heading-" + id;
+        card.setAttribute("aria-labelledby", heading.id);
+        card.className = "settings-card provider-card";
+        header.append(heading);
+        card.append(header);
+        const accounts = Object.entries(state?.accounts?.[id] || {});
+        const defaultStatus = connectionStatus(id, "");
+        const editable = local && state && !state.session_key && !defaultStatus.startsWith("CLI-managed");
+        if (editable && (accounts.length || defaultStatus === "Saved")) {
+          const add = node("button", localize("+ Add account"));
+          add.disabled = busy;
+          add.setAttribute("aria-label", localize("Add {provider} account").replace("{provider}", providerLabel));
+          add.setAttribute("aria-expanded", String(id === provider && adding));
+          add.setAttribute("aria-controls", editor.id);
+          add.onclick = () => chooseAccount(id, "", true);
+          header.append(add);
+          if (id === focusProvider && focusAdd) trigger = add;
+        }
+        const systemName = state?.remoteNames?.[id] || localize(local ? "System default" : "Host connection");
+        if (!accounts.length || defaultStatus !== "Not set up") accounts.unshift(["", systemName]);
+        for (const [key, name] of accounts) {
+          const status = connectionStatus(id, key);
+          const empty = editable && !key && status === "Not set up";
+          const active = !state?.temporary_key && state?.provider === id &&
+            (state?.selected_accounts?.[id] || "") === key && status === "Saved";
+          const actionable = editable && status !== "Keychain unavailable";
+          const row = node(actionable ? "button" : "p", empty
+            ? localize(id === "chatgpt" ? "Connect ChatGPT" : "Set up API key") : name);
+          // Linux and Windows keep secrets in a keyring or credential store, not a Keychain.
+          const label = status === "Keychain unavailable" && hostOS !== "macOS" ? "Keyring unavailable" : status;
+          if (!empty && status) row.append(node("small", localize(active ? "Active" : label)));
+          if (actionable) {
+            row.disabled = busy;
+            row.setAttribute("aria-expanded", String(id === provider && key === slot && !adding));
+            row.setAttribute("aria-controls", editor.id);
+            row.onclick = () => {
+              chooseAccount(id, key);
+              if (empty && id === "chatgpt" && provider === id) void changeConnection("connect");
+            };
+            if (id === focusProvider && key === slot && !focusAdd) trigger = row;
+          }
+          card.append(row);
+        }
+        cards.append(card);
+        if (id === provider) card.append(editor);
+      }
+      const locked = local && !state?.session_key && Object.values(state?.statuses || {})
+        .some(slots => Object.values(slots).includes("Keychain unavailable"));
+      el("#keyringHint").hidden = !locked;
+      el("#keyringHint").textContent = locked ? localize({
+        macOS: "Unlock your login keychain, then reopen this page. To use a key without saving it, restart the service with --session-key.",
+        Linux: "Reflexio saves keys in a Secret Service keyring, such as GNOME Keyring or KWallet. Install or unlock one, then restart the service. On a computer without a keyring, restart the service with --session-key.",
+      }[hostOS] || "Unlock the system credential store, then restart the service. To use a key without saving it, restart the service with --session-key.") : "";
+      editor.hidden = !local || !provider || !state || state.session_key;
+      const status = connectionStatus(provider, slot);
+      const saved = !adding && status === "Saved";
+      const active = !state?.temporary_key && state?.provider === provider && slot === (state?.selected_accounts?.[provider] || "");
+      const plan = provider === "chatgpt";
+      const connecting = adding || replacing || status === "Not set up";
+      el("#editingAccount").textContent = adding ? localize("Add account")
+        : state?.accounts?.[provider]?.[slot] || localize(status === "Not set up" ? "Set up connection" : "System default");
+      el("#nameField").hidden = !adding;
+      el("#keyField").hidden = plan || !connecting;
+      el("#applyConnection").hidden = !connecting;
+      el("#applyConnection").textContent = localize(plan
+        ? replacing ? "Sign in again and use" : "Continue with ChatGPT" : "Save key and use");
+      el("#selectConnection").hidden = !saved || active || replacing;
+      el("#cancelConnection").hidden = !connecting;
+      el("#connectionActions").hidden = !connecting && el("#selectConnection").hidden;
+      manageConnection.hidden = adding || replacing || (!saved && !slot);
+      el("#updateConnection").hidden = !saved;
+      el("#updateConnection").textContent = localize(plan ? "Sign in again" : "Replace API key");
+      el("#disconnect").hidden = manageConnection.hidden;
+      el("#disconnect").textContent = localize(saved ? "Disconnect" : "Remove account");
+      for (const control of editor.querySelectorAll("button, input")) control.disabled = busy || editor.hidden;
+      el("#activeConnection").textContent = state && (state.temporary_key ||
+        state.connections[state.provider] === "Saved" || state.connections[state.provider]?.startsWith("CLI-managed"))
+        ? [localize("Active: ") + localize(labels[state.provider]), state.temporary_key ? localize("Temporary session key") : "", state.model, state.endpoint].filter(Boolean).join(" · ") : "";
+      return trigger;
+    }
+    async function loadSettings(initial) {
+      if (!local) {
+        const response = await api("/usage");
+        if (!response.ok) throw Error("Could not load connections.");
+        const report = await response.json();
+        state = {provider: report.provider, temporary_key: report.temporary_key && report.status === "ready", remoteNames: Object.fromEntries(report.providers.map(item => [item.provider, item.account_name])), connections: Object.fromEntries(report.providers.map(item =>
+          [item.provider, item.status !== "ready" ? "Unavailable" : report.temporary_key ? "Temporary session key" : "Saved"]))};
+        el("#feedback").textContent = localize("Open Settings on the agent host to manage saved accounts.");
+        renderConnection();
+        return;
+      }
+      const response = await api("/settings");
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || "Could not load settings.");
+      state = data;
+      el("#modelSettings").hidden = Boolean(data.session_key);
+      if (initial) { provider = ""; slot = ""; adding = false; }
+      else if (adding) {
+        adding = false; slot = state.selected_accounts?.[provider] || "";
+      }
+      if (state.session_key) el("#feedback").textContent = localize("Restart without --session-key to manage saved connections.");
+      renderConnection();
+    }
+    const settingsNav = el("#settingsSidebar nav");
+    const revealSettingsControl = item => item?.scrollIntoView({block: "nearest", inline: "nearest"});
+    new ResizeObserver(() => {
+      revealSettingsControl(settingsNav.querySelector("button:focus") ||
+        settingsNav.querySelector('[aria-current="page"]'));
+    }).observe(settingsNav);
+    window.addEventListener("resize", () => {
+      const focused = document.activeElement;
+      if (focused?.closest(".settings-pane .settings-content")) revealSettingsControl(focused);
+    });
+    function showSettingsPage(page) {
+      taskView?.hide();
+      for (const panel of document.querySelectorAll("#dashboardSidebar, #dashboardPage, #sessionNotePage")) panel.hidden = true;
+      el("#accountMenu").hidePopover();
+      starPrompt.hidden = true;
+      composer.discard();
+      el("#settingsSidebar").hidden = false;
+      el("#chat").hidden = true;
+      el("#key").value = "";
+      for (const item of settingsNav.querySelectorAll("button[aria-controls]")) {
+        const target = el("#" + item.getAttribute("aria-controls"));
+        target.hidden = target !== page;
+        if (target.hidden) item.removeAttribute("aria-current");
+        else {
+          item.setAttribute("aria-current", "page");
+          item.focus({preventScroll: true});
+          revealSettingsControl(item);
+        }
+      }
+    }
+    async function chromeSetting(action) {
+      const token = el("#chromeToken").value;
+      el("#chromeToken").value = "";
+      const buttons = el("#chromeHeading").closest("section").querySelectorAll("button");
+      try {
+        buttons.forEach(button => { button.disabled = true; });
+        if (action === "connect" || action === "test") el("#chromeStatus").textContent = localize("Checking Chrome…");
+        const result = await post("/chrome", {action, token, profile: el("#chromeProfile").value.trim()});
+        chromePaired = Boolean(result.paired);
+        chromeProfile = el("#chromeProfile").value = result.profile || "";
+        el("#chromeSummary").textContent = [
+          // An empty hint can mean a missing or locked keychain entry; Test connection checks it.
+          result.token_hint ? localize("Token ending in ••••") + result.token_hint : localize("Token hint unavailable"),
+          localize("Profile: ") + (result.profile || localize("Automatic"))
+        ].join(" · ");
+        showChromeSetup(!chromePaired);
+        el("#chromeStatus").textContent = action === "connect" || action === "test"
+          ? localize("Chrome connection verified.") : result.paired ? "" : localize("Using the isolated browser.");
+      } catch (err) { el("#chromeStatus").textContent = err.message; }
+      finally { buttons.forEach(button => { button.disabled = false; }); }
+    }
+    // A paired host shows a summary. Setup stays available for replacing the
+    // token or switching profiles; a blank token keeps the saved one.
+    let chromePaired = false, chromeProfile = "";
+    function showChromeSetup(open) {
+      el("#chromePaired").hidden = !chromePaired || open;
+      el("#chromeSetup").hidden = !open;
+      el("#chromeCancel").hidden = !(open && chromePaired);
+      el("#chromeConnect").textContent = chromePaired ? localize("Save changes") : localize("Connect Chrome");
+      el("#chromeToken").placeholder = chromePaired ? localize("Leave blank to keep the saved token") : "";
+    }
+    el("#chromeChange").onclick = () => {
+      showChromeSetup(true);
+      el("#chromeManage").open = false;
+      el("#chromeSetup details").open = true;
+      el("#chromeToken").focus();
+    };
+    el("#chromeCancel").onclick = () => {
+      el("#chromeToken").value = "";
+      el("#chromeProfile").value = chromeProfile;
+      showChromeSetup(false);
+      el("#chromeManage summary").focus();
+    };
+    el("#browserNav").hidden = !local;
+    async function showAccessRules(group, change = {}) {
+      const site = group === "sites";
+      const list = el(site ? "#sitePermissions" : "#appPermissions");
+      const status = el(site ? "#sitePermissionsStatus" : "#appPermissionsStatus");
+      const card = list.closest("section");
+      if (card.inert) return false;
+      card.inert = true;
+      try {
+        const {rules, apps, browser_default} = await post("/access-rules", {group, ...change});
+        if (site) {
+          const choice = el("#browserDefault");
+          choice.value = choice.dataset.saved = browser_default;
+          choice.disabled = false;
+        }
+        list.replaceChildren();
+        if (!site) {
+          renderAppRules(list, apps, rules);
+          status.textContent = change.decision ? localize("Permission saved.") : "";
+          return true;
+        }
+        for (const target of Object.keys(rules).sort()) {
+          const row = node("label", "");
+          row.className = "settings-choice";
+          const choice = node("select", "");
+          const options = [["ask", localize("Ask")], ["allow", localize("Always allow")], ["block", localize("Block")]];
+          if (site) options.push(["default", "Use default"]);
+          for (const [value, label] of options) {
+            const option = node("option", label);
+            option.value = value;
+            choice.append(option);
+          }
+          choice.value = rules[target] || "ask";
+          choice.setAttribute("aria-label", target + " permission");
+          choice.onchange = async () => {
+            const decision = choice.value;
+            choice.value = rules[target] || "ask";
+            await showAccessRules(group, {target, decision});
+            list.querySelector(`[aria-label="${CSS.escape(target + " permission")}"]`)?.focus();
+          };
+          row.append(node("span", target), choice);
+          list.append(row);
+        }
+        status.textContent = change.decision || change.browser_default ? localize("Permission saved.") : "";
+        return true;
+      } catch (error) {
+        status.textContent = error.message;
+        return false;
+      } finally {
+        card.inert = false;
+      }
+    }
+    const appMeaning = {ask: "Asks before opening", allow: "Opens without asking", block: "Never opens"};
+    function renderAppRules(list, apps, rules) {
+      for (const target of apps) {
+        const value = rules[target] || "ask";
+        const row = node("div", "");
+        row.className = "access-rule app-rule";
+        const text = node("div", "");
+        text.append(node("span", target), node("small", localize(appMeaning[value])));
+        const choices = node("div", "");
+        choices.className = "segmented";
+        choices.setAttribute("role", "radiogroup");
+        choices.setAttribute("aria-label", target + " permission");
+        for (const [decision, label] of [["ask", "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
+          const option = node("label", "");
+          const input = node("input", "");
+          input.type = "radio";
+          input.name = "app-" + target;
+          input.value = decision;
+          input.checked = decision === value;
+          input.onchange = async () => {
+            const name = CSS.escape("app-" + target);
+            // A failed save keeps the host's rule, so show that rule again instead of the new choice.
+            if (!await showAccessRules("apps", {target, decision})) {
+              list.querySelector(`[name="${name}"][value="${value}"]`).checked = true;
+            }
+            list.querySelector(`[name="${name}"]:checked`)?.focus();
+          };
+          option.append(input, node("span", localize(label)));
+          choices.append(option);
+        }
+        row.append(text, choices);
+        list.append(row);
+      }
+      const changed = apps.filter(target => (rules[target] || "ask") !== "ask");
+      const reset = el("#resetAppAccess");
+      reset.hidden = !changed.length;
+      reset.onclick = async () => {
+        const card = list.closest("section");
+        const failed = [];
+        let reason = "";
+        card.inert = true;
+        try {
+          for (const target of changed) {
+            try {
+              await post("/access-rules", {group: "apps", target, decision: "ask"});
+            } catch (error) {
+              failed.push(target);
+              reason = error.message;
+            }
+          }
+        } finally {
+          card.inert = false;
+        }
+        // Each app's rule saves on its own, so show what the host kept even when some resets failed.
+        const loaded = await showAccessRules("apps");
+        if (failed.length) {
+          el("#appPermissionsStatus").textContent =
+            localize("Could not reset access for {apps}.").replace("{apps}", failed.join(", ")) + " " + reason;
+        } else if (loaded) {
+          el("#appPermissionsStatus").textContent = localize("Access reset.");
+        }
+        list.querySelector("input:checked")?.focus();
+      };
+    }
+    el("#sitePermissionsCard").hidden = !local;
+    el("#browserDefault").onchange = async event => {
+      const choice = event.target, decision = choice.value;
+      choice.value = choice.dataset.saved;
+      await showAccessRules("sites", {browser_default: decision});
+      choice.focus();
+    };
+    el("#addSiteRule").onsubmit = async event => {
+      event.preventDefault();
+      const field = el("#siteOrigin");
+      if (await showAccessRules("sites", {target: field.value, decision: el("#siteDecision").value})) {
+        field.value = "";
+        el("#siteDecision").value = "ask";
+        field.focus();
+      }
+    };
+    const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
+    const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
+    const profileCityRow = el("#profileCityRow"), profileWeatherRow = el("#profileWeatherRow");
+    function renderPersonal({rules, sources, folder}) {
+      el("#personalFolder").textContent = folder;
+      const list = el("#personalPermissions");
+      list.replaceChildren();
+      for (const [source, {options, provider, operations}] of Object.entries(sources)) {
+        const card = node("section", "");
+        card.className = "settings-card settings-group settings-choices";
+        const heading = node("h2", localize(personalLabels[source]));
+        heading.className = "settings-group-heading";
+        card.setAttribute("aria-label", heading.textContent);
+        card.append(heading);
+        function choice(title, id, values, selected, change) {
+          const row = node("label", "");
+          row.className = "settings-choice";
+          const input = node("select", "");
+          input.id = id;
+          input.setAttribute("aria-describedby", "personalHint");
+          for (const [value, label] of values) input.add(new Option(localize(label), value));
+          input.value = selected;
+          input.onchange = () => {
+            const request = change(input.value);
+            input.value = selected;
+            void personalRules(request, id);
+          };
+          row.append(node("span", localize(title)), input);
+          card.append(row);
+        }
+        if (options.length > 1 || !operations.length) {
+          const values = options.map(key => [key, sourceLabels[key]]);
+          if (!operations.length) values.unshift([provider, "Unavailable"]);
+          choice("Source", "source-" + source, values, provider, value => ({source, provider: value}));
+        } else if (provider === "files") {
+          const path = node("p", folder + "/" + source);
+          path.className = "settings-hint";
+          path.translate = false;
+          card.append(path);
+        }
+        for (const op of operations) {
+          const target = op + ":" + source;
+          const values = [["block", "Off"], ["ask", "Ask every time"]];
+          if (op === "read" && (provider === "system" || (provider === "files" && !["finance", "health"].includes(source)))) {
+            values.push(["allow", source === "region" ? "Use in every chat" : "Allow reading"]);
+          }
+          choice(op === "read" ? "Read" : "Changes", op + "-" + source, values, rules[target] || "block",
+            decision => ({target, decision}));
+        }
+        if (source === "location") {
+          card.append(profileCityRow, profileWeatherRow);
+          profileCityRow.hidden = profileWeatherRow.hidden = false;
+        }
+        list.append(card);
+      }
+    }
+    async function personalRules(change = {}, id) {
+      const list = el("#personalPermissions"), status = el("#personalStatus");
+      if (list.inert) return;
+      list.inert = true;
+      status.textContent = localize("Loading…");
+      try {
+        renderPersonal(await post("/access-rules", {group: "personal", ...change}));
+        status.textContent = id ? localize("Permission saved.") : "";
+      } catch (error) {
+        status.textContent = error.message;
+        if (!id) list.replaceChildren();
+      } finally {
+        list.inert = false;
+        if (id && document.activeElement === document.body) document.getElementById(id)?.focus();
+      }
+    }
+    el("#personalNav").hidden = !features.personal_access;
+    el("#personalPage details").hidden = hostOS !== "macOS";
+    el("#personalNav").onclick = () => {
+      showSettingsPage(el("#personalPage"));
+      void personalRules();
+    };
+    el("#computerUseNav").hidden = !features.computer_use;
+    el("#computerUseNav").onclick = () => {
+      showSettingsPage(el("#computerUsePage"));
+      void showAccessRules("apps");
+    };
+    el("#browserNav").onclick = () => {
+      showSettingsPage(el("#browserPage"));
+      void chromeSetting("status");
+      if (local) void showAccessRules("sites");
+    };
+    const macPermissionsPage = el("#macPermissionsPage"), macPermissionsStatus = el("#macPermissionsStatus");
+    const microphoneAccess = desktopClient && window.reflexioPrivacy;
+    const badgeLabels = {
+      granted: "Granted", denied: "Denied", "not-determined": "Not requested",
+      restricted: "Restricted", unknown: "Check manually",
+    };
+    let permissionsLoad = 0, permissionBusy = false;
+    const linuxPermissions = local && hostOS === "Linux";
+    let networkRequested = false;
+    function permissionRows(state) {
+      if (linuxPermissions) {
+        const rows = [{kind: "microphone", label: "Microphone", status: state.microphone,
+          hint: "For dictation. Open Voice to choose an input. If blocked, allow microphone access in your browser or Linux sound settings."}];
+        if (desktopClient && desktopNotifications) rows.push({kind: "notifications", label: "Notifications",
+          status: "unknown", hint: "Manage alerts in Notifications. Linux controls whether they appear."});
+        return rows;
+      }
+      const rows = [];
+      if (microphoneAccess) {
+        rows.push({kind: "microphone", label: "Microphone", status: state.microphone,
+          hint: "Dictation in the desktop app."});
+      }
+      if (state.accessibility) {
+        rows.push({kind: "accessibility", label: "Accessibility", status: state.accessibility,
+          hint: "Read and interact with supported app windows."});
+        rows.push({kind: "capture", label: "Screen Recording", status: state.capture,
+          hint: "Capture individual windows for visual tasks."});
+      }
+      if (state.automation !== "unsupported") {
+        rows.push({kind: "automation", label: "Automation for Reminders", status: state.automation,
+          hint: "Optional access for Apple Reminders. Tasks uses local files."});
+      }
+      if (state.local_network !== "unsupported") {
+        rows.push({kind: "local_network", label: "Local network", status: state.local_network,
+          hint: "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status."});
+      }
+      rows.push({kind: "files", label: "Full Disk Access", status: state.files,
+        hint: "Lets the service read protected files. If you change access for {app}, quit and reopen it, then restart the service."});
+      if (desktopClient && desktopNotifications) {
+        rows.push({kind: "notifications", label: "Notifications", status: "unknown",
+          hint: "Alerts when a task finishes, stops or needs your attention."});
+      }
+      return rows;
+    }
+    function renderPermissions(state, focus) {
+      const serviceApp = state.app || localize("the app that started Reflexio");
+      const list = el("#macPermissionList");
+      const focused = document.activeElement?.closest?.("#macPermissionList [data-kind]");
+      focus ||= focused?.dataset.kind;
+      list.replaceChildren(...permissionRows(state).map(row => {
+        const item = node("li", "");
+        item.className = "permission-row";
+        const text = node("div", "");
+        const title = node("div", "");
+        title.className = "permission-title";
+        const badge = node("span", localize(row.kind === "local_network" && row.status === "unknown"
+          ? "Managed by macOS" : badgeLabels[row.status] || "Check manually"));
+        badge.className = "status-badge" + (row.status === "granted" ? ""
+          : ["denied", "restricted"].includes(row.status) ? " attention" : " neutral");
+        // Service operations use the launcher's grants. The desktop client
+        // checks its own microphone and handles its own notifications.
+        const owner = linuxPermissions || row.kind === "microphone" ? ""
+          : row.kind === "notifications" ? "Reflexio Agent" : serviceApp;
+        const name = localize(row.label);
+        const target = owner ? name + " · " + owner : name;
+        title.append(node("strong", target), badge);
+        const hint = node("p", localize(row.hint).replace("{app}", () => serviceApp));
+        hint.className = "settings-hint";
+        text.append(title, hint);
+        const actions = node("div", "");
+        actions.className = "permission-actions";
+        const request = ["denied", "not-determined"].includes(row.status)
+          || (row.status === "unknown" && (row.kind === "automation"
+            || (row.kind === "local_network" && !networkRequested)));
+        // macOS may require a manual grant even when access has never been enabled.
+        const canPrompt = request && (linuxPermissions || row.kind === "local_network"
+          || row.kind === "automation" || (row.kind === "microphone" && row.status === "not-determined"));
+        const label = localize(request ? "Request access" : "Open settings");
+        const button = node("button", label);
+        button.type = "button";
+        if (request) button.className = "primary";
+        button.dataset.kind = row.kind;
+        button.setAttribute("aria-label", label + " · " + target);
+        button.disabled = permissionBusy;
+        button.onclick = () => void changePermission(row, canPrompt ? "request" : "open");
+        actions.append(button);
+        item.append(text, actions);
+        return item;
+      }));
+      if (focus) focusPermission(focus);
+    }
+    // Keep focus on the row; its action can change once macOS records a decision.
+    function focusPermission(focus) {
+      el("#macPermissionList").querySelector('[data-kind="' + focus + '"]')?.focus();
+    }
+    async function readPermissions() {
+      if (linuxPermissions) {
+        try {
+          const {state} = await navigator.permissions.query({name: "microphone"});
+          return {microphone: state === "prompt" ? "not-determined" : state};
+        } catch {
+          return {microphone: "unknown"};
+        }
+      }
+      const response = await api("/mac-permissions", {cache: "no-store"});
+      if (!response.ok) throw Error();
+      const state = await response.json();
+      if (microphoneAccess) state.microphone = await microphoneAccess.microphone();
+      return state;
+    }
+    async function loadPermissions(focus) {
+      const load = ++permissionsLoad;
+      try {
+        const state = await readPermissions();
+        // A newer reading or leaving the page supersedes this one; it is not an error.
+        if (load !== permissionsLoad || macPermissionsPage.hidden) return undefined;
+        renderPermissions(state, focus);
+        return state;
+      } catch {
+        if (load !== permissionsLoad || macPermissionsPage.hidden) return undefined;
+        // Without a fresh reading, old badges and actions could be wrong, so hide them.
+        el("#macPermissionList").replaceChildren();
+        macPermissionsStatus.textContent = localize("Could not load macOS permissions.");
+        return null;
+      }
+    }
+    async function changePermission(row, action) {
+      if (permissionBusy) return;
+      if (linuxPermissions && action === "open") {
+        el(row.kind === "notifications" ? "#alertsNav" : "#voiceNav").click();
+        return;
+      }
+      // Ignore any older focus/refresh response while the request is active.
+      ++permissionsLoad;
+      permissionBusy = true;
+      el("#refreshMacPermissions").disabled = true;
+      for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = true;
+      macPermissionsStatus.textContent = localize("Working…");
+      let message = "";
+      try {
+        if (linuxPermissions) {
+          await requestMicrophoneInput();
+          message = "Access granted.";
+        } else if (row.kind === "microphone" && action === "request") {
+          const status = await microphoneAccess.requestMicrophone();
+          if (status !== "granted") action = "open";
+          else message = "Access granted.";
+        }
+        if (!linuxPermissions && (row.kind !== "microphone" || action === "open")) {
+          const result = await post("/mac-permissions", {action, kind: row.kind});
+          // The desktop app can start from a different terminal than the service.
+          if (result.opened && row.status === "granted") {
+            message = "Opened System Settings.";
+          } else if (result.opened && row.kind === "microphone") {
+            message = "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.";
+          } else if (result.opened) message = "Opened System Settings. Allow {app} there, then return here.";
+          else if (row.kind === "local_network") {
+            networkRequested = true;
+            message = "If macOS shows a prompt, choose Allow.";
+          }
+          else if (result[row.kind] === "granted") message = "Access granted.";
+          else message = "Request sent. Check for a macOS prompt.";
+        }
+      } catch (error) {
+        message = linuxPermissions ? "Allow microphone access to record." : error.message || "Could not reach macOS settings.";
+      }
+      // Stay busy through the reading after the change, so a focus refresh cannot replace it.
+      const state = await loadPermissions(row.kind);
+      permissionBusy = false;
+      el("#refreshMacPermissions").disabled = false;
+      // Whichever reading rendered the list, its actions were blocked only for this request.
+      for (const button of el("#macPermissionList").querySelectorAll("button")) button.disabled = false;
+      // Keep the load error visible instead of reporting success over a stale list.
+      if (!state) return;
+      if (state[row.kind] === "granted" && row.status !== "granted") message = "Access granted.";
+      focusPermission(row.kind);
+      // Notifications belong to the desktop app itself, not the app that started the service.
+      const app = row.kind === "notifications" ? "Reflexio Agent"
+        : state.app || localize("the app that started Reflexio");
+      macPermissionsStatus.textContent = localize(message).replace("{app}", () => app);
+    }
+    el("#macPermissionsNav").hidden = !local || !["macOS", "Linux"].includes(hostOS);
+    el("#macPermissionsNav").onclick = () => {
+      showSettingsPage(macPermissionsPage);
+      // A pending request reloads the page itself when it finishes.
+      if (permissionBusy) return;
+      macPermissionsStatus.textContent = "";
+      void loadPermissions();
+    };
+    el("#refreshMacPermissions").onclick = async () => {
+      macPermissionsStatus.textContent = "";
+      if (await loadPermissions()) macPermissionsStatus.textContent = localize("Permissions updated.");
+    };
+    // A return from System Settings can restore a tab without focusing its window.
+    function refreshVisiblePermissions() {
+      if (macPermissionsPage.hidden || permissionBusy) return;
+      // A fresh reading replaces messages about an earlier one.
+      void loadPermissions().then(state => {
+        if (state && !permissionBusy) macPermissionsStatus.textContent = "";
+      });
+    }
+    window.addEventListener("focus", refreshVisiblePermissions);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshVisiblePermissions();
+    });
+    const devicesPage = el("#devicesPage"), devicesStatus = el("#devicesStatus"), deviceList = el("#deviceList");
+    function accessSummary() {
+      return localize(features.task_host
+        ? "Allows reading, editing and deleting notes and tasks, and delegating work."
+        : "Allows reading, editing and deleting notes.");
+    }
+    const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
+    const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
+    let sharingBusy = false;
+    let lastQR = "";
+    async function loadSharing(action, code) {
+      if (!local || sharingBusy) return;
+      sharingBusy = true;
+      shareNetwork.disabled = el("#rotateCode").disabled = true;
+      try {
+        const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
+        el("#networkSharing").hidden = !state.managed;
+        el("#externalService").hidden = state.managed !== false;
+        if (!state.managed) return;
+        shareNetwork.checked = state.enabled;
+        el("#shareDetails").hidden = !state.links.length;
+        el("#shareCode").textContent = state.code.replace(/^(...)(...)/, "$1 $2");
+        networkStatus.textContent = state.enabled && !state.links.length ? localize("Connect to a private network and turn sharing off and on again.") : "";
+        const identity = JSON.stringify(state.links);
+        if (!action && identity === lastQR) return;
+        lastQR = identity;
+        el("#shareLinks").replaceChildren(...state.links.map(({url, qr, match}) => {
+          const row = node("div", "");
+          row.className = "settings-row";
+          const image = node("img", "");
+          image.alt = localize("Server address");
+          image.src = qr;
+          const address = node("div", "");
+          address.append(node("h2", localize("Server address")), node("span", url),
+            node("p", localize("QR confirmation") + " · " + match.slice(0, 3) + " " + match.slice(3)));
+          const copy = node("button", "");
+          copy.title = localize("Copy server address");
+          copy.setAttribute("aria-label", copy.title);
+          copy.append(lineIcon("M9 9h12v12H9zM5 15H3V3h12v2"));
+          copy.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(url);
+              networkStatus.textContent = localize("Copied");
+            } catch { void showMessagePopup(url); }
+          };
+          row.append(image, address, copy);
+          return row;
+        }));
+        if (action) await refreshDevices();
+      } catch {
+        if (action) {
+          if (action === "disable" || action === "enable") shareNetwork.checked = action === "disable";
+          networkStatus.textContent = localize("Could not update sharing. Check your network and try again.");
+        }
+      } finally {
+        sharingBusy = shareNetwork.disabled = el("#rotateCode").disabled = false;
+      }
+    }
+    shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");
+    el("#rotateCode").onclick = () => loadSharing("rotate");
+    async function changeAccess(device, button) {
+      const enabled = !device.workspace;
+      button.disabled = true;
+      try {
+        if (enabled) {
+          const warning = device.scheme === "http" ? localize("This HTTP connection is unencrypted. Use HTTPS for privacy.") : "";
+          const message = [localize("Match this code on the other device."), device.code,
+            accessSummary(), localize("Access ends when revoked or when the server restarts."), warning];
+          if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
+        }
+        await post("/device-access", {code: device.code, enabled});
+        await refreshDevices();
+      } catch {
+        devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");
+      } finally { button.disabled = false; }
+    }
+    function renderDevices(devices) {
+      const dates = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: "medium", timeStyle: "short"});
+      const rows = devices.map(device => {
+        const row = node("li", "");
+        const title = node("div", "");
+        title.className = "device-title";
+        title.append(node("strong", [localize(device.client), device.platform].filter(Boolean).join(" · ")),
+          node("span", localize(device.active ? "Active recently" : "Inactive")));
+        const details = node("p", "");
+        details.className = "settings-hint";
+        details.textContent = [
+          localize(device.local ? "On this computer" : "Paired device"),
+          device.current ? localize("This device") : "",
+          localize("Last seen {time}").replace("{time}", dates.format(device.last_seen * 1000)),
+        ].filter(Boolean).join(" · ");
+        row.append(title, details);
+        if (device.code) {
+          const role = localize(device.workspace ? "Full workspace access" : "Paired access");
+          const line = node("div", "");
+          line.className = "device-access";
+          const label = node("span", [device.code, device.scheme.toUpperCase(), role].join(" · "));
+          const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
+          button.onclick = () => changeAccess(device, button);
+          line.append(label, button);
+          if (!el("#networkSharing").hidden) {
+            const disconnect = node("button", localize("Disconnect"));
+            disconnect.onclick = async () => {
+              if (await showMessagePopup(localize("Disconnect this device and regenerate the pairing code?"), localize("Disconnect"))) {
+                await loadSharing("disconnect", device.code);
+              }
+            };
+            line.append(disconnect);
+          }
+          row.append(line);
+        }
+        return row;
+      });
+      deviceList.replaceChildren(...rows);
+      devicesStatus.textContent = rows.length ? "" : localize("No recent device activity.");
+    }
+
+    async function presence(state) {
+        if (!local) {
+          el("#connectionCode").textContent = state.code || "";
+          el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access");
+          devicesStatus.textContent = "";
+          return;
+        }
+        if (devicesPage.hidden) return;
+        const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
+        if (!response.ok) throw Error();
+        renderDevices(await response.json());
+        if (shareNetwork.checked) void loadSharing();
+    }
+    function presenceError() {
+      if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
+    }
+    function access() {
+      el("#deviceListHint").textContent = session.workspace ? accessSummary() : localize(pairedHint);
+      el("#vaultNav").hidden = !session.workspace;
+      if (!session.workspace && !el("#vaultPage").hidden) el("#devicesNav").click();
+    }
+    if (!local) {
+      el("#deviceListHint").textContent = localize(pairedHint);
+      el("#connectionAccess").hidden = false;
+      el("#refreshAccess").onclick = refreshDevices;
+      el("#vaultManage").hidden = true;
+      el("#vaultPage .page-intro p").textContent = localize("Ask Reflexio about your notes in chat. Manage the folder on the server.");
+    }
+    el("#devicesNav").onclick = () => {
+      showSettingsPage(devicesPage);
+      void loadSharing().then(() => refreshDevices());
+    };
+    const vaultDialog = el("#vaultDialog"), vaultManage = el("#vaultManage"), vaultStatus = el("#vaultStatus");
+    const vaultDialogStatus = el("#vaultDialogStatus"), vaultCancel = el("#vaultCancel");
+    const vaultPath = el("#vaultPath"), vaultBrowse = el("#vaultBrowse"), vaultManual = el("#vaultManual");
+    const vaultCreate = el("#vaultCreate"), vaultOptions = el("#vaultOptions");
+    const vaultPicker = local && desktopClient && window.reflexioNotes;
+    const vaultControls = vaultDialog.querySelectorAll("button:not(#vaultCancel), input");
+    let vaultFolder = null, vaultIsDefault = false, vaultBusy = false;
+    function setVaultBusy(busy) {
+      vaultBusy = busy;
+      vaultManage.disabled = busy;
+      vaultCancel.textContent = localize(busy ? "Close" : "Cancel");
+      for (const control of vaultControls) control.disabled = busy;
+    }
+    function renderVault() {
+      const current = el("#vaultCurrent");
+      current.textContent = vaultFolder || "";
+      el("#vaultAutomation").hidden = !local || !vaultFolder;
+      current.hidden = vaultOptions.hidden = el("#vaultObsidian").hidden = !vaultFolder;
+      if (!local) el("#vaultObsidian").hidden = true;
+      (vaultFolder ? el("#vaultDisconnect").parentElement : vaultCancel.parentElement).prepend(vaultCreate);
+      vaultCreate.classList.toggle("primary", !vaultFolder);
+      vaultCreate.hidden = vaultIsDefault;
+      el("#vaultEmpty").hidden = vaultFolder !== "";
+      vaultManage.classList.toggle("primary", vaultFolder === "");
+      vaultManage.setAttribute("aria-haspopup", vaultFolder === null ? "false" : "dialog");
+      vaultManage.textContent = localize(vaultFolder === null ? "Reload folder status" :
+        vaultFolder ? "Manage folder" : "Choose folder");
+      el("#vaultDialogHeading").textContent = localize(vaultFolder ? "Manage notes folder" : "Set up notes folder");
+    }
+    async function loadVault() {
+      if (vaultBusy) return;
+      vaultStatus.textContent = "";
+      setVaultBusy(true);
+      try {
+        const response = await api("/vault");
+        if (!response.ok) throw Error();
+        const result = await response.json();
+        vaultFolder = result.path;
+        vaultIsDefault = result.is_default;
+        renderVaultAutomation(result);
+      } catch {
+        vaultFolder = null;
+        vaultIsDefault = false;
+        vaultStatus.textContent = localize("Could not load the notes folder.");
+      } finally {
+        renderVault();
+        setVaultBusy(false);
+      }
+    }
+    async function changeVault(action, control, browse = false) {
+      if (vaultBusy) return;
+      setVaultBusy(true);
+      vaultDialogStatus.textContent = "";
+      try {
+        let path = vaultPath.value;
+        if (browse) {
+          try {
+            path = await vaultPicker.chooseFolder();
+          } catch {
+            throw Error("Could not open the folder picker.");
+          }
+          if (!path || !vaultDialog.open) return;
+        }
+        vaultStatus.textContent = vaultDialogStatus.textContent = localize("Updating notes folder…");
+        const result = await post("/vault", action === "connect"
+          ? {action, path, exact_path: browse}
+          : {action});
+        vaultFolder = result.path;
+        vaultIsDefault = result.is_default;
+        renderVaultAutomation(result);
+        renderVault();
+        vaultStatus.textContent = vaultFolder ? "" : localize("Notes folder disconnected.");
+        vaultDialog.close();
+      } catch (error) {
+        const status = vaultDialog.open ? vaultDialogStatus : vaultStatus;
+        vaultStatus.textContent = "";
+        status.textContent = localize(error.message);
+      } finally {
+        setVaultBusy(false);
+        if (vaultDialog.open) control.focus();
+      }
+    }
+    document.addEventListener("interface-language-change", renderVault);
+    const vaultAutomation = {auto_capture: "vaultCapture", auto_update: "vaultUpdate"};
+    function renderVaultAutomation(result) {
+      for (const [setting, control] of Object.entries(vaultAutomation)) {
+        el("#" + control).checked = result[setting] === true;
+      }
+    }
+    for (const [setting, control] of Object.entries(vaultAutomation)) {
+      const toggle = el("#" + control);
+      toggle.onchange = async () => {
+        const enabled = toggle.checked;
+        const status = el("#" + control + "Status");
+        toggle.disabled = true;
+        status.textContent = "";
+        try {
+          const result = await post("/vault", {action: setting, enabled});
+          toggle.checked = result[setting] === true;
+        } catch (error) {
+          toggle.checked = !enabled;
+          status.textContent = error.message;
+        } finally {
+          toggle.disabled = false;
+        }
+      };
+    }
+    const tasksNav = el("#tasksNav");
+    tasksNav.hidden = !features.personal_access;
+
+    const shareTasks = el("#shareTasks"), shareStatus = el("#shareTasksStatus");
+    shareTasks.onchange = async () => {
+      shareTasks.disabled = true;
+      shareStatus.textContent = "";
+      try {
+        await post("/tasks", {action: "sharing", fields: {enabled: shareTasks.checked}});
+      } catch {
+        shareTasks.checked = !shareTasks.checked;
+        shareStatus.textContent = localize("Could not save task access. Try again.");
+      } finally {
+        shareTasks.disabled = false;
+      }
+    };
+    tasksNav.onclick = async () => {
+      showSettingsPage(el("#taskSettingsPage"));
+      const folder = el("#taskFolder");
+      folder.textContent = localize("Loading…");
+      shareTasks.disabled = true;
+      shareStatus.textContent = "";
+      try {
+        const settings = await post("/tasks", {action: "folder"});
+        folder.textContent = settings.folder;
+        shareTasks.checked = Boolean(settings.sharing);
+        shareTasks.disabled = false;
+      } catch {
+        folder.textContent = localize("Could not load task files. Check the folder and try again.");
+      }
+    };
+    const alertsNav = el("#alertsNav");
+    alertsNav.hidden = !local || (!desktopNotifications && !features.alert_host);
+    const alertTest = el("#alertTest");
+    el("#alertTestRow").hidden = !desktopNotifications;
+    const alertStatus = el("#alertStatus");
+    const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
+    const alertControls = [...alertPanel.querySelectorAll("input")];
+    for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
+    el("#alert-end-hint").hidden = tasksNav.hidden;
+    function alertsUnavailable(error) {
+      alertPanel.hidden = true;
+      alertRecover.hidden = false;
+      const expired = error.status === 403;
+      const picker = desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
+      alertStatus.textContent = localize(expired
+        ? picker ? "Reconnect to the local agent to load notification settings."
+          : "Open the latest local link from the service terminal to reconnect."
+        : "Could not load notification settings. Check that the service is running.");
+      alertRecover.textContent = localize(expired && picker ? "Reconnect" : "Refresh");
+      alertRecover.onclick = expired && picker ? () => el("#switchAgent").click() : () => changeAlerts();
+    }
+    function renderAlerts({prefs, jobs, recent}) {
+      for (const input of alertControls) {
+        const key = input.id.slice(6);
+        input[input.type === "checkbox" ? "checked" : "value"] = prefs[key];
+        input.disabled = key !== "enabled" && !prefs.enabled;
+      }
+      alertTest.disabled = !prefs.enabled;
+      alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
+      const names = {brief: "Morning brief", check: "Check-ins", watch: "Watch update", reminder: "Reminder",
+        finished: "Task finished", stopped: "Task stopped", attention: "Task needs your attention", notice: "Update", update: "Update"};
+      for (const [list, rows] of [[el("#alertJobs"), jobs], [el("#alertRecent"), recent]]) {
+        list.replaceChildren();
+        if (!rows.length) list.append(node("p", localize("Nothing here yet.")));
+        for (const entry of rows) {
+          const row = node("div"), info = node("div");
+          row.className = "settings-row";
+          const title = entry.repo || entry.message || localize(names[entry.kind]);
+          const detail = entry.id ? [localize(entry.repeat || "hourly"), entry.failed ? localize("Check failed") :
+            entry.enabled ? new Date(entry.next).toLocaleString() : localize("Paused")] : [new Date(entry.time).toLocaleString(), entry.body];
+          info.append(node("strong", title), node("p", detail.filter(Boolean).join(" · ")));
+          row.append(info);
+          if (entry.id) {
+            const toggle = node("button", localize(entry.enabled ? "Pause" : "Enable"));
+            toggle.onclick = () => changeAlerts({action: "toggle", id: entry.id});
+            const remove = node("button", localize("Remove"));
+            remove.onclick = async () => {
+              if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: entry.id});
+            };
+            const manage = node("details");
+            manage.className = "settings-disclosure";
+            manage.append(node("summary", localize("Manage schedule")), remove);
+            info.append(manage);
+            row.append(toggle);
+          } else if (taskView && !tasksNav.hidden && (entry.kind === "brief" || entry.kind === "check")) {
+            const open = node("button", localize("Tasks"));
+            open.onclick = taskView.open;
+            row.append(open);
+          } else if (entry.session) {
+            const open = node("button", localize("Open chat"));
+            open.onclick = () => select(entry.session);
+            row.append(open);
+          }
+          list.append(row);
+        }
+      }
+    }
+    async function changeAlerts(request = {action: "read"}) {
+      alertRecover.hidden = true;
+      if (request.action === "read") alertPanel.hidden = true;
+      alertStatus.textContent = alertPanel.hidden ? localize("Loading…") : "";
+      for (const input of alertControls) input.disabled = true;
+      for (const button of alertPanel.querySelectorAll("button")) button.disabled = true;
+      try {
+        let data;
+        try {
+          data = await post("/notifications", request);
+          alertStatus.textContent = "";
+        } catch (error) {
+          if (request.action === "read" || error.status === 403) throw error;
+          // Restore the saved values without replaying a failed write.
+          data = await post("/notifications", {action: "read"});
+          alertStatus.textContent = localize("Check your settings and try again.");
+        }
+        renderAlerts(data);
+        alertPanel.hidden = false;
+        el("#alertRefresh").disabled = false;
+      } catch (error) {
+        alertsUnavailable(error);
+      }
+    }
+    alertsNav.onclick = () => {
+      showSettingsPage(el("#alertsPage"));
+      void changeAlerts();
+    };
+    el("#alertRefresh").onclick = () => changeAlerts();
+    for (const input of alertControls) input.onchange = () => {
+      const key = input.id.slice(6);
+      const value = input.type === "checkbox" ? input.checked : input.value;
+      void changeAlerts({action: "save", changes: {[key]: value}});
+    };
+    el("#vaultNav").hidden = !local;
+    el("#vaultNav").onclick = () => {
+      showSettingsPage(el("#vaultPage"));
+      void loadVault();
+    };
+    vaultManage.onclick = async () => {
+      if (vaultFolder === null) {
+        await loadVault();
+        vaultManage.focus();
+        return;
+      }
+      vaultPath.value = "";
+      vaultDialogStatus.textContent = "";
+      vaultOptions.open = false;
+      vaultBrowse.hidden = !vaultPicker;
+      vaultManual.open = !vaultPicker;
+      vaultManual.querySelector("summary").hidden = !vaultPicker;
+      vaultDialog.showModal();
+      (vaultPicker ? vaultBrowse : vaultPath).focus();
+    };
+    vaultDialog.onclose = () => {
+      if (!el("#vaultPage").hidden) (vaultBusy ? el("#vaultNav") : vaultManage).focus();
+    };
+    vaultCancel.onclick = () => vaultDialog.close();
+    vaultBrowse.onclick = () => changeVault("connect", vaultBrowse, true);
+    vaultCreate.onclick = () => changeVault("create", vaultCreate);
+    el("#vaultDisconnect").onclick = event => changeVault("disconnect", event.currentTarget);
+    el("#vaultForm").onsubmit = event => {
+      event.preventDefault();
+      void changeVault("connect", vaultPath);
+    };
+    el("#generalNav").onclick = () => {
+      refreshTerminalSetting();
+      showSettingsPage(el("#generalPage"));
+      void refreshAwake();
+    };
+    el("#voiceNav").onclick = () => {
+      showSettingsPage(el("#voicePage"));
+      if (dictationCard.hidden) return;
+      describeDictation();
+      void listMicrophones();
+    };
+    el("#shortcutsNav").onclick = () => showSettingsPage(el("#shortcutsPage"));
+    el("#chromeTest").onclick = () => chromeSetting("test");
+    el("#chromeConnect").onclick = () => chromeSetting("connect");
+    el("#chromeDisconnect").onclick = () => chromeSetting("disconnect");
+    el("#modelSettings").hidden = !local;
+    el("#connectionNav").onclick = async () => {
+      if (!el("#preferences").hidden) return;
+      showSettingsPage(el("#preferences"));
+      if (busy) return;
+      el("#key").value = "";
+      el("#feedback").textContent = accountFeedback.textContent = "";
+      replacing = manageConnection.open = false;
+      state = null;
+      renderConnection();
+      try { await loadSettings(true); }
+      catch (err) { el("#feedback").textContent = err.message; }
+    };
+    // Return focus to whichever control opened Settings.
+    let settingsOpener = null;
+    el("#sidebarSettings").onclick = () => {
+      el("#connectionNav").click();
+      settingsOpener = el("#sidebarSettings");
+    };
+    el("#back").onclick = () => {
+      const opener = settingsOpener;
+      settingsOpener = null;
+      showChat();
+      (opener && !opener.closest("[hidden]") ? opener : visibleAccountToggle()).focus();
+    };
+    async function changeConnection(action) {
+      if (busy || editor.hidden) return;
+      const name = el("#accountName").value.trim();
+      if (adding && !name) { el("#accountName").focus(); return; }
+      const value = el("#key").value;
+      if (action === "connect" && provider !== "chatgpt" && !value.trim()) {
+        accountFeedback.textContent = localize("Enter your API key.");
+        el("#key").focus();
+        return;
+      }
+      if (action === "remove" && !(await showMessagePopup(localize("Disconnect {account} from {provider}?").replace(/\{account\}|\{provider\}/g, key => key === "{provider}" ? labels[provider] : state.accounts?.[provider]?.[slot] || localize("System default")), localize("Disconnect")))) return;
+      busy = true;
+      renderConnection();
+      el("#key").value = "";
+      accountFeedback.textContent = localize(action === "connect" && provider === "chatgpt"
+        ? "Complete sign-in in your system browser, then return here." : "Updating connection…");
+      try {
+        const data = await post("/settings", {
+          provider, account_id: slot, name, action: adding ? "add" : action, value: action === "connect" ? value : ""
+        });
+        await loadSettings(false);
+        if (action === "remove") provider = "";
+        replacing = manageConnection.open = false;
+        (action === "remove" ? el("#feedback") : accountFeedback).textContent =
+          data.warning || localize(action === "remove" ? "Disconnected." : "Ready for your next message.");
+        await models.loadModels();
+        refreshUsage();
+      } catch (err) { accountFeedback.textContent = err.message; }
+      finally {
+        busy = false;
+        renderConnection();
+        if (!el("#preferences").hidden) el(provider ? "#editingAccount" : "#connectionNav").focus();
+      }
+    }
+    el("#applyConnection").onclick = () => changeConnection("connect");
+    el("#selectConnection").onclick = () => changeConnection("activate");
+    el("#disconnect").onclick = () => changeConnection("remove");
+    el("#updateConnection").onclick = () => {
+      replacing = true;
+      manageConnection.open = false;
+      accountFeedback.textContent = "";
+      renderConnection();
+      el(provider === "chatgpt" ? "#applyConnection" : "#key").focus();
+    };
+    el("#cancelConnection").onclick = () => {
+      if (replacing) {
+        replacing = false;
+        el("#key").value = accountFeedback.textContent = "";
+        renderConnection();
+        manageConnection.querySelector("summary").focus();
+      } else chooseAccount(provider, slot, adding);
+    };
+    setupProfile(el, api, post, () => showSettingsPage(el("#profilePage")), !el("#personalNav").hidden);
+    const deviceVoice = speechEngine.querySelector('option[value="system"]');
+    // Voices load asynchronously, and a device without any may never announce them.
+    let deviceVoices = true;
+    function speechHint() {
+      deviceVoice.textContent = localize(deviceVoices ? "Device voice" : "Device voice · none installed");
+      deviceVoice.disabled = !deviceVoices && speechEngine.value !== "system";
+      el("#speechHint").textContent = {
+        local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
+        system: localize(deviceVoices ? "Use voices available on this device."
+          : navigator.platform.startsWith("Linux")
+            ? "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio."
+            : "No voices are installed on this device. Add a voice in your system settings."),
+        elevenlabs: localize("Read aloud sends the selected reply to ElevenLabs using the host’s API key. Provider charges may apply.")
+      }[speechEngine.value];
+    }
+    function checkDeviceVoices() {
+      deviceVoices = Boolean(window.speechSynthesis?.getVoices?.().length);
+      speechHint();
+    }
+    speechHint();
+    window.speechSynthesis?.addEventListener?.("voiceschanged", checkDeviceVoices);
+    setTimeout(checkDeviceVoices, 1500);
+    document.addEventListener("interface-language-change", speechHint);
+    speechEngine.onchange = () => {
+      replyActions.stop();
+      localStorage.speechEngine = speechEngine.value;
+      speechHint();
+    };
+    el("#previewVoice").onclick = () => replyActions.speak("voice-preview",
+      localize("Hi, this is how Reflexio reads replies aloud."), el("#previewStatus"));
+    const dictationCard = el("#dictationCard");
+    dictationCard.hidden = el("#dictate").hidden;
+    const microphoneInput = el("#microphoneInput"), allowMicrophone = el("#allowMicrophone");
+    function describeDictation() {
+      const usage = el("#dictationUsage");
+      const key = shortcuts.dictationKey();
+      if (!key) {
+        usage.replaceChildren(localize("Click the microphone in the message box to start, and again to send."));
+      } else {
+        const keys = node("span", "");
+        keys.className = "shortcut-keys";
+        shortcuts.showKeys(keys, key);
+        usage.replaceChildren(localize("Click the microphone in the message box, or press"), " ", keys, " ",
+          localize("from any app."));
+      }
+      if (!el("#shortcutsNav").hidden) {
+        const change = node("button", localize(key ? "Change" : "Set a shortcut"));
+        change.type = "button";
+        change.className = "text-button";
+        change.onclick = () => el("#shortcutsNav").click();
+        usage.append(" ", change);
+      }
+    }
+    async function listMicrophones() {
+      const inputs = await navigator.mediaDevices.enumerateDevices()
+        .then(devices => devices.filter(device => device.kind === "audioinput"), () => []);
+      // Browsers hide device names until the page may use the microphone.
+      const named = inputs.filter(device => device.label && device.deviceId && !["default", "communications"].includes(device.deviceId));
+      const saved = localStorage.microphone || "";
+      const missing = saved && !named.some(device => device.deviceId === saved);
+      microphoneInput.replaceChildren(new Option(localize("System default"), ""),
+        ...named.map(device => new Option(device.label, device.deviceId)));
+      if (missing) microphoneInput.append(new Option(localize("Saved microphone (not connected)"), saved));
+      microphoneInput.value = saved;
+      const locked = inputs.length > 0 && !inputs.some(device => device.label);
+      allowMicrophone.hidden = !locked;
+      el("#microphoneHint").textContent = localize(locked ? "Allow microphone access to list input devices."
+        : missing ? "That microphone isn't connected. Reflexio uses the system default until it's back."
+        : "Follows your system setting unless you pick one.");
+    }
+    microphoneInput.onchange = () => {
+      if (microphoneInput.value) localStorage.microphone = microphoneInput.value;
+      else localStorage.removeItem("microphone");
+      void listMicrophones();
+    };
+    async function requestMicrophoneInput() {
+      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      stream.getTracks().forEach(track => track.stop());
+    }
+    allowMicrophone.onclick = async () => {
+      try {
+        await requestMicrophoneInput();
+      } catch {
+        el("#microphoneHint").textContent = localize("Allow microphone access to record.");
+        return;
+      }
+      await listMicrophones();
+    };
+    navigator.mediaDevices?.addEventListener?.("devicechange", () => {
+      if (!el("#voicePage").hidden && !dictationCard.hidden) void listMicrophones();
+    });
+    document.addEventListener("interface-language-change", () => {
+      if (!el("#voicePage").hidden && !dictationCard.hidden) describeDictation();
+    });
+    // Settings rows open a page and focus the control they name.
+    const settingsItem = (id, title, detail, keywords, nav, focus) => ({
+      section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
+      run: () => {
+        el(nav).click();
+        if (focus) requestAnimationFrame(() => el(focus)?.focus());
+      },
+    });
+    return {
+      reload: () => loadSettings(false),
+      presence, presenceError, access, alertsUnavailable,
+      items: () => [
+        settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
+        ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
+        settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
+        ...(el("#personalNav").hidden ? [] : [
+          settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
+          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
+        ]),
+        settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
+        settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
+        settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
+        ...(el("#macPermissionsNav").hidden ? [] : [
+          settingsItem("permissions", "Permissions", hostOS, ["privacy", "permissions", "microphone", "accessibility"], "#macPermissionsNav"),
+        ]),
+        settingsItem("voice", "Voice", "Dictation, microphone and read aloud", ["speech", "tts", "kokoro", "elevenlabs", "read aloud", "audio", "dictation", "microphone", "whisper"], "#voiceNav", "#speechEngine"),
+        ...(el("#shortcutsNav").hidden ? [] : [
+          settingsItem("shortcuts", "Keyboard shortcuts", "Search shortcuts", ["keys", "bindings"], "#shortcutsNav", "#shortcutSearch"),
+        ]),
+        ...(!el("#dictationShortcut") ? [] : [
+          settingsItem("dictation", "Dictate to Reflexio", "Keyboard shortcuts", ["shortcut", "dictation", "voice", "microphone", "dictado"], "#shortcutsNav", "#dictationShortcut"),
+        ]),
+        ...(el("#vaultNav").hidden ? [] : [
+          settingsItem("notes", "Notes", "Notes folder", ["markdown", "obsidian"], "#vaultNav"),
+        ]),
+        settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
+        ...(el("#browserNav").hidden ? [] : [
+          settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
+        ]),
+        {section: "actions", id: "action:settings", title: localize("Open settings"), keywords: ["preferences", "options"], run: () => el("#connectionNav").click()},
+      ],
+    };
+};

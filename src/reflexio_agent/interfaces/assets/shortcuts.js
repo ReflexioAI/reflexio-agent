@@ -156,7 +156,7 @@ function setupShortcuts({el, node, actions, dictation}) {
   const register = keys => bridge.setDictation(keys.length > 1 ? keys : keys[0] || "").catch(() => false);
   // At launch or after recording, one busy system shortcut should not disable the rest.
   async function restoreVoice() {
-    busy(true);
+    if (list) busy(true);
     const available = [];
     if (await register(voice.keys)) available.push(...voice.keys);
     else if (voice.keys.length > 1) {
@@ -165,6 +165,7 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
     }
     activeVoice = available;
+    if (!list) return;
     busy(false);
     renderItem(voice);
   }
@@ -272,7 +273,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     event.stopPropagation();
     if (!event.repeat) actions[item.id]();
   }, true);
-  if (bridge) {
+  if (bridge && list) {
     el("#shortcutsNav").hidden = false;
     search.oninput = filter;
     el("#shortcutsNav").addEventListener("click", () => {
@@ -283,12 +284,12 @@ function setupShortcuts({el, node, actions, dictation}) {
     });
     render();
     document.addEventListener("interface-language-change", () => { cancel(); render(); });
-    if (voice) {
+  }
+  if (bridge && voice) {
       void restoreVoice();
       bridge.onDictation(() => {
         if (!recording && !el("#chatSearch").open && !blockingDialog()) dictation();
       });
-    }
   }
   return {showKeys, dictationKey: () => activeVoice[0]};
 }

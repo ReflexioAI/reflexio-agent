@@ -7,6 +7,29 @@ The implementation plan follows four vertical slices.
 3. Discover local skills and memory notes. Memory holds facts about the user and their world, like Reflexio profiles. Skills hold procedures and behavior rules, like Reflexio playbooks. Online extraction and manual consolidation save memory as Markdown and install skills directly, with undo. Installation compares the file hash before replacing it. A user can undo changes and exchange component bundles.
 4. Instrument operations and exercise the complete path across clients. Trace export is optional. Conversation contents and tool outputs belong to the local journal.
 
+## Small core and independent lifetimes
+
+A capability describes what the agent can do. For a morning plan, a skill can
+describe what matters, a workflow can call task and weather tools, and the result
+can be a temporary chat preview. Each part has one owner. Keep the user's tasks
+in their chosen task store. Reuse the existing component catalog and permissions.
+The runtime Capabilities object describes access for a turn. It creates no folders.
+
+Start with a temporary tool or preview. Promote only what the user chooses to keep
+or authorizes through learning. A temporary preview can remain in chat history
+without becoming an installed page. The next step for any optional integration
+is to check whether a tool or workflow already covers it. Add a native adapter
+only for operations that require platform APIs or host enforcement.
+
+The service composes chat from verified page files under interfaces/. Desktop,
+web and iPhone use the same response. Each first-party page owns its fragments,
+script and styles. Its removal leaves a zero-byte marker so updates respect that
+choice. Built-in restore uses the matching distribution. Custom HTML stays in a
+separate sandbox and never registers a privileged script. Dashboard endpoints
+require its page and import their implementation on demand. Task and preference
+operations have independent callers and stay available under their usual checks.
+The signed app, Python runtime and recovery commands remain intact.
+
 ## Feature code and user files
 
 The Python implementation lives in `src/reflexio_agent/`. The core owns

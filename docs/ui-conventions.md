@@ -155,3 +155,12 @@ action, and pair the status dot with text. Enlarge in a keyboard-dismissible
 read-only dialog that follows the same image. Keep approvals in the chat flow.
 Clear the viewer on handoff, session change, backgrounding or turn end.
 Never add a preview for each step to the conversation history.
+
+## Optional pages
+
+Give a page a single entry point. Keep the navigation button, markup, page styles
+and event bindings together. Removing it must leave no dead links, search results
+or keyboard shortcuts. Keep shared controls in chat, including session search,
+connection recovery and native device actions. Test the smallest layout with
+all optional pages absent. Show the scope and data consequences before a host
+change. A suggested action in a transcript always needs a separate user action.

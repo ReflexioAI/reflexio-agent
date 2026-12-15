@@ -173,3 +173,24 @@ release smoke test, launch the prior signed build from Applications, check
 manually, defer restart, quit, and verify the version after reopening. Repeat
 with automatic updates enabled and check that a busy service can defer restart.
 CLI-managed services remain independent and require their own upgrade.
+
+## Lean builds
+
+For an installation that contains no factory UI files for optional pages, split a
+fresh locally built wheel before signing or publishing. Use a new output folder.
+
+```sh
+uv build --wheel --out-dir dist/full
+python3 packaging/lean.py dist/full/*.whl dist/lean
+uv tool install dist/lean/*.whl
+REFLEXIO_VIEW_SOURCE="$PWD/dist/lean/views" reflexio-agent interface restore tasks
+```
+
+Install only the lean wheel on the destination. Keep the matching views directory
+on separate installation media. The lean wheel includes checksums for verification
+and starts with chat alone on a fresh profile. Restore individual pages with the
+command above. After a release changes a page's checksums, restore the selected
+pages again from that release. Incompatible files stay inactive. The standard
+build refreshes installed views on startup and respects explicit removals.
+This split omits the page assets. The shared runtime, server functions and their
+dependencies still ship. Keep this distinction in release notes.
