@@ -11,6 +11,7 @@ def test_watch_popup(chat_page: Page, tmp_path):
         "status": {"state": "idle"},
         "claim": {"state": "waiting"},
         "cancel": {"state": "idle"},
+        "shown": {},
         "confirm": {"state": "paired", "online": False},
         "disconnect": {"state": "idle"},
     }

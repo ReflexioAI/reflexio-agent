@@ -48,14 +48,16 @@ def test_watch_approval(host, monkeypatch):
     assert host.handle("confirm", "mismatch") == verify
     assert not host.path.exists()
     monkeypatch.setattr(watch.threading.Thread, "start", lambda thread: thread.run())
-    monkeypatch.setattr(remote, "listen", lambda path, device, demo, stop, status: status(True))
+    monkeypatch.setattr(
+        remote, "listen", lambda path, device, demo, stop, status: status("Voice relay connected.")
+    )
     assert host.handle("confirm", verify["match"])["state"] == "paired"
     assert requests == ["claim", "offer", "check", "check", "finish"]
     assert host.path.stat().st_mode & 0o077 == 0
     assert json.loads(host.path.read_text())["key"] != json.loads(host.pilot.read_text())["key"]
     host.online = False
     host.start()
-    assert host.handle("status") == {"state": "paired", "online": True}
+    assert host.handle("status") == {"state": "paired", "online": True, "failure": ""}
     assert host.handle("disconnect")["state"] == "idle"
     assert not host.path.exists()
 
@@ -87,3 +89,18 @@ def test_pilot_error(host, monkeypatch, status):
         httpx, "post", lambda url, **kw: httpx.Response(status, request=httpx.Request("POST", url))
     )
     assert host.handle("claim", "012345")["error"]
+
+
+def test_popup_display_and_relay_failure(host, monkeypatch):
+    assert host.handle("status")["prompt"]
+    assert host.handle("status")["prompt"]
+    host.handle("shown")
+    assert host.handle("status") == {"state": "idle"}
+    with pytest.raises(ValueError, match="only with remote watch"):
+        remote.remote(Namespace(device="iphone", prepare=True, revoke=False))
+    host.path.write_text("{}")
+    monkeypatch.setattr(
+        remote, "listen", lambda path, device, demo, stop, status: status("Pairing not approved.")
+    )
+    host.bridge({})
+    assert host.handle("status")["failure"] == "Pairing not approved."

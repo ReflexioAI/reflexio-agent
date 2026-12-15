@@ -39,6 +39,7 @@ class Watch:
         self.code = ""
         self.match = ""
         self.online = False
+        self.failure = ""
 
     def start(self):
         if self.path.exists() and self.pilot.exists():
@@ -51,9 +52,10 @@ class Watch:
             threading.Thread(target=self.bridge, args=(device,), daemon=True).start()
 
     def bridge(self, device):
-        def status(connected):
+        def status(message):
             if self.path.exists() and json.loads(self.path.read_text()) == device:
-                self.online = connected
+                self.online = message == "Voice relay connected."
+                self.failure = "" if self.online else message
 
         remote.listen(self.path, device, self.demo, self.stop, status)
 
@@ -99,9 +101,10 @@ class Watch:
         if action == "disconnect":
             self.path.unlink(missing_ok=True)
             self.online = False
+            self.failure = ""
             self.code = ""
         if self.path.exists():
-            return {"state": "paired", "online": self.online}
+            return {"state": "paired", "online": self.online, "failure": self.failure}
         if not self.pilot.exists():
             return {"state": "unavailable"}
         if self.code and time.monotonic() >= self.deadline:
@@ -119,13 +122,11 @@ class Watch:
             self.code = code
             self.match = ""
         if not self.code:
-            if action == "status":
-                try:
-                    self.pilot.with_suffix(".prompted").touch(exist_ok=False)
-                except FileExistsError:
-                    pass
-                else:
-                    return {"state": "idle", "prompt": True}
+            marker = self.pilot.with_suffix(".prompted")
+            if action == "shown":
+                marker.touch(mode=0o600)
+            if action == "status" and not marker.exists():
+                return {"state": "idle", "prompt": True}
             return {"state": "idle"}
         if action == "status":
             answer = self.relay("check", self.code)

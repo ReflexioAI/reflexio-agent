@@ -141,7 +141,7 @@ def listen(path, device, demo, stop=None, status_changed=None):
                 print(message, file=sys.stderr)
                 last_status = message
                 if status_changed:
-                    status_changed(message == "Voice relay connected.")
+                    status_changed(message)
 
         while active():
             try:
@@ -191,9 +191,12 @@ def remote(args):
             path.unlink(missing_ok=True)
             if args.device == "watch":
                 path.with_suffix(".link").unlink(missing_ok=True)
+                path.with_suffix(".prompted").unlink(missing_ok=True)
         print("Remote access removed. Work already accepted may finish.")
         return
     prepare = getattr(args, "prepare", False)
+    if prepare and args.device != "watch":
+        raise ValueError("Use --prepare only with remote watch.")
     with FileLock(str(path) + ".listener", timeout=0):
         device = pair(path, args.relay, show=not prepare)
         if endpoint(args.relay) != device["url"]:
