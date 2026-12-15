@@ -124,7 +124,19 @@ def check_paired_tasks(client, local, host_key, lan, headers, page):
     expect(page.locator(".task-body")).to_have_count(0)
     items = client.post(local + "/tasks", json={"action": "read"}, headers=host).json()["items"]
     assert items[0]["title"] == "Buy milk" and items[0]["done"]
-    for action in ("sharing", "delete", "download", "folder", "parse"):
+    for action in (
+        "sharing",
+        "delete",
+        "download",
+        "folder",
+        "parse",
+        "suggestions",
+        "auto_suggest",
+        "dismiss",
+        "accept_suggestion",
+        "plan",
+        "pause_run",
+    ):
         assert (
             client.post(lan + "/tasks", json={"action": action}, headers=headers).status_code == 403
         )

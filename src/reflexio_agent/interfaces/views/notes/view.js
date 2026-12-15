@@ -424,13 +424,14 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     else open.setAttribute("aria-current", "page");
   })
     .observe(page, {attributes: true, attributeFilter: ["hidden"]});
-  open.onclick = () => {
+  open.onclick = async () => {
     showChat();
     chatFind.close();
     el("#chat").hidden = true;
     page.hidden = false;
     el("#notesTitle").focus();
-    void load().then(updateReviewCount);
+    await load();
+    void updateReviewCount();
   };
   function options(control, values) {
     const selected = control.value;
@@ -583,9 +584,22 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     text.focus();
   }
   editButton.onclick = showEditor;
+  document.addEventListener("task-note",async event=>{
+    if (!session.workspace || editor.open) return;
+    await open.onclick();
+    if (!page.hidden && session.workspace) void edit(event.detail,"read");
+  });
+  el("#noteTasks").onclick=async()=>{
+    const entry=current;
+    const selected=text.hidden ? window.getSelection().toString() : text.value.slice(text.selectionStart,text.selectionEnd);
+    const detail={text:selected || text.value,note:entry.path,source:entry.path};
+    await finish("close");
+    if (!editor.open && session.workspace) document.dispatchEvent(new CustomEvent("task-selection",{detail}));
+  };
   add.onclick = () => edit("");
   async function edit(name, mode = "edit", activeScope = scope) {
     clearTimeout(searchTimer);
+    el("#noteTasks").hidden=true;
     path.disabled = false;
     const entry = {scope:activeScope, path:name, content:"", revision:""};
     connections.hidden = true;
@@ -610,6 +624,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       // Use the normalized textarea value so opening a note alone never saves it.
       Object.assign(entry,{revision:data.revision, linked:data.linked, source:data.source, content:text.value});
       text.disabled = false;
+      el("#noteTasks").hidden=!el("#openTasks") || el("#openTasks").hidden;
       source.hidden = !data.source;
       if (mode === "read") return showReader(data);
       state.textContent = "";

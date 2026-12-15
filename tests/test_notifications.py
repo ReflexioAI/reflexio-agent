@@ -285,8 +285,23 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(sound).to_be_disabled()
     master.check()
     expect(sound).to_be_enabled()
-    page.route("**/notifications", lambda r: r.fulfill(status=400, json={}), times=1)
-    sound.uncheck()
+    # Hold the failed save until Playwright has observed the attempted change.
+    pending = []
+
+    def hold_save(route):
+        if route.request.post_data_json["action"] == "save":
+            pending.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/notifications", hold_save)
+    with page.expect_request(
+        lambda r: r.url.endswith("/notifications") and r.post_data_json["action"] == "save"
+    ):
+        sound.uncheck()
+    expect(sound).to_be_disabled()
+    pending.pop().fulfill(status=400, json={})
+    expect(page.locator("#alertStatus")).to_contain_text("Check your settings")
     expect(sound).to_be_checked()
     expect(sound).to_be_enabled()
     page.locator("#alertRefresh").click()
@@ -356,3 +371,36 @@ def test_phone_push(clock, monkeypatch, tmp_path):
     path.unlink()
     apple_push.send(token)
     assert len(calls) == 1
+
+
+@pytest.mark.unit
+def test_delegated_desktop_alerts(clock):
+    sid = str(uuid4())
+    alerts.delegated(sid, "Private", "Ready for review", "Draft")
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    (item,) = call()["alerts"]
+    assert (item["kind"], item["session"], item["body"]) == ("notice", sid, "")
+    assert not call()["alerts"]
+    call("save", changes={"previews": True})
+    for status in ("Needs approval", "Needs input", "Completed"):
+        alerts.delegated(sid, "Check", status, "Result")
+        (item,) = call()["alerts"]
+        assert item["kind"] == ("finished" if status == "Completed" else "notice")
+        assert status in item["body"] and "Result" in item["body"]
+    call("save", changes={"tasks": False})
+    alerts.delegated(sid, "Check", "Completed", "Result")
+    assert call("read")["recent"][0]["body"] == "Check · Completed\nResult"
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_review_does_not_replace_deadline(clock, monkeypatch):
+    day = "2027-01-06"
+    items = [dict(id="a", done=False, due=day, time="17:00", review_on=day, title="Draft")]
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
+    call("save", changes={"brief": False})
+    clock.current += timedelta(hours=10)
+    assert call()["alerts"][0]["body"].endswith("Review · Draft")
+    clock.current += timedelta(hours=9)
+    assert call()["alerts"][0]["body"].endswith("overdue · Draft")

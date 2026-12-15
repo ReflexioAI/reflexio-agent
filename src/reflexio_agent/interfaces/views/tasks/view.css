@@ -72,9 +72,9 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskChips button { font-size: .8rem; padding: 4px 7px; color: var(--subtle); min-height: 30px; }
 #taskChips svg { width: 15px; height: 15px; }
 #taskGroups .settings-actions { margin: 8px 0 0; gap: 5px; }
-#taskGroups .settings-actions :is(.primary, #taskCancel) { display: grid; place-items: center; border: 0; padding: 0; width: 32px; height: 32px; min-height: 32px; }
+#taskGroups #taskFields .settings-actions :is(.primary, #taskCancel) { display: grid; place-items: center; border: 0; padding: 0; width: 32px; height: 32px; min-height: 32px; }
 #taskGroups .settings-actions svg { width: 20px; height: 20px; stroke-width: 2.25; }
-#taskGroups .settings-actions .primary { color: white; background: #c43737; }
+#taskGroups #taskFields .settings-actions .primary { color: white; background: #c43737; }
 #taskGroups #taskCancel { background: transparent; border: none; }
 #taskGroups #taskFields { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 #taskGroups #taskDetails { display: contents; }
@@ -111,3 +111,40 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 }
 #taskLinks button { display: block; width: 100%; text-align: left; border: none; overflow-wrap: anywhere; }
 #tasksTitle { margin: 4px 0 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.02em; }
+
+#taskPanel { width: min(540px,94vw); max-height: 85dvh; border-radius: 16px; background: var(--page); color: var(--ink); border: 1px solid var(--line); padding: 18px; overflow-wrap: anywhere; }
+#taskPanel::backdrop { background: var(--popup-shade); }
+#taskPanel h2 { font-size: 1.12rem; margin: 0; }
+#taskPanelClose, #taskPanel .tasks-heading { flex: none; }
+#taskPanelClose { font-size: 1.25rem; padding: 4px 10px; background: transparent; border: none; }
+#taskPanel textarea { min-height: 86px; }
+#taskPanel label:has(input[type=checkbox]), #taskPlanning label:has(input[type=checkbox]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#taskPanel p, .task-section p { font-size: .875rem; line-height: 1.5; white-space: pre-wrap; }
+#taskPanel small, .task-section small, #taskPlanning small { display: block; color: var(--subtle); margin: 6px 0; font-size: .81rem; }
+.task-section { border-top: 1px solid var(--line); margin-top: 12px; padding-block: 12px 4px; overflow-wrap: anywhere; }
+#taskGroups .task-section strong { font-size: .9rem; }
+#taskPanelError:empty { display:none; }
+#taskPlanning { margin-top: 14px; font-size: .875rem; }
+.task-plan-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 0 10px; }
+.task-plan-grid label { min-width:0; }
+.task-followup { grid-column:2/-1; display:flex; gap:10px; align-items:center; color:var(--subtle); font-size:.8125rem; }
+.task-followup span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+.task-followup button { padding: 4px 10px; font-size: .8125rem; }
+.task-body progress { width:80px; accent-color:var(--ring); }
+#captureSelection { position:fixed; bottom:120px; right:24px; z-index:10; box-shadow:0 2px 12px #0002; }
+@media(max-width:700px) {
+  #taskViews { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  #taskViews .library-create { grid-column:1/3; grid-row:1; }
+  #taskViews .library-filter { grid-column:3; }
+  #taskViews .library-search { grid-column:4; justify-self:end; }
+  #taskViews [data-view] { grid-row:2; padding-inline:4px; overflow-wrap:anywhere; }
+  #taskPanel :is(input,textarea,select) { font-size:16px; }
+}
+
+#taskPanel label {display:block; margin:12px 0 4px; font-size:.875rem; font-weight:500}
+#taskPanel :is(input:not([type=checkbox]),textarea,select) { display:block; width:100%; margin-top:5px; font-weight:400; background:var(--card); border:1px solid var(--input); border-radius:7px; padding:7px; min-width:0; }
+#taskPanel .settings-actions, #taskGroups .settings-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#taskPanel button, #taskGroups .settings-actions button { font-size:.875rem; overflow-wrap:anywhere; }
+
+#taskPanel button.primary { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
+#taskPanel input[type=checkbox] { flex:none; }

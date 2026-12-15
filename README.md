@@ -215,7 +215,7 @@ and schedule. Use the icons below the text to override individual fields.
 If parsing fails, review the original text and save manually. Ownership is
 always a manual choice. A due time schedules a task reminder, not a device alarm.
 
-**All** includes undated and overdue tasks. **Today** shows tasks due today
+**All** includes undated and overdue tasks. **Today** shows today’s deadlines and planned work plus outstanding reviews
 and **Upcoming** shows later dates. Filter by date, priority, tag, owner or status, including **Archived**.
 Hover over or select a filter to see its choices. Turn on **Completed tasks**
 to include finished tasks, or choose **Status → Completed** to see only those.
@@ -226,6 +226,38 @@ Click a title or choose **Open task** to edit in place. Select ✓ to save or ×
 delete, archive, complete or open the task, or follow links to a chat or run.
 You can also manage tasks in chat with full workspace access. Active tasks from the current
 conversation appear below the composer.
+
+### Capture and plan
+
+**Suggested → Capture tasks** can extract several proposals from dictated or
+typed text, corrections, a screenshot or one document (PDF, DOCX, Markdown
+or text, up to 1 MB). Select chat text or use **Capture tasks** in a saved
+note to start there. You can scan the five most recent chats or notes.
+The AI provider receives the chosen content and existing task titles.
+An optional host setting in Capture sends the latest exchange after each
+new host chat turn. In chat you can also ask for suggestions from information
+the agent already has permission to access. Check the source and reason.
+Edit, accept or dismiss each proposal. Accepted tasks belong to you.
+Reflexio suppresses matching titles and remembers the last 500 decisions.
+
+Use **⋯ → Ask Reflexio** for a next action, plan, estimate, description and
+checklist. Choose which changes to keep. Related memories and the linked
+note are optional inputs. Under **Task activity** you can create a separate
+child task, optionally starting from a checklist title, and delegate it.
+Edit a task and expand **Details → Planning and automation** to choose a
+parent, prerequisite, estimated or actual minutes, personal context, weekly
+target, vacation end date, note path, measurable goal or review schedule.
+Use **Mark reviewed** to record feedback and advance the review date.
+**Skip once** advances a routine without counting a completion.
+
+Use **Today → Plan my day** to propose blocks around busy intervals or
+one-off calendar events from an ICS file. Enter recurring meetings manually.
+The planner uses the host clock, deadlines, priority, location and typical
+duration. Optional written preferences ask your AI provider to rank work.
+Review and edit the proposed times before applying. No calendar events or
+deadlines change. Planning a time does not start a delegated run.
+
+### Storage and delegated work
 
 Open **Settings → Tasks** for the path on the host. Each task is one UTF-8
 iCalendar file with one VTODO and a unique UID in `~/.reflexio-agent/tasks/`.
@@ -257,9 +289,23 @@ a separate agent run. An optional local start time delays the run independently
 of its deadline. The running service checks assignments every five
 seconds and works on one assignment at a time. Missed starts run when available.
 Include the full instructions in the title, description and subtasks. The run
-has its own workspace without terminal access to the host. Refresh Tasks and
-use **View run** to inspect the result. The agent reports success before
-completion. Review blocked or interrupted runs for partial work before retrying.
+has its own workspace without terminal access to the host. While Tasks is
+visible it checks for changes every five seconds outside edits. Use **Task
+activity** to answer a question, approve a specific step, redirect, pause
+or inspect evidence and run history. A task approval grants no new tool
+permissions. A follow-up continues in the same isolated workspace so earlier files are available.
+Chat can also list, accept or dismiss suggestions, preview a day plan,
+respond to questions, approve a specific step or accept a result even
+when the optional Tasks page is removed. Removing the page keeps the
+factory copy, task files, private state, scheduled work and existing
+preferences, including automatic suggestions. Restore it in Settings to
+change the automatic suggestion preference.
+Enable **Review before completion** to require acceptance of the result.
+A monitor checks a condition at intervals of at least 15 minutes while
+the service is running. Set **After** to begin checking on completion of
+another task. A verified match ends polling and appears in Tasks. Alerts
+follow notification settings. A worker can only observe sources available
+to its workspace. Review blocked or interrupted runs for partial work before retrying.
 Recurring assignments use the next occurrence date and the original start
 clock time, falling back to the due time or midnight.
 

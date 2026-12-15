@@ -142,6 +142,14 @@ icons from assistive technology. Place Delete last, below a divider, using
 the same red for the icon and label as in the conversation menu.
 Show the complete description in the editor.
 
+Use **Suggested** for proposed work and **Today** for the day plan. Show
+the relevant action only in its view. Use text-sized buttons for suggestion
+decisions and scope square icon styles to the inline editor. Keep task
+questions and result previews to one row. Put evidence, responses, history
+and child tasks in **Task activity**. Keep AI changes reviewable and make
+delegation explicit. Pause background list updates during edits, dialogs
+and menu interaction. Keep modal dialogs outside the page visibility class.
+
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
 In Settings → Devices, show the [current connection](images/workspace-phone.png)
 on paired clients and [approval controls](images/workspace-host.png) on the host.
