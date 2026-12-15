@@ -4,8 +4,6 @@
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 .tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tasks-heading #tasksTitle { margin: 0; }
-#taskViews #taskAdd { display: inline-flex; gap: 6px; align-items: center; color: light-dark(#b32b24, #ff796d); padding-inline-start: 2px; font-weight: 550; }
-#taskViews #taskAdd:hover { background: transparent; text-decoration: underline; }
 #taskStatus, #tasks details { color: var(--subtle); }
 #taskStatus { margin: -6px 0 8px; font-size: .875rem; }
 #taskGroups ul { margin: 0; padding: 0; list-style: none; }
@@ -40,14 +38,13 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskStatus:empty, #taskError:empty, #taskEditor.quick :is(h2, label[for=taskName]),
 #taskEditor.quick:has(#taskDetails[hidden]) .settings-actions,
 #taskEditor:not(.quick) :is(#taskTools, #taskEntry button) { display: none; }
-#taskViews, #taskEditor.quick #taskEntry, #taskTools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-#taskViews button, #taskEditor.quick :is(#taskTools, #taskEntry) button {
+#taskEditor.quick #taskEntry, #taskTools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+#taskEditor.quick :is(#taskTools, #taskEntry) button {
   display: inline-grid; place-items: center; border: 0; background: transparent;
   color: var(--subtle); padding: 6px 10px; border-radius: 20px; font-size: .875rem; min-height: 32px;
 }
-#taskViews button:is(:hover, [aria-pressed=true]), #taskEditor.quick #taskTools button,
+#taskEditor.quick #taskTools button,
 #taskEditor.quick #taskEntry #taskSubmit, #taskEditor.quick #taskClose:hover { background: var(--accent); color: var(--ink); }
-#taskViews #taskFilter { margin-inline-start: auto; }
 #tasks :is(#taskFilters, #taskChoices) { width: min(238px, 90vw); max-height: min(78dvh, 460px); overflow: auto; color: var(--ink); }
 #tasks #taskFilters :is(button, label) { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; padding: 8px 10px; background: transparent; border: none; text-align: start; overflow-wrap: anywhere; cursor: pointer; font: inherit; font-size: .875rem; border-radius: 7px; }
 #tasks #taskFilters :is(button, label):is(:hover, :focus-visible, :focus-within, [aria-expanded=true]) { background: var(--accent); }
@@ -92,21 +89,16 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskEditor.quick #taskName { min-width: 0; flex: 1; border: 0; background: transparent; padding: 7px; margin: 0; }
 #taskTools { margin-top: 10px; }
 #taskEditor.quick #taskTools button:hover { color: var(--primary); }
-#taskTools svg, #taskEntry svg, #taskViews svg { width: 17px; height: 17px; }
+#taskTools svg, #taskEntry svg { width: 17px; height: 17px; }
 @media (max-width: 700px) {
   body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 68px; }
-  #tasks #taskViews { display: grid; grid-template-columns: repeat(3, auto) 1fr 44px 44px; }
-  #taskViews #taskAdd { grid-column: 1 / 5; justify-self: start; }
-  #taskViews :is(#taskFilter, #taskSearch) { grid-row: 1; width: 44px; }
-  #taskViews #taskFilter { grid-column: 5; }
-  #taskViews #taskSearch { grid-column: 6; }
-  #taskViews button, #tasks #taskFields button, #checkTaskAccess, #taskOptions button { min-height: 44px; min-width: 44px; }
+  #tasks #taskFields button, #checkTaskAccess, #taskOptions button { min-height: 44px; min-width: 44px; }
   #tasks #taskFields :is(input, textarea, select), #taskGroups .task-body { font-size: 16px; }
   #taskGroups li { grid-template-columns: 26px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
   #taskGroups .task-more { height: 44px; margin: 0; }
 }
 @media (max-width: 450px) {
-  #taskViews button, #taskEditor.quick #taskTools button { padding-inline: 6px; font-size: .8rem; }
+  #taskEditor.quick #taskTools button { padding-inline: 6px; font-size: .8rem; }
 }
 #taskGroups time { display: inline-flex; align-items: center; gap: 4px; color: var(--ring); font-variant-numeric: tabular-nums; }
 #taskGroups time.overdue { color: var(--danger); }

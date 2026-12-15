@@ -59,24 +59,34 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     first = q("#noteList button:first-child").filter(has_text="Paris")
     expect(first).to_be_visible()
     q("#noteFilters button").nth(1).click()
+    q("#noteFilter").click()
     q("#noteFolder").select_option("Trips")
     q("#noteTag").select_option("travel")
+    p.keyboard.press("Escape")
     q("#noteList button:last-child").click()
     q("#noteFilters button").last.click()
     first.click()
+    expect(q("#noteReader h1")).to_have_text("Paris")
+    expect(q("#noteText")).to_be_hidden()
+    q("#noteEdit").click()
     q("#noteText").fill("中文 #travel")
     expect(q("#noteState")).to_have_text("Saved")
     assert (root / "Trips/Paris.md").read_text() == "中文 #travel"
+    q("#noteRead").click()
+    expect(q("#noteReader p")).to_have_text("中文 #travel")
+    q("#noteEdit").click()
     q("#noteMove").click()
     q("#notePath").fill("Summer/Lyon.md")
     q("#noteApply").click()
     expect(q("#noteList")).to_contain_text("Lyon")
     assert not (root / "Trips/Paris.md").exists()
+    q("#noteSearch").click()
     q("#findNotes").fill("中文")
     expect(q("#noteList")).to_contain_text("Lyon")
     q("#noteList button:first-child").click()
     expect(q("#noteText")).to_have_value("中文 #travel")
     (root / "Summer/Lyon.md").write_text("External edit")
+    q("#noteEdit").click()
     q("#noteText").fill("Conflict")
     q("#noteClose").click()
     expect(q("#noteState")).to_contain_text("changed")
@@ -84,17 +94,23 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     q("dialog[open] [value=accept]").click()
     expect(q("#notesStatus")).to_have_text("No notes found")
     assert (root / "Summer/Lyon.md").read_text() == "External edit"
-    q("#findNotes").fill("")
+    q("#findNotes").press("Escape")
+    expect(q("#findNotes")).to_be_hidden()
+    q("#noteFilter").click()
+    q("#noteReset").click()
     q("#noteList button:last-child").click()
     expect(q("#notesStatus")).to_have_text("No notes found")
     q("#noteFilters button").first.click()
     q("#noteList button:first-child").filter(has_text="Lyon").click()
+    q("#noteEdit").click()
     q("#noteDelete").click()
     q("dialog[open] [value=accept]").click()
     expect(q("#noteList")).not_to_contain_text("Lyon")
     assert not (root / "Summer/Lyon.md").exists()
     p.set_viewport_size({"width": 390, "height": 844})
     q("#noteList button:first-child").filter(has_text="Meeting").click()
+    expect(q("#noteReader")).to_contain_text("Agenda")
+    q("#noteEdit").click()
     expect(q("#noteMove")).to_be_hidden()
     q("#noteText").fill("New agenda")
     assert q("#noteEditor").evaluate("e=>e.scrollWidth<=e.clientWidth")
@@ -133,6 +149,7 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#noteEditor")).to_be_hidden()
     q("#noteList button:first-child").click()
     expect(q("#noteText")).to_have_value("Stay")
+    q("#noteEdit").click()
     q("#noteDelete").click()
     q(".message-popup [value=cancel]").click()
     expect(q("#noteText")).to_be_enabled()
@@ -140,3 +157,44 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#noteEditor")).to_be_hidden()
     q("#sidebarSettings").click()
     expect(q("#notesPage")).to_be_hidden()
+
+
+@pytest.mark.integration
+def test_read_formatted_note(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    folder = root / "Trip"
+    folder.mkdir()
+    image = folder / "map 1.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
+    (folder / "linked.png").symlink_to(image)
+    (folder / "fake.jpg").write_text("text")
+    (folder / "big.png").write_bytes(bytes(4 * 1024 * 1024 + 1))
+    body = """# Plans
+
+**Visit** the *park*. [Guide](https://example.com) [local](/settings)
+
+|Day|Plan|
+|---|---|
+|Mon|Hike|
+
+![Map](./map%201.png) ![[map 1.png]] `![[map 1.png]]`
+
+![remote](https://example.com/photo.jpg) ![missing](linked.png)
+![large](big.png) ![invalid](fake.jpg) ![other](file.svg) ![[unfinished
+
+<script>alert(1)</script>
+"""
+    path = folder / "Plans.md"
+    path.write_text(body)
+    data = notes.handle({"op": "list"})
+    assert "Visit the park." in data["items"][0]["preview"]
+    entry = notes.handle({"op": "read", "scope": data["scope"], "path": "Trip/Plans.md"})
+    html = entry["html"]
+    assert "<strong>Visit</strong>" in html and "<em>park</em>" in html
+    assert "<table>" in html and "<script>" not in html
+    assert 'href="https://example.com"' in html and "/settings" not in html
+    assert html.count("<img ") == html.count("data:image/png;base64,") == 2
+    assert "photo.jpg" not in html and "<code>![[map 1.png]]</code>" in html
+    assert entry["content"] == path.read_text() == body
