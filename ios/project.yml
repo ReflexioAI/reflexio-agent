@@ -50,6 +50,10 @@ targets:
     platform: watchOS
     deploymentTarget: "11.0"
     sources: [Watch, Shared]
+    info:
+      path: Watch/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
     dependencies:
       - target: ReflexioTalk
         embed: true

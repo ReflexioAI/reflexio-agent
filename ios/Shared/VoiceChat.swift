@@ -129,7 +129,6 @@ enum ReplyOutput {
                        target.accepts(route.uid, saved: allowed) { break }
                 }
                 refreshOutput()
-                preparing = false
                 guard let route = VoiceCapture.output, target.accepts(route.uid, saved: allowed) else {
                     stop()
                     if automatic {
@@ -139,6 +138,14 @@ enum ReplyOutput {
                     }
                     return
                 }
+                if route.uid != "local:watch" {
+                    // Only request long-form playback after confirming the selected
+                    // external device. Revalidate it after asynchronous activation.
+                    try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+                    try await session.activate()
+                    guard id == generation else { return }
+                }
+                preparing = false
                 playbackUID = route.uid
                 read(String(text.prefix(420)))
             } catch {
