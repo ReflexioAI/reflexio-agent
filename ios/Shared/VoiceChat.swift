@@ -23,6 +23,7 @@ import AppIntents
 }
 
 struct VoiceChat: View {
+    @State private var restored = false
     @State private var pairingUnavailable = false
     @State private var setup = ""
     @State private var link: VoiceLink?
@@ -39,6 +40,7 @@ struct VoiceChat: View {
     @AppStorage("voicePending") private var savedTurn: Data = Data()
 
     private func restore() {
+        defer { restored = true }
         do {
             link = try VoicePairing.read()
             pairingUnavailable = false
@@ -131,15 +133,25 @@ struct VoiceChat: View {
                     Text(link.origin.host ?? "").font(.footnote)
                     Button("Forget this Mac", role: .destructive) { confirmForget = true }.disabled(waiting)
                 }
+            } else if !restored {
+                ProgressView("Checking pairing…")
             } else if pairingUnavailable {
                 Button("Retry loading pairing") { restore() }
             } else {
+                #if os(watchOS)
+                PairWatch { value in
+                    setup = value
+                    pair()
+                    return link != nil
+                }
+                #else
                 Section {
                     SecureField("Setup text", text: $setup)
                     Button("Pair Mac") { pair() }.disabled(setup.isEmpty)
                 } footer: {
                     Text("Enter the private setup text from Reflexio’s remote command. Use a separate pairing for each device.")
                 }
+                #endif
             }
         }
         .navigationTitle("Reflexio")
@@ -221,3 +233,94 @@ struct VoiceShortcuts: AppShortcutsProvider {
         AppShortcut(intent: AskReflexio(), phrases: ["Ask \(.applicationName)"], shortTitle: "Ask Reflexio", systemImageName: "waveform")
     }
 }
+
+#if os(watchOS)
+private struct PairWatch: View {
+    let connected: (String) -> Bool
+    private static func newInvite() -> WatchInvite {
+        if let origin = Bundle.main.object(forInfoDictionaryKey: "ReflexioRelay") as? String,
+           let url = URL(string: origin), url.scheme == "https", url.host != nil {
+            return WatchInvite(origin: url)
+        }
+        return WatchInvite()
+    }
+
+    @State private var invite = Self.newInvite()
+    @State private var approval: WatchInvite.Approval?
+    @State private var error = ""
+    @State private var attempt = UUID()
+
+    private func number(_ digits: String) -> some View {
+        Text("\(digits.prefix(3)) \(digits.suffix(3))")
+            .font(.title2.monospacedDigit().bold())
+            .minimumScaleFactor(0.7)
+            .lineLimit(1)
+    }
+
+    var body: some View {
+        Section {
+            if !error.isEmpty {
+                Text(error)
+                Button("Get new code") { reset() }
+            } else if let approval {
+                Text("Match on Mac")
+                number(approval.match)
+                Text("Confirm only if both numbers match.").font(.footnote)
+            } else if !invite.peer.isEmpty {
+                Text("Allow pairing?")
+                Text("Continue only if you entered the code on your Mac.").font(.footnote)
+                Button("Allow") {
+                    do { approval = try invite.approval() }
+                    catch { self.error = "Couldn’t verify the Mac." }
+                }
+            } else if invite.code.isEmpty {
+                ProgressView("Getting code…")
+            } else {
+                number(invite.code)
+                Text("On your Mac, open Reflexio → Settings → Devices → Connect Apple Watch.").font(.footnote)
+                Text(invite.deadline, style: .timer).foregroundStyle(.secondary)
+            }
+            if !invite.code.isEmpty && error.isEmpty {
+                Button("Cancel", role: .cancel) {
+                    let old = invite
+                    error = "Pairing canceled."
+                    attempt = UUID()
+                    Task { await old.cancel() }
+                }
+            }
+        }
+        .task(id: attempt) {
+            guard error.isEmpty else { return }
+            do {
+                var current = invite
+                if current.code.isEmpty {
+                    try await current.open()
+                    invite = current
+                }
+                while Date() < current.deadline {
+                    try await Task.sleep(for: .seconds(2))
+                    if current.peer.isEmpty {
+                        try await current.poll()
+                        invite = current
+                    } else if let approval, try await current.accepted(approval) {
+                        if !connected(approval.setup) { error = "Couldn’t save pairing. Disconnect on Mac and retry." }
+                        return
+                    }
+                }
+                throw WatchInvite.Failure.expired
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error as? WatchInvite.Failure == .expired
+                    ? "Code expired or canceled." : "Can’t pair. Check your connection."
+            }
+        }
+    }
+
+    private func reset() {
+        invite = Self.newInvite()
+        approval = nil
+        error = ""
+        attempt = UUID()
+    }
+}
+#endif

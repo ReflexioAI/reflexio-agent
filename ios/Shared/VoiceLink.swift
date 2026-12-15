@@ -138,3 +138,97 @@ enum VoicePairing {
         }
     }
 }
+
+#if os(watchOS) || os(macOS)
+import CryptoKit
+
+// A random lookup code locates the invitation. The Watch commits its key
+// before the Mac offers one. Compare the independently derived number on
+// both screens before trusting this exchange, even on a private relay.
+struct WatchInvite {
+    private let key = Curve25519.KeyAgreement.PrivateKey()
+    private let token = SHA256.hash(data: UUID().uuidString.data(using: .utf8)!).hex
+    let origin: URL
+    var code = ""
+    var peer = ""
+    var deadline = Date().addingTimeInterval(300)
+
+    init(origin: URL = URL(string: "https://relay.reflexio.ai")!) {
+        self.origin = origin
+    }
+
+    enum Failure: Error { case expired, invalid, unavailable }
+
+    private func call(_ action: String, _ value: String) async throws -> String {
+        guard Date() < deadline else { throw Failure.expired }
+        var request = URLRequest(url: origin.appendingPathComponent("v1/pair/" + action))
+        request.httpMethod = "POST"
+        request.httpBody = Data(value.utf8)
+        request.timeoutInterval = 10
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        let (body, response) = try await URLSession.shared.data(for: request)
+        try Task.checkCancellation()
+        guard Date() < deadline, let http = response as? HTTPURLResponse,
+              http.statusCode != 404 else { throw Failure.expired }
+        guard (200..<300).contains(http.statusCode), body.count <= 64 else { throw Failure.unavailable }
+        return String(decoding: body, as: UTF8.self)
+    }
+
+    mutating func open() async throws {
+        code = try await call("open", SHA256.hash(data: key.publicKey.rawRepresentation).hex)
+        guard code.count == 6, code.allSatisfy({ $0.isASCII && $0.isNumber }) else { throw Failure.invalid }
+    }
+
+    func cancel() async {
+        _ = try? await call("cancel", code)
+    }
+
+    mutating func poll() async throws {
+        let value = try await call("poll", code)
+        if !value.isEmpty {
+            guard value.count == 64 else { throw Failure.invalid }
+            peer = value
+        }
+    }
+
+    struct Approval {
+        let match: String
+        let answer: String
+        let expected: String
+        let setup: String
+    }
+
+    func approval() throws -> Approval {
+        guard peer.count == 64, peer.utf8.count == 64 else { throw Failure.invalid }
+        var bytes = Data()
+        var hex = peer[...]
+        while !hex.isEmpty {
+            guard let byte = UInt8(hex.prefix(2), radix: 16) else { throw Failure.invalid }
+            bytes.append(byte)
+            hex = hex.dropFirst(2)
+        }
+        let remote = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: bytes)
+        let shared = try key.sharedSecretFromKeyAgreement(with: remote)
+        let local = key.publicKey.rawRepresentation
+        let secret = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: local + bytes,
+            sharedInfo: Data(("rx2:" + code).utf8), outputByteCount: 32)
+        func proof(_ label: String) -> String {
+            HMAC<SHA256>.authenticationCode(for: Data(label.utf8), using: secret).hex
+        }
+        let digits = UInt32(proof("match").prefix(8), radix: 16)! % 1000000
+        return Approval(match: String(format: "%06u", digits), answer: local.hex + proof("watch"),
+                        expected: proof("mac"), setup: origin.absoluteString + "#rx1-" + proof("chat"))
+    }
+
+    func accepted(_ approval: Approval) async throws -> Bool {
+        let result = try await call("allow", code + ":" + approval.answer)
+        if result == peer { return false }
+        guard result == approval.expected else { throw Failure.invalid }
+        return true
+    }
+}
+
+private extension Sequence where Element == UInt8 {
+    var hex: String { map { String(format: "%02x", $0) }.joined() }
+}
+#endif

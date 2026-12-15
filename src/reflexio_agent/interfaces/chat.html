@@ -210,6 +210,19 @@
         <h1>Devices</h1>
         <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
       </header>
+      <form id="watchCard" class="settings-card settings-group" hidden>
+        <div class="settings-row">
+          <div><h2>Apple Watch</h2>
+            <p class="settings-hint" id="watchHint" role="status"></p>
+            <output id="watchMatch"></output>
+            <input id="watchDigits" type="text" aria-label="Apple Watch code" aria-describedby="watchHint"
+              inputmode="numeric" autocomplete="off" size="9" maxlength="7" placeholder="000 000" hidden>
+          </div>
+          <button type="submit" id="watchSubmit">Connect Apple Watch</button>
+        </div>
+        <p class="settings-status" role="alert" id="watchError"></p>
+        <button type="button" id="watchCancel" hidden>Cancel</button>
+      </form>
       <p class="settings-hint" id="externalService" hidden>Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.</p>
       <section id="networkSharing" class="settings-card settings-group" hidden>
         <div class="settings-row">
@@ -2521,7 +2534,68 @@
       el("#vaultManage").hidden = true;
       el("#vaultPage .page-intro p").textContent = localize("Ask Reflexio about your notes in chat. Manage the folder on the server.");
     }
+    const watchCard = el("#watchCard"), watchDigits = el("#watchDigits"), watchSubmit = el("#watchSubmit");
+    const watchHint = el("#watchHint"), watchCancel = el("#watchCancel"), watchMatch = el("#watchMatch");
+    let watchTimer, watchBusy = false, watchState = "";
+    function renderWatch({state, match, online}) {
+      watchState = state;
+      watchCard.hidden = state === "unavailable";
+      watchDigits.hidden = state !== "entry";
+      watchCancel.hidden = !["entry", "waiting", "verify"].includes(state);
+      watchMatch.textContent = match ? match.slice(0, 3) + " " + match.slice(3) : "";
+      watchSubmit.hidden = state === "waiting";
+      watchSubmit.textContent = localize({
+        idle: "Connect Apple Watch", entry: "Continue", verify: "Numbers match · Connect",
+        paired: "Disconnect Watch",
+      }[state] || "Connect Apple Watch");
+      watchHint.textContent = localize({
+        idle: "Talk to this Mac over the private relay, even without your iPhone.",
+        entry: "Open Reflexio on your Watch and enter its six-digit code here.",
+        waiting: "Tap Allow on your Watch, then compare the numbers on both screens.",
+        verify: "Check that your Watch shows this same number. Cancel if it differs.",
+        paired: online ? "Paired · Mac connected to relay" : "Paired · Connecting to relay…",
+      }[state] || "");
+      if (state !== "entry") watchDigits.value = "";
+    }
+    async function updateWatch(action = "status") {
+      if (!local || watchBusy) return;
+      clearTimeout(watchTimer);
+      watchBusy = watchSubmit.disabled = watchCancel.disabled = true;
+      el("#watchError").textContent = "";
+      try {
+        const code = action === "confirm" ? watchMatch.textContent : watchDigits.value;
+        const data = await post("/watch", {action, code: code.replace(/\s/g, "")});
+        if (data.error) {
+          el("#watchError").textContent = localize(data.error);
+          return;
+        }
+        renderWatch(data);
+      } catch {
+        el("#watchError").textContent = localize("Couldn’t reach the Mac. Reopen Devices to try again.");
+      } finally {
+        watchBusy = watchSubmit.disabled = watchCancel.disabled = false;
+        if (["waiting", "paired"].includes(watchState)) {
+          watchTimer = setTimeout(() => {
+            if (!devicesPage.hidden) void updateWatch();
+          }, watchState === "paired" ? 5000 : 2000);
+        }
+      }
+    }
+    watchCard.onsubmit = async event => {
+      event.preventDefault();
+      if (watchState === "idle") {
+        renderWatch({state: "entry"});
+        watchDigits.focus();
+      } else if (watchState === "paired") {
+        if (await showMessagePopup(localize("Disconnect this Apple Watch? Your chat stays on this Mac."), localize("Disconnect"))) {
+          await updateWatch("disconnect");
+        }
+      } else if (watchState === "entry") await updateWatch("claim");
+      else if (watchState === "verify") await updateWatch("confirm");
+    };
+    watchCancel.onclick = () => updateWatch("cancel");
     el("#devicesNav").onclick = () => {
+      void updateWatch();
       showSettingsPage(devicesPage);
       void loadSharing().then(() => refreshDevices());
     };

@@ -85,3 +85,48 @@ test("pilot readiness exposes no data and admission precedes delivery", async t 
     assert.equal(response.status, status);
   }
 });
+
+test("watch invitations expire, require host approval and pin one key per side", async t => {
+  let now = 0;
+  const host = "a".repeat(64), watch = "b".repeat(64), peer = "c".repeat(64);
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const commitment = digest(Buffer.from(peer, "hex"));
+  const server = relay({ admit: pilot(digest(host), () => now), now: () => now, wait: 200 });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const post = (route, path, body, extra = {}) => fetch("http://127.0.0.1:" + server.address().port + "/v1/" + path, {
+    method: "POST", headers: { Authorization: "Bearer " + route, ...extra }, body,
+  });
+  const code = await (await post(watch, "pair/open", commitment)).text();
+  assert.match(code, /^\d{6}$/);
+  assert.equal((await post(peer, "pair/claim", code)).status, 403);
+  assert.equal((await post(host, "pair/finish", code + ":" + peer)).status, 404);
+  assert.equal(await (await post(host, "pair/claim", code)).text(), commitment);
+  assert.equal((await post(host, "pair/claim", code)).status, 429);
+  now += 11000;
+  assert.equal((await post(host, "pair/claim", code)).status, 404);
+  assert.equal((await post(host, "pair/offer", code + ":" + peer)).status, 200);
+  assert.equal((await post(host, "pair/offer", code + ":" + watch)).status, 409);
+  assert.equal((await post(peer, "pair/poll", code)).status, 404);
+  assert.equal(await (await post(watch, "pair/poll", code)).text(), peer);
+  assert.equal((await post(watch, "pair/allow", code + ":" + watch + peer)).status, 400);
+  assert.equal((await post(watch, "pair/allow", code + ":" + peer + peer)).status, 200);
+  assert.equal(await (await post(host, "pair/check", code)).text(), peer + peer);
+  assert.equal((await post(host, "pair/finish", code + ":" + watch)).status, 200);
+  assert.equal(await (await post(watch, "pair/allow", code + ":" + peer + peer)).text(), watch);
+  const other = await (await post(watch, "pair/open", commitment)).text();
+  assert.equal((await post(watch, "pair/cancel", other)).status, 204);
+  assert.equal((await post(watch, "pair/poll", other)).status, 404);
+  now += 300000;
+  assert.equal((await post(watch, "pair/poll", code)).status, 404);
+  assert.equal((await post(peer, "receive", "", {"X-Admission": watch})).status, 403);
+  assert.equal((await post(peer, "send", peer, {"X-Admission": host})).status, 403);
+  const ready = once(server, "request");
+  const listener = post(peer, "receive", "", {"X-Admission": host});
+  await ready;
+  const delivery = post(peer, "send", peer);
+  assert.equal(await (await listener).text(), peer);
+  await post(peer, "reply", "sealed", {"X-Admission": host, "X-Request": digest(peer)});
+  assert.equal(await (await delivery).text(), "sealed");
+});

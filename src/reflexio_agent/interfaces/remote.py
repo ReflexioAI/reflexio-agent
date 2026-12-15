@@ -35,7 +35,7 @@ def endpoint(value):
     return str(url).rstrip("/")
 
 
-def pair(path: Path, address):
+def pair(path: Path, address, *, show=True):
     with FileLock(str(path) + ".lock"):
         if path.exists():
             return json.loads(path.read_text())
@@ -43,6 +43,8 @@ def pair(path: Path, address):
         Session(device["session"])
         with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
             json.dump(device, file)
+        if not show:
+            return device
         print("Private setup text. Enter only in Reflexio on one device.", flush=True)
         print(device["url"] + "#rx1-" + device["key"], flush=True)
         return device
@@ -104,7 +106,7 @@ def answer(device, packet, demo=False, worker=None):
     return nonce + cipher.encrypt(nonce, body, b"rx1:reply" + digest)
 
 
-def listen(path, device, demo):
+def listen(path, device, demo, stop=None, status_changed=None):
     key = bytes.fromhex(device["key"])
     route = hashlib.sha256(b"rx1:route" + key).hexdigest()
     fingerprint = hashlib.sha256(route.encode("ascii")).hexdigest()
@@ -113,7 +115,10 @@ def listen(path, device, demo):
         ThreadPoolExecutor(max_workers=1, thread_name_prefix="remote") as worker,
         httpx.Client(
             base_url=device["url"],
-            headers={"Authorization": "Bearer " + route},
+            headers={
+                "Authorization": "Bearer " + route,
+                **({"X-Admission": device["admission"]} if "admission" in device else {}),
+            },
             timeout=26,
             trust_env=False,
         ) as client,
@@ -121,7 +126,9 @@ def listen(path, device, demo):
 
         def active():
             try:
-                return json.loads(path.read_text()) == device
+                return (stop is None or not stop.is_set()) and json.loads(
+                    path.read_text()
+                ) == device
             except (FileNotFoundError, ValueError):
                 return False
 
@@ -133,6 +140,8 @@ def listen(path, device, demo):
             if last_status != message:
                 print(message, file=sys.stderr)
                 last_status = message
+                if status_changed:
+                    status_changed(message == "Voice relay connected.")
 
         while active():
             try:
@@ -180,10 +189,17 @@ def remote(args):
     if args.revoke:
         with FileLock(str(path) + ".lock"):
             path.unlink(missing_ok=True)
+            if args.device == "watch":
+                path.with_suffix(".link").unlink(missing_ok=True)
         print("Remote access removed. Work already accepted may finish.")
         return
+    prepare = getattr(args, "prepare", False)
     with FileLock(str(path) + ".listener", timeout=0):
-        device = pair(path, args.relay)
+        device = pair(path, args.relay, show=not prepare)
         if endpoint(args.relay) != device["url"]:
             raise ValueError("This device uses a different relay. Revoke it before pairing again.")
+        if prepare:
+            route = hashlib.sha256(b"rx1:route" + bytes.fromhex(device["key"])).hexdigest()
+            print("Relay admission fingerprint:", hashlib.sha256(route.encode()).hexdigest())
+            return
         listen(path, device, args.demo)

@@ -1,7 +1,7 @@
 // One bounded, in-memory rendezvous per opaque device route. The relay
 // never receives the pairing key, a Reflexio session ID or a plaintext turn.
 const http = require("node:http");
-const { createHash } = require("node:crypto");
+const { createHash, randomInt } = require("node:crypto");
 
 // Hash the route again so the operator never needs a usable bearer token.
 function pilot(contents, now = Date.now) {
@@ -23,8 +23,67 @@ function pilot(contents, now = Date.now) {
   };
 }
 
-function relay({ admit, wait = 18000, ttl = 300000, capacity = 512 } = {}) {
+// Short codes only locate an invitation. Pin the Watch commitment BEFORE
+// accepting the Mac public key. Neither code nor relay approval is a chat key.
+function invitations(admit, capacity, now) {
+  const pending = new Map();
+  const claims = new Map();
+  const hex = /^[a-f0-9]{64}$/;
+  let nextOpen = 0;
+  return (action, token, data, end) => {
+    const time = now();
+    for (const [code, entry] of pending) if (entry.until <= time) pending.delete(code);
+    for (const [id, until] of claims) if (until <= time) claims.delete(id);
+    const [code, value = "", extra] = data.toString("utf8").split(":");
+    if (extra !== undefined) return end(400);
+    if (action === "open") {
+      if (!hex.test(code) || value) return end(400);
+      if (time < nextOpen || pending.size >= capacity) return end(429);
+      nextOpen = time + 250;
+      let digits;
+      do { digits = String(randomInt(1000000)).padStart(6, "0"); } while (pending.has(digits));
+      pending.set(digits, { watch: token, commitment: code, until: time + 300000 });
+      return end(200, digits);
+    }
+    const entry = pending.get(code);
+    if (["poll", "allow", "cancel"].includes(action)) {
+      if (!entry || entry.watch !== token) return end(404);
+      if (action === "cancel") {
+        pending.delete(code);
+        return end(204);
+      }
+      if (action === "allow") {
+        if (!entry.offer || !/^[a-f0-9]{128}$/.test(value) ||
+            createHash("sha256").update(Buffer.from(value.slice(0, 64), "hex")).digest("hex") !== entry.commitment ||
+            (entry.answer && entry.answer !== value)) return end(400);
+        entry.answer = value;
+      }
+      return end(200, entry.done || entry.offer || "");
+    }
+    const denial = admit?.(token);
+    if (denial) return end(denial);
+    if (action === "claim") {
+      if (claims.has(token) || claims.size >= capacity) return end(429);
+      claims.set(token, time + 10000);
+      if (!entry || entry.host) return end(404);
+      entry.host = token;
+      return end(200, entry.commitment);
+    }
+    if (!entry || entry.host !== token) return end(404);
+    if (action === "abort" && !entry.done) {
+      pending.delete(code);
+      return end(204);
+    }
+    if (action === "offer" && !entry.offer && hex.test(value)) entry.offer = value;
+    else if (action === "finish" && entry.answer && hex.test(value) && (!entry.done || entry.done === value)) entry.done = value;
+    else if (action !== "check") return end(409);
+    return end(200, entry.answer || "");
+  };
+}
+
+function relay({ admit, wait = 18000, ttl = 300000, capacity = 512, now = Date.now } = {}) {
   const slots = new Map();
+  const pair = invitations(admit, capacity, now);
   const server = http.createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/octet-stream");
@@ -35,8 +94,15 @@ function relay({ admit, wait = 18000, ttl = 300000, capacity = 512 } = {}) {
     if (req.method === "GET" && req.url === "/ready") return end(204);
     const route = req.headers.authorization;
     if (req.method !== "POST" || !/^Bearer [a-f0-9]{64}$/.test(route)) return end(403);
-    const denial = admit?.(route.slice(7));
-    if (denial) return end(denial);
+    const pairing = req.url.startsWith("/v1/pair/");
+    const sponsor = req.headers["x-admission"];
+    if (sponsor && (!/^[a-f0-9]{64}$/.test(sponsor) || !["/v1/receive", "/v1/reply"].includes(req.url))) return end(403);
+    if (!pairing) {
+      // A child route exists only while its approved host is listening.
+      const parent = req.url === "/v1/send" && slots.get(route)?.sponsor;
+      const denial = admit?.(sponsor || parent || route.slice(7));
+      if (denial) return end(denial);
+    }
     const parts = [];
     let size = 0;
     try {
@@ -47,12 +113,13 @@ function relay({ admit, wait = 18000, ttl = 300000, capacity = 512 } = {}) {
       }
     } catch { return end(400); }
     const data = Buffer.concat(parts);
+    if (pairing) return pair(req.url.slice(9), route.slice(7), data, end);
     const slot = slots.get(route);
     if (req.url === "/v1/receive") {
       if (slot?.listener) return end(409);
       if (slot?.packet && !slot.answer) return end(200, slot.packet);
       if (!slot && slots.size >= capacity) return end(503);
-      const entry = slot || {};
+      const entry = slot || { sponsor };
       slots.set(route, entry);
       entry.listener = res;
       const timer = setTimeout(() => end(204), wait);

@@ -1,0 +1,151 @@
+"""One Watch per host. The pilot credential never leaves the host for the Watch."""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+from uuid import uuid4
+
+import httpx
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces import remote
+
+
+def derive(private, peer, code):
+    public = private.public_key().public_bytes_raw()
+    shared = private.exchange(X25519PublicKey.from_public_bytes(peer))
+    return HKDF(hashes.SHA256(), 32, peer + public, b"rx2:" + code.encode()).derive(shared)
+
+
+def proof(secret, label):
+    return hmac.digest(secret, label, "sha256").hex()
+
+
+class Watch:
+    def __init__(self, root: Path, demo: bool):
+        self.pilot = root / "remote/watch.json"
+        self.path = root / "remote/watch.link"
+        self.demo = demo
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.code = ""
+        self.match = ""
+        self.online = False
+
+    def start(self):
+        if self.path.exists() and self.pilot.exists():
+            try:
+                device = json.loads(self.path.read_text())
+                if device["admission"] != self.credential()[1]:
+                    return
+            except (KeyError, OSError, ValueError):
+                return
+            threading.Thread(target=self.bridge, args=(device,), daemon=True).start()
+
+    def bridge(self, device):
+        def status(connected):
+            if self.path.exists() and json.loads(self.path.read_text()) == device:
+                self.online = connected
+
+        remote.listen(self.path, device, self.demo, self.stop, status)
+
+    def credential(self):
+        pilot = json.loads(self.pilot.read_text())
+        return remote.endpoint(pilot["url"]), hashlib.sha256(
+            b"rx1:route" + bytes.fromhex(pilot["key"])
+        ).hexdigest()
+
+    def relay(self, action, data):
+        url, token = self.credential()
+        res = httpx.post(
+            url + "/v1/pair/" + action,
+            content=data.encode(),
+            headers={"Authorization": "Bearer " + token},
+            timeout=6,
+            trust_env=False,
+        )
+        res.raise_for_status()
+        return res.text
+
+    def handle(self, action, code=""):
+        with self.lock:
+            try:
+                return self.update(action, code)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    self.code = ""
+                return {
+                    "error": {
+                        403: "This Mac isn’t approved for the private relay.",
+                        404: "Code unavailable. Get a new code on the Watch.",
+                        429: "Wait ten seconds before trying again.",
+                    }.get(exc.response.status_code, "Pairing interrupted. Get a new code.")
+                }
+            except (httpx.HTTPError, OSError, ValueError, KeyError):
+                return {"error": "Couldn’t connect. Check the Mac and Watch connections and retry."}
+
+    def update(self, action, code):
+        if action == "disconnect":
+            self.path.unlink(missing_ok=True)
+            self.online = False
+            self.code = ""
+        if self.path.exists():
+            return {"state": "paired", "online": self.online}
+        if not self.pilot.exists():
+            return {"state": "unavailable"}
+        if self.code and time.monotonic() >= self.deadline:
+            self.code = ""
+        if action == "cancel" and self.code:
+            previous, self.code = self.code, ""
+            self.relay("abort", previous)
+        if action == "claim" and not self.code:
+            if not re.fullmatch("[0-9]{6}", code):
+                return {"error": "Enter all six digits shown on the Watch."}
+            self.commitment = self.relay("claim", code)
+            self.private = X25519PrivateKey.generate()
+            self.relay("offer", code + ":" + self.private.public_key().public_bytes_raw().hex())
+            self.deadline = time.monotonic() + 300
+            self.code = code
+            self.match = ""
+        if not self.code:
+            return {"state": "idle"}
+        if action == "status" and not self.match:
+            answer = self.relay("check", self.code)
+            if answer:
+                peer = bytes.fromhex(answer[:64])
+                if hashlib.sha256(peer).hexdigest() != self.commitment:
+                    raise ValueError
+                secret = derive(self.private, peer, self.code)
+                if not hmac.compare_digest(proof(secret, b"watch"), answer[64:]):
+                    raise ValueError
+                self.secret = secret
+                self.match = f"{int(proof(secret, b'match')[:8], 16) % 1000000:06d}"
+        if not self.match:
+            return {"state": "waiting"}
+        if action == "confirm" and self.match == code:
+            url, token = self.credential()
+            session = str(uuid4())
+            Session(session)
+            device = dict(
+                url=url, key=proof(self.secret, b"chat"), session=session, admission=token
+            )
+            temp = self.path.with_suffix(".tmp")
+            with os.fdopen(os.open(temp, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w") as f:
+                json.dump(device, f)
+            try:
+                self.relay("finish", self.code + ":" + proof(self.secret, b"mac"))
+                os.replace(temp, self.path)
+            finally:
+                temp.unlink(missing_ok=True)
+            self.code = ""
+            self.start()
+            return {"state": "paired", "online": False}
+        return {"state": "verify", "match": self.match}

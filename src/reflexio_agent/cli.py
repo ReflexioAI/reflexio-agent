@@ -42,6 +42,9 @@ def agent_main():
     remote.add_argument("device")
     remote.add_argument("--relay", help="HTTPS origin for the relay")
     remote.add_argument("--revoke", action="store_true")
+    remote.add_argument(
+        "--prepare", action="store_true", help="Print only the relay admission fingerprint and exit"
+    )
     remote.add_argument("--demo", action="store_true")
     actions = modes.add_parser("service", help="Run the agent service").add_subparsers(
         dest="action", required=True

@@ -184,7 +184,7 @@ Use HTTPS to keep task details private on the network.
 
 For the native [iPhone app](ios/README.md), build from Xcode and use the same pairing flow. For iPhone records and camera capture, use the HTTPS link.
 
-For Apple Watch and remote iPhone voice chat, see the [self-hosted developer preview](docs/remote-voice.md).
+On an approved pilot Mac, open **Settings → Devices → Connect Apple Watch** and enter the code displayed by Reflexio on the Watch. [Watch and iPhone voice setup](docs/remote-voice.md)
 
 ![Use the host’s Same network address and six-digit Pair code to connect a phone.](docs/images/pair-device.webp)
 

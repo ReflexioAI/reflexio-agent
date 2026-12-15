@@ -384,7 +384,7 @@ footer { position: relative; }
 
 /* Settings use one readable column of compact groups and control rows. */
 .settings-page { overflow: auto; }
-#shareCode { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: text; }
+#watchDigits, #watchMatch, #shareCode { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: text; }
 #shareLinks img { width: min(28%, 120px); image-rendering: pixelated; }
 #shareLinks .settings-row > div { flex: 1; overflow-wrap: anywhere; user-select: text; }
 #shareDetails button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; flex: none; }

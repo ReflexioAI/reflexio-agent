@@ -9,12 +9,12 @@ transfer, address and tax costs.
 
 ## Prepare
 
-1. Start the bridge on the Mac from the repository root with
-   `uv run --locked reflexio-agent remote watch --relay https://relay.reflexio.ai`.
-   Enter the **private setup text** only on the Watch. Never send this
-   text to the operator. If setup is interrupted, revoke and pair again.
+1. Provision the Mac from the repository root with
+   `uv run --locked reflexio-agent remote watch --prepare --relay https://relay.reflexio.ai`.
+   The command exits after printing a fingerprint. An already provisioned
+   pilot can reuse its existing admission. Keep the host credential private.
 2. Copy only the 64 hexadecimal characters after **Relay admission fingerprint**
-   into a private operator file outside the checkout, one per approved device.
+   into a private operator file outside the checkout, one per approved Mac.
    This is SHA-256 of the ASCII route token. The relay needs neither the
    pairing key nor a stored bearer token. Do not log request headers or bodies.
 3. The pilot uses a read-only approval file. Empty or malformed files fail
@@ -93,3 +93,15 @@ and run `docker compose up -d --force-recreate --no-deps relay --wait`.
 This clears cached replies. Revoke the Mac pairing separately. To suspend
 all clients, stop the relay. For full rollback, remove only the pilot DNS
 record, detach and release the static IP and delete the pilot instance.
+
+
+## Watch invitations
+
+Run the updated Mac service and follow [Connect Apple Watch](../../../docs/remote-voice.md#connect-apple-watch).
+The Mac sponsors its Watch route while listening. The relay accepts
+unauthenticated invitation creation with a random poll token. It limits
+creation to four per second globally and claims to one per host per ten
+seconds. Neither a poll token nor an invitation authorizes chat. Keep
+X-Admission, Authorization, request bodies and replies out of logs.
+Disconnect a Watch from Devices. To revoke the Mac too, remove the
+operator admission, recreate the relay and run `reflexio-agent remote watch --revoke`.
