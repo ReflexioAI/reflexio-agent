@@ -100,6 +100,17 @@ if you changed the data directory). After connecting, use **Manage folder** to
 switch folders. Disconnect under **Folder options**. To edit the same files in Obsidian, choose **Open
 folder as vault** there.
 
+Open **Notes** in the sidebar on desktop, web, or iPhone. Paired devices need
+**Full workspace** access. Search filenames or text, filter by folder or inline
+`#tag`, sort by **Recent**, or star a note to keep it in **Favorites** across
+devices. Use **New note** and enter a path such as `Projects/Launch.md`.
+After creation, edits save automatically. **Rename or move** changes the path.
+If another editor changes the file, copy your draft before discarding it and
+reopening the note. **Delete** moves it to the vault’s hidden `.trash` folder.
+
+Session summaries stay in `Reflexio Sessions` so the link beneath the composer
+continues to work. Edit the body in Notes and use **Open source chat** to return.
+
 In chat on the host or an approved workspace connection, ask Reflexio to create, read, update, or remove a Markdown
 note. For example, ask “Create a note at Projects/Launch.md with
 today’s decisions.” Removed notes and previous versions of edited notes move

@@ -24,8 +24,8 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "\nFor an explicit request to change host pages or preferences, propose one command "
             "on a separate plain line in your final answer. The user must click and confirm. "
             "Never claim success or use a shell. Examples: /interface remove dashboard "
-            "or /interface restore tasks (built-ins: dashboard, tasks, settings). Removing a page "
-            "keeps data and tools. /interface save my-page keeps the last HTML preview as a static "
+            "or /interface restore tasks (built-ins: dashboard, tasks, notes, settings). Removing "
+            "a page keeps data and tools. /interface save my-page keeps the last HTML preview as a "
             "page. /interface theme dark (light, dark or system), /interface quiet 22:00-08:00."
         )
     if capabilities.phone_time:

@@ -48,7 +48,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, mac_privacy, pages, places
+from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.devices import Access, DevicePresence
@@ -109,6 +109,16 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "token?": str,
         "body?": str,
         "active?": bool,
+    },
+    "/notes": {
+        "op": str,
+        "scope?": str,
+        "path?": str,
+        "revision?": str,
+        "target?": str,
+        "content?": str,
+        "query?": str,
+        "starred?": bool,
     },
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
@@ -1406,6 +1416,21 @@ def serve(
                     return self.reply(
                         200, notifications.handle(args, personal_host, pending_decision)
                     )
+                if self.path == "/notes":
+                    if not self.access().workspace:
+                        return self.reply(403, {"error": "Full workspace access required."})
+                    try:
+                        result = notes.handle(args)
+                    except (OSError, KeyError, ValueError) as exc:
+                        return self.reply(
+                            409,
+                            {
+                                "error": str(exc)
+                                if isinstance(exc, ValueError)
+                                else "Could not open or save this note. Check the path and folder."
+                            },
+                        )
+                    return self.reply(200, result)
                 if self.path == "/tasks":
                     return self.task_request(args)
                 if self.path == "/vault":
