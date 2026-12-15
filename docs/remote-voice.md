@@ -107,8 +107,9 @@ The Watch displays the answer and signals completion with a haptic while
 the app is running. Replies are silent by default. Connect AirPods to the
 Watch. Press the side button and select the AirPods in Control Center
 under AirPlay. In **Settings**, turn on **Speak replies** for the device
-shown beneath the switch, or tap **Play reply** and choose the device after
-an answer. If the device is **Speaker**, people nearby can hear your replies.
+shown beneath the switch. **Play reply** reads the answer once on the
+current output without changing that switch. The Watch prefers a higher-quality
+installed voice matching the reply language when available. If the device is **Speaker**, people nearby can hear your replies.
 The Watch reads up to 420 characters on the selected output. Removing
 headphones stops playback. Turn the switch off to silence automatic replies.
 If the saved device is disconnected, use **Turn off for [device]** instead.

@@ -88,11 +88,17 @@ final class VoiceCapture: ObservableObject {
                     }
                 }
             } catch {
-                try? session.setActive(false)
+                endRecordingSession()
                 cancel()
                 problem = "Microphone unavailable. Try again."
             }
         }
+    }
+
+    private func endRecordingSession() {
+        try? session.setActive(false)
+        // Give headphones time to leave the microphone profile while the Mac answers.
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
     }
 
     func cancel() {
@@ -101,7 +107,7 @@ final class VoiceCapture: ObservableObject {
         meter = nil
         recorder?.stop()
         recorder = nil
-        if recording || preparing { try? session.setActive(false) }
+        if recording || preparing { endRecordingSession() }
         recording = false
         preparing = false
         finished = false

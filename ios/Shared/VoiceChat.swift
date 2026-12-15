@@ -3,7 +3,21 @@ import AVFoundation
 import AppIntents
 #if os(watchOS)
 import WatchKit
+import NaturalLanguage
 #endif
+
+// Never let a manual play change where future replies may be spoken.
+enum ReplyOutput {
+    case once(String?)
+    case automatic(String)
+
+    func accepts(_ uid: String, saved: String) -> Bool {
+        switch self {
+        case .once(let initial): return initial == nil || uid == initial
+        case .automatic(let target): return !target.isEmpty && uid == target && target == saved
+        }
+    }
+}
 
 @MainActor final class VoiceReader: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private let synth: AVSpeechSynthesizer
@@ -19,10 +33,8 @@ import WatchKit
     #if os(watchOS)
     private let session = AVAudioSession.sharedInstance()
     @Published private(set) var preparing = false
-    @Published var outputName = ""
     @Published var problem = ""
-    private var candidate = ""
-    private var sample = ""
+    private var playbackUID: String?
     private var active = false
     private var generation = UUID()
     @AppStorage("watchSpokenOutput") var allowed = ""
@@ -36,8 +48,9 @@ import WatchKit
 
     func prepare(_ text: String, automatic: Bool = false) {
         guard !preparing, !reading else { return }
-        if automatic && allowed.isEmpty { return }
         problem = ""
+        if automatic && allowed.isEmpty { return }
+        let target: ReplyOutput = automatic ? .automatic(allowed) : .once(VoiceCapture.output?.uid)
         preparing = true
         let id = generation
         Task {
@@ -48,31 +61,29 @@ import WatchKit
                 try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
                 try session.setActive(true)
                 active = true
-                for _ in 0..<8 {
-                    if let route = VoiceCapture.output, !automatic || route.uid == allowed { break }
+                // Bluetooth may still be switching from microphone to playback.
+                for _ in 0..<(automatic ? 32 : 8) {
+                    if let route = VoiceCapture.output, target.accepts(route.uid, saved: allowed) { break }
                     try await Task.sleep(for: .milliseconds(125))
                     guard id == generation else { return }
                 }
                 refreshOutput()
                 preparing = false
-                guard let route = VoiceCapture.output else {
+                guard let route = VoiceCapture.output, target.accepts(route.uid, saved: allowed) else {
                     stop()
-                    if !automatic { problem = "Choose an output in Control Center → AirPlay." }
+                    if automatic {
+                        problem = savedName.isEmpty ? "Saved output unavailable." : savedName + " unavailable. Reply muted."
+                    } else {
+                        problem = "Check your output in Control Center → AirPlay."
+                    }
                     return
                 }
-                if route.uid == allowed {
-                    read(String(text.prefix(420)))
-                } else if automatic {
-                    stop()
-                } else {
-                    sample = text
-                    candidate = route.uid
-                    outputName = route.portName
-                }
+                playbackUID = route.uid
+                read(String(text.prefix(420)))
             } catch {
                 guard id == generation else { return }
                 stop()
-                if !automatic { problem = "Audio couldn’t start (\((error as NSError).code)). Try again." }
+                problem = "Audio couldn’t start. Tap Play reply to retry."
             }
         }
     }
@@ -87,17 +98,6 @@ import WatchKit
         objectWillChange.send()
     }
 
-    func allow() {
-        guard let route = VoiceCapture.output, route.uid == candidate else { stop(); return }
-        allowed = route.uid
-        savedName = route.portName
-        let text = sample
-        candidate = ""
-        outputName = ""
-        sample = ""
-        read(String(text.prefix(420)))
-    }
-
     func disable() {
         objectWillChange.send()
         allowed = ""
@@ -108,22 +108,42 @@ import WatchKit
     func routeChanged(_ notification: Notification) {
         let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
         refreshOutput()
-        if reading || !candidate.isEmpty {
-            let expected = reading ? allowed : candidate
-            if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || VoiceCapture.output?.uid != expected {
-                stop()
-            }
+        if reading && (reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue ||
+                       destination?.uid != playbackUID) {
+            stop()
+            problem = "Playback stopped. Audio output changed."
         }
+    }
+
+    private static func replyVoice(for text: String) -> AVSpeechSynthesisVoice? {
+        let system = AVSpeechSynthesisVoice.currentLanguageCode()
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        let language = recognizer.languageHypotheses(withMaximum: 1).first.flatMap {
+            $0.value >= 0.75 ? $0.key.rawValue : nil
+        }
+        let locale = language.flatMap { code in
+            Locale.preferredLanguages.first { $0 == code || $0.hasPrefix(code + "-") } ?? code
+        } ?? system
+        guard let preferred = AVSpeechSynthesisVoice(language: locale) else { return nil }
+        return AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language == preferred.language && $0.quality.rawValue > preferred.quality.rawValue &&
+                !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
+        }.max { $0.quality.rawValue < $1.quality.rawValue } ?? preferred
     }
     #endif
 
     func read(_ answer: String) {
         #if os(watchOS)
-        guard VoiceCapture.output?.uid == allowed else { stop(); return }
+        guard let playbackUID, VoiceCapture.output?.uid == playbackUID else { stop(); return }
         synth.usesApplicationAudioSession = true
         #endif
         guard !reading else { return }
         let utterance = AVSpeechUtterance(string: answer)
+        #if os(watchOS)
+        utterance.voice = Self.replyVoice(for: answer)
+        guard VoiceCapture.output?.uid == playbackUID else { stop(); return }
+        #endif
         current = utterance
         synth.speak(utterance)
     }
@@ -138,9 +158,7 @@ import WatchKit
         #if os(watchOS)
         generation = UUID()
         preparing = false
-        candidate = ""
-        outputName = ""
-        sample = ""
+        playbackUID = nil
         if active { try? session.setActive(false); active = false }
         #endif
     }
@@ -220,10 +238,6 @@ private struct WatchAudioButton: View {
     var body: some View {
         if speaker.preparing {
             ProgressView("Connecting…")
-        } else if !speaker.outputName.isEmpty {
-            Button("Speak on \(speaker.outputName)") { speaker.allow() }
-            Text("Use this device for future replies.").font(.footnote)
-            Button("Cancel") { speaker.stop() }
         } else if speaker.reading {
             Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
         } else {

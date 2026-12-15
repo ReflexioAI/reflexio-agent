@@ -4,6 +4,19 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testReplyOutputAuthorization() {
+        let manual = ReplyOutput.once("watch")
+        XCTAssertTrue(manual.accepts("watch", saved: ""))
+        XCTAssertTrue(manual.accepts("watch", saved: "buds"))
+        XCTAssertFalse(manual.accepts("buds", saved: "buds"))
+        XCTAssertTrue(ReplyOutput.once(nil).accepts("buds", saved: ""))
+        let automatic = ReplyOutput.automatic("buds")
+        XCTAssertFalse(automatic.accepts("watch", saved: "buds"))
+        XCTAssertFalse(automatic.accepts("buds", saved: ""))
+        XCTAssertFalse(automatic.accepts("buds", saved: "watch"))
+        XCTAssertTrue(automatic.accepts("buds", saved: "buds"))
+    }
+
     @MainActor func testSpeechCompletionAndReplay() async throws {
         final class Speech: AVSpeechSynthesizer {
             var last: AVSpeechUtterance?
