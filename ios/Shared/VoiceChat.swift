@@ -28,15 +28,13 @@ import WatchKit
     @AppStorage("watchSpokenOutput") var allowed = ""
     @AppStorage("watchSpokenName") var savedName = ""
 
-    @Published var destination = ""
-    private var testing = false
+    @Published private(set) var destination: VoiceCapture.Output?
 
     func refreshOutput() {
-        destination = session.currentRoute.outputs.map(\.portName).joined(separator: ", ")
-        if destination.isEmpty { destination = "No active output" }
+        destination = VoiceCapture.output
     }
 
-    func prepare(_ text: String, automatic: Bool = false, test: Bool = false) {
+    func prepare(_ text: String, automatic: Bool = false) {
         guard !preparing, !reading else { return }
         if automatic && allowed.isEmpty { return }
         problem = ""
@@ -57,11 +55,6 @@ import WatchKit
                 }
                 refreshOutput()
                 preparing = false
-                if test {
-                    testing = true
-                    read("Reflexio is ready.")
-                    return
-                }
                 guard let route = VoiceCapture.output else {
                     stop()
                     if !automatic { problem = "Choose an output in Control Center → AirPlay." }
@@ -106,6 +99,7 @@ import WatchKit
     }
 
     func disable() {
+        objectWillChange.send()
         allowed = ""
         savedName = ""
         stop()
@@ -114,7 +108,6 @@ import WatchKit
     func routeChanged(_ notification: Notification) {
         let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
         refreshOutput()
-        if testing { return }
         if reading || !candidate.isEmpty {
             let expected = reading ? allowed : candidate
             if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || VoiceCapture.output?.uid != expected {
@@ -126,7 +119,7 @@ import WatchKit
 
     func read(_ answer: String) {
         #if os(watchOS)
-        guard testing || VoiceCapture.output?.uid == allowed else { stop(); return }
+        guard VoiceCapture.output?.uid == allowed else { stop(); return }
         synth.usesApplicationAudioSession = true
         #endif
         guard !reading else { return }
@@ -143,7 +136,6 @@ import WatchKit
     private func resetPlayback() {
         current = nil
         #if os(watchOS)
-        testing = false
         generation = UUID()
         preparing = false
         candidate = ""
@@ -178,10 +170,51 @@ import WatchKit
 }
 
 #if os(watchOS)
+private struct WatchAudioSettings: View {
+    @ObservedObject var speaker: VoiceReader
+    let forget: () -> Void
+    @State private var confirmForget = false
+
+    var body: some View {
+        List {
+            let route = speaker.destination
+            Toggle(isOn: Binding(
+                get: { route?.uid == speaker.allowed },
+                set: { enabled in
+                    guard let route else { return }
+                    if enabled { speaker.useCurrentOutput(route.uid) }
+                    else if route.uid == speaker.allowed { speaker.disable() }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Speak replies")
+                    Text(route?.portName ?? "No active output")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(route == nil)
+            if route?.builtIn != false {
+                Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
+            }
+            if !speaker.allowed.isEmpty && route?.uid != speaker.allowed {
+                Button("Clear saved output") { speaker.disable() }
+                    .accessibilityHint("Stop automatic replies on " + speaker.savedName)
+            }
+            Button("Forget this Mac", role: .destructive) { confirmForget = true }
+                .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
+                    Button("Forget", role: .destructive) { forget() }
+                }
+        }
+        .navigationTitle("Settings")
+        .onAppear { speaker.refreshOutput() }
+        .onDisappear { speaker.stop() }
+    }
+}
+
 private struct WatchAudioButton: View {
     @ObservedObject var speaker: VoiceReader
     let text: String
-    var test = false
 
     var body: some View {
         if speaker.preparing {
@@ -193,8 +226,8 @@ private struct WatchAudioButton: View {
         } else if speaker.reading {
             Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
         } else {
-            Button(test ? "Test audio" : "Play reply", systemImage: "speaker.wave.2") {
-                speaker.prepare(text, test: test)
+            Button("Play reply", systemImage: "speaker.wave.2") {
+                speaker.prepare(text)
             }
         }
         if !speaker.problem.isEmpty { Text(speaker.problem).font(.footnote) }
@@ -214,7 +247,9 @@ struct VoiceChat: View {
     @State private var waiting = false
     @State private var submission: UUID?
     @State private var expired = false
+    #if !os(watchOS)
     @State private var confirmForget = false
+    #endif
     #if os(watchOS)
     @StateObject private var capture = VoiceCapture()
     @Environment(\.scenePhase) private var phase
@@ -427,29 +462,7 @@ struct VoiceChat: View {
             if link != nil && !capture.busy && !waiting {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
-                        List {
-                            Text(speaker.destination).font(.footnote)
-                            WatchAudioButton(speaker: speaker, text: "", test: true)
-                            if let route = VoiceCapture.output, route.portName == speaker.destination {
-                                if route.uid != speaker.allowed {
-                                    Button("Speak on \(route.portName)") { speaker.useCurrentOutput(route.uid) }
-                                }
-                            }
-                            if VoiceCapture.output?.builtIn != false {
-                                Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
-                            }
-                            if !speaker.allowed.isEmpty {
-                                Button("Stop using \(speaker.savedName.isEmpty ? "saved device" : speaker.savedName)") {
-                                    speaker.disable()
-                                }
-                            }
-                            Button("Forget this Mac", role: .destructive) { confirmForget = true }
-                                .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
-                                    Button("Forget", role: .destructive) { forget() }
-                                }
-                        }.navigationTitle("Settings")
-                            .onAppear { speaker.refreshOutput() }
-                            .onDisappear { speaker.stop() }
+                        WatchAudioSettings(speaker: speaker, forget: forget)
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
