@@ -38,6 +38,7 @@ class Watch:
         self.stop = threading.Event()
         self.code = ""
         self.match = ""
+        self.prompt_until = 0.0
         self.online = False
         self.failure = ""
 
@@ -125,10 +126,17 @@ class Watch:
             marker = self.pilot.with_suffix(".prompted")
             if action == "shown":
                 marker.touch(mode=0o600)
-            if action == "status" and not marker.exists():
+            # Reserve one visible window under the host lock. A closed window
+            # cannot suppress the first-run prompt permanently.
+            if (
+                action == "present"
+                and not marker.exists()
+                and time.monotonic() >= self.prompt_until
+            ):
+                self.prompt_until = time.monotonic() + 10
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
-        if action == "status":
+        if action in {"status", "present"}:
             answer = self.relay("check", self.code)
             if answer:
                 peer = bytes.fromhex(answer[:64])

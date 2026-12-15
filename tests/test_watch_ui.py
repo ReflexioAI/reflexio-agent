@@ -32,12 +32,12 @@ def test_watch_popup(chat_page: Page, tmp_path):
     page.route("**/watch", bridge)
     (tmp_path / "remote").mkdir(exist_ok=True)
     (tmp_path / "remote/watch.json").write_text("{}")
-    states["status"]["prompt"] = True
+    states["present"] = {"state": "idle", "prompt": True}
     page.reload()
     dialog = page.get_by_role("dialog", name="Connect Apple Watch")
     expect(dialog).to_be_visible()
     expect(page.locator("#watchDigits")).to_be_focused()
-    states["status"].pop("prompt")
+    states["present"].pop("prompt")
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
     connect = page.get_by_role("button", name="Connect Apple Watch")

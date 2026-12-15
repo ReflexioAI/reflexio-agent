@@ -2590,6 +2590,9 @@
       if (!watchDigits.hidden) watchDigits.focus();
       else void updateWatch("status");
     }
+    function canPromptWatch() {
+      return !document.hidden && !document.querySelector("dialog[open]") && !draft.value;
+    }
     async function updateWatch(action) {
       if (!local) return;
       if (watchBusy) {
@@ -2605,7 +2608,7 @@
         const data = await post("/watch", {action, code: code.replace(/\s/g, "")});
         if (data.state) renderWatch(data);
         if (data.error) watchError.textContent = localize(data.error);
-        if (action === "status" && data.prompt && !document.hidden && !document.querySelector("dialog[open]") && !draft.value) {
+        if (data.prompt && canPromptWatch()) {
           showWatch();
         }
         if (action === "cancel" || (action === "disconnect" && !data.error)) watchDialog.close();
@@ -2650,9 +2653,10 @@
     };
     const watchReady = local && "{{watch_ready}}" === "true";
     if (watchReady) {
-      void updateWatch("status");
+      const checkWatch = () => updateWatch(canPromptWatch() ? "present" : "status");
+      void checkWatch();
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && !watchDialog.open) void updateWatch("status");
+        if (!document.hidden && !watchDialog.open) void checkWatch();
       });
     }
     const settingsView = window.mountSettings?.({ watchReady, showWatch, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });

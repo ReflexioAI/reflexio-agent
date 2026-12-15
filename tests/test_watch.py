@@ -92,10 +92,14 @@ def test_pilot_error(host, monkeypatch, status):
 
 
 def test_popup_display_and_relay_failure(host, monkeypatch):
-    assert host.handle("status")["prompt"]
-    assert host.handle("status")["prompt"]
-    host.handle("shown")
     assert host.handle("status") == {"state": "idle"}
+    assert host.handle("present")["prompt"]
+    assert host.handle("present") == {"state": "idle"}
+    host.prompt_until = 0
+    assert host.handle("present")["prompt"]
+    host.handle("shown")
+    host.prompt_until = 0
+    assert host.handle("present") == {"state": "idle"}
     with pytest.raises(ValueError, match="only with remote watch"):
         remote.remote(Namespace(device="iphone", prepare=True, revoke=False))
     host.path.write_text("{}")
