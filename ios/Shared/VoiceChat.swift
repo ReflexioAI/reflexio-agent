@@ -60,6 +60,11 @@ enum ReplyOutput {
         let id = generation
         Task {
             guard id == generation else { return }
+            defer {
+                if automatic && !reading && !problem.isEmpty {
+                    WKInterfaceDevice.current().play(.success)
+                }
+            }
             do {
                 // Short speech should follow the route selected in Control Center.
                 // Long-form activation can choose the Series 10 speaker instead.
@@ -140,14 +145,17 @@ enum ReplyOutput {
 
     func read(_ answer: String) {
         #if os(watchOS)
-        guard let playbackUID, VoiceCapture.output?.uid == playbackUID else { stop(); return }
         synth.usesApplicationAudioSession = true
         #endif
         guard !reading else { return }
         let utterance = AVSpeechUtterance(string: answer)
         #if os(watchOS)
         utterance.voice = Self.replyVoice(for: answer)
-        guard VoiceCapture.output?.uid == playbackUID else { stop(); return }
+        guard let playbackUID, VoiceCapture.output?.uid == playbackUID else {
+            stop()
+            problem = "Audio output changed. Tap Play reply to retry."
+            return
+        }
         #endif
         current = utterance
         synth.speak(utterance)
@@ -173,7 +181,7 @@ enum ReplyOutput {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        completed(utterance)
+        completed(utterance, cancelled: true)
     }
 
     // Retain the reference until the main queue compares identity. No speech
@@ -182,12 +190,17 @@ enum ReplyOutput {
         let utterance: AVSpeechUtterance
     }
 
-    private nonisolated func completed(_ utterance: AVSpeechUtterance) {
+    private nonisolated func completed(_ utterance: AVSpeechUtterance, cancelled: Bool = false) {
         // isSpeaking can lag the delegate. Ignore callbacks from an earlier play.
         let completion = Completion(utterance: utterance)
         DispatchQueue.main.async {
             guard self.current === completion.utterance else { return }
             self.resetPlayback()
+            #if os(watchOS)
+            if cancelled {
+                self.problem = "Speech interrupted. Tap Play reply to retry."
+            }
+            #endif
         }
     }
 }
