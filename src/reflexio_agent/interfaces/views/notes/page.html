@@ -22,6 +22,11 @@
     <input hidden id="findNotes" type="search" aria-label="Search notes" placeholder="Search notes">
     <div id="notesStatus" role="status"></div>
     <div id="noteList"></div>
+    <div id="noteActions" popover>
+      <button data-action="read">Read</button>
+      <button data-action="move">Rename or move</button>
+      <button data-action="delete">Delete</button>
+    </div>
   </section>
 </main>
 <dialog id="noteEditor" aria-label="Notes">

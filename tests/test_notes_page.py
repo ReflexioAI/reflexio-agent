@@ -63,18 +63,23 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     q("#noteFolder").select_option("Trips")
     q("#noteTag").select_option("travel")
     p.keyboard.press("Escape")
-    q("#noteList button:last-child").click()
+    q("#noteList button[aria-pressed]").click()
     q("#noteFilters button").last.click()
     first.click()
-    expect(q("#noteReader h1")).to_have_text("Paris")
-    expect(q("#noteText")).to_be_hidden()
-    q("#noteEdit").click()
+    expect(q("#noteText")).to_be_focused()
+    expect(q("#noteText")).to_be_editable()
+    expect(q("#noteEdit")).to_be_hidden()
+    expect(q("#noteReader")).to_be_hidden()
+    p.keyboard.insert_text("中文 ")
+    expect(q("#noteText")).to_have_value("中文 Café #travel")
     q("#noteText").fill("中文 #travel")
     expect(q("#noteState")).to_have_text("Saved")
     assert (root / "Trips/Paris.md").read_text() == "中文 #travel"
     q("#noteRead").click()
+    expect(q("#noteReader h1")).to_have_text("Paris")
     expect(q("#noteReader p")).to_have_text("中文 #travel")
     q("#noteEdit").click()
+    expect(q("#noteText")).to_be_focused()
     q("#noteMove").click()
     q("#notePath").fill("Summer/Lyon.md")
     q("#noteApply").click()
@@ -86,7 +91,6 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     q("#noteList button:first-child").click()
     expect(q("#noteText")).to_have_value("中文 #travel")
     (root / "Summer/Lyon.md").write_text("External edit")
-    q("#noteEdit").click()
     q("#noteText").fill("Conflict")
     q("#noteClose").click()
     expect(q("#noteState")).to_contain_text("changed")
@@ -98,19 +102,22 @@ def test_notes_library(chat_page, tmp_path, monkeypatch):
     expect(q("#findNotes")).to_be_hidden()
     q("#noteFilter").click()
     q("#noteReset").click()
-    q("#noteList button:last-child").click()
+    q("#noteList button[aria-pressed]").click()
     expect(q("#notesStatus")).to_have_text("No notes found")
     q("#noteFilters button").first.click()
     q("#noteList button:first-child").filter(has_text="Lyon").click()
-    q("#noteEdit").click()
     q("#noteDelete").click()
     q("dialog[open] [value=accept]").click()
     expect(q("#noteList")).not_to_contain_text("Lyon")
     assert not (root / "Summer/Lyon.md").exists()
     p.set_viewport_size({"width": 390, "height": 844})
+    page_more = q("#noteList .note-more")
+    page_more.click()
+    expect(q("#noteActions [data-action=move]")).to_be_hidden()
+    p.keyboard.press("Escape")
     q("#noteList button:first-child").filter(has_text="Meeting").click()
-    expect(q("#noteReader")).to_contain_text("Agenda")
-    q("#noteEdit").click()
+    expect(q("#noteText")).to_have_value("\n# Meeting\n\nAgenda\n")
+    expect(q("#noteText")).to_be_editable()
     expect(q("#noteMove")).to_be_hidden()
     q("#noteText").fill("New agenda")
     assert q("#noteEditor").evaluate("e=>e.scrollWidth<=e.clientWidth")
@@ -149,7 +156,6 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#noteEditor")).to_be_hidden()
     q("#noteList button:first-child").click()
     expect(q("#noteText")).to_have_value("Stay")
-    q("#noteEdit").click()
     q("#noteDelete").click()
     q(".message-popup [value=cancel]").click()
     expect(q("#noteText")).to_be_enabled()
@@ -191,6 +197,10 @@ def test_read_formatted_note(tmp_path, monkeypatch):
     data = notes.handle({"op": "list"})
     assert "Visit the park." in data["items"][0]["preview"]
     entry = notes.handle({"op": "read", "scope": data["scope"], "path": "Trip/Plans.md"})
+    draft = notes.handle(
+        {"op": "read", "scope": data["scope"], "path": "Trip/Plans.md", "render": False}
+    )
+    assert draft == {**entry, "html": ""}
     html = entry["html"]
     assert "<strong>Visit</strong>" in html and "<em>park</em>" in html
     assert "<table>" in html and "<script>" not in html
@@ -198,3 +208,51 @@ def test_read_formatted_note(tmp_path, monkeypatch):
     assert html.count("<img ") == html.count("data:image/png;base64,") == 2
     assert "photo.jpg" not in html and "<code>![[map 1.png]]</code>" in html
     assert entry["content"] == path.read_text() == body
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_row_actions(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    note = root / "Plans.md"
+    note.write_text("# Saturday")
+    page = chat_page
+    q = page.locator
+    q("#openNotes").click()
+    more = page.get_by_role("button", name="More options for Plans")
+    menu = q("#noteActions")
+    expect(more).to_have_css("opacity", "0")
+    q("#noteList strong").hover()
+    expect(more).to_have_css("opacity", "1")
+    more.press("Enter")
+    expect(menu.get_by_text("Read")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(q("#noteReader h1")).to_have_text("Saturday")
+    page.keyboard.press("Escape")
+    more.click()
+    menu.get_by_text("Rename or move").click()
+    expect(q("#notePath")).to_be_focused()
+    q("#notePath").fill("Trip/Packing")
+    q("#noteApply").click()
+    more = page.get_by_role("button", name="More options for Packing")
+    moved = root / "Trip/Packing.md"
+    more.click()
+    menu.get_by_text("Delete").click()
+    expect(q(".message-popup")).to_contain_text("Trip/Packing.md")
+    q(".message-popup [value=cancel]").click()
+    assert moved.read_text() == "# Saturday"
+    more.click()
+    menu.get_by_text("Delete").click()
+    moved.write_text("Other editor")
+    q(".message-popup [value=accept]").click()
+    expect(q("#notesStatus")).to_contain_text("changed")
+    assert moved.read_text() == "Other editor"
+    q("#openNotes").click()
+    more.click()
+    menu.get_by_text("Delete").click()
+    q(".message-popup [value=accept]").click()
+    expect(q("#notesStatus")).to_have_text("No notes found")
+    assert not moved.exists()
+    assert next((root / ".trash").glob("*/Packing.md")).read_text() == "Other editor"

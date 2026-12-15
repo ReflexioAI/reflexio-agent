@@ -134,7 +134,7 @@ def files(root, parts=()):
                     yield from files(root, (*parts, name))
                 elif vault.markdown(name) and stat.S_ISREG(info.st_mode):
                     content, _ = vault.read_note(fd, name)
-                    yield path, content.decode(), info.st_mtime
+                    yield path, content.decode(), info.st_mtime, vault.revision(content)
             except (ValueError, OSError):
                 continue
 
@@ -161,7 +161,7 @@ def preview(body):
 
 def catalog(root, scope, query):
     items = []
-    for path, text, modified in files(root):
+    for path, text, modified, revision in files(root):
         if query not in path.casefold() and query not in text.casefold():
             continue
         _, body, source = split_note(path, text.replace("\r\n", "\n"))
@@ -172,6 +172,8 @@ def catalog(root, scope, query):
             dict(
                 path=path,
                 title=title[:180],
+                linked=bool(source),
+                revision=revision,
                 preview=preview(body),
                 tags=sorted(set(TAG.findall(body)))[:100],
                 modified=modified,
@@ -213,7 +215,7 @@ def handle(args):
             return {
                 **current,
                 "content": body,
-                "html": render_note(root, path, body),
+                "html": render_note(root, path, body) if args.get("render", True) else "",
                 "source": source,
                 "linked": bool(identity),
             }

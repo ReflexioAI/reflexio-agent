@@ -6,6 +6,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
   const editor = el("#noteEditor"), path = el("#notePath"), text = el("#noteText"), state = el("#noteState");
   const apply = el("#noteApply"), move = el("#noteMove"), source = el("#noteSource");
   const remove = el("#noteDelete"), discard = el("#noteDiscard");
+  const actions = el("#noteActions");
   const filter = el("#noteFilter"), optionsPanel = el("#noteOptions"), search = el("#noteSearch");
   const reader = el("#noteReader"), editButton = el("#noteEdit"), readButton = el("#noteRead");
   let scope, items = [], generation = 0, tab = 0, searchTimer, timer, current;
@@ -16,6 +17,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
       generation++;
       clearTimeout(searchTimer);
       items = [];
+      actions.hidePopover();
       list.replaceChildren();
       find.value = "";
       folder.length = tag.length = 1;
@@ -49,6 +51,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     const request = ++generation;
     status.textContent = localize("Loading…");
     add.disabled = true;
+    actions.hidePopover();
     list.replaceChildren();
     try {
       const data = await post("/notes", {op:"list", query:find.value});
@@ -104,6 +107,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
       (!tag.value || item.tags.includes(tag.value)) && (tab !== 2 || item.starred));
     visible.sort((a,b) => tab === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
     status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Notes on the host.");
+    actions.hidePopover();
     list.replaceChildren();
     for (const item of visible) {
       const row = node("div",""), read = node("button",""), star = node("button",item.starred ? "★" : "☆");
@@ -121,9 +125,36 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
           render();
         } catch (error) { status.textContent = error.message; star.disabled = false; }
       };
-      row.append(read,star);
+      const more = node("button", "⋯");
+      more.className = "note-more";
+      more.title = localize("More options for {title}").replace("{title}", () => item.title);
+      more.setAttribute("aria-label", more.title);
+      more.setAttribute("aria-controls", actions.id);
+      more.onclick = () => showActions(item, more);
+      row.append(read,star,more);
       list.append(row);
     }
+  }
+  function showActions(item, anchor) {
+    const scopeAtOpen = scope;
+    actions.querySelector("[data-action=move]").hidden = item.linked;
+    openOptions(actions, anchor);
+    actions.onclick = async event => {
+      const action = event.target.closest("button")?.dataset.action;
+      if (!action) return;
+      actions.hidePopover();
+      anchor.focus();
+      if (action !== "delete") return edit(item.path, action);
+      if (!await confirmDelete(item.path) || !session.workspace || scope !== scopeAtOpen) return;
+      try {
+        await post("/notes", {op:"delete", scope:scopeAtOpen, path:item.path, revision:item.revision});
+        await load();
+        el("#notesTitle").focus();
+      } catch (error) { status.textContent = localize(error.message); }
+    };
+  }
+  function confirmDelete(name) {
+    return showMessagePopup(localize("Delete") + " " + name + "?", localize("Delete"));
   }
   function close() {
     clearTimeout(timer);
@@ -141,14 +172,15 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     reader.focus();
     state.textContent = "";
   }
-  editButton.onclick = () => {
+  function showEditor() {
     reader.hidden = editButton.hidden = true;
     text.hidden = remove.hidden = readButton.hidden = false;
     move.hidden = current.linked;
     text.focus();
-  };
+  }
+  editButton.onclick = showEditor;
   add.onclick = () => edit("");
-  async function edit(name) {
+  async function edit(name, mode = "edit") {
     clearTimeout(searchTimer);
     path.disabled = false;
     const entry = {scope, path:name, content:"", revision:""};
@@ -165,14 +197,19 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
     editor.showModal();
     if (!name) return path.focus();
     try {
-      const data = await post("/notes",{op:"read",scope,path:name});
+      const data = await post("/notes",{op:"read",scope,path:name,render:mode === "read"});
       if (current !== entry) return;
       text.value = data.content;
-      // Compare against the textarea's normalized line endings, even on a read-only visit.
+      text.setSelectionRange(0, 0);
+      text.scrollTop = 0;
+      // Use the normalized textarea value so opening a note alone never saves it.
       Object.assign(entry,{revision:data.revision, linked:data.linked, source:data.source, content:text.value});
       text.disabled = false;
       source.hidden = !data.source;
-      showReader(data);
+      if (mode === "read") return showReader(data);
+      state.textContent = "";
+      showEditor();
+      if (mode === "move" && !entry.linked) rename();
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
   }
   function changed() {
@@ -210,12 +247,14 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
   window.addEventListener("beforeunload", event => {
     if (changed() || current?.pending) event.preventDefault();
   });
-  move.onclick = () => {
+  function rename() {
     readButton.hidden = move.hidden = true;
     path.readOnly = apply.hidden = false;
     apply.textContent = localize("Save");
+    path.focus();
     path.select();
-  };
+  }
+  move.onclick = rename;
   async function finish(action) {
     const entry = current;
     if (!entry || entry.busy) return;
@@ -243,7 +282,7 @@ window.mountNotes = function ({ el, node, openOptions, post, session, select, sh
         return showReader(data);
       }
       if (action === "delete") {
-        if (!await showMessagePopup(localize("Delete") + " " + entry.path + "?",localize("Delete")) || current !== entry) return;
+        if (!await confirmDelete(entry.path) || current !== entry) return;
         await post("/notes",{...request,op:"delete"});
       } else if (action === "apply") {
         const name = path.value.trim();

@@ -118,12 +118,14 @@ Open **Notes** in the sidebar on desktop, web, or iPhone. Paired devices need
 **Full workspace** access. Search filenames or text, filter by folder or inline
 `#tag`, sort by **Recent**, or star a note to keep it in **Favorites** across
 devices. Use **New note** and enter a path such as `Projects/Launch.md`.
-Select a note to read formatted Markdown. Images use paths relative to the note
+Select a note and start typing in the Markdown editor. Changes save automatically.
+Choose **Read** for a formatted preview and **Edit** to return to the editor.
+Hover over a note or focus it with the keyboard to reveal **⋯**. On touchscreens
+the button stays visible. Use it to read, rename or move, or delete a note.
+Images use paths relative to the note
 (`![Label](photo.png)` or `![[photo.png]]`). The reader accepts PNG, JPEG, GIF
 and WebP. It checks up to 64 local image references per note with a combined
 4 MiB limit and skips remote images.
-Choose **Edit** to change the Markdown. Edits save automatically. **Read**
-returns to the formatted view. **Rename or move** changes the path.
 If another editor changes the file, copy your draft before discarding it and
 reopening the note. **Delete** moves it to the vault’s hidden `.trash` folder.
 

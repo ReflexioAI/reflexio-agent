@@ -120,6 +120,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "content?": str,
         "query?": str,
         "starred?": bool,
+        "render?": bool,
     },
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
