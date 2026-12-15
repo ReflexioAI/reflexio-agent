@@ -21,22 +21,44 @@ import WatchKit
     @AppStorage("watchSpokenOutput") var allowed = ""
     @AppStorage("watchSpokenName") var savedName = ""
 
-    func prepare(_ text: String, automatic: Bool = false) {
-        guard !preparing, !reading, !automatic || !allowed.isEmpty else { return }
+    @Published var destination = ""
+    private var testing = false
+
+    func refreshOutput() {
+        destination = session.currentRoute.outputs.map(\.portName).joined(separator: ", ")
+        if destination.isEmpty { destination = "No active output" }
+    }
+
+    func prepare(_ text: String, automatic: Bool = false, test: Bool = false) {
+        guard !preparing, !reading else { return }
+        if automatic && (allowed.isEmpty || VoiceCapture.output?.uid != allowed) { return }
         problem = ""
         preparing = true
         let id = generation
         Task {
+            guard id == generation else { return }
             do {
-                try session.setCategory(.playback, mode: .default, policy: automatic ? .default : .longFormAudio)
-                let activated = try await session.activate(options: [])
-                guard id == generation else {
-                    if activated { try? session.setActive(false) }
+                // Short speech should follow the route selected in Control Center.
+                // Long-form activation can choose the Series 10 speaker instead.
+                try session.setCategory(.playback, mode: .default)
+                try session.setActive(true)
+                active = true
+                for _ in 0..<8 where VoiceCapture.output == nil {
+                    try await Task.sleep(for: .milliseconds(125))
+                    guard id == generation else { return }
+                }
+                refreshOutput()
+                preparing = false
+                if test {
+                    testing = true
+                    read("Reflexio is ready.")
                     return
                 }
-                active = activated
-                preparing = false
-                guard activated, let route = VoiceCapture.output else { throw VoiceLink.Failure.offline }
+                guard let route = VoiceCapture.output else {
+                    stop()
+                    problem = "Select AirPods in Control Center → AirPlay."
+                    return
+                }
                 if route.uid == allowed {
                     read(String(text.prefix(420)))
                 } else if automatic {
@@ -49,9 +71,19 @@ import WatchKit
             } catch {
                 guard id == generation else { return }
                 stop()
-                if !automatic { problem = "Connect your AirPods to the Watch and try again." }
+                if !automatic { problem = "Audio couldn’t start (\((error as NSError).code)). Try again." }
             }
         }
+    }
+
+    func useCurrentOutput() {
+        guard let route = VoiceCapture.output, route.portName == destination else {
+            refreshOutput()
+            return
+        }
+        allowed = route.uid
+        savedName = route.portName
+        objectWillChange.send()
     }
 
     func allow() {
@@ -73,6 +105,8 @@ import WatchKit
 
     func routeChanged(_ notification: Notification) {
         let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        refreshOutput()
+        if testing { return }
         if reading || !candidate.isEmpty {
             let expected = reading ? allowed : candidate
             if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue || VoiceCapture.output?.uid != expected {
@@ -84,7 +118,7 @@ import WatchKit
 
     func read(_ answer: String) {
         #if os(watchOS)
-        guard VoiceCapture.output?.uid == allowed else { stop(); return }
+        guard testing || VoiceCapture.output?.uid == allowed else { stop(); return }
         synth.usesApplicationAudioSession = true
         #endif
         synth.delegate = self
@@ -96,6 +130,7 @@ import WatchKit
         synth.stopSpeaking(at: .immediate)
         reading = false
         #if os(watchOS)
+        testing = false
         generation = UUID()
         preparing = false
         candidate = ""
@@ -136,7 +171,7 @@ struct VoiceChat: View {
             Button("Stop audio", systemImage: "stop.fill") { speaker.stop() }
         } else {
             Button(test ? "Test audio" : "Play reply", systemImage: "headphones") {
-                speaker.prepare(text)
+                speaker.prepare(text, test: test)
             }
         }
         if !speaker.problem.isEmpty { Text(speaker.problem).font(.footnote) }
@@ -351,7 +386,15 @@ struct VoiceChat: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         List {
-                            audioButton("Reflexio is ready.", test: true)
+                            Text(speaker.destination).font(.footnote)
+                            audioButton("", test: true)
+                            if let route = VoiceCapture.output, route.portName == speaker.destination {
+                                if route.uid != speaker.allowed {
+                                    Button("Speak on \(route.portName)") { speaker.useCurrentOutput() }
+                                }
+                            } else {
+                                Text("For AirPods, press the side button and choose AirPlay.").font(.footnote)
+                            }
                             if !speaker.allowed.isEmpty {
                                 Button("Stop using \(speaker.savedName.isEmpty ? "saved device" : speaker.savedName)") {
                                     speaker.disable()
@@ -362,6 +405,7 @@ struct VoiceChat: View {
                                     Button("Forget", role: .destructive) { forget() }
                                 }
                         }.navigationTitle("Settings")
+                            .onAppear { speaker.refreshOutput() }
                             .onDisappear { speaker.stop() }
                     } label: {
                         Label("Settings", systemImage: "gearshape")
@@ -393,6 +437,7 @@ struct VoiceChat: View {
         }
         .onChange(of: phase) { _, state in
             if state == .background && capture.busy { capture.cancel() }
+            if state == .active { speaker.refreshOutput() }
         }
         .onDisappear { capture.cancel() }
         #endif
