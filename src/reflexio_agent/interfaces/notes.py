@@ -3,10 +3,15 @@
 import os
 import re
 import stat
+from base64 import b64encode
+from html import escape
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from filelock import FileLock
+from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
 
 from reflexio_agent.configuration import home
 from reflexio_agent.tools import vault
@@ -15,6 +20,93 @@ TAG = re.compile(r"(?<!\S)#([\w/-]+)")
 LINK = re.compile(
     r"^reflexio_session: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.M
 )
+
+
+IMAGE_TYPES = {
+    ".png": ("png", b"\x89PNG\r\n\x1a\n"),
+    ".jpg": ("jpeg", b"\xff\xd8\xff"),
+    ".jpeg": ("jpeg", b"\xff\xd8\xff"),
+    ".gif": ("gif", b"GIF8"),
+    ".webp": ("webp", b"RIFF"),
+}
+
+
+class NoteRenderer(RendererHTML):
+    def link_open(self, tokens, idx, options, env):
+        token = tokens[idx]
+        if not token.attrGet("href").lower().startswith(("https://", "http://")):
+            token.attrs.pop("href", None)
+        else:
+            token.attrSet("target", "_blank")
+            token.attrSet("rel", "noopener noreferrer")
+        return self.renderToken(tokens, idx, options, env)
+
+    def image(self, tokens, idx, options, env):
+        token = tokens[idx]
+        alt = escape(token.content)
+        src = token.attrGet("src")
+        try:
+            url = urlsplit(str(src))
+            if url.scheme or url.netloc:
+                return alt
+            parts = vault.note_parts(unquote(url.path).removeprefix("./"))
+            mime, signature = IMAGE_TYPES.get(Path(parts[-1]).suffix.lower(), ("", b""))
+            if not mime or not env["remaining"] or not env["attempts"]:
+                return alt
+            env["attempts"] -= 1
+            with vault.directory(env["root"], (*env["folder"], *parts[:-1])) as fd:
+                with os.fdopen(os.open(parts[-1], vault.FILE, dir_fd=fd), "rb") as image:
+                    info = os.fstat(image.fileno())
+                    if (
+                        not stat.S_ISREG(info.st_mode)
+                        or info.st_nlink != 1
+                        or info.st_size > env["remaining"]
+                    ):
+                        return alt
+                    data = image.read(env["remaining"] + 1)
+            if len(data) > env["remaining"]:
+                return alt
+            env["remaining"] -= len(data)
+            if not data.startswith(signature) or (mime == "webp" and data[8:12] != b"WEBP"):
+                return alt
+            encoded = b64encode(data).decode("ascii")
+            return f'<img loading="lazy" src="data:image/{mime};base64,{encoded}" alt="{alt}">'
+        except (ValueError, OSError):
+            return alt
+
+
+def embed(state, silent):
+    """Recognize local Obsidian image embeds without rewriting code spans or fences."""
+    if not state.src.startswith("![[", state.pos):
+        return False
+    match = re.match(
+        r"!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]", state.src[state.pos : state.pos + 1024]
+    )
+    if not match:
+        return False
+    if not silent:
+        token = state.push("image", "img", 0)
+        token.content = match[1]
+        token.attrSet("src", match[1])
+    state.pos += match.end()
+    return True
+
+
+_reader = MarkdownIt("commonmark", {"html": False}, renderer_cls=NoteRenderer)
+_reader.enable(["table", "strikethrough"])
+_reader.inline.ruler.before("image", "embed", embed)
+
+
+def render_note(root, path, body):
+    return _reader.render(
+        body,
+        {
+            "root": root,
+            "folder": vault.note_parts(path)[:-1],
+            "remaining": 4 * 1024 * 1024,
+            "attempts": 64,
+        },
+    )
 
 
 def split_note(path, text):
@@ -50,6 +142,22 @@ def favorite(scope, path):
     return home() / "note-stars" / vault.revision((scope + "/" + path).encode())
 
 
+def preview(body):
+    # Parse only a short excerpt. Listing notes must never open their attachments.
+    blocks = []
+    for token in _reader.parse(body[:300]):
+        if token.children:
+            blocks.append(
+                "".join(
+                    " " if child.type.endswith("break") else child.content
+                    for child in token.children
+                )
+            )
+        elif token.type in {"fence", "code_block"}:
+            blocks.append(token.content)
+    return " ".join(" ".join(blocks).split())[:150]
+
+
 def catalog(root, scope, query):
     items = []
     for path, text, modified in files(root):
@@ -63,7 +171,7 @@ def catalog(root, scope, query):
             dict(
                 path=path,
                 title=title[:180],
-                preview=" ".join(body[:300].split())[:150],
+                preview=preview(body),
                 tags=sorted(set(TAG.findall(body)))[:100],
                 modified=modified,
                 starred=favorite(scope, path).is_file(),
@@ -101,7 +209,13 @@ def handle(args):
                 if identity and session.is_dir() and not (session / "deleted").exists()
                 else ""
             )
-            return {**current, "content": body, "source": source, "linked": bool(identity)}
+            return {
+                **current,
+                "content": body,
+                "html": render_note(root, path, body),
+                "source": source,
+                "linked": bool(identity),
+            }
         star = favorite(scope, path)
         if op == "star":
             star.parent.mkdir(exist_ok=True)
