@@ -132,7 +132,10 @@ def test_remote_cli(tmp_path, monkeypatch, capsys):
         finally:
             os.umask(previous)
 
+    listeners = []
+
     def interrupt(path, device, demo):
+        listeners.append(device.copy())
         assert path.exists() and device["url"] == URL and demo
         raise KeyboardInterrupt
 
@@ -144,8 +147,10 @@ def test_remote_cli(tmp_path, monkeypatch, capsys):
         invoke("--relay", "http://relay.example")
     assert "HTTPS relay" in capsys.readouterr().err
     invoke("--relay", URL, "--demo")
+    assert len(listeners) == 1
     assert "#rx1-" in capsys.readouterr().out
     invoke("--relay", URL, "--demo")
+    assert len(listeners) == 2 and listeners[0] == listeners[1]
     assert "#rx1-" not in capsys.readouterr().out
     invoke("--revoke")
     assert not (tmp_path / "remote/watch.json").exists()
