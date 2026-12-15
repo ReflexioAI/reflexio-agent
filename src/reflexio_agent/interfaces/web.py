@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import cast
+from typing import NamedTuple, cast
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
@@ -129,7 +129,13 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/appearance": {"theme": str},
     "/keep-awake": {"mode": str},
     "/credential": {"action": str, "value?": str},
-    "/browser-decision": {**SESSION_ID, "allow": bool, "remember?": bool, "scope?": str},
+    "/browser-decision": {
+        "preview?": bool,
+        **SESSION_ID,
+        "allow": bool,
+        "remember?": bool,
+        "scope?": str,
+    },
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
     "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
@@ -211,6 +217,14 @@ def perform_task(identity, item, secret):
     )
 
 
+class LiveFrame(NamedTuple):
+    key: str
+    app: str
+    operation: str
+    image: bytes
+    viewer: str
+
+
 def serve(
     port,
     demo,
@@ -249,6 +263,8 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: set[str] = set()
+    # Only the originating remote client may also see an isolated browser frame.
+    frames: dict[str, LiveFrame] = {}
     devices = DevicePresence()
     terminals = Terminals()
     host_requests = BrowserRequests()
@@ -630,9 +646,24 @@ def serve(
             try:
                 parts = path.strip("/").split("/")
                 s = Session(parts[0])
+                with activity_lock:
+                    working = s.id in active_chats
+                    frame = frames.get(s.id)
+                if (
+                    frame
+                    and not access.administer
+                    and (not frame.viewer or frame.viewer != self.bearer())
+                ):
+                    frame = None
+                if len(parts) == 3 and parts[1] == "preview":
+                    if not frame or frame.key != parts[2]:
+                        return self.reply(404, {})
+                    return self.reply(
+                        200,
+                        frame.image,
+                        "image/jpeg" if frame.image.startswith(b"\xff\xd8") else "image/png",
+                    )
                 if len(parts) == 1:
-                    with activity_lock:
-                        working = s.id in active_chats
                     rows = s.events()
                     if cursor := self.headers.get("X-Reflexio-Task-After"):
                         if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 16:
@@ -697,6 +728,17 @@ def serve(
                                     "local": access.administer,
                                 }
                             )
+                        if frame:
+                            rows.append(
+                                {
+                                    "kind": "live_frame",
+                                    "data": {
+                                        "key": frame.key,
+                                        "app": frame.app,
+                                        "operation": frame.operation,
+                                    },
+                                }
+                            )
                         if access.administer and (jobs := terminals.snapshots(s)):
                             rows.append({"kind": "terminal_jobs", "data": jobs})
                         linked_note = False
@@ -737,6 +779,10 @@ def serve(
                     request["site"]["position"] = {
                         k: round(position[k], 2) for k in ("latitude", "longitude")
                     }
+                elif action == "computer" and args.get("preview") and scope == "turn":
+                    if not request["site"].get("can_preview"):
+                        raise ValueError()
+                    request["site"]["preview"] = True
                 elif action == "chrome":
                     chrome.approve_website(s.id, request["site"], request["pairing"], scope)
                 elif scope == "always" and action == "app":
@@ -936,12 +982,28 @@ def serve(
                 return self.reply(409, {"error": "Conversation is busy"})
 
             def request_host(details, check):
+                show_frame("", "", b"")
                 queue = terminal_requests if "job" in details else host_requests
                 queue.request(s.id, details, check)
 
             opened_panes = set()
+            viewer = "" if self.local() else self.bearer()
+
+            def show_frame(app, operation, image):
+                with activity_lock:
+                    if not image or len(image) > 12 * 1024 * 1024:
+                        frames.pop(s.id, None)
+                    elif s.id in active_chats:
+                        frames[s.id] = LiveFrame(
+                            uuid4().hex,
+                            app,
+                            operation,
+                            image,
+                            viewer if app == "Browser" else "",
+                        )
 
             def request_access(action, target, check, pump, *, pairing=None):
+                show_frame("", "", b"")
                 if action == "chrome":
 
                     def check_website():
@@ -999,6 +1061,7 @@ def serve(
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
                 else "",
                 html_preview=True,
+                show_frame=show_frame,
                 browser_prompt=request_access,
                 paired_chrome=chrome,
                 host_prompt=request_host
@@ -1044,6 +1107,7 @@ def serve(
                 finally:
                     with activity_lock:
                         active_chats.discard(s.id)
+                        frames.pop(s.id, None)
                     reservation.release()
                 if push and devices.phone_push(key) == push:
                     apple_push.send(push)

@@ -229,6 +229,8 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
                 self.url = args["target"]
             elif op == "click":
                 self.url = "https://account.example"
+            if op == "preview":
+                return {"image": "YWJj"}
             if op not in {"inspect", "location"}:
                 self.actions.append(op)
             result = {"url": self.url, "document": self.url}
@@ -257,7 +259,15 @@ def test_website_permission_is_scoped_and_never_replays_navigation(tmp_path, mon
     with pytest.raises(pc.WebsiteApproval, match="public.example"):
         chrome.act("chat", {"op": "open", "url": a})
     assert not tab.actions
-    page, _ = chrome.act("chat", {"op": "open", "url": a}, granted=granted, prompt=allow)
+    frames = []
+    page, image = chrome.act(
+        "chat",
+        {"op": "open", "url": a},
+        granted=granted,
+        prompt=allow,
+        show_frame=lambda *args: frames.append(args),
+    )
+    assert frames == [("Chrome", "open", b"abc")] and image is None
     assert "Private iframe" not in page and "Private popup" not in page and 'link "Next"' in page
     assert decisions == [("chrome", a)]
     with pytest.raises(pc.WebsiteApproval, match="public.example"):
@@ -384,3 +394,43 @@ def test_document_adapter_rejects_navigation_during_snapshot_or_target_lookup():
         assert case["report"]["url"] == "https://two.example/"
         assert "tree" not in case["report"]
         assert not case["filled"]
+
+
+@pytest.mark.unit
+def test_preview_only_returns_stable_top_level_images():
+    script = f"""
+    const run = {pc.DOCUMENT_OPERATION};
+    let frames = [{{}}], events = {{}}, during = () => {{}};
+    const page = {{
+        url: () => "https://one.example/",
+        mainFrame: () => frames[0], frames: () => frames,
+        on: (name, callback) => events[name] = callback,
+        off: name => delete events[name],
+        locator: selector => selector,
+        screenshot: async options => {{
+            if (!options.mask[0].includes("password")) throw Error();
+            during();
+            return Buffer.from("abc");
+        }}
+    }};
+    (async () => {{
+        const state = await run(page, {{op: "location"}});
+        const preview = () => run(page, {{...state, op:"preview"}});
+        const results = [await preview()];
+        frames.push({{}});
+        results.push(await preview());
+        frames.pop();
+        during = () => events.frameattached();
+        results.push(await preview());
+        during = () => events.framenavigated(frames[0]);
+        results.push(await preview());
+        console.log(JSON.stringify(results));
+    }})();
+    """
+    node, _ = pc.compute_driver_executable()
+    assert json.loads(subprocess.check_output([node, "-e", script], timeout=5)) == [
+        {"image": "YWJj"},
+        {},
+        {},
+        {},
+    ]

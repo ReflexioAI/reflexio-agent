@@ -90,6 +90,19 @@
     <div class="empty"><span class="logo"></span><h2 id="greeting">What’s on your mind?</h2></div>
     <article aria-live="polite" tabindex="0"></article>
     <div class="transcript-jump"><button type="button" id="jumpToLatest" hidden>Jump to latest</button></div>
+    <div id="previewDock" hidden>
+      <button id="previewOpen" type="button" aria-haspopup="dialog" aria-label="Expand live preview">
+        <img alt="">
+        <span><strong></strong><small></small></span>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg>
+      </button>
+    </div>
+    <dialog id="previewViewer" aria-labelledby="previewTitle" closedby="any">
+      <div><strong id="previewTitle"></strong><small></small>
+        <button type="button" aria-label="Close live preview">×</button>
+      </div>
+      <img alt="Latest task snapshot">
+    </dialog>
     <div id="runActivity" role="status" hidden>Working…</div>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
@@ -424,7 +437,8 @@
       });
       desktopNotifications.onMinimized(minimized => {
         desktopMinimized = minimized;
-        if (!minimized) void update();
+        if (minimized) clearFrame();
+        else void update();
       });
       setInterval(() => watchedTasks.forEach(task => void checkTask(task)), 1500);
     }
@@ -1129,6 +1143,52 @@
       draft.value = text;
       draft.dispatchEvent(new CustomEvent("input", {detail: {restored: true}}));
     }
+    // Fetch only changed frames. Neither the image nor its URL belongs in the transcript.
+    const previewDock = el("#previewDock"), viewer = el("#previewViewer");
+    let frameKey = "", frameURL = "";
+    const frameLabels = {
+      open: "Opened page", click: "Clicked", fill: "Filled field", scroll: "Scrolled",
+      inspect: "Inspected", screenshot: "Captured window", wait: "Checked window",
+      raise: "Brought window forward", set_value: "Updated field", insert_text: "Inserted text",
+      press: "Activated control", scroll_up: "Scrolled", scroll_down: "Scrolled"
+    };
+    el("#previewOpen").onclick = () => viewer.showModal();
+    el("#previewViewer button").onclick = () => viewer.close();
+    function clearFrame() {
+      frameKey = "";
+      viewer.close();
+      previewDock.hidden = true;
+      for (const image of [el("#previewOpen img"), el("#previewViewer img")]) image.removeAttribute("src");
+      if (frameURL) URL.revokeObjectURL(frameURL);
+      frameURL = "";
+    }
+    async function renderFrame(active, frame) {
+      if (!frame || desktopMinimized || document.hidden || el("#chat").hidden) {
+        if (frameKey) clearFrame();
+        return;
+      }
+      if (frame.key === frameKey) return;
+      frameKey = frame.key;
+      try {
+        const response = await api("/" + active + "/preview/" + frame.key);
+        if (!response.ok) throw Error();
+        const image = await response.blob();
+        if (frameKey !== frame.key || active !== id) return;
+        const old = frameURL;
+        frameURL = URL.createObjectURL(image);
+        for (const panel of [el("#previewOpen"), viewer]) {
+          panel.querySelector("img").src = frameURL;
+          panel.querySelector("strong").textContent = frame.app === "Browser" ? localize("Browser") : frame.app;
+          panel.querySelector("small").textContent = localize("Live preview") + " · " +
+            localize(frameLabels[frame.operation] || "Latest task snapshot");
+        }
+        if (old) URL.revokeObjectURL(old);
+        previewDock.hidden = false;
+      } catch {
+        if (frameKey === frame.key) clearFrame();
+      }
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) clearFrame(); });
     let chatView = 0, retryPrompt = null, pendingPrompt = null;
     async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText, stay = false} = {}) {
       const article = el("article");
@@ -1148,6 +1208,7 @@
       }
       replyActions.stop();
       if (!preserveDraft) attachments.clear();
+      clearFrame();
       chatView++;
       if (s !== id) renderJobs(null, []);
       taskView?.reset();
@@ -1498,6 +1559,7 @@
       const request = ++transcriptRequest;
       const response = await api("/" + active, {headers: {"X-Reflexio-Render": "markdown"}}).catch(() => null);
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
+      if (!response?.ok && frameKey) clearFrame();
       if (!response?.ok && !el("#runActivity").hidden) {
         el("#runActivity").textContent = localize("Reconnecting…");
       }
@@ -1511,6 +1573,9 @@
       const rows = await response.json();
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
+      const live = rows.find(e => e.kind === "live_frame");
+      void renderFrame(active, live?.data);
+      if (live) rows.splice(rows.indexOf(live), 1);
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
       if (jobs) rows.splice(rows.indexOf(jobs), 1);
@@ -1684,13 +1749,14 @@
           if (e.local) {
             const choices = [
               {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal || computer ? "Allow once" : "Allow", allow: true},
+              ...(computer && target.can_preview ? [{label: "Allow once with window preview", allow: true, preview: true}] : []),
               ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
               ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
               {label: "Decline", allow: false}
             ];
             const actions = node("div", "");
             actions.className = "host-actions";
-            for (const {label, allow, remember, scope} of choices) {
+            for (const {label, allow, remember, scope, preview} of choices) {
               const button = node("button", localize(label));
               button.onclick = async () => {
                 try {
@@ -1706,7 +1772,7 @@
                       throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
                     } finally { button.disabled = false; }
                   }
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position, preview});
                   await update();
                 } catch (error) { alert(error.message); }
               };

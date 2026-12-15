@@ -7,6 +7,7 @@ from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS
 
 BUNDLES = {
     **dict.fromkeys(WECHAT_APPS, "com.tencent.xinWeChat"),
+    "Notion": "notion.id",
     "TextEdit": "com.apple.TextEdit",
     "Notes": "com.apple.Notes",
     "Calendar": "com.apple.iCal",

@@ -985,6 +985,22 @@
     "Default model": "默认模型",
     "Use default": "使用默认模型",
     "This provider will receive your messages and relevant chat history.": "此服务商将收到你的消息和相关对话记录。",
-    "Provider": "服务商"
+    "Provider": "服务商",
+    "Expand live preview": "展开实时预览",
+    "Close live preview": "关闭实时预览",
+    "Latest task snapshot": "最新任务截图",
+    "Live preview": "实时预览",
+    "Allow once with window preview": "允许一次并预览窗口",
+    "Opened page": "已打开页面",
+    "Clicked": "已点击",
+    "Filled field": "已填写",
+    "Scrolled": "已滚动",
+    "Inspected": "已查看",
+    "Captured window": "已截取窗口",
+    "Checked window": "已检查窗口",
+    "Brought window forward": "已将窗口置前",
+    "Updated field": "已更新字段",
+    "Inserted text": "已插入文本",
+    "Activated control": "已激活控件"
   }
 }

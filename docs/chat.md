@@ -240,6 +240,23 @@ Ask in desktop or web chat, for example, “Open the store, add spring water to 
 
 On a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
 
+### Watch a task in chat
+
+While Reflexio works, select the thumbnail above the message box to enlarge the
+latest snapshot. The viewer updates after supported actions. Press Escape or
+select × to return to chat. The viewer is read-only and closes when the turn
+ends or control passes to you.
+
+- The isolated browser reuses its existing tool screenshots. Normal browser
+  artifacts keep their existing retention policy.
+- Paired Chrome shows the task tab on the host only. Pages with embedded frames,
+  pages changing during capture, and oversized captures can skip the preview.
+- On Mac, choose **Allow once with window preview** for a supported Computer Use
+  action, including in Notion. This requires Screen Recording permission and a
+  visible, uniquely identifiable window. **Allow once** skips this extra capture.
+  An explicit screenshot request still shares the screenshot with the model.
+  Extra preview images stay in memory on the host and are discarded at turn end.
+
 ## Change the interface language
 
 Open **Settings → General → Language** in desktop or web chat. **Follow system language** is the default. It uses Spanish when the app or browser reports Spanish and English for other languages. Choose **English** or **Español** to override that choice for this client.

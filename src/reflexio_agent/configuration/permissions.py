@@ -9,7 +9,8 @@ from filelock import FileLock
 
 SYSTEM_APPS = ("Calculator", "Calendar", "Notes", "Reminders", "TextEdit")
 WECHAT_APPS = ("WeChat", "WeChat 2")
-SUPPORTED_APPS = SYSTEM_APPS + WECHAT_APPS
+OPTIONAL_APPS = WECHAT_APPS + ("Notion",)
+SUPPORTED_APPS = SYSTEM_APPS + OPTIONAL_APPS
 
 
 def app_path(name):
@@ -18,7 +19,7 @@ def app_path(name):
 
 
 def installed_apps():
-    return SYSTEM_APPS + tuple(name for name in WECHAT_APPS if app_path(name).is_dir())
+    return SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
 
 
 SHORTCUTS = {

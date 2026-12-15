@@ -220,7 +220,9 @@ class Environment:
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
         if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
-            result = self.computer.execute(args, self.browser.prompt, self.requests.check)
+            result = self.computer.execute(
+                args, self.browser.prompt, self.requests.check, self.capabilities.show_frame
+            )
             self.requests.image = self.computer.image
             return result
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
@@ -252,6 +254,8 @@ class Environment:
             except PlaywrightError as exc:
                 # A failed navigation or click is an observation; the page stays usable.
                 raise ValueError(failure(exc)) from exc
+            if image and self.capabilities.show_frame:
+                self.capabilities.show_frame("Browser", args["op"], image)
             self.requests.image = image
             if image is None:
                 return {"page": text}
@@ -560,6 +564,7 @@ def run(
                 prompt=browser.prompt,
                 check=check,
                 pairing=chrome_pairing,
+                show_frame=capabilities.show_frame,
             )
         else:
             # Offer paired Chrome only while the host keeps the pairing enabled.

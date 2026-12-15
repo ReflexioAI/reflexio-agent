@@ -1,5 +1,6 @@
 """Service-owned task tabs in the host's paired Chrome profile."""
 
+import base64
 import json
 import os
 import queue
@@ -60,6 +61,20 @@ DOCUMENT_OPERATION = """async (page, input) => {
     return state();
   }
   if (!matches()) return moved();
+  if (input.op === "preview") {
+    // An approved top-level document does not grant access to child frames.
+    if (page.frames().length !== 1) return {};
+    let changed = false;
+    const attached = () => { changed = true; };
+    page.on("frameattached", attached);
+    try {
+      const image = await page.screenshot({type:"jpeg", quality:65, scale:"css",
+        timeout:1500, mask:[page.locator('input[type=password],iframe,frame')]});
+      if (changed || !matches() || image.length > 350000) return {};
+      return {image: image.toString("base64")};
+    } catch { return {}; }
+    finally { page.off("frameattached", attached); }
+  }
   if (input.op === "inspect") {
     const tree = await page.ariaSnapshot({mode: "ai"});
     return matches() ? {...state(), tree: tree.slice(0, 6000)} : moved();
@@ -371,14 +386,16 @@ class Chrome:
         if self.rules.website_decision(site) == "block":
             raise ValueError(f"Chrome website blocked in Settings: {site}")
 
-    def act(self, session, args, *, granted=None, prompt=None, check=None, pairing=None):
+    def act(
+        self, session, args, *, granted=None, prompt=None, check=None, pairing=None, show_frame=None
+    ):
         if pairing is None:
             pairing = self.pairing
         if granted is None:
             granted = set()
         while True:
             try:
-                return self._act(session, args, granted, check, pairing)
+                return self._act(session, args, granted, check, pairing, show_frame)
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
@@ -398,7 +415,7 @@ class Chrome:
                 if site not in self.conversation_sites.get(session, ()):
                     raise WebsiteApproval(site, inspect=inspect)
 
-    def _act(self, session, args, granted, check, pairing):
+    def _act(self, session, args, granted, check, pairing, show_frame):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
@@ -445,6 +462,12 @@ class Chrome:
                     tree = self._observe(session, tab, state, granted)
                 elif op not in {"inspect", "open"}:
                     raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
+                if show_frame and state["url"] != "about:blank":
+                    frame = b""
+                    with suppress(ValueError, OSError, queue.Empty, KeyError):
+                        data = tab.document("preview", **state)
+                        frame = base64.b64decode(data["image"], validate=True)
+                    show_frame("Chrome", op, frame)
                 return f"### Page\n- Page URL: {state['url']}\n{tree}", None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
