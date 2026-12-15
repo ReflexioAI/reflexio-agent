@@ -95,9 +95,9 @@ enum ReplyOutput {
             return
         }
         refreshOutput()
+        // Keep rendering while settings is visible. Otherwise watchOS can
+        // revert to Speaker before the user touches the switch.
         preparing = false
-        probe?.stop()
-        probe = nil
     }
 
     func prepare(_ text: String, automatic: Bool = false) {
@@ -264,6 +264,7 @@ enum ReplyOutput {
 
 #if os(watchOS)
 private struct WatchAudioSettings: View {
+    @Environment(\.scenePhase) private var phase
     @ObservedObject var speaker: VoiceReader
     let forget: () -> Void
     @State private var confirmForget = false
@@ -298,7 +299,13 @@ private struct WatchAudioSettings: View {
                 }
         }
         .navigationTitle("Settings")
-        .task { await speaker.inspectOutput() }
+        .task(id: phase) {
+            if phase == .active {
+                await speaker.inspectOutput()
+            } else {
+                speaker.stop()
+            }
+        }
         .onDisappear { speaker.stop() }
     }
 }
