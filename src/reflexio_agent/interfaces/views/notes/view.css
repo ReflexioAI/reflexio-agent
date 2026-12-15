@@ -1,0 +1,31 @@
+#openNotes[aria-current], #noteFilters button[aria-pressed=true] { background: var(--accent); font-weight: 600; }
+#notesPage .settings-content { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 54px; }
+#notesTitle { font-size: 1.5rem; letter-spacing: -.02em; line-height: 1.2; margin: 0; flex: 1; }
+.notes-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#noteFilters .notes-row { margin-inline-end: auto; gap: 2px; }
+#noteFilters select { width: auto; max-width: 42%; min-width: 0; }
+#noteFilters button, #noteList button, #noteEditor button:not(.primary) { background: transparent; border: 0; padding: 7px 10px; }
+#noteFilters button { border-radius: 20px; }
+#noteList > div { border-bottom: 1px solid var(--line); display: flex; align-items: center; }
+#noteList > div:hover, #noteFilters button:hover, #noteEditor button:hover { background: var(--accent); }
+#noteList button:first-child { padding: 14px 4px; text-align: start; display: grid; min-width: 0; gap: 5px; flex: 1; }
+#noteList button > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#noteList strong { font-weight: 550; font-size: 15px; }
+#noteList small, #noteState, #notesStatus { font-size: 13px; font-weight: 400; color: var(--subtle); }
+#notesStatus:empty { display: none; }
+#noteList button:last-child, #noteClose { font-size: 21px; color: var(--subtle); }
+#noteList button[aria-pressed=true] { color: var(--primary); }
+#noteEditor { box-sizing: border-box; width: min(760px, 96vw); height: min(740px, 90dvh); border-radius: 16px; background: var(--page); color: var(--ink); border: 1px solid var(--line); padding: 16px; }
+#noteEditor[open] { display: flex; flex-direction: column; gap: 10px; }
+#noteEditor::backdrop { background: rgb(0 0 0 / 40%); }
+#noteEditor #notePath, #noteState { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+#notePath:read-only { background: transparent; border-color: transparent; font-weight: 600; }
+#noteText { max-height: none; flex: 1; min-height: 100px; resize: none; line-height: 1.65; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 14px; border-radius: 10px; }
+#noteDelete { color: light-dark(#ae211b, #ff847a); }
+@media(max-width: 600px) {
+  #noteEditor { padding: 10px; }
+  #notePath, #noteText, #findNotes { font-size: 16px; }
+  #noteFilters select { flex: 1; max-width: 100%; }
+  #noteFilters .notes-row { width: 100%; }
+}

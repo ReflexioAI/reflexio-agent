@@ -1,0 +1,142 @@
+from uuid import uuid4
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.core import session_notes
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces import notes
+from reflexio_agent.tools import vault
+
+
+@pytest.mark.integration
+def test_notes_vault_switch_hidden_and_revision(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    assert notes.handle({"op": "list"}) == {"items": []}
+    with pytest.raises(ValueError):
+        notes.handle({"op": "read"})
+    root = vault.configure("create")
+    assert root
+    (root / "bad.md").write_bytes(b"\xff")
+    (root / ".hidden.md").write_text("hidden")
+    (root / "linked.md").symlink_to(root / ".hidden.md")
+    (root / "a.md").write_bytes(b"hello\r\n#tag")
+    data = notes.handle({"op": "list"})
+    assert [row["path"] for row in data["items"]] == ["a.md"]
+    args = {"scope": data["scope"], "path": "a.md"}
+    note = notes.handle(dict(args, op="read"))
+    edit = dict(args, op="update", revision=note["revision"], content="hello\nworld")
+    notes.handle(edit)
+    assert (root / "a.md").read_bytes() == b"hello\r\nworld"
+    with pytest.raises(ValueError, match="changed"):
+        notes.handle(edit)
+    with pytest.raises(ValueError, match="valid"):
+        notes.handle(dict(args, op="bad", revision=vault.revision((root / "a.md").read_bytes())))
+    with pytest.raises(ValueError):
+        notes.handle(dict(args, op="read", path="../secret.md"))
+    with pytest.raises(ValueError, match="folder changed"):
+        notes.handle(dict(args, op="create", scope="old", path="b.md", content="test"))
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_notes_library(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    p = chat_page
+    q = p.locator
+    q("#openNotes").click()
+    expect(q("#notesStatus")).to_contain_text("Choose a folder")
+    root = vault.configure("create")
+    assert root
+    s = Session(str(uuid4()))
+    s.add("turn", "user", "Meeting details")
+    session_notes.save(s, root, "Meeting", "Agenda")
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("#notePath").fill("Trips/Paris")
+    q("#noteText").fill("Café #travel")
+    q("#noteApply").click()
+    first = q("#noteList button:first-child").filter(has_text="Paris")
+    expect(first).to_be_visible()
+    q("#noteFilters button").nth(1).click()
+    q("#noteFolder").select_option("Trips")
+    q("#noteTag").select_option("travel")
+    q("#noteList button:last-child").click()
+    q("#noteFilters button").last.click()
+    first.click()
+    q("#noteText").fill("中文 #travel")
+    expect(q("#noteState")).to_have_text("Saved")
+    assert (root / "Trips/Paris.md").read_text() == "中文 #travel"
+    q("#noteMove").click()
+    q("#notePath").fill("Summer/Lyon.md")
+    q("#noteApply").click()
+    expect(q("#noteList")).to_contain_text("Lyon")
+    assert not (root / "Trips/Paris.md").exists()
+    q("#findNotes").fill("中文")
+    expect(q("#noteList")).to_contain_text("Lyon")
+    q("#noteList button:first-child").click()
+    expect(q("#noteText")).to_have_value("中文 #travel")
+    (root / "Summer/Lyon.md").write_text("External edit")
+    q("#noteText").fill("Conflict")
+    q("#noteClose").click()
+    expect(q("#noteState")).to_contain_text("changed")
+    q("#noteDiscard").click()
+    q("dialog[open] [value=accept]").click()
+    expect(q("#notesStatus")).to_have_text("No notes found")
+    assert (root / "Summer/Lyon.md").read_text() == "External edit"
+    q("#findNotes").fill("")
+    q("#noteList button:last-child").click()
+    expect(q("#notesStatus")).to_have_text("No notes found")
+    q("#noteFilters button").first.click()
+    q("#noteList button:first-child").filter(has_text="Lyon").click()
+    q("#noteDelete").click()
+    q("dialog[open] [value=accept]").click()
+    expect(q("#noteList")).not_to_contain_text("Lyon")
+    assert not (root / "Summer/Lyon.md").exists()
+    p.set_viewport_size({"width": 390, "height": 844})
+    q("#noteList button:first-child").filter(has_text="Meeting").click()
+    expect(q("#noteMove")).to_be_hidden()
+    q("#noteText").fill("New agenda")
+    assert q("#noteEditor").evaluate("e=>e.scrollWidth<=e.clientWidth")
+    q("#noteSource").click()
+    expect(q("article")).to_contain_text("Meeting details")
+    q("#sessionNoteLink").click()
+    expect(q("#sessionNoteBody")).to_contain_text("New agenda")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    (root / "Example.md").write_text("Stay")
+    p = chat_page
+    q = p.locator
+    q("#openNotes").click()
+    q("#newNote").click()
+    q("#noteApply").click()
+    expect(q("#notePath")).to_be_focused()
+    p.keyboard.press("Escape")
+    expect(q("#noteEditor")).to_be_hidden()
+    q("#newNote").click()
+    q("#notePath").fill("Example")
+    q("#noteText").fill("Draft")
+    q("#noteApply").click()
+    expect(q("#noteState")).not_to_be_empty()
+    assert (root / "Example.md").read_text() == "Stay"
+    q("#noteClose").click()
+    q(".message-popup [value=cancel]").click()
+    expect(q("#noteText")).to_have_value("Draft")
+    q("#noteClose").click()
+    q(".message-popup [value=accept]").click()
+    expect(q("#noteEditor")).to_be_hidden()
+    q("#noteList button:first-child").click()
+    expect(q("#noteText")).to_have_value("Stay")
+    q("#noteDelete").click()
+    q(".message-popup [value=cancel]").click()
+    expect(q("#noteText")).to_be_enabled()
+    p.keyboard.press("Escape")
+    expect(q("#noteEditor")).to_be_hidden()
+    q("#sidebarSettings").click()
+    expect(q("#notesPage")).to_be_hidden()

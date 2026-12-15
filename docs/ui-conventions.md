@@ -164,3 +164,11 @@ or keyboard shortcuts. Keep shared controls in chat, including session search,
 connection recovery and native device actions. Test the smallest layout with
 all optional pages absent. Show the scope and data consequences before a host
 change. A suggested action in a transcript always needs a separate user action.
+
+### File editors
+
+Keep filenames, search results and file contents in the original language.
+Show save progress next to the editor. Wait for changes to save on close.
+On a revision conflict keep the draft available to copy and require an explicit
+discard. Confirm deletion with the file path. On narrow screens let editor
+controls wrap and reserve the remaining height for the document.

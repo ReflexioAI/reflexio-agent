@@ -1001,6 +1001,21 @@
     "Brought window forward": "ウインドウを前面に移動しました",
     "Updated field": "項目を更新しました",
     "Inserted text": "テキストを挿入しました",
-    "Activated control": "コントロールを有効にしました"
+    "Activated control": "コントロールを有効にしました",
+    "New note": "新規ノート",
+    "Search notes": "ノートを検索",
+    "Favorites": "お気に入り",
+    "All folders": "すべてのフォルダ",
+    "All tags": "すべてのタグ",
+    "Folder": "フォルダ",
+    "Note path": "ノートのパス",
+    "Folder/Title.md": "フォルダ/タイトル.md",
+    "Rename or move": "名前変更・移動",
+    "Create": "作成",
+    "Discard changes": "変更を破棄",
+    "No notes found": "ノートが見つかりません",
+    "Choose a folder in Settings → Notes on the host.": "ホストの設定 → ノートでフォルダを選択してください。",
+    "The note changed. Reopen it before editing.": "ノートが変更されました。開き直してください。",
+    "Could not open or save this note. Check the path and folder.": "ノートを開くか保存できません。パスを確認してください。"
   }
 }

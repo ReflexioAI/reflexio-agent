@@ -14,7 +14,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 
-BUILTINS = ("dashboard", "tasks", "settings")
+BUILTINS = ("dashboard", "tasks", "notes", "settings")
 SOURCE = Path(__file__).with_name("views")
 LIMIT = 500_000
 
