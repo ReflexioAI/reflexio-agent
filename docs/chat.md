@@ -1,5 +1,7 @@
 # Using chat
 
+[Search Gmail and edit an email draft in chat](gmail.md)
+
 ## Desktop app
 
 Start the service on the machine where you want the agent to work:

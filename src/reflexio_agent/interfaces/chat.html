@@ -251,6 +251,7 @@
   <script src="/assets/language.js"></script>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/popup.js"></script>
+  <script src="/assets/mail.js"></script>
   <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
@@ -1653,6 +1654,11 @@
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
+      const drafts = new Map(), deliveries = new Map();
+      for (const row of rows) {
+        if (row.kind === "tool_result" && row.data?.tool === "gmail" && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
+        if (row.kind === "email_delivery") deliveries.set(row.data.event, row.data);
+      }
       let latestPreview;
       let fallbackPosition = Infinity, sentPosition = Infinity;
       for (const [index, e] of rows.entries()) {
@@ -1662,7 +1668,7 @@
         if (index === pendingPrompt?.after) sentPosition = transcript.childElementCount;
         if (e.run && !runStarts.has(e.run)) runStarts.set(e.run, index);
         // Tracing can start before the user message. Anchor its details with the turn's other activity.
-        if (e.kind === "trace" || e.kind === "document_attachment") continue;
+        if (e.kind === "email_delivery" || e.kind === "trace" || e.kind === "document_attachment") continue;
         const steps = turns.get(e.run);
         if (steps && !shownActivity.has(e.run) &&
             (activityKinds.has(e.kind) || e.kind === "assistant" || e.kind === "finished")) {
@@ -1903,6 +1909,9 @@
           replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
         }
         transcript.append(s);
+        const mail = e.kind === "assistant" && drafts.get(e.run);
+        if (mail) transcript.append(window.emailCard(mail, deliveries.get(mail.id), active,
+          {post, node, lineIcon, localize, showMessagePopup, canSend: features.personal_access}));
       }
       if (previous !== key) return;
       if (view !== chatView || sendingView === view) {
@@ -2171,7 +2180,7 @@
         showChat();
         sessionTitles.set(match.id, match.title);
         select(match.id);
-        el("#chat textarea").focus();
+        el("#chat form textarea").focus();
       },
       localItems: () => [
         ...(taskView?.items() || []),
@@ -2224,7 +2233,7 @@
       return Array.from(root.querySelectorAll(".code-card:has(.document-preview) > pre")).at(-1)?.textContent;
     }
     async function runPageCommand(command, preview) {
-      const input = el("#chat textarea");
+      const input = el("#chat form textarea");
       const [, action, name] = command.match(pageCommand);
       const source = action === "save" ? preview : undefined;
       const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden ||
@@ -2282,12 +2291,12 @@
       if (el("#chat button[type=submit]").disabled) return;
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
-      const command = el("#chat textarea").value.trim();
+      const command = el("#chat form textarea").value.trim();
       if (local && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
       if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
       sendingDrafts.set(target, view);
-      const input = el("#chat textarea");
+      const input = el("#chat form textarea");
       const text = input.value;
       const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
@@ -2354,7 +2363,7 @@
       }
       await list();
     };
-    const draft = el("#chat textarea"), commandMenu = el("#commandMenu");
+    const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
     if (draft.value) saveDraft(id, draft.value);
     else restoreDraft();
     draft.addEventListener("input", event => {

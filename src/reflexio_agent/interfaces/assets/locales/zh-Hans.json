@@ -1016,6 +1016,18 @@
     "No notes found": "未找到笔记",
     "Choose a folder in Settings → Notes on the host.": "请在主机的设置 → 笔记中选择文件夹。",
     "The note changed. Reopen it before editing.": "笔记已更改。请重新打开后再编辑。",
-    "Could not open or save this note. Check the path and folder.": "无法打开或保存笔记。请检查路径和文件夹。"
+    "Could not open or save this note. Check the path and folder.": "无法打开或保存笔记。请检查路径和文件夹。",
+    "Email draft": "邮件草稿",
+    "Restore original draft": "恢复原始草稿",
+    "Copy email": "复制邮件",
+    "Open in Gmail": "在 Gmail 中打开",
+    "Send email": "发送邮件",
+    "Subject": "主题",
+    "Message body": "正文",
+    "Sent": "已发送",
+    "Check Sent in Gmail before trying again.": "重试前请先检查 Gmail 的已发送邮件。",
+    "Changed recipient or subject. This will start a new conversation.": "收件人或主题已更改，将开始新会话。",
+    "Sender": "发件人",
+    "Recipient": "收件人"
   }
 }

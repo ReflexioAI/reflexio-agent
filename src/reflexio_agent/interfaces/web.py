@@ -65,6 +65,7 @@ from reflexio_agent.secrets import credential
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
     day_plan,
+    gmail,
     notifications,
     personal,
     task_assist,
@@ -82,6 +83,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/gmail-send",
         "/interfaces",
         "/specialist",
         "/sharing",
@@ -106,6 +108,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
     "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
@@ -352,6 +355,7 @@ def serve(
         "/assets/chat-find.js": "text/javascript",
         "/assets/popup.js": "text/javascript",
         "/assets/popup.css": "text/css",
+        "/assets/mail.js": "text/javascript",
         "/assets/weather.js": "text/javascript",
         **{
             f"/assets/weather/{icon.name}": "image/svg+xml"
@@ -1376,6 +1380,39 @@ def serve(
             except (ValueError, OSError) as exc:
                 return self.reply(400, {"error": str(exc)})
 
+        def session_request(self, args, document_size):
+            s = Session(args.get("id") or str(uuid4()))
+            if self.path == "/gmail-send":
+                if not personal_host or not self.local():
+                    return self.reply(403, {})
+                try:
+                    return self.reply(200, gmail.send(s, args))
+                except ValueError as exc:
+                    return self.reply(400, {"error": str(exc)})
+            if self.path == "/undo-skill":
+                return self.undo_skill(s, args["event"])
+            if self.path == "/terminal":
+                if not host_commands or args["action"] not in {"close", "send", "interrupt"}:
+                    raise ValueError("Invalid terminal action")
+                if args["action"] == "send" and type(args.get("revision")) is not int:
+                    raise ValueError("Refresh the terminal before sending input.")
+                try:
+                    terminals.execute(s, args, None, lambda: None, lambda *_: None)
+                except ValueError as exc:
+                    return self.reply(409, {"error": str(exc)})
+                return self.reply(200, {})
+            if self.path == "/host-decision":
+                return self.decide_host(s.id, args)
+            if self.path == "/browser-decision":
+                return self.decide_browser(s, args)
+            if self.path == "/stop":
+                stop(s)
+            elif self.path in {"/send", "/retry"}:
+                return self.start_chat(s, args, document_size)
+            elif self.path != "/new":
+                return self.reply(404, {})
+            self.reply(200, s.id)
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1649,30 +1686,7 @@ def serve(
                             else "Updated"
                         },
                     )
-                s = Session(args.get("id") or str(uuid4()))
-                if self.path == "/undo-skill":
-                    return self.undo_skill(s, args["event"])
-                if self.path == "/terminal":
-                    if not host_commands or args["action"] not in {"close", "send", "interrupt"}:
-                        raise ValueError("Invalid terminal action")
-                    if args["action"] == "send" and type(args.get("revision")) is not int:
-                        raise ValueError("Refresh the terminal before sending input.")
-                    try:
-                        terminals.execute(s, args, None, lambda: None, lambda *_: None)
-                    except ValueError as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    return self.reply(200, {})
-                if self.path == "/host-decision":
-                    return self.decide_host(s.id, args)
-                if self.path == "/browser-decision":
-                    return self.decide_browser(s, args)
-                if self.path == "/stop":
-                    stop(s)
-                elif self.path in {"/send", "/retry"}:
-                    return self.start_chat(s, args, document_size)
-                elif self.path != "/new":
-                    return self.reply(404, {})
-                self.reply(200, s.id)
+                return self.session_request(args, document_size)
             except RequestTooLarge as exc:
                 self.reply(413, {"error": str(exc)} if str(exc) else {})
             except FileNotFoundError:

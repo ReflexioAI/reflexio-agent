@@ -35,6 +35,7 @@ from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
     desktop_apps,
+    gmail,
     host,
     notifications,
     personal,
@@ -79,6 +80,7 @@ class Environment:
         temporary_tools=None,
     ):
         self.parallel = False
+        self.mail_sources = {}
         self.computer = computer.Computer()
         self.capabilities = capabilities
         self.host_review = host_review if capabilities.review_host else None
@@ -119,7 +121,9 @@ class Environment:
             journal = {"error": True} if "error" in value else {"status": "completed"}
         if tool == "terminal" and isinstance(value, dict):
             journal = {k: v for k, v in value.items() if k != "output"}
-        if tool in {"personal", "computer"}:
+        if tool == "gmail" and value.get("type") == "gmail.draft":
+            journal = {**value, "session": self.session.id}
+        elif tool in {"personal", "computer", "gmail"}:
             journal = {"status": "error" if "error" in value else "completed"}
         if tool == "tasks" and "items" in value:
             journal = {"count": len(value["items"])}
@@ -220,6 +224,8 @@ class Environment:
             )
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
+        if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
+            return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
         if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
@@ -831,6 +837,11 @@ def run(
                         + (
                             "\nEarlier attached document:\n" + prior_document
                             if prior_document
+                            else ""
+                        )
+                        + (
+                            gmail.recent_context(history, recent, env.mail_sources)
+                            if capabilities.personal_access
                             else ""
                         )
                         + "\nCatalog:\n"
