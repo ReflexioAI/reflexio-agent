@@ -437,7 +437,8 @@
       });
       desktopNotifications.onMinimized(minimized => {
         desktopMinimized = minimized;
-        if (!minimized) void update();
+        if (minimized) clearFrame();
+        else void update();
       });
       setInterval(() => watchedTasks.forEach(task => void checkTask(task)), 1500);
     }
@@ -1162,7 +1163,7 @@
       frameURL = "";
     }
     async function renderFrame(active, frame) {
-      if (!frame || document.hidden || el("#chat").hidden) {
+      if (!frame || desktopMinimized || document.hidden || el("#chat").hidden) {
         if (frameKey) clearFrame();
         return;
       }

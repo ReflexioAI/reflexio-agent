@@ -196,9 +196,16 @@ def test_mac_provider(monkeypatch):
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
-def test_computer_approval(chat_page):
+def test_computer_approval(chat_page, tmp_path):
     from playwright.sync_api import expect
 
+    chat_page.add_init_script("""
+      window.reflexioNotifications = {
+        show: () => {}, onOpen: () => {},
+        onMinimized: callback => { window.minimize = callback; }
+      };
+    """)
+    chat_page.reload()
     message = chat_page.get_by_role("textbox", name="Message")
     message.fill("computer New agenda")
     message.press("Enter")
@@ -214,7 +221,13 @@ def test_computer_approval(chat_page):
     assert fetched.value.headers["cache-control"] == "no-store"
     chat_page.locator("#previewOpen").click()
     expect(chat_page.locator("#previewViewer strong")).to_have_text("TextEdit")
-    chat_page.keyboard.press("Escape")
+    chat_page.evaluate("window.minimize(true)")
+    expect(chat_page.locator("#previewViewer")).to_be_hidden()
+    expect(chat_page.locator("#previewOpen")).to_be_hidden()
+    chat_page.evaluate("window.minimize(false)")
+    chat_page.locator("#previewOpen").click()
+    (tmp_path / "next-approval").touch()
+    expect(chat_page.locator("#previewViewer")).to_be_hidden()
     chat_page.get_by_role("button", name="Decline", exact=True).click()
     expect(chat_page.locator("#previewOpen")).to_be_hidden()
     assert (

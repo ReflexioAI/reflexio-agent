@@ -982,6 +982,7 @@ def serve(
                 return self.reply(409, {"error": "Conversation is busy"})
 
             def request_host(details, check):
+                show_frame("", "", b"")
                 queue = terminal_requests if "job" in details else host_requests
                 queue.request(s.id, details, check)
 
@@ -1002,8 +1003,7 @@ def serve(
                         )
 
             def request_access(action, target, check, pump, *, pairing=None):
-                if action in {"handoff", "chrome", "computer", "allow"}:
-                    show_frame("", "", b"")
+                show_frame("", "", b"")
                 if action == "chrome":
 
                     def check_website():
