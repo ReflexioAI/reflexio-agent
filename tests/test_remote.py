@@ -154,3 +154,31 @@ def test_remote_cli(tmp_path, monkeypatch, capsys):
     assert "#rx1-" not in capsys.readouterr().out
     invoke("--revoke")
     assert not (tmp_path / "remote/watch.json").exists()
+
+
+@pytest.mark.unit
+def test_admission_status_changes(paired, monkeypatch, capsys):
+    path, device, _ = paired
+    statuses = iter([403, 403, 429, 204, 403])
+
+    def handle(request):
+        return httpx.Response(next(statuses))
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(handle), **kw)
+    )
+    waits = []
+
+    def pause(seconds):
+        waits.append(seconds)
+        if len(waits) == 4:
+            path.unlink()
+
+    monkeypatch.setattr(remote, "time", SimpleNamespace(time=time.time, sleep=pause))
+    remote.listen(path, device, True)
+    errors = capsys.readouterr().err
+    assert errors.count("not approved") == 2
+    assert errors.count("rate limit") == 1
+    assert errors.count("relay connected") == 1
+    assert device["key"] not in errors

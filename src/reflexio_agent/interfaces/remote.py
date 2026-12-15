@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -124,12 +125,21 @@ def listen(path, device, demo):
             except (FileNotFoundError, ValueError):
                 return False
 
-        print("Listening for remote voice chat. Press Ctrl-C to stop.", flush=True)
+        print("Connecting to the voice relay. Press Ctrl-C to stop.", flush=True)
+        last_status = None
+
+        def report(message):
+            nonlocal last_status
+            if last_status != message:
+                print(message, file=sys.stderr)
+                last_status = message
+
         while active():
             try:
                 with client.stream("POST", "/v1/receive") as response:
                     response.raise_for_status()
                     if response.status_code == 204:
+                        report("Voice relay connected.")
                         continue
                     packet = next(response.iter_raw(chunk_size=8193), b"")
                 # A revoke can arrive during the poll or the turn. Release the
@@ -146,8 +156,16 @@ def listen(path, device, demo):
                     content=reply if active() else b"",
                 ) as response:
                     response.raise_for_status()
-            except httpx.HTTPError:
+            except httpx.HTTPError as exc:
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+                reason = {
+                    403: "Pairing not approved. Check the relay admission fingerprint.",
+                    429: "Voice relay rate limit reached.",
+                }.get(status, "Voice relay unavailable. Check the address and connection.")
+                report(reason + " Retrying automatically.")
                 time.sleep(2)
+            else:
+                report("Voice relay connected.")
 
 
 def remote(args):
