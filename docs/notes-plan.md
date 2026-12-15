@@ -108,3 +108,12 @@ not establish general citation accuracy or superseded-fact detection rates.
      invented history or saveable unsupported answer.
    - Exercise a reversed claim and a wrong date against the same evidence.
      Verify rejection, including when a citation number would have been valid.
+
+In a local Chromium run with Reflexio and Qwen2.5 7B Instruct, Ask Notes
+and conflict review cited the two changes separately. Both citation buttons
+opened the expected passages. The saved topic preserved both references and
+linked to the correct files. With only Revised.md selected, the agent withheld
+the answer. In controlled tests with the same live verifier, a reversed
+change and a negated change were rejected. The missing April date failed
+locally before verification. Earlier runs rejected some valid paraphrases,
+so these examples do not establish accuracy across providers.

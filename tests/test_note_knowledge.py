@@ -187,6 +187,11 @@ def test_launch_history_citations(library, monkeypatch):
     evidence.append({"path": "Copy.md", "passage": first})
     assert generate()["answer"] == f"{first} [2] [3]\n\n{second} [1]"
     evidence.pop()
+    evidence[1]["passage"] = f"Cancelled: {first} Confirmed: {first}"
+    with pytest.raises(ValueError, match="supported"):
+        generate()
+    assert "sources" in calls[-1]
+    evidence[1]["passage"] = first
     for invalid in [
         None,
         {},
