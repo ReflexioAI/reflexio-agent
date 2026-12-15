@@ -30,6 +30,50 @@ require its page and import their implementation on demand. Task and preference
 operations have independent callers and stay available under their usual checks.
 The signed app, Python runtime and recovery commands remain intact.
 
+## Skills, tools, and workflows
+
+Choose by who controls execution. A single feature can use all three, but
+each responsibility should have one owner.
+
+| Component | Definition | When to use it |
+| --- | --- | --- |
+| Skill | An execution playbook that an agent interprets and adapts to the task. | Teach a reusable approach that calls for judgment. |
+| Tool | An executable operation with a defined way to call it and observe its result. | Give the agent or a program an action it can invoke independently. |
+| Workflow | A process whose control flow is enforced by code. | Require an order, condition, verification step, or recovery rule even if the model skips an instruction. |
+
+For example, a skill can teach the agent how to summarize a week of meetings.
+A calendar tool retrieves events. If every cited event must exist, a workflow
+can pass the events to the agent, compare the returned IDs with the retrieved
+IDs, and stop delivery on a mismatch. That check establishes that the IDs
+exist. The summary can still misrepresent what happened.
+
+### Choosing the smallest implementation
+
+- Start with existing operations and temporary code. A numbered procedure
+  can stay in `SKILL.md` when the agent may adapt it. A schedule determines
+  when to start work and alone requires no workflow.
+- Keep a helper used by one skill with that skill, following the
+  [Agent Skills scripts convention](https://agentskills.io/skill-creation/using-scripts).
+  Give it a separate tool identity only when callers benefit from using it
+  independently. A script, native binary, or service can implement a tool.
+  One service can expose many operations.
+- A workflow can be a simple program, a graph, or a state machine. It can
+  call tools and give an agent a skill to follow within a step. Keep mandatory
+  checks outside the model's discretion. Define what evidence permits the next
+  step and whether failure stops the run, allows a safe retry, or needs review.
+  Persist progress only when recovery requires it.
+
+These are design boundaries. The [current storage formats](#feature-code-and-user-files)
+and execution paths have specific limits. The shell sandbox receives the
+workspace only. To use a self-contained Bash helper, read its text with
+`read`, review it, and pass the script text to `shell` under the usual
+permissions. A skill-relative path such as `scripts/validate.sh` is unavailable
+unless the file has been placed in the workspace.
+
+Text workflows enforce the order of model calls while
+the model interprets each instruction. Only saved program workflows support
+[verified checkpoints and resume](#program-actions-and-verified-checkpoints).
+
 ## Feature code and user files
 
 The Python implementation lives in `src/reflexio_agent/`. The core owns

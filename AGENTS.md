@@ -11,6 +11,11 @@ small. Before adding a built-in, ask what capability the agent needs to solve
 this class of requests. Reuse an existing capability when it suffices. Add a
 general mechanism to the core only when a local component needs it to work.
 
+Use [Skills, tools, and workflows](docs/design.md#skills-tools-and-workflows)
+to decide what the model should interpret, what it can call, and what the
+runtime must enforce. For each required guarantee, identify the check and
+what happens if it fails.
+
 - Give the model factual runtime context, such as the formats the active client
   can display. A user's preferred card design belongs in their local instructions
   or skills.
