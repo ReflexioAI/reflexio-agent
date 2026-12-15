@@ -59,6 +59,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
             config.pop("vault_path", None)
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
+            config.pop("notes_semantic", None)
             write_config(config)
             return None
         if action == "create":
@@ -94,6 +95,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         if config.get("vault_path") != str(root):
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
+            config.pop("notes_semantic", None)
         config["vault_path"] = str(root)
         write_config(config)
         return root
@@ -287,6 +289,13 @@ def move_to_trash(root, trash_path, fd, name, expected, replacement):
 
 
 def execute(root: Path, args: dict) -> dict:
+    if args["op"] == "search" and selected() == root:
+        from reflexio_agent.tools.note_search import inspect_notes
+
+        query = args.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("Provide a search query.")
+        return {"content": inspect_notes(root, lambda index, embed: index.search(query, embed))}
     with FileLock(internal(home(), "config.lock")):
         if selected() != root:
             raise ValueError("The notes folder changed. Start a new turn.")
