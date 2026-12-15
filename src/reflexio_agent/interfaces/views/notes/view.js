@@ -255,7 +255,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       },350);
     };
     body.append(field("Action",operation),field("Question or topic",question),
-      node("small",localize("Choose up to eight notes. Generate sends the question and matching excerpts to your AI provider.")),
+      node("small",localize("Choose up to eight notes. Your AI provider receives the question and excerpts, then checks the claims in a second request.")),
       choices,run,output);
     question.focus();
   }
