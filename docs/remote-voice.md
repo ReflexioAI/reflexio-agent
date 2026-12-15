@@ -96,8 +96,11 @@ app. Keep it out of chat, history, screenshots and logs. Revoke with
 
 ## Talk to the agent
 
-Tap **Dictate or type**, use the system keyboard or dictation and tap
-**Send**. Select **Read aloud** or enable **Speak replies** after checking
+Tap **Dictate or type** to open the system input screen. On Apple Watch,
+if the keyboard opens, tap the input button at the bottom right and choose
+the microphone. Speak, review the text, and tap **Send**. Dictation depends
+on the selected language. For hands-free use, try “Siri, ask Reflexio.”
+Select **Read aloud** or enable **Speak replies** after checking
 the audio destination. Speech can play on the speaker. The **Ask Reflexio**
 App Intent also accepts a message and returns a dialog. Siri and the OS
 may interrupt a long request. Foreground **Retry delivery** retries the same

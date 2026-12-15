@@ -84,3 +84,35 @@ def test_saved_watch_can_request_pairing_again(chat_page: Page, tmp_path):
     page.keyboard.press("Escape")
     expect(page.locator("#watchDialog")).to_be_hidden()
     expect(page.get_by_role("button", name="Manage Apple Watch")).to_be_visible()
+
+
+def test_background_probe_keeps_prompt_retry_and_paired_status(chat_page: Page, tmp_path):
+    page = chat_page
+    calls = []
+
+    def bridge(route):
+        action = route.request.post_data_json["action"]
+        calls.append(action)
+        if action == "present" and calls.count("present") == 1:
+            route.fulfill(json={"state": "idle", "retry": 7})
+        elif action == "probe":
+            route.fulfill(json={"error": "Relay unavailable"})
+        elif action == "present":
+            route.fulfill(json={"state": "idle", "prompt": True})
+        elif action == "cancel":
+            route.fulfill(json={"state": "paired", "online": False})
+        elif action == "status":
+            route.fulfill(json={"state": "paired", "online": calls.count("status") > 1})
+        else:
+            route.fulfill(json={"state": "waiting"})
+
+    page.route("**/watch", bridge)
+    (tmp_path / "remote").mkdir(exist_ok=True)
+    (tmp_path / "remote/watch.json").write_text("{}")
+    page.reload()
+    expect(page.locator("#watchDialog")).to_be_visible(timeout=14000)
+    assert "probe" in calls
+    page.keyboard.press("Escape")
+    expect(page.locator("#watchDialog")).to_be_hidden()
+    page.get_by_role("button", name="Manage Apple Watch").click()
+    expect(page.locator("#watchHint")).to_have_text("Connected to relay", timeout=12000)
