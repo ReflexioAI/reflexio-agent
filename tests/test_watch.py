@@ -131,6 +131,11 @@ def test_retry_offer_and_superseded_attempt(host, monkeypatch):
             offers.append(value)
             if len(offers) == 1:
                 raise httpx.ReadTimeout("lost response")
+            if len(offers) == 3:
+                response = httpx.Response(
+                    404, request=httpx.Request("POST", "https://relay.example")
+                )
+                response.raise_for_status()
             return ""
         assert action == "check"
         return "refresh"
@@ -139,5 +144,16 @@ def test_retry_offer_and_superseded_attempt(host, monkeypatch):
     assert "error" in host.handle("scan")
     assert host.handle("scan")["state"] == "verify"
     assert offers[0] == offers[1]
-    assert host.handle("scan") == {"state": "waiting"}
+    original = host.handle("status")
+    signed = ""
+    assert host.handle("scan") == original
+    signed = invite(host)
+    valid = "002345" + signed[6:]
+    signed = valid[:70] + "0" * 128
+    assert host.handle("scan") == original
+    signed = valid
+    assert host.handle("scan") == original
+    assert host.handle("scan")["state"] == "verify"
+    assert host.code == "002345"
+    assert len(offers) == 4
     assert not host.path.exists()

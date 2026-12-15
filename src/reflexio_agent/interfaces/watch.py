@@ -41,6 +41,7 @@ class Watch:
         self.stop = threading.Event()
         self.code = ""
         self.match = ""
+        self.pending = None
         self.prompt_until = 0.0
         self.online = False
         self.failure = ""
@@ -116,30 +117,13 @@ class Watch:
             return {"state": "unavailable"}
         if self.code and time.monotonic() >= self.deadline:
             self.code = ""
+        if action in ("cancel", "disconnect"):
+            self.pending = None
         if action == "cancel" and self.code:
             previous, self.code = self.code, ""
             self.relay("abort", previous)
-        if action == "scan" and not self.code:
-            if not self.identity.exists():
-                return {"state": "idle", "error": "This Mac has no registered Watch."}
-            identity = self.identity.read_bytes()
-            invitation = self.relay("discover", hashlib.sha256(identity).hexdigest())
-            if not invitation:
-                return {"state": "waiting"}
-            if not re.fullmatch("[0-9]{6}[0-9a-f]{192}", invitation):
-                raise ValueError
-            code = invitation[:6]
-            self.peer = bytes.fromhex(invitation[6:70])
-            signature = bytes.fromhex(invitation[70:])
-            Ed25519PublicKey.from_public_bytes(identity).verify(
-                signature, b"rx3:invite" + self.peer
-            )
-            private = X25519PrivateKey.generate()
-            self.secret = derive(private, self.peer, code)
-            self.match = f"{int(proof(self.secret, b'match')[:8], 16) % 1000000:06d}"
-            self.offer = private.public_key().public_bytes_raw().hex()
-            self.deadline = time.monotonic() + 300
-            self.code = code
+        if action == "scan" and (self.pending or not self.code):
+            return self.discover()
         if not self.code:
             marker = self.pilot.with_suffix(".prompted")
             if action == "shown":
@@ -154,16 +138,11 @@ class Watch:
                 return {"state": "idle", "prompt": True}
             return {"state": "idle"}
         if action == "scan":
-            if self.offer:
-                self.relay("offer", self.code + ":" + self.offer)
-                self.offer = ""
-                return {"state": "verify", "match": self.match}
             answer = self.relay("check", self.code)
             if answer == "refresh":
-                self.code = ""
-                return {"state": "waiting"}
+                return self.discover()
             if not answer:
-                return {"state": "verify", "match": self.match}
+                return self.verify_status()
             if not hmac.compare_digest(self.peer.hex() + proof(self.secret, b"watch"), answer):
                 raise InvalidSignature
             url, token = self.credential()
@@ -183,4 +162,44 @@ class Watch:
             self.code = ""
             self.start()
             return {"state": "paired", "online": False}
+        return self.verify_status()
+
+    def discover(self):
+        # Keep the displayed match usable until the relay accepts its replacement.
+        try:
+            if not self.pending:
+                if not self.identity.exists():
+                    return {"state": "idle", "error": "This Mac has no registered Watch."}
+                identity = self.identity.read_bytes()
+                invitation = self.relay("discover", hashlib.sha256(identity).hexdigest())
+                if not invitation:
+                    return self.verify_status() if self.code else {"state": "waiting"}
+                if not re.fullmatch("[0-9]{6}[0-9a-f]{192}", invitation):
+                    raise ValueError
+                code = invitation[:6]
+                peer = bytes.fromhex(invitation[6:70])
+                Ed25519PublicKey.from_public_bytes(identity).verify(
+                    bytes.fromhex(invitation[70:]), b"rx3:invite" + peer
+                )
+                private = X25519PrivateKey.generate()
+                secret = derive(private, peer, code)
+                self.pending = (code, peer, secret, private.public_key().public_bytes_raw().hex())
+            code, peer, secret, offer = self.pending
+            self.relay("offer", code + ":" + offer)
+        except InvalidSignature:
+            if self.code:
+                return self.verify_status()
+            raise
+        except httpx.HTTPStatusError as exc:
+            self.pending = None
+            if self.code and exc.response.status_code == 404:
+                return self.verify_status()
+            raise
+        self.pending = None
+        self.code, self.peer, self.secret = code, peer, secret
+        self.match = f"{int(proof(secret, b'match')[:8], 16) % 1000000:06d}"
+        self.deadline = time.monotonic() + 300
+        return self.verify_status()
+
+    def verify_status(self):
         return {"state": "verify", "match": self.match}
