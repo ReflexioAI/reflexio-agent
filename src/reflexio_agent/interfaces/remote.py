@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import httpx
+import yaml
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from filelock import FileLock, Timeout
@@ -46,18 +47,20 @@ def pair(path: Path, address):
 
 
 def respond(session, identity, text, demo):
-    with session.run_lock():
+    def events():
+        return [row for row in session.events() if row["run"] == identity]
 
-        def events():
-            return [row for row in session.events() if row["run"] == identity]
-
-        if not events():
-            run(session, text, demo=demo, reservation=True, request_id=identity)
-        rows = events()
-        for row in rows:
-            if row["kind"] == "assistant":
-                return {"reply": row["data"][:6000]}
-        return {"error": "The turn did not complete. Check the conversation on your Mac."}
+    # Completed requests remain readable while a later turn owns the run lock.
+    rows = events()
+    if not rows:
+        with session.run_lock():
+            if not events():
+                run(session, text, demo=demo, reservation=True, request_id=identity)
+            rows = events()
+    for row in rows:
+        if row["kind"] == "assistant":
+            return {"reply": row["data"][:6000]}
+    return {"error": "The turn did not complete. Check the conversation on your Mac."}
 
 
 def answer(device, packet, demo=False):
@@ -80,6 +83,8 @@ def answer(device, packet, demo=False):
     else:
         try:
             result = respond(Session(session), str(UUID(bytes=digest[:16])), text, demo)
+        except (ValueError, TypeError, AttributeError, yaml.YAMLError):
+            result = {"error": "Check the provider settings on your Mac."}
         except Timeout:
             result = {"error": "The conversation is busy. Try again shortly."}
         except FileNotFoundError:

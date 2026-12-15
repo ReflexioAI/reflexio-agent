@@ -29,7 +29,7 @@ def seal(cipher, text="Hello", age=0):
 
 
 @pytest.mark.integration
-def test_retry_and_removal(paired):
+def test_retry_and_removal(paired, monkeypatch):
     path, device, cipher = paired
     packet = seal(cipher)
 
@@ -41,7 +41,12 @@ def test_retry_and_removal(paired):
     session = remote.Session(device["session"])
     with session.run_lock():
         assert "busy" in send()["error"]
+    with monkeypatch.context() as patch:
+        patch.setenv("REFLEXIO_PROVIDER", "invalid")
+        assert "settings" in send()["error"]
     first = send()
+    with session.run_lock():
+        assert send() == first
     assert first["reply"] and send() == first
     assert [e["data"] for e in session.events() if e["kind"] == "user"] == ["Hello"]
     assert remote.pair(path, URL) == device

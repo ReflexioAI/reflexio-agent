@@ -47,6 +47,7 @@ struct VoiceLink {
     struct Turn: Codable {
         let packet: Data
         let sent: Date
+        var remaining: TimeInterval { 270 + sent.timeIntervalSinceNow }
     }
 
     func request(_ text: String) throws -> Turn {
@@ -70,7 +71,7 @@ struct VoiceLink {
         defer { session.invalidateAndCancel() }
         for attempt in 0..<12 {
             try Task.checkCancellation()
-            guard -turn.sent.timeIntervalSinceNow < 270 else { throw Failure.expired }
+            guard turn.remaining > 0 else { throw Failure.expired }
             let (stream, response) = try await session.bytes(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
             case 202: continue

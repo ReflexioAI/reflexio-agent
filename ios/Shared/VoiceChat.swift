@@ -31,6 +31,7 @@ struct VoiceChat: View {
     @State private var pending: VoiceLink.Turn?
     @State private var waiting = false
     @State private var submission: UUID?
+    @State private var expired = false
     @State private var confirmForget = false
     @StateObject private var speaker = VoiceReader()
     @AppStorage("voiceReadAloud") private var aloud = false
@@ -81,7 +82,11 @@ struct VoiceChat: View {
                 if waiting {
                     ProgressView("Waiting for Mac…")
                 } else if pending != nil {
-                    Button("Check reply") { submission = UUID() }
+                    if expired {
+                        Text(VoiceLink.Failure.expired.localizedDescription)
+                    } else {
+                        Button("Check reply") { submission = UUID() }
+                    }
                     Button("Dismiss request") {
                         pending = nil
                         savedTurn = Data()
@@ -122,6 +127,16 @@ struct VoiceChat: View {
             guard submission != nil else { return }
             defer { submission = nil }
             await submit()
+        }
+        .task(id: pending?.sent) {
+            expired = false
+            guard let turn = pending else { return }
+            if turn.remaining > 0 {
+                try? await Task.sleep(for: .seconds(turn.remaining))
+            }
+            guard !Task.isCancelled else { return }
+            expired = true
+            issue = ""
         }
         .onDisappear { speaker.stop() }
         .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
