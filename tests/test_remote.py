@@ -116,3 +116,36 @@ def test_command_and_polling(tmp_path, monkeypatch):
     args.revoke = True
     remote.remote(args)
     assert not path.exists()
+
+
+@pytest.mark.integration
+def test_remote_cli(tmp_path, monkeypatch, capsys):
+    from reflexio_agent import cli
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+    def invoke(*options):
+        monkeypatch.setattr(cli.sys, "argv", ["reflexio-agent", "remote", "watch", *options])
+        previous = os.umask(0o077)
+        try:
+            cli.agent_main()
+        finally:
+            os.umask(previous)
+
+    def interrupt(path, device, demo):
+        assert path.exists() and device["url"] == URL and demo
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(remote, "listen", interrupt)
+    with pytest.raises(SystemExit, match="2"):
+        invoke()
+    assert "Specify --relay" in capsys.readouterr().err
+    with pytest.raises(SystemExit, match="2"):
+        invoke("--relay", "http://relay.example")
+    assert "HTTPS relay" in capsys.readouterr().err
+    invoke("--relay", URL, "--demo")
+    assert "#rx1-" in capsys.readouterr().out
+    invoke("--relay", URL, "--demo")
+    assert "#rx1-" not in capsys.readouterr().out
+    invoke("--revoke")
+    assert not (tmp_path / "remote/watch.json").exists()
