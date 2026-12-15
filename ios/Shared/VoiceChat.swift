@@ -23,6 +23,7 @@ import AppIntents
 }
 
 struct VoiceChat: View {
+    @State private var pairingUnavailable = false
     @State private var setup = ""
     @State private var link: VoiceLink?
     @State private var message = ""
@@ -36,6 +37,19 @@ struct VoiceChat: View {
     @StateObject private var speaker = VoiceReader()
     @AppStorage("voiceReadAloud") private var aloud = false
     @AppStorage("voicePending") private var savedTurn: Data = Data()
+
+    private func restore() {
+        do {
+            link = try VoicePairing.read()
+            pairingUnavailable = false
+            issue = ""
+            pending = try? JSONDecoder().decode(VoiceLink.Turn.self, from: savedTurn)
+            if let pending { message = link?.draft(for: pending) ?? "" }
+        } catch {
+            pairingUnavailable = true
+            issue = error.localizedDescription
+        }
+    }
 
     private func pair() {
         do {
@@ -84,8 +98,11 @@ struct VoiceChat: View {
                 } else if pending != nil {
                     if expired {
                         Text(VoiceLink.Failure.expired.localizedDescription)
+                    } else if message.isEmpty {
+                        Text("Couldn’t restore this message. Check the chat on your Mac.")
                     } else {
-                        Button("Check reply") { submission = UUID() }
+                        Text(message)
+                        Button("Retry delivery") { submission = UUID() }
                     }
                     Button("Dismiss request") {
                         pending = nil
@@ -113,6 +130,8 @@ struct VoiceChat: View {
                     Text(link.origin.host ?? "").font(.footnote)
                     Button("Forget this Mac", role: .destructive) { confirmForget = true }.disabled(waiting)
                 }
+            } else if pairingUnavailable {
+                Button("Retry loading pairing") { restore() }
             } else {
                 Section {
                     SecureField("Setup text", text: $setup)
@@ -156,8 +175,7 @@ struct VoiceChat: View {
             }
         }
         .task {
-            do { link = try VoicePairing.read() } catch { issue = error.localizedDescription }
-            pending = try? JSONDecoder().decode(VoiceLink.Turn.self, from: savedTurn)
+            restore()
             #if DEBUG && targetEnvironment(simulator)
             if let input = ProcessInfo.processInfo.environment["RX_SIM_PROMPT"] {
                 if link == nil, let value = ProcessInfo.processInfo.environment["RX_SIM_SETUP"] {
@@ -174,7 +192,7 @@ struct VoiceChat: View {
                     return
                 }
                 aloud = ProcessInfo.processInfo.environment["RX_SIM_SPEAK"] == "1"
-                message = input
+                if pending == nil { message = input }
                 submission = UUID()
             }
             #endif

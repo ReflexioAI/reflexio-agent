@@ -60,6 +60,14 @@ struct VoiceLink {
         return Turn(packet: packet, sent: now)
     }
 
+    func draft(for turn: Turn) -> String? {
+        struct Draft: Decodable { let text: String }
+        guard let box = try? AES.GCM.SealedBox(combined: turn.packet),
+              let body = try? AES.GCM.open(box, using: key, authenticating: Data("rx1:ask".utf8)),
+              let draft = try? JSONDecoder().decode(Draft.self, from: body) else { return nil }
+        return draft.text
+    }
+
     func reply(to turn: Turn) async throws -> String {
         var request = URLRequest(url: origin.appendingPathComponent("v1/send"))
         request.httpMethod = "POST"

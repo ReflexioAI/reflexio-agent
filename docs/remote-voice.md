@@ -49,7 +49,7 @@ doesn't enable the desktop app's sleep prevention or grant its host tools.
    **Send**. Select **Read aloud** or enable **Speak replies** after checking
    the audio destination. Speech can play on the speaker. The **Ask Reflexio**
    App Intent also accepts a message and returns a dialog. Siri and the OS
-   may interrupt a long request. Foreground **Check reply** retries the same
+   may interrupt a long request. Foreground **Retry delivery** retries the same
    encrypted packet for up to 270 seconds. Check the Mac chat before sending
    again if a request times out. Siri requests have no persistent retry.
 5. Stop the bridge with Ctrl-C. Restart with the same name and origin to
