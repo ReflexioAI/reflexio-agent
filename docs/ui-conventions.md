@@ -100,9 +100,17 @@ smaller secondary text for descriptions.
 Use [`.library-toolbar`](images/notes-toolbar.png) beneath the title. Place the coral create action first,
 then three view pills, with Filter and Search aligned to the trailing edge.
 On narrow screens the actions stay together above the views. Keep search and
-filters collapsed until requested and indicate active filters. Open documents
-in [reading mode](images/notes-reader.png) with a visible **Edit** action. Keep the source intact when
-switching modes.
+filters collapsed until requested and indicate active filters. Open a note in the focused Markdown editor.
+Keep [reading mode](images/notes-reader.png) available through **Read**.
+Opening a note alone must leave the original bytes intact. Reveal the note’s
+**⋯** menu on hover and keyboard focus and keep it visible on touchscreens.
+Hide **Rename or move** for session-linked notes. Confirm row deletions with
+the full relative path and check the revision shown in the list.
+
+| Notes | Desktop | Narrow |
+| --- | --- | --- |
+| Editor | [Light](images/notes-editor-1280.png) | [Dark](images/notes-editor-390.png) |
+| Row actions | [Light](images/notes-menu-1280.png) | [Dark](images/notes-menu-390.png) |
 
 ## Task lists and conversation links
 

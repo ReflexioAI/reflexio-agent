@@ -15,8 +15,18 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
 #noteList strong { font-weight: 550; font-size: .875rem; }
 #noteList small, #noteState, #notesStatus { font-size: 13px; font-weight: 400; color: var(--subtle); }
 #notesStatus:empty { display: none; }
-#noteList button:last-child, #noteClose { font-size: 21px; color: var(--subtle); }
+#noteList button[aria-pressed], #noteClose { font-size: 21px; color: var(--subtle); }
 #noteList button[aria-pressed=true] { color: var(--primary); }
+#noteList .note-more { color: var(--subtle); font: 600 24px/1 system-ui; }
+#noteList .note-more:hover, #noteList .note-more:focus-visible { background: var(--accent); color: var(--ink); }
+#notesPage #noteActions { width: min(200px, 90vw); max-height: 50dvh; overflow: auto; }
+#noteActions [data-action=delete] { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+@media (hover: hover) and (pointer: fine) {
+  #noteList > div:not(:hover, :focus-within) .note-more { opacity: 0; }
+}
+@media (hover: none), (pointer: coarse) {
+  #noteList button, #noteActions button { min-width: 44px; min-height: 44px; }
+}
 #noteEditor { box-sizing: border-box; width: min(760px, 96vw); height: min(740px, 90dvh); border-radius: 16px; background: var(--page); color: var(--ink); border: 1px solid var(--line); padding: 16px; }
 #noteEditor[open] { display: flex; flex-direction: column; gap: 10px; }
 #noteEditor::backdrop { background: rgb(0 0 0 / 40%); }
@@ -34,5 +44,8 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
 }
 @media(max-width: 600px) {
   #noteEditor { padding: 10px; }
+  #noteEditor button { min-height: 44px; min-width: 44px; }
+  #noteEditor #notePath { order: -1; flex-basis: calc(100% - 52px); text-overflow: ellipsis; }
+  #noteEditor #noteClose { order: -1; width: 44px; padding: 0; }
   #notePath, #noteText, #findNotes { font-size: 16px; }
 }
