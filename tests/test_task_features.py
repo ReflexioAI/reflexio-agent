@@ -709,3 +709,120 @@ def test_pause_before_engine_start(monkeypatch):
 
     tasks.work_once(resume)
     assert item(uid)["done"]
+
+
+@pytest.mark.integration
+def test_board_stages(tmp_path):
+    uid = add("Write")
+    before = item(uid)
+    change(uid, in_progress=True)
+    assert item(uid)["in_progress"]
+    assert "STATUS:IN-PROCESS" in (tmp_path / "tasks" / f"{uid}.ics").read_text()
+    with pytest.raises(tasks.StaleTask):
+        tasks.sidebar(
+            "edit", item_id=uid, fields=dict(revision=before["revision"], in_progress=False)
+        )
+    with pytest.raises(ValueError, match="stage"):
+        change(uid, in_progress=1)
+    change(uid, "complete")
+    assert item(uid)["done"] and not item(uid)["in_progress"]
+    with pytest.raises(tasks.StaleTask):
+        change(uid, in_progress=True)
+    change(uid, "reopen")
+    assert not item(uid)["in_progress"]
+    routine = add("Read", due=date.today().isoformat(), repeat="daily")
+    change(routine, in_progress=True)
+    change(routine, "complete")
+    assert not item(routine)["in_progress"] and not item(routine)["done"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_task_layouts(chat_page):
+    today = date.today()
+    other = today + timedelta(days=1 if today.day < 27 else -1)
+    uid = add("Check budget", due=today.isoformat(), time="11:30", priority=1)
+    add("Read notes")
+    q = chat_page.locator
+    q("#openTasks").click()
+    expect(q("#taskLayouts [data-layout=list]")).to_have_attribute("aria-pressed", "true")
+    q("button[data-layout=calendar]").press("Enter")
+    expect(q(".task-agenda")).to_be_visible()
+    q('.task-day [aria-current="date"]').press("ArrowRight")
+    expect(q('.task-day [aria-pressed="true"]')).to_be_focused()
+    q(".calendar-tools .next").click()
+    q(".calendar-tools .previous").click()
+    q(".go-today").click()
+    q(".calendar-tools").get_by_text("Week", exact=True).click()
+    expect(q(".task-day")).to_have_count(7)
+    q(".calendar-tools .previous").click()
+    q(".go-today").click()
+    q(".calendar-tools").get_by_text("Month", exact=True).click()
+    q("#taskUndated").click()
+    expect(q(".task-body")).to_contain_text("Read notes")
+    cell = q(f'[data-day="{other}"]')
+    cell.locator("button").click()
+    q("#addOnDay").click()
+    expect(q("#taskDue")).to_have_value(other.isoformat())
+    q("#taskClose").click()
+    q(".calendar-task").drag_to(cell)
+    expect(cell.locator(".calendar-task")).to_have_text("11:30 Check budget")
+    assert item(uid)["due"] == other.isoformat() and item(uid)["time"] == "11:30"
+    q(".calendar-task").click()
+    q("#taskName").fill("Review budget")
+    q("#taskFields .primary").click()
+    expect(q(".calendar-task")).to_contain_text("Review budget")
+    q("button[data-layout=board]").click()
+    progress = q('[data-lane="In progress"]')
+    card = q(".task-lane li").filter(has_text="Review budget")
+    card.drag_to(progress)
+    expect(progress).to_contain_text("Review budget")
+    card.hover()
+    card.locator(".task-more").click()
+    q("#taskOptions").get_by_text("Move to To do").click()
+    expect(progress).not_to_contain_text("Review budget")
+    card.drag_to(q('[data-lane="Completed"]'))
+    expect(card).to_have_count(0)
+    q(".task-lane").get_by_text("Show completed").click()
+    expect(card.locator("input")).to_be_checked()
+    card.drag_to(q('[data-lane="To do"]'))
+    expect(card.locator("input")).not_to_be_checked()
+    q("#taskFilter").click()
+    q('[data-filter="Group by"]').click()
+    q("#taskChoices").get_by_text("Priority", exact=True).click()
+    expect(q("[data-lane=High]")).to_contain_text("Review budget")
+    q("#taskSuggested").click()
+    expect(q("#taskLayouts")).to_be_hidden()
+    q("#taskViews [data-view=all]").click()
+    chat_page.reload()
+    q("#openTasks").click()
+    expect(progress).to_be_visible()
+    chat_page.set_viewport_size({"width": 390, "height": 844})
+    for layout in ["board", "calendar", "list"]:
+        q(f"button[data-layout={layout}]").click()
+        assert q("#tasks").evaluate("e=>e.scrollWidth<=e.clientWidth")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_failed_save_preserves_task_editor(chat_page):
+    uid = add("Original")
+    q = chat_page.locator
+    q("#openTasks").click()
+    q(".task-body").click()
+    q("#taskName").fill("Draft")
+    change(uid, priority=1)
+    q("#taskFields .primary").click()
+    expect(q("#taskError")).to_contain_text("changed")
+    expect(q("#taskLayouts")).to_have_js_property("inert", True)
+    expect(q("#taskName")).to_have_value("Draft")
+    q("#taskCancel").click()
+    chat_page.evaluate("""() => {
+        const save = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (key === "taskLayout") throw new DOMException("Full", "QuotaExceededError");
+            save.call(this, key, value);
+        };
+    }""")
+    q("button[data-layout=board]").click()
+    expect(q('[data-lane="To do"]')).to_contain_text("Original")

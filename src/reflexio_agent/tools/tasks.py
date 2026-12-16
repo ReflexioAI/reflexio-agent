@@ -103,6 +103,10 @@ def _validated_fields(args):
             if not isinstance(args["archived"], bool):
                 raise ValueError("Invalid archive state.")
             extra["archived"] = args["archived"]
+        if "in_progress" in args:
+            if not isinstance(args["in_progress"], bool):
+                raise ValueError("Invalid task stage.")
+            data["in_progress"] = args["in_progress"]
         if "flagged" in args:
             if not isinstance(args["flagged"], bool):
                 raise ValueError("Invalid flag.")
@@ -301,6 +305,10 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     # A completion can schedule another run. Only the host can change delegated tasks.
     if paired and saved.get("owner") == "reflexio":
         raise StaleTask("Manage assigned tasks on the host.")
+    if "in_progress" in data and (
+        current.get("done") or saved.get("archived") or saved.get("owner") == "reflexio"
+    ):
+        raise StaleTask("Refresh Tasks.")
     if op == "reviewed":
         if not saved.get("review_on") or current["done"]:
             raise StaleTask("Refresh Tasks.")
@@ -412,6 +420,8 @@ def _apply(op, data, extra, revision, check, *, paired=False):
                 clock = (saved.get("start") or "T" + (data["time"] or "00:00")).split("T")[1]
                 extra.update(state="Queued", start=data["due"] + "T" + clock, report="", run="")
             extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
+            if current.get("in_progress"):
+                data["in_progress"] = False
             op = "schedule"
     if delegated and op == "complete":
         extra["state"] = "Completed"
@@ -448,6 +458,7 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             "location",
             "priority",
             "flagged",
+            "in_progress",
             "expected",
             "revision",
         }

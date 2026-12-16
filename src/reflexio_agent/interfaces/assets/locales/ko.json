@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "작업을 불러올 수 없습니다.",
     "Continue from the previous result.": "이전 결과에서 계속하세요.",
     "Next check": "다음 확인",
-    "Choose a file up to 1 MB.": "1MB 이하의 파일을 선택하세요."
+    "Choose a file up to 1 MB.": "1MB 이하의 파일을 선택하세요.",
+    "Layout": "레이아웃",
+    "List": "목록",
+    "Board": "보드",
+    "To do": "할 일",
+    "Move to To do": "할 일로 이동",
+    "Mark in progress": "진행 중으로 표시",
+    "Show completed": "완료된 작업 보기",
+    "Week": "주",
+    "Month": "월",
+    "Previous": "이전",
+    "Next": "다음"
   }
 }

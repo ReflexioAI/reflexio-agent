@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "无法加载任务。",
     "Continue from the previous result.": "根据上一次结果继续。",
     "Next check": "下次检查",
-    "Choose a file up to 1 MB.": "请选择不超过 1 MB 的文件。"
+    "Choose a file up to 1 MB.": "请选择不超过 1 MB 的文件。",
+    "Layout": "布局",
+    "List": "列表",
+    "Board": "看板",
+    "To do": "待办",
+    "Move to To do": "移至待办",
+    "Mark in progress": "标为进行中",
+    "Show completed": "显示已完成任务",
+    "Week": "周",
+    "Month": "月",
+    "Previous": "上一页",
+    "Next": "下一页"
   }
 }

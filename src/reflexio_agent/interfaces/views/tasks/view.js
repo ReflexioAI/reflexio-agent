@@ -687,7 +687,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       const idle = () =>
         !tasks.hidden &&
         !document.hidden &&
-        !tasksLoading &&
+        !tasksLoading && !dragging &&
         !taskEditor.open &&
         !panel.open &&
         !taskOptions.matches(":popover-open") &&
@@ -824,7 +824,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (!editingTask) return;
       const row = taskEditor.closest("li");
       el("#taskGroups").before(taskEditor);
-      el("#taskViews").inert = false;
+      layouts.inert = el("#taskViews").inert = false;
       for (const other of el("#taskGroups").querySelectorAll("li")) other.inert = false;
       editingTask = null;
       row?.querySelector(".task-body").focus({preventScroll:true});
@@ -832,7 +832,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     function readonlyTask(item) {
       return item.state === "Running" || (!session.workspace && item.owner === "reflexio");
     }
-    function editTask(item) {
+    function editTask(item, dueDay = "") {
       if (taskEditor.open || tasksLoading) return;
       if (item && readonlyTask(item)) {
         const checklist = (item.subtasks || []).map(step => (step.done ? "☑ " : "☐ ") + step.title);
@@ -875,7 +875,16 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       for (const field of [owner, startTime, priority, flag]) field.defaultChoice = field.type === "checkbox" ? field.checked : field.value;
       for (const control of el("#taskFields").elements) control.disabled = false;
       extras.hidden = Boolean(item);
-      if (!item) {
+      if (!item || layout !== "list") {
+        if (item) {
+          extras.hidden = false;
+          taskChips.replaceChildren();
+          for (const control of [el("#taskCancel"), el("#taskFields .primary")]) control.textContent = control.title;
+        } else if (dueDay) {
+          el("#taskDue").value = dueDay;
+          manual.add("taskDue");
+          el("#taskDetails").hidden = false;
+        }
         taskEditor.showModal();
         return;
       }
@@ -888,7 +897,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
       const row = findRow();
       if (!row) { editingTask = null; return; }
-      el("#taskViews").inert = true;
+      layouts.inert = el("#taskViews").inert = true;
       for (const other of el("#taskGroups").querySelectorAll("li")) other.inert = other !== row;
       row.append(taskEditor);
       updateTaskChips();
@@ -1091,6 +1100,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       return row;
     }
     const taskIcons = {
+      "Move to To do": "M4 11h16m-9-7-7 7 7 7",
+      "Mark in progress": "M4 11h16m-7-7 7 7-7 7",
       "Task activity": "M3 12h5l3-8 4 16 3-8h3",
       "Ask Reflexio": "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
       Copy: "M9 9h12v12H9zM5 15H3V3h12v2",
@@ -1138,6 +1149,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (!readonlyTask(item)) {
         if (session.workspace) action(item.archived ? "Unarchive" : "Archive", () => loadTasks("edit",
           {item_id: item.id, fields: {revision: item.revision, archived: !item.archived}}));
+        if (personal(item) && layout === "board" && !filters.has("Group by")) {
+          action(item.in_progress ? "Move to To do" : "Mark in progress",
+            () => moveCard(item, item.in_progress ? "To do" : "In progress"));
+        }
         action(item.done ? "Reopen" : "Complete", () => checkbox.click());
       }
       if (!session.workspace || !readonlyTask(item)) action("Open task", () => editTask(item));
@@ -1285,6 +1300,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         return element;
       }
       for (const key of Object.keys(optionsForTasks)) {
+        if (layout === "calendar" && key === "Group by") continue;
         const button = row(key);
         button.dataset.filter = key;
         button.setAttribute("aria-expanded", "false");
@@ -1327,7 +1343,237 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     filterButton.onclick = taskFilterMenu;
     el("#taskSearch").onclick = () => palette.open("tasks");
+    const layouts = el("#taskLayouts");
+    const groupsBody = el("#taskGroups");
+    let layout = "list";
+    try {
+      const saved = localStorage.getItem("taskLayout");
+      if (saved === "calendar" || saved === "board") layout = saved;
+    } catch { /* Storage may be unavailable in private browsing. */ }
+    let selectedDay = "", weekly = false, undated = false, dragging = null;
+    for (const [key, label, path] of [
+      ["list", "List", "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"],
+      ["calendar", "Calendar", filterIcons.Date],
+      ["board", "Board", "M3 4h18v16H3zM9 4v16m6-16v16"],
+    ]) {
+      const pick = button(label, () => {
+        layout = key;
+        try {
+          localStorage.setItem("taskLayout", key);
+        } catch { /* Keep this session's choice when storage is full. */ }
+        renderTasks();
+      });
+      pick.dataset.layout = key;
+      pick.title = localize(label);
+      pick.prepend(lineIcon(path));
+      layouts.append(pick);
+    }
+    const personal = t => !t.archived && !t.done && t.owner !== "reflexio" && !readonlyTask(t);
+    const stage = t => t.archived ? "Archived" : t.done ? "Completed" :
+      (t.owner === "reflexio" ? t.state === "Running" : t.in_progress) ? "In progress" : "To do";
+    function moveCard(item, destination) {
+      if (destination === "Completed" || item.done) {
+        return loadTasks(item.done ? "reopen" : "complete",
+          {item_id:item.id, fields:{revision:item.revision, expected:item.due}});
+      }
+      return loadTasks("edit", {item_id:item.id, fields:{
+        revision:item.revision, in_progress:destination === "In progress",
+      }});
+    }
+    function draggableCard(card, item) {
+      card.draggable = true;
+      card.ondragstart = event => {
+        dragging = item;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-reflexio-task", "move");
+      };
+      card.ondragend = () => {
+        dragging = null;
+        groupsBody.querySelectorAll(".drop-target").forEach(target => target.classList.remove("drop-target"));
+      };
+    }
+    function dropTarget(target, accepts, move) {
+      target.ondragover = event => {
+        if (!dragging || !accepts(dragging)) return;
+        event.preventDefault();
+        target.classList.add("drop-target");
+      };
+      target.ondragleave = event => {
+        if (!target.contains(event.relatedTarget)) target.classList.remove("drop-target");
+      };
+      target.ondrop = event => {
+        event.preventDefault();
+        const item = dragging;
+        dragging = null;
+        target.classList.remove("drop-target");
+        if (item && accepts(item) && taskItems.includes(item)) move(item);
+      };
+    }
+    function board(body, items, group, names, groups, heading) {
+      const state = filters.get("Status");
+      const lanes = group ? names : state === "Archived" || state === "Completed" ? [state] :
+        state === "Active" ? ["To do", "In progress"] : ["To do", "In progress", "Completed"];
+      for (const name of lanes) {
+        const column = node("section", "");
+        const list = groups.get(name) || node("ul", "");
+        const title = node("h3", heading(name));
+        column.className = "task-lane";
+        column.dataset.lane = name;
+        column.append(title, list);
+        if (!group && name !== "Archived") {
+          dropTarget(column, item => stage(item) !== name && (!item.done || name === "To do"),
+            item => moveCard(item, name));
+          for (const row of list.children) {
+            if (personal(row.task) || (row.task.done && row.task.owner !== "reflexio")) {
+              draggableCard(row, row.task);
+            }
+          }
+          if (name === "Completed" && !showCompleted && !state) {
+            column.append(button("Show completed", () => {
+              showCompleted = true;
+              renderTasks();
+            }));
+          }
+        }
+        body.append(column);
+      }
+      if (!items.length && !lanes.length) body.append(node("p", localize("No tasks")));
+    }
+
+    // Keep host calendar dates independent of client timezone and DST.
+    const isoDay = date => date.toISOString().slice(0, 10);
+    function shiftDay(day, offset) {
+      const date = new Date(day);
+      date.setUTCDate(date.getUTCDate() + offset);
+      return isoDay(date);
+    }
+    function calendar(body, items) {
+      selectedDay ||= taskView === "upcoming" ? shiftDay(taskToday, 1) : taskToday;
+      const byDay = new Map([["", []]]);
+      for (const item of items) {
+        const due = item.due || "";
+        if (!byDay.has(due)) byDay.set(due, []);
+        byDay.get(due).push(item);
+      }
+      const format = (day, options) => new Date(day).toLocaleDateString(
+        document.documentElement.lang, {timeZone:"UTC", ...options});
+      const month = selectedDay.slice(0,7) + "-01";
+      const first = weekly ? selectedDay : month;
+      const start = shiftDay(first, -(new Date(first).getUTCDay() + 6) % 7);
+      const tools = node("div", "");
+      tools.className = "calendar-tools";
+      function pick(date, focus) {
+        selectedDay = date;
+        undated = false;
+        renderTasks();
+        groupsBody.querySelector(focus).focus({preventScroll:true});
+      }
+      function navigate(direction) {
+        const date = new Date(month);
+        date.setUTCMonth(date.getUTCMonth() + direction);
+        pick(weekly ? shiftDay(selectedDay, 7 * direction) : isoDay(date),
+          direction < 0 ? ".previous" : ".next");
+      }
+      const label = node("strong", weekly ? new Intl.DateTimeFormat(document.documentElement.lang,
+        {timeZone:"UTC", year:"numeric", month:"short", day:"numeric"}).formatRange(
+          new Date(start), new Date(shiftDay(start,6))) : format(month, {month:"long", year:"numeric"}));
+      label.setAttribute("aria-live", "polite");
+      tools.append(label);
+      for (const direction of [-1, 1]) {
+        const arrow = button(direction < 0 ? "Previous" : "Next", () => navigate(direction));
+        arrow.title = arrow.textContent;
+        arrow.setAttribute("aria-label", arrow.title);
+        arrow.className = direction < 0 ? "previous" : "next";
+        arrow.replaceChildren(lineIcon(direction < 0 ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"));
+        tools.append(arrow);
+      }
+      const today = button("Today", () => pick(taskToday, ".go-today"));
+      today.className = "go-today";
+      const period = node("div", "");
+      period.className = "task-segments";
+      for (const key of ["Month", "Week"]) {
+        const option = button(key, () => {
+          weekly = key === "Week";
+          pick(selectedDay, '.task-segments [aria-pressed=true]');
+        });
+        option.setAttribute("aria-pressed", String(weekly === (key === "Week")));
+        period.append(option);
+      }
+      tools.append(today, period);
+      const grid = node("div", "");
+      grid.className = weekly ? "task-calendar week" : "task-calendar";
+      for (let i = 0; i < 7; i++) grid.append(node("small", format(shiftDay(start,i), {weekday:"short"})));
+      for (let i = 0; i < 42; i++) {
+        const day = shiftDay(start,i);
+        if (i && i % 7 === 0 && (weekly || day.slice(0,7) !== month.slice(0,7))) break;
+        const entries = byDay.get(day) || [];
+        const cell = node("div", "");
+        cell.className = "task-day";
+        cell.dataset.day = day;
+        cell.classList.toggle("outside", !weekly && day.slice(0,7) !== month.slice(0,7));
+        const selectDay = button("", () => pick(day, '[data-day="' + day + '"] > button'));
+        selectDay.setAttribute("aria-label", taskDate(day) + " (" + entries.length + ")");
+        selectDay.setAttribute("aria-pressed", String(!undated && day === selectedDay));
+        if (day === taskToday) selectDay.setAttribute("aria-current", "date");
+        selectDay.append(node("span", String(Number(day.slice(-2)))));
+        if (entries.length) selectDay.append(node("small", String(entries.length)));
+        cell.append(selectDay);
+        cell.onclick = event => { if (event.target === cell) selectDay.click(); };
+        selectDay.onkeydown = event => {
+          const delta = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[event.key];
+          if (!delta) return;
+          event.preventDefault();
+          const next = shiftDay(day, delta);
+          pick(next, '[data-day="' + next + '"] > button');
+        };
+        for (const item of entries.slice(0, weekly ? entries.length : 2)) {
+          const chip = button("", () => editTask(item));
+          chip.className = "calendar-task";
+          chip.title = chip.textContent = [item.time, item.title].filter(Boolean).join(" ");
+          chip.classList.toggle("done", Boolean(item.done));
+          chip.disabled = readonlyTask(item) && session.workspace;
+          if (personal(item)) draggableCard(chip,item);
+          cell.append(chip);
+        }
+        dropTarget(cell, item => item.due !== day, item => {
+          selectedDay = day;
+          undated = false;
+          void loadTasks("edit", {item_id:item.id, fields:{revision:item.revision,due:day}});
+        });
+        grid.append(cell);
+      }
+      const agenda = node("div", "");
+      agenda.className = "task-agenda";
+      const noDate = button("No date", () => {
+        undated = !undated;
+        renderTasks();
+        el("#taskUndated").focus({preventScroll:true});
+      });
+      noDate.id = "taskUndated";
+      noDate.setAttribute("aria-pressed", String(undated));
+      noDate.append(" · " + byDay.get("").length);
+      agenda.append(node("h3", undated ? localize("No date") : taskDate(selectedDay)), noDate);
+      if (!undated) {
+        const add = button("Add a task", () => editTask(null, selectedDay));
+        add.id = "addOnDay";
+        add.title = add.textContent;
+        add.setAttribute("aria-label", add.title);
+        add.replaceChildren(lineIcon("M5 12h14M12 5v14"));
+        agenda.prepend(add);
+      }
+      const list = node("ul", "");
+      for (const item of byDay.get(undated ? "" : selectedDay) || []) {
+        const row = taskRow(item);
+        if (personal(item)) draggableCard(row,item);
+        list.append(row);
+      }
+      body.append(tools, grid, agenda, list.children.length ? list : node("p",localize("No tasks")));
+    }
     function setTaskView(view) {
+      if (view !== taskView) {
+        selectedDay = "";
+        undated = false;
+      }
       taskView = view;
       for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
       renderTasks();
@@ -1335,9 +1581,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     for (const view of views) view.onclick = () => setTaskView(view.dataset.view);
     function renderTasks() {
       const body = el("#taskGroups"), state = filters.get("Status");
+      dragging = null;
       body.replaceChildren();
       filterButton.setAttribute("aria-pressed", String(filters.size > 0 || showCompleted));
       const drafts = taskView==="suggested" && session.workspace;
+      layouts.hidden = drafts || el("#taskViews").hidden;
+      for (const pick of layouts.children) pick.setAttribute("aria-pressed", String(pick.dataset.layout === layout));
+      body.dataset.layout = drafts ? "list" : layout;
       suggested.hidden=!session.workspace;
       el("#taskActions").hidden=!session.workspace || !(drafts || taskView==="today");
       el("#taskCapture").hidden=!drafts;
@@ -1363,7 +1613,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         }
         return true;
       });
-      const sort = filters.get("Sort by"), group = filters.get("Group by");
+      const sort = filters.get("Sort by"), group = layout === "calendar" ? null : filters.get("Group by");
       const compare = (a, b) => String(a).localeCompare(String(b), document.documentElement.lang, {numeric:true});
       function order(item) {
         if (!sort || sort === "Date added") return -(item.created_at || 0);
@@ -1381,9 +1631,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const left = order(a), right = order(b);
         return typeof left === "number" ? left - right : compare(left, right);
       });
+      if (layout === "calendar") {
+        if (!sort) items.sort((a,b) => compare(a.time || "", b.time || ""));
+        if (taskToday) calendar(body,items);
+        return;
+      }
       const groups = new Map();
       for (const item of items) {
-        const name = group ? taskProperty(item, group) : "";
+        const name = group ? taskProperty(item, group) : layout === "board" ? stage(item) : "";
         if (!groups.has(name)) groups.set(name, node("ul", ""));
         groups.get(name).append(taskRow(item));
       }
@@ -1393,12 +1648,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         if (group === "Priority") return levels.indexOf(a) - levels.indexOf(b);
         return compare(a,b);
       });
+      const heading = name => !name ? localize(byDate ? "No date" : "None") :
+        byDate ? taskDate(name) : group === "Tags" ? name : localize(name);
+      if (layout === "board") return board(body, items, group, names, groups, heading);
       for (const name of names) {
-        if (group) {
-          const heading = !name ? localize(byDate ? "No date" : "None") :
-            byDate ? taskDate(name) : group === "Tags" ? name : localize(name);
-          body.append(node("h3", heading));
-        }
+        if (group) body.append(node("h3", heading(name)));
         body.append(groups.get(name));
       }
       if (!items.length) body.append(node("p", localize("No tasks")));
@@ -1409,7 +1663,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       taskOptions.hidePopover();
       tasksLoading = true;
       const priorStatus = status.textContent;
-      taskEditor.inert = taskAdd.inert = true;
+      layouts.inert = taskEditor.inert = taskAdd.inert = true;
       body.inert = true;
       status.textContent = localize("Loading…");
       let version = session.accessVersion;
@@ -1457,7 +1711,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           body.replaceChildren();
           status.textContent = "";
           el("#taskAccess").hidden = false;
-          el("#taskViews").hidden = el("[data-scope=tasks]").hidden = true;
+          layouts.hidden = el("#taskViews").hidden = el("[data-scope=tasks]").hidden = true;
           return;
         }
         if (taskEditor.open) {
@@ -1476,6 +1730,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         body.replaceChildren();
         taskItems = [];
       } finally {
+        layouts.inert = el("#taskViews").inert;
         taskEditor.inert = taskAdd.inert = body.inert = false;
         if (action === "create" && !taskEditor.open && !tasks.hidden) taskAdd.focus();
         tasksLoading = false;

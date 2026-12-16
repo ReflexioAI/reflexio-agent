@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "No se pudieron cargar las tareas.",
     "Continue from the previous result.": "Continúa desde el resultado anterior.",
     "Next check": "Próxima comprobación",
-    "Choose a file up to 1 MB.": "Selecciona un archivo de hasta 1 MB."
+    "Choose a file up to 1 MB.": "Selecciona un archivo de hasta 1 MB.",
+    "Layout": "Diseño",
+    "List": "Lista",
+    "Board": "Tablero",
+    "To do": "Por hacer",
+    "Move to To do": "Mover a pendientes",
+    "Mark in progress": "Marcar en curso",
+    "Show completed": "Mostrar completadas",
+    "Week": "Semana",
+    "Month": "Mes",
+    "Previous": "Anterior",
+    "Next": "Siguiente"
   }
 }

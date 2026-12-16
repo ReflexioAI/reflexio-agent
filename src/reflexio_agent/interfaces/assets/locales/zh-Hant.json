@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "無法載入任務。",
     "Continue from the previous result.": "根據上一次結果繼續。",
     "Next check": "下次檢查",
-    "Choose a file up to 1 MB.": "請選擇不超過 1 MB 的檔案。"
+    "Choose a file up to 1 MB.": "請選擇不超過 1 MB 的檔案。",
+    "Layout": "版面配置",
+    "List": "清單",
+    "Board": "看板",
+    "To do": "待辦",
+    "Move to To do": "移至待辦",
+    "Mark in progress": "標示為進行中",
+    "Show completed": "顯示已完成任務",
+    "Week": "週",
+    "Month": "月",
+    "Previous": "上一頁",
+    "Next": "下一頁"
   }
 }

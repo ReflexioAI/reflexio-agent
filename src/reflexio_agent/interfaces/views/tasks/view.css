@@ -148,3 +148,86 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 
 #taskPanel button.primary { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
 #taskPanel input[type=checkbox] { flex:none; }
+
+/* Layout changes keep the scope toolbar and its actions in place. */
+#tasks:has(#taskGroups:is([data-layout=calendar],[data-layout=board])) .settings-content {
+  width: min(calc(100% - 32px), 1120px);
+}
+.tasks-heading { flex-wrap: wrap; }
+.task-segments { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--accent); gap: 2px; }
+#tasks :is(.task-segments, .calendar-tools, .task-agenda, .task-lane) > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 10px; min-height: 32px; border: none; border-radius: 7px;
+  font-size: .835rem; background: transparent; color: var(--subtle);
+}
+#tasks :is(.task-segments, .calendar-tools, .task-agenda, .task-lane) > button:hover { background: var(--accent); color: var(--ink); }
+#tasks :is(.task-segments, .task-agenda) > button[aria-pressed=true] {
+  background: var(--card); color: var(--ink); box-shadow: 0 1px 4px #0002; font-weight: 550;
+}
+.task-segments svg, .calendar-tools svg, .task-agenda svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+#taskGroups[data-layout=board] {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(265px, 85%), 1fr);
+  overflow-x: auto; scroll-snap-type: x proximity; gap: 14px; padding: 2px 2px 16px;
+}
+.task-lane {
+  scroll-snap-align: start; background: color-mix(in srgb, var(--accent) 48%, transparent);
+  padding: 10px; border-radius: 14px; min-height: 230px;
+}
+#taskGroups .task-lane h3 { margin: 4px 4px 14px; display: flex; align-items: center; gap: 9px; }
+.task-lane h3::before { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--subtle); }
+.task-lane[data-lane="In progress"] h3::before { background: light-dark(#bb7729,#efb569); }
+.task-lane[data-lane=Completed] h3::before { background: light-dark(#438069,#8cbca1); }
+#taskGroups .task-lane li {
+  margin-top: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+  padding: 13px 10px; gap: 8px; box-shadow: 0 1px 2px #00000008;
+}
+#taskGroups [draggable=true] { cursor: grab; }
+#taskGroups .drop-target { outline: 2px solid var(--ring); outline-offset: -2px; background: var(--accent); }
+.calendar-tools, .task-agenda { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; }
+.calendar-tools strong { font-size: 1.075rem; margin-inline-end: auto; }
+.calendar-tools .task-segments { margin-inline-start: 6px; }
+.task-calendar {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); border: 1px solid var(--line); border-radius: 13px;
+  overflow: hidden; background: var(--card); font-variant-numeric: tabular-nums;
+}
+.task-calendar > small { padding: 9px 0; color: var(--subtle); text-align: center; font-size: .78rem; }
+.task-day { cursor: pointer; border-top: 1px solid var(--line); min-height: 88px; padding: 3px; }
+.task-day + .task-day:not(:nth-child(7n+1)) { border-inline-start: 1px solid var(--line); }
+.task-calendar.week .task-day { min-height: 144px; }
+.task-day.outside { background: var(--page); color: var(--subtle); }
+.task-day:has([aria-pressed=true]) { background: color-mix(in srgb, var(--ring) 10%, var(--card)); box-shadow: inset 0 0 0 1px var(--ring); }
+#tasks .task-day button { width: 100%; border: none; padding: 0; background: transparent; color: inherit; font-size: .81rem; }
+#tasks .task-day button:first-child { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.task-day button:first-child span { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; }
+.task-day button:first-child:not([aria-current]):hover span { background: var(--accent); }
+.task-day button[aria-current=date] span { color: var(--on-primary); background: var(--primary); }
+.task-day small { margin-inline-end: 5px; color: var(--subtle); }
+#tasks .task-day .calendar-task {
+  display: block; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-radius: 5px; padding: 4px 6px; margin-top: 2px; font-size: .76rem; background: var(--accent);
+}
+#tasks .calendar-task.done { text-decoration: line-through; color: var(--subtle); }
+#tasks .calendar-task:hover { box-shadow: inset 0 0 0 1px var(--ring); }
+#tasks .task-agenda { justify-content: space-between; margin: 14px 0 0; }
+#tasks .task-agenda h3 { margin: 0 auto 0 0; }
+#taskGroups[data-layout=calendar] > p { color: var(--subtle); font-size: .875rem; }
+@media(max-width: 850px) {
+  #tasks .task-day .calendar-task { display: none; }
+  .task-day, .task-calendar.week .task-day { padding: 0; min-height: 50px; }
+  #tasks .task-day button:first-child { flex-direction: column; min-height: 50px; padding: 4px 0; }
+  .task-day small { margin: 0; color: var(--ring); font-weight: 600; }
+  .calendar-tools strong { flex-basis: 100%; }
+  .calendar-tools .task-segments { margin-inline-start: auto; }
+  #tasks :is(.task-segments,.calendar-tools,.task-agenda,.task-lane) > button { min-height: 40px; padding-inline: 8px; }
+}
+@media(max-width: 540px) {
+  #tasks #taskLayouts button { font-size: 0; gap: 0; width: 44px; }
+  #taskLayouts svg { width: 18px; height: 18px; }
+}
+@media(max-width: 700px) {
+  #taskGroups[data-layout=board] { grid-auto-columns: 87%; }
+  #taskGroups .task-lane li { align-items: start; }
+  #taskGroups .task-lane .task-more { margin-top: -10px; }
+}
