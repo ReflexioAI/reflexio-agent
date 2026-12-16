@@ -1345,7 +1345,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     el("#taskSearch").onclick = () => palette.open("tasks");
     const layouts = el("#taskLayouts");
     const groupsBody = el("#taskGroups");
-    let layout = ["calendar", "board"].includes(localStorage.taskLayout) ? localStorage.taskLayout : "list";
+    let layout = "list";
+    try {
+      const saved = localStorage.getItem("taskLayout");
+      if (saved === "calendar" || saved === "board") layout = saved;
+    } catch { /* Storage may be unavailable in private browsing. */ }
     let selectedDay = "", weekly = false, undated = false, dragging = null;
     for (const [key, label, path] of [
       ["list", "List", "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"],
@@ -1354,7 +1358,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     ]) {
       const pick = button(label, () => {
         layout = key;
-        localStorage.taskLayout = key;
+        try {
+          localStorage.setItem("taskLayout", key);
+        } catch { /* Keep this session's choice when storage is full. */ }
         renderTasks();
       });
       pick.dataset.layout = key;
@@ -1724,7 +1730,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         body.replaceChildren();
         taskItems = [];
       } finally {
-        layouts.inert = taskEditor.inert = taskAdd.inert = body.inert = false;
+        layouts.inert = el("#taskViews").inert;
+        taskEditor.inert = taskAdd.inert = body.inert = false;
         if (action === "create" && !taskEditor.open && !tasks.hidden) taskAdd.focus();
         tasksLoading = false;
       }

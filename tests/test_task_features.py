@@ -801,3 +801,28 @@ def test_task_layouts(chat_page):
     for layout in ["board", "calendar", "list"]:
         q(f"button[data-layout={layout}]").click()
         assert q("#tasks").evaluate("e=>e.scrollWidth<=e.clientWidth")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_failed_save_preserves_task_editor(chat_page):
+    uid = add("Original")
+    q = chat_page.locator
+    q("#openTasks").click()
+    q(".task-body").click()
+    q("#taskName").fill("Draft")
+    change(uid, priority=1)
+    q("#taskFields .primary").click()
+    expect(q("#taskError")).to_contain_text("changed")
+    expect(q("#taskLayouts")).to_have_js_property("inert", True)
+    expect(q("#taskName")).to_have_value("Draft")
+    q("#taskCancel").click()
+    chat_page.evaluate("""() => {
+        const save = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (key === "taskLayout") throw new DOMException("Full", "QuotaExceededError");
+            save.call(this, key, value);
+        };
+    }""")
+    q("button[data-layout=board]").click()
+    expect(q('[data-lane="To do"]')).to_contain_text("Original")
