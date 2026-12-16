@@ -118,8 +118,11 @@ Open **Notes** in the sidebar on desktop, web, or iPhone. Paired devices need
 **Full workspace** access. Search filenames or text, filter by folder or inline
 `#tag`, sort by **Recent**, or star a note to keep it in **Favorites** across
 devices. Use **New note** and enter a path such as `Projects/Launch.md`.
-Select a note and start typing in the Markdown editor. Changes save automatically.
-Choose **Read** for a formatted preview and **Edit** to return to the editor.
+Select a note to read it with formatting. Click a heading, paragraph or list
+item to edit in place. Check off items and follow `[[note links]]`. Changes
+save automatically. Use **⋯ → Markdown** for source edits, including tables,
+code blocks, links and advanced formatting. Choose **⋯ → Read** to return.
+Press Escape or click outside to close.
 Hover over a note or focus it with the keyboard to reveal **⋯**. On touchscreens
 the button stays visible. Use it to read, rename or move, or delete a note.
 Images use paths relative to the note

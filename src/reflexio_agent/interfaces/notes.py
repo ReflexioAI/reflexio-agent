@@ -76,6 +76,22 @@ class NoteRenderer(RendererHTML):
             return alt
 
 
+def wiki_link(state, silent):
+    match = note_search.WIKI.match(state.src, state.pos)
+    if not match:
+        return False
+    if not silent:
+        token = state.push("link_open", "a", 1)
+        token.attrSet("href", "")
+        token.attrSet("data-wiki", match[1])
+        token.attrSet("role", "link")
+        token.attrSet("tabindex", "0")
+        state.push("text", "", 0).content = match[0][2:-2].partition("|")[2] or match[1]
+        state.push("link_close", "a", -1)
+    state.pos = match.end()
+    return True
+
+
 def embed(state, silent):
     """Recognize local Obsidian image embeds without rewriting code spans or fences."""
     if not state.src.startswith("![[", state.pos):
@@ -96,11 +112,48 @@ def embed(state, silent):
 _reader = MarkdownIt("commonmark", {"html": False}, renderer_cls=NoteRenderer)
 _reader.enable(["table", "strikethrough"])
 _reader.inline.ruler.before("image", "embed", embed)
+_reader.inline.ruler.before("link", "wiki", wiki_link)
 
 
 def render_note(root, path, body):
-    return _reader.render(
-        body,
+    # Keep the source outside editable ranges byte-for-byte, including list
+    # markers, indentation, heading syntax and Markdown reference definitions.
+    tokens = _reader.parse(body)
+    lines = body.split("\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line.encode("utf-16-le")) // 2 + 1)
+    for i, token in enumerate(tokens):
+        if token.type != "inline" or not token.map:
+            continue
+        block = tokens[i - 1]
+        if block.type not in {"heading_open", "paragraph_open"}:
+            continue
+        start, end = token.map
+        source = "\n".join(lines[start:end])
+        column = source.rfind(token.content)
+        if column < 0:
+            continue
+        pos = offsets[start] + len(source[:column].encode("utf-16-le")) // 2
+        size = len(token.content.encode("utf-16-le")) // 2
+        if block.hidden:
+            block.hidden = tokens[i + 1].hidden = False
+            block.attrSet("class", "tight")
+        if (
+            token.children
+            and token.children[0].type == "text"
+            and tokens[i - 2].type == "list_item_open"
+            and re.match(r"\[[ xX]\] ", token.content)
+        ):
+            block.attrSet("data-check", token.content[1])
+            token.children[0].content = token.children[0].content[4:]
+            pos += 4
+            size -= 4
+        block.attrSet("data-start", str(pos))
+        block.attrSet("data-size", str(size))
+    return _reader.renderer.render(
+        tokens,
+        _reader.options,
         {
             "root": root,
             "folder": vault.note_parts(path)[:-1],
