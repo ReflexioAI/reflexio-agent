@@ -771,3 +771,38 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
     assert frames[2][0][0]["text"].startswith("Tool observation:")
     assert frames[2][0][1]["type"] == "image_url"
     assert not frames[3]
+
+
+@pytest.mark.unit
+def test_redirect_reserves_budget_for_invalid_response_recovery(monkeypatch):
+    from reflexio_agent.core.capabilities import Steering
+    from reflexio_agent.models import InvalidProviderReply, Requests
+
+    steering = Steering()
+    steering.run = "current"
+    assert steering.offer("current", "Already queued")
+    requests = Requests({"provider": "openai", "base_url": "", "calls": 2}, Mock(), Mock())
+
+    def ask_once(messages, purpose, **kwargs):
+        requests.left -= 1
+        assert not steering.offer("current", "Too late")
+        if requests.left:
+            assert messages[-1]["content"] == "Already queued"
+            raise InvalidProviderReply()
+        return {"reply": "Recovered"}
+
+    monkeypatch.setattr(requests, "_ask_once", ask_once)
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=requests,
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(steering=steering),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+    )
+    assert engine.invoke(env, "Question", "") == "Recovered"
+    assert requests.left == 0

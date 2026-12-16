@@ -59,7 +59,8 @@ separates locating and showing a target from acting on it.
    primary model loop consumes the queue. It includes corrections arriving
    during tools in the next request. A correction received during inference
    discards the pending decision and spends another model call. The queue
-   closes for the final budgeted call or when the answer is accepted.
+   closes when the answer is accepted or only two calls remain, since the
+   provider can spend a second call recovering a malformed response.
 
 ### Future work
 

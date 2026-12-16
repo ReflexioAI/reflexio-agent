@@ -424,7 +424,9 @@ def invoke(env, task, context):
     observation_index = len(messages) - 1
     while True:
         if steering:
-            redirect(last=requests.left <= 1)
+            # Requests.ask may spend one more call recovering a malformed reply.
+            # Only accept new corrections if a replacement decision still fits.
+            redirect(last=requests.left <= 2)
         payload = messages
         if requests.image:
             # A redirected decision still needs the same frame. Keep it attached
