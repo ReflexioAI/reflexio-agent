@@ -1,0 +1,287 @@
+/* exported createLiveCompanion */
+function createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, canShare, busy}) {
+  const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
+  const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
+  const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
+  let selection, active, microphone, reading, speaking = false, opening = false;
+  const request = (action, params = {}) => post("/window-share", {action, ...params});
+  const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
+  const offscreen = () => document.hidden || el("#chat").hidden || el("#companionBar").hidden;
+
+  function suspend(reason = "") {
+    const previous = active;
+    active = null;
+    if (previous) {
+      clearTimeout(previous.timer);
+      void request("stop", {key: previous.key}).catch(() => {});
+      void bridge.request("clear");
+    }
+    image.removeAttribute("src");
+    image.hidden = true;
+    pause.textContent = localize("Resume");
+    label.textContent = reason || localize("Sharing paused");
+    label.title = label.textContent;
+    strip.dataset.state = "paused";
+    stopVoice();
+  }
+
+  function unshare() {
+    selection = null;
+    suspend();
+    strip.hidden = true;
+    choose.hidden = !canShare;
+  }
+
+  async function poll(job) {
+    const timeout = setTimeout(() => {
+      if (active === job) suspend(localize("Sharing timed out. Check the connection."));
+    }, 3000);
+    try {
+      const panel = await bridge.request("panel");
+      if (active !== job) return;
+      if (!panel || offscreen()) return unshare();
+      const frame = await request("poll", {key: job.key, revision: job.revision, panel});
+      if (active !== job) return;
+      if (frame.image) {
+        job.revision = frame.revision;
+        image.src = "data:image/png;base64," + frame.image;
+        image.hidden = false;
+      }
+      if (frame.point) {
+        const [x, y, width, height] = frame.bounds;
+        await bridge.request("point", Math.round(x + frame.point[0] * width / 100),
+          Math.round(y + frame.point[1] * height / 100));
+      } else if (job.marked) await bridge.request("clear");
+      job.marked = !!frame.point;
+      if (active === job) job.timer = setTimeout(() => void poll(job), 420);
+    } catch (error) {
+      if (active === job) suspend(error.message);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function start(windowChoice) {
+    pause.disabled = true;
+    selection = windowChoice;
+    try {
+      const {key} = await request("start", {key: windowChoice.id});
+      if (selection !== windowChoice || offscreen()) {
+        await request("stop", {key});
+        return;
+      }
+      active = {key, revision: ""};
+      choose.hidden = true;
+      strip.hidden = false;
+      strip.dataset.state = "live";
+      label.textContent = localize("Sharing") + " · " + windowChoice.title;
+      label.title = label.textContent;
+      pause.textContent = localize("Pause");
+      await poll(active);
+    } catch (error) {
+      if (selection === windowChoice) {
+        unshare();
+        void showMessagePopup(error.message);
+      }
+    } finally {
+      pause.disabled = false;
+    }
+  }
+  choose.hidden = !canShare;
+  choose.onclick = async () => {
+    if (occupied()) return showMessagePopup(localize("Finish the current recording or attachment first."));
+    choose.disabled = true;
+    try {
+      const choices = await request("list");
+      if (offscreen()) return;
+      if (!choices.length) return showMessagePopup(localize("Open a supported Mac app with a visible, titled window first."));
+      options.replaceChildren(...choices.map(item => new Option(item.title, item.id)));
+      picker.returnValue = "";
+      picker.onclose = () => {
+        if (picker.returnValue === "share" && !offscreen()) void start(choices[options.selectedIndex]);
+      };
+      picker.showModal();
+    } catch (error) {
+      void showMessagePopup(error.message);
+    } finally {
+      choose.disabled = false;
+    }
+  };
+  pause.onclick = () => active ? suspend() : start(selection);
+  el("#liveEnd").onclick = unshare;
+
+  function silence() {
+    if (speaking) window.speechSynthesis.cancel();
+    speaking = false;
+    reading = null;
+  }
+  function stopVoice() {
+    opening = false;
+    silence();
+    const job = microphone;
+    microphone = null;
+    if (job) {
+      job.abort.abort();
+      job.stream?.getTracks().forEach(track => track.stop());
+      job.processor?.disconnect();
+      void job.context?.close();
+    }
+    voice.textContent = localize("Voice chat");
+    voice.setAttribute("aria-pressed", "false");
+    caption.hidden = true;
+    caption.textContent = "";
+  }
+  function end() {
+    if (picker.open) picker.close("cancel");
+    unshare();
+  }
+
+  // Stream speech in complete clauses. Never read an earlier turn or tool output.
+  function reply(rows) {
+    if (!microphone || !reading) return;
+    const run = rows.findLast(row => row.kind === "started")?.run;
+    if (!run || run === reading.before) return;
+    const prompt = rows.findLast(row => row.run === run && ["user", "direction"].includes(row.kind));
+    if (prompt?.data !== reading.prompt) return;
+    if (reading.run && reading.run !== run) return silence();
+    reading.run = run;
+    const final = rows.findLast(row => row.kind === "assistant" && row.run === run);
+    // A correction may reach the journal just before the superseded draft clears.
+    const delegated = rows.some(row => row.run === run && row.kind === "tool_started" &&
+      ["delegate", "workflow"].includes(row.data));
+    if (!final && (reading.redirect || delegated)) return;
+    const text = final?.data ?? rows.findLast(row => row.kind === "draft")?.data ?? "";
+    if (!text || !text.startsWith(reading.said)) return;
+    const tail = text.slice(reading.said.length);
+    const clause = final ? tail : tail.match(/^[\s\S]*[.!?。！？](?:\s|$)/u)?.[0];
+    if (clause && window.speechSynthesis) {
+      const localVoice = window.speechSynthesis.getVoices().find(v => v.localService &&
+        v.lang.startsWith(document.documentElement.lang.split("-")[0]));
+      if (localVoice) {
+        const utterance = new SpeechSynthesisUtterance(clause);
+        utterance.voice = localVoice;
+        speaking = true;
+        window.speechSynthesis.speak(utterance);
+        reading.said += clause;
+      }
+    }
+    if (final) reading = null;
+  }
+
+  async function transcribe(job, final) {
+    job.pending = true;
+    const pcm = new Int16Array(job.blocks.length * 2048);
+    job.blocks.forEach((block, i) => pcm.set(block, i * 2048));
+    try {
+      const response = await api("/dictation", {method: "POST", signal: job.abort.signal,
+        headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}, body: pcm});
+      const data = await response.json();
+      if (microphone !== job) return;
+      if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
+      const text = data.text.trim();
+      if (!job.finishing) caption.textContent = text || localize("Listening…");
+      if (final && text) {
+        const stop = el("#stop");
+        if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
+            offscreen() || draft.value || occupied() || busy() || document.querySelector("dialog[open]")) {
+          stopVoice();
+          return showMessagePopup(text);
+        }
+        draft.value = text;
+        draft.dispatchEvent(new Event("input", {bubbles: true}));
+        if (text.startsWith("/")) return stopVoice();
+        reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
+          redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
+        draft.form.requestSubmit();
+      }
+    } catch (error) {
+      if (microphone === job) {
+        stopVoice();
+        void showMessagePopup(error.message);
+      }
+    } finally {
+      job.pending = false;
+      if (final) {
+        job.blocks = [];
+        job.quiet = job.voiced = 0;
+        job.finishing = false;
+        if (microphone === job) {
+          for (const track of job.stream.getTracks()) track.enabled = true;
+          caption.textContent = localize("Listening…");
+        }
+      } else if (job.finishing && microphone === job) void transcribe(job, true);
+    }
+  }
+
+  // 128 ms blocks. Interim transcripts are display-only. A silence boundary commits speech.
+  function audio(job, samples) {
+    if (job.finishing || microphone !== job) return;
+    const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
+    if (loud) job.voiced++;
+    if (!loud && !job.blocks.length) return;
+    if (loud && job.voiced === 3) silence();
+    if (loud && !job.blocks.length) {
+      const stop = el("#stop");
+      job.run = stop.dataset.run;
+      job.redirect = !stop.hidden;
+      caption.textContent = localize("Listening…");
+    }
+    job.blocks.push(Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768))));
+    job.quiet = loud ? 0 : job.quiet + 1;
+    if (job.blocks.length > 230) {
+      stopVoice();
+      void showMessagePopup(localize("Please pause between requests. No message was sent."));
+    } else if (job.quiet >= 7) {
+      if (job.voiced < 3) {
+        job.blocks = [];
+        job.quiet = job.voiced = 0;
+        return;
+      }
+      job.finishing = true;
+      for (const track of job.stream.getTracks()) track.enabled = false;
+      caption.textContent = localize("Transcribing… Microphone paused");
+      if (!job.pending) void transcribe(job, true);
+    } else if (!job.pending && job.blocks.length % 12 === 0) void transcribe(job, false);
+  }
+
+  voice.hidden = !navigator.mediaDevices?.getUserMedia || !window.AudioContext;
+  voice.onclick = async () => {
+    if (microphone || opening) return stopVoice();
+    if (occupied() || draft.value || (selection && !active)) return showMessagePopup(
+      localize("Finish your draft or resume sharing first."));
+    opening = true;
+    if (!await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback."), localize("Start voice chat")) || !opening || offscreen()) {
+      opening = false;
+      return;
+    }
+    opening = false;
+    const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0};
+    voice.textContent = localize("End voice");
+    voice.setAttribute("aria-pressed", "true");
+    caption.hidden = false;
+    caption.textContent = localize("Starting microphone…");
+    try {
+      const context = job.context = new AudioContext({sampleRate: 16000, sinkId: {type: "none"}});
+      const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true,
+        noiseSuppression: true, ...(localStorage.microphone && {deviceId: {ideal: localStorage.microphone}})}});
+      if (microphone !== job) return stream.getTracks().forEach(track => track.stop());
+      job.stream = stream;
+      const processor = job.processor = context.createScriptProcessor(2048, 1, 1);
+      processor.onaudioprocess = e => audio(job, e.inputBuffer.getChannelData(0));
+      context.createMediaStreamSource(stream).connect(processor);
+      processor.connect(context.destination);
+      await context.resume();
+      if (microphone === job) caption.textContent = localize("Listening…");
+    } catch {
+      if (microphone === job) {
+        stopVoice();
+        void showMessagePopup(localize("Allow microphone access to record."));
+      }
+    }
+  };
+  new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
+  document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
+  bridge.onHidden?.(end);
+  window.addEventListener("pagehide", end);
+  return {end, silence, listening: () => !!microphone, reply, key: () => active?.key};
+}

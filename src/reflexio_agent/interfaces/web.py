@@ -65,6 +65,7 @@ from reflexio_agent.secrets import credential
 from reflexio_agent.subagents import library
 from reflexio_agent.tools import (
     gmail,
+    live_window,
     notifications,
     personal,
     task_assist,
@@ -82,6 +83,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/window-share",
         "/steer",
         "/gmail-send",
         "/interfaces",
@@ -109,6 +111,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/window-share": {"action": str, "key?": str, "panel?": list, "revision?": str},
     "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
     "/interfaces": {"action": str, "name": str, "document?": str},
@@ -165,7 +168,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
-    "/send": {**SESSION_ID, "text": str, "document?": str, "document_data?": str},
+    "/send": {**SESSION_ID, "share?": str, "text": str, "document?": str, "document_data?": str},
     "/retry": {**SESSION_ID, "reply": str},
     "/undo-skill": {"id": str, "event": str},
     "/stop": SESSION_ID,
@@ -326,6 +329,7 @@ def serve(
     preference = internal(root, "appearance")
     chrome = Chrome(root)
     permissions = PermissionRules(root)
+    windows = live_window.Windows(permissions)
     mac_host = operating_system() == "macOS"
 
     def working():
@@ -355,6 +359,7 @@ def serve(
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
+        "/assets/companion.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/palette.js": "text/javascript",
         "/assets/shortcuts.js": "text/javascript",
@@ -1018,11 +1023,29 @@ def serve(
             except ValueError as exc:
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
+            live = None
+            if share_key := args.get("share"):
+                if (
+                    not self.local()
+                    or not mac_apps
+                    or not self.access().administer
+                    or self.path != "/send"
+                ):
+                    return self.reply(403, {})
+                if image or document:
+                    return self.reply(400, {"error": "Stop sharing before attaching a file."})
 
             try:
                 reservation = s.reserve_run()
             except Timeout:
                 return self.reply(409, {"error": "Conversation is busy"})
+
+            if share_key:
+                try:
+                    live = windows.current(share_key).bind(s.id)
+                except (ValueError, InterruptedError) as exc:
+                    reservation.release()
+                    return self.reply(409, {"error": str(exc)})
 
             def request_host(details, check):
                 show_frame("", "", b"")
@@ -1104,6 +1127,7 @@ def serve(
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
                 else "",
                 html_preview=True,
+                live=live,
                 steering=Steering() if access.administer and self.local() else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
@@ -1499,7 +1523,15 @@ def serve(
                     if not 0 < size <= MAX_BYTES or size % 2:
                         return self.reply(413, {"error": "Record up to two minutes at a time."})
                     try:
-                        transcript = transcribe(self.rfile.read(size))
+                        pcm = self.rfile.read(size)
+                        if (
+                            self.local()
+                            and mac_apps
+                            and self.headers.get("X-Reflexio-Voice") == "live"
+                        ):
+                            transcript = transcribe(pcm, live=True)
+                        else:
+                            transcript = transcribe(pcm)
                     except BlockingIOError as exc:
                         return self.reply(409, {"error": str(exc)})
                     except Exception:
@@ -1512,6 +1544,16 @@ def serve(
                         )
                     return self.reply(200, {"text": transcript})
                 args, document_size = self.read_post_body(size)
+                if self.path == "/window-share":
+                    if not self.local() or not mac_apps:
+                        return self.reply(403, {})
+                    try:
+                        result = windows.request(**args)
+                    except (ValueError, InterruptedError) as exc:
+                        return self.reply(409, {"error": str(exc)})
+                    except Exception:
+                        return self.reply(409, {"error": live_window.EXPIRED})
+                    return self.reply(200, result)
                 if self.path == "/interfaces":
                     return self.manage_interface(args)
                 if self.path == "/keep-awake":

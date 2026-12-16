@@ -24,7 +24,8 @@ def host(tmp_path, request):
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
-def speech(pcm):
+def speech(pcm, *, live=False):
+    if live: return "live speech"
     if pcm == b"xx": raise BlockingIOError("busy")
     if pcm == b"yy": raise RuntimeError()
     return "hello"
@@ -77,6 +78,13 @@ if (home() / "test-prompts").exists():
 if (home() / "test-privacy").exists():
     from reflexio_agent.interfaces import mac_privacy
     web.operating_system = lambda: "macOS"
+    from types import SimpleNamespace
+    sessions = []
+    def bind(session):
+        sessions.append(session)
+        if len(set(sessions)) > 1: raise ValueError("wrong session")
+        return SimpleNamespace(share=SimpleNamespace(check=lambda:None))
+    web.live_window.Windows.current = lambda self,key: SimpleNamespace(bind=bind)
     calls = []
     def privacy_status(reminders=True):
         return {"app": "Wave", "automation": "granted" if calls else "not-determined",
@@ -882,3 +890,15 @@ def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
     assert failed.json() == {"error": "Could not reach macOS settings."}
     anonymous = httpx.get(str(host.base_url) + "/mac-permissions", trust_env=False)
     assert anonymous.status_code == 403
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_live_companion_rejects_attachment_before_binding(host):
+    headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "live speech"
+    message = {"share": "selected", "text": "Hello"}
+    image = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+    response = host.post("/send", json=dict(message, image=image))
+    assert response.status_code == 400 and "Stop sharing" in response.json()["error"]
+    assert host.post("/send", json=message).status_code == 200
+    assert host.post("/send", json=message).status_code == 409

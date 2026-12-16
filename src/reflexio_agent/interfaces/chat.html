@@ -69,13 +69,29 @@
   <!-- tasks.page -->
   <!-- notes.page -->
   <!-- settings.options -->
+    <dialog id="livePicker" aria-label="Share one window">
+      <form method="dialog">
+        <strong>Share one window</strong>
+        <p>While sharing, each model request in this chat can include the selected window. Live images stay out of chat history. Replies may describe visible information.</p>
+        <select id="liveOptions" aria-label="Window"></select>
+        <footer><button value="cancel" formnovalidate>Cancel</button><button value="share">Share</button></footer>
+      </form>
+    </dialog>
   <main id="chat">
     <div id="companionBar" hidden>
       <strong>Companion</strong>
       <small id="companionHint" role="status">Esc twice to stop</small>
+      <button id="liveVoice" hidden>Voice chat</button>
+      <button id="liveChoose" hidden>Share window</button>
       <button id="captureArea" title="Preview an area before sending it to your model and saving it in chat">Select area</button>
       <button id="expandChat" title="Return to chat" aria-label="Return to chat"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10V4h6m4 16h6v-6M4 4l16 16"/></svg></button>
     </div>
+    <div id="liveStrip" hidden>
+      <img id="liveImage" hidden alt="Shared window preview">
+      <span id="liveLabel"></span>
+      <button id="livePause">Pause</button><button id="liveEnd">Stop sharing</button>
+    </div>
+    <div id="liveCaption" role="status" hidden></div>
     <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
@@ -263,6 +279,7 @@
   <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
+  <script src="/assets/companion.js"></script>
   <script src="/assets/composer.js"></script>
   <script src="/assets/palette.js"></script>
   <script src="/assets/shortcuts.js"></script>
@@ -1211,6 +1228,7 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        if (!sent || id) companion?.end();
         sessionNoteLink.hidden = true;
         taskView?.clear();
         followLatest = true;
@@ -1597,6 +1615,7 @@
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
+      companion?.reply(rows);
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
@@ -2251,13 +2270,14 @@
     el("#openSearch").onclick = () => palette.open();
     el("#closeSearch").onclick = () => searchDialog.close();
     el("#newChat").onclick = () => {
+      if (!id) companion?.end();
       select("");
       el("article").replaceChildren();
       updateJumpToLatest();
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = () => post("/stop", { id });
+    el("#stop").onclick = () => { companion?.silence(); return post("/stop", { id }); };
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
@@ -2354,6 +2374,8 @@
       }
       try {
         const message = await attachments.message(text);
+        const share = companion?.key();
+        if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
         el("#runActivity").textContent = localize("Sending…");
         el("#runActivity").hidden = false;
@@ -2416,8 +2438,11 @@
         button.disabled = false;
       }
     }
+    let companion;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
+      companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
+        canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
         if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
@@ -2428,6 +2453,7 @@
         } finally {
           resizing = false;
         }
+        if (!open) companion.end();
         bar.hidden = !open;
         document.body.classList.toggle("companion", open);
         draft.focus();
@@ -2463,7 +2489,7 @@
         if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
-          composer.toggleDictation();
+          if (!companion.listening()) composer.toggleDictation();
         }
         if (event.key === "Escape" && !el("#stop").hidden) {
           if (performance.now() - escapeAt < 600) el("#stop").click();
@@ -2490,6 +2516,7 @@
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
       dictation: local && !el("#dictate").hidden ? () => {
+        if (companion?.listening()) return;
         showChat();
         composer.toggleDictation();
       } : null,

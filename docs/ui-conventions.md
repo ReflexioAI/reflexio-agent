@@ -291,3 +291,11 @@ Keep one active chat when switching between compact and full views. Preserve
 the draft, attachments, pending approvals and Stop. Keep a draggable title
 region clear of the Mac window controls. Preview a selection before sending.
 Draw guidance relative to the displayed image so it stays aligned on resize.
+
+### Live input in Companion
+
+Start microphone or window sharing only after an explicit choice. Keep a
+visible status and a labeled stop control next to each active input. Show
+the selected window title and a preview. Clear stale previews and markers
+on interruption. Keep partial speech separate from the editable draft.
+An on-screen guide must ignore clicks and never grant permission to act.

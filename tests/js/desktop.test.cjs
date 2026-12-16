@@ -89,6 +89,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       super();
       this.options = options;
       this.show = mock.fn();
+      for (const name of ["setIgnoreMouseEvents", "setAlwaysOnTop", "showInactive", "destroy", "setPosition"]) this[name] = mock.fn();
       this.focus = mock.fn();
       this.isDestroyed = () => false;
       this.isMinimized = () => false;
@@ -111,7 +112,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   }
   const electron = { screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
-  const mainProcess = { stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
+  const mainProcess = { pid: 1234, stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
   function load(filename) {
     function importModule(id) {
       if (id === "electron") return electron;
@@ -515,8 +516,9 @@ test("only local Mac chat can request a profile position", async () => {
 });
 
 test("Mac Companion scopes selection to the local floating chat and restores bounds", async () => {
-  const { windows: [win], handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
+  const { windows, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
     await start(launch, { platform: "darwin" });
+  const [win] = windows;
   const invoke = handlers.get("reflexio:companion");
   const sender = win.webContents, event = { sender, senderFrame: sender.mainFrame };
   app.getPath = () => require("node:os").tmpdir();
@@ -537,6 +539,15 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "open"), true);
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
+  win.isVisible = win.isFocused = () => true;
+  assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
+  assert.equal(await invoke(event, "point", -100, 60), true);
+  const tip = windows.at(-1);
+  assert.equal(tip.options.focusable, false);
+  assert.deepEqual(tip.setIgnoreMouseEvents.mock.calls[0].arguments, [true]);
+  assert.deepEqual(tip.setPosition.mock.calls[0].arguments, [-129, 31]);
+  await invoke(event, "clear");
+  assert.equal(tip.destroy.mock.calls.length, 1);
   let file;
   execFile.mock.mockImplementation((cmd, args, options, done) => {
     assert.equal(cmd, "/usr/sbin/screencapture");
@@ -554,6 +565,18 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();
+  const interrupt = mock.fn();
+  bridge.onHidden(interrupt);
+  for (const name of ["hide", "minimize"]) {
+    await invoke(event, "open");
+    const before = sender.send.mock.callCount();
+    win.emit(name);
+    const [channel] = sender.send.mock.calls[before].arguments;
+    assert.equal(channel, "reflexio:companion-hidden");
+    ipcRenderer.emit(channel);
+    await invoke(event, "close");
+  }
+  assert.equal(interrupt.mock.callCount(), 2);
   bridge.onToggle(toggle);
   ipcRenderer.emit("reflexio:companion-toggle");
   assert.equal(toggle.mock.callCount(), 1);
