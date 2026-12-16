@@ -945,7 +945,11 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if requests.left and learning_worker is None:
+                    if (
+                        requests.left
+                        and learning_worker is None
+                        and config["provider"] != "kimi-code"
+                    ):
                         learn()
                     if not demo and not session.has_title():
                         # Keep the opening topic when a later turn supplies the title.
@@ -966,7 +970,12 @@ def run(
             if title_worker is not None and conversation is not None:
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)
-            if learning_worker is not None and not (tune or extract_only) and requests.left:
+            if (
+                learning_worker is not None
+                and not (tune or extract_only)
+                and requests.left
+                and config["provider"] != "kimi-code"
+            ):
                 try:
                     learning_worker.submit(learn)
                 except RuntimeError:

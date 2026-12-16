@@ -7,6 +7,7 @@ import httpx
 from pydantic_core import from_json
 
 from reflexio_agent.configuration import official_endpoint
+from reflexio_agent.configuration.providers import PROVIDERS, check_key
 from reflexio_agent.models import anthropic, chatgpt
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
@@ -44,7 +45,9 @@ class Requests:
 
     def conversation_title(self, conversation):
         provider = self.config["provider"]
-        if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+        if provider in PROVIDERS:
+            model = PROVIDERS[provider].title
+        elif provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
@@ -166,7 +169,20 @@ class Requests:
         effort = "low" if purpose == "title" else self.config.get("effort", "default")
         if purpose == "search_rewrite" and "low" in MODELS[self.config["provider"]].get(model, ()):
             effort = "low"
-        if claude:
+        provider = self.config["provider"]
+        if provider in PROVIDERS:
+            check_key(provider, self.secret)
+            headers["User-Agent"] = "Reflexio-Agent"
+            # JSON mode isn't portable. The agent prompts for and validates one JSON object.
+            payload.pop("response_format")
+            if model == "MiniMax-M3" or provider == "deepseek":
+                payload["thinking"] = {"type": "disabled"}
+            else:
+                # Reasoning models count internal tokens against the output limit.
+                payload["max_tokens"] = 4096 if purpose == "title" else 8192
+                if effort in MODELS[provider].get(model, ()):
+                    payload["reasoning_effort"] = effort
+        elif claude:
             payload = anthropic.payload(model, messages, effort)
             if purpose == "title":
                 payload.update(thinking={"type": "disabled"}, max_tokens=64)
@@ -221,6 +237,10 @@ class Requests:
                         raise ValueError(
                             f"Invalid provider event for {purpose}. Action was not dispatched."
                         ) from exc
+                    if provider in PROVIDERS and data.get("error"):
+                        raise ValueError(
+                            "The provider interrupted the response. Check your key and quota."
+                        )
                     if plan and data.get("type") == "codex.rate_limits":
                         provider_usage.record(
                             self.usage_connection, time.time(), provider_usage.stream_limits(data)
@@ -274,6 +294,7 @@ class Requests:
                 if (
                     claude
                     or responses_api
+                    or provider in PROVIDERS
                     or purpose in {"host_review", "search_rewrite", "session_note", "task_parse"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")

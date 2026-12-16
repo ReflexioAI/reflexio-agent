@@ -162,8 +162,18 @@ serve(0, True, "")
                 usage_switch.check()
                 bar.wait_for()
                 claude = page.get_by_role("region", name="Claude API key")
-                assert claude.get_by_role("button").count() == 1
-                claude.get_by_role("button", name="Set up API key").click()
+                picker = page.locator("#newProvider")
+                picker.select_option("minimax-plan")
+                assert "sk-cp" in page.locator("#providerKeyHint").inner_text()
+                page.get_by_label("New API key").fill("fixture")
+                picker.select_option("kimi-code")
+                assert page.get_by_label("New API key").input_value() == ""
+                assert "interactive" in page.locator("#providerKeyHint").inner_text()
+                picker.select_option("glm")
+                assert "Coding Plan" in page.locator("#providerKeyHint").inner_text()
+                picker.select_option("deepseek")
+                assert page.locator("#providerKeyHint").is_hidden()
+                picker.select_option("anthropic")
                 page.get_by_label("New API key").fill("sample-claude-key")
                 page.get_by_role("button", name="Save key and use").click()
                 claude.get_by_role("button", name="System default Active").wait_for()
@@ -403,7 +413,7 @@ def test_wizard_cancels_or_activates_an_existing_account(monkeypatch, choices, a
 @pytest.mark.unit
 def test_wizard_reprompts_until_cancelled(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    answers = iter(["", "4", "Q"])
+    answers = iter(["", "999", "Q"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
     monkeypatch.setattr(cli_setup, "configure", lambda *args, **kwargs: pytest.fail("configured"))
     assert cli_setup.wizard() is False

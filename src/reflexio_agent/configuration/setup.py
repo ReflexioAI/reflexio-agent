@@ -14,8 +14,10 @@ from reflexio_agent.configuration import (
     home,
     official_endpoint,
     read_config,
+    selected_slot,
     settings,
 )
+from reflexio_agent.configuration.providers import PROVIDERS, check_key
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.models.codex_quota import host_reading, matching_usage, provider_usage
 from reflexio_agent.models.usage import connection_id, record, response_limits, snapshot
@@ -25,6 +27,7 @@ LABELS = {
     "chatgpt": "ChatGPT subscription",
     "openai": "OpenAI API key",
     "anthropic": "Claude API key",
+    **{k: spec.label for k, spec in PROVIDERS.items()},
 }
 ENDPOINTS = OFFICIAL_ENDPOINTS
 
@@ -32,7 +35,7 @@ ENDPOINTS = OFFICIAL_ENDPOINTS
 def account(provider):
     if provider == "chatgpt":
         return "chatgpt:" + chatgpt.host()
-    return ENDPOINTS[provider]
+    return credential_slot({}, provider, ENDPOINTS[provider])
 
 
 CUSTOM = "CLI-managed endpoint. Use reflexio-agent key set."
@@ -50,7 +53,7 @@ def setup_key(provider, slot, current):
     key = account(provider)
     if slot:
         return key + ":" + slot
-    if provider != "chatgpt":
+    if provider != "chatgpt" and provider not in PROVIDERS:
         profile = (
             current
             if provider == current["provider"]
@@ -124,6 +127,8 @@ def configure(provider, action, value: str | bool = "", account_id=None, name=""
         or action not in {"activate", "connect", "remove", "add"}
     ):
         raise ValueError("Unknown connection or action")
+    if action in {"connect", "add"}:
+        check_key(provider, value.strip())
     with FileLock(internal(home(), "accounts.lock")):
         current = settings()
         if custom_endpoint(provider, current):
@@ -249,8 +254,7 @@ def usage_report(current, session_key="", *, refresh=False):
                 key = account(provider) if provider == "chatgpt" else endpoint
                 selected_key = credential_slot(current, provider, key)
                 saved = credential("get", selected_key)
-                if selected_key != key:
-                    slot = current["selected_accounts"][provider]
+                if slot := selected_slot(current, provider, key):
                     name = current.get("accounts", {}).get(provider, {}).get(slot)
             if saved:
                 if provider == "chatgpt":
