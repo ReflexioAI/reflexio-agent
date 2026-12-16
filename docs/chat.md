@@ -198,7 +198,9 @@ the host's `config.yaml` to disable the tool. This leaves saved memory and
 manual chat search available. Forgetting a memory leaves the original chat
 intact. Archive that chat to exclude it from future searches by the agent.
 
-Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
+Press `/` outside a text field, use Cmd+K (Ctrl+K on Windows and Linux), or select the magnifying glass beside the sidebar toggle. In the message box, `/` still starts a chat command.
+
+Search opens with **Settings**, **Tasks** or **Notes** selected on those pages. **Sessions** opens **Chats**. Other pages start on **All**. Choose **All** to broaden a search without retyping. Notes results require workspace access and the Notes page. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
 
 Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. On touchscreens, open the sidebar, tap the magnifying glass and choose **Find in this chat**. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
 

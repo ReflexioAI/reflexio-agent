@@ -10,7 +10,7 @@
   <div class="sidebar-toolbar">
     <span>Reflexio</span>
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
-    <button id="openSearch" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
+    <button id="openSearch" aria-keyshortcuts="/" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
     <button type="button" id="toolbarNewChat" aria-label="New chat" title="New chat" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg></button>
   </div>
   <aside id="sidebar">
@@ -249,7 +249,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -879,6 +879,7 @@
       previous = "";
       taskView?.access();
       notesView?.access();
+      if (!workspace && searchDialog.open) searchDialog.close();
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       else {
@@ -2203,6 +2204,7 @@
       list: el("#searchResults"),
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
+      searchNotes: query => notesView.search(query),
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
         const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
@@ -2248,7 +2250,15 @@
         })),
       ],
     });
-    el("#openSearch").onclick = () => palette.open();
+    function openSearch() {
+      let scope = "all";
+      if (el("#settingsSidebar:not([hidden])")) scope = "settings";
+      else if (el("#tasks:not([hidden])")) scope = "tasks";
+      else if (el("#notesPage:not([hidden])")) scope = "notes";
+      else if (el('#dashboardSidebar:not([hidden]) [data-collection=sessions][aria-current=page], #sessionNotePage:not([hidden])')) scope = "chats";
+      palette.open(scope);
+    }
+    el("#openSearch").onclick = openSearch;
     el("#closeSearch").onclick = () => searchDialog.close();
     el("#newChat").onclick = () => {
       select("");
@@ -2479,7 +2489,7 @@
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
-        search: () => palette.open(),
+        search: openSearch,
         find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },
         focus: () => { showChat(); draft.focus(); },

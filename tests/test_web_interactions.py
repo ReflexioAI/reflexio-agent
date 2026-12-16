@@ -1018,6 +1018,65 @@ def test_select_chevrons_have_a_shared_inset(chat_page: Page):
     expect(selects.first).to_have_css("background-image", "none")
 
 
+def test_slash_search_tracks_the_page_and_respects_editors(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.tools import vault
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    assert root
+    (root / "inventory.md").write_text("# Inventory\n\nBasil seedlings")
+    page = chat_page
+    query = page.locator("#searchQuery")
+    active = page.locator('#searchScopes [aria-pressed="true"]')
+
+    def slash(scope):
+        page.keyboard.press("/")
+        expect(query).to_be_focused()
+        expect(query).to_have_value("")
+        expect(active).to_have_attribute("data-scope", scope)
+
+    draft = page.locator("#chat textarea")
+    draft.press("/")
+    expect(draft).to_have_value("/")
+    expect(query).to_be_hidden()
+    page.locator("#openSearch").focus()
+    slash("all")
+    query.press("/")
+    expect(query).to_have_value("/")
+    query.press("Escape")
+    page.get_by_role("button", name="Open settings").click()
+    slash("settings")
+    query.fill("voice")
+    page.locator("[data-scope=all]").click()
+    expect(query).to_have_value("voice")
+    query.press("Escape")
+    page.keyboard.press("Control+k")
+    expect(active).to_have_attribute("data-scope", "settings")
+    query.press("Escape")
+    page.get_by_role("button", name="Back to chat").click()
+    page.locator("#sidebarDashboard").click()
+    page.locator('[data-collection="sessions"]').click()
+    slash("chats")
+    query.press("Escape")
+    page.locator("#dashboardBack").click()
+    page.locator("#openTasks").click()
+    expect(page.locator("[data-scope=tasks]")).not_to_have_attribute("hidden", "")
+    slash("tasks")
+    query.press("Escape")
+    page.locator("#openNotes").click()
+    expect(page.locator("#noteList")).to_contain_text("inventory")
+    page.locator("#openSearch").click()
+    expect(active).to_have_attribute("data-scope", "notes")
+    query.press("Escape")
+    slash("notes")
+    query.fill("seedlings")
+    expect(page.locator("#searchResults .palette-row")).to_contain_text("inventory")
+    query.press("Enter")
+    expect(page.locator("#noteReader")).to_contain_text("Basil seedlings")
+    page.keyboard.press("/")
+    expect(query).to_be_hidden()
+
+
 def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page = chat_page
     dialog = page.get_by_role("dialog", name="Search")
@@ -1064,6 +1123,11 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     )
     page.get_by_role("textbox", name="Message").fill("")
 
+    def search_all_from_settings():
+        page.get_by_role("button", name="Open settings").click()
+        page.keyboard.press("Control+k")
+        dialog.locator("[data-scope=all]").click()
+
     # Installed skills are listed, and choosing a command from Settings returns to chat.
     page.route(
         "**/skills",
@@ -1071,8 +1135,7 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
             json=[{"name": "weekly-review", "description": "Plan the week"}]
         ),
     )
-    page.get_by_role("button", name="Open settings").click()
-    page.keyboard.press("Control+k")
+    search_all_from_settings()
     query.fill("weekly")
     expect(dialog.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
     query.press("Enter")
@@ -1081,26 +1144,22 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     expect(page.get_by_role("textbox", name="Message")).to_be_focused()
 
     # Actions that need the chat leave Settings first.
-    page.get_by_role("button", name="Open settings").click()
-    page.keyboard.press("Control+k")
+    search_all_from_settings()
     query.fill("attach")
     with page.expect_file_chooser():
         query.press("Enter")
     expect(page.get_by_role("textbox", name="Message")).to_be_visible()
-    page.get_by_role("button", name="Open settings").click()
-    page.keyboard.press("Control+k")
+    search_all_from_settings()
     query.fill("new chat")
     query.press("Enter")
     expect(page.get_by_role("textbox", name="Message")).to_be_visible()
-    page.get_by_role("button", name="Open settings").click()
-    page.keyboard.press("Control+k")
+    search_all_from_settings()
     query.fill("view all chats")
     query.press("Enter")
     expect(page.get_by_role("heading", name="Sessions", level=1)).to_be_visible()
     expect(page.locator("#settingsSidebar")).to_be_hidden()
     page.get_by_role("button", name="Back to chat").click()
-    page.get_by_role("button", name="Open settings").click()
-    page.keyboard.press("Control+k")
+    search_all_from_settings()
     query.fill("toggle sidebar")
     query.press("Enter")
     expect(page.locator("#settingsSidebar")).to_be_hidden()
