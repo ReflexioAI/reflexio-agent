@@ -9,7 +9,7 @@
 #chromeHeading + .settings-hint, #profilePrivacy { margin-block-end: 12px; }
 .settings-connected p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .settings-connected .settings-actions { margin-top: 14px; }
-.settings-connected + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.settings-connected + #chromeSetup:not([hidden]) { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--divider); }
 .settings-badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
   background: light-dark(hsl(140 40% 88%), hsl(140 30% 18%)); color: light-dark(hsl(140 50% 22%), hsl(140 45% 72%)); font-size: .8125rem; font-weight: 500;
@@ -23,7 +23,7 @@
 .settings-row .settings-status:empty { display: block; }
 .settings-group { padding-block: 0; }
 .settings-group > :is(.settings-group-heading, .settings-choice, .settings-row) { padding-block: 10px; }
-.settings-group > :not([hidden]) ~ :is(.settings-choice, .settings-row) { border-block-start: 1px solid var(--line); }
+.settings-group > :not([hidden]) ~ :is(.settings-choice, .settings-row) { border-block-start: 1px solid var(--divider); }
 .settings-group-heading h2 { margin: 0; }
 .settings-choice { display: grid; align-items: center; gap: 8px 16px; }
 .settings-choice > div { min-width: 0; }
@@ -58,10 +58,10 @@
 .avatar-editor .avatar { width: 54px; height: 54px; font-size: 1.15rem; }
 .upload { position: relative; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
 .upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.settings-page .access-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--divider); }
 .access-rule span { min-width: 0; overflow-wrap: anywhere; }
 .site-rule-form .settings-choice { margin-top: 12px; }
-#sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--line); }
+#sitePermissions .settings-choice { padding-block: 10px; border-top: 1px solid var(--divider); }
 #addSiteRule + #sitePermissions:not(:empty) { margin-top: 16px; }
 /* Status first, like a health check: icon, one-line state with a badge, then what it means. */
 .status-card { display: flex; align-items: flex-start; gap: 12px; }
@@ -80,7 +80,7 @@
 #macPermissionList { display: grid; list-style: none; padding: 0 14px; margin: 0; container-type: inline-size; }
 #macPermissionList:empty { display: none; }
 .permission-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
-.permission-row + .permission-row { border-top: 1px solid var(--line); }
+.permission-row + .permission-row { border-top: 1px solid var(--divider); }
 .permission-row > div:first-child { min-width: 0; }
 .permission-row .settings-hint { margin: 2px 0 0; }
 .permission-title strong { overflow-wrap: anywhere; }
@@ -103,7 +103,7 @@
 #dictationShortcutStatus:empty { display: none; }
 #shortcutList { margin-top: 12px; }
 #shortcutList[inert] .shortcut-controls { opacity: .55; }
-.shortcut-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.shortcut-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--divider); }
 .shortcut-row h2 { margin: 0; font-size: .875rem; font-weight: 600; }
 .shortcut-row .settings-hint { margin: 4px 0 0; }
 .shortcut-controls { display: flex; align-items: center; gap: 4px; }

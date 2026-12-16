@@ -61,6 +61,27 @@ Check that switching Tasks between List, Calendar and Board keeps both edges
 fixed. Compare pages with the sidebar open and closed, on a wide desktop and
 a phone. Check that the page itself never scrolls horizontally.
 
+## Cards and overlays
+
+Keep the page visually continuous in both themes. Group related content with
+spacing first. Give a self-contained item such as an email draft or a set of
+preferences one outline. Separate rows inside it with inset dividers. Avoid
+stacking outlined boxes inside one another.
+
+- Use the shared card rule in `assets/chat.css` for in-flow groups. Cards match
+  `--surface-page` through `--surface-card`, with a 1 px `--border-subtle`,
+  `--radius-card` (14 px) and no shadow. Use `--divider` for internal rules.
+- Keep short code or command areas legible with `--surface-inset`. Use
+  `--surface-hover` for feedback and `--surface-selected` for persistent choices.
+  Keep field outlines, primary actions, warnings and keyboard cues distinct.
+- Floating menus use an opaque `--surface-elevated`, `--border-default` and
+  `--shadow-overlay`. Document dialogs can keep the page color over a backdrop.
+  Sticky controls must match the surface they cover and hide text underneath.
+
+Check light and dark themes at phone and desktop widths. Verify that internal
+rules are quieter than outer edges, controls remain identifiable and menus
+are legible over text.
+
 ## Page headings
 
 Start each Settings page and Dashboard collection with a `.page-intro` that
@@ -82,7 +103,7 @@ and description on the left and its control or action on the right.
 | --- | --- |
 | Navigation | Group destinations under short, sentence-case labels. Use one small line icon and a text label per destination. Mark the active destination with a filled background and `aria-current="page"`. Keep **Back to chat** above the destinations. On narrow screens, use a horizontally scrollable strip in the same order. |
 | Page | Use `.settings-pane` for a single scroll area and `.settings-content` for the [shared page width](#page-width). Keep detailed guidance alongside the setting it explains. |
-| Card | Use `.settings-card` for one group of related content on a slightly raised surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
+| Card | Use `.settings-card` for one group of related content on the page surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
 | Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
 | Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |
 | Icons and status | Use icons to identify destinations, communicate a meaningful status, or represent a familiar compact action. Keep decorative icons out of the accessible name. Give icon-only buttons a visible tooltip and accessible name. Put help beside its setting and use `.settings-status` for feedback. |

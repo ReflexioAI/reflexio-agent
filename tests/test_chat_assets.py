@@ -679,3 +679,19 @@ def test_search_palette_without_matches_ignores_navigation_keys(chat_page: Page)
     expect(query).to_be_focused()
     query.press("Escape")
     expect(dialog).to_be_hidden()
+
+
+def test_cards_share_the_page_surface_in_both_themes(chat_page: Page):
+    page = chat_page
+    page.locator("#sidebarSettings").click()
+    card = page.locator(".settings-card:visible").first
+    expect(card).to_be_visible()
+    for theme in ("light", "dark"):
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        canvas = page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor")
+        for item in (card, page.locator("#hostApproval"), page.locator("#previewOpen")):
+            expect(item).to_have_css("background-color", canvas)
+            expect(item).to_have_css("box-shadow", "none")
+        menu = page.locator("#taskFilters")
+        expect(menu).not_to_have_css("background-color", canvas)
+        expect(menu).not_to_have_css("box-shadow", "none")
