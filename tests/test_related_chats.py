@@ -135,10 +135,19 @@ def test_recall_prefers_correction_and_excludes_attachment_turns(chat):
         if run == "file":
             source.add(run, "document_attachment", {"name": "agenda.md"})
         source.add(run, "direction", "The orchard meeting is on Tuesday.")
+        source.add(run, "direction", "Actually Wednesday.")
         source.add(run, "direction", "Use Lyon as the venue.")
         source.add(run, "finished", "complete")
-    messages = list(related.messages(source.log))
-    assert [e["data"] for e in messages] == [
-        "The orchard meeting is on Tuesday.",
-        "Use Lyon as the venue.",
-    ]
+    assert len(list(related.messages(source.log))) == 1
+    for query in ("orchard Tuesday", "Lyon venue", "orchard Monday"):
+        [result] = related.related(chat, query)
+        assert "Actually Wednesday." in result["excerpt"]
+        assert "Use Lyon as the venue." in result["excerpt"]
+        assert len(result["excerpt"]) <= 500
+
+    source.add("long", "started", {})
+    source.add("long", "user", "Superseded Boston plan. " + "x" * 500)
+    source.add("long", "direction", "Visit Paris.")
+    source.add("long", "finished", "complete")
+    assert not related.related(chat, "Boston")
+    assert related.related(chat, "Paris")[0]["excerpt"] == "Visit Paris."

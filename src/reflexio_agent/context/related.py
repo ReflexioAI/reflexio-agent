@@ -8,11 +8,12 @@ from uuid import UUID
 
 from reflexio_agent.context.lexical import _runs
 from reflexio_agent.conversation_learning import ATTACHED
-from reflexio_agent.core.sessions import run_completed
+from reflexio_agent.core.sessions import CORRECTION, run_completed
 
 # Limit both disk reads and the amount of historical text sent to a provider.
 MAX_CHATS = 50
 TAIL = 256 * 1024
+MAX_EXCERPT = 500
 STOP = set(
     "about and are can did for from have how our that the this what when where with you".split()
 )
@@ -60,17 +61,15 @@ def messages(path):
             if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
                 users[run] = [event]
         elif event["kind"] == "direction" and run in users:
-            # Skip the superseded request but retain independently citable corrections.
             if ATTACHED.search(event["data"]):
                 users.pop(run)
                 continue
-            if users[run][0]["kind"] == "user":
-                users[run].clear()
             users[run].append(event)
         elif event["kind"] in ("attachment", "document_attachment"):
             users.pop(run, None)
         elif run_completed(event) and run in users:
-            yield from users.pop(run)
+            turn = users.pop(run)
+            yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
 
 
 def related(session, query):
@@ -84,9 +83,25 @@ def related(session, query):
                 if event["id"] in seen:
                     continue
                 seen.add(event["id"])
-                for part in re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", event["data"]):
+                data = event["data"]
+                # Retry embeds the corrections in one prompt. For both formats,
+                # score and cite the ordered revisions together.
+                if event["kind"] == "direction" or CORRECTION in data:
+                    # Trim oldest revisions first. Never drop a later correction
+                    # to fit a matching but superseded fact.
+                    revisions = data.split(CORRECTION)
+                    text = revisions.pop()
+                    while (
+                        revisions
+                        and len(revisions[-1]) + len(CORRECTION) + len(text) <= MAX_EXCERPT
+                    ):
+                        text = revisions.pop() + CORRECTION + text
+                    parts = [text]
+                else:
+                    parts = re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", data)
+                for part in parts:
                     text = part.strip()
-                    if not 0 < len(text) <= 500 or text.endswith(("?", "？")):
+                    if not 0 < len(text) <= MAX_EXCERPT or text.endswith(("?", "？")):
                         continue
                     score = len(wanted & terms(text))
                     if score >= min(2, len(wanted)):

@@ -21,6 +21,7 @@ RUN_LOCK_FILE = "run.lock"
 DRAFT_FILE = "partial.txt"
 TITLE_FILE = "title.txt"
 RUN_COMPLETE = "complete"
+CORRECTION = "\n\nUser correction: "
 
 
 def conversation_role(event):
@@ -212,7 +213,7 @@ class Session:
                 # Keep the exact file section at the end for extraction and redaction.
                 size = self.retry_document(event_id).get("section_size", 0)
                 boundary = len(prompt) - size if 0 < size <= len(prompt) else len(prompt)
-                corrections = "".join("\n\nUser correction: " + text for text in changes)
+                corrections = "".join(CORRECTION + text for text in changes)
                 prompt = prompt[:boundary] + corrections + prompt[boundary:]
 
             image = next(
