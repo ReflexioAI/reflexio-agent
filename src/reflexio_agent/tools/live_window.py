@@ -198,7 +198,11 @@ class Windows:
         for app, pid in mac.running().items():
             if app in WECHAT_APPS or self.rules.read()["apps"].get(app) == "block":
                 continue
-            for window in mac.windows(pid):
+            try:
+                windows = mac.windows(pid)
+            except ValueError:
+                continue
+            for window in windows:
                 try:
                     identity = mac.identify(pid, window)
                     key = uuid4().hex

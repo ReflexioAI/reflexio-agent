@@ -106,3 +106,10 @@ def test_permissions_and_selection(windows, monkeypatch):
     monkeypatch.setattr(live.mac_control, "access", dict)
     with pytest.raises(ValueError, match="Permissions"):
         windows.request("list")
+
+
+def test_unresponsive_app_does_not_hide_others(windows):
+    mac = live.mac_control.Mac()
+    mac.running.return_value = {"Calendar": 3, "TextEdit": 1}
+    mac.windows.side_effect = [ValueError("not responding"), ["editor"]]
+    assert start(windows)

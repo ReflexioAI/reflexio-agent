@@ -4071,7 +4071,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     page.add_init_script("""
-      window.reflexioCompanion = {onToggle() {}, request: async () => true};
+      window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
+        request: async () => true};
       window.AudioContext = class {
         createScriptProcessor() {return window.proc = {connect(){}, disconnect(){}}}
         createMediaStreamSource(){return {connect(){}}}
@@ -4096,7 +4097,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     voice.click(timeout=3000)
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
-    words = iter(["Tentative", "Final message", "Change course", "Keep both"])
+    words = iter(["Tentative", "Final message", "Change course", "Too late", "Keep both"])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
     expect(caption).to_have_text("Tentative")
@@ -4104,13 +4105,14 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(7,0)")
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Final message")
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
-    page.evaluate("blocks(3,.3)")
-    assert page.evaluate("window.cancelled")
+
     session = Session(page.evaluate("localStorage.session"))
     session.add("next", "started", {})
     session.add("next", "user", "Original")
     session.write_draft("Old answer.")
     expect(page.locator("#stop")).to_be_visible()
+    page.evaluate("blocks(3,.3)")
+    assert page.evaluate("window.cancelled")
     page.route("**/steer", lambda route: route.fulfill(json={}))
     with page.expect_request("**/steer") as sent:
         page.evaluate("blocks(7,0)")
@@ -4122,8 +4124,19 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("next", "assistant", "New answer.")
     session.add("next", "finished", "complete")
     page.wait_for_function("spoken.join('').includes('New answer.')", timeout=4000)
+    session.add("later", "started", {})
+    session.add("later", "user", "Another request")
+    expect(page.locator("#stop")).to_be_visible()
     page.evaluate("blocks(3,.3)")
+    session.add("later", "finished", "complete")
+    expect(page.locator("#stop")).to_be_hidden()
+    page.evaluate("blocks(7,0)")
+    expect(page.get_by_text("Too late", exact=True)).to_be_visible()
+    page.locator("dialog[open] button").last.click()
     voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    page.evaluate("blocks(3,.3);hidePanel()")
     expect(caption).to_be_hidden()
     assert page.evaluate("window.stopped")
     page.evaluate("blocks(7,0)")
@@ -4145,7 +4158,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.get_by_text("Please pause between requests.", exact=False)).to_be_visible()
     page.locator("dialog[open] button").last.click()
     expect(caption).to_be_hidden()
-    expect(page.locator("section[data-kind=user]")).to_have_count(3)
+    expect(page.locator("section[data-kind=user]")).to_have_count(4)
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")

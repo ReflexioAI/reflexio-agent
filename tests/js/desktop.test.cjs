@@ -565,6 +565,18 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();
+  const interrupt = mock.fn();
+  bridge.onHidden(interrupt);
+  for (const name of ["hide", "minimize"]) {
+    await invoke(event, "open");
+    const before = sender.send.mock.callCount();
+    win.emit(name);
+    const [channel] = sender.send.mock.calls[before].arguments;
+    assert.equal(channel, "reflexio:companion-hidden");
+    ipcRenderer.emit(channel);
+    await invoke(event, "close");
+  }
+  assert.equal(interrupt.mock.callCount(), 2);
   bridge.onToggle(toggle);
   ipcRenderer.emit("reflexio:companion-toggle");
   assert.equal(toggle.mock.callCount(), 1);

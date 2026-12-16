@@ -106,8 +106,12 @@ app.whenReady().then(async () => {
       timeout = setTimeout(clearPointer, 1200);
       return true;
     }
-    win.on("hide", clearPointer);
-    win.on("minimize", clearPointer);
+    function interrupt() {
+      clearPointer();
+      if (original && !win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
+    }
+    win.on("hide", interrupt);
+    win.on("minimize", interrupt);
     function restore() {
       clearPointer();
       if (!original) return;

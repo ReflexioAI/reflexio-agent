@@ -147,7 +147,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     reading.run = run;
     const final = rows.findLast(row => row.kind === "assistant" && row.run === run);
     // A correction may reach the journal just before the superseded draft clears.
-    if (reading.redirect && !final) return;
+    const delegated = rows.some(row => row.run === run && row.kind === "tool_started" &&
+      ["delegate", "workflow"].includes(row.data));
+    if (!final && (reading.redirect || delegated)) return;
     const text = final?.data ?? rows.findLast(row => row.kind === "draft")?.data ?? "";
     if (!text || !text.startsWith(reading.said)) return;
     const tail = text.slice(reading.said.length);
@@ -179,14 +181,15 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       const text = data.text.trim();
       if (!job.finishing) caption.textContent = text || localize("Listening…");
       if (final && text) {
-        if (offscreen() || draft.value || occupied() || busy() || document.querySelector("dialog[open]")) {
+        const stop = el("#stop");
+        if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
+            offscreen() || draft.value || occupied() || busy() || document.querySelector("dialog[open]")) {
           stopVoice();
           return showMessagePopup(text);
         }
         draft.value = text;
         draft.dispatchEvent(new Event("input", {bubbles: true}));
         if (text.startsWith("/")) return stopVoice();
-        const stop = el("#stop");
         reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
           redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
         draft.form.requestSubmit();
@@ -218,6 +221,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (!loud && !job.blocks.length) return;
     if (loud && !job.blocks.length) {
       silence();
+      const stop = el("#stop");
+      job.run = stop.dataset.run;
+      job.redirect = !stop.hidden;
       caption.textContent = localize("Listening…");
     }
     job.blocks.push(Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768))));
@@ -275,6 +281,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   };
   new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
+  bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
   return {end, silence, listening: () => !!microphone, reply, key: () => active?.key};
 }
