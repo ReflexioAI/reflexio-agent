@@ -15,7 +15,7 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
 #noteList strong { font-weight: 550; font-size: .875rem; }
 #noteList small, #noteState, #notesStatus { font-size: 13px; font-weight: 400; color: var(--subtle); }
 #notesStatus:empty { display: none; }
-#noteList button[aria-pressed], #noteClose { font-size: 21px; color: var(--subtle); }
+#noteList button[aria-pressed], #noteMore { font-size: 21px; color: var(--subtle); }
 #noteList button[aria-pressed=true] { color: var(--primary); }
 #noteList .note-more { color: var(--subtle); font: 600 24px/1 system-ui; }
 #noteList .note-more:hover, #noteList .note-more:focus-visible { background: var(--accent); color: var(--ink); }
@@ -30,15 +30,33 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
 #noteEditor { box-sizing: border-box; width: min(760px, 96vw); height: min(740px, 90dvh); border-radius: 16px; background: var(--page); color: var(--ink); border: 1px solid var(--line); padding: 16px; }
 #noteEditor[open] { display: flex; flex-direction: column; gap: 10px; }
 #noteEditor::backdrop { background: rgb(0 0 0 / 40%); }
-#noteEditor #notePath, #noteState { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+#noteEditor #notePath { flex: 1; min-width: 120px; overflow-wrap: anywhere; }
 #notePath:read-only { background: transparent; border-color: transparent; font-weight: 600; }
 #noteText { max-height: none; flex: 1; min-height: 100px; resize: none; line-height: 1.65; background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 14px; border-radius: 10px; }
 #noteDelete { color: light-dark(#ae211b, #ff847a); }
-#noteReader { flex: 1; min-height: 0; overflow: auto; padding: 10px; }
+#noteEditor #noteMore { position: absolute; inset: 10px 12px auto auto; width: 40px; height: 40px; padding: 0; border-radius: 50%; font: 600 24px/1 system-ui; background: var(--page); }
+#noteEditor #noteMore:hover { background: var(--accent); }
+#noteEditor #noteMenu { width: min(216px, 90vw); max-height: 72dvh; overflow: auto; color: var(--ink); }
+#noteMenu #noteDelete { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+#noteNaming { margin-right: 46px; }
+#noteState:empty { display: none; }
+#noteState { overflow-wrap: anywhere; }
+#noteScroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 36px; }
+#noteReader { padding-bottom: 20px; overflow: visible; }
+#noteReader > :first-child { margin-top: 0; margin-right: 42px; }
+#noteReader :is([contenteditable], [data-wiki]) { outline: none; }
+#noteReader [contenteditable] { cursor: text; white-space: pre-wrap; min-height: 1.4em; }
+#noteReader [data-wiki] { cursor: pointer; }
+#noteReader [data-wiki]:focus-visible { text-decoration-thickness: 3px; }
+#noteReader p.tight { margin: .25em 0; }
+#noteReader li:has(> [data-check]) { list-style: none; position: relative; }
+#noteReader .note-check { position: absolute; left: -1.45em; top: .3em; width: 1em; height: 1em; padding: 0; margin: 0; accent-color: var(--primary); cursor: pointer; }
+#noteReader li:has(> .note-check:checked) > [data-check] { text-decoration: line-through; color: var(--subtle); }
+#noteEditor #noteText { padding-right: 44px; }
 #noteReader img { max-width: 100%; height: auto; border-radius: 6px; }
 #noteReader pre { overflow: auto; padding: 12px; background: var(--card); border-radius: 8px; }
 #noteReader a { color: var(--primary); text-decoration: underline; }
-#noteEditor:has(#noteReader:not([hidden])) #notePath { color: var(--subtle); font-size: .8125rem; font-weight: 400; }
+
 @media(max-width: 700px) {
   body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 68px; }
 }
@@ -46,7 +64,7 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
   #noteEditor { padding: 10px; }
   #noteEditor button { min-height: 44px; min-width: 44px; }
   #noteEditor #notePath { order: -1; flex-basis: calc(100% - 52px); text-overflow: ellipsis; }
-  #noteEditor #noteClose { order: -1; width: 44px; padding: 0; }
+  #noteScroll { padding-inline: 6px; }
   #notePath, #noteText, #findNotes { font-size: 16px; }
 }
 #noteFlow { box-sizing: border-box; width: min(580px, 95vw); max-height: 88dvh; padding: 18px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); background: var(--page); }
@@ -63,7 +81,7 @@ body:has(#sidebar[hidden]) #notesPage .settings-content { margin-top: 52px; }
 #flowBody p, #noteConnections, #noteHint { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 #flowBody small, #flowState, #noteHint, #noteConnections { color: var(--subtle); font-size: .82rem; }
 #flowState:not(:empty) { margin-top: 12px; }
-#noteConnections { overflow: auto; max-height: 25%; border-top: 1px solid var(--line); }
+#noteConnections { border-top: 1px solid var(--line); }
 #noteConnections button, #noteFlow button, #noteHint button { overflow-wrap: anywhere; }
 #flowBody p button, #noteHint button, #noteCollections button { padding: 3px 6px; background: transparent; border: none; color: var(--subtle); font-size: .84rem; }
 #flowBody p button { text-decoration: underline; }

@@ -117,8 +117,12 @@ smaller secondary text for descriptions.
 Use [`.library-toolbar`](images/notes-toolbar.png) beneath the title. Place the coral create action first,
 then three view pills, with Filter and Search aligned to the trailing edge.
 On narrow screens the actions stay together above the views. Keep search and
-filters collapsed until requested and indicate active filters. Open a note in the focused Markdown editor.
-Keep [reading mode](images/notes-reader.png) available through **Read**.
+filters collapsed until requested and indicate active filters. Open existing notes as formatted, editable documents.
+Keep a single [**⋯** button](images/notes-reader.png) in the upper right. Put source editing, file actions,
+task capture and Close in this menu. Show the path and confirmation action
+only during creation or renaming. Let the document scroll past related notes.
+Preserve heading and list syntax when editing text and keep checkboxes interactive.
+Use the Markdown source view for constructs that cannot be mapped safely.
 Opening a note alone must leave the original bytes intact. Reveal the note’s
 **⋯** menu on hover and keyboard focus and keep it visible on touchscreens.
 Hide **Rename or move** for session-linked notes. Confirm row deletions with

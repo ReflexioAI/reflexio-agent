@@ -59,7 +59,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   function wiki(name) { return "[[" + name.replace(/\.md$/i,"") + "]]"; }
   async function showPassage(hit) {
     await edit(hit.path,"read",hit.scope || scope);
-    if (current?.path !== hit.path || reader.hidden) return;
+    if (current?.path !== hit.path || scroll.hidden) return;
     if (hit.revision && current.revision !== hit.revision) {
       state.textContent = localize("The note changed. Reopen it before editing.");
     } else if (hit.passage) {
@@ -73,7 +73,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     connections.hidden = true;
     try {
       const info = await request("suggest",{scope:entry.scope,path:entry.path});
-      if (entry !== current || reader.hidden) return;
+      if (entry !== current || scroll.hidden) return;
       connections.replaceChildren();
       for (const [title,names] of [["Backlinks",info.backlinks],["Related notes",info.related]]) {
         if (names.length) connections.append(row(node("strong",localize(title)),
@@ -418,7 +418,6 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       if (!page.hidden) showChat();
     }
   }
-  access();
   new MutationObserver(() => {
     if (page.hidden) open.removeAttribute("aria-current");
     else open.setAttribute("aria-current", "page");
@@ -562,23 +561,152 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   function close() {
     clearTimeout(timer);
     current = null;
+    menu.hidePopover();
     editor.close();
     reader.replaceChildren();
     path.value = text.value = state.textContent = "";
   }
+  const scroll = el("#noteScroll"),
+    naming = el("#noteNaming");
+  const menu = el("#noteMenu"),
+    more = el("#noteMore");
+  let selection = "";
+  more.onpointerdown = () => {
+    const range = window.getSelection();
+    selection = text.hidden
+      ? reader.contains(range.anchorNode)
+        ? range.toString()
+        : ""
+      : text.value.slice(text.selectionStart, text.selectionEnd);
+  };
+  more.onclick = event => {
+    if (!event.detail) selection = "";
+    openOptions(menu, more);
+  };
+  menu.addEventListener(
+    "click",
+    event => {
+      if (event.target.closest("button")) menu.hidePopover();
+    },
+    true
+  );
+  editor.onclick = event => {
+    if (event.target !== editor) return;
+    const r = editor.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
+      void finish("close");
+  };
+
+  // Bind visible text to slices of the original Markdown. Never serialize HTML
+  // back into a note or rebuild unedited links, embeds or formatting.
+  function liveBlocks() {
+    const original = text.value,
+      parts = [];
+    let offset = 0;
+    function bind(start, size, control, read, event = "input") {
+      parts.push(original.slice(offset, start), original.slice(start, start + size));
+      offset = start + size;
+      const index = parts.length - 1;
+      control.addEventListener(event, () => {
+        parts[index] = read();
+        text.value = parts.join("");
+        text.dispatchEvent(new Event("input"));
+      });
+    }
+    function editable(control, start, size) {
+      control.contentEditable = "plaintext-only";
+      bind(start, size, control, () =>
+        control.innerText.replace(/\n$/, control.lastChild?.nodeName === "BR" ? "" : "\n")
+      );
+    }
+    for (const block of reader.querySelectorAll("[data-start]")) {
+      const start = Number(block.dataset.start),
+        size = Number(block.dataset.size);
+      const raw = original.slice(start, start + size);
+      if (block.hasAttribute("data-check")) {
+        const check = node("input", "");
+        check.type = "checkbox";
+        check.className = "note-check";
+        check.checked = block.dataset.check !== " ";
+        check.setAttribute("aria-label", block.textContent);
+        block.before(check);
+        bind(start - 3, 1, check, () => (check.checked ? "x" : " "), "change");
+      }
+      if (!block.children.length && block.textContent === raw) {
+        editable(block, start, size);
+        continue;
+      }
+      // In formatted paragraphs keep emphasis, links and code rendered.
+      // Only edit literal runs with an unambiguous position in the source.
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      const runs = [];
+      for (let leaf = walker.nextNode(); leaf; leaf = walker.nextNode()) {
+        if (leaf.data.trim()) runs.push(leaf);
+      }
+      // Escapes and decoded entities can look identical to markup or URL text.
+      if (/\\|&(?:#\d+|#x[\da-f]+|[a-z]+);/i.test(raw)) continue;
+      let end = raw.length;
+      const last = new Map();
+      for (const leaf of runs.slice().reverse()) {
+        end = raw.lastIndexOf(leaf.data, end - leaf.length);
+        last.set(leaf, end);
+        if (end < 0) break;
+      }
+      let pos = 0;
+      for (const leaf of runs) {
+        const i = raw.indexOf(leaf.data, pos);
+        if (i < 0) break;
+        pos = i + leaf.length;
+        if (i !== last.get(leaf) || leaf.parentElement.closest("a")) continue;
+        const span = node("span", leaf.data);
+        leaf.replaceWith(span);
+        editable(span, start + i, leaf.length);
+      }
+    }
+    const tail = node("div", "");
+    tail.setAttribute("aria-label", localize("Markdown"));
+    reader.append(tail);
+    bind(original.length, 0, tail, () => (tail.textContent ? (original ? "\n\n" : "") + tail.innerText : ""));
+    tail.contentEditable = "plaintext-only";
+  }
+  async function follow(name) {
+    const entry = current;
+    if (entry.busy || !(await save()) || current !== entry) return;
+    const target = name.replace(/\.md$/i, "") + ".md";
+    const list = await request("list", { scope: entry.scope });
+    if (entry !== current || changed() || entry.pending || list.scope !== entry.scope) return;
+    const matches = list.items.filter(item => item.path.endsWith("/" + target));
+    const match = list.items.find(item => item.path === target) || (matches.length === 1 && matches[0]);
+    if (match) await edit(match.path, "read", entry.scope);
+    else state.textContent = localize("No notes found");
+  }
+  reader.onclick = event => {
+    const link = event.target.closest("[data-wiki]");
+    if (link)
+      void follow(link.dataset.wiki).catch(error => {
+        state.textContent = localize(error.message);
+      });
+  };
+  reader.onkeydown = event => {
+    if (event.key === "Enter" && event.target.matches("[data-wiki]")) event.target.click();
+  };
+
   function showReader(data) {
     void connect(current);
     reader.innerHTML = data.html;
     if (!reader.querySelector("h1")) reader.prepend(node("h1",current.path.split("/").pop().replace(/\.md$/i,"")));
-    text.hidden = move.hidden = remove.hidden = readButton.hidden = true;
-    reader.hidden = editButton.hidden = false;
-    reader.scrollTop = 0;
-    reader.focus();
+    text.hidden = readButton.hidden = true;
+    scroll.hidden = editButton.hidden = false;
+    liveBlocks();
+    move.hidden = current.linked;
+    remove.hidden = false;
+    scroll.scrollTop = 0;
+    reader.focus({preventScroll:true});
     state.textContent = "";
   }
   function showEditor() {
     connections.hidden = true;
-    reader.hidden = editButton.hidden = true;
+    scroll.hidden = editButton.hidden = true;
     text.hidden = remove.hidden = readButton.hidden = false;
     move.hidden = current.linked;
     text.focus();
@@ -591,13 +719,16 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   });
   el("#noteTasks").onclick=async()=>{
     const entry=current;
-    const selected=text.hidden ? window.getSelection().toString() : text.value.slice(text.selectionStart,text.selectionEnd);
-    const detail={text:selected || text.value,note:entry.path,source:entry.path};
+    const detail={text:selection || text.value,note:entry.path,source:entry.path};
     await finish("close");
     if (!editor.open && session.workspace) document.dispatchEvent(new CustomEvent("task-selection",{detail}));
   };
   add.onclick = () => edit("");
-  async function edit(name, mode = "edit", activeScope = scope) {
+  async function edit(name, mode = "read", activeScope = scope) {
+    const prior=current;
+    if (prior && (prior.busy || !await save() || current!==prior || changed())) return;
+    naming.hidden=!!name;
+    reader.replaceChildren();
     clearTimeout(searchTimer);
     el("#noteTasks").hidden=true;
     path.disabled = false;
@@ -607,7 +738,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     path.value = name || (folder.value ? folder.value + "/" : "");
     path.readOnly = !!name;
     text.value = "";
-    reader.hidden = editButton.hidden = readButton.hidden = true;
+    scroll.hidden = editButton.hidden = readButton.hidden = true;
     text.hidden = text.disabled = !!name;
     apply.hidden = !!name;
     apply.textContent = localize("Create");
@@ -656,7 +787,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     return entry.pending;
   }
   text.oninput = () => {
-    if (!current.path) return;
+    if (!current?.path) return;
     clearTimeout(timer);
     state.textContent = localize("Saving…");
     timer = setTimeout(save, 700);
@@ -668,6 +799,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     if (changed() || current?.pending) event.preventDefault();
   });
   function rename() {
+    naming.hidden=false;
     readButton.hidden = move.hidden = true;
     path.readOnly = apply.hidden = false;
     apply.textContent = localize("Save");
@@ -683,7 +815,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       return;
     }
     if (action === "close" && !entry.path && !text.value && !path.value) return close();
-    entry.busy = true;
+    entry.busy = scroll.inert = true;
     const disabled = text.disabled;
     move.disabled = readButton.disabled = editButton.disabled = text.disabled = path.disabled = true;
     try {
@@ -716,7 +848,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       else if (!page.hidden) void load();
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
     finally {
-      entry.busy = false;
+      entry.busy = scroll.inert = false;
       if (current === entry || !current) { text.disabled = disabled; move.disabled = readButton.disabled = editButton.disabled = path.disabled = false; }
     }
   }
@@ -724,5 +856,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     button.onclick = () => finish(action);
   }
   editor.oncancel = event => { event.preventDefault(); void finish("close"); };
+  // A restricted device closes the editor during this first access check.
+  access();
   return {access,addCapture};
 };

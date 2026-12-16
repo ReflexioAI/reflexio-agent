@@ -196,11 +196,11 @@ body:has(#sidebar:not([hidden])) .header-account { display: none; }
 .session-row:has([aria-pressed=true]) .session-link { padding-inline-start: 0; }
 .pin-action[aria-pressed=true] { order: -1; width: 33px; padding-inline: 10px 8px; }
 .pin-action[aria-pressed=true] svg { fill: currentColor; width: 15px; height: 15px; }
-:is(#sessionOptions, #noteOptions, #noteActions, #taskOptions, #taskFilters, #taskChoices) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
-.pin-action svg, :is(#sessionOptions, #noteActions, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-:is(#sessionOptions, #noteActions, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
-:is(#sessionOptions, #noteActions, #taskOptions) button:is(:hover,:focus-visible) { background: var(--accent); }
-:is(#sessionOptions, #noteActions, #taskOptions) [data-action=delete] { color: var(--danger); }
+:is(#sessionOptions, #noteOptions, #noteActions, #noteMenu, #taskOptions, #taskFilters, #taskChoices) { position: fixed; inset: auto; margin: 0; padding: 4px; width: 148px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 6px 24px #0003; }
+.pin-action svg, :is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) svg { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+:is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
+:is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) button:is(:hover,:focus-visible) { background: var(--accent); }
+:is(#sessionOptions, #noteActions, #noteMenu, #taskOptions) [data-action=delete] { color: var(--danger); }
 :is(#renameChat, #webSwitch) input { display: block; margin: 6px 0 14px; width: 100%; }
 :is(#renameChat, #webSwitch) form > div { display: flex; justify-content: flex-end; gap: 8px; }
 @media (hover: hover) {

@@ -297,6 +297,7 @@ def test_suggested_tasks(chat_page):
     q("#taskCapture").click()
     button("Scan notes").click()
     button("Open note", "#taskGroups").click()
+    q("#noteMore").click()
     q("#noteTasks").click()
     expect(field("Text or corrections")).to_have_value("Plant herbs")
     button("Find tasks").click()
@@ -305,6 +306,7 @@ def test_suggested_tasks(chat_page):
     q("[data-view=all]").click()
     menu("Plant herbs")
     button("Open note").click()
+    q("#noteMore").click()
     expect(q("#noteTasks")).to_be_visible()
 
 
