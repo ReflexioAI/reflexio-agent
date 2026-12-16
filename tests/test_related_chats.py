@@ -125,3 +125,16 @@ def test_run_recall_is_scoped(chat, monkeypatch):
     assert "Kyoto" not in current.log.read_text() and chat.id in current.log.read_text()
     with pytest.raises(ValueError):
         related.related(current, "the")
+
+
+def test_recall_prefers_correction_and_excludes_attachment_turns(chat):
+    source = Session(str(uuid4()))
+    for run in ["plain", "file"]:
+        source.add(run, "started", {})
+        source.add(run, "user", "The orchard meeting is on Monday.")
+        if run == "file":
+            source.add(run, "document_attachment", {"name": "agenda.md"})
+        source.add(run, "direction", "The orchard meeting is on Tuesday.")
+        source.add(run, "finished", "complete")
+    messages = list(related.messages(source.log))
+    assert [e["data"] for e in messages] == ["The orchard meeting is on Tuesday."]

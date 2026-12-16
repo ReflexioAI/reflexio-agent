@@ -28,6 +28,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
+from reflexio_agent.core.sessions import conversation_role
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -828,7 +829,7 @@ def run(
                             # The journal applies credential redaction once more.
                             metadata["section_size"] = len(clean(message[-document_size:]))
                         event("document_attachment", metadata)
-                    prior = [e for e in history if e["kind"] in {"user", "assistant", "direction"}]
+                    prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
@@ -894,7 +895,7 @@ def run(
                         + json.dumps(
                             [
                                 (
-                                    e["kind"],
+                                    conversation_role(e),
                                     prior_question
                                     if e["run"] == document_run and e["kind"] == "user"
                                     else e["data"],
@@ -917,7 +918,7 @@ def run(
                             catalog,
                             requests,
                             message,
-                            [(e["kind"], e["data"]) for e in recent],
+                            [(conversation_role(e), e["data"]) for e in recent],
                         )
                         + "\nInstalled skills (read one before following its steps):\n"
                         + installed_skills(catalog)
@@ -950,8 +951,13 @@ def run(
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
                         conversation = [
-                            *((e["kind"], e["data"]) for e in context),
+                            *((conversation_role(e), e["data"]) for e in context),
                             ("user", message),
+                            *(
+                                ("user", e["data"])
+                                for e in session.events()
+                                if e["run"] == identity and e["kind"] == "direction"
+                            ),
                             ("assistant", clean(output)),
                         ]
                         if title_worker is None:

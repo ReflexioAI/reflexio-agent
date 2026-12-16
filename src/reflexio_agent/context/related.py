@@ -59,6 +59,11 @@ def messages(path):
             # Terminal text attachments can be inline without an attachment event.
             if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
                 users[run] = event
+        elif event["kind"] == "direction" and run in users:
+            # Avoid recalling the superseded request as a current fact.
+            users.pop(run)
+            if not ATTACHED.search(event["data"]):
+                users[run] = event
         elif event["kind"] in ("attachment", "document_attachment"):
             users.pop(run, None)
         elif run_completed(event) and run in users:
@@ -68,7 +73,7 @@ def messages(path):
 def related(session, query):
     if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
         raise ValueError("Supply specific chat keywords (up to 300 characters)")
-    seen = {event["id"] for event in session.events() if event["kind"] == "user"}
+    seen = {event["id"] for event in session.events() if event["kind"] in {"user", "direction"}}
     matches = {}
     for _, path in nlargest(MAX_CHATS, journals(session)):
         with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):

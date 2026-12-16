@@ -115,10 +115,12 @@ def _journal(path: Path) -> dict | None:
                     model = data["model"]
                 data = data.get("command")
             # A run that failed before any message still lists the chat, as the sidebar does.
-            shown = kind in {"user", "assistant", "notice", "started"} or run_failed(event)
+            shown = kind in {"user", "direction", "assistant", "notice", "started"} or run_failed(
+                event
+            )
             if not shown or not isinstance(data, str):
                 continue
-            if kind in {"user", "assistant"} and size < SEARCH_TEXT:
+            if kind in {"user", "direction", "assistant"} and size < SEARCH_TEXT:
                 text.append(data[: SEARCH_TEXT - size].casefold())
                 size += len(text[-1])
             if line_text := " ".join(data.split())[:160]:

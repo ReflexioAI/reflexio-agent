@@ -12,7 +12,7 @@ from filelock import FileLock
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.documents import extract_text
-from reflexio_agent.core.sessions import Session, run_completed, sidebar_sessions
+from reflexio_agent.core.sessions import Session, conversation_role, run_completed, sidebar_sessions
 from reflexio_agent.tools import tasks
 
 CAPTURE = """Return JSON {"tasks":[{"title":"action","reason":"why, citing source",
@@ -98,7 +98,11 @@ def sources(data):
                 events = Session(item["id"]).events()
             except FileNotFoundError:
                 continue
-            turns = [str(e["data"])[:1200] for e in events if e["kind"] in {"user", "assistant"}]
+            turns = [
+                str(e["data"])[:1200]
+                for e in events
+                if conversation_role(e) in {"user", "assistant"}
+            ]
             rows.append(
                 ({"source": item["title"][:200], "session": item["id"]}, "\n".join(turns[-6:]))
             )
@@ -186,9 +190,9 @@ def review_chat(session, make_model):
     if not events or not run_completed(events[-1]):
         return
     texts = [
-        (e["kind"], e["data"])
+        (conversation_role(e), e["data"])
         for e in events
-        if e["kind"] in ("user", "assistant")
+        if conversation_role(e) in ("user", "assistant")
         and e["run"] == events[-1]["run"]
         and isinstance(e["data"], str)
     ]
