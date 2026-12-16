@@ -167,7 +167,13 @@ class Requests:
         responses_api = plan or (purpose == "title" and official_endpoint("openai", endpoint))
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
-        effort = "low" if purpose == "title" else self.config.get("effort", "default")
+        effort = (
+            "low"
+            if purpose == "title"
+            else self.config.get(
+                "effort", "medium" if self.config["provider"] in PROVIDERS else "default"
+            )
+        )
         if purpose == "search_rewrite" and "low" in MODELS[self.config["provider"]].get(model, ()):
             effort = "low"
         provider = self.config["provider"]

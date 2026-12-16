@@ -907,6 +907,12 @@ def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
         assert sent[-1]["model"] == name
         assert sent[-1].get("reasoning_effort") == ("low" if levels else None)
         assert sent[-1]["stream"] and "response_format" not in sent[-1]
+        if name == "MiniMax-M3.1-Flash":
+            base = {**config, "model": name}
+            for selected in (base, for_turn(base, choices(base))):
+                direct = Requests(selected, lambda *_: None, lambda: None, secret=key)
+                direct.ask([{"role": "user", "content": "Hello"}], "chat")
+                assert sent[-1]["reasoning_effort"] == "medium"
         title = req.conversation_title([("user", "Hello world")])
         if provider.startswith("kimi"):
             assert title is None
