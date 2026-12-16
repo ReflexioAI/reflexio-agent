@@ -221,3 +221,13 @@ replay packets. It holds one packet and response per active route in memory
 for up to five minutes. The Mac and its configured model provider process
 plaintext as usual. This preview has no automatic LAN switching, background
 push, file transfer, or unattended availability guarantee.
+
+### Send after a pause
+
+On Watch open the gear and enable **Send after pause** for tap-to-talk.
+This is off by default. Speak for at least half a second and stay quiet for
+two seconds. Expect one submission. A brief pause, initial silence or a
+short burst should not send. Try Cancel and press-and-hold separately.
+Holding should still wait for release. Loud backgrounds can prevent a
+pause, and a long thinking pause can submit early. Use Send now or leave
+the option off for manual control. The 30-second recording limit remains.

@@ -324,6 +324,7 @@ extension VoiceReader: AVAudioPlayerDelegate {
 }
 
 private struct WatchAudioSettings: View {
+    @AppStorage("sendAfterPause") private var sendAfterPause = false
     @Environment(\.scenePhase) private var phase
     @ObservedObject var speaker: VoiceReader
     let forget: () -> Void
@@ -353,6 +354,8 @@ private struct WatchAudioSettings: View {
                     speaker.disable()
                 }
             }
+            Toggle("Send after pause", isOn: $sendAfterPause)
+            Text("After you tap to talk, two quiet seconds send your message.").font(.footnote)
             Button("Forget this Mac", role: .destructive) { confirmForget = true }
                 .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
                     Button("Forget", role: .destructive) { forget() }

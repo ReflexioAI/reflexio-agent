@@ -10,6 +10,7 @@ final class VoiceCapture: ObservableObject {
     private var generation = UUID()
     @Published var preparing = false
     @Published var recording = false
+    @Published var endpoint = false
     @Published var finished = false
     @Published var elapsed = 0
     @Published var levels = Array(repeating: CGFloat(3), count: 19)
@@ -66,6 +67,7 @@ final class VoiceCapture: ObservableObject {
                 recording = true
                 WKInterfaceDevice.current().play(.start)
                 meter = Task { [weak self] in
+                    var detector = SpeechEndpoint()
                     while !Task.isCancelled {
                         try? await Task.sleep(for: .milliseconds(100))
                         guard !Task.isCancelled, let self, self.generation == id else { return }
@@ -82,6 +84,7 @@ final class VoiceCapture: ObservableObject {
                             return
                         }
                         input.updateMeters()
+                        self.endpoint = detector.update(input.averagePower(forChannel: 0))
                         self.levels.removeFirst()
                         self.levels.append(max(3, min(38, CGFloat(input.averagePower(forChannel: 0) + 55))))
                     }
@@ -109,6 +112,7 @@ final class VoiceCapture: ObservableObject {
         if recording || preparing { endRecordingSession() }
         recording = false
         preparing = false
+        endpoint = false
         finished = false
         started = nil
         elapsed = 0
@@ -141,6 +145,8 @@ struct TalkControl: View {
     let start: () -> Void
     let send: () -> Void
     @State private var pressed: Date?
+    @AppStorage("sendAfterPause") private var sendAfterPause = false
+    @Environment(\.scenePhase) private var phase
     @State private var holding = false
     @GestureState private var touching = false
 
@@ -157,7 +163,7 @@ struct TalkControl: View {
                 if holding {
                     Text("Release to send").font(.footnote)
                 } else {
-                    Button("Send", systemImage: "arrow.up") { send() }
+                    Button(sendAfterPause ? "Send now" : "Send", systemImage: "arrow.up") { send() }
                         .buttonStyle(.borderedProminent)
                     Button("Cancel") { capture.cancel() }.buttonStyle(.plain).frame(minHeight: 34)
                 }
@@ -197,6 +203,12 @@ struct TalkControl: View {
                     send()
                 }
             })
+        .onChange(of: capture.endpoint) { _, reached in
+            if reached && sendAfterPause && phase == .active && !holding && !touching &&
+                pressed == nil && capture.recording && !capture.finished {
+                send()
+            }
+        }
         .task(id: pressed) {
             guard pressed != nil else { return }
             try? await Task.sleep(for: .milliseconds(500))
