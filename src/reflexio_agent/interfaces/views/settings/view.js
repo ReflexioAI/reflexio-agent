@@ -1155,9 +1155,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       const brief = !tasksNav.hidden && prefs.brief;
       el("#alert-start").closest(".settings-row").hidden = !prefs.quiet;
       el("#alert-end").closest(".settings-row").hidden = !prefs.quiet && !brief;
-      el("#quietEndLabel").hidden = !prefs.quiet;
-      el("#briefTimeLabel").hidden = prefs.quiet;
+      el("#alertEndLabel").textContent = localize(prefs.quiet ? "Quiet hours end" : "Morning brief time");
       el("#alert-end-hint").hidden = !prefs.quiet || !brief;
+      if (prefs.quiet && brief) el("#alert-end").setAttribute("aria-describedby", "alert-end-hint");
+      else el("#alert-end").removeAttribute("aria-describedby");
       alertTest.disabled = !prefs.enabled;
       alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
       const names = {brief: "Morning brief", check: "Check-ins", watch: "Watch update", reminder: "Reminder",
