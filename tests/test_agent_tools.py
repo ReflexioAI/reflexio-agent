@@ -368,7 +368,7 @@ def test_home_location_learned_from_followup_is_recalled_in_new_chat(tmp_path, m
     def invoke(env, message, context):
         reply = (
             "Checking sunrise for Bellingham, WA 98225."
-            if message == followup and note in context
+            if message == followup and note in context.knowledge
             else clarification
             if message == question
             else answer
@@ -427,7 +427,7 @@ def test_explicit_skill_supplies_installed_instructions(tmp_path, monkeypatch, i
     captured = []
 
     def reply(env, message, context):
-        captured.append((message, context))
+        captured.append((message, context.selected))
         return "Reviewed"
 
     monkeypatch.setattr(engine, "invoke", reply)

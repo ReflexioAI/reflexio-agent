@@ -184,6 +184,11 @@ class Requests:
             payload["max_completion_tokens"] = payload.pop("max_tokens")
             if effort != "default":
                 payload["reasoning_effort"] = effort
+        if purpose == "chat" and not plan:
+            from reflexio_agent.context.budget import Budget
+
+            field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
+            payload[field] = Budget.resolve(self.config).output
         with span(self.config["otlp_endpoint"], "model.request") as operation:
             operation.set_attribute("gen_ai.request.model", model)
             if purpose == "session_note":
@@ -202,6 +207,8 @@ class Requests:
                 provider_usage.record(
                     self.usage_connection, observed, limits, accepted=plan and response.is_success
                 )
+                if purpose == "chat" and response.status_code in (400, 413, 422):
+                    response.read()
                 response.raise_for_status()
                 counts = {}
                 content = ""
@@ -248,6 +255,11 @@ class Requests:
                     if usage:
                         reported = {k: v for k, v in usage.items() if type(v) is int and v >= 0}
                         self.event("usage", reported)
+                        cached = usage.get("prompt_tokens_details") or usage.get(
+                            "input_tokens_details"
+                        )
+                        if isinstance(cached, dict) and type(cached.get("cached_tokens")) is int:
+                            self.event("cache_read", cached["cached_tokens"])
                         counts.update(reported)
                         token_fields = (
                             "input_tokens",
