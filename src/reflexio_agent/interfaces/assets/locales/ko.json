@@ -1170,6 +1170,20 @@
     "One event in the host time zone. No guests. Tasks stay independent.": "호스트 시간대의 일회성 일정입니다. 초대 없이 작업과 별도로 관리합니다.",
     "Create event": "일정 만들기",
     "Cancel event": "일정 취소",
-    "Add to calendar": "캘린더에 추가"
+    "Add to calendar": "캘린더에 추가",
+    "Profile location": "프로필 위치",
+    "Nearby city": "가까운 도시",
+    "City and weather": "도시 및 날씨",
+    "City lookup is local and separate from chat. Weather sends the city center to Open-Meteo when you open your profile.": "도시는 기기에서 찾으며 채팅과 별개입니다. 날씨를 선택하면 프로필을 열 때 도시 중심 좌표를 Open-Meteo에 보냅니다.",
+    "Morning brief time": "아침 요약 시간",
+    "Due and overdue tasks.": "기한이 된 작업 및 기한이 지난 작업.",
+    "One alert for tasks due together.": "마감 시간이 같은 작업은 한 번에 알립니다.",
+    "Access": "접근 권한",
+    "Audio stays on the agent host for transcription. Whisper downloads on first use.": "에이전트 호스트에서 음성을 변환합니다. 처음 사용할 때 Whisper를 다운로드합니다.",
+    "Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.": "로컬 및 페어링된 채팅에서 로그인된 Chrome 프로필을 사용할 수 있습니다. 작업 탭을 선택한 상태로 두세요.",
+    "Local English search downloads a 30 MB model on first use.": "영어 로컬 검색을 처음 사용할 때 30 MB 모델을 다운로드합니다.",
+    "Your AI provider reviews the linked note and follow-ups for updates.": "AI 제공업체가 연결된 노트와 후속 메시지를 검토해 업데이트합니다.",
+    "Select at least one calendar.": "캘린더를 하나 이상 선택하세요.",
+    "Choose a different time or change the start of quiet hours.": "다른 시간을 선택하거나 방해 금지 시작 시간을 변경하세요."
   }
 }

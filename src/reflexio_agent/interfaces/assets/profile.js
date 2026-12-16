@@ -71,10 +71,9 @@ function setupProfileWeather(el) {
 
 function setupProfileRegion(el, api, menu, available) {
   const row = el("#deviceRegion"), label = row.querySelector("span");
-  const toggle = el("#profileCity"), status = el("#profileCityStatus");
+  const locationMode = el("#profileCity"), status = el("#profileCityStatus");
   const retry = el("#profileCityRetry");
   const nativePosition = window.reflexioPrivacy?.profilePosition;
-  const weather = el("#profileWeather");
   const showWeather = setupProfileWeather(el);
   const lifetime = 30 * 60000;
   let country, city = "", expires = 0, timer, request = 0, opened = false;
@@ -83,9 +82,7 @@ function setupProfileRegion(el, api, menu, available) {
   function draw() {
     clearTimeout(timer);
     const text = opened ? city.name || country || "" : "";
-    weather.disabled = !toggle.checked;
-    weather.checked = toggle.checked && localStorage.profileWeather === "true";
-    showWeather(weather.checked && city, opened && country !== undefined, country);
+    showWeather(locationMode.value === "weather" && city, opened && country !== undefined, country);
     label.textContent = label.title = text;
     row.hidden = !text;
     if (city) timer = setTimeout(() => {
@@ -114,7 +111,7 @@ function setupProfileRegion(el, api, menu, available) {
     return nearbyCity(coords, cities);
   }
   async function refresh() {
-    if (!toggle.checked || pending || (city && Date.now() < expires)) return;
+    if (locationMode.value === "off" || pending || (city && Date.now() < expires)) return;
     city = "";
     draw();
     const current = ++request;
@@ -141,26 +138,28 @@ function setupProfileRegion(el, api, menu, available) {
     draw();
   }
   function sync() {
-    clear();
-    toggle.checked = available && localStorage.profileCity === "true";
-    if (toggle.checked && (opened || !el("#personalPage").hidden)) void refresh();
+    const enabled = available && localStorage.profileCity === "true";
+    locationMode.value = enabled ? localStorage.profileWeather === "true" ? "weather" : "city" : "off";
+    if (!enabled) clear();
+    else draw();
   }
+  sync();
   if (available) {
-    toggle.checked = localStorage.profileCity === "true";
-    draw();
     retry.onclick = refresh;
-    weather.onchange = () => {
-      localStorage.profileWeather = String(weather.checked);
-      draw();
-    };
-    toggle.onchange = () => {
-      if (!toggle.checked) localStorage.removeItem("profileWeather");
-      localStorage.profileCity = String(toggle.checked);
+    locationMode.onchange = () => {
+      // Keep preferences interoperable with clients that still use two switches.
+      const enabled = locationMode.value !== "off";
+      if (enabled) localStorage.profileWeather = String(locationMode.value === "weather");
+      else localStorage.removeItem("profileWeather");
+      localStorage.profileCity = String(enabled);
       sync();
+      if (enabled && !status.textContent) void refresh();
     };
     window.addEventListener("storage", event => {
-      if (event.key === "profileWeather") draw();
-      if (event.key === "profileCity" || event.key === null) sync();
+      if (event.key === "profileWeather" || event.key === "profileCity" || event.key === null) {
+        sync();
+        if (opened || !el("#personalPage").hidden) void refresh();
+      }
     });
     if (!nativePosition) navigator.permissions?.query({name: "geolocation"}).then(value => {
       permission = value;

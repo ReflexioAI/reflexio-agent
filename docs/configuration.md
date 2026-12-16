@@ -109,8 +109,10 @@ and point the older version there with `REFLEXIO_HOME`.
 
 ### Connected accounts
 
-From the host open **Settings → Tasks → Connected calendars**. Choose
-access before connecting or reconnecting. Complete sign-in on the host.
+On the host, open **Settings → Tasks → Connected calendars**. For another
+account, expand **Add account**. Pick a source if several are available,
+choose access and select **Connect**. Complete sign-in on the host.
+Each account starts with its current access level when reconnecting.
 Under **Manage account**, select one or more calendars and save. The
 default is the primary calendar. Reconnect to refresh the calendar list.
 Disconnect removes local state and the saved refresh credential. Revoke

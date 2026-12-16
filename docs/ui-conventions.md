@@ -85,14 +85,27 @@ are legible over text.
 ## Page headings
 
 Start each Settings page and Dashboard collection with a `.page-intro` that
-contains one `h1` matching the sidebar item and a short description of what
-the user can do or see. Keep these in the scrolling content. Put Dashboard
+contains one `h1` matching the sidebar item. Add a short description when
+it explains scope or a consequence that the heading and controls leave out. Keep these in the scrolling content. Put Dashboard
 actions alongside the introduction when space allows. Omit breadcrumb bars.
 
 See Settings on [desktop](images/settings-header.png) and [mobile](images/settings-header-narrow.png)
 and Dashboard on [desktop](images/tools-header.png) and [mobile](images/tools-header-narrow.png).
 
 ## Settings
+
+- Map valid combinations before adding a setting. Use a single choice for
+  linked states, such as Off, Nearby city, or City and weather. Preserve
+  existing preferences and separate consent for sharing or permissions.
+- Hide dependent rows while their parent is off. Keep shared values editable
+  while any consumer needs them. For example, the quiet hours end time also
+  schedules the morning brief. Keep schedule management available independently.
+- Reuse the action area as state changes. Show Save for an actual edit,
+  preserve drafts on errors and move destructive actions under Manage.
+  When several providers share one action, offer a picker and one button.
+- Omit hints that repeat a label or the selected value. Explain costs,
+  privacy, prerequisites and recovery once where the choice is made.
+  Test empty, configured, changed, reverted and failed states.
 
 Organize destinations by what the user wants to change. Keep the current
 destination visible and use its sidebar label as the accessible name of the

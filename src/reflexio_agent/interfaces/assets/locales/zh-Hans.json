@@ -1170,6 +1170,20 @@
     "One event in the host time zone. No guests. Tasks stay independent.": "按照主机时区创建单次日程，不邀请他人。任务保持独立。",
     "Create event": "创建日程",
     "Cancel event": "取消日程",
-    "Add to calendar": "添加到日历"
+    "Add to calendar": "添加到日历",
+    "Profile location": "个人资料位置",
+    "Nearby city": "附近城市",
+    "City and weather": "城市和天气",
+    "City lookup is local and separate from chat. Weather sends the city center to Open-Meteo when you open your profile.": "在本地查找城市，聊天权限单独设置。启用天气后，打开个人资料时会将市中心坐标发送给 Open-Meteo。",
+    "Morning brief time": "晨报时间",
+    "Due and overdue tasks.": "到期和逾期的任务。",
+    "One alert for tasks due together.": "同时到期的任务合并通知。",
+    "Access": "访问权限",
+    "Audio stays on the agent host for transcription. Whisper downloads on first use.": "音频在智能体主机上转写。首次使用时下载 Whisper。",
+    "Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.": "本机和已配对设备上的聊天可使用已登录的 Chrome 个人资料。请保持任务标签页处于选中状态。",
+    "Local English search downloads a 30 MB model on first use.": "本地英文搜索首次使用时下载 30 MB 模型。",
+    "Your AI provider reviews the linked note and follow-ups for updates.": "AI 提供商会查看关联笔记和后续消息以更新笔记。",
+    "Select at least one calendar.": "请至少选择一个日历。",
+    "Choose a different time or change the start of quiet hours.": "请选择其他时间或修改免打扰开始时间。"
   }
 }

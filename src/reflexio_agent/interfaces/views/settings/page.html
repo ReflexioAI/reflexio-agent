@@ -36,7 +36,6 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Notifications</h1>
-        <p>Choose which updates you receive and when.</p>
       </header>
       <p id="alertStatus" class="settings-status" role="status"></p>
       <button id="alertRecover" hidden></button>
@@ -48,14 +47,14 @@
           </div>
           <div class="settings-row" id="alertTestRow" hidden><button id="alertTest">Send test notification</button></div>
         </section>
-        <section class="settings-card settings-group">
+        <section id="alertTypes" class="settings-card settings-group">
           <h2 class="settings-group-heading">What you receive</h2>
           <div class="settings-row">
-            <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks when quiet hours end.</p></div>
+            <div><label for="alert-brief">Morning brief</label><p class="settings-hint" id="alert-brief-hint">Due and overdue tasks.</p></div>
             <input id="alert-brief" aria-describedby="alert-brief-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
-            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">Get one alert for tasks that become due together. Unchanged deadlines stay silent.</p></div>
+            <div><label for="alert-checks">Check-ins</label><p class="settings-hint" id="alert-checks-hint">One alert for tasks due together.</p></div>
             <input id="alert-checks" aria-describedby="alert-checks-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
           <div class="settings-row">
@@ -67,7 +66,7 @@
             <input id="alert-reminders" aria-describedby="alert-reminders-hint" class="settings-switch" type="checkbox" role="switch">
           </div>
         </section>
-        <section class="settings-card settings-group">
+        <section id="alertSchedule" class="settings-card settings-group">
           <h2 class="settings-group-heading">Quiet hours</h2>
           <div class="settings-row">
             <div><label for="alert-quiet">Pause notifications</label><p class="settings-hint" id="alert-quiet-hint">Scheduled reminders still arrive on time.</p></div>
@@ -78,11 +77,11 @@
             <input id="alert-start" type="time" required>
           </div>
           <div class="settings-row settings-action-row">
-            <div><label for="alert-end">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
+            <div><label for="alert-end" id="alertEndLabel">Quiet hours end</label><p class="settings-hint" id="alert-end-hint">Also sets the morning brief time.</p></div>
             <input id="alert-end" aria-describedby="alert-end-hint" type="time" required>
           </div>
         </section>
-        <section class="settings-card settings-group">
+        <section id="alertPreferences" class="settings-card settings-group">
           <h2 class="settings-group-heading">Preferences</h2>
           <div class="settings-row">
             <div><label for="alert-sound">Play sound</label></div>
@@ -134,7 +133,7 @@
         <div class="settings-row">
           <div>
             <label for="vaultSemantic">Semantic search</label>
-            <p id="vaultSemanticHint" class="settings-hint">Find related ideas in English. Downloads a 30 MB model on first use. Search runs locally.</p>
+            <p id="vaultSemanticHint" class="settings-hint">Local English search downloads a 30 MB model on first use.</p>
             <p id="vaultSemanticStatus" class="settings-status" role="status"></p>
           </div>
           <input id="vaultSemantic" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultSemanticHint">
@@ -150,7 +149,7 @@
         <div class="settings-row">
           <div>
             <label for="vaultUpdate">Keep session notes up to date</label>
-            <p id="vaultUpdateHint" class="settings-hint">Your AI provider reviews the linked note and recent follow-ups. Reflexio appends meaningful updates to the note.</p>
+            <p id="vaultUpdateHint" class="settings-hint">Your AI provider reviews the linked note and follow-ups for updates.</p>
             <p id="vaultUpdateStatus" class="settings-status" role="status"></p>
           </div>
           <input id="vaultUpdate" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultUpdateHint">
@@ -167,18 +166,26 @@
       </header>
       <section class="settings-card" id="calendarCard">
         <h2>Connected calendars</h2>
-        <div class="settings-row">
-          <div>
-            <label for="calendarMode">Access on connect or reconnect</label>
-            <p class="settings-hint">Use selected calendars to plan tasks. Availability only hides event titles.</p>
-          </div>
-          <select id="calendarMode">
-            <option value="busy">Availability only</option>
-            <option value="read" selected>Read only</option>
-            <option value="manage">Manage events</option>
-          </select>
-        </div>
         <div id="calendarAccounts"></div>
+        <details id="calendarSetup" class="settings-disclosure" hidden>
+          <summary>Add account</summary>
+          <div class="settings-row" id="calendarSourceRow">
+            <label for="calendarSource">Calendar</label>
+            <select id="calendarSource"></select>
+          </div>
+          <div class="settings-row">
+            <div>
+              <label for="calendarMode">Access</label>
+              <p class="settings-hint">Use selected calendars to plan tasks. Availability only hides event titles.</p>
+            </div>
+            <select id="calendarMode">
+              <option value="busy">Availability only</option>
+              <option value="read" selected>Read only</option>
+              <option value="manage">Manage events</option>
+            </select>
+          </div>
+          <div class="settings-actions"><button type="button" id="calendarConnect">Connect</button></div>
+        </details>
         <p role="status" class="settings-hint" id="calendarStatus"></p>
       </section>
       <section class="settings-card">

@@ -131,3 +131,13 @@
 #alertPanel { display: contents; }
 #alertRecover { justify-self: start; }
 #taskFolder { user-select: text; }
+
+#calendarCard .settings-row { flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+#calendarCard .settings-row > div { flex: 1 1 14rem; }
+#calendarCard select { width: auto; max-width: 100%; min-width: 0; }
+#calendarConnect { max-width: 100%; overflow-wrap: anywhere; }
+#calendarAccounts details[open] { margin-block-end: 8px; }
+@media (max-width: 560px) {
+  #calendarSetup .settings-row { flex-direction: column; align-items: stretch; }
+  #calendarSetup .settings-row > div { flex-basis: auto; }
+}

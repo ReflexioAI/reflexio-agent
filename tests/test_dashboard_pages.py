@@ -406,7 +406,9 @@ def test_settings_page_intros_match_navigation(chat_page: Page):
     for button in page.locator("#settingsSidebar nav button[aria-controls]").all():
         pane = page.locator("#" + str(button.get_attribute("aria-controls")))
         expect(pane.locator("h1")).to_have_text(button.text_content() or "")
-        expect(pane.locator(".page-intro p")).to_have_text(re.compile(r"\S"))
+        for description in pane.locator(".page-intro p").all():
+            expect(description).to_have_text(re.compile(r"\S"))
+    expect(page.locator("#profilePage .page-intro p")).to_have_count(0)
     page.locator("#generalNav").click()
     page.locator("#interfaceLanguage").select_option("es")
     expect(page.locator("#generalPage .page-intro p")).to_contain_text("idioma")
