@@ -59,6 +59,8 @@ blocker and keep the change open until verified.
 
 ## Desktop and web UI
 
+- Use the [shared page width](docs/ui-conventions.md#page-width) across pages
+  and view modes. Check alignment on desktop and mobile when switching views.
 - Before adding or changing a button, identify the states that affect the task
   and the action available in each. Consider empty, configured, loading, and
   error states, along with permissions and unsaved changes where relevant.

@@ -150,9 +150,6 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskPanel input[type=checkbox] { flex:none; }
 
 /* Layout changes keep the scope toolbar and its actions in place. */
-#tasks:has(#taskGroups:is([data-layout=calendar],[data-layout=board])) .settings-content {
-  width: min(calc(100% - 32px), 1120px);
-}
 .tasks-heading { flex-wrap: wrap; }
 .task-segments { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--accent); gap: 2px; }
 #tasks :is(.task-segments, .calendar-tools, .task-agenda, .task-lane) > button {

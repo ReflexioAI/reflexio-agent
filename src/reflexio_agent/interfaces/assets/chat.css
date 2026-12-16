@@ -233,7 +233,13 @@ article:empty { display: none; }
 #chatFind [role="status"] { color: var(--subtle); font-size: .8rem; white-space: nowrap; }
 ::highlight(chat-matches) { background: light-dark(#ffe394, #6a5025); color: var(--ink); }
 ::highlight(chat-current-match) { background: light-dark(#bd760c, #ffc961); color: light-dark(#fff, #1e160a); }
-article > section, #chat form, #hostApproval { width: min(calc(100% - 48px), 740px); margin: 24px auto; }
+/* Measure the shared column inside the pane left by the sidebar. */
+:root { --page-gutter: 16px; }
+.settings-content, .dashboard-content, article > section, #chat form,
+#hostApproval, #previewDock, #runActivity, #terminalJobs {
+  width: min(1120px, calc(100% - 2 * var(--page-gutter)));
+}
+article > section, #chat form, #hostApproval { margin: 24px auto; }
 article > section { padding: 4px 8px; }
 article section[data-kind=user], article section[data-kind=attachment] {
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
@@ -406,9 +412,9 @@ footer { position: relative; }
 #vaultCancel { margin-inline-start: auto; }
 :is(#vaultStatus, #vaultDialogStatus) { margin: 12px 0; }
 :is(#vaultStatus, #vaultDialogStatus):empty { margin: 0; }
-.settings-content { width: min(calc(100% - 32px), 720px); margin: 16px auto 36px; display: grid; gap: 12px; }
+.settings-content { margin: 16px auto 36px; display: grid; gap: 12px; }
 .settings-page.settings-pane { scroll-padding-block: 5px; }
-.dashboard-content { width: min(calc(100% - 40px), 1120px); margin: 0 auto 48px; display: grid; gap: 20px; }
+.dashboard-content { margin: 0 auto 48px; display: grid; gap: 20px; }
 .settings-pane .settings-content, .settings-page .dashboard-content { flex: none; margin-block-start: clamp(44px, 6vh, 64px); }
 .settings-card { min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; }
 .settings-pane .settings-card { background: var(--card); border-radius: 12px; }
@@ -554,7 +560,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #commandMenu span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #commandDescription { position: fixed; z-index: 4; overflow: auto; overflow-wrap: anywhere; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); box-shadow: 0 3px 14px rgb(0 0 0 / 12%); font-size: .8125rem; }
 
-#previewDock { flex: none; width: min(calc(100% - 32px), 740px); margin: 6px auto; }
+#previewDock { flex: none; margin: 6px auto; }
 #previewOpen { display: flex; gap: 12px; align-items: center; text-align: start; max-width: 100%; padding: 6px 12px 6px 6px; border-radius: 14px; background: var(--card); }
 #previewOpen:hover { background: var(--accent); }
 #previewOpen img { width: clamp(86px, 24vw, 134px); aspect-ratio: 16 / 10; object-fit: contain; background: var(--page); border: 1px solid var(--line); border-radius: 9px; }
@@ -568,7 +574,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #previewViewer > div { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 16px; }
 #previewViewer button { margin-inline-start: auto; width: 38px; height: 38px; font-size: 22px; padding: 0; background: transparent; border: 0; }
 #previewViewer img { display: block; width: 100%; max-height: calc(90dvh - 54px); object-fit: contain; background: var(--page); }
-#runActivity { flex: none; width: min(calc(100% - 48px), 740px); margin: 4px auto; color: var(--subtle); font-size: .875rem; }
+#runActivity { flex: none; margin: 4px auto; color: var(--subtle); font-size: .875rem; }
 #runActivity::before { content: ""; display: inline-block; width: .55em; height: .55em; margin-inline-end: .65em; border-radius: 50%; background: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   #runActivity::before { animation: working-pulse 1.4s ease-in-out infinite alternate; }
@@ -715,7 +721,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 .settings-inline button { flex: none; }
 
 #terminalJobs {
-  flex: none; width: min(calc(100% - 48px), 740px); margin: 4px auto;
+  flex: none; margin: 4px auto;
   max-height: 28dvh; overflow: auto; font-size: .875rem;
 }
 #terminalJobs details {
@@ -740,7 +746,7 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
   aside { position: absolute; inset: 0 auto var(--usage-height) 0; width: min(280px, 85vw); z-index: 3; box-shadow: 4px 0 20px #0002; }
   body:has(#sidebar:not([hidden])) .sidebar-toolbar { width: calc(min(280px, 85vw) - var(--toolbar-left) - 10px); }
   #chat > header { padding-left: calc(var(--toolbar-left) + var(--brand-width) + var(--toolbar-button-width) + 8px); }
-  article > section, #chat form, #hostApproval { width: calc(100% - 24px); }
+  :root { --page-gutter: 12px; }
   #chat form { border-radius: 16px; padding: 10px; margin-bottom: max(12px, env(safe-area-inset-bottom)); }
   footer { row-gap: 8px; }
 }

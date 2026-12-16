@@ -44,6 +44,23 @@ and keep the native file action accessible. Keep the empty greeting centered
 and the sidebar’s New chat action reachable without scrolling the history.
 See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
 
+## Page width
+
+Center the content column in the available main pane after the sidebar takes
+its space. Use the shared width rule in `assets/chat.css` for desktop and web.
+The column grows to 1120 px with a minimum gutter of 16 px per side, reduced
+to 12 px at viewport widths of 700 px or less.
+
+Use `.settings-content` for Settings, Tasks and Notes, and `.dashboard-content`
+for Dashboard and session notes. Chat messages, composer, activity, previews
+and approvals share the same outer width. Keep page headings and actions inside
+the column. Let wide tables and boards scroll within it. Dialogs, drawers and
+individual controls can use their own sizes.
+
+Check that switching Tasks between List, Calendar and Board keeps both edges
+fixed. Compare pages with the sidebar open and closed, on a wide desktop and
+a phone. Check that the page itself never scrolls horizontally.
+
 ## Page headings
 
 Start each Settings page and Dashboard collection with a `.page-intro` that
@@ -64,7 +81,7 @@ and description on the left and its control or action on the right.
 | Element | Reflexio pattern |
 | --- | --- |
 | Navigation | Group destinations under short, sentence-case labels. Use one small line icon and a text label per destination. Mark the active destination with a filled background and `aria-current="page"`. Keep **Back to chat** above the destinations. On narrow screens, use a horizontally scrollable strip in the same order. |
-| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for a column up to 720 px wide. Keep detailed guidance alongside the setting it explains. |
+| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for the [shared page width](#page-width). Keep detailed guidance alongside the setting it explains. |
 | Card | Use `.settings-card` for one group of related content on a slightly raised surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
 | Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
 | Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |
