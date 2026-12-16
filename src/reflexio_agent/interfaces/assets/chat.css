@@ -931,3 +931,23 @@ article .location-guide img { display: block; margin: 0; }
   position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px;
   border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
 }
+
+/* Live sharing and speech have independent, always visible stop controls. */
+#companionBar:has(#liveVoice:not([hidden])) strong { display: none; }
+#companionBar { justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+#companionBar button, #liveStrip button { font-size: .8125rem; padding: 6px 8px; }
+#livePicker { width: min(380px, 93vw); }
+#livePicker select { width: 100%; }
+#livePicker footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#liveStrip, #liveCaption {
+  margin: 0 12px 6px; padding: 6px 9px; border-radius: 12px; background: var(--accent);
+  font-size: .8125rem; overflow-wrap: anywhere;
+}
+#liveStrip { display: flex; align-items: center; gap: 6px; }
+#liveImage { width: 56px; height: 38px; object-fit: contain; }
+#liveLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#liveStrip[data-state=live] #liveLabel::before, #liveCaption::before { content: "● "; color: #db5549; }
+#liveCaption { max-height: 4em; overflow: auto; }
+#chat:has(#liveStrip:not([hidden])) :is(#captureArea, .attach-tool),
+#chat:has(#liveCaption:not([hidden])) :is(#dictate, #captureArea),
+#chat:has(#stop:not([hidden])) #liveChoose { display: none; }

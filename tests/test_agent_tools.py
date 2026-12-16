@@ -806,3 +806,34 @@ def test_redirect_reserves_budget_for_invalid_response_recovery(monkeypatch):
     )
     assert engine.invoke(env, "Question", "") == "Recovered"
     assert requests.left == 0
+
+
+@pytest.mark.unit
+def test_live_companion_refreshes_each_decision():
+    turn = Mock()
+    turn.share.app = "TextEdit"
+    turn.observe.side_effect = [b"\x89PNG\r\n\x1a\n1", b"\x89PNG\r\n\x1a\n2"]
+    ask = Mock(side_effect=[{"tool": "computer", "args": {}}, {"reply": "Here", "point": [20, 30]}])
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=6),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(html_preview=True, live=turn),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+        execute=Mock(return_value="window"),
+    )
+    assert env.capabilities.delegated().live is None
+    assert engine.invoke(env, "Look", "") == "Here"
+    frames = [
+        [m["content"] for m in call.args[0] if isinstance(m["content"], list)]
+        for call in ask.call_args_list
+    ]
+    assert list(map(len, frames)) == [1, 1]
+    assert frames[0] != frames[1]
+    turn.mark.assert_called_once_with([20, 30])
+    assert all(call.args[0] != "guide" for call in env.event.call_args_list)

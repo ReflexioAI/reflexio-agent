@@ -76,7 +76,40 @@ app.whenReady().then(async () => {
     let original, registered = false, selecting = false;
     const trusted = event => event.sender === win.webContents &&
       event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url) && !overlay;
+    // The pointer is a non-interactive native surface. No web or model content is loaded.
+    let pointer, timeout;
+    function clearPointer() {
+      clearTimeout(timeout);
+      if (pointer && !pointer.isDestroyed()) pointer.destroy();
+      pointer = null;
+    }
+    async function pointAt(x, y) {
+      if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return false;
+      if (!pointer) {
+        const tip = pointer = new BrowserWindow({
+          width: 58, height: 58, transparent: true, frame: false, show: false,
+          focusable: false, hasShadow: false, skipTaskbar: true,
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
+        });
+        tip.setIgnoreMouseEvents(true);
+        tip.setAlwaysOnTop(true, "floating");
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58">' +
+          '<circle cx="29" cy="29" r="17" fill="none" stroke="white" stroke-width="6"/>' +
+          '<circle cx="29" cy="29" r="17" fill="none" stroke="#235aff" stroke-width="3"/>' +
+          '<path d="M29 29l6 26 6-7 7 8 5-5-8-7 8-5z" fill="#235aff" stroke="white" stroke-width="2"/></svg>';
+        await tip.loadURL("data:image/svg+xml," + encodeURIComponent(svg));
+        if (pointer !== tip) return false;
+      }
+      pointer.setPosition(x - 29, y - 29);
+      pointer.showInactive();
+      clearTimeout(timeout);
+      timeout = setTimeout(clearPointer, 1200);
+      return true;
+    }
+    win.on("hide", clearPointer);
+    win.on("minimize", clearPointer);
     function restore() {
+      clearPointer();
       if (!original) return;
       win.setAlwaysOnTop(false);
       win.setBounds(original);
@@ -86,8 +119,15 @@ app.whenReady().then(async () => {
       if (overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
       win.webContents.send("reflexio:companion-toggle");
     }
-    ipcMain.handle("reflexio:companion", async (event, action) => {
+    ipcMain.handle("reflexio:companion", async (event, action, x, y) => {
       if (!trusted(event) || selecting) return false;
+      if (action === "clear") { clearPointer(); return true; }
+      if (action === "point" || action === "panel") {
+        if (!original || !win.isVisible() || win.isMinimized()) return false;
+        if (action === "point") return pointAt(x, y);
+        const box = win.getBounds();
+        return win.isFocused() ? [box.x, box.y, box.width, box.height] : [];
+      }
       if (action === "register") {
         if (!registered) registered = globalShortcut.register(key, toggle);
         return registered;
@@ -139,7 +179,7 @@ app.whenReady().then(async () => {
       registered = false;
     }
     win.webContents.on("did-navigate", () => { release(); restore(); });
-    win.once("closed", () => { release(); ipcMain.removeHandler("reflexio:companion"); });
+    win.once("closed", () => { clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
   }
   // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
   const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;

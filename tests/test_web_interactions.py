@@ -3980,3 +3980,149 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
     with page.expect_request("**/stop"):
         draft.press("Escape")
         draft.press("Escape")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_live_companion_window(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+      window.calls = [];
+      window.reflexioCompanion = {onToggle() {}, request: async (...args) => {
+        calls.push(args);
+        return args[0] === "panel" ? [10, 20, 490, 420] : true;
+      }};
+    """)
+    page.reload()
+    page.locator("#openCompanion").click()
+    requests = []
+    fail = False
+
+    def share(route):
+        data = route.request.post_data_json
+        requests.append(data)
+        if data["action"] == "list":
+            return route.fulfill(json=[{"title": "TextEdit — Example", "id": "choice"}])
+        if data["action"] == "poll":
+            if fail:
+                return route.fulfill(status=409, json={"error": "Window moved"})
+            if data["revision"]:
+                return route.fulfill(json={"revision": "a"})
+            return route.fulfill(
+                json={
+                    "revision": "a",
+                    "image": "AQ==",
+                    "point": [50, 10],
+                    "bounds": [-200, 50, 100, 200],
+                }
+            )
+        route.fulfill(json={"key": "share-id"})
+
+    page.route("**/window-share", share)
+    choose = page.locator("#liveChoose")
+    choose.click(timeout=3000)
+    page.locator("#livePicker button[value=share]").click()
+    expect(page.locator("#liveLabel")).to_contain_text("Example")
+    page.wait_for_function("calls.some(([a,x,y])=>a==='point' && x===-150 && y===70)")
+    page.wait_for_function("calls.some(([a])=>a==='clear')")
+    assert requests[1] == {"action": "start", "key": "choice"}
+    assert requests[3]["revision"] == "a"
+    pause = page.locator("#livePause")
+    pause.click()
+    expect(pause).to_have_text("Resume")
+    expect(page.locator("#liveImage")).to_be_hidden()
+    fail = True
+    pause.click()
+    expect(page.locator("#liveLabel")).to_have_text("Window moved")
+    page.locator("#liveEnd").click()
+    expect(choose).to_be_visible()
+    fail = False
+    choose.click()
+    page.locator("#livePicker button[value=share]").click()
+    expect(page.locator("#liveImage")).to_be_visible()
+    with page.expect_request(
+        lambda req: (
+            req.url.endswith("/window-share") and (req.post_data_json or {}).get("action") == "stop"
+        )
+    ):
+        page.locator("#expandChat").click()
+    expect(page.locator("#liveStrip")).to_be_hidden()
+    page.locator("#openCompanion").click()
+    page.route("**/window-share", lambda route: route.fulfill(status=409, json={"error": "Denied"}))
+    choose.click()
+    expect(page.get_by_text("Denied", exact=True).filter(visible=True)).to_be_visible()
+    page.locator("dialog[open] button").last.click()
+    page.route(
+        "**/window-share",
+        lambda route: (
+            route.fulfill(json=[{"title": "Example", "id": "choice"}])
+            if (route.request.post_data_json or {}).get("action") == "list"
+            else route.fulfill(status=409, json={"error": "Unavailable"})
+        ),
+    )
+    choose.click()
+    page.locator("#livePicker button[value=share]").click()
+    expect(page.get_by_text("Unavailable", exact=True).filter(visible=True)).to_be_visible()
+    expect(choose).to_be_visible()
+
+
+def test_live_companion_voice(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+      window.reflexioCompanion = {onToggle() {}, request: async () => true};
+      window.AudioContext = class {
+        createScriptProcessor() {return window.proc = {connect(){}, disconnect(){}}}
+        createMediaStreamSource(){return {connect(){}}}
+        async resume(){}
+        async close(){}
+      };
+      navigator.mediaDevices.getUserMedia = async () =>
+        ({getTracks:()=>[{stop:()=>window.stopped=true}]});
+      window.spoken = [];
+      Object.defineProperty(window, 'speechSynthesis', {value:{
+        getVoices:()=>[{lang:"en-US",localService:true}],speak:u=>spoken.push(u.text),
+        cancel:()=>window.cancelled=true
+      }});
+      window.SpeechSynthesisUtterance = class {constructor(text){this.text=text}};
+      window.blocks = (n,v)=>{for(let i=0;i<n;i++)proc.onaudioprocess(
+        {inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(v)}})};
+    """)
+    page.reload()
+    page.locator("#openCompanion").click()
+    voice = page.locator("#liveVoice")
+    caption = page.locator("#liveCaption")
+    voice.click(timeout=3000)
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    words = iter(["Tentative", "Final message"])
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+    page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
+    expect(caption).to_have_text("Tentative")
+    expect(page.locator("article")).to_be_empty()
+    page.evaluate("blocks(7,0)")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Final message")
+    page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
+    page.evaluate("blocks(3,.3)")
+    assert page.evaluate("window.cancelled")
+    voice.click()
+    expect(caption).to_be_hidden()
+    assert page.evaluate("window.stopped")
+    page.evaluate("blocks(7,0)")
+    expect(page.locator("section[data-kind=user]")).to_have_count(1)
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    page.route(
+        "**/dictation", lambda route: route.fulfill(status=503, json={"error": "No speech model"})
+    )
+    page.evaluate("blocks(4,.3);blocks(7,0)")
+    expect(page.get_by_text("No speech model")).to_be_visible()
+    expect(caption).to_be_hidden()
+    page.locator("dialog[open] button").last.click()
+    voice.click()
+    page.get_by_text("Cancel", exact=True).filter(visible=True).click()
+    expect(caption).to_be_hidden()
+    page.evaluate("navigator.mediaDevices.getUserMedia = async () => {throw Error()}")
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(page.get_by_text("Allow microphone access to record.")).to_be_visible()
+    expect(caption).to_be_hidden()

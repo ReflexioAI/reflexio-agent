@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
 
@@ -70,6 +71,7 @@ class Capabilities:
     task_access: bool = False
     chat_recall: bool = False
     steering: Steering | None = None
+    live: "LiveTurn | None" = None
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -91,6 +93,7 @@ class Capabilities:
             task_access=False,
             chat_recall=False,
             steering=None,
+            live=None,
         )
 
 

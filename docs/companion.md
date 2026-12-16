@@ -2,10 +2,21 @@
 
 In the Mac desktop app, open a local chat and choose **Companion** in the sidebar.
 **⌘⇧J** toggles the panel from another app when the shortcut is available.
-Leave full screen first. Drag the title to reposition the panel. The diagonal
-arrow restores the full chat and keeps your draft. Leaving the panel lets work continue.
+Leave full screen first. Drag the top bar to reposition the panel. The diagonal
+arrow restores the full chat and keeps your draft. Leaving the panel ends voice and window sharing. Ordinary text tasks can continue.
 
-- **Ask by voice or text.** Click the microphone to dictate for review. In the
+- **Share window.** Pick one supported Mac window, check the title and choose
+  **Share**. Ask “Where is the search field? Point to it.” A blue pointer can
+  appear over the window for up to eight seconds. It never moves your mouse.
+  Use **Pause** to keep the selection or **Stop sharing** to discard it.
+  After a move, resize or title change, stop and select the window again.
+- **Voice chat.** Start with an empty draft, confirm and speak in short turns.
+  Pause for about a second to send. Watch the transcript as you speak.
+  With a matching local system voice, replies play aloud. Speaking again
+  interrupts playback. During a task the next utterance redirects it.
+  Use headphones to avoid feedback. **End voice** discards unfinished audio.
+  To review text before sending, use ordinary dictation instead.
+- **Dictate or type.** Click the microphone to dictate for review. In the
   focused panel, **⌘D** starts and finishes dictation. With an empty composer
   and no task running, the second press sends the transcript. With a draft or
   an attachment, it leaves the transcript for review.
@@ -31,6 +42,15 @@ provider receives the image and the chat retains it. Recent images can be
 reused in later turns and reviewed by automatic notes if enabled. Crop out
 private details. Computer Use can separately inspect supported windows during
 an approved task.
+
+Live sharing requires Accessibility and Screen Recording on the local Mac.
+It includes supported Computer Use windows with unambiguous titles and bounds,
+excluding blocked apps and WeChat. Each main chat decision can send a fresh
+image to your configured model, including after tool use. The live images
+are not saved as chat attachments. Replies, transcripts and tool results
+can still contain what the model saw. Microphone audio is transcribed locally.
+Pausing ends voice and interrupts the shared run. It cannot recall a request
+already sent or undo an action. Other tools retain their usual permissions.
 
 ## Design and tradeoffs
 
@@ -61,13 +81,13 @@ separates locating and showing a target from acting on it.
    discards the pending decision and spends another model call. The queue
    closes when the answer is accepted or only two calls remain, since the
    provider can spend a second call recovering a malformed response.
-
-### Future work
-
-1. Add explicit sharing for one window with a persistent sharing indicator
-   and immediate pause. Track window identity, frame age and physical input.
-   Test switching windows, resizing, screen lock and user takeover before
-   enabling actions based on a stream.
-2. Evaluate a streaming provider adapter with cancellable audio and incremental
-   frames. Measure time to first useful guidance, stale actions and stop latency.
-   Keep partial speech tentative until the user finishes the request.
+4. The local service binds a short-lived selection to a session. The panel
+   polls about twice per second and receives PNGs only when the digest changes.
+   A three-second heartbeat, window identity checks and physical input outside
+   the panel guard capture. Computer Use checks the approved accessibility
+   target and the decision image again before acting. Only the selected
+   window is available through this tool. The floating pointer ignores clicks.
+5. Voice chat runs local Whisper on growing PCM segments and commits the
+   final transcript after silence. Speech synthesis queues complete sentences
+   while the model responds. These are turn-based model requests. Continuous
+   provider audio and video streaming would require a separate adapter.
