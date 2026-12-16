@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "Impossible de charger les tâches.",
     "Continue from the previous result.": "Continuer à partir du résultat précédent.",
     "Next check": "Prochaine vérification",
-    "Choose a file up to 1 MB.": "Choisissez un fichier de 1 Mo maximum."
+    "Choose a file up to 1 MB.": "Choisissez un fichier de 1 Mo maximum.",
+    "Layout": "Affichage",
+    "List": "Liste",
+    "Board": "Tableau",
+    "To do": "À faire",
+    "Move to To do": "Déplacer vers À faire",
+    "Mark in progress": "Marquer en cours",
+    "Show completed": "Afficher les tâches terminées",
+    "Week": "Semaine",
+    "Month": "Mois",
+    "Previous": "Précédent",
+    "Next": "Suivant"
   }
 }

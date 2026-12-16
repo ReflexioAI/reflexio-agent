@@ -114,8 +114,21 @@ the full relative path and check the revision shown in the list.
 
 ## Task lists and conversation links
 
+Place the layout selector beside the page heading. Keep layout independent of
+scope, filters and sorting. Hide it while reviewing suggestions. Keep **List**
+as the initial layout and remember the client’s choice. In compact layouts
+use icons with accessible names. Let a board scroll horizontally within the
+page and keep a calendar seven days wide with a selected-day agenda. Use the
+task dialog for editing in constrained cells and cards. Provide a keyboard
+and touch alternative for every drag action.
+
+| Layout | Desktop | Narrow |
+| --- | --- | --- |
+| Calendar | [Light](images/task-calendar.png) | [Dark](images/task-calendar390.png) |
+| Board | [Light](images/task-board.png) | [Dark](images/task-board390.png) |
+
 Place **⊕ Add task** before the view buttons. Open a compact dialog for
-creation. Edit an existing task in its row, with the title and description
+creation. In List, edit an existing task in its row, with the title and description
 above a wrapping toolbar of detail controls. Commit only on Save. Cancel
 and Escape discard the draft. Keep filter categories, grouping and sorting
 on the first menu level. Pair labels with outline icons and open a second

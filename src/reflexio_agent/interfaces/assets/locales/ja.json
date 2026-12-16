@@ -1110,6 +1110,17 @@
     "Could not load tasks.": "タスクを読み込めませんでした。",
     "Continue from the previous result.": "前回の結果から続けてください。",
     "Next check": "次の確認",
-    "Choose a file up to 1 MB.": "1 MB 以下のファイルを選択してください。"
+    "Choose a file up to 1 MB.": "1 MB 以下のファイルを選択してください。",
+    "Layout": "レイアウト",
+    "List": "リスト",
+    "Board": "ボード",
+    "To do": "未着手",
+    "Move to To do": "未着手に戻す",
+    "Mark in progress": "進行中にする",
+    "Show completed": "完了済みを表示",
+    "Week": "週",
+    "Month": "月",
+    "Previous": "前へ",
+    "Next": "次へ"
   }
 }

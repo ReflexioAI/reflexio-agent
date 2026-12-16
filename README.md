@@ -222,10 +222,30 @@ to include finished tasks, or choose **Status → Completed** to see only those.
 Select **Group by** and **Sort by** independently. Date ranges start today.
 Weeks start Monday. Search task titles, descriptions, dates, locations and tags.
 Archiving pauses reminders and queued work until you unarchive the task.
-Click a title or choose **Open task** to edit in place. Select ✓ to save or × to cancel. Use **⋯** to copy the title and description,
+Click a title or choose **Open task** to edit. Select ✓ to save or × to cancel. Use **⋯** to copy the title and description,
 delete, archive, complete or open the task, or follow links to a chat or run.
 You can also manage tasks in chat with full workspace access. Active tasks from the current
 conversation appear below the composer.
+
+### Task layouts
+
+Use the switch beside **Tasks** to choose **List**, **Calendar**, or **Board**.
+List is the default. The client remembers the last layout in local storage.
+All three share the same tasks, filters and sort order. Suggested work stays
+in its own review list.
+
+- **Calendar** shows deadlines for a month or week using the host’s dates.
+  Select a day to see every task due then, or choose **No date**. Use the
+  plus beside the selected date to start a task with that deadline.
+  Drag an open personal task onto a date to reschedule it, or open its
+  editor to change the date. A planned work block can differ from the deadline.
+- **Board** groups work by **To do**, **In progress** and **Completed**.
+  Drag a personal card between stages or use its **⋯** menu and checkbox.
+  Use **Show completed** to find finished cards and reopen them in To do.
+  Completing a routine advances the due date. Delegated work follows the
+  agent’s run status. Use **Filter → Group by** for other columns such as
+  priority or owner. These columns are for browsing. Reset grouping to move
+  cards between stages again.
 
 ### Capture and plan
 
