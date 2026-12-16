@@ -58,16 +58,19 @@ def messages(path):
         elif event["kind"] == "user" and run in allowed:
             # Terminal text attachments can be inline without an attachment event.
             if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
-                users[run] = event
+                users[run] = [event]
         elif event["kind"] == "direction" and run in users:
-            # Avoid recalling the superseded request as a current fact.
-            users.pop(run)
-            if not ATTACHED.search(event["data"]):
-                users[run] = event
+            # Skip the superseded request but retain independently citable corrections.
+            if ATTACHED.search(event["data"]):
+                users.pop(run)
+                continue
+            if users[run][0]["kind"] == "user":
+                users[run].clear()
+            users[run].append(event)
         elif event["kind"] in ("attachment", "document_attachment"):
             users.pop(run, None)
         elif run_completed(event) and run in users:
-            yield users.pop(run)
+            yield from users.pop(run)
 
 
 def related(session, query):

@@ -198,7 +198,11 @@ def review_chat(session, make_model):
     ]
     if not texts:
         return
-    user = "\n".join(text for role, text in texts if role == "user")[:6000]
+    prompts = [text for role, text in texts if role == "user"]
+    user = "\n".join(prompts)
+    if len(user) > 6000:
+        # Keep the task and reserve space for the latest corrections.
+        user = user[:2000] + " … " + user[-3997:] if len(prompts) > 1 else user[:6000]
     reply = "\n".join(text for role, text in texts if role == "assistant")
     data = {
         "session": session.id,

@@ -1053,3 +1053,19 @@ def test_correct_running_timer_and_external_completion(tmp_path):
     change(other, "clock_in")
     removed.write_bytes(raw)
     assert not item(two)["timer"] and item(other)["timer"]
+
+
+@pytest.mark.unit
+def test_task_review_retains_correction_after_long_prompt(monkeypatch):
+    session = Session(str(uuid4()))
+    task_assist.automatic(True)
+    session.add("r", "user", "Plan the orchard meeting on Monday. " + "x" * 9000)
+    session.add("r", "direction", "Actually Tuesday.")
+    session.add("r", "assistant", "Noted.")
+    session.add("r", "finished", "complete")
+    rows = []
+    monkeypatch.setattr(task_assist, "propose", lambda data, model: rows.append(data))
+    task_assist.review_chat(session, lambda: None)
+    assert rows[0]["text"].startswith("Plan the orchard meeting")
+    assert rows[0]["text"].endswith("Actually Tuesday.\nNoted.")
+    assert len(rows[0]["text"]) <= 8000
