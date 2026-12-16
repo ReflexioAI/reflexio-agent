@@ -130,7 +130,7 @@ def test_key_status_and_provider_mismatch(command, monkeypatch, capsys):
 @pytest.mark.integration
 def test_failed_ask_prints_termination_and_exits(command, monkeypatch, capsys):
     def failed(session, *args, capabilities):
-        assert capabilities == Capabilities(vault_access=True)
+        assert capabilities == Capabilities(vault_access=True, chat_recall=True)
         session.add("run", "finished", "provider disconnected")
 
     monkeypatch.setattr(cli, "send", failed)
