@@ -11,6 +11,8 @@ pytestmark = pytest.mark.unit
 @pytest.fixture
 def windows(monkeypatch):
     mac = Mock()
+    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    front.processIdentifier.return_value = 1234
     mac.running.return_value = {"TextEdit": 1, "Notes": 2}
     mac.windows.return_value = ["editor"]
     mac.get.return_value = "Example"
@@ -85,11 +87,11 @@ def test_pause(windows, change):
     if change == "input":
         q.CGEventGetLocation.return_value = SimpleNamespace(x=1, y=1)
         q.CGEventSourceCounterForEventType.return_value = 1
-        windows.request("poll", key, panel=[0, 0, 10, 10])
+        windows.request("poll", key, panel=[0, 0, 10, 10, 1234])
         q.CGEventGetLocation.return_value.x = 100
         q.CGEventSourceCounterForEventType.return_value = 2
     with pytest.raises((InterruptedError, ValueError)):
-        windows.request("poll", key, panel=[0, 0, 10, 10])
+        windows.request("poll", key, panel=[0, 0, 10, 10, 1234])
     with pytest.raises(InterruptedError):
         share.check()
 
@@ -110,6 +112,30 @@ def test_permissions_and_selection(windows, monkeypatch):
 
 def test_unresponsive_app_does_not_hide_others(windows):
     mac = live.mac_control.Mac()
+    assert isinstance(mac, Mock)
     mac.running.return_value = {"Calendar": 3, "TextEdit": 1}
     mac.windows.side_effect = [ValueError("not responding"), ["editor"]]
     assert start(windows)
+
+
+def test_focus_and_panel_occlusion(windows):
+    key = start(windows)
+    share = windows.current(key)
+    share.point, share.point_until = [50, 50], float("inf")
+    share.panel = [-300, 20, 200, 200, 0]
+    assert share.visible_point() is None
+    panel = [0, 0, 20, 20, 1234]
+    before = (0, 0)
+    assert not live.takeover(share.mac, before, (0, 1), panel)
+    front = share.mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    front.processIdentifier.return_value = 9999
+    assert live.takeover(share.mac, before, (0, 1), panel)
+
+
+def test_same_titles(windows):
+    mac = live.mac_control.Mac()
+    assert isinstance(mac, Mock)
+    mac.windows.return_value = ["one", "two"]
+    mac.identify.side_effect = [(n, dict(X=n, Y=20, Width=300, Height=400)) for n in [20, 50]]
+    a, b = windows.request("list")
+    assert a["title"] != b["title"]

@@ -112,7 +112,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
   }
   const electron = { screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
-  const mainProcess = { stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
+  const mainProcess = { pid: 1234, stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
   function load(filename) {
     function importModule(id) {
       if (id === "electron") return electron;
@@ -540,7 +540,7 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
   win.isVisible = win.isFocused = () => true;
-  assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800]);
+  assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
   assert.equal(await invoke(event, "point", -100, 60), true);
   const tip = windows.at(-1);
   assert.equal(tip.options.focusable, false);

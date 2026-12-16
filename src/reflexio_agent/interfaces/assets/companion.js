@@ -219,8 +219,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
     if (loud) job.voiced++;
     if (!loud && !job.blocks.length) return;
+    if (loud && job.voiced === 3) silence();
     if (loud && !job.blocks.length) {
-      silence();
       const stop = el("#stop");
       job.run = stop.dataset.run;
       job.redirect = !stop.hidden;

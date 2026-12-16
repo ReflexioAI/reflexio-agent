@@ -3989,7 +3989,7 @@ def test_live_companion_window(chat_page: Page):
       window.calls = [];
       window.reflexioCompanion = {onToggle() {}, request: async (...args) => {
         calls.push(args);
-        return args[0] === "panel" ? [10, 20, 490, 420] : true;
+        return args[0] === "panel" ? [10, 20, 490, 420, 1234] : true;
       }};
     """)
     page.reload()
@@ -4111,6 +4111,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("next", "user", "Original")
     session.write_draft("Old answer.")
     expect(page.locator("#stop")).to_be_visible()
+    page.evaluate("blocks(1,.3);blocks(7,0)")
+    assert not page.evaluate("window.cancelled")
     page.evaluate("blocks(3,.3)")
     assert page.evaluate("window.cancelled")
     page.route("**/steer", lambda route: route.fulfill(json={}))

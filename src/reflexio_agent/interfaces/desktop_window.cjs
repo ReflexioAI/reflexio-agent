@@ -130,7 +130,7 @@ app.whenReady().then(async () => {
         if (!original || !win.isVisible() || win.isMinimized()) return false;
         if (action === "point") return pointAt(x, y);
         const box = win.getBounds();
-        return win.isFocused() ? [box.x, box.y, box.width, box.height] : [];
+        return [box.x, box.y, box.width, box.height, win.isFocused() ? process.pid : 0];
       }
       if (action === "register") {
         if (!registered) registered = globalShortcut.register(key, toggle);

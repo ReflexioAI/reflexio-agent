@@ -3,6 +3,7 @@
 import base64
 import threading
 import time
+from collections import Counter
 from hashlib import sha256
 from uuid import uuid4
 
@@ -32,11 +33,15 @@ def inputs(mac):
 def takeover(mac, previous, current, panel):
     if previous == current:
         return False
-    if not panel:
+    if not panel or not panel[4]:
         return True
-    if previous[:-1] == current[:-1]:  # Keyboard input in the focused panel.
+    # A focus change between polls (e.g. Command-Tab) invalidates the exemption.
+    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    if not front or front.processIdentifier() != panel[4]:
+        return True
+    if previous[:-1] == current[:-1]:
         return False
-    x, y, width, height = panel
+    x, y, width, height = panel[:4]
     point = mac.quartz.CGEventGetLocation(mac.quartz.CGEventCreate(None))
     return not (x <= point.x < x + width and y <= point.y < y + height)
 
@@ -115,6 +120,10 @@ class Share:
         number, b = self.identity
         x = b["X"] + self.point[0] * b["Width"] / 100
         y = b["Y"] + self.point[1] * b["Height"] / 100
+        if self.panel:
+            left, top, width, height = self.panel[:4]
+            if left <= x < left + width and top <= y < top + height:
+                return None
         q = self.mac.quartz
         for info in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0):
             if info["kCGWindowLayer"] != 0:
@@ -129,7 +138,7 @@ class Share:
 
     def poll(self, panel, previous):
         with self.lock:
-            if len(panel) not in (0, 4) or not all(type(v) is int for v in panel):
+            if len(panel) not in (0, 5) or not all(type(v) is int for v in panel):
                 raise ValueError(EXPIRED)
             self.panel = panel
             image, digest = self.sample()
@@ -210,10 +219,15 @@ class Windows:
                 except ValueError:
                     continue
         self.choices = choices
-        return [
-            {"id": key, "title": f"{app} — {title}"}
-            for key, (app, _, _, _, title) in choices.items()
-        ]
+        counts = Counter((app, title) for app, _, _, _, title in choices.values())
+        result = []
+        for key, (app, _, _, identity, title) in choices.items():
+            label = f"{app} — {title}"
+            if counts[app, title] > 1:
+                b = identity[1]
+                label += f" ({b['Width']:g}×{b['Height']:g} at {b['X']:g}, {b['Y']:g})"
+            result.append({"id": key, "title": label})
+        return result
 
     def current(self, key):
         with self.lock:
