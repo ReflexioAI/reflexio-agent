@@ -904,3 +904,30 @@ article > .email-card {
 .email-card textarea { font: inherit; field-sizing: content; min-height: 9em; max-height: 50vh; resize: vertical; }
 .email-card :is(input,textarea):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .email-card button:disabled { opacity: .45; }
+
+/* Companion keeps the active chat and permissions in the same renderer. */
+body.companion { --usage-height: 0px; }
+body.companion:has(#chat:not([hidden])) :is(.sidebar-toolbar, #sidebar, #providerUsage, #chat > header) { display: none; }
+#companionBar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 88px;
+  -webkit-app-region: drag; font-size: .875rem;
+}
+#companionBar strong { margin-right: auto; }
+#companionBar button { -webkit-app-region: no-drag; padding: 6px 10px; }
+#expandChat { display: grid; place-items: center; }
+.companion #chat:has(article:empty) .empty { font-size: 1.25rem; padding-top: 0; }
+#redirect { display: none; }
+.companion #chat form:has(#stop:not([hidden])):has(textarea:not(:placeholder-shown)) #redirect { display: block; }
+#chat:has(#stop[hidden]) #companionHint, #chat:has(#stop:not([hidden])) #captureArea { display: none; }
+.companion #chat article > section { margin-block: 12px; }
+article .location-guide {
+  display: block; position: relative; width: fit-content; max-width: 100%; margin: 6px auto;
+  border: none; padding: 0; cursor: zoom-out;
+}
+article .location-guide[aria-expanded=false] { cursor: zoom-in; }
+article .location-guide[aria-expanded=false] img { max-height: 45vh; }
+article .location-guide img { display: block; margin: 0; }
+.location-guide span {
+  position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px;
+  border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
+}

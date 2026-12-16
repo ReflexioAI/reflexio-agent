@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from playwright.sync_api import expect
 
 from reflexio_agent.tools import calendar_accounts as ca
 from reflexio_agent.tools import calendar_api as api
@@ -290,8 +291,21 @@ def test_calendar_settings_and_editor(chat_page):
     q("#sidebarSettings").click()
     q("#tasksNav").click()
     q("#calendarMode").select_option("manage")
-    q("#calendarAccounts button").filter(has_text="Outlook").click()
+    expect(q("#calendarSource")).to_be_hidden()
+    q("#calendarConnect").click()
     q("#calendarAccounts summary").click()
+    expect(q("#calendarMode")).to_be_hidden()
+    expect(q("#calendarAccounts select")).to_have_value("manage")
+    save = q("#calendarAccounts button").filter(has_text="Save selection")
+    expect(save).to_be_hidden()
+    q("#calendarAccounts input").first.uncheck()
+    expect(save).to_be_disabled()
+    expect(q("#calendarAccounts")).to_contain_text("Select at least one calendar.")
+    q("#calendarAccounts input").first.check()
+    q("#calendarAccounts input").last.check()
+    expect(q("#calendarAccounts button").filter(has_text="Disconnect")).to_be_hidden()
+    q("#calendarAccounts input").last.uncheck()
+    expect(save).to_be_hidden()
     q("#calendarAccounts input").last.check()
     q("#calendarAccounts button").filter(has_text="Save selection").click()
     q("#calendarAccounts button").filter(has_text="Sync now").click()

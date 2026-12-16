@@ -28,6 +28,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
+from reflexio_agent.core.sessions import conversation_role
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -395,27 +396,51 @@ def invoke(env, task, context):
             {"type": "text", "text": label},
             image_part(image),
         ]
+    if env.attachment and env.capabilities.html_preview and not env.depth:
+        instructions += (
+            '\nFor a request to locate a control on the attached image, add "point":[x,y] '
+            "to the final reply object alongside a short text reply. Use integer "
+            "percentages 0–100 from top left to "
+            "the center of the control. This displays a marker only. Omit if uncertain."
+        )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
         {"role": "user", "content": task_content},
     ]
     requests = env.requests
+    steering = env.capabilities.steering
+
+    def redirect(finishing=False, last=False):
+        if not steering:
+            return False
+        changes = steering.take(finishing=finishing, last=last)
+        for change in changes:
+            env.event("direction", change)
+            messages.append({"role": "user", "content": change})
+            if env.host_review is not None:
+                env.host_review += "\nUser correction: " + change
+        return bool(changes)
+
+    observation_index = len(messages) - 1
     while True:
+        if steering:
+            # Requests.ask may spend one more call recovering a malformed reply.
+            # Only accept new corrections if a replacement decision still fits.
+            redirect(last=requests.left <= 2)
         payload = messages
         if requests.image:
-            # Send a tool screenshot with its current observation once.
-            payload = [
-                *messages[:-1],
-                {
-                    **messages[-1],
-                    "content": [
-                        {"type": "text", "text": messages[-1]["content"]},
-                        image_part(requests.image),
-                    ],
-                },
-            ]
-            requests.image = None
+            # A redirected decision still needs the same frame. Keep it attached
+            # to its observation, even when several user corrections follow it.
+            payload = messages.copy()
+            observation_message = messages[observation_index]
+            payload[observation_index] = {
+                **observation_message,
+                "content": [
+                    {"type": "text", "text": observation_message["content"]},
+                    image_part(requests.image),
+                ],
+            }
         if isinstance(getattr(requests, "left", None), int):
             payload = [
                 dict(
@@ -427,13 +452,33 @@ def invoke(env, task, context):
             ]
         action = requests.ask(payload, "chat")
         reply = action.get("reply")
+        if redirect(finishing=isinstance(reply, str)):
+            # Discard a decision made before the correction arrived.
+            env.session.clear_draft()
+            continue
+        requests.image = None
         if isinstance(reply, str):
+            point = action.get("point")
+            if (
+                env.capabilities.html_preview
+                and env.attachment
+                and not env.depth
+                and isinstance(point, list)
+                and len(point) == 2
+                and all(type(v) is int and 0 <= v <= 100 for v in point)
+            ):
+                env.event("guide", point)
+                if not reply.strip():
+                    return (
+                        f"Suggested location: {point[0]}% from the left, {point[1]}% from the top."
+                    )
             return reply
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
         messages.append({"role": "assistant", "content": json.dumps(action)})
         observation = env.execute(action)
+        observation_index = len(messages)
         messages.append(
             {"role": "user", "content": "Tool observation: " + json.dumps([observation])}
         )
@@ -610,6 +655,8 @@ def run(
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
+        if capabilities.steering and not (tune or extract_only):
+            capabilities.steering.run = identity
         event("started", started)
         try:
             check()
@@ -782,7 +829,7 @@ def run(
                             # The journal applies credential redaction once more.
                             metadata["section_size"] = len(clean(message[-document_size:]))
                         event("document_attachment", metadata)
-                    prior = [e for e in history if e["kind"] in {"user", "assistant"}]
+                    prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
@@ -848,7 +895,7 @@ def run(
                         + json.dumps(
                             [
                                 (
-                                    e["kind"],
+                                    conversation_role(e),
                                     prior_question
                                     if e["run"] == document_run and e["kind"] == "user"
                                     else e["data"],
@@ -871,7 +918,7 @@ def run(
                             catalog,
                             requests,
                             message,
-                            [(e["kind"], e["data"]) for e in recent],
+                            [(conversation_role(e), e["data"]) for e in recent],
                         )
                         + "\nInstalled skills (read one before following its steps):\n"
                         + installed_skills(catalog)
@@ -904,8 +951,13 @@ def run(
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
                         conversation = [
-                            *((e["kind"], e["data"]) for e in context),
+                            *((conversation_role(e), e["data"]) for e in context),
                             ("user", message),
+                            *(
+                                ("user", e["data"])
+                                for e in session.events()
+                                if e["run"] == identity and e["kind"] == "direction"
+                            ),
                             ("assistant", clean(output)),
                         ]
                         if title_worker is None:
@@ -920,6 +972,9 @@ def run(
                 except RuntimeError:
                     report_learning_error("Memory worker is shutting down.")
         except Exception as exc:
+            if capabilities.steering:
+                for change in capabilities.steering.take(last=True):
+                    event("direction", change)
             event(
                 "finished",
                 f"{type(exc).__name__}: {str(exc)[:250]}"

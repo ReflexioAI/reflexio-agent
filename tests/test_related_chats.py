@@ -125,3 +125,29 @@ def test_run_recall_is_scoped(chat, monkeypatch):
     assert "Kyoto" not in current.log.read_text() and chat.id in current.log.read_text()
     with pytest.raises(ValueError):
         related.related(current, "the")
+
+
+def test_recall_prefers_correction_and_excludes_attachment_turns(chat):
+    source = Session(str(uuid4()))
+    for run in ["plain", "file"]:
+        source.add(run, "started", {})
+        source.add(run, "user", "The orchard meeting is on Monday.")
+        if run == "file":
+            source.add(run, "document_attachment", {"name": "agenda.md"})
+        source.add(run, "direction", "The orchard meeting is on Tuesday.")
+        source.add(run, "direction", "Actually Wednesday.")
+        source.add(run, "direction", "Use Lyon as the venue.")
+        source.add(run, "finished", "complete")
+    assert len(list(related.messages(source.log))) == 1
+    for query in ("orchard Tuesday", "Lyon venue", "orchard Monday"):
+        [result] = related.related(chat, query)
+        assert "Actually Wednesday." in result["excerpt"]
+        assert "Use Lyon as the venue." in result["excerpt"]
+        assert len(result["excerpt"]) <= 500
+
+    source.add("long", "started", {})
+    source.add("long", "user", "Superseded Boston plan. " + "x" * 500)
+    source.add("long", "direction", "Visit Paris.")
+    source.add("long", "finished", "complete")
+    assert not related.related(chat, "Boston")
+    assert related.related(chat, "Paris")[0]["excerpt"] == "Visit Paris."

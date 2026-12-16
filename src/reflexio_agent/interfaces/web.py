@@ -31,7 +31,7 @@ from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
-from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.capabilities import Capabilities, Steering
 from reflexio_agent.core.documents import (
     BINARY_DOCUMENT_SUFFIXES,
     DOCUMENT_SUFFIXES,
@@ -82,6 +82,7 @@ STAR_INVITATION_ENABLED = False
 # POST routes that change host settings or approve host access only from the host itself.
 HOST_ONLY_POSTS = frozenset(
     {
+        "/steer",
         "/gmail-send",
         "/interfaces",
         "/specialist",
@@ -108,6 +109,7 @@ HOST_ONLY_POSTS = frozenset(
 Kinds = type | tuple[type, ...]
 SESSION_ID: dict[str, Kinds] = {"id?": (str, type(None))}
 POST_FIELDS: dict[str, dict[str, Kinds]] = {
+    "/steer": {"id": str, "run": str, "text": str},
     "/gmail-send": dict.fromkeys(("id", "event", "sender", "to", "subject", "body"), str),
     "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
@@ -296,6 +298,7 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: set[str] = set()
+    steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
     devices = DevicePresence()
@@ -1101,6 +1104,7 @@ def serve(
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
                 else "",
                 html_preview=True,
+                steering=Steering() if access.administer and self.local() else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
                 paired_chrome=chrome,
@@ -1148,6 +1152,7 @@ def serve(
                 finally:
                     with activity_lock:
                         active_chats.discard(s.id)
+                        steering.pop(s.id, None)
                         frames.pop(s.id, None)
                     reservation.release()
                 if push and devices.phone_push(key) == push:
@@ -1162,6 +1167,8 @@ def serve(
                 stopping = bool(shutdown_action)
                 if not stopping:
                     active_chats.add(s.id)
+                    if capabilities.steering:
+                        steering[s.id] = capabilities.steering
             if stopping:
                 reservation.release()
                 return self.reply(503, {"error": "The service is shutting down."})
@@ -1174,6 +1181,7 @@ def serve(
             except (RuntimeError, OSError):
                 with activity_lock:
                     active_chats.discard(s.id)
+                    steering.pop(s.id, None)
                 reservation.release()
                 return self.reply(503, {"error": "Could not start the chat worker."})
             return self.reply(200, s.id, task_after=task_after)
@@ -1388,6 +1396,16 @@ def serve(
 
         def session_request(self, args, document_size):
             s = Session(args.get("id") or str(uuid4()))
+            if self.path == "/steer":
+                with activity_lock:
+                    turn = steering.get(s.id)
+                    accepted = self.local() and turn and turn.offer(args["run"], args["text"])
+                if not accepted:
+                    return self.reply(
+                        409,
+                        {"error": "Could not redirect this turn. Review and send again."},
+                    )
+                return self.reply(200, {})
             if self.path == "/gmail-send":
                 if not personal_host or not self.local():
                     return self.reply(403, {})

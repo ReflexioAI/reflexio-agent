@@ -302,9 +302,9 @@ approval. It cannot undo changes already made.
   Coordinates are rounded to two decimal places before sending. Browser and
   OS permissions still apply. If your desktop runtime has no location service,
   use the local browser link, a Mac shortcut, or type a city in chat.
-  **Show nearby city in profile** is a separate, per-browser or desktop
-  preference. Turn it on to request device location when enabled and when
-  opening the account menu. It grants no chat access. On Mac desktop, allow
+  **Profile location** has three choices on each device. **Off** disables
+  location lookup. **Nearby city** requests device location when enabled
+  and when opening the account menu. It grants no chat access. On Mac desktop, allow
   **Reflexio Location** when macOS asks. To change this later, open **System
   Settings → Privacy & Security → Location Services** and enable Reflexio
   Location, then select **Retry** in Reflexio. The signed helper requests
@@ -317,7 +317,7 @@ approval. It cannot undo changes already made.
   menu is open. Turning it off clears the label. If the device cannot get
   a fix within 10 km accuracy or no city matches, the menu shows the device
   or browser region as a three-letter country code when available.
-  **Show weather in profile** separately enables a request to
+  **City and weather** also enables a request to
   [Open-Meteo](https://open-meteo.com/) using the matched city center.
   The profile rounds current, low and high temperatures to whole degrees
   ([CC BY 4.0](https://open-meteo.com/en/licence)). Select the weather

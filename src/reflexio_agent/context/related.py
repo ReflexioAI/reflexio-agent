@@ -8,11 +8,12 @@ from uuid import UUID
 
 from reflexio_agent.context.lexical import _runs
 from reflexio_agent.conversation_learning import ATTACHED
-from reflexio_agent.core.sessions import run_completed
+from reflexio_agent.core.sessions import CORRECTION, run_completed
 
 # Limit both disk reads and the amount of historical text sent to a provider.
 MAX_CHATS = 50
 TAIL = 256 * 1024
+MAX_EXCERPT = 500
 STOP = set(
     "about and are can did for from have how our that the this what when where with you".split()
 )
@@ -58,17 +59,23 @@ def messages(path):
         elif event["kind"] == "user" and run in allowed:
             # Terminal text attachments can be inline without an attachment event.
             if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
-                users[run] = event
+                users[run] = [event]
+        elif event["kind"] == "direction" and run in users:
+            if ATTACHED.search(event["data"]):
+                users.pop(run)
+                continue
+            users[run].append(event)
         elif event["kind"] in ("attachment", "document_attachment"):
             users.pop(run, None)
         elif run_completed(event) and run in users:
-            yield users.pop(run)
+            turn = users.pop(run)
+            yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
 
 
 def related(session, query):
     if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
         raise ValueError("Supply specific chat keywords (up to 300 characters)")
-    seen = {event["id"] for event in session.events() if event["kind"] == "user"}
+    seen = {event["id"] for event in session.events() if event["kind"] in {"user", "direction"}}
     matches = {}
     for _, path in nlargest(MAX_CHATS, journals(session)):
         with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):
@@ -76,9 +83,25 @@ def related(session, query):
                 if event["id"] in seen:
                     continue
                 seen.add(event["id"])
-                for part in re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", event["data"]):
+                data = event["data"]
+                # Retry embeds the corrections in one prompt. For both formats,
+                # score and cite the ordered revisions together.
+                if event["kind"] == "direction" or CORRECTION in data:
+                    # Trim oldest revisions first. Never drop a later correction
+                    # to fit a matching but superseded fact.
+                    revisions = data.split(CORRECTION)
+                    text = revisions.pop()
+                    while (
+                        revisions
+                        and len(revisions[-1]) + len(CORRECTION) + len(text) <= MAX_EXCERPT
+                    ):
+                        text = revisions.pop() + CORRECTION + text
+                    parts = [text]
+                else:
+                    parts = re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", data)
+                for part in parts:
                     text = part.strip()
-                    if not 0 < len(text) <= 500 or text.endswith(("?", "？")):
+                    if not 0 < len(text) <= MAX_EXCERPT or text.endswith(("?", "？")):
                         continue
                     score = len(wanted & terms(text))
                     if score >= min(2, len(wanted)):

@@ -1170,6 +1170,20 @@
     "One event in the host time zone. No guests. Tasks stay independent.": "Evento único en la zona del servidor, sin invitados. Las tareas son independientes.",
     "Create event": "Crear evento",
     "Cancel event": "Cancelar evento",
-    "Add to calendar": "Añadir al calendario"
+    "Add to calendar": "Añadir al calendario",
+    "Profile location": "Ubicación del perfil",
+    "Nearby city": "Ciudad cercana",
+    "City and weather": "Ciudad y tiempo",
+    "City lookup is local and separate from chat. Weather sends the city center to Open-Meteo when you open your profile.": "La ciudad se busca en el dispositivo, sin dar acceso al chat. El tiempo envía el centro de la ciudad a Open-Meteo al abrir tu perfil.",
+    "Morning brief time": "Hora del resumen matinal",
+    "Due and overdue tasks.": "Tareas pendientes de hoy y vencidas.",
+    "One alert for tasks due together.": "Un aviso por grupo de tareas con el mismo vencimiento.",
+    "Access": "Acceso",
+    "Audio stays on the agent host for transcription. Whisper downloads on first use.": "El audio se transcribe en el equipo del agente. Whisper se descarga al primer uso.",
+    "Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.": "Los chats locales y vinculados pueden usar tu perfil de Chrome con sesión iniciada. Mantén activa la pestaña de la tarea.",
+    "Local English search downloads a 30 MB model on first use.": "La búsqueda local en inglés descarga un modelo de 30 MB al primer uso.",
+    "Your AI provider reviews the linked note and follow-ups for updates.": "Tu proveedor de IA revisa la nota vinculada y los mensajes posteriores para actualizarla.",
+    "Select at least one calendar.": "Selecciona al menos un calendario.",
+    "Choose a different time or change the start of quiet hours.": "Elige otra hora o cambia el inicio del horario de silencio."
   }
 }

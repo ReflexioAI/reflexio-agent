@@ -70,6 +70,77 @@ app.whenReady().then(async () => {
     return page.protocol === "http:" && page.hostname === "127.0.0.1" &&
       page.pathname === "/" && page.searchParams.get("client") === "desktop";
   }
+  if (mac) {
+    // Only the verified main chat may resize the window or start the native selection UI.
+    const key = "CommandOrControl+Shift+J";
+    let original, registered = false, selecting = false;
+    const trusted = event => event.sender === win.webContents &&
+      event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url) && !overlay;
+    function restore() {
+      if (!original) return;
+      win.setAlwaysOnTop(false);
+      win.setBounds(original);
+      original = null;
+    }
+    function toggle() {
+      if (overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+      win.webContents.send("reflexio:companion-toggle");
+    }
+    ipcMain.handle("reflexio:companion", async (event, action) => {
+      if (!trusted(event) || selecting) return false;
+      if (action === "register") {
+        if (!registered) registered = globalShortcut.register(key, toggle);
+        return registered;
+      }
+      if (action === "capture" && original) {
+        const { mkdtemp, readFile, rm } = require("node:fs/promises");
+        selecting = true;
+        let dir;
+        try {
+          dir = await mkdtemp(join(app.getPath("temp"), "reflexio-selection-"));
+          const path = join(dir, "selection.png");
+          if (!original || win.isDestroyed() || !trusted(event)) return null;
+          win.hide();
+          const captured = await new Promise(resolve => {
+            execFile("/usr/sbin/screencapture", ["-i", "-s", "-x", "-t", "png", path],
+              {timeout: 60000}, error => resolve(!error));
+          });
+          if (!captured || !original || win.isDestroyed() || !trusted(event)) return null;
+          try {
+            return await readFile(path);
+          } catch (error) {
+            if (error.code === "ENOENT") return null; // Escape can exit successfully without a file.
+            throw error;
+          }
+        } finally {
+          selecting = false;
+          if (!win.isDestroyed()) win.show();
+          if (dir) await rm(dir, {recursive: true, force: true});
+        }
+      }
+      if (action !== "open" && action !== "close") return false;
+      if (win.isFullScreen()) return false;
+      if (win.isMinimized()) win.restore();
+      if (action === "open" && !original) {
+        const { screen } = require("electron");
+        const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+        const width = Math.min(490, area.width);
+        original = win.getBounds();
+        win.setBounds({x: area.x + Math.floor((area.width - width) / 2), y: area.y + 10,
+          width, height: Math.min(420, area.height - 10)});
+        win.setAlwaysOnTop(true, "floating");
+      } else if (action === "close") restore();
+      win.show();
+      win.focus();
+      return true;
+    });
+    function release() {
+      if (registered) globalShortcut.unregister(key);
+      registered = false;
+    }
+    win.webContents.on("did-navigate", () => { release(); restore(); });
+    win.once("closed", () => { release(); ipcMain.removeHandler("reflexio:companion"); });
+  }
   // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
   const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;
   // Taking these system-wide would break copy, paste, undo, quit or app switching everywhere.

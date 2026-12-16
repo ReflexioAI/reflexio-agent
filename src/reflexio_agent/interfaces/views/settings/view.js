@@ -254,12 +254,18 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         el("#chromeStatus").textContent = action === "connect" || action === "test"
           ? localize("Chrome connection verified.") : result.paired ? "" : localize("Using the isolated browser.");
       } catch (err) { el("#chromeStatus").textContent = err.message; }
-      finally { buttons.forEach(button => { button.disabled = false; }); }
+      finally { buttons.forEach(button => { button.disabled = false; }); chromeAction(); }
     }
     // A paired host shows a summary. Setup stays available for replacing the
     // token or switching profiles; a blank token keeps the saved one.
     let chromePaired = false, chromeProfile = "";
+    function chromeAction() {
+      const changed = el("#chromeToken").value.trim() || (chromePaired && el("#chromeProfile").value.trim() !== chromeProfile);
+      el("#chromeConnect").hidden = !changed;
+    }
+    el("#chromeToken").oninput = el("#chromeProfile").oninput = chromeAction;
     function showChromeSetup(open) {
+      chromeAction();
       el("#chromePaired").hidden = !chromePaired || open;
       el("#chromeSetup").hidden = !open;
       el("#chromeCancel").hidden = !(open && chromePaired);
@@ -401,18 +407,26 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       await showAccessRules("sites", {browser_default: decision});
       choice.focus();
     };
+    function siteAction() {
+      const empty = !el("#siteOrigin").value.trim();
+      el("#siteDecision").closest(".settings-choice").hidden = empty;
+      el("#addSiteRule button").hidden = empty;
+    }
+    el("#siteOrigin").oninput = siteAction;
+    siteAction();
     el("#addSiteRule").onsubmit = async event => {
       event.preventDefault();
       const field = el("#siteOrigin");
       if (await showAccessRules("sites", {target: field.value, decision: el("#siteDecision").value})) {
         field.value = "";
+        siteAction();
         el("#siteDecision").value = "ask";
         field.focus();
       }
     };
     const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
     const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
-    const profileCityRow = el("#profileCityRow"), profileWeatherRow = el("#profileWeatherRow");
+    const profileCityRow = el("#profileCityRow");
     function renderPersonal({rules, sources, folder}) {
       el("#personalFolder").textContent = folder;
       const list = el("#personalPermissions");
@@ -460,8 +474,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             decision => ({target, decision}));
         }
         if (source === "location") {
-          card.append(profileCityRow, profileWeatherRow);
-          profileCityRow.hidden = profileWeatherRow.hidden = false;
+          card.append(profileCityRow);
+          profileCityRow.hidden = false;
         }
         list.append(card);
       }
@@ -810,7 +824,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
                 await loadSharing("disconnect", device.code);
               }
             };
-            line.append(disconnect);
+            const manage = node("details");
+            manage.className = "settings-disclosure";
+            manage.append(node("summary", localize("Manage connection")), disconnect);
+            row.append(manage);
           }
           row.append(line);
         }
@@ -1010,11 +1027,37 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           );
           const details = node("details", "");
           details.append(node("summary", localize("Manage account")));
+          details.className = "settings-disclosure";
           const selected = new Set(a.calendars.filter(c => c.selected).map(c => c.id));
           const save = command(localize("Save selection"), () =>
             calendars("select", { key: a.key, selected: [...selected] })
           );
-          save.disabled = true;
+          const hint = node("p", localize("Select at least one calendar."));
+          hint.className = "settings-hint";
+          const sync = command(localize("Sync now"), () => calendars("sync", { key: a.key }));
+          const access = calendarMode.cloneNode(true);
+          access.removeAttribute("id");
+          access.setAttribute("aria-label", localize("Access"));
+          access.value = a.mode;
+          const reconnect = command(localize("Reconnect"), () =>
+            calendars("connect", { provider: a.provider, login: a.label, mode: access.value })
+          );
+          const disconnect = command(localize("Disconnect"), () => {
+            if (window.confirm(localize("Disconnect") + " · " + a.label + "?"))
+              void calendars("disconnect", { key: a.key });
+          });
+          const canReconnect = a.provider === "gog" ? data.local.includes(a.label) : data.providers.includes(a.provider);
+          function updateActions() {
+            const changed = a.calendars.some(c => selected.has(c.id) !== c.selected);
+            save.hidden = !changed;
+            save.disabled = !selected.size;
+            hint.hidden = selected.size > 0;
+            access.hidden = reconnect.hidden = changed || !canReconnect;
+            disconnect.hidden = changed || access.value !== a.mode;
+            sync.hidden = details.open || changed;
+          }
+          details.ontoggle = access.onchange = updateActions;
+          updateActions();
           for (const c of a.calendars) {
             const label = node("label", c.name);
             const check = node("input", "");
@@ -1023,54 +1066,42 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             check.onchange = () => {
               if (check.checked) selected.add(c.id);
               else selected.delete(c.id);
-              save.disabled = !selected.size;
+              updateActions();
             };
             label.prepend(check);
             details.append(label);
           }
           const bar = node("div", "");
           bar.className = "settings-actions";
-          bar.append(
-            save,
-            command(localize("Reconnect"), () =>
-              calendars("connect", { provider: a.provider, login: a.label, mode: calendarMode.value })
-            ),
-            command(localize("Disconnect"), () => {
-              if (window.confirm(localize("Disconnect") + " · " + a.label + "?"))
-                void calendars("disconnect", { key: a.key });
-            })
-          );
+          bar.append(hint, save, access, reconnect, disconnect);
           details.append(bar);
           info.append(details);
-          row.append(
-            info,
-            command(localize("Sync now"), () => calendars("sync", { key: a.key }))
-          );
+          row.append(info, sync);
           calendarBox.append(row);
         }
-        const bar = node("div", "");
-        bar.className = "settings-actions";
-        for (const [provider, label] of [
-          ["google", "Google Calendar"],
-          ["outlook", "Outlook"],
-        ]) {
-          if (data.providers.includes(provider))
-            bar.append(
-              command(localize("Connect") + " · " + label, () =>
-                calendars("connect", { provider, mode: calendarMode.value })
-              )
-            );
-          else if (provider === "outlook" || !data.local.length)
-            bar.append(node("small", label + " · " + localize("Unavailable in this build")));
+        const setup = el("#calendarSetup"), source = el("#calendarSource");
+        const choices = [];
+        for (const [provider, label] of [["google", "Google Calendar"], ["outlook", "Outlook"]]) {
+          if (data.providers.includes(provider)) choices.push({ provider, label });
         }
-        for (const login of data.local)
+        for (const login of data.local) {
           if (!data.accounts.some(a => a.provider === "gog" && a.label === login))
-            bar.append(
-              command(localize("Connect") + " · Google Calendar · " + login, () =>
-                calendars("connect", { provider: "gog", login, mode: calendarMode.value })
-              )
-            );
-        calendarBox.append(bar);
+            choices.push({ provider: "gog", login, label: "Google Calendar · " + login });
+        }
+        setup.hidden = !choices.length;
+        setup.open = !data.accounts.length;
+        setup.querySelector("summary").hidden = setup.open;
+        calendarMode.value = "read";
+        source.replaceChildren(...choices.map(({label}) => new Option(label)));
+        el("#calendarSourceRow").hidden = choices.length < 2;
+        if (!choices.length && !data.accounts.length) calendarStatus.textContent = localize("Unavailable in this build");
+        const connect = el("#calendarConnect");
+        connect.textContent = choices.length === 1 ? localize("Connect") + " · " + choices[0].label : localize("Connect");
+        source.onchange = () => { calendarMode.value = "read"; };
+        connect.onclick = () => {
+          const { provider, login } = choices[source.selectedIndex];
+          void calendars("connect", { provider, login, mode: calendarMode.value });
+        };
       } catch {
         calendarStatus.textContent = localize("Could not connect. Check calendar access and try again.");
       } finally {
@@ -1096,12 +1127,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     const alertsNav = el("#alertsNav");
     alertsNav.hidden = !local || (!desktopNotifications && !features.alert_host);
     const alertTest = el("#alertTest");
-    el("#alertTestRow").hidden = !desktopNotifications;
     const alertStatus = el("#alertStatus");
     const alertPanel = el("#alertPanel"), alertRecover = el("#alertRecover");
     const alertControls = [...alertPanel.querySelectorAll("input")];
     for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
-    el("#alert-end-hint").hidden = tasksNav.hidden;
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
       alertRecover.hidden = false;
@@ -1120,11 +1149,22 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         input[input.type === "checkbox" ? "checked" : "value"] = prefs[key];
         input.disabled = key !== "enabled" && !prefs.enabled;
       }
+      // Schedules and history remain manageable even when delivery is off.
+      for (const id of ["#alertTypes", "#alertSchedule", "#alertPreferences"]) el(id).hidden = !prefs.enabled;
+      el("#alertTestRow").hidden = !desktopNotifications || !prefs.enabled;
+      const brief = !tasksNav.hidden && prefs.brief;
+      el("#alert-start").closest(".settings-row").hidden = !prefs.quiet;
+      el("#alert-end").closest(".settings-row").hidden = !prefs.quiet && !brief;
+      el("#alertEndLabel").textContent = localize(prefs.quiet ? "Quiet hours end" : "Morning brief time");
+      el("#alert-end-hint").hidden = !prefs.quiet || !brief;
+      if (prefs.quiet && brief) el("#alert-end").setAttribute("aria-describedby", "alert-end-hint");
+      else el("#alert-end").removeAttribute("aria-describedby");
       alertTest.disabled = !prefs.enabled;
       alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
       const names = {brief: "Morning brief", check: "Check-ins", watch: "Watch update", reminder: "Reminder",
         finished: "Task finished", stopped: "Task stopped", attention: "Task needs your attention", notice: "Update", update: "Update"};
       for (const [list, rows] of [[el("#alertJobs"), jobs], [el("#alertRecent"), recent]]) {
+        list.closest("section").hidden = !prefs.enabled && !rows.length;
         list.replaceChildren();
         if (!rows.length) list.append(node("p", localize("Nothing here yet.")));
         for (const entry of rows) {
@@ -1175,7 +1215,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           if (request.action === "read" || error.status === 403) throw error;
           // Restore the saved values without replaying a failed write.
           data = await post("/notifications", {action: "read"});
-          alertStatus.textContent = localize("Check your settings and try again.");
+          const conflict = request.changes?.end === data.prefs.start && !data.prefs.quiet;
+          alertStatus.textContent = localize(conflict
+            ? "Choose a different time or change the start of quiet hours."
+            : "Check your settings and try again.");
         }
         renderAlerts(data);
         alertPanel.hidden = false;
@@ -1324,9 +1367,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     function speechHint() {
       deviceVoice.textContent = localize(deviceVoices ? "Device voice" : "Device voice · none installed");
       deviceVoice.disabled = !deviceVoices && speechEngine.value !== "system";
+      el("#previewVoice").hidden = speechEngine.value === "system" && !deviceVoices;
       el("#speechHint").textContent = {
         local: localize("First playback downloads a 132 MB English and Mandarin voice model to the agent host."),
-        system: localize(deviceVoices ? "Use voices available on this device."
+        system: localize(deviceVoices ? ""
           : navigator.platform.startsWith("Linux")
             ? "No voices are installed on this device. Install speech-dispatcher with a voice such as espeak-ng, then restart Reflexio."
             : "No voices are installed on this device. Add a voice in your system settings."),
@@ -1386,7 +1430,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       allowMicrophone.hidden = !locked;
       el("#microphoneHint").textContent = localize(locked ? "Allow microphone access to list input devices."
         : missing ? "That microphone isn't connected. Reflexio uses the system default until it's back."
-        : "Follows your system setting unless you pick one.");
+        : "");
     }
     microphoneInput.onchange = () => {
       if (microphoneInput.value) localStorage.microphone = microphoneInput.value;
