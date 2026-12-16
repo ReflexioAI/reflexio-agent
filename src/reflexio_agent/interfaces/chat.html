@@ -1578,7 +1578,8 @@
       if (!response) return;
       if (response.status === 404 && id === active) {
         if (sendingView === view) return;
-        await resetDeletedConversation();
+        // Polling can observe a dashboard deletion before its POST returns.
+        await resetDeletedConversation({stay: el("#chat").hidden});
         return;
       }
       if (!response.ok) return;
