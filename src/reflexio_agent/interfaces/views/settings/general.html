@@ -48,7 +48,17 @@
       <form id="profileForm" class="settings-card">
         <fieldset id="profileFields" aria-describedby="profilePrivacy" disabled>
           <p id="profilePrivacy" class="settings-hint">Paired devices can view and edit your profile. Only your name and About you are shared with your chat model.</p>
-          <div class="avatar-editor"><span class="avatar"></span><label class="upload">Upload photo<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp"></label><button type="button" id="removeAvatar">Remove</button></div>
+          <div class="avatar-editor">
+            <label class="upload" title="Upload photo">
+              <span class="avatar" aria-hidden="true"></span>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M5 7h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+                <circle cx="12" cy="13" r="3.5"/>
+              </svg>
+              <input type="file" id="avatarFile" aria-label="Upload photo" accept="image/png,image/jpeg,image/webp">
+            </label>
+            <button type="button" id="removeAvatar">Remove</button>
+          </div>
           <label for="profileName">Name</label><input id="profileName" maxlength="100" autocomplete="name">
           <label for="profileEmail">Email</label><input id="profileEmail" type="email" maxlength="254" autocomplete="email">
           <label for="profileHomeAddress">Home address</label><textarea id="profileHomeAddress" maxlength="500" rows="2" autocomplete="section-home street-address"></textarea>

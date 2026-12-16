@@ -147,14 +147,20 @@ def test_avatar_upload_crops_to_square_and_remove_restores_initials(chat_page: P
     page.get_by_role("button", name="Account menu").click()
     page.locator("#editProfile").click()
     page.get_by_label("Name", exact=True).fill("Ada Lovelace")
-    page.get_by_label("Upload photo").set_input_files(
+    avatar = page.locator(".avatar-editor .avatar")
+    expect(page.get_by_text("Upload photo", exact=True)).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_label("Upload photo")).to_be_focused()
+    expect(page.locator(".avatar-editor .upload")).to_have_css("outline-style", "solid")
+    with page.expect_file_chooser() as picker:
+        avatar.click()
+    picker.value.set_files(
         {
             "name": "portrait.webp",
             "mimeType": "image/webp",
             "buffer": base64.b64decode(WEBP_SAMPLES["alpha"]),
         }
     )
-    avatar = page.locator(".avatar-editor .avatar")
     assert avatar.locator("img").evaluate("""async img => {
         await img.decode();
         return [img.naturalWidth, img.naturalHeight, img.src.startsWith('data:image/png;')];
@@ -163,6 +169,7 @@ def test_avatar_upload_crops_to_square_and_remove_restores_initials(chat_page: P
     expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
     page.get_by_role("button", name="Remove", exact=True).click()
     expect(avatar).to_have_text("AL")
+    expect(page.locator("#removeAvatar")).to_be_hidden()
     page.get_by_role("button", name="Save profile").click()
     expect(page.locator("#profileStatus")).to_have_text("Profile saved.")
     expect(page.locator(".sidebar-account .avatar")).to_have_text("AL")
