@@ -657,7 +657,7 @@ body:has(#providerUsage[hidden]) { --usage-height: 0px; }
 .code-toolbar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .code-feedback { order: -1; font-size: .75rem; }
 .code-card pre, .code-preview-body pre { margin: 0; tab-size: 4; line-height: 1.55; }
-.code-card pre { background: transparent; max-height: min(60dvh, 36rem); overflow: auto; border-top: 1px solid var(--divider); border-radius: 0; }
+.code-card pre { background: var(--surface-card); max-height: min(60dvh, 36rem); overflow: auto; border-top: 1px solid var(--divider); border-radius: 0; }
 .markdown pre.wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-card:not(.previewing, .awaiting-preview) :is([data-code="download"], [data-code="back"]),
 .code-card.awaiting-preview :is(pre, [data-code="wrap"], [data-code="copy"]),
