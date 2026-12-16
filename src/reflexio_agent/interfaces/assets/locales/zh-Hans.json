@@ -1152,6 +1152,24 @@
     "Preferred time": "首选时间",
     "Earliest start": "最早开始",
     "Finish by": "最晚结束",
-    "Minimum minutes": "最短时长（分钟）"
+    "Minimum minutes": "最短时长（分钟）",
+    "Connected calendars": "已连接的日历",
+    "Access on connect or reconnect": "连接或重新连接时的权限",
+    "Use selected calendars to plan tasks. Availability only hides event titles.": "使用所选日历规划任务。仅查看空闲时间时会隐藏日程标题。",
+    "Availability only": "仅空闲时间",
+    "Read only": "只读",
+    "Manage events": "管理日程",
+    "Finish sign-in in your browser.": "请在浏览器中完成登录。",
+    "Sync failed": "同步失败",
+    "Save selection": "保存选择",
+    "Sync now": "立即同步",
+    "Unavailable in this build": "此版本不可用",
+    "Could not connect. Check calendar access and try again.": "连接失败。请检查日历权限后重试。",
+    "New event": "新建日程",
+    "Edit event": "编辑日程",
+    "One event in the host time zone. No guests. Tasks stay independent.": "按照主机时区创建单次日程，不邀请他人。任务保持独立。",
+    "Create event": "创建日程",
+    "Cancel event": "取消日程",
+    "Add to calendar": "添加到日历"
   }
 }

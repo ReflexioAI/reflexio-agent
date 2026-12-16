@@ -107,6 +107,55 @@ and point the older version there with `REFLEXIO_HOME`.
 
 ## Calendar availability
 
+### Connected accounts
+
+From the host open **Settings → Tasks → Connected calendars**. Choose
+access before connecting or reconnecting. Complete sign-in on the host.
+Under **Manage account**, select one or more calendars and save. The
+default is the primary calendar. Reconnect to refresh the calendar list.
+Disconnect removes local state and the saved refresh credential. Revoke
+the provider grant separately in your Google or Microsoft account.
+
+- Availability only keeps time ranges and omits titles. Google uses free/busy.
+  Outlook requests basic access and selects timing and availability fields.
+- Read only adds event titles for Day, Week, meeting preparation and alerts.
+  Full workspace clients can see the same schedule. Limited clients cannot.
+- Manage events enables explicit host edits to individual timed events
+  without guests. Choose **New event** in Today or Calendar, or use
+  **Add to calendar** in task activity to copy a single occurrence.
+  The event is independent. Changing the task later leaves the event intact.
+  Planning, applying or undoing a plan never modifies external calendars.
+  Open an eligible event in Day or Week to edit or cancel it. Use the
+  provider for invitations, recurring series and all-day edits.
+
+The host checks for updates about every four minutes for a ten-week
+window beginning two Mondays before this week. Failed, out-of-range or
+stale data (over 15 minutes) stops planning. Use **Sync now** to retry.
+The host stores selected event times, identifiers, sync cursors and
+optional titles in its private profile. Avoid importing the same schedule twice.
+
+### Publisher setup
+
+Configure the agent server environment before starting the app. Users
+sign in with their own accounts. No user app registration is needed.
+
+- Enable Google Calendar API and register a desktop OAuth client. Set
+  `REFLEXIO_GOOGLE_CLIENT_ID` and `REFLEXIO_GOOGLE_CLIENT_SECRET`.
+  Separately, existing host `gog` calendar accounts are available without
+  this setup. The CLI retains its existing grant and can retrieve full
+  events even when Reflexio discards titles. Disconnect leaves that CLI
+  grant untouched.
+- Register a Microsoft public desktop client for personal and organizational
+  accounts with loopback redirect `http://localhost`. Set
+  `REFLEXIO_MICROSOFT_CLIENT_ID`. Support delegated offline access and
+  Calendars.ReadBasic, Calendars.Read or Calendars.ReadWrite as selected.
+  An organization may restrict user consent.
+- Native flows use PKCE, a loopback listener and the OS credential store.
+  Google event sync uses sync tokens and Outlook uses Graph delta on
+  the default calendar. Other sources refresh a bounded window.
+
+### Optional local files
+
 Create `calendars/` in the agent profile (normally
 `~/.reflexio-agent/calendars/`). Save or sync UTF-8 iCalendar files there
 using a local connector or calendar export. Use regular files ending in

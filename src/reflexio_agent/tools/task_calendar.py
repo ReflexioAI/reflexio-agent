@@ -1,4 +1,4 @@
-"""Read-only availability from a profile's calendar mirror, in host wall time."""
+"""Merge provider and file availability in host wall time."""
 
 import hashlib
 from datetime import date, datetime, time, timedelta
@@ -87,35 +87,45 @@ def events(text, start, days):
                     and (entry.getChildValue("uid"), a) in exceptions
                 ):
                     continue
-                day = max(a.date(), start)
-                while day < last.date() and datetime.combine(day, time.min) < b:
-                    left = minute(a) if day == a.date() else 0
-                    right = minute(b, True) if day == b.date() else 1440
-                    result.append(
-                        dict(
-                            day=day.isoformat(),
-                            begins=day == a.date(),
-                            finishes=day == b.date()
-                            or (
-                                right == 1440
-                                and b == datetime.combine(day + timedelta(days=1), time.min)
-                            ),
-                            all_day=not isinstance(entry.dtstart.value, datetime),
-                            start=left,
-                            end=right,
-                            title=str(entry.getChildValue("summary", ""))[:200],
-                        )
+                result.extend(
+                    segments(
+                        a,
+                        b,
+                        start,
+                        days,
+                        not isinstance(entry.dtstart.value, datetime),
+                        title=str(entry.getChildValue("summary", ""))[:200],
                     )
-                    day += timedelta(days=1)
+                )
     except Exception as exc:
         raise ValueError("Invalid calendar.") from exc
     return result
 
 
+def segments(a, b, start, days, all_day, **details):
+    day = max(a.date(), start)
+    last = start + timedelta(days=days)
+    while day < last and datetime.combine(day, time.min) < b:
+        yield dict(
+            day=day.isoformat(),
+            begins=day == a.date(),
+            finishes=day == b.date() or b == datetime.combine(day + timedelta(days=1), time.min),
+            all_day=all_day,
+            start=minute(a) if day == a.date() else 0,
+            end=minute(b, True) if day == b.date() else 1440,
+            **details,
+        )
+        day += timedelta(days=1)
+
+
 def mirror(start: date, days: int, *, skip_invalid=False):
     folder = home() / "calendars"
-    result = []
-    digest = hashlib.sha256()
+    import json
+
+    from reflexio_agent.tools.calendar_accounts import availability
+
+    result = availability(start, days, skip_invalid)
+    digest = hashlib.sha256(json.dumps(result, sort_keys=True).encode())
     if folder.is_symlink():
         raise ValueError("Use a local calendar directory.")
     for path in sorted(folder.glob("*.ics")):

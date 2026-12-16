@@ -41,8 +41,10 @@ and independently replaceable.
 
 For example, a goal can own child tasks, a habit can repeat with a weekly
 target, and a deadline can trigger an alert. Calendar, Board, List and chat
-operate on the same tasks. A calendar event is read-only evidence of occupied
-time. A proposed block is a suggestion. Applying it records private timing
+operate on the same tasks. The planner consumes calendar events as evidence of occupied
+time. Only a separate host action can write to a connected account.
+Keep provider sign-in, event transport and account state outside the
+planner. File imports and remote events share the same interval model. A proposed block is a suggestion. Applying it records private timing
 metadata and preserves the portable deadline. Delegation has a separate,
 explicit owner decision. Removing a view must preserve all of those records.
 

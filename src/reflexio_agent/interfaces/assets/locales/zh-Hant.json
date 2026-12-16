@@ -1152,6 +1152,24 @@
     "Preferred time": "偏好時間",
     "Earliest start": "最早開始",
     "Finish by": "最晚結束",
-    "Minimum minutes": "最短時間（分鐘）"
+    "Minimum minutes": "最短時間（分鐘）",
+    "Connected calendars": "已連接的行事曆",
+    "Access on connect or reconnect": "連接或重新連接時的權限",
+    "Use selected calendars to plan tasks. Availability only hides event titles.": "使用所選行事曆規劃任務。僅顯示空閒時間時會隱藏行程標題。",
+    "Availability only": "僅空閒時間",
+    "Read only": "唯讀",
+    "Manage events": "管理行程",
+    "Finish sign-in in your browser.": "請在瀏覽器中完成登入。",
+    "Sync failed": "同步失敗",
+    "Save selection": "儲存選擇",
+    "Sync now": "立即同步",
+    "Unavailable in this build": "此版本無法使用",
+    "Could not connect. Check calendar access and try again.": "無法連線。請檢查行事曆權限後重試。",
+    "New event": "新增行程",
+    "Edit event": "編輯行程",
+    "One event in the host time zone. No guests. Tasks stay independent.": "依主機時區建立單次行程，不邀請他人。任務保持獨立。",
+    "Create event": "建立行程",
+    "Cancel event": "取消行程",
+    "Add to calendar": "加入行事曆"
   }
 }

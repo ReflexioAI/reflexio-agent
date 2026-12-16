@@ -288,7 +288,12 @@ activity. Correcting **Minutes spent** stops the timer and sets the total.
 Prior completions with
 matching tags inform estimates when you leave estimated minutes blank.
 
-Supply availability with a one-off .ics file or refresh local copies in
+On the host, choose **Settings → Tasks → Connected calendars**. Connect
+Google Calendar or Outlook in a configured build and select calendars under
+**Manage account**. Access defaults to read only. With **Manage events**,
+choose **Today → New event**, or open an eligible event in Day or Week to
+edit or cancel it. Task activity can copy a focus block to your calendar.
+You can also supply a one-off .ics file or refresh local copies in
 [the calendar folder](docs/configuration.md#calendar-availability). Open
 a meeting to prepare with your AI provider or find suggested follow-ups
 from your notes. Desktop briefings and check-ins follow notification

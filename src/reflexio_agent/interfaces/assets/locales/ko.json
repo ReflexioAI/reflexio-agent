@@ -1152,6 +1152,24 @@
     "Preferred time": "선호 시간",
     "Earliest start": "시작 가능 시간",
     "Finish by": "종료 시간",
-    "Minimum minutes": "최소 시간(분)"
+    "Minimum minutes": "최소 시간(분)",
+    "Connected calendars": "연결된 캘린더",
+    "Access on connect or reconnect": "연결 또는 재연결 시 권한",
+    "Use selected calendars to plan tasks. Availability only hides event titles.": "선택한 캘린더로 작업을 계획합니다. 가능 시간만 선택하면 일정 제목이 숨겨집니다.",
+    "Availability only": "가능 시간만",
+    "Read only": "읽기 전용",
+    "Manage events": "일정 관리",
+    "Finish sign-in in your browser.": "브라우저에서 로그인을 완료하세요.",
+    "Sync failed": "동기화 실패",
+    "Save selection": "선택 저장",
+    "Sync now": "지금 동기화",
+    "Unavailable in this build": "이 버전에서 사용 불가",
+    "Could not connect. Check calendar access and try again.": "연결할 수 없습니다. 캘린더 권한을 확인하세요.",
+    "New event": "새 일정",
+    "Edit event": "일정 수정",
+    "One event in the host time zone. No guests. Tasks stay independent.": "호스트 시간대의 일회성 일정입니다. 초대 없이 작업과 별도로 관리합니다.",
+    "Create event": "일정 만들기",
+    "Cancel event": "일정 취소",
+    "Add to calendar": "캘린더에 추가"
   }
 }
