@@ -1170,6 +1170,20 @@
     "One event in the host time zone. No guests. Tasks stay independent.": "ホストの時間帯で単発の予定を作成します。招待なし。タスクとは独立しています。",
     "Create event": "予定を作成",
     "Cancel event": "予定をキャンセル",
-    "Add to calendar": "カレンダーに追加"
+    "Add to calendar": "カレンダーに追加",
+    "Profile location": "プロフィールの位置情報",
+    "Nearby city": "近くの都市",
+    "City and weather": "都市と天気",
+    "City lookup is local and separate from chat. Weather sends the city center to Open-Meteo when you open your profile.": "都市は端末内で検索し、チャットには共有しません。天気を選ぶとプロフィールを開く際に都市の中心座標を Open-Meteo に送信します。",
+    "Morning brief time": "朝の概要の時刻",
+    "Due and overdue tasks.": "期限を迎えたタスクと期限切れのタスク。",
+    "One alert for tasks due together.": "同時に期限を迎えるタスクをまとめて通知します。",
+    "Access": "アクセス権",
+    "Audio stays on the agent host for transcription. Whisper downloads on first use.": "音声はエージェントのホストで文字起こしします。初回に Whisper をダウンロードします。",
+    "Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.": "ローカルとペアリング済みのチャットでログイン中の Chrome プロフィールを使用できます。タスクのタブを選択したままにしてください。",
+    "Local English search downloads a 30 MB model on first use.": "英語のローカル検索では初回に 30 MB のモデルをダウンロードします。",
+    "Your AI provider reviews the linked note and follow-ups for updates.": "AI プロバイダーがリンク先のノートと以降のやり取りを確認して更新します。",
+    "Select at least one calendar.": "カレンダーを1つ以上選択してください。",
+    "Choose a different time or change the start of quiet hours.": "別の時刻を選ぶか、通知を停止する開始時刻を変更してください。"
   }
 }

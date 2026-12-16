@@ -26,11 +26,10 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Browser</h1>
-        <p>Connect Chrome and manage website access.</p>
       </header>
       <section class="settings-card" aria-labelledby="chromeHeading">
-        <h2 id="chromeHeading">Connect Chrome</h2>
-        <p class="settings-hint">Connect Chrome to let chats on this host and its paired devices use a task tab in your signed-in profile. Keep the task tab selected while Reflexio clicks or types.</p>
+        <h2 id="chromeHeading">Chrome</h2>
+        <p class="settings-hint">Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.</p>
         <div id="chromePaired" class="settings-connected" hidden>
           <span class="settings-badge">Connected</span>
           <p id="chromeSummary"></p>
@@ -60,7 +59,7 @@
             Enter the last part of <strong>Profile Path</strong>, such as <code>Default</code> or <code>Profile 1</code>.</p>
         </details>
         <div class="settings-actions">
-          <button id="chromeConnect" class="primary">Connect Chrome</button>
+          <button hidden id="chromeConnect" class="primary">Connect Chrome</button>
           <button id="chromeCancel" hidden>Cancel</button>
         </div>
         </div>
@@ -91,7 +90,7 @@
             </select>
           </div>
           <div class="settings-actions">
-            <button type="submit">Add rule</button>
+            <button hidden type="submit">Add rule</button>
           </div>
         </form>
         <div id="sitePermissions"></div>
@@ -103,7 +102,6 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Permissions</h1>
-        <p>Review system permissions for Reflexio on this device.</p>
       </header>
       <div class="permission-toolbar">
         <p id="macPermissionsStatus" class="settings-status" role="status"></p>
@@ -119,7 +117,6 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Personal data</h1>
-        <p>Choose which personal information Reflexio can access.</p>
       </header>
       <section class="settings-card">
         <h2>Access from local chats</h2>
@@ -127,21 +124,18 @@
         <p id="personalStatus" class="settings-status" role="status"></p>
       </section>
       <div id="personalPermissions"></div>
-      <div id="profileCityRow" class="settings-row" hidden>
+      <div id="profileCityRow" class="settings-choice" hidden>
         <div>
-          <label for="profileCity">Show nearby city in profile</label>
-          <p id="profileCityHint" class="settings-hint">Uses this device’s location for display only. City lookup runs locally with GeoNames data. Chat access is separate.</p>
+          <label for="profileCity">Profile location</label>
+          <p id="profileCityHint" class="settings-hint">City lookup is local and separate from chat. Weather sends the city center to Open-Meteo when you open your profile.</p>
           <p id="profileCityStatus" class="settings-status" role="status"></p>
           <button type="button" class="text-button" id="profileCityRetry" hidden>Retry</button>
         </div>
-        <input id="profileCity" class="settings-switch" type="checkbox" role="switch" aria-describedby="profileCityHint">
-      </div>
-      <div id="profileWeatherRow" class="settings-row" hidden>
-        <div>
-          <label for="profileWeather">Show weather in profile</label>
-          <p id="profileWeatherHint" class="settings-hint">Requires nearby city. Sends the city center to Open-Meteo when you open your profile.</p>
-        </div>
-        <input id="profileWeather" class="settings-switch" type="checkbox" role="switch" aria-describedby="profileWeatherHint">
+        <select id="profileCity" aria-describedby="profileCityHint">
+          <option value="off">Off</option>
+          <option value="city">Nearby city</option>
+          <option value="weather">City and weather</option>
+        </select>
       </div>
       <section class="settings-card">
         <h2>Local files</h2>
@@ -222,9 +216,8 @@
       <div class="settings-card settings-row">
         <div>
           <label for="showUsageBar">Show provider usage bar</label>
-          <p id="usageBarHint" class="settings-hint">Display quota usage at the bottom of the window on this device.</p>
         </div>
-        <input id="showUsageBar" class="settings-switch" type="checkbox" role="switch" aria-describedby="usageBarHint" checked>
+        <input id="showUsageBar" class="settings-switch" type="checkbox" role="switch" checked>
       </div>
     </div>
   </main>
@@ -232,13 +225,12 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Voice</h1>
-        <p>Choose how Reflexio reads replies aloud.</p>
       </header>
       <section id="dictationCard" class="settings-card settings-group" aria-labelledby="dictationHeading" hidden>
         <div class="settings-group-heading">
           <h2 id="dictationHeading">Dictation</h2>
           <p id="dictationUsage" class="settings-hint"></p>
-          <p class="settings-hint">Recordings are transcribed on the agent host with a local Whisper model, so your audio isn't sent to a cloud service. The first recording downloads the model.</p>
+          <p class="settings-hint">Audio stays on the agent host for transcription. Whisper downloads on first use.</p>
         </div>
         <div class="settings-choice">
           <div>
@@ -277,7 +269,6 @@
     <div class="settings-content">
       <header class="page-intro">
         <h1>Keyboard shortcuts</h1>
-        <p>Find and customize shortcuts for common actions.</p>
       </header>
       <div class="shortcut-search">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
