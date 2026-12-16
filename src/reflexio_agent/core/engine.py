@@ -395,12 +395,32 @@ def invoke(env, task, context):
             {"type": "text", "text": label},
             image_part(image),
         ]
+    if env.attachment and env.capabilities.html_preview and not env.depth:
+        instructions += (
+            '\nFor a request to locate a control on the attached image, add "point":[x,y] '
+            "to the final reply object alongside a short text reply. Use integer "
+            "percentages 0–100 from top left to "
+            "the center of the control. This displays a marker only. Omit if uncertain."
+        )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
         {"role": "user", "content": task_content},
     ]
     requests = env.requests
+    steering = env.capabilities.steering
+
+    def redirect(finishing=False, last=False):
+        if not steering:
+            return False
+        changes = steering.take(finishing=finishing, last=last)
+        for change in changes:
+            env.event("direction", change)
+            messages.append({"role": "user", "content": change})
+            if env.host_review is not None:
+                env.host_review += "\nUser correction: " + change
+        return bool(changes)
+
     while True:
         payload = messages
         if requests.image:
@@ -416,6 +436,10 @@ def invoke(env, task, context):
                 },
             ]
             requests.image = None
+        # Keep a one-shot screenshot with the observation that produced it.
+        before = len(messages)
+        if steering and redirect(last=requests.left <= 1) and payload is not messages:
+            payload.extend(messages[before:])
         if isinstance(getattr(requests, "left", None), int):
             payload = [
                 dict(
@@ -427,7 +451,25 @@ def invoke(env, task, context):
             ]
         action = requests.ask(payload, "chat")
         reply = action.get("reply")
+        if redirect(finishing=isinstance(reply, str)):
+            # Discard a decision made before the correction arrived.
+            env.session.clear_draft()
+            continue
         if isinstance(reply, str):
+            point = action.get("point")
+            if (
+                env.capabilities.html_preview
+                and env.attachment
+                and not env.depth
+                and isinstance(point, list)
+                and len(point) == 2
+                and all(type(v) is int and 0 <= v <= 100 for v in point)
+            ):
+                env.event("guide", point)
+                if not reply.strip():
+                    return (
+                        f"Suggested location: {point[0]}% from the left, {point[1]}% from the top."
+                    )
             return reply
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
@@ -610,6 +652,8 @@ def run(
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
+        if capabilities.steering and not (tune or extract_only):
+            capabilities.steering.run = identity
         event("started", started)
         try:
             check()
@@ -782,7 +826,7 @@ def run(
                             # The journal applies credential redaction once more.
                             metadata["section_size"] = len(clean(message[-document_size:]))
                         event("document_attachment", metadata)
-                    prior = [e for e in history if e["kind"] in {"user", "assistant"}]
+                    prior = [e for e in history if e["kind"] in {"user", "assistant", "direction"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
@@ -920,6 +964,9 @@ def run(
                 except RuntimeError:
                     report_learning_error("Memory worker is shutting down.")
         except Exception as exc:
+            if capabilities.steering:
+                for change in capabilities.steering.take(last=True):
+                    event("direction", change)
             event(
                 "finished",
                 f"{type(exc).__name__}: {str(exc)[:250]}"

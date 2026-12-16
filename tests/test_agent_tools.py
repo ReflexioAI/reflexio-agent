@@ -688,3 +688,45 @@ def test_inline_subagent_rejects_missing_instructions():
 
     with pytest.raises(ValueError, match="assignment instructions"):
         assignment(" ", "Review changes", inline=True)
+
+
+@pytest.mark.unit
+def test_turn_corrections_replace_stale_actions_and_validate_location():
+    from reflexio_agent.core.capabilities import Steering
+
+    steering = Steering()
+    steering.run = "this"
+    assert not steering.offer("old", "stale")
+    assert not steering.offer("this", " ")
+    assert not steering.offer("this", "x" * 2001)
+    assert steering.offer("this", "Look at the screenshot")
+    caps = Capabilities(steering=steering, html_preview=True)
+    assert caps.delegated().steering is None
+
+    def ask(messages, purpose):
+        if messages[-1]["content"] == "Look at the screenshot":
+            assert steering.offer("this", "Just point")
+            return {"tool": "open_app", "args": {}}
+        assert messages[-1]["content"] == "Just point"
+        return {"reply": "Here", "point": [75, 25]}
+
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=3),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=caps,
+        attachment=(b"\x89PNG\r\n\x1a\n", "Selection"),
+        event=Mock(),
+        session=Mock(),
+        host_review="Help me",
+    )
+    assert engine.invoke(env, "Help me", "") == "Here"
+    assert env.event.call_args_list[-1].args == ("guide", [75, 25])
+    assert env.host_review.endswith("Just point")
+    assert not steering.offer("this", "late")
+    env.requests.ask = lambda *_: {"reply": "Unknown", "point": [-1, True]}
+    env.event.reset_mock()
+    assert engine.invoke(env, "Where?", "") == "Unknown"
+    env.event.assert_not_called()

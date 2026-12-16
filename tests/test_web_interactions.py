@@ -3893,3 +3893,34 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-4o mini")
     undo.click()
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-5 mini")
+
+
+def test_companion_stages_selection_and_restores_chat(chat_page: Page):
+    page = chat_page
+    expect(page.locator("#openCompanion")).to_be_hidden()
+    page.add_init_script("""
+      window.reflexioCompanion = {
+        onToggle: fn => window.toggle = fn,
+        request: async action => {
+          if (action !== 'capture') return true;
+          if (window.cancelCapture) return null;
+          const png = document.createElement('canvas').toDataURL().split(',')[1];
+          return Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        }
+      };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Where is Apply?")
+    page.locator("#openCompanion").click()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_visible()
+    expect(page.locator("article")).to_be_empty()
+    page.locator("#removeAttachment").click()
+    page.evaluate("window.cancelCapture = true")
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_hidden()
+    page.evaluate("window.toggle()")
+    expect(page.locator("#companionBar")).to_be_hidden()
+    expect(draft).to_have_value("Where is Apply?")

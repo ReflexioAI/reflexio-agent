@@ -17,6 +17,7 @@
     <button type="button" id="dismissSidebar" aria-label="Close sidebar" tabindex="-1"></button>
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
+      <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="2" y="4" width="20" height="16" rx="3"/><rect x="10" y="10" width="9" height="7" rx="1.5"/></svg> Companion</button>
   <!-- tasks.button -->
   <!-- notes.button -->
     </nav>
@@ -69,6 +70,12 @@
   <!-- notes.page -->
   <!-- settings.options -->
   <main id="chat">
+    <div id="companionBar" hidden>
+      <strong>Companion</strong>
+      <small id="companionHint" role="status">Esc twice to stop</small>
+      <button id="captureArea" title="Preview an area before sending it to your model and saving it in chat">Select area</button>
+      <button id="expandChat" title="Return to chat" aria-label="Return to chat"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10V4h6m4 16h6v-6M4 4l16 16"/></svg></button>
+    </div>
     <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
@@ -136,6 +143,7 @@
         </div>
         <div class="compose-actions">
           <button type="button" id="dictate" hidden aria-label="Start recording" title="Start recording"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3"/></svg></button>
+          <button type="button" id="redirect">Redirect</button>
           <button type="button" id="stop" hidden>Stop</button>
           <button type="submit" aria-label="Send" title="Send message"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
         </div>
@@ -1600,6 +1608,9 @@
         newPrompt = branchEvents.find(e => e.kind === "user");
         if (newPrompt?.run === retryRun) retriedMessage = newPrompt;
       }
+      if (el("#stop").dataset.run !== lastRun?.run || rows.at(-1)?.kind === "direction")
+        el("#companionHint").textContent = localize("Esc twice to stop");
+      el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;
@@ -1659,7 +1670,7 @@
         if (row.kind === "tool_result" && row.data?.tool === "gmail" && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
         if (row.kind === "email_delivery") deliveries.set(row.data.event, row.data);
       }
-      let latestPreview;
+      let latestPreview, latestImage, guide;
       let fallbackPosition = Infinity, sentPosition = Infinity;
       for (const [index, e] of rows.entries()) {
         if (retryPrompt && !newPrompt && index === retryPrompt.runStart) {
@@ -1860,6 +1871,24 @@
           if (e.id && promptId && !repliedRuns.has(e.run)) {
             replyActions.add(s, e, promptId, runStarts.get(e.run));
           }
+        } else if (e.kind === "direction") {
+          s.dataset.kind = "user";
+          s.append(node("p", e.data));
+        } else if (e.kind === "guide" && latestImage) {
+          const figure = node("button", ""), photo = node("img", ""), marker = node("span", "");
+          figure.className = "location-guide";
+          photo.alt = localize("Suggested location on the attached image");
+          figure.type = "button";
+          figure.setAttribute("aria-expanded", "false");
+          figure.onclick = () => figure.setAttribute("aria-expanded", String(figure.getAttribute("aria-expanded") !== "true"));
+          guide = {run: e.run, section: s};
+          const url = URL.createObjectURL(latestImage);
+          photo.onload = photo.onerror = () => URL.revokeObjectURL(url);
+          photo.src = url;
+          marker.style.left = e.data[0] + "%";
+          marker.style.top = e.data[1] + "%";
+          figure.append(photo, marker);
+          s.append(figure);
         } else if (e.kind !== "attachment" && e.kind !== "tool_result") {
           s.append(node("small", e.kind), node("pre",
             typeof e.data === "string" ? e.data : JSON.stringify(e.data, null, 2)));
@@ -1876,6 +1905,7 @@
             image.src = url;
           }
           if (e.kind === "attachment") {
+            latestImage = blob;
             const button = node("button", "");
             button.type = "button";
             button.className = "sent-image";
@@ -1909,7 +1939,8 @@
           replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
-        transcript.append(s);
+        if (e.kind === "assistant" && guide && guide.run === e.run) guide.section.before(s);
+        else transcript.append(s);
         const mail = e.kind === "assistant" && drafts.get(e.run);
         if (mail) transcript.append(window.emailCard(mail, deliveries.get(mail.id), active,
           {post, node, lineIcon, localize, showMessagePopup, canSend: features.personal_access}));
@@ -2290,6 +2321,7 @@
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
+      if (document.body.classList.contains("companion") && !el("#stop").hidden) return redirectTurn();
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       const command = el("#chat form textarea").value.trim();
@@ -2365,6 +2397,79 @@
       await list();
     };
     const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
+    async function redirectTurn() {
+      const button = el("#redirect"), text = draft.value, view = chatView;
+      if (button.disabled || !text.trim() || el("#stop").hidden) return;
+      if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
+      button.disabled = true;
+      try {
+        await post("/steer", { id, run: el("#stop").dataset.run, text });
+        if (view === chatView && draft.value === text) {
+          draft.value = "";
+          draft.dispatchEvent(new Event("input"));
+          el("#companionHint").textContent = localize("Correction queued");
+        }
+      } catch (error) {
+        await showMessagePopup(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+    if (local && window.reflexioCompanion) {
+      const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
+      let resizing = false;
+      async function togglePanel() {
+        if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
+        const open = bar.hidden;
+        resizing = true;
+        try {
+          if (!await bridge.request(open ? "open" : "close")) return showMessagePopup("Leave full screen to use Companion.");
+        } finally {
+          resizing = false;
+        }
+        bar.hidden = !open;
+        document.body.classList.toggle("companion", open);
+        draft.focus();
+      }
+      el("#redirect").onclick = redirectTurn;
+      el("#openCompanion").hidden = false;
+      el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
+      bridge.onToggle(togglePanel);
+      bridge.request("register").then(ok => {
+        if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
+      });
+      select.onclick = async () => {
+        if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
+          return showMessagePopup("Finish the current task, recording or attachment first.");
+        const view = chatView;
+        select.disabled = true;
+        try {
+          const bytes = await bridge.request("capture");
+          if (bytes && chatView === view && el("#attachment").hidden && el("#voiceBar").hidden) {
+            await attachments.stage([new File([bytes], "Selection.png", {type: "image/png"})]);
+            if (!el("#attachmentPreview").hidden)
+              el("#attachmentInfo").textContent = localize("Sending shares this image with your model and saves it in chat.");
+            draft.focus();
+          }
+        } catch {
+          await showMessagePopup("Couldn’t capture the area. Check Screen Recording in Permissions.");
+        } finally {
+          select.disabled = false;
+        }
+      };
+      let escapeAt = -Infinity;
+      window.addEventListener("keydown", event => {
+        if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
+        if (event.metaKey && event.key === "d") {
+          event.preventDefault();
+          composer.toggleDictation();
+        }
+        if (event.key === "Escape" && !el("#stop").hidden) {
+          if (performance.now() - escapeAt < 600) el("#stop").click();
+          escapeAt = performance.now();
+        }
+      });
+    }
     if (draft.value) saveDraft(id, draft.value);
     else restoreDraft();
     draft.addEventListener("input", event => {

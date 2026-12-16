@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld("reflexioNotes", {
 contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("reflexio:region"));
 
 if (process.argv.includes("--reflexio-privacy")) {
+  contextBridge.exposeInMainWorld("reflexioCompanion", {
+    request: action => ipcRenderer.invoke("reflexio:companion", action),
+    onToggle: callback => { ipcRenderer.on("reflexio:companion-toggle", () => callback()); },
+  });
   contextBridge.exposeInMainWorld("reflexioPrivacy", {
     profilePosition: () => ipcRenderer.invoke("reflexio:profile-position"),
     microphone: () => ipcRenderer.invoke("reflexio:microphone-access", false),

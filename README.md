@@ -48,6 +48,8 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI providers** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
+On a Mac, choose **Companion** in the local desktop chat or press **⌘⇧J** to ask by voice, share a selected area, or redirect a running task. [Use Companion](docs/companion.md)
+
 On a Mac, use **Settings → General → Keep Mac awake** for long runs with the display off. Choose **While service runs** for overnight availability, including gaps between scheduled tasks. [Mac sleep settings](docs/chat.md#keep-mac-awake)
 
 ## Where your files live

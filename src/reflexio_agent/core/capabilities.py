@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
@@ -5,6 +6,34 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
+
+
+class Steering:
+    """A single host turn accepts corrections up to its last model decision."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.run = ""
+        self.pending: list[str] = []
+
+    def offer(self, run, text):
+        with self.lock:
+            if (
+                not run
+                or self.run != run
+                or not 0 < len(text.strip()) <= 2000
+                or len(self.pending) >= 4
+            ):
+                return False
+            self.pending.append(text.strip())
+            return True
+
+    def take(self, *, finishing=False, last=False):
+        with self.lock:
+            items, self.pending = self.pending, []
+            if last or (finishing and not items):
+                self.run = ""
+            return items
 
 
 @dataclass(frozen=True)
@@ -40,6 +69,7 @@ class Capabilities:
     notifications: bool = False
     task_access: bool = False
     chat_recall: bool = False
+    steering: Steering | None = None
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -60,6 +90,7 @@ class Capabilities:
             interface_commands=False,
             task_access=False,
             chat_recall=False,
+            steering=None,
         )
 
 
