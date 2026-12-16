@@ -9,8 +9,8 @@ For coding, start Docker. The first coding task downloads the sandbox image auto
 With Docker running, try “Sum the numbers in the Markdown notes directly
 inside Batch. Ignore subfolders.” The agent can use `run_code` to do the
 calculation locally. The program has an empty workspace, no network, 25
-seconds of execution time and up to 16 read calls. It can read installed
-components, list reusable tools and, when Notes is connected, list and read
+seconds of execution time and up to 16 calls. It can read installed
+components, list reusable tools, run standalone executables and, when Notes is connected, list and read
 notes. It cannot write notes or start host commands. As with direct tools,
 the selected model provider receives the result. A program can return
 source text, so only connect data you're comfortable sharing.
@@ -49,6 +49,46 @@ During chat the agent can build and use a temporary shell tool or read-only JSON
 Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Reflexio learns reusable specialists automatically. Workflows use the component proposal flow.
 
 JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
+
+### Standalone tools
+
+Give an operation a name when it needs to work independently. A private
+helper can stay inside its skill. For an independent tool, put a single
+executable file at `tools/<name>` in the profile. Use a lowercase name with
+digits and hyphens, up to 64 characters. A name already used by a directory
+for `tool.sh` needs a different name.
+
+For example, save the following as `tools/double` and mark it executable
+with `chmod +x tools/double` from the profile directory.
+
+```python
+#!/usr/bin/env python3
+import sys
+
+print(int(sys.argv[1]) * 2)
+```
+
+| Caller | Invocation |
+| --- | --- |
+| Terminal or another program | `reflexio-agent tool double 8` prints `16` |
+| Agent or skill instructions | Ask the agent to use `run_tool(name="double", argv=["8"])` and check the return code. |
+| Python program or saved program workflow | `result = {"value": int(call("run_tool", name="double", argv=["8"])["output"])}` |
+
+Each invocation gets a fresh offline Docker container with no chat files.
+Pass up to 20 strings of at most 2,000 characters each. Scripts need a
+shebang and an interpreter installed in the sandbox, such as Python or Bash.
+Compiled programs must run on the container's Linux architecture with its
+available libraries. The file limit is 8 MiB and the execution timeout is
+20 seconds. Output combines stdout and stderr. A nonzero exit stops a calling
+program. The parent program's own time and response limits still apply.
+
+The agent can test a shebang script with `build_tool` using an `executable`
+definition and `argv`, then `save_tool` on request in that turn. Use
+`/library` to find the file and manage it directly in the profile. The
+Dashboard and component export still cover their existing formats.
+`list_tools(query="double")` discovers up to 20 matching operations across
+sources and identifies how to call each one. Plain `list_tools()` retains
+its original list of saved JSON and temporary names.
 
 ## Browser access
 

@@ -87,12 +87,16 @@ def drive(process, code, previous, check, execute):
             raise ValueError("Program exceeded 16 tool calls.")
         if not isinstance(args, dict) or not (
             tool in ("read", "list_tools")
+            # argv selects the standalone entry point. Never run workspace tools here.
+            or (tool == "run_tool" and "argv" in args)
             or (tool == "vault" and args.get("op") in ("read", "list", "search"))
         ):
             raise ValueError(
-                "Programs may only read components, list tools or list, search or read notes."
+                "Programs may only read components, list tools, run isolated tools or read notes."
             )
         payload = execute({"tool": tool, "args": args})["result"]
+        if tool == "run_tool" and isinstance(payload, dict) and payload.get("returncode"):
+            raise ValueError("Standalone tool failed")
         if isinstance(payload, dict) and "error" in payload:
             raise ValueError(str(payload["error"]))
 

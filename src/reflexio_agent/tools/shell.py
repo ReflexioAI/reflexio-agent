@@ -30,7 +30,7 @@ def command(
     args: list[str],
     *,
     timeout: int,
-    stdin: str | None = None,
+    stdin: str | bytes | None = None,
     limit=65536,
     tail=False,
     cwd=None,
@@ -44,7 +44,7 @@ def command(
     with ExitStack() as stack:
         input_file = stack.enter_context(tempfile.TemporaryFile())
         if stdin is not None:
-            encoded = stdin.encode()
+            encoded = stdin.encode() if isinstance(stdin, str) else stdin
             if len(encoded) > limit:
                 raise ValueError("Task input exceeded 64 KiB")
             input_file.write(encoded)
@@ -111,7 +111,7 @@ def command(
 
 
 @contextmanager
-def sandbox():
+def sandbox(*, executable=False):
     name = "reflexio-" + uuid4().hex
     # Check the daemon before attempting creation. An offline daemon cannot confirm removal.
     try:
@@ -146,6 +146,11 @@ def sandbox():
                 "--memory=256m",
                 "--pids-limit=64",
                 "--tmpfs=/tmp:size=32m,nr_inodes=2048",
+                *(
+                    ["--tmpfs=/tool:exec,size=9m,nr_inodes=4,uid=65534,gid=65534"]
+                    if executable
+                    else []
+                ),
                 "--tmpfs=/work:size=16m,nr_inodes=1024,uid=65534,gid=65534",
                 "-w",
                 "/work",

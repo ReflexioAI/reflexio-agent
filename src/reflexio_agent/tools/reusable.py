@@ -11,6 +11,7 @@ from tempfile import NamedTemporaryFile
 import httpx
 
 from reflexio_agent.configuration import home
+from reflexio_agent.tools import executable
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import disposable_workspace
@@ -62,9 +63,15 @@ def save(name, temporary):
     path = tool_path(name)
     if name not in temporary:
         raise ValueError("Build and test this tool in the current turn before saving it.")
+    spec = temporary[name]
+    standalone = "executable" in spec
+    if standalone:
+        path = path.with_suffix("")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent) as temp:
-        temp.write(json.dumps(temporary[name]).encode())
+        temp.write((spec["executable"] if standalone else json.dumps(spec)).encode())
+        if standalone:
+            os.fchmod(temp.fileno(), 0o700)
         temp.flush()
         try:
             os.link(temp.name, path)
@@ -74,21 +81,8 @@ def save(name, temporary):
     return {"saved": name}
 
 
-def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
-    name = args["name"]
-    path = tool_path(name, existing=True)
-    disposable = build or name in temporary
-    if build:
-        if path.exists() or name in temporary:
-            raise ValueError("Tool already exists. Use use_tool to run it.")
-        spec = args["definition"]
-    elif disposable:
-        spec = temporary[name]
-    else:
-        if not path.is_file():
-            raise ValueError("Unknown saved tool")
-        spec = json.loads(path.read_bytes())
-    if not isinstance(spec, dict) or set(spec) not in (
+def parameters(spec):
+    if not isinstance(spec, dict) or set(spec) - {"description"} not in (
         {"script", "parameters"},
         {"endpoint", "parameters"},
     ):
@@ -103,6 +97,107 @@ def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
         or len(names) != len(set(names))
     ):
         raise ValueError("Invalid parameter names")
+    description = spec.get("description", "")
+    if not isinstance(description, str) or len(description) > 160:
+        raise ValueError("Use a description of up to 160 characters")
+    return names
+
+
+def discover(entries, temporary, query):
+    """Describe the existing execution paths without returning implementation code."""
+    if not isinstance(query, str):
+        raise ValueError("Expected a text query")
+    words = re.findall(r"\w+", query.casefold())
+    rows: list[dict] = [
+        dict(name=name, source="executable", call="run_tool", parameters=["argv"], description="")
+        for name in executable.names()
+    ]
+    for (kind, name), body in entries.items():
+        if kind == "tools":
+            description = next(
+                (line[2:162] for line in body.splitlines()[:2] if line.startswith("# ")), ""
+            )
+            rows.append(
+                dict(
+                    name=name,
+                    source="installed",
+                    call="run_tool",
+                    parameters=[],
+                    description=description,
+                )
+            )
+    for name in sorted(set(inventory()) | temporary.keys()):
+        try:
+            if name in temporary:
+                spec = temporary[name]
+                if "executable" in spec:
+                    rows.append(
+                        dict(
+                            name=name,
+                            source="temporary",
+                            call="run_tool",
+                            parameters=["argv"],
+                            description="",
+                        )
+                    )
+                    continue
+            else:
+                path = tool_path(name, existing=True)
+                if path.stat().st_size > 200000:
+                    continue
+                spec = json.loads(path.read_bytes())
+            names = parameters(spec)
+        except (OSError, ValueError, RecursionError):
+            continue
+        rows.append(
+            dict(
+                name=name,
+                source="temporary" if name in temporary else "saved",
+                call="use_tool",
+                parameters=names,
+                description=spec.get("description", ""),
+            )
+        )
+    return [
+        row
+        for row in rows
+        if all(
+            word in " ".join([row["name"], row["description"], *row["parameters"]]).casefold()
+            for word in words
+        )
+    ][:20]
+
+
+def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
+    name = args["name"]
+    path = tool_path(name, existing=True)
+    disposable = build or name in temporary
+    if build:
+        if path.exists() or name in temporary:
+            raise ValueError("Tool already exists. Use use_tool to run it.")
+        spec = args["definition"]
+        if isinstance(spec, dict) and set(spec) == {"executable"}:
+            if path.with_suffix("").exists():
+                raise ValueError("An installed tool already has this name")
+            code = spec["executable"]
+            if (
+                not isinstance(code, str)
+                or not code.startswith("#!")
+                or len(code) > 16000
+                or args.get("inputs")
+            ):
+                raise ValueError("Supply a short script with a shebang and use argv for arguments")
+            result = executable.execute(code.encode(), args.get("argv", []))
+            if not result["returncode"]:
+                temporary[name] = spec
+            return result
+    elif disposable:
+        spec = temporary[name]
+    else:
+        if not path.is_file():
+            raise ValueError("Unknown saved tool")
+        spec = json.loads(path.read_bytes())
+    names = parameters(spec)
     inputs = args.get("inputs", {})
     if not isinstance(inputs, dict) or set(inputs) != set(names):
         raise ValueError(f"Expected inputs: {', '.join(names)}")

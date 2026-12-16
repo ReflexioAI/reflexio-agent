@@ -179,6 +179,25 @@ When Reflexio Desktop is connected to the agent on this computer, open **Setting
 
 ## Search
 
+**Continuing a subject across chats.** Mention a Japan hotel preference in
+a work chat and later ask “Which hotels would fit my Japan trip?” Reflexio
+can use saved knowledge first and choose to search other chats for missing
+details. You can change subjects freely. The model decides when to search
+and can miss a match. Ask it to check earlier chats if needed.
+
+The local search checks up to 50 other recent active chats, reading the last
+256 KiB of each journal. It matches keywords in short passages from completed
+user messages. It skips archived and deleted chats, attachment turns, tool
+outputs and assistant replies. Up to four matching passages and their source
+IDs and times go to the current AI provider, which may differ from the one
+used in the original chat. The tool log records source IDs. The reply may
+quote what it found.
+
+Available in local and full workspace chats. Set `chat_recall: false` in
+the host's `config.yaml` to disable the tool. This leaves saved memory and
+manual chat search available. Forgetting a memory leaves the original chat
+intact. Archive that chat to exclude it from future searches by the agent.
+
 Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
 
 Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. On touchscreens, open the sidebar, tap the magnifying glass and choose **Find in this chat**. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.

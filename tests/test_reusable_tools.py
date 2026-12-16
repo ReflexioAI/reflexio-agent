@@ -225,3 +225,102 @@ def test_connector_only_formats_complete_comparable_daily_temperatures():
     )
     assert not card({**data, "daily": {"time": []}})
     assert not card({**data, "daily": {**data["daily"], "temperature_2m_min": [50]}})
+
+
+@pytest.mark.unit
+def test_discover_across_sources_without_running(env, monkeypatch):
+    env.catalog.entries = {
+        ("tools", "count"): "#!/bin/bash\n# Count words\necho private",
+        ("memory", "other"): "unrelated",
+    }
+    reusable.directory().mkdir()
+    reusable.tool_path("count").write_text(
+        json.dumps({"parameters": ["words"], "script": "echo secret"})
+    )
+    reusable.tool_path("broken").write_text("{")
+    reusable.tool_path("large").write_text(" " * 200001)
+    monkeypatch.setattr(reusable, "shell", lambda *_: {"returncode": 0})
+    spec = {"parameters": [], "script": "echo test", "description": "Sorted words"}
+    env.dispatch("build_tool", {"name": "sort", "definition": spec}, "")
+    assert env.dispatch("list_tools", {}, "") == ["broken", "count", "large", "sort"]
+    rows = env.dispatch("list_tools", {"query": "WORDS"}, "")
+    assert rows == env.dispatch("list_tools", {"details": True}, "")
+    assert [(r["name"], r["source"], r["call"]) for r in rows] == [
+        ("count", "installed", "run_tool"),
+        ("count", "saved", "use_tool"),
+        ("sort", "temporary", "use_tool"),
+    ]
+    assert "echo" not in str(rows)
+    env.dispatch("save_tool", {"name": "sort"}, "")
+    assert env.dispatch("list_tools", {"query": "sorted words"}, "")[0]["source"] == "saved"
+    with pytest.raises(ValueError, match="text query"):
+        reusable.discover({}, {}, 4)
+    with pytest.raises(ValueError, match="description"):
+        reusable.parameters(dict(spec, description=123))
+
+
+@pytest.mark.unit
+def test_standalone_tool_contract(tmp_path, monkeypatch, capsys):
+    import sys
+    from contextlib import nullcontext
+
+    from reflexio_agent import cli
+    from reflexio_agent.tools import executable
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = tmp_path / "tools"
+    root.mkdir()
+    path = root / "upper"
+    path.write_text("#!/usr/bin/env python3")
+    (root / "linked").symlink_to(path)
+    assert not list(executable.names())
+    path.chmod(0o700)
+    assert list(executable.names()) == ["upper"]
+    assert reusable.discover({}, {}, "upper")[0]["parameters"] == ["argv"]
+    with pytest.raises(ValueError, match="arguments"):
+        executable.run("upper", ["bad\x00"])
+    with pytest.raises(ValueError, match="local"):
+        executable.run("linked", [])
+    monkeypatch.setattr(executable, "sandbox", lambda **kwargs: nullcontext("guest"))
+    command = Mock(return_value={"returncode": 0, "output": "HELLO", "exception_info": ""})
+    monkeypatch.setattr(executable, "command", command)
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", "tool", "upper", "hello"])
+    cli.agent_main()
+    assert capsys.readouterr().out == "HELLO"
+    command.side_effect = [
+        {"returncode": 0},
+        {"returncode": 1, "output": "", "exception_info": "oops"},
+    ]
+    with pytest.raises(SystemExit, match="1"):
+        cli.agent_main()
+    command.side_effect = None
+    command.return_value = {"returncode": 1}
+    with pytest.raises(SystemExit, match="2"):
+        cli.agent_main()
+    monkeypatch.setattr(executable, "SIZE", 1)
+    with pytest.raises(ValueError, match="8 MiB"):
+        executable.run("upper", [])
+
+
+@pytest.mark.unit
+def test_build_standalone(env, monkeypatch):
+    from reflexio_agent.tools import executable
+
+    env.catalog.entries = {}
+    code = "#!/usr/bin/env python3\nprint(3)"
+    spec = {"name": "three", "definition": {"executable": code}, "argv": []}
+    execute = Mock(return_value={"returncode": 1})
+    monkeypatch.setattr(executable, "execute", execute)
+    env.dispatch("build_tool", spec, "")
+    assert not env.temporary_tools
+    execute.return_value = {"returncode": 0}
+    env.dispatch("build_tool", spec, "")
+    assert env.dispatch("list_tools", {"query": "three"}, "")[0]["call"] == "run_tool"
+    env.dispatch("run_tool", spec, "")
+    env.dispatch("save_tool", spec, "")
+    assert executable.executable("three").read_text() == code
+    assert not env.temporary_tools
+    with pytest.raises(ValueError, match="already"):
+        env.dispatch("build_tool", spec, "")
+    with pytest.raises(ValueError, match="shebang"):
+        env.dispatch("build_tool", dict(spec, name="bad", definition={"executable": "echo hi"}), "")

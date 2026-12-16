@@ -415,7 +415,10 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                     learning_worker=learning_worker,
                     title_worker=title_worker,
                     capabilities=Capabilities(
-                        host_prompt=host_prompt, terminals=terminals, vault_access=True
+                        host_prompt=host_prompt,
+                        terminals=terminals,
+                        vault_access=True,
+                        chat_recall=True,
                     ),
                 )
             except Exception as exc:

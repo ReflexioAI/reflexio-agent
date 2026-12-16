@@ -17,6 +17,7 @@ from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.context.related import related
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
@@ -35,6 +36,7 @@ from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
     desktop_apps,
+    executable,
     gmail,
     host,
     notifications,
@@ -125,7 +127,11 @@ class Environment:
             journal = {**value, "session": self.session.id}
         elif tool in {"personal", "computer", "gmail"}:
             journal = {"status": "error" if "error" in value else "completed"}
-        if tool == "tasks" and "items" in value:
+        if tool == "search_chats" and isinstance(value, list):
+            journal = {
+                "sources": [{"session": h["session"], "message": h["message"]} for h in value]
+            }
+        if tool == "tasks" and isinstance(value, dict) and "items" in value:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
@@ -236,6 +242,13 @@ class Environment:
             return result
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
+        if tool == "run_tool" and (
+            "argv" in args or ("tools", args["name"]) not in self.catalog.entries
+        ):
+            name, argv = args["name"], args.get("argv", [])
+            if code := self.temporary_tools.get(name, {}).get("executable"):
+                return executable.execute(code.encode(), argv, self.requests.check)
+            return executable.run(name, argv, self.requests.check)
         if tool in {"shell", "run_tool"}:
             self.workspace.parent.mkdir(exist_ok=True)
             return shell(
@@ -245,6 +258,10 @@ class Environment:
         if tool == "run_code":
             return {"output": program.run(args["code"], None, self.requests.check, self.execute)}
         if tool == "list_tools":
+            if args.get("details") or "query" in args:
+                return reusable.discover(
+                    self.catalog.entries, self.temporary_tools, args.get("query", "")
+                )
             return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
         if tool == "save_tool":
             return reusable.save(args["name"], self.temporary_tools)
@@ -269,6 +286,8 @@ class Environment:
             if image is None:
                 return {"page": text}
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+        if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
+            return related(self.session, args["query"])
         if tool == "search":
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
@@ -578,6 +597,8 @@ def run(
         else:
             # Offer paired Chrome only while the host keeps the pairing enabled.
             capabilities = replace(capabilities, paired_chrome=None)
+        if config.get("chat_recall", True) is not True:
+            capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
         session.close_abandoned_runs(history)
         session.clear_draft()
@@ -868,6 +889,8 @@ def run(
                             for k, n in catalog.entries
                             if k in {"tools", "workflows", "subagents"}
                         )[:3000]
+                        + "\nStandalone tools (run_tool with argv): "
+                        + ", ".join(executable.names())[:2000]
                         + "\nSaved tool names: "
                         + ", ".join(reusable.inventory())[:3000]
                         + chat_background()
