@@ -188,5 +188,5 @@ def outcome(message, ok, item):
 
 
 def elapsed(saved):
-    seconds = (datetime.now() - datetime.fromisoformat(saved["timer"])).total_seconds()
+    seconds = datetime.now().timestamp() - datetime.fromisoformat(saved["timer"]).timestamp()
     return min(1440, saved.get("spent", 0) + max(1, round(seconds / 60)))

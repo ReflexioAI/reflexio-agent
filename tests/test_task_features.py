@@ -973,3 +973,59 @@ def test_agenda_and_tracked_time(chat_page, tmp_path):
     button("Save").click()
     expect(q("#taskPanel")).to_be_hidden()
     assert item(uid)["planned"] == tomorrow + "T12:00" and not item(uid)["due"]
+
+
+@pytest.mark.unit
+def test_reserve_saved_tasks_and_midnight_buffers(monkeypatch):
+    class Morning(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 4, 7)
+
+    monkeypatch.setattr(day_plan, "datetime", Morning)
+    fixed = add("Booked", planned="2027-01-04T09:00", minutes=60)
+    urgent = add("Urgent", due="2027-01-04", minutes=60)
+    opts = {"from": "09:00", "to": "10:00"}
+    preview = tasks.execute(dict(op="plan", **opts))
+    slots = {r["id"]: r for r in preview["rows"] if r["planned"]}
+    assert list(slots) == [fixed]
+    tasks.execute(dict(op="book", slots=slots, snapshot=preview["snapshot"], options=opts))
+    calendar = (
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270104T234500\n"
+        "DURATION:PT10M\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    change(urgent, due="2027-01-05", until="2027-01-05", minutes=5)
+    req = dict(op="plan", days=2, calendar=calendar, buffer=15) | {"from": "00:00", "to": "01:00"}
+    assert tasks.execute(req)["rows"][0]["planned"] == "2027-01-05T00:10"
+    times = iter([datetime(2027, 1, 4, 8, 59), datetime(2027, 1, 4, 9, 2)])
+    monkeypatch.setattr(Morning, "now", lambda: next(times))
+    response = day_plan.plan([item(fixed)], opts, model(order=[0], reason=""))
+    assert not response["rows"]
+
+
+@pytest.mark.unit
+def test_calendar_fall_back_and_unsupported_range(monkeypatch):
+    import time
+
+    from reflexio_agent.tools.task_calendar import events
+
+    try:
+        with monkeypatch.context() as env:
+            env.setenv("TZ", "America/New_York")
+            time.tzset()
+            event = (
+                "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20261101T055000Z\n"
+                "DTEND:20261101T061000Z\nEND:VEVENT\nEND:VCALENDAR"
+            )
+            block = events(event, date(2026, 11, 1), 1)[0]
+            assert block["start"] <= 60 and block["end"] >= 120
+            with pytest.raises(ValueError):
+                events(
+                    event.replace(
+                        "DTEND:", "RECURRENCE-ID;RANGE=THISANDFUTURE:20261101T055000Z\nDTEND:"
+                    ),
+                    date(2026, 11, 1),
+                    1,
+                )
+    finally:
+        time.tzset()

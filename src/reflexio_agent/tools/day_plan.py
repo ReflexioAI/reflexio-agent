@@ -79,7 +79,8 @@ def plan(items, fields, model=None, *, placements=None, expected=""):
     end = clock(fields.get("to", "18:00"))
     if end <= start:
         raise ValueError("Invalid time range.")
-    meetings, stamp = task_calendar.mirror(now.date(), days)
+    first_day = now.date() - timedelta(days=1)
+    meetings, stamp = task_calendar.mirror(first_day, days + 2)
     snapshot = hashlib.sha256(
         json.dumps(
             [
@@ -107,7 +108,7 @@ def plan(items, fields, model=None, *, placements=None, expected=""):
     ).hexdigest()
     if placements is not None and snapshot != expected:
         raise Changed
-    meetings += task_calendar.events(fields.get("calendar", ""), now.date(), days)
+    meetings += task_calendar.events(fields.get("calendar", ""), first_day, days + 2)
     dates = [(now.date() + timedelta(days=i)).isoformat() for i in range(days)]
     slots = {d: set(range(start, end)) for d in dates}
     budgets = {d: cap for d in dates}
@@ -120,12 +121,20 @@ def plan(items, fields, model=None, *, placements=None, expected=""):
             for free in slots.values():
                 free.difference_update(range(a, b))
     for e in meetings:
-        slots[e["day"]].difference_update(range(e["start"] - buffer, e["end"] + buffer))
+        # Buffer the event on a continuous timeline before clipping to each day.
+        offset = (now.date().fromisoformat(e["day"]) - now.date()).days * 1440
+        left, right = offset + e["start"] - buffer, offset + e["end"] + buffer
+        for i in range(max(0, left // 1440), min(days, (right + 1439) // 1440)):
+            slots[dates[i]].difference_update(
+                range(max(0, left - i * 1440), min(1440, right - i * 1440))
+            )
+    meetings = [e for e in meetings if e["day"] in slots]
     done = {t["id"] for t in items if t["done"]}
     conflicts = set()
     booked = {d: {} for d in dates}
     monday = (now.date() - timedelta(days=now.weekday())).isoformat()
     eligible = []
+    existing = {d: {} for d in dates}
     learned = {}
     for t in items:
         if t["done"]:
@@ -173,6 +182,8 @@ def plan(items, fields, model=None, *, placements=None, expected=""):
                 slots[day].difference_update(span)
                 budgets[day] = max(0, budgets[day] - size)
                 continue
+            if placements is None:
+                existing[day][t["id"]] = span
         if held or day > dates[-1]:
             continue
         eligible.append(t)
@@ -247,6 +258,12 @@ Consider preferences, urgency, location and workload.""",
             raise ValueError("Task unavailable.")
         eligible = [t for t in eligible if t["id"] in placements]
     for item in sorted(eligible, key=order):
+        identity = item["id"]
+        old_day = item.get("planned", "")[:10]
+        old = existing.get(old_day, {}).get(identity)
+        # A model call can cross the start of a saved block.
+        if old and old_day == today and now.hour * 60 + now.minute in old:
+            continue
         samples = [n for tag in item.get("tags", []) for n in learned.get(tag, [])]
         wanted = duration(item, round(sum(samples) / len(samples)) if samples else default)
         if placements is not None:
@@ -287,8 +304,14 @@ Consider preferences, urgency, location and workload.""",
                 continue
             if item["due"] and day > item["due"]:
                 break
-            choice = _slot(free, day, item, wanted, budgets[day])
+            # A task without a replacement keeps its old reservation on Apply.
+            # Consider moving only the current task, protecting every other one.
+            reserved = [r for uid, r in existing[day].items() if uid != identity]
+            budget = budgets[day] - sum(map(len, reserved))
+            choice = _slot(free.difference(*reserved), day, item, wanted, budget)
             if choice:
+                if old:
+                    del existing[old_day][identity]
                 a, size = choice
                 free.difference_update(range(a, a + size))
                 budgets[day] -= size

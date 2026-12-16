@@ -141,7 +141,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
             button(t.timer ? "Stop timer" : "Start timer", () => amend(t, {}, t.timer ? "clock_out" : "clock_in"))
           );
         if (t.timer || t.spent) top.append(node("small", localize("Minutes spent") + " · " + worked(t)));
-        if (!t.locked && !t.timer)
+        if (!t.locked && !t.timer && outlook.snapshot)
           bar.append(
             button("Planned time", () => place(t, t.planned || outlook.rows?.find(r => r.id === t.id)?.planned || ""))
           );
@@ -614,18 +614,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         summary.append(link);
       }
       const tracked = taskItems.reduce((total, t) => {
-        let minutes = 0;
+        let previous = 0;
         for (const h of t.history || []) {
-          if (!h.at.startsWith(taskToday)) continue;
-          if (h.event === "Minutes") minutes = Number(h.detail);
-          if (h.event === "Completed" || h.event === "Skipped") {
-            total += minutes;
-            minutes = 0;
+          if (h.event === "Minutes") {
+            const value = Number(h.detail);
+            if (h.at.startsWith(taskToday)) total += value - previous;
+            previous = value;
           }
+          if (h.event === "Completed" || h.event === "Skipped") previous = 0;
         }
-        return total + minutes;
+        return total;
       }, 0);
-      if (tracked) summary.append(node("small", localize("Minutes spent") + " · " + tracked));
+      if (tracked > 0) summary.append(node("small", localize("Minutes spent") + " · " + tracked));
       const logged = taskItems
         .flatMap(t => t.history || [])
         .filter(h => h.event === "Completed" && h.at.startsWith(taskToday));
@@ -697,7 +697,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
             if (e.task && personal(e.task) && !e.task.locked) draggableCard(link, e.task);
             cell.append(link);
           }
-          if (!occupied.length && !outlook.unavailable && cell.dataset.slot > hostTime && day < shiftDay(taskToday, 7)) {
+          if (!occupied.length && outlook.snapshot && cell.dataset.slot > hostTime && day < shiftDay(taskToday, 7)) {
             dropTarget(
               cell,
               t => personal(t) && !t.locked,
@@ -869,10 +869,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     el("#planDay").onclick = () => planDay(layout === "calendar");
     let hostTime = "";
     function worked(t) {
-      return (
-        (t.spent || 0) +
-        (t.timer ? Math.max(0, Math.floor((Date.parse(hostTime + "Z") - Date.parse(t.timer + "Z")) / 60000)) : 0)
-      );
+      if (!t.timer) return t.spent || 0;
+      const elapsed = t.timer.length > 19
+        ? Date.now() - Date.parse(t.timer)
+        : Date.parse(hostTime + "Z") - Date.parse(t.timer + "Z");
+      return (t.spent || 0) + Math.max(0, Math.floor(elapsed / 60000));
     }
     function progress(t, row, info) {
       if (t.timer || t.spent)
@@ -1454,7 +1455,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     const optionsForTasks = {
       Date: dateRanges, Priority: levels, Tags: [], Owner: ["Me", "Reflexio"],
       Status: ["Active", "Completed", "Archived"],
-      "Group by": ["Priority", "Owner", "Date", "Tags", "Status", "Date added", ...(session.workspace ? ["Goal", "Execution"] : [])],
+      get "Group by"() {
+        return ["Priority", "Owner", "Date", "Tags", "Status", "Date added", ...(session.workspace ? ["Goal", "Execution"] : [])];
+      },
       "Sort by": ["Name", "Due date", "Date added", "Priority", "Owner", "Status"],
     };
     function taskLevel(value) {
@@ -2046,6 +2049,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         content.replaceChildren();
         suggestions=[];
         outlook={}; hours={}; batch="";
+        if (["Goal","Execution"].includes(filters.get("Group by"))) filters.delete("Group by");
         suggested.hidden=planning.hidden=el("#taskActions").hidden=selectionButton.hidden=true;
         if (taskView==="suggested") setTaskView("all");
         if (!taskEditor.open) bindPlanning(null);

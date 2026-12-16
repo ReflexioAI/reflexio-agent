@@ -203,7 +203,8 @@ def daily(state, now, task_access):
     prefs = state["prefs"]
     today = now.date().isoformat()
     if state.get("date") != today:
-        state.update(date=today, briefed=False, retry="", meetings=[])
+        state.update(date=today, briefed=False, retry="")
+        state["meetings"] = state.get("meetings", [])[-100:]
     if quiet(prefs, now) or not task_access or now.isoformat() < state["retry"]:
         return
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
@@ -260,7 +261,7 @@ def daily(state, now, task_access):
     from reflexio_agent.tools.task_calendar import mirror
 
     try:
-        events, _ = mirror(now.date(), 1)
+        events, _ = mirror(now.date() - timedelta(days=1), 3, skip_invalid=True)
     except (ValueError, OSError):
         events = []
     notices = []
@@ -270,23 +271,37 @@ def daily(state, now, task_access):
             titles += f" · +{len(group) - 5}"
         notices.append(f"{len(group)} due or overdue · {titles}")
     minute = now.hour * 60 + now.minute
-    if brief and events:
-        notices.append(f"{len(events)} calendar blocks today")
+    count = sum(event["day"] == today for event in events)
+    if brief and count:
+        notices.append(f"{count} calendar blocks today")
     if prefs["checks"]:
         for event in events:
-            if event["start"] == 0 and event["end"] == 1440:
+            if event["all_day"]:
                 continue
-            for label, at in (("Prepare", event["start"] - 30), ("Follow up", event["end"])):
+            offset = (datetime.fromisoformat(event["day"]).date() - now.date()).days * 1440
+            for label, at, boundary in (
+                ("Prepare", offset + event["start"] - 30, event["begins"]),
+                ("Follow up", offset + event["end"], event["finishes"]),
+            ):
+                if not boundary or at >= 1440:
+                    continue
                 if minute < at:
                     state["retry"] = min(state["retry"], f"{today}T{at // 60:02}:{at % 60:02}")
-                elif at <= minute < at + 30:
+                elif minute < at + 30:
                     key = hashlib.sha256(str((label, event)).encode()).hexdigest()
                     seen = state.setdefault("meetings", [])
                     if key not in seen:
                         notices.append(label + " · " + (event["title"] or "Meeting"))
                         seen.append(key)
-    if notices:
-        record(state, "brief" if brief else "check", " · ".join(notices), now)
+    # Keep each title visible even when the deadline summary fills one alert.
+    body = ""
+    for notice in notices:
+        if body and len(body) + 3 + len(notice) > 400:
+            record(state, "brief" if brief else "check", body, now)
+            body = ""
+        body = (body + " · " if body else "") + notice[:400]
+    if body:
+        record(state, "brief" if brief else "check", body, now)
 
 
 def tick(now, task_access):

@@ -422,7 +422,7 @@ def _apply(op, data, extra, revision, check, *, paired=False):
         if op == "clock_in":
             if any(m.get("timer") and k in records for k, m in store.items()):
                 raise ValueError("Stop the current timer first.")
-            extra["timer"] = datetime.now().isoformat(timespec="seconds")
+            extra["timer"] = datetime.now().astimezone().isoformat(timespec="seconds")
         else:
             extra.update(timer="", actual=task_progress.elapsed(saved))
         op = "edit"

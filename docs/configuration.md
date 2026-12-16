@@ -117,7 +117,10 @@ without modifying the source or logging into a calendar provider.
 Use VEVENT entries with a start and end or duration. All-day dates and
 daily, weekly, monthly and yearly recurrence are supported. Transparent and
 cancelled events leave time free. Invalid files or unsupported high-frequency
-rules can block planning. Times use the host clock. Full workspace users
+rules block planning. Range overrides such as THISANDFUTURE also require
+a fresh export with individual occurrences. Alerts still use valid files.
+Times use the host clock. A meeting crossing a repeated daylight-saving
+hour conservatively reserves both possible local times. Full workspace users
 can see event titles and times. Asking the agent about availability or
 preparing a meeting can send those details to the configured AI provider.
 Limited task sharing excludes calendar and private planning data.

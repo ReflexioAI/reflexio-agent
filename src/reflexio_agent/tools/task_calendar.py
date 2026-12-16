@@ -18,6 +18,16 @@ def _local(value):
     return datetime.combine(value, time.min)
 
 
+def _bounds(start, duration):
+    left, right = _local(start), _local(start + duration)
+    if right - left < duration:
+        # A repeated local hour has two possible instants. Reserve both.
+        shift = duration - (right - left)
+        left -= shift
+        right += shift
+    return left, right
+
+
 def _instances(entry, first, last):
     start = entry.dtstart.value
     end = entry.getChildValue("dtend")
@@ -27,7 +37,7 @@ def _instances(entry, first, last):
     if duration <= timedelta():
         return
     if not {"rrule", "rdate", "exdate"}.intersection(entry.contents):
-        yield _local(start), _local(start + duration)
+        yield _bounds(start, duration)
         return
     # Bound expansion even for infinite recurrence feeds.
     for rule in entry.contents.get("rrule", []):
@@ -42,7 +52,7 @@ def _instances(entry, first, last):
     lower = first.astimezone(zone) if zone else first
     upper = last.astimezone(zone) if zone else last
     for stamp in entry.getrruleset(addRDate=True).between(lower - duration, upper, inc=True):
-        yield _local(stamp), _local(stamp + duration)
+        yield _bounds(stamp, duration)
 
 
 def events(text, start, days):
@@ -56,6 +66,10 @@ def events(text, start, days):
         if calendar.name != "VCALENDAR":
             raise ValueError
         entries = calendar.contents.get("vevent", [])
+        if any(
+            "RANGE" in rid.params for e in entries for rid in e.contents.get("recurrence-id", [])
+        ):
+            raise ValueError("Unsupported recurrence range override")
         exceptions = {
             (e.getChildValue("uid"), _local(e.getChildValue("recurrence-id")))
             for e in entries
@@ -80,6 +94,13 @@ def events(text, start, days):
                     result.append(
                         dict(
                             day=day.isoformat(),
+                            begins=day == a.date(),
+                            finishes=day == b.date()
+                            or (
+                                right == 1440
+                                and b == datetime.combine(day + timedelta(days=1), time.min)
+                            ),
+                            all_day=not isinstance(entry.dtstart.value, datetime),
                             start=left,
                             end=right,
                             title=str(entry.getChildValue("summary", ""))[:200],
@@ -91,16 +112,20 @@ def events(text, start, days):
     return result
 
 
-def mirror(start: date, days: int):
+def mirror(start: date, days: int, *, skip_invalid=False):
     folder = home() / "calendars"
     result = []
     digest = hashlib.sha256()
     if folder.is_symlink():
         raise ValueError("Use a local calendar directory.")
     for path in sorted(folder.glob("*.ics")):
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
-            raise ValueError("Invalid calendar file.")
-        data = path.read_bytes()
-        digest.update(hashlib.sha256(data).digest())
-        result.extend(events(data.decode("utf-8-sig"), start, days))
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
+                raise ValueError("Invalid calendar file.")
+            data = path.read_bytes()
+            digest.update(hashlib.sha256(data).digest())
+            result.extend(events(data.decode("utf-8-sig"), start, days))
+        except (ValueError, OSError):
+            if not skip_invalid:
+                raise
     return sorted(result, key=lambda e: (e["day"], e["start"])), digest.hexdigest()
