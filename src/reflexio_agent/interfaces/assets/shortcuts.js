@@ -257,8 +257,18 @@ function setupShortcuts({el, node, actions, dictation}) {
       void save(item, next, index);
       return;
     }
-    if (!key && bridge) return;
+    const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (slash && (el("#chatSearch").open || document.activeElement?.closest(
+      "input, textarea, select, [contenteditable], [role=textbox], [role=combobox]"
+    ))) return;
+    if (!slash && !key && bridge) return;
     if (blockingDialog() || document.querySelector(":popover-open")) return;
+    if (slash) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) actions.search();
+      return;
+    }
     // Web search uses the typed letter on the current keyboard layout.
     if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
     const binding = bridge ? key : primary + event.key.toUpperCase();

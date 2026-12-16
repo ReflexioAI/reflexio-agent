@@ -134,6 +134,13 @@ between cards and use the shared card padding and row dividers. Reserve the
 strongest text for the page title, use medium weight for item names, and use
 smaller secondary text for descriptions.
 
+## Search
+
+Open the shared search dialog with the current page’s filter selected. Resolve
+the filter each time the dialog opens. Fall back to All when the page has no
+available filter. Keep the query when switching filters. Leave `/` available
+for text entry, chat commands and dialog controls.
+
 ## Interaction and verification
 
 - Associate every input with a visible label. Link meaningful hints with
