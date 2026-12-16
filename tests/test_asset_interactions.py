@@ -149,6 +149,9 @@ def test_avatar_upload_crops_to_square_and_remove_restores_initials(chat_page: P
     page.get_by_label("Name", exact=True).fill("Ada Lovelace")
     avatar = page.locator(".avatar-editor .avatar")
     expect(page.get_by_text("Upload photo", exact=True)).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
+    expect(page.get_by_label("Upload photo")).to_be_focused()
+    expect(page.locator(".avatar-editor .upload")).to_have_css("outline-style", "solid")
     with page.expect_file_chooser() as picker:
         avatar.click()
     picker.value.set_files(
