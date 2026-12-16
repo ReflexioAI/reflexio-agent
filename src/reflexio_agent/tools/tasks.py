@@ -347,6 +347,15 @@ def _state():
 def _apply(op, data, extra, revision, check, *, paired=False):
     path, store = _state()
     records, skipped = task_files.scan(check)
+    # A portable calendar client can finish a task without touching private state.
+    # Its actual end time is unknown. Keep the last confirmed total.
+    ended = False
+    for uid, meta in store.items():
+        if meta.get("timer") and uid in records and records[uid][0]["done"]:
+            meta["timer"] = ""
+            ended = True
+    if ended:
+        _save(path, store)
     if op == "list":
         items = []
         for uid, (item, _, _) in records.items():
@@ -422,6 +431,10 @@ def _apply(op, data, extra, revision, check, *, paired=False):
         if op == "clock_in":
             if any(m.get("timer") and k in records for k, m in store.items()):
                 raise ValueError("Stop the current timer first.")
+            # A removed file must not resurrect a second timer when restored.
+            for meta in store.values():
+                if meta.get("timer"):
+                    meta["timer"] = ""
             extra["timer"] = datetime.now().astimezone().isoformat(timespec="seconds")
         else:
             extra.update(timer="", actual=task_progress.elapsed(saved))
@@ -429,6 +442,8 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     if saved.get("timer") and op == "complete":
         extra["actual"] = task_progress.elapsed(saved)
     if "actual" in extra:
+        # An explicit correction is the entire total through this instant.
+        extra["timer"] = ""
         extra["spent"] = extra.pop("actual")
         extra["history"] = task_progress.log(saved, "Minutes", str(extra["spent"]))
     if "planned" in extra:

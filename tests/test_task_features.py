@@ -1029,3 +1029,25 @@ def test_calendar_fall_back_and_unsupported_range(monkeypatch):
                 )
     finally:
         time.tzset()
+
+
+@pytest.mark.unit
+def test_correct_running_timer_and_external_completion(tmp_path):
+    one = add("Read", minutes=20)
+    two = add("Write")
+    change(one, "clock_in")
+    change(one, actual=5)
+    assert item(one)["spent"] == 5 and not item(one)["timer"]
+    change(one, "clock_in")
+    path = tmp_path / "tasks" / (one + ".ics")
+    path.write_bytes(path.read_bytes().replace(b"STATUS:NEEDS-ACTION", b"STATUS:COMPLETED"))
+    assert item(one)["done"] and not item(one)["timer"] and item(one)["spent"] == 5
+    change(two, "clock_in")
+    assert item(two)["timer"]
+    removed = tmp_path / "tasks" / (two + ".ics")
+    raw = removed.read_bytes()
+    removed.unlink()
+    other = add("Sort")
+    change(other, "clock_in")
+    removed.write_bytes(raw)
+    assert not item(two)["timer"] and item(other)["timer"]

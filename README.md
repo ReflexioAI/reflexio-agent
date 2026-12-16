@@ -284,7 +284,8 @@ planned time in the editor to protect it. For flexible routines set the
 earliest start, preferred time, finish limit, minimum minutes and weekly
 target. The planner schedules the current occurrence. Complete or skip it
 to advance. **Start timer** and **Stop timer** track personal work in Task
-activity. Correct the total in **Minutes spent**. Prior completions with
+activity. Correcting **Minutes spent** stops the timer and sets the total.
+Prior completions with
 matching tags inform estimates when you leave estimated minutes blank.
 
 Supply availability with a one-off .ics file or refresh local copies in
