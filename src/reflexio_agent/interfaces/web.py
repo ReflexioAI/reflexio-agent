@@ -1022,8 +1022,9 @@ def serve(
                 )
             except ValueError as exc:
                 return self.reply(400, {"error": str(exc)})
+            s, text, image, document, document_size = self.chat_input(s, args, document_size)
             live = None
-            if key := args.get("share"):
+            if share_key := args.get("share"):
                 if (
                     not self.local()
                     or not mac_apps
@@ -1031,18 +1032,20 @@ def serve(
                     or self.path != "/send"
                 ):
                     return self.reply(403, {})
-                try:
-                    live = windows.current(key).bind(s.id)
-                except (ValueError, InterruptedError) as exc:
-                    return self.reply(409, {"error": str(exc)})
-            s, text, image, document, document_size = self.chat_input(s, args, document_size)
-            if live and (image or document):
-                return self.reply(400, {"error": "Stop sharing before attaching a file."})
+                if image or document:
+                    return self.reply(400, {"error": "Stop sharing before attaching a file."})
 
             try:
                 reservation = s.reserve_run()
             except Timeout:
                 return self.reply(409, {"error": "Conversation is busy"})
+
+            if share_key:
+                try:
+                    live = windows.current(share_key).bind(s.id)
+                except (ValueError, InterruptedError) as exc:
+                    reservation.release()
+                    return self.reply(409, {"error": str(exc)})
 
             def request_host(details, check):
                 show_frame("", "", b"")
@@ -1520,7 +1523,15 @@ def serve(
                     if not 0 < size <= MAX_BYTES or size % 2:
                         return self.reply(413, {"error": "Record up to two minutes at a time."})
                     try:
-                        transcript = transcribe(self.rfile.read(size))
+                        pcm = self.rfile.read(size)
+                        if (
+                            self.local()
+                            and mac_apps
+                            and self.headers.get("X-Reflexio-Voice") == "live"
+                        ):
+                            transcript = transcribe(pcm, live=True)
+                        else:
+                            transcript = transcribe(pcm)
                     except BlockingIOError as exc:
                         return self.reply(409, {"error": str(exc)})
                     except Exception:

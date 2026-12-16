@@ -4065,7 +4065,10 @@ def test_live_companion_window(chat_page: Page):
     expect(choose).to_be_visible()
 
 
-def test_live_companion_voice(chat_page: Page):
+def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     page.add_init_script("""
       window.reflexioCompanion = {onToggle() {}, request: async () => true};
@@ -4093,7 +4096,7 @@ def test_live_companion_voice(chat_page: Page):
     voice.click(timeout=3000)
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
-    words = iter(["Tentative", "Final message"])
+    words = iter(["Tentative", "Final message", "Change course", "Keep both"])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
     expect(caption).to_have_text("Tentative")
@@ -4103,11 +4106,46 @@ def test_live_companion_voice(chat_page: Page):
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
     page.evaluate("blocks(3,.3)")
     assert page.evaluate("window.cancelled")
+    session = Session(page.evaluate("localStorage.session"))
+    session.add("next", "started", {})
+    session.add("next", "user", "Original")
+    session.write_draft("Old answer.")
+    expect(page.locator("#stop")).to_be_visible()
+    page.route("**/steer", lambda route: route.fulfill(json={}))
+    with page.expect_request("**/steer") as sent:
+        page.evaluate("blocks(7,0)")
+    assert (sent.value.post_data_json or {}).get("text") == "Change course"
+    session.add("next", "direction", "Change course")
+    expect(page.locator("article")).to_contain_text("Change course")
+    assert not page.evaluate("spoken.join('').includes('Old answer')")
+    session.clear_draft()
+    session.add("next", "assistant", "New answer.")
+    session.add("next", "finished", "complete")
+    page.wait_for_function("spoken.join('').includes('New answer.')", timeout=4000)
+    page.evaluate("blocks(3,.3)")
     voice.click()
     expect(caption).to_be_hidden()
     assert page.evaluate("window.stopped")
     page.evaluate("blocks(7,0)")
-    expect(page.locator("section[data-kind=user]")).to_have_count(1)
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    draft = page.locator("#chat textarea")
+    draft.fill("Typed while recording")
+    page.evaluate("blocks(4,.3);blocks(7,0)")
+    expect(page.get_by_text("Keep both", exact=True)).to_be_visible()
+    page.locator("dialog[open] button").last.click()
+    expect(draft).to_have_value("Typed while recording")
+    draft.fill("")
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": ""}))
+    page.evaluate("blocks(235,.3)")
+    expect(page.get_by_text("Please pause between requests.", exact=False)).to_be_visible()
+    page.locator("dialog[open] button").last.click()
+    expect(caption).to_be_hidden()
+    expect(page.locator("section[data-kind=user]")).to_have_count(3)
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
@@ -4121,7 +4159,17 @@ def test_live_companion_voice(chat_page: Page):
     voice.click()
     page.get_by_text("Cancel", exact=True).filter(visible=True).click()
     expect(caption).to_be_hidden()
-    page.evaluate("navigator.mediaDevices.getUserMedia = async () => {throw Error()}")
+    page.evaluate("""() => {navigator.mediaDevices.getUserMedia = () =>
+        new Promise(resolve => window.ready = () =>
+          resolve({getTracks:()=>[{stop:()=>window.released=true}]}))}""")
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Starting microphone…")
+    page.evaluate("document.querySelector('#chat').hidden=true")
+    expect(caption).to_be_hidden()
+    page.evaluate("ready();document.querySelector('#chat').hidden=false")
+    assert page.evaluate("window.released")
+    page.evaluate("() => {navigator.mediaDevices.getUserMedia = async () => {throw Error()}}")
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
     expect(page.get_by_text("Allow microphone access to record.")).to_be_visible()

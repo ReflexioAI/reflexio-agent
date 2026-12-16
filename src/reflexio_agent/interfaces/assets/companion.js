@@ -141,9 +141,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (!microphone || !reading) return;
     const run = rows.findLast(row => row.kind === "started")?.run;
     if (!run || run === reading.before) return;
+    const prompt = rows.findLast(row => row.run === run && ["user", "direction"].includes(row.kind));
+    if (prompt?.data !== reading.prompt) return;
     if (reading.run && reading.run !== run) return silence();
     reading.run = run;
     const final = rows.findLast(row => row.kind === "assistant" && row.run === run);
+    // A correction may reach the journal just before the superseded draft clears.
+    if (reading.redirect && !final) return;
     const text = final?.data ?? rows.findLast(row => row.kind === "draft")?.data ?? "";
     if (!text || !text.startsWith(reading.said)) return;
     const tail = text.slice(reading.said.length);
@@ -168,12 +172,12 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     job.blocks.forEach((block, i) => pcm.set(block, i * 2048));
     try {
       const response = await api("/dictation", {method: "POST", signal: job.abort.signal,
-        headers: {"Content-Type": "application/octet-stream"}, body: pcm});
+        headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}, body: pcm});
       const data = await response.json();
       if (microphone !== job) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       const text = data.text.trim();
-      caption.textContent = text || localize("Listening…");
+      if (!job.finishing) caption.textContent = text || localize("Listening…");
       if (final && text) {
         if (offscreen() || draft.value || occupied() || busy() || document.querySelector("dialog[open]")) {
           stopVoice();
@@ -183,7 +187,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         draft.dispatchEvent(new Event("input", {bubbles: true}));
         if (text.startsWith("/")) return stopVoice();
         const stop = el("#stop");
-        reading = {before: stop.hidden ? stop.dataset.run : "", said: ""};
+        reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
+          redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
         draft.form.requestSubmit();
       }
     } catch (error) {
@@ -197,6 +202,10 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         job.blocks = [];
         job.quiet = job.voiced = 0;
         job.finishing = false;
+        if (microphone === job) {
+          for (const track of job.stream.getTracks()) track.enabled = true;
+          caption.textContent = localize("Listening…");
+        }
       } else if (job.finishing && microphone === job) void transcribe(job, true);
     }
   }
@@ -223,6 +232,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         return;
       }
       job.finishing = true;
+      for (const track of job.stream.getTracks()) track.enabled = false;
+      caption.textContent = localize("Transcribing… Microphone paused");
       if (!job.pending) void transcribe(job, true);
     } else if (!job.pending && job.blocks.length % 12 === 0) void transcribe(job, false);
   }

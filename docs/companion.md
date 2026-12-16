@@ -12,6 +12,8 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
   After a move, resize or title change, stop and select the window again.
 - **Voice chat.** Start with an empty draft, confirm and speak in short turns.
   Pause for about a second to send. Watch the transcript as you speak.
+  The mic pauses during final transcription. Wait for **Listening** before
+  starting the next request.
   With a matching local system voice, replies play aloud. Speaking again
   interrupts playback. During a task the next utterance redirects it.
   Use headphones to avoid feedback. **End voice** discards unfinished audio.
