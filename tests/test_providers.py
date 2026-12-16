@@ -864,6 +864,7 @@ def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
     with pytest.raises(ValueError, match="base_url"):
         settings({"provider": provider, "base_url": "https://example.invalid"})
     sent = []
+    action = '{"tool": "example", "args": {}}'
 
     @contextmanager
     def stream(method, url, headers, timeout, json):
@@ -882,12 +883,26 @@ def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
             },
             {"choices": [], "usage": {"total_tokens": 12}},
         ]
+        if json["messages"][-1]["content"] == "Tool":
+            events[1] = {"choices": [{"delta": {"content": action}, "finish_reason": "stop"}]}
         yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
 
     monkeypatch.setattr(httpx, "stream", stream)
     for name, levels in menu["models"].items():
         turn = for_turn(config, {**menu, "model": name, "effort": "low" if levels else "default"})
         req = Requests(turn, lambda *_: None, lambda: None, secret=key)
+        assert req.ask([{"role": "user", "content": "Tool"}], "chat") == {
+            "tool": "example",
+            "args": {},
+        }
+        if provider.startswith("kimi"):
+            assert req.tool_message == {
+                "role": "assistant",
+                "content": action,
+                "reasoning_content": "internal",
+            }
+        else:
+            assert req.tool_message is None
         assert req.ask([{"role": "user", "content": "Hello"}], "chat")["reply"] == "OK"
         assert sent[-1]["model"] == name
         assert sent[-1].get("reasoning_effort") == ("low" if levels else None)

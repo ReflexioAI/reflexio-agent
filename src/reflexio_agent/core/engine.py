@@ -476,7 +476,10 @@ def invoke(env, task, context):
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
-        messages.append({"role": "assistant", "content": json.dumps(action)})
+        messages.append(
+            getattr(requests, "tool_message", None)
+            or {"role": "assistant", "content": json.dumps(action)}
+        )
         observation = env.execute(action)
         observation_index = len(messages)
         messages.append(

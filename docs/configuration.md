@@ -43,7 +43,7 @@ models. The CLI wizard is `reflexio-agent setup`. For example, use
 These connections use the international endpoints. API and plan keys are stored
 separately. A failed subscription request never retries against API billing.
 Use [Kimi Code](https://www.kimi.com/en/help/kimi-code/community-guidelines)
-only for personal interactive work. Automatic learning is off for that connection.
+only for personal interactive work. Automatic learning and background note capture and updates are off for that connection.
 Both Kimi connections skip automatic title requests. Z.AI limits GLM Coding Plan
 to [supported clients](https://docs.z.ai/devpack/tool/others). Reflexio Agent
 is not listed. GLM API calls incur separate API charges.

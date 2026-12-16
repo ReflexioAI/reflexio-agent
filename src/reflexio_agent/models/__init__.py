@@ -41,6 +41,7 @@ class Requests:
         self.secret = secret
         self.refresh = refresh
         self.preview = preview
+        self.tool_message: dict | None = None
         self.image: bytes | None = None
 
     def conversation_title(self, conversation):
@@ -220,6 +221,7 @@ class Requests:
                 )
                 response.raise_for_status()
                 counts = {}
+                reasoning = ""
                 content = ""
                 last_update = 0
                 completed = False
@@ -262,6 +264,8 @@ class Requests:
                     else:
                         usage = data.get("usage")
                         for choice in data.get("choices", [])[:1]:
+                            if provider in {"kimi", "kimi-code"} and purpose == "chat":
+                                reasoning += choice["delta"].get("reasoning_content") or ""
                             content += choice["delta"].get("content") or ""
                             if choice.get("finish_reason") is not None:
                                 completed = choice["finish_reason"] == "stop"
@@ -281,7 +285,7 @@ class Requests:
                         if tokens is None and any(k in counts for k in token_fields):
                             tokens = sum(counts.get(k, 0) for k in token_fields)
                         provider_usage.record(self.usage_connection, observed, [], tokens)
-                    if len(content) > 100000:
+                    if len(content) + len(reasoning) > 100000:
                         raise ValueError("Provider response too long")
                     if purpose == "chat" and self.preview and time.monotonic() - last_update > 0.12:
                         try:
@@ -298,6 +302,7 @@ class Requests:
                     or purpose in {"host_review", "search_rewrite", "session_note", "task_parse"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")
+                original = content
                 if purpose in {
                     "chat",
                     "extract",
@@ -335,4 +340,13 @@ class Requests:
                         raise InvalidProviderReply(
                             "The model reply must include text or a tool name with an args object."
                         )
+                    # Replay the full wire message only inside this tool loop.
+                    # Keep provider metadata out of tool arguments and the journal.
+                    self.tool_message = None
+                    if reasoning:
+                        self.tool_message = {
+                            "role": "assistant",
+                            "content": original,
+                            "reasoning_content": reasoning,
+                        }
                 return result

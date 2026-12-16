@@ -347,8 +347,11 @@ def capture(session, root, after, secret, check):
         kwargs["existing_note"] = (
             body[:16_000] + "\n[Earlier note sections omitted]\n" + body[-48_000:]
         )
+    config = settings()
+    if config["provider"] == "kimi-code":
+        return
     result = ask_summary(
-        session, context, media, secret, None, check_review, automatic=True, **kwargs
+        session, context, media, secret, config, check_review, automatic=True, **kwargs
     )
     if result.get("save") is True:
         save(
