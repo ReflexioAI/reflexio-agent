@@ -404,3 +404,24 @@ def test_review_does_not_replace_deadline(clock, monkeypatch):
     assert call()["alerts"][0]["body"].endswith("Review · Draft")
     clock.current += timedelta(hours=9)
     assert call()["alerts"][0]["body"].endswith("overdue · Draft")
+
+
+@pytest.mark.unit
+def test_calendar_brief_and_checkins(clock, tmp_path):
+    cal = tmp_path / "calendars" / "day.ics"
+    cal.parent.mkdir()
+    cal.write_text(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270106T090000\n"
+        "SUMMARY:Demo\nDURATION:PT30M\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    assert "calendar blocks" in call()["alerts"][0]["body"]
+    clock.current += timedelta(minutes=30)
+    assert "Prepare" in call()["alerts"][0]["body"]
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=1)
+    assert "Follow up" in call()["alerts"][0]["body"]
+    cal.write_text("bad")
+    clock.current += timedelta(hours=1)
+    assert not call()["alerts"]

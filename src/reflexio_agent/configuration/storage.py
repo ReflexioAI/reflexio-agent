@@ -26,7 +26,7 @@ _PATHS = {
     "usage.sqlite3": "state/usage.sqlite3",
     "memory-search.sqlite3": "indexes/memory-search.sqlite3",
 }
-_LEGACY_EXCLUDED = {"task-suggestions.json", "suggest-new-chats"}
+_LEGACY_EXCLUDED = {"task-suggestions.json", "suggest-new-chats", "task-hours.json"}
 _PATHS.update({name: f"state/{name}" for name in _LEGACY_EXCLUDED})
 for _db in ("usage.sqlite3", "memory-search.sqlite3"):
     for _suffix in ("-shm", "-wal", "-journal"):

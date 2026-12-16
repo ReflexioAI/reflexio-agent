@@ -138,7 +138,7 @@ def test_tasks_review(chat_page, launch_link):
     page.locator("[data-view=upcoming]").click()
     expect(page.locator(".task-body strong")).to_have_text(["Later"])
     page.locator("[data-view=today]").click()
-    expect(page.locator(".task-body")).to_have_count(1)
+    expect(page.locator(".task-body strong")).to_have_text(["Late", "Now"])
     page.locator("[data-view=all]").click()
     page.locator("#taskSearch").click()
     expect(page.locator("[data-scope=tasks]")).to_have_attribute("aria-pressed", "true")

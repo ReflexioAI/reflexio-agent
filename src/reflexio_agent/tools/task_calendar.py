@@ -1,0 +1,106 @@
+"""Read-only availability from a profile's calendar mirror, in host wall time."""
+
+import hashlib
+from datetime import date, datetime, time, timedelta
+
+import vobject
+
+from reflexio_agent.configuration import home
+
+
+def minute(t, ceil=False):
+    return t.hour * 60 + t.minute + int(ceil and bool(t.second or t.microsecond))
+
+
+def _local(value):
+    if isinstance(value, datetime):
+        return value.astimezone().replace(tzinfo=None)
+    return datetime.combine(value, time.min)
+
+
+def _instances(entry, first, last):
+    start = entry.dtstart.value
+    end = entry.getChildValue("dtend")
+    duration = end - start if end else entry.getChildValue("duration")
+    if duration is None:
+        duration = timedelta(days=int(not isinstance(start, datetime)))
+    if duration <= timedelta():
+        return
+    if not {"rrule", "rdate", "exdate"}.intersection(entry.contents):
+        yield _local(start), _local(start + duration)
+        return
+    # Bound expansion even for infinite recurrence feeds.
+    for rule in entry.contents.get("rrule", []):
+        parts = dict(pair.split("=", 1) for pair in rule.value.upper().split(";"))
+        if (
+            parts.get("FREQ") not in {"DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
+            or int(parts.get("INTERVAL", "1")) < 1
+            or {"BYHOUR", "BYMINUTE", "BYSECOND"} & parts.keys()
+        ):
+            raise ValueError("Unsupported high-frequency recurrence")
+    zone = getattr(start, "tzinfo", None)
+    lower = first.astimezone(zone) if zone else first
+    upper = last.astimezone(zone) if zone else last
+    for stamp in entry.getrruleset(addRDate=True).between(lower - duration, upper, inc=True):
+        yield _local(stamp), _local(stamp + duration)
+
+
+def events(text, start, days):
+    if not text:
+        return []
+    first = datetime.combine(start, time.min)
+    last = first + timedelta(days=days)
+    result = []
+    try:
+        calendar = vobject.readOne(text)
+        if calendar.name != "VCALENDAR":
+            raise ValueError
+        entries = calendar.contents.get("vevent", [])
+        exceptions = {
+            (e.getChildValue("uid"), _local(e.getChildValue("recurrence-id")))
+            for e in entries
+            if e.getChildValue("recurrence-id")
+        }
+        for entry in entries:
+            if (
+                entry.getChildValue("status") == "CANCELLED"
+                or entry.getChildValue("transp") == "TRANSPARENT"
+            ):
+                continue
+            for a, b in _instances(entry, first, last):
+                if (
+                    not entry.getChildValue("recurrence-id")
+                    and (entry.getChildValue("uid"), a) in exceptions
+                ):
+                    continue
+                day = max(a.date(), start)
+                while day < last.date() and datetime.combine(day, time.min) < b:
+                    left = minute(a) if day == a.date() else 0
+                    right = minute(b, True) if day == b.date() else 1440
+                    result.append(
+                        dict(
+                            day=day.isoformat(),
+                            start=left,
+                            end=right,
+                            title=str(entry.getChildValue("summary", ""))[:200],
+                        )
+                    )
+                    day += timedelta(days=1)
+    except Exception as exc:
+        raise ValueError("Invalid calendar.") from exc
+    return result
+
+
+def mirror(start: date, days: int):
+    folder = home() / "calendars"
+    result = []
+    digest = hashlib.sha256()
+    if folder.is_symlink():
+        raise ValueError("Use a local calendar directory.")
+    for path in sorted(folder.glob("*.ics")):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
+            raise ValueError("Invalid calendar file.")
+        data = path.read_bytes()
+        digest.update(hashlib.sha256(data).digest())
+        result.extend(events(data.decode("utf-8-sig"), start, days))
+    return sorted(result, key=lambda e: (e["day"], e["start"])), digest.hexdigest()

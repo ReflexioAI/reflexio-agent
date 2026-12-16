@@ -203,7 +203,7 @@ def daily(state, now, task_access):
     prefs = state["prefs"]
     today = now.date().isoformat()
     if state.get("date") != today:
-        state.update(date=today, briefed=False, retry="")
+        state.update(date=today, briefed=False, retry="", meetings=[])
     if quiet(prefs, now) or not task_access or now.isoformat() < state["retry"]:
         return
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
@@ -257,11 +257,36 @@ def daily(state, now, task_access):
         group = tasks
     else:
         group = [item for item in due if previous.get(item["id"], "") not in (None, deadline(item))]
+    from reflexio_agent.tools.task_calendar import mirror
+
+    try:
+        events, _ = mirror(now.date(), 1)
+    except (ValueError, OSError):
+        events = []
+    notices = []
     if group:
         titles = " · ".join(item["title"] for item in group[:5])
         if len(group) > 5:
             titles += f" · +{len(group) - 5}"
-        record(state, "brief" if brief else "check", f"{len(group)} due or overdue · {titles}", now)
+        notices.append(f"{len(group)} due or overdue · {titles}")
+    minute = now.hour * 60 + now.minute
+    if brief and events:
+        notices.append(f"{len(events)} calendar blocks today")
+    if prefs["checks"]:
+        for event in events:
+            if event["start"] == 0 and event["end"] == 1440:
+                continue
+            for label, at in (("Prepare", event["start"] - 30), ("Follow up", event["end"])):
+                if minute < at:
+                    state["retry"] = min(state["retry"], f"{today}T{at // 60:02}:{at % 60:02}")
+                elif at <= minute < at + 30:
+                    key = hashlib.sha256(str((label, event)).encode()).hexdigest()
+                    seen = state.setdefault("meetings", [])
+                    if key not in seen:
+                        notices.append(label + " · " + (event["title"] or "Meeting"))
+                        seen.append(key)
+    if notices:
+        record(state, "brief" if brief else "check", " · ".join(notices), now)
 
 
 def tick(now, task_access):

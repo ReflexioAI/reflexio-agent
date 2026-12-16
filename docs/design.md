@@ -30,6 +30,30 @@ require its page and import their implementation on demand. Task and preference
 operations have independent callers and stay available under their usual checks.
 The signed app, Python runtime and recovery commands remain intact.
 
+## Extend an existing capability first
+
+Start with the user’s goal. Check whether an existing capability can express
+the behavior through its records, operations and permission checks. Prefer
+another view or interaction over a parallel store or execution path. Introduce
+a new capability when the behavior needs a genuinely different model,
+lifecycle or authority. Keep personal policies, recipes and connectors local
+and independently replaceable.
+
+For example, a goal can own child tasks, a habit can repeat with a weekly
+target, and a deadline can trigger an alert. Calendar, Board, List and chat
+operate on the same tasks. A calendar event is read-only evidence of occupied
+time. A proposed block is a suggestion. Applying it records private timing
+metadata and preserves the portable deadline. Delegation has a separate,
+explicit owner decision. Removing a view must preserve all of those records.
+
+The Tasks planner checks host-local wall times over at most seven days.
+It reserves calendar events and fixed blocks before placing flexible work.
+A preview carries a digest of task revisions, placement state and calendar
+file contents. Apply rechecks constraints under the task lock, then writes
+one atomic state replacement. Undo checks batch membership and revisions.
+External apps do not share the lock. A later external change can create a
+new conflict, which is surfaced on refresh.
+
 ## Skills, tools, and workflows
 
 Choose by who controls execution. A single feature can use all three, but

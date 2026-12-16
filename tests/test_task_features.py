@@ -208,7 +208,7 @@ def test_day_planning(monkeypatch):
 
     monkeypatch.setattr(day_plan, "datetime", Morning)
     goal = add("Goal", due="2026-01-02", time="10:30", planned="2026-01-02T09:00")
-    change(goal, actual=30)
+    change(goal, minutes=60, actual=30)
     add("Practice", minutes=60)
     add("Later", after=goal)
     add("Vacation", until="2026-02-01")
@@ -236,8 +236,9 @@ def test_day_planning(monkeypatch):
     assert calendar("DTSTART:20260102T110000") == []
     assert calendar(event + "\nSTATUS:CANCELLED") == []
     assert calendar("DTSTART;VALUE=DATE:20260102\nDTEND;VALUE=DATE:20260103") == [(0, 1440)]
+    assert calendar(event + "\nRRULE:FREQ=DAILY") == [(660, 720)]
     with pytest.raises(ValueError):
-        calendar(event + "\nRRULE:FREQ=DAILY")
+        calendar(event + "\nRRULE:FREQ=MINUTELY")
 
 
 def panel(page):
@@ -378,25 +379,13 @@ def test_collaboration_page(chat_page):
 
     def assist(route):
         action = route.request.post_data_json["action"]
-        if action == "edit" and "planned" in route.request.post_data_json["fields"]:
-            edits.append(route.request.post_data_json["item_id"])
-            if len(edits) == 2:
+        if action == "book":
+            edits.append(route.request.post_data_json["fields"]["slots"])
+            if len(edits) == 1:
                 return route.fulfill(status=503, json={})
         if action == "advise":
             return route.fulfill(
                 json=dict(plan="Plan", next="Next", steps=["Verify"], description="new", minutes=22)
-            )
-        if action == "plan":
-            return route.fulfill(
-                json=dict(
-                    capacity=10,
-                    reason="Busy day",
-                    rows=[
-                        dict(id=goal, minutes=10, planned=today + "T09:10"),
-                        dict(id=daily, minutes=20, planned=today + "T10:00"),
-                        dict(id=agent, minutes=20, planned=""),
-                    ],
-                )
             )
         route.continue_()
 
@@ -409,13 +398,18 @@ def test_collaboration_page(chat_page):
     assert item(goal)["subtasks"][-1]["title"] == "Verify"
     q("[data-view=today]").click()
     q("#planDay").click()
+    field("Plan seven days").check()
     button("Preview plan").click()
     button("Apply plan").click()
     expect(q("#taskPanelError")).to_contain_text("Could not finish")
-    expect(field("Planned time").first).to_be_disabled()
+    assert not item(goal).get("planned")
     button("Apply plan").click()
-    expect(q("#taskGroups")).to_contain_text("09:10")
-    assert edits == [goal, daily, daily]
+    expect(q("#undoPlan")).to_be_visible()
+    assert edits[0] == edits[1] and item(goal)["planned"]
+    q("#undoPlan").click()
+    button("Undo plan").click()
+    expect(q("#undoPlan")).to_be_hidden()
+    assert not item(goal)["planned"]
 
 
 @pytest.mark.browser
@@ -826,3 +820,156 @@ def test_failed_save_preserves_task_editor(chat_page):
     }""")
     q("button[data-layout=board]").click()
     expect(q('[data-lane="To do"]')).to_contain_text("Original")
+
+
+@pytest.mark.unit
+def test_week_slots_and_conflicts(tmp_path, monkeypatch):
+    class Morning(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 4, 8)
+
+    monkeypatch.setattr(day_plan, "datetime", Morning)
+    cal = tmp_path / "calendars" / "events.ics"
+    cal.parent.mkdir()
+    cal.write_text(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270104T090000\nUID:1\n"
+        "DURATION:PT30M\nRRULE:FREQ=DAILY\nEND:VEVENT\nBEGIN:VEVENT\nUID:1\n"
+        "RECURRENCE-ID:20270105T090000\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    args = dict(days=2, cap=50, buffer=5)
+    tasks.planning_hours(args)
+    locked = add("Busy", locked=True, planned="2027-01-04T10:00", minutes=20)
+    flex = add(
+        "Focus",
+        due="2027-01-04",
+        repeat="daily",
+        minimum=20,
+        minutes=50,
+        preferred="09:30",
+        flex_from="09:00",
+        flex_to="10:00",
+        planned="2027-01-04T10:00",
+    )
+    other = add("Read", minutes=50)
+    preview = tasks.execute(dict(op="agenda", days=2))
+    assert set(preview["conflicts"]) == {flex, locked} and len(preview["events"]) == 1
+    slots = {r["id"]: r for r in preview["rows"]}
+    assert slots[flex]["minutes"] == 25 and slots[flex]["planned"] == "2027-01-04T09:35"
+    assert slots[other]["planned"] == "2027-01-05T09:00"
+    request = dict(op="book", slots=slots, snapshot=preview["snapshot"], options=args)
+    original = cal.read_bytes()
+    cal.unlink()
+    with pytest.raises(tasks.StaleTask):
+        tasks.execute(request)
+    cal.write_bytes(original)
+    for bad in (
+        {},
+        {locked: slots[other]},
+        {other: dict(slots[other], planned="2027-01-04T09:00")},
+    ):
+        with pytest.raises(ValueError):
+            tasks.execute(request | dict(slots=bad))
+    assert not item(other).get("planned")
+    batch = tasks.execute(request, check=lambda: None)
+    undo = dict(op="undo_plan", **batch)
+    assert item(flex)["block"] == 25
+    tasks.execute(undo)
+    assert item(flex)["planned"].endswith("10:00")
+    with pytest.raises(ValueError):
+        tasks.execute(undo)
+    request["snapshot"] = tasks.execute(dict(op="agenda", days=2))["snapshot"]
+    batch = tasks.execute(request)
+    change(other, minutes=60)
+    with pytest.raises(ValueError):
+        tasks.execute(dict(op="undo_plan", **batch))
+    assert cal.read_bytes() == original
+    with pytest.raises(ValueError):
+        change(flex, flex_to="08:30")
+    with pytest.raises(ValueError):
+        add("No start", locked=True)
+    for op in ("book", "clock_in", "agenda", "undo_plan"):
+        with pytest.raises(tasks.SharingDenied):
+            tasks.sidebar(op, paired=True)
+
+
+@pytest.mark.unit
+def test_personal_timer_and_estimates():
+    a = add("Read", tags=["paper"], minutes=30)
+    b = add("Write", tags=["paper"])
+    change(a, "clock_in")
+    for uid in (a, b):
+        with pytest.raises(ValueError):
+            change(uid, "clock_in")
+    change(a, "clock_out")
+    assert item(a)["spent"] == 1
+    change(a, actual=15)
+    assert day_plan.duration(item(a), 10) == 15
+    change(a, "complete")
+    plan = tasks.execute({"op": "agenda"})
+    assert plan["rows"][0]["learned"] and plan["rows"][0]["minutes"] == 15
+    change(b, "clock_in")
+    change(b, "complete")
+    assert not item(b)["timer"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_agenda_and_tracked_time(chat_page, tmp_path):
+    page = chat_page
+    q = page.locator
+    button, menu, field = panel(page)
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    uid = add("Outline", minutes=25)
+    add("Overdue", due="2020-01-01")
+    cal = tmp_path / "calendars" / "agenda.ics"
+    cal.parent.mkdir()
+    cal.write_text(
+        f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:{date.today():%Y%m%d}T090000\n"
+        "SUMMARY:Demo\nDURATION:PT30M\nRRULE:FREQ=DAILY\nEND:VEVENT\nEND:VCALENDAR"
+    )
+
+    def advise(route):
+        if route.request.post_data_json["action"] == "advise":
+            return route.fulfill(json=dict(plan="Schedule", steps=["Share outline"]))
+        route.continue_()
+
+    page.route("**/tasks", advise)
+    q("#openTasks").click()
+    menu("Outline")
+    button("Start timer").click()
+    expect(q("#taskGroups")).to_contain_text("Minutes spent")
+    menu("Outline")
+    button("Stop timer").click()
+    expect(q("#taskPanel")).to_be_hidden()
+    menu("Outline")
+    button("Planned time").click()
+    field("Planned time").fill(tomorrow + "T09:00")
+    button("Save").click()
+    expect(q("#taskPanelError")).not_to_be_empty()
+    field("Planned time").fill(tomorrow + "T11:00")
+    button("Save").click()
+    expect(q("#taskPanel")).to_be_hidden()
+    assert item(uid)["block"] == 24
+    q("[data-view=today]").click()
+    expect(q("#taskGroups")).to_contain_text("At risk")
+    button("Delegate to Reflexio", "#taskGroups").first.click()
+    q("#taskPanelClose").click()
+    q(".day-brief button").first.click()
+    button("Prepare meeting").click()
+    button("Capture tasks").click()
+    expect(q("#taskPanel textarea")).to_have_value("Share outline")
+    q("#taskPanelClose").click()
+    q("[data-view=all]").click()
+    q("button[data-layout=calendar]").click()
+    button("Day", ".calendar-tools").click()
+    q(".calendar-tools .next").click()
+    q(".time-grid button").filter(has_text="Demo").click()
+    field("Meeting notes").fill("Follow up")
+    button("Capture follow-ups").click()
+    expect(q("#taskPanel textarea")).to_have_value("Follow up")
+    q("#taskPanelClose").click()
+    q(".time-grid button").filter(has_text="Outline").drag_to(q(f'[data-slot="{tomorrow}T12:00"]'))
+    button("Save").click()
+    expect(q("#taskPanel")).to_be_hidden()
+    assert item(uid)["planned"] == tomorrow + "T12:00" and not item(uid)["due"]

@@ -100,7 +100,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
           for (const t of taskItems) if (t !== item && !t.archived) c.add(new Option(t.title, t.id));
         }
         if (c.type === "checkbox") c.checked = !!item?.[c.name];
-        else c.value = item?.[c.name] || "";
+        else c.value = item?.[c.name === "actual" ? "spent" : c.name] || "";
         c.initial = c.type === "checkbox" ? c.checked : c.value;
       }
     }
@@ -134,6 +134,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (t.after) top.append(node("p", localize("After") + " · " + (byId(t.after)?.title || localize("Missing task"))));
       if (t.source || t.note) top.append(node("p", [...new Set([t.source, t.note].filter(Boolean))].join(" · ")));
       const bar = actions(top);
+      if (personal(t) && session.workspace) {
+        const active = taskItems.find(x => x.timer);
+        if ((!active && !paused(t)) || t.timer)
+          bar.append(
+            button(t.timer ? "Stop timer" : "Start timer", () => amend(t, {}, t.timer ? "clock_out" : "clock_in"))
+          );
+        if (t.timer || t.spent) top.append(node("small", localize("Minutes spent") + " · " + worked(t)));
+        if (!t.locked && !t.timer)
+          bar.append(
+            button("Planned time", () => place(t, t.planned || outlook.rows?.find(r => r.id === t.id)?.planned || ""))
+          );
+      }
       if (t.run)
         bar.append(
           button("View run", () => {
@@ -546,14 +558,222 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         capturePanel({ text, session: el("#chat article").dataset.sessionId, source: localize("Chat") });
       };
     });
-    function planDay() {
+    let outlook = {},
+      dailyOnly = false,
+      batch = "";
+    let hours = {};
+    function readSchedule() {
+      const planning = {};
+      if (layout === "calendar" && weekly && selectedDay)
+        planning.week = shiftDay(selectedDay, -(new Date(selectedDay).getUTCDay() + 6) % 7);
+      return post("/tasks", { action: "read", planning });
+    }
+    const hhmm = min => [Math.floor(min / 60), min % 60].map(n => String(n).padStart(2, "0")).join(":");
+    const at = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    function meeting(event) {
+      showPanel(event.title || localize("Busy"));
+      const summary = event.day + " · " + hhmm(event.start) + "–" + hhmm(event.end);
+      content.append(node("p", summary));
+      const notes = field(content, "Meeting notes", "", "textarea");
+      content.append(node("small", localize("This sends task details and selected context to your AI provider.")));
+      actions(
+        content,
+        button("Prepare meeting", () =>
+          busy(async () => {
+            const result = await request("advise", {
+              title: event.title,
+              content: notes.value,
+              context: summary,
+              meeting: true,
+            });
+            showPanel(event.title || localize("Busy"));
+            content.append(node("p", result.plan));
+            for (const step of result.steps) content.append(node("p", "• " + step));
+            actions(
+              content,
+              button("Capture tasks", () => capturePanel({ source: event.title, text: result.steps.join("\n") }))
+            );
+          })
+        ),
+        button("Capture follow-ups", () => capturePanel({ source: event.title || summary, text: notes.value }))
+      );
+    }
+    function briefing(body, items) {
+      const now = at(hostTime.slice(11));
+      const events = (outlook.events || []).filter(e => e.day === taskToday);
+      const upcoming = events.find(e => e.end > now);
+      const last = events.filter(e => e.end <= now).at(-1);
+      const summary = node("div", "");
+      summary.className = "day-brief";
+      if (outlook.unavailable) summary.append(node("span", localize("Check calendar files and planning hours.")));
+      else summary.append(node("span", localize("Free now") + " · " + (outlook.free || 0) + " min"));
+      for (const event of [upcoming, last].filter(Boolean)) {
+        const link = button("", () => meeting(event));
+        link.textContent =
+          (event === last ? localize("Follow up") : hhmm(event.start)) + " · " + (event.title || localize("Busy"));
+        summary.append(link);
+      }
+      const tracked = taskItems.reduce((total, t) => {
+        let minutes = 0;
+        for (const h of t.history || []) {
+          if (!h.at.startsWith(taskToday)) continue;
+          if (h.event === "Minutes") minutes = Number(h.detail);
+          if (h.event === "Completed" || h.event === "Skipped") {
+            total += minutes;
+            minutes = 0;
+          }
+        }
+        return total + minutes;
+      }, 0);
+      if (tracked) summary.append(node("small", localize("Minutes spent") + " · " + tracked));
+      const logged = taskItems
+        .flatMap(t => t.history || [])
+        .filter(h => h.event === "Completed" && h.at.startsWith(taskToday));
+      if (logged.length) summary.append(node("small", localize("Completed") + " · " + logged.length));
+      body.append(summary);
+      const risk = [],
+        next = [],
+        waiting = [];
+      for (const t of items) {
+        if (t.done || t.archived || paused(t)) continue;
+        const row = outlook.rows?.find(r => r.id === t.id);
+        if (attention.includes(t.state) || stateLabel(t) === "Waiting") waiting.push(t);
+        else if (
+          outlook.conflicts?.includes(t.id) ||
+          (t.due && (t.due < taskToday || (t.due <= shiftDay(taskToday, 6) && row && !row.planned)))
+        )
+          risk.push(t);
+        else if (
+          t.timer ||
+          (t.planned?.startsWith(taskToday) &&
+            at(t.planned.slice(11)) <= now &&
+            at(t.planned.slice(11)) + (t.block || t.minutes || 30) > now) ||
+          (outlook.free && row?.planned?.startsWith(taskToday) && row.planned.slice(11) === hhmm(now + 1))
+        )
+          next.push(t);
+      }
+      return new Map([
+        ["Waiting for you", waiting],
+        ["At risk", risk],
+        ["Recommended now", next],
+      ]);
+    }
+    function timeGrid(items, start) {
+      const wrap = node("div", "");
+      wrap.className = "time-grid";
+      const count = dailyOnly ? 1 : 7;
+      wrap.style.setProperty("--days", String(count));
+      const from = dailyOnly ? selectedDay : start;
+      const blocks = [...(outlook.events || [])];
+      for (const t of items)
+        if (t.planned && !t.done) {
+          const a = at(t.planned.slice(11));
+          blocks.push({
+            day: t.planned.slice(0, 10),
+            start: a,
+            end: a + (t.block || t.minutes || 30),
+            title: t.title,
+            task: t,
+          });
+        }
+      wrap.append(node("small", ""));
+      for (let i = 0; i < count; i++) wrap.append(node("small", taskDate(shiftDay(from, i))));
+      for (let hour = 0; hour < 24; hour++) {
+        const tick = node("small", hhmm(hour * 60));
+        tick.className = "hour";
+        wrap.append(tick);
+        for (let i = 0; i < count; i++) {
+          const day = shiftDay(from, i),
+            a = hour * 60;
+          const cell = node("div", "");
+          cell.dataset.slot = day + "T" + hhmm(a);
+          const occupied = blocks.filter(e => e.day === day && e.start < a + 60 && e.end > a);
+          for (const e of occupied) {
+            cell.classList.add(e.task ? "working" : "occupied");
+            if (e.start < a) continue;
+            const link = button("", () => (e.task ? reviewTask(e.task) : meeting(e)));
+            link.textContent = hhmm(e.start) + "–" + hhmm(e.end) + " " + (e.title || localize("Busy"));
+            link.title = link.textContent;
+            if (e.task && personal(e.task) && !e.task.locked) draggableCard(link, e.task);
+            cell.append(link);
+          }
+          if (!occupied.length && !outlook.unavailable && cell.dataset.slot > hostTime && day < shiftDay(taskToday, 7)) {
+            dropTarget(
+              cell,
+              t => personal(t) && !t.locked,
+              t => place(t, cell.dataset.slot)
+            );
+          }
+          wrap.append(cell);
+        }
+      }
+      const first = blocks
+        .filter(e => e.day >= from && e.day < shiftDay(from, count))
+        .reduce((m, e) => Math.min(m, e.start), 480);
+      requestAnimationFrame(() => {
+        wrap.scrollTop = wrap.children[(count + 1) * (1 + Math.floor(first / 60))].offsetTop - 36;
+      });
+      return wrap;
+    }
+    function place(t, when) {
+      const minutes = outlook.rows?.find(r => r.id === t.id)?.minutes || t.block || t.minutes || 30;
+      showPanel(t.title);
+      const input = field(content, "Planned time", when, "datetime-local");
+      content.append(node("small", minutes + " min"));
+      actions(
+        content,
+        button(
+          "Save",
+          () => saveBlocks({ [t.id]: { planned: input.value, minutes } }, outlook, { ...hours, days: 7 }),
+          true
+        )
+      );
+    }
+    function saveBlocks(slots, preview, options) {
+      return busy(async () => {
+        let result;
+        try {
+          result = await request("book", { slots, snapshot: preview.snapshot, options });
+        } catch (error) {
+          if (error.status === 409 || error.detail?.stale) {
+            panelError.textContent = localize("Check task times, calendar conflicts and daily limits. Preview again.");
+            return;
+          }
+          throw error;
+        }
+        batch = result.batch;
+        panel.close();
+        await loadTasks();
+      });
+    }
+    el("#undoPlan").onclick = () => {
+      showPanel(localize("Undo plan"));
+      actions(
+        content,
+        button(
+          "Undo plan",
+          () =>
+            busy(async () => {
+              await request("undo_plan", { batch });
+              batch = "";
+              panel.close();
+              await loadTasks();
+            }),
+          true
+        )
+      );
+    };
+    function planDay(week = false) {
       showPanel(localize("Plan my day"));
-      const saved = JSON.parse(localStorage.getItem("task-hours") || "{}");
+      const saved = hours;
       const times = section(content);
       const start = field(times, "Start time", saved.from || "09:00", "time");
       const end = field(times, "End time", saved.to || "18:00", "time");
       const minutes = field(times, "Default minutes", saved.default || 30, "number");
-      const busyTimes = field(times, "Busy times");
+      const horizon = field(times, "Plan seven days", week, "checkbox");
+      const buffer = field(times, "Meeting buffer (min)", saved.buffer || 0, "number");
+      const cap = field(times, "Daily limit (min)", saved.cap || 480, "number");
+      const busyTimes = field(times, "Busy times", saved.busy || "");
       busyTimes.placeholder = "12:00-13:00, 15:00-15:30";
       const location = field(times, "Location");
       const preferences = field(times, "Planning preferences (optional)", "", "textarea");
@@ -565,28 +785,44 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       );
       const file = field(times, "Calendar (.ics)", "", "file");
       file.accept = ".ics";
-      times.append(node("small", localize("Use one-off events. Enter recurring meetings as busy times.")));
+      times.append(
+        node(
+          "small",
+          localize(
+            "Sync .ics files from ~/.reflexio-agent/calendars or choose one for this preview. Previewing saves hours and limits for this profile."
+          )
+        )
+      );
       actions(
         content,
         button(
           "Preview plan",
           () =>
             busy(async () => {
-              const prefs = { from: start.value, to: end.value, default: Number(minutes.value) };
+              const prefs = {
+                from: start.value,
+                to: end.value,
+                default: Number(minutes.value),
+                buffer: Number(buffer.value),
+                cap: Number(cap.value),
+                busy: busyTimes.value,
+              };
+              const options = { ...prefs, days: horizon.checked ? 7 : 1, calendar: await file.files[0]?.text() };
               const result = await request("plan", {
-                ...prefs,
+                ...options,
+                remember: true,
                 preferences: preferences.value,
                 location: location.value,
-                busy: busyTimes.value,
-                calendar: await file.files[0]?.text(),
               });
-              localStorage.setItem("task-hours", JSON.stringify(prefs));
+              hours = prefs;
               showPanel(localize("Plan my day"));
-              const total = result.rows.reduce((n, row) => n + row.minutes, 0);
+              const total = result.rows.reduce((n, row) => n + (row.wanted || row.minutes), 0);
               content.append(
                 node("strong", total + " / " + result.capacity + " min"),
                 node("p", localize("Deadlines first, then priority and location. Applying keeps deadlines unchanged."))
               );
+              for (const id of result.conflicts || [])
+                content.append(node("p", localize("Conflict") + " · " + byId(id)?.title));
               if (result.reason) content.append(node("p", result.reason));
               const slots = [];
               for (const row of result.rows) {
@@ -597,8 +833,17 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
                   node("strong", item.title),
                   node("small", [item.due, row.minutes + " min"].filter(Boolean).join(" · "))
                 );
+                if (item.planned) box.append(node("small", localize("Current") + " · " + item.planned.replace("T", " ")));
+                if (row.learned) box.append(node("small", localize("Based on similar tasks")));
+                if (row.wanted > row.minutes)
+                  box.append(node("small", localize("Shortened") + " · " + row.wanted + " → " + row.minutes + " min"));
                 if (!row.planned) box.append(node("p", localize("No free block before the deadline or end of day.")));
-                else slots.push({ item, input: field(box, "Planned time", row.planned, "datetime-local") });
+                else
+                  slots.push({
+                    item,
+                    minutes: row.minutes,
+                    input: field(box, "Planned time", row.planned, "datetime-local"),
+                  });
               }
               if (slots.length)
                 actions(
@@ -606,15 +851,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
                   button(
                     "Apply plan",
                     () =>
-                      busy(async () => {
-                        for (const { item, input } of slots) {
-                          if (input.disabled) continue;
-                          await request("edit", { revision: item.revision, planned: input.value }, item.id);
-                          input.disabled = true;
-                        }
-                        panel.close();
-                        await loadTasks();
-                      }),
+                      saveBlocks(
+                        Object.fromEntries(
+                          slots.map(({ item, input, minutes }) => [item.id, { planned: input.value, minutes }])
+                        ),
+                        result,
+                        options
+                      ),
                     true
                   )
                 );
@@ -623,9 +866,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         )
       );
     }
-    el("#planDay").onclick = planDay;
+    el("#planDay").onclick = () => planDay(layout === "calendar");
     let hostTime = "";
+    function worked(t) {
+      return (
+        (t.spent || 0) +
+        (t.timer ? Math.max(0, Math.floor((Date.parse(hostTime + "Z") - Date.parse(t.timer + "Z")) / 60000)) : 0)
+      );
+    }
     function progress(t, row, info) {
+      if (t.timer || t.spent)
+        info.append(node("span", (t.timer ? "▶ " : "") + worked(t) + " min · " + localize("Minutes spent")));
+      if (t.locked) info.append(node("span", localize("Locked")));
       const group = children(t);
       if (group.length)
         info.append(node("span", group.filter(c => c.done).length + "/" + group.length + " " + localize("Subtasks")));
@@ -667,7 +919,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         const line = node("div", "");
         line.className = "task-followup";
         line.append(
-          node("span", t.activity || t.report || (label ? localize(label) : localize("Review date") + " · " + taskDate(t.review_on))),
+          node(
+            "span",
+            t.activity || t.report || (label ? localize(label) : localize("Review date") + " · " + taskDate(t.review_on))
+          ),
           button(
             label === "Needs input"
               ? "Respond"
@@ -683,11 +938,12 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
     }
     let refreshing = false;
-    setInterval(async () => {
+    async function refreshSchedule() {
       const idle = () =>
         !tasks.hidden &&
         !document.hidden &&
-        !tasksLoading && !dragging &&
+        !tasksLoading &&
+        !dragging &&
         !taskEditor.open &&
         !panel.open &&
         !taskOptions.matches(":popover-open") &&
@@ -698,14 +954,23 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       refreshing = true;
       const before = taskItems;
       try {
-        const data = await request("read");
+        const data = await readSchedule();
         if (!idle() || before !== taskItems) return;
         if (!local && !data.workspace) {
           applyAccess(false);
           return;
         }
-        hostTime = data.now;
-        if (data.today !== taskToday || JSON.stringify(data.items) !== JSON.stringify(taskItems)) {
+        const clockChanged = hostTime !== data.now && data.now;
+        hostTime = data.now || data.today + "T00:00";
+        if (
+          clockChanged ||
+          JSON.stringify(hours) !== JSON.stringify(data.hours || {}) ||
+          JSON.stringify(outlook) !== JSON.stringify(data.outlook || {}) ||
+          data.today !== taskToday ||
+          JSON.stringify(data.items) !== JSON.stringify(taskItems)
+        ) {
+          hours = data.hours || {};
+          outlook = data.outlook || {};
           taskItems = data.items;
           taskToday = data.today;
           renderTasks();
@@ -716,7 +981,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       } finally {
         refreshing = false;
       }
-    }, 5000);
+    }
+    setInterval(refreshSchedule, 5000);
 
     const taskOptions = el("#taskOptions");
     let tasksLoading = false;
@@ -1188,7 +1454,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     const optionsForTasks = {
       Date: dateRanges, Priority: levels, Tags: [], Owner: ["Me", "Reflexio"],
       Status: ["Active", "Completed", "Archived"],
-      "Group by": ["Priority", "Owner", "Date", "Tags", "Status", "Date added"],
+      "Group by": ["Priority", "Owner", "Date", "Tags", "Status", "Date added", ...(session.workspace ? ["Goal", "Execution"] : [])],
       "Sort by": ["Name", "Due date", "Date added", "Priority", "Owner", "Status"],
     };
     function taskLevel(value) {
@@ -1197,6 +1463,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     function taskProperty(item, key) {
       switch (key) {
         case "Priority": return taskLevel(item.priority);
+        case "Goal": return byId(item.parent)?.title||"";
+        case "Execution": return stateLabel(item)||stage(item);
         case "Owner": return item.owner === "reflexio" ? "Reflexio" : "Me";
         case "Date": return item.due || "";
         case "Date added": return item.created || "";
@@ -1358,6 +1626,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     ]) {
       const pick = button(label, () => {
         layout = key;
+        if(session.workspace) refreshSchedule();
         try {
           localStorage.setItem("taskLayout", key);
         } catch { /* Keep this session's choice when storage is full. */ }
@@ -1466,15 +1735,16 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         selectedDay = date;
         undated = false;
         renderTasks();
+        if(session.workspace) refreshSchedule();
         groupsBody.querySelector(focus).focus({preventScroll:true});
       }
       function navigate(direction) {
         const date = new Date(month);
         date.setUTCMonth(date.getUTCMonth() + direction);
-        pick(weekly ? shiftDay(selectedDay, 7 * direction) : isoDay(date),
+        pick(weekly ? shiftDay(selectedDay, (dailyOnly?1:7) * direction) : isoDay(date),
           direction < 0 ? ".previous" : ".next");
       }
-      const label = node("strong", weekly ? new Intl.DateTimeFormat(document.documentElement.lang,
+      const label = node("strong", dailyOnly ? taskDate(selectedDay) : weekly ? new Intl.DateTimeFormat(document.documentElement.lang,
         {timeZone:"UTC", year:"numeric", month:"short", day:"numeric"}).formatRange(
           new Date(start), new Date(shiftDay(start,6))) : format(month, {month:"long", year:"numeric"}));
       label.setAttribute("aria-live", "polite");
@@ -1491,12 +1761,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       today.className = "go-today";
       const period = node("div", "");
       period.className = "task-segments";
-      for (const key of ["Month", "Week"]) {
+      for (const key of (session.workspace?["Month", "Week","Day"]:["Month","Week"])) {
         const option = button(key, () => {
-          weekly = key === "Week";
+          dailyOnly=key==="Day";
+          weekly = key !== "Month";
           pick(selectedDay, '.task-segments [aria-pressed=true]');
         });
-        option.setAttribute("aria-pressed", String(weekly === (key === "Week")));
+        option.setAttribute("aria-pressed", String(key===(dailyOnly?"Day":weekly?"Week":"Month")));
         period.append(option);
       }
       tools.append(today, period);
@@ -1567,7 +1838,12 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         if (personal(item)) draggableCard(row,item);
         list.append(row);
       }
-      body.append(tools, grid, agenda, list.children.length ? list : node("p",localize("No tasks")));
+      body.append(tools,grid);
+      if(weekly && session.workspace) {
+        if(outlook.unavailable) body.append(node("small",localize("Check calendar files and planning hours.")));
+        body.append(timeGrid(items,start));
+      }
+      body.append(agenda,list.children.length ? list : node("p",localize("No tasks")));
     }
     function setTaskView(view) {
       if (view !== taskView) {
@@ -1589,9 +1865,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       for (const pick of layouts.children) pick.setAttribute("aria-pressed", String(pick.dataset.layout === layout));
       body.dataset.layout = drafts ? "list" : layout;
       suggested.hidden=!session.workspace;
-      el("#taskActions").hidden=!session.workspace || !(drafts || taskView==="today");
+      const planningVisible=session.workspace && !drafts && (taskView==="today" || layout==="calendar");
+      el("#taskActions").hidden=!drafts && !planningVisible;
+      el("#undoPlan").hidden=!planningVisible || !batch;
       el("#taskCapture").hidden=!drafts;
-      el("#planDay").hidden=taskView!=="today";
+      el("#planDay").hidden=!planningVisible;
       filterButton.disabled=drafts;
       if (drafts) {
         for (const entry of suggestions) draftRow(entry);
@@ -1601,7 +1879,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       const items = taskItems.filter(item => {
         if (!state && item.archived) return false;
         if (item.done && !showCompleted && state !== "Completed" && state !== "Archived") return false;
-        if (taskView === "today" && item.due !== taskToday && !item.planned?.startsWith(taskToday) && !(item.review_on<=taskToday && item.review_on)) return false;
+        if (taskView === "today" && !(session.workspace && layout==="list" && !state && !filters.size) && item.due !== taskToday && !item.planned?.startsWith(taskToday) && !(item.review_on<=taskToday && item.review_on)) return false;
         if (taskView === "upcoming" && !(item.due > taskToday)) return false;
         for (const [key, value] of filters) {
           if (key === "Group by" || key === "Sort by") continue;
@@ -1634,6 +1912,28 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (layout === "calendar") {
         if (!sort) items.sort((a,b) => compare(a.time || "", b.time || ""));
         if (taskToday) calendar(body,items);
+        return;
+      }
+      if(taskView==="today" && session.workspace && layout==="list" && !filters.size) {
+        const sections=briefing(body,items);
+        const shown=new Set([...sections.values()].flat());
+        sections.set("Today",items.filter(t=>!shown.has(t) && (t.due===taskToday || t.planned?.startsWith(taskToday) || (t.review_on && t.review_on<=taskToday))));
+        for(const [label,rows] of sections) if(rows.length) {
+          body.append(node("h3",localize(label)));
+          const list=node("ul","");
+          for(const t of rows) {
+            const li=taskRow(t);
+            const proposal=outlook.rows?.find(r=>r.id===t.id);
+            if(label==="At risk" && personal(t)) {
+              const note=node("div",""); note.className="task-followup";
+              note.append(node("small",localize(outlook.conflicts?.includes(t.id)?"Conflict":"At risk")+(proposal?.planned?" → "+proposal.planned.replace("T"," "):"")));
+              if(!t.timer) note.append(button("Delegate to Reflexio",()=>delegate(t)));
+              li.append(note);
+            }
+            list.append(li);
+          }
+          body.append(list);
+        }
         return;
       }
       const groups = new Map();
@@ -1678,16 +1978,17 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         let data;
         do {
           version = session.accessVersion;
-          data = await post("/tasks", {action: "read"});
+          data = await readSchedule();
         } while (version !== session.accessVersion);
         body.replaceChildren();
         if (!local) applyAccess(data.workspace === true);
+        hours=data.hours||{}; outlook=data.outlook||{};
         taskItems = data.items;
         el("#taskAccess").hidden = true;
         el("#taskViews").hidden = el("[data-scope=tasks]").hidden = false;
         renderTaskLinks(taskItems);
         taskToday = data.today;
-        hostTime = data.now;
+        hostTime = data.now || data.today+"T00:00";
         if (session.workspace) void readSuggestions();
         status.textContent = data.skipped ? localize("Skipped invalid or duplicate files") + " (" + data.skipped + ")" : "";
         renderTasks();
@@ -1744,6 +2045,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         panel.close();
         content.replaceChildren();
         suggestions=[];
+        outlook={}; hours={}; batch="";
         suggested.hidden=planning.hidden=el("#taskActions").hidden=selectionButton.hidden=true;
         if (taskView==="suggested") setTaskView("all");
         if (!taskEditor.open) bindPlanning(null);
