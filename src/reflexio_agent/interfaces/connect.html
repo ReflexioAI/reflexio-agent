@@ -3,15 +3,15 @@
 <title>Connect to an agent · Reflexio</title><link rel="stylesheet" href="/assets/chat.css">
 <style>
 body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
-.panel {position:relative;width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.panel {position:relative;width:min(100%,28rem);padding:clamp(20px,5vw,36px);border:1px solid var(--border-subtle);border-radius:var(--radius-card);background:var(--surface-card)}
 .panel h1 {font-size:1.65rem;font-weight:600;letter-spacing:-.04em;margin:16px 0}
-.panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--page)}
+.panel form,.fields {display:grid;gap:12px}.panel input {display:block;width:100%;padding:10px;margin-top:4px;background:var(--card)}
 .panel label {font-weight:500}.primary,.primary:not(:disabled):hover {background:var(--primary);color:var(--on-primary);font-weight:600}
 .panel button {min-height:38px}.panel p {color:var(--subtle);font-size:.9rem}.panel p:empty {display:none}
 #address {position:relative}
 #address:has(#search:not([hidden])) input {padding-right:42px}
 #search {position:absolute;right:3px;bottom:2px;width:38px;border:0;background:transparent}
-#nearby {position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1;padding:5px;max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 6px 18px #0002}
+#nearby {position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:1;padding:5px;max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface-elevated);box-shadow:var(--shadow-overlay)}
 #results button {width:100%;text-align:left;border:0;background:transparent;overflow-wrap:anywhere}
 #results button:hover,#results button:focus-visible,#search:hover {background:var(--accent)}
 #searchStatus {margin:5px 8px}
@@ -22,7 +22,7 @@ body {overflow:auto;align-items:safe center;justify-content:center;padding:24px}
 .code-entry {position:relative;width:min(100%,18rem);margin-top:6px}
 .code-cells {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));height:2.75rem}
 .code-cells span {display:grid;place-items:center;margin-inline:2px;border:1px solid var(--input);
-  border-radius:6px;background:var(--page);font:1.25rem/1 monospace}
+  border-radius:6px;background:var(--card);font:1.25rem/1 monospace}
 .code-entry:focus-within .active {outline:2px solid currentColor;outline-offset:-2px}
 #code {position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;
   opacity:0;caret-color:transparent;font-size:1.25rem}
