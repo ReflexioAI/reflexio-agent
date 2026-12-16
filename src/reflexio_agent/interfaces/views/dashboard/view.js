@@ -703,7 +703,7 @@ window.mountDashboard = function ({ api, compact, composer, el, list, navToggle,
       openSession: sessionId => {
         showChat();
         void select(sessionId);
-        el("#chat textarea").focus();
+        el("#chat form textarea").focus();
       },
       sessionOptions: (session, anchor, done, remove) => showSessionOptions(session, anchor, done, {remove, stay: true}),
       sessionsChanged: () => list(),

@@ -44,17 +44,72 @@ and keep the native file action accessible. Keep the empty greeting centered
 and the sidebar’s New chat action reachable without scrolling the history.
 See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
 
+## Page width
+
+Center the content column in the available main pane after the sidebar takes
+its space. Use the shared width rule in `assets/chat.css` for desktop and web.
+The column grows to 1120 px with a minimum gutter of 16 px per side, reduced
+to 12 px at viewport widths of 700 px or less.
+
+Use `.settings-content` for Settings, Tasks and Notes, and `.dashboard-content`
+for Dashboard and session notes. Chat messages, composer, activity, previews
+and approvals share the same outer width. Keep page headings and actions inside
+the column. Let wide tables and boards scroll within it. Dialogs, drawers and
+individual controls can use their own sizes.
+
+Check that switching Tasks between List, Calendar and Board keeps both edges
+fixed. Compare pages with the sidebar open and closed, on a wide desktop and
+a phone. Check that the page itself never scrolls horizontally.
+
+## Cards and overlays
+
+Keep the page visually continuous in both themes. Group related content with
+spacing first. Give a self-contained item such as an email draft or a set of
+preferences one outline. Separate rows inside it with inset dividers. Avoid
+stacking outlined boxes inside one another.
+
+- Use the shared card rule in `assets/chat.css` for in-flow groups. Cards match
+  `--surface-page` through `--surface-card`, with a 1 px `--border-subtle`,
+  `--radius-card` (14 px) and no shadow. Use `--divider` for internal rules.
+- Keep short code or command areas legible with `--surface-inset`. Use
+  `--surface-hover` for feedback and `--surface-selected` for persistent choices.
+  Keep field outlines, primary actions, warnings and keyboard cues distinct.
+- Floating menus use an opaque `--surface-elevated`, `--border-default` and
+  `--shadow-overlay`. Document dialogs can keep the page color over a backdrop.
+  Sticky controls must match the surface they cover and hide text underneath.
+
+Native controls inherit `color-scheme` from the root. A local `light dark` declaration
+can switch the field and picker to the system theme while text keeps the app theme.
+Test each explicit theme against the opposite system appearance.
+
+Check light and dark themes at phone and desktop widths. Verify that internal
+rules are quieter than outer edges, controls remain identifiable and menus
+are legible over text.
+
 ## Page headings
 
 Start each Settings page and Dashboard collection with a `.page-intro` that
-contains one `h1` matching the sidebar item and a short description of what
-the user can do or see. Keep these in the scrolling content. Put Dashboard
+contains one `h1` matching the sidebar item. Add a short description when
+it explains scope or a consequence that the heading and controls leave out. Keep these in the scrolling content. Put Dashboard
 actions alongside the introduction when space allows. Omit breadcrumb bars.
 
 See Settings on [desktop](images/settings-header.png) and [mobile](images/settings-header-narrow.png)
 and Dashboard on [desktop](images/tools-header.png) and [mobile](images/tools-header-narrow.png).
 
 ## Settings
+
+- Map valid combinations before adding a setting. Use a single choice for
+  linked states, such as Off, Nearby city, or City and weather. Preserve
+  existing preferences and separate consent for sharing or permissions.
+- Hide dependent rows while their parent is off. Keep shared values editable
+  while any consumer needs them. For example, the quiet hours end time also
+  schedules the morning brief. Keep schedule management available independently.
+- Reuse the action area as state changes. Show Save for an actual edit,
+  preserve drafts on errors and move destructive actions under Manage.
+  When several providers share one action, offer a picker and one button.
+- Omit hints that repeat a label or the selected value. Explain costs,
+  privacy, prerequisites and recovery once where the choice is made.
+  Test empty, configured, changed, reverted and failed states.
 
 Organize destinations by what the user wants to change. Keep the current
 destination visible and use its sidebar label as the accessible name of the
@@ -64,8 +119,8 @@ and description on the left and its control or action on the right.
 | Element | Reflexio pattern |
 | --- | --- |
 | Navigation | Group destinations under short, sentence-case labels. Use one small line icon and a text label per destination. Mark the active destination with a filled background and `aria-current="page"`. Keep **Back to chat** above the destinations. On narrow screens, use a horizontally scrollable strip in the same order. |
-| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for a column up to 720 px wide. Keep detailed guidance alongside the setting it explains. |
-| Card | Use `.settings-card` for one group of related content on a slightly raised surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
+| Page | Use `.settings-pane` for a single scroll area and `.settings-content` for the [shared page width](#page-width). Keep detailed guidance alongside the setting it explains. |
+| Card | Use `.settings-card` for one group of related content on the page surface. Add `.settings-group` for divided rows and a `.settings-group-heading` when a title or description helps distinguish the group. A group of self-explanatory settings can start with its first row. |
 | Item | Use `.settings-row` for a short label with an optional hint below it. Align the control to the trailing edge. Use `.settings-choice` for aligned selects and `.settings-inline` when a select and its action belong together, such as voice preview. Use `.settings-action-row` for a trailing action that may need to wrap. |
 | Controls | Use a native select for a longer or variable choice, labeled radio buttons for a few stable choices, and a `.settings-switch` for an immediate on/off preference. Use a compact button for an action and reserve the primary fill for the main action in a flow. |
 | Icons and status | Use icons to identify destinations, communicate a meaningful status, or represent a familiar compact action. Keep decorative icons out of the accessible name. Give icon-only buttons a visible tooltip and accessible name. Put help beside its setting and use `.settings-status` for feedback. |
@@ -100,14 +155,39 @@ smaller secondary text for descriptions.
 Use [`.library-toolbar`](images/notes-toolbar.png) beneath the title. Place the coral create action first,
 then three view pills, with Filter and Search aligned to the trailing edge.
 On narrow screens the actions stay together above the views. Keep search and
-filters collapsed until requested and indicate active filters. Open documents
-in [reading mode](images/notes-reader.png) with a visible **Edit** action. Keep the source intact when
-switching modes.
+filters collapsed until requested and indicate active filters. Open existing notes as formatted, editable documents.
+Keep a single [**⋯** button](images/notes-reader.png) in the upper right. Put source editing, file actions,
+task capture and Close in this menu. Show the path and confirmation action
+only during creation or renaming. Let the document scroll past related notes.
+Preserve heading and list syntax when editing text and keep checkboxes interactive.
+Use the Markdown source view for constructs that cannot be mapped safely.
+Opening a note alone must leave the original bytes intact. Reveal the note’s
+**⋯** menu on hover and keyboard focus and keep it visible on touchscreens.
+Hide **Rename or move** for session-linked notes. Confirm row deletions with
+the full relative path and check the revision shown in the list.
+
+| Notes | Desktop | Narrow |
+| --- | --- | --- |
+| Editor | [Light](images/notes-editor-1280.png) | [Dark](images/notes-editor-390.png) |
+| Row actions | [Light](images/notes-menu-1280.png) | [Dark](images/notes-menu-390.png) |
 
 ## Task lists and conversation links
 
+Place the layout selector beside the page heading. Keep layout independent of
+scope, filters and sorting. Hide it while reviewing suggestions. Keep **List**
+as the initial layout and remember the client’s choice. In compact layouts
+use icons with accessible names. Let a board scroll horizontally within the
+page and keep a calendar seven days wide with a selected-day agenda. Use the
+task dialog for editing in constrained cells and cards. Provide a keyboard
+and touch alternative for every drag action.
+
+| Layout | Desktop | Narrow |
+| --- | --- | --- |
+| Calendar | [Light](images/task-calendar.png) | [Dark](images/task-calendar390.png) |
+| Board | [Light](images/task-board.png) | [Dark](images/task-board390.png) |
+
 Place **⊕ Add task** before the view buttons. Open a compact dialog for
-creation. Edit an existing task in its row, with the title and description
+creation. In List, edit an existing task in its row, with the title and description
 above a wrapping toolbar of detail controls. Commit only on Save. Cancel
 and Escape discard the draft. Keep filter categories, grouping and sorting
 on the first menu level. Pair labels with outline icons and open a second
@@ -133,6 +213,21 @@ popover. Align each menu label with an 18px outline icon. Hide decorative
 icons from assistive technology. Place Delete last, below a divider, using
 the same red for the icon and label as in the conversation menu.
 Show the complete description in the editor.
+
+Use **Suggested** for proposed work and **Today** for the day plan. Show
+the relevant action only in its view. Use text-sized buttons for suggestion
+decisions and scope square icon styles to the inline editor. Keep task
+questions and result previews to one row. Put evidence, responses, history
+and child tasks in **Task activity**. Keep AI changes reviewable and make
+delegation explicit. Pause background list updates during edits, dialogs
+and menu interaction. Keep modal dialogs outside the page visibility class.
+
+Keep additional schedules inside Calendar. Preserve the task identity and
+give drag actions a keyboard and touch alternative. Show existing and
+proposed times together when moving work. Separate occupied time from
+editable blocks and leave unscheduled work visible. Put exceptions and
+recommendations in Today. A suggestion must leave the decision to apply,
+delegate or accept clearly visible.
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
 In Settings → Devices, show the [current connection](images/workspace-phone.png)
@@ -194,3 +289,18 @@ Show save progress next to the editor. Wait for changes to save on close.
 On a revision conflict keep the draft available to copy and require an explicit
 discard. Confirm deletion with the file path. On narrow screens let editor
 controls wrap and reserve the remaining height for the document.
+
+## Editable proposals
+
+Keep the explanation in the assistant reply and render a typed proposal below
+it. Use native labeled fields, a compact toolbar with accessible icon names,
+and a visible status. Preserve edits during transcript updates. Show only
+applicable actions. Confirm the exact edited content before external delivery,
+then lock the submitted proposal and show its outcome. See [Gmail](gmail.md).
+
+## Floating chat
+
+Keep one active chat when switching between compact and full views. Preserve
+the draft, attachments, pending approvals and Stop. Keep a draggable title
+region clear of the Mac window controls. Preview a selection before sending.
+Draw guidance relative to the displayed image so it stays aligned on resize.

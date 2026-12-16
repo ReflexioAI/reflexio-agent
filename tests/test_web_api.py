@@ -58,6 +58,7 @@ if (home() / "test-workers").exists():
         return start(thread)
     web.threading.Thread.start = start_worker
     def delayed(*args, **kwargs):
+        kwargs["capabilities"].steering.run = "fixture"
         while not (home() / "release").exists():
             time.sleep(.01)
         raise OSError("worker failed")
@@ -211,6 +212,9 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     assert host.post("/send", json=message).status_code == 200
     headers = {"X-Reflexio-Render": "markdown"}
     assert host.get("/" + session, headers=headers).headers["X-Reflexio-Working"] == "1"
+    correction = {"id": session, "text": "Consider this", "run": "fixture"}
+    assert host.post("/steer", json={**correction, "run": "old"}).status_code == 409
+    assert host.post("/steer", json=correction).status_code == 200
     (tmp_path / "release").touch()
     deadline = monotonic() + 5
     while monotonic() < deadline:

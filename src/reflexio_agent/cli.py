@@ -27,6 +27,9 @@ def agent_main():
     modes.add_parser("setup", help="Set up the agent").add_argument(
         "--instructions", action="store_true", help="Create an optional personal AGENTS.md starter"
     )
+    tool = modes.add_parser("tool", help="Run a standalone tool in an isolated sandbox")
+    tool.add_argument("name")
+    tool.add_argument("argv", nargs=argparse.REMAINDER)
     modes.add_parser("desktop", help="Open the desktop app")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--demo", action="store_true", help="Try offline without an account")
@@ -120,6 +123,17 @@ def agent_main():
             print("Installed pages:", ", ".join(installed) or "none")
         except (ValueError, OSError) as exc:
             p.error(str(exc))
+        return
+    if a.mode == "tool":
+        from reflexio_agent.tools import executable
+
+        try:
+            result = executable.run(a.name, a.argv)
+        except (ValueError, OSError, RuntimeError) as exc:
+            p.error(str(exc))
+        print(result["output"], end="")
+        if result["returncode"]:
+            p.exit(1, result["exception_info"] or None)
         return
     if a.mode == "ask" and not a.message.strip():
         p.error("ask requires a non-empty message")
@@ -271,7 +285,9 @@ def dispatch(p, a):
                 a.message,
                 a.demo,
                 secret,
-                capabilities=Capabilities(host_prompt=host_prompt, vault_access=True),
+                capabilities=Capabilities(
+                    host_prompt=host_prompt, vault_access=True, chat_recall=True
+                ),
             )
             events = s.events()[offset:]
             if not a.json:

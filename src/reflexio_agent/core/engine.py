@@ -17,6 +17,7 @@ from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.context.related import related
 from reflexio_agent.context.search import search_catalog
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
@@ -27,6 +28,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
+from reflexio_agent.core.sessions import conversation_role
 from reflexio_agent.models import Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -35,6 +37,8 @@ from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
     desktop_apps,
+    executable,
+    gmail,
     host,
     notifications,
     personal,
@@ -79,6 +83,7 @@ class Environment:
         temporary_tools=None,
     ):
         self.parallel = False
+        self.mail_sources = {}
         self.computer = computer.Computer()
         self.capabilities = capabilities
         self.host_review = host_review if capabilities.review_host else None
@@ -119,9 +124,15 @@ class Environment:
             journal = {"error": True} if "error" in value else {"status": "completed"}
         if tool == "terminal" and isinstance(value, dict):
             journal = {k: v for k, v in value.items() if k != "output"}
-        if tool in {"personal", "computer"}:
+        if tool == "gmail" and value.get("type") == "gmail.draft":
+            journal = {**value, "session": self.session.id}
+        elif tool in {"personal", "computer", "gmail"}:
             journal = {"status": "error" if "error" in value else "completed"}
-        if tool == "tasks" and "items" in value:
+        if tool == "search_chats" and isinstance(value, list):
+            journal = {
+                "sources": [{"session": h["session"], "message": h["message"]} for h in value]
+            }
+        if tool == "tasks" and isinstance(value, dict) and "items" in value:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
@@ -220,6 +231,8 @@ class Environment:
             )
         if tool == "host_command" and self.capabilities.host_prompt:
             return host.execute(args, self.approve_host, self.requests.check, self.event)
+        if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
+            return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
         if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
@@ -230,6 +243,13 @@ class Environment:
             return result
         if tool == "open_app" and self.capabilities.app_access and self.browser.prompt:
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
+        if tool == "run_tool" and (
+            "argv" in args or ("tools", args["name"]) not in self.catalog.entries
+        ):
+            name, argv = args["name"], args.get("argv", [])
+            if code := self.temporary_tools.get(name, {}).get("executable"):
+                return executable.execute(code.encode(), argv, self.requests.check)
+            return executable.run(name, argv, self.requests.check)
         if tool in {"shell", "run_tool"}:
             self.workspace.parent.mkdir(exist_ok=True)
             return shell(
@@ -239,6 +259,10 @@ class Environment:
         if tool == "run_code":
             return {"output": program.run(args["code"], None, self.requests.check, self.execute)}
         if tool == "list_tools":
+            if args.get("details") or "query" in args:
+                return reusable.discover(
+                    self.catalog.entries, self.temporary_tools, args.get("query", "")
+                )
             return sorted(set(reusable.inventory()) | self.temporary_tools.keys())
         if tool == "save_tool":
             return reusable.save(args["name"], self.temporary_tools)
@@ -263,6 +287,8 @@ class Environment:
             if image is None:
                 return {"page": text}
             return {"page": text, "artifact": self.session.artifact(image, ".png").name}
+        if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
+            return related(self.session, args["query"])
         if tool == "search":
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
@@ -370,27 +396,51 @@ def invoke(env, task, context):
             {"type": "text", "text": label},
             image_part(image),
         ]
+    if env.attachment and env.capabilities.html_preview and not env.depth:
+        instructions += (
+            '\nFor a request to locate a control on the attached image, add "point":[x,y] '
+            "to the final reply object alongside a short text reply. Use integer "
+            "percentages 0–100 from top left to "
+            "the center of the control. This displays a marker only. Omit if uncertain."
+        )
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": "Background for the current task:\n" + context},
         {"role": "user", "content": task_content},
     ]
     requests = env.requests
+    steering = env.capabilities.steering
+
+    def redirect(finishing=False, last=False):
+        if not steering:
+            return False
+        changes = steering.take(finishing=finishing, last=last)
+        for change in changes:
+            env.event("direction", change)
+            messages.append({"role": "user", "content": change})
+            if env.host_review is not None:
+                env.host_review += "\nUser correction: " + change
+        return bool(changes)
+
+    observation_index = len(messages) - 1
     while True:
+        if steering:
+            # Requests.ask may spend one more call recovering a malformed reply.
+            # Only accept new corrections if a replacement decision still fits.
+            redirect(last=requests.left <= 2)
         payload = messages
         if requests.image:
-            # Send a tool screenshot with its current observation once.
-            payload = [
-                *messages[:-1],
-                {
-                    **messages[-1],
-                    "content": [
-                        {"type": "text", "text": messages[-1]["content"]},
-                        image_part(requests.image),
-                    ],
-                },
-            ]
-            requests.image = None
+            # A redirected decision still needs the same frame. Keep it attached
+            # to its observation, even when several user corrections follow it.
+            payload = messages.copy()
+            observation_message = messages[observation_index]
+            payload[observation_index] = {
+                **observation_message,
+                "content": [
+                    {"type": "text", "text": observation_message["content"]},
+                    image_part(requests.image),
+                ],
+            }
         if isinstance(getattr(requests, "left", None), int):
             payload = [
                 dict(
@@ -402,13 +452,33 @@ def invoke(env, task, context):
             ]
         action = requests.ask(payload, "chat")
         reply = action.get("reply")
+        if redirect(finishing=isinstance(reply, str)):
+            # Discard a decision made before the correction arrived.
+            env.session.clear_draft()
+            continue
+        requests.image = None
         if isinstance(reply, str):
+            point = action.get("point")
+            if (
+                env.capabilities.html_preview
+                and env.attachment
+                and not env.depth
+                and isinstance(point, list)
+                and len(point) == 2
+                and all(type(v) is int and 0 <= v <= 100 for v in point)
+            ):
+                env.event("guide", point)
+                if not reply.strip():
+                    return (
+                        f"Suggested location: {point[0]}% from the left, {point[1]}% from the top."
+                    )
             return reply
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
         messages.append({"role": "assistant", "content": json.dumps(action)})
         observation = env.execute(action)
+        observation_index = len(messages)
         messages.append(
             {"role": "user", "content": "Tool observation: " + json.dumps([observation])}
         )
@@ -574,6 +644,8 @@ def run(
         else:
             # Offer paired Chrome only while the host keeps the pairing enabled.
             capabilities = replace(capabilities, paired_chrome=None)
+        if config.get("chat_recall", True) is not True:
+            capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
         session.close_abandoned_runs(history)
         session.clear_draft()
@@ -585,8 +657,11 @@ def run(
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
+        if capabilities.steering and not (tune or extract_only):
+            capabilities.steering.run = identity
         event("started", started)
         try:
+            check()
             if not demo and config["provider"] == "chatgpt":
                 if secret:
                     raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider")
@@ -756,7 +831,7 @@ def run(
                             # The journal applies credential redaction once more.
                             metadata["section_size"] = len(clean(message[-document_size:]))
                         event("document_attachment", metadata)
-                    prior = [e for e in history if e["kind"] in {"user", "assistant"}]
+                    prior = [e for e in history if conversation_role(e) in {"user", "assistant"}]
                     recent = prior[-16:]
                     document_run, prior_question, prior_document = earlier_document(history, recent)
                     learning_context = prior_context(recent)
@@ -822,7 +897,7 @@ def run(
                         + json.dumps(
                             [
                                 (
-                                    e["kind"],
+                                    conversation_role(e),
                                     prior_question
                                     if e["run"] == document_run and e["kind"] == "user"
                                     else e["data"],
@@ -835,12 +910,17 @@ def run(
                             if prior_document
                             else ""
                         )
+                        + (
+                            gmail.recent_context(history, recent, env.mail_sources)
+                            if capabilities.personal_access
+                            else ""
+                        )
                         + "\nCatalog:\n"
                         + search_catalog(
                             catalog,
                             requests,
                             message,
-                            [(e["kind"], e["data"]) for e in recent],
+                            [(conversation_role(e), e["data"]) for e in recent],
                         )
                         + "\nInstalled skills (read one before following its steps):\n"
                         + installed_skills(catalog)
@@ -858,6 +938,8 @@ def run(
                             for k, n in catalog.entries
                             if k in {"tools", "workflows", "subagents"}
                         )[:3000]
+                        + "\nStandalone tools (run_tool with argv): "
+                        + ", ".join(executable.names())[:2000]
                         + "\nSaved tool names: "
                         + ", ".join(reusable.inventory())[:3000]
                         + chat_background()
@@ -871,8 +953,13 @@ def run(
                         # Keep the opening topic when a later turn supplies the title.
                         context = prior if len(prior) <= 6 else [prior[0], *prior[-5:]]
                         conversation = [
-                            *((e["kind"], e["data"]) for e in context),
+                            *((conversation_role(e), e["data"]) for e in context),
                             ("user", message),
+                            *(
+                                ("user", e["data"])
+                                for e in session.events()
+                                if e["run"] == identity and e["kind"] == "direction"
+                            ),
                             ("assistant", clean(output)),
                         ]
                         if title_worker is None:
@@ -887,6 +974,9 @@ def run(
                 except RuntimeError:
                     report_learning_error("Memory worker is shutting down.")
         except Exception as exc:
+            if capabilities.steering:
+                for change in capabilities.steering.take(last=True):
+                    event("direction", change)
             event(
                 "finished",
                 f"{type(exc).__name__}: {str(exc)[:250]}"

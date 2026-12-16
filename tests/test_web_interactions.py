@@ -106,6 +106,9 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     page.get_by_role("button", name="Browser", exact=True).click()
     site = page.get_by_role("combobox", name="https://example.com permission")
     expect(site).to_have_value("allow")
+    expect(page.locator("#siteDecision")).to_be_hidden()
+    expect(page.locator("#addSiteRule button")).to_be_hidden()
+    page.locator("#siteOrigin").fill("https://example.com")
     for width in (390, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.locator("#sitePermissionsCard select").evaluate_all("""controls => {
@@ -126,6 +129,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     permission.select_option("block")
     page.get_by_role("button", name="Add rule").click()
     expect(site).to_have_value("block")
+    expect(page.locator("#siteDecision")).to_be_hidden()
     default = page.get_by_role("combobox", name="Default browsing policy")
     expect(default).to_have_value("ask")
     default.select_option("allow")
@@ -567,9 +571,7 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
     expect(usage.get_by_role("button")).to_have_count(0)
     microphone = page.get_by_role("combobox", name="Microphone")
     expect(microphone.locator("option").first).to_have_text("System default")
-    expect(page.locator("#microphoneHint")).to_have_text(
-        "Follows your system setting unless you pick one."
-    )
+    expect(page.locator("#microphoneHint")).to_be_empty()
     page.evaluate("localStorage.microphone = 'unplugged-device'")
     page.get_by_role("button", name="General").click()
     page.get_by_role("button", name="Voice").click()
@@ -1375,8 +1377,8 @@ def test_profile_city_is_local_cached_and_optional(chat_page: Page):
     page.locator("#sidebarSettings").click()
     page.locator("#personalNav").click()
     toggle = page.locator("#profileCity")
-    expect(toggle).not_to_be_checked()
-    toggle.check()
+    expect(toggle).to_have_value("off")
+    toggle.select_option("city")
     expect(page.locator("#profileCityStatus")).to_have_text("Sunnyvale, CA, USA")
     expect(page.locator("#read-location")).to_have_value("block")
     page.locator("#back").click()
@@ -1389,7 +1391,7 @@ def test_profile_city_is_local_cached_and_optional(chat_page: Page):
     page.keyboard.press("Escape")
     page.locator("#sidebarSettings").click()
     page.locator("#personalNav").click()
-    toggle.uncheck()
+    toggle.select_option("off")
     page.locator("#back").click()
     page.locator(".sidebar-account").click()
     expect(region).to_have_text("GBR")
@@ -1414,12 +1416,12 @@ def test_profile_weather_uses_city_center_only_when_enabled(chat_page: Page):
     page.route("https://api.open-meteo.com/**", forecast)
     page.locator("#sidebarSettings").click()
     page.locator("#personalNav").click()
-    weather = page.locator("#profileWeather")
-    expect(weather).to_be_disabled()
-    page.locator("#profileCity").check()
+    mode = page.locator("#profileCity")
+    expect(mode).to_have_value("off")
+    mode.select_option("city")
     expect(page.locator("#profileCityStatus")).to_have_text("Sunnyvale, CA, USA")
-    expect(weather).not_to_be_checked()
-    weather.check()
+    expect(mode).to_have_value("city")
+    mode.select_option("weather")
     assert not requests
     page.locator("#back").click()
     account = page.locator(".sidebar-account")
@@ -1451,13 +1453,13 @@ def test_profile_city_ignores_late_locations_and_denial(chat_page: Page):
     page.locator("#sidebarSettings").click()
     page.locator("#personalNav").click()
     toggle = page.locator("#profileCity")
-    toggle.check()
+    toggle.select_option("city")
     page.evaluate("window.deny()")
     status = page.locator("#profileCityStatus")
     expect(status).to_contain_text("City unavailable")
-    toggle.uncheck()
-    toggle.check()
-    toggle.uncheck()
+    toggle.select_option("off")
+    toggle.select_option("city")
+    toggle.select_option("off")
     page.evaluate("window.reply()")
     expect(status).to_be_empty()
     page.locator("#back").click()
@@ -2982,6 +2984,7 @@ def test_pair_host_chrome(chat_page: Page):
     expect(browser.locator(":scope > header")).to_have_count(0)
     expect(page.locator("#chromeStatus")).to_have_text("Using the isolated browser.")
     token = page.get_by_label("Extension token")
+    expect(page.locator("#chromeConnect")).to_be_hidden()
     token.fill("invalid")
     page.get_by_role("button", name="Connect Chrome", exact=True).click()
     expect(token).to_have_value("")
@@ -3009,6 +3012,8 @@ def test_pair_host_chrome(chat_page: Page):
     expect(page.locator("#chromeProfile")).to_have_value("")
     manage.click()
     change.click()
+    expect(page.locator("#chromeConnect")).to_be_hidden()
+    page.locator("#chromeProfile").fill("Profile 1")
     page.route("**/chrome", lambda r: r.fulfill(json={**paired, "profile": "Profile 1"}), times=1)
     page.get_by_role("button", name="Save changes").click()
     expect(page.locator("#chromeSummary")).to_contain_text("Profile: Profile 1")
@@ -3715,17 +3720,17 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     page.goto(launch_link)
     page.locator("#sidebarSettings").click()
     page.locator("#personalNav").click()
-    page.locator("#profileCity").check()
+    page.locator("#profileCity").select_option("city")
     status = page.locator("#profileCityStatus")
     retry = page.locator("#profileCityRetry")
     expect(status).to_contain_text("Allow Reflexio Location")
-    page.locator("#profileWeather").check()
+    page.locator("#profileCity").select_option("weather")
     retry.click()
     expect(status).to_contain_text("timed out")
     retry.click()
     expect(status).to_have_text("Sunnyvale, CA, USA")
     expect(retry).to_be_hidden()
-    expect(page.locator("#profileWeather")).to_be_checked()
+    expect(page.locator("#profileCity")).to_have_value("weather")
     expect(page.locator("#read-location")).to_have_value("block")
 
 
@@ -3893,3 +3898,85 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-4o mini")
     undo.click()
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-5 mini")
+
+
+def test_companion_stages_selection_and_restores_chat(chat_page: Page):
+    page = chat_page
+    expect(page.locator("#openCompanion")).to_be_hidden()
+    page.add_init_script("""
+      window.reflexioCompanion = {
+        onToggle: fn => window.toggle = fn,
+        request: async action => {
+          if (action !== 'capture') return true;
+          if (window.cancelCapture) return null;
+          const png = document.createElement('canvas').toDataURL().split(',')[1];
+          return Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        }
+      };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Where is Apply?")
+    page.locator("#openCompanion").click()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_visible()
+    expect(page.locator("article")).to_be_empty()
+    page.locator("#removeAttachment").click()
+    page.evaluate("window.cancelCapture = true")
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_hidden()
+    page.evaluate("window.toggle()")
+    expect(page.locator("#companionBar")).to_be_hidden()
+    expect(draft).to_have_value("Where is Apply?")
+
+
+def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch):
+    import base64
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    page.add_init_script("""
+      window.reflexioCompanion = {onToggle() {}, request: async () => true};
+    """)
+    page.reload()
+    page.locator("#openCompanion").click()
+    draft = page.locator("#chat textarea")
+    draft.fill("Show me the button")
+    draft.press("Enter")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    run = next(row["run"] for row in session.events() if row["kind"] == "user")
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    image = session.artifact(base64.b64decode(data), ".png")
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [75, 25])
+    session.add("next", "started", {})
+    expect(page.locator("#stop")).to_be_visible()
+    guide = page.locator(".location-guide")
+    expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
+    guide.click()
+    expect(guide).to_have_attribute("aria-expanded", "true")
+    draft.fill("Use the other window")
+    page.locator("#redirect").click()
+    popup = page.get_by_role("dialog", name="Message")
+    expect(popup).to_contain_text("Could not redirect")
+    popup.get_by_text("Close").click()
+    expect(draft).to_have_value("Use the other window")
+    expect(page.locator("#redirect")).to_be_enabled()
+    page.route("**/steer", lambda route: route.fulfill(json={}))
+    with page.expect_request("**/steer") as sent:
+        page.locator("#redirect").click()
+    assert sent.value.post_data_json == {
+        "id": session.id,
+        "run": "next",
+        "text": "Use the other window",
+    }
+    expect(draft).to_have_value("")
+    session.add("next", "direction", "Use the other window")
+    expect(page.locator("article")).to_contain_text("Use the other window")
+    with page.expect_request("**/stop"):
+        draft.press("Escape")
+        draft.press("Escape")

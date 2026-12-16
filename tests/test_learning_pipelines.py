@@ -1184,3 +1184,20 @@ def test_manually_restored_older_learned_revision_is_kept(local):
     with pytest.raises(InvalidLearningResponse):
         extract([user], requests, Catalog.load(), turn_versions=turn, turn_started=turn_started)
     assert path.read_text() == RULE
+
+
+@pytest.mark.evaluation
+@pytest.mark.parametrize("offline", [True, False])
+def test_live_correction_is_citable_user_evidence(local, offline):
+    save_memory("garden-inventory", MEMORY, None)
+    events = [
+        {"id": "first", "kind": "user", "data": MEMORY},
+        {"id": "correction", "kind": "direction", "data": CORRECTED},
+    ]
+    requests = Mock()
+    requests.ask.return_value = {
+        "changes": [change("memory", "garden-inventory", CORRECTED, "correction")]
+    }
+    assert extract(events, requests, Catalog.load(), offline=offline)
+    assert evidence(requests.ask.call_args.args[0]) == [events[0], {**events[1], "kind": "user"}]
+    assert "TSV" in target("memory", "garden-inventory").read_text()

@@ -109,7 +109,7 @@ async function start(url, { platform = "linux", failWindow = false, failPicker =
       views.push(this);
     }
   }
-  const electron = { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
+  const electron = { screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 900, height: 800 } }) }, app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcut, ipcMain, ipcRenderer, contextBridge, shell, systemPreferences };
   const execFile = mock.fn();
   const mainProcess = { stdin: Readable.from([url]), platform, execPath: "/runtime/mac/App/Contents/MacOS/Electron" };
   function load(filename) {
@@ -512,4 +512,55 @@ test("only local Mac chat can request a profile position", async () => {
   assert.deepEqual(await bridge.profilePosition(), {code: 1});
   win.emit("closed");
   assert.equal(handlers.has(channel), false);
+});
+
+test("Mac Companion scopes selection to the local floating chat and restores bounds", async () => {
+  const { windows: [win], handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
+    await start(launch, { platform: "darwin" });
+  const invoke = handlers.get("reflexio:companion");
+  const sender = win.webContents, event = { sender, senderFrame: sender.mainFrame };
+  app.getPath = () => require("node:os").tmpdir();
+  const bounds = { x: 30, y: 40, width: 900, height: 800 };
+  Object.assign(win, {
+    hide: mock.fn(), getBounds: () => bounds, setBounds: mock.fn(), isFullScreen: () => false,
+    setAlwaysOnTop: mock.fn(),
+  });
+  assert.equal(await invoke({ sender, senderFrame: { url: target } }, "open"), false);
+  await sender.loadURL(target.replace("127.0.0.1", "remote"));
+  assert.equal(await invoke(event, "register"), false);
+  await sender.loadURL(target);
+  assert.equal(await invoke(event, "register"), true);
+  const key = "CommandOrControl+Shift+J";
+  registeredKeys.get(key)();
+  assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-toggle"]);
+  assert.equal(await invoke(event, "capture"), false);
+  assert.equal(await invoke(event, "open"), true);
+  assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
+  assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
+  let file;
+  execFile.mock.mockImplementation((cmd, args, options, done) => {
+    assert.equal(cmd, "/usr/sbin/screencapture");
+    assert.ok(args.includes("-i"));
+    file = args.at(-1);
+    fs.writeFileSync(file, "selection");
+    done(null);
+  });
+  assert.equal((await invoke(event, "capture")).toString(), "selection");
+  assert.ok(!fs.existsSync(file));
+  execFile.mock.mockImplementation((...args) => args.at(-1)(Error()));
+  assert.equal(await invoke(event, "capture"), null);
+  assert.equal(await invoke(event, "close"), true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
+  load(win.options.webPreferences.preload);
+  const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
+  const toggle = mock.fn();
+  bridge.onToggle(toggle);
+  ipcRenderer.emit("reflexio:companion-toggle");
+  assert.equal(toggle.mock.callCount(), 1);
+  bridge.request("open");
+  assert.deepEqual(ipcRenderer.invoke.mock.calls.at(-1).arguments, ["reflexio:companion", "open"]);
+  sender.emit("did-navigate");
+  assert.ok(!registeredKeys.has(key));
+  win.emit("closed");
+  assert.ok(!handlers.has("reflexio:companion"));
 });

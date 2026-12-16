@@ -26,6 +26,14 @@ _PATHS = {
     "usage.sqlite3": "state/usage.sqlite3",
     "memory-search.sqlite3": "indexes/memory-search.sqlite3",
 }
+_LEGACY_EXCLUDED = {
+    "task-suggestions.json",
+    "suggest-new-chats",
+    "task-hours.json",
+    "calendar-accounts.json",
+    "calendar-sync.lock",
+}
+_PATHS.update({name: f"state/{name}" for name in _LEGACY_EXCLUDED})
 for _db in ("usage.sqlite3", "memory-search.sqlite3"):
     for _suffix in ("-shm", "-wal", "-journal"):
         _PATHS[_db + _suffix] = _PATHS[_db] + _suffix
@@ -51,6 +59,8 @@ def prepare(root: Path):
     with FileLock(base / "locks/layout.lock"), ExitStack() as held:
         moves = {}
         for source in root.iterdir():
+            if source.name in _LEGACY_EXCLUDED:
+                continue
             relative = _PATHS.get(source.name)
             if re.fullmatch(r"service-[a-z0-9_]{8}\.log", source.name):
                 relative = "logs/" + source.name

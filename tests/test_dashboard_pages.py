@@ -319,9 +319,14 @@ def test_load_more_waits_for_results_of_changed_filters(chat_page: Page, tmp_pat
     load_more = page.get_by_role("button", name="Load more")
     expect(load_more).to_be_enabled()
     # The next page would continue the old result, so it waits for the new one.
-    page.get_by_role("searchbox", name="Search").fill("Chat 07")
+    pending = []
+    route_pattern = "**/dashboard?kind=sessions*"
+    page.route(route_pattern, lambda route: pending.append(route), times=1)
+    with page.expect_request(route_pattern):
+        page.get_by_role("searchbox", name="Search").fill("Chat 07")
     expect(load_more).to_be_disabled()
     page.evaluate("document.getElementById('dashboardLoadMore').click()")
+    pending.pop().continue_()
     expect(rows).to_have_count(1)
     expect(page.locator("#dashboardStatus")).to_have_text("Showing 1 of 1")
 
@@ -368,7 +373,15 @@ def test_sessions_can_be_deleted_one_by_one_by_filter_or_all_at_once(chat_page: 
     rows.first.click()
     drawer = page.get_by_role("dialog", name="Keep me open")
     choose_delete(page, drawer.get_by_role("button", name="Manage chat"))
+    # Exercise the race where the transcript poll sees the deletion before
+    # the dashboard receives its confirmation. Keep the dashboard mounted.
+    held = []
+    page.route("**/dashboard-delete", lambda route: held.append((route, route.fetch())), times=1)
     confirm(page, "Keep me open")
+    page.wait_for_function("localStorage.session === ''", timeout=10000)
+    expect(page.locator("#dashboardRefresh")).to_be_visible()
+    route, response = held.pop()
+    route.fulfill(response=response)
     expect(drawer).to_be_hidden()
     expect(page.locator("#dashboardEmpty")).to_contain_text("No saved sessions yet.")
     expect(page.locator("#recents .session-link")).to_have_count(0)
@@ -393,7 +406,9 @@ def test_settings_page_intros_match_navigation(chat_page: Page):
     for button in page.locator("#settingsSidebar nav button[aria-controls]").all():
         pane = page.locator("#" + str(button.get_attribute("aria-controls")))
         expect(pane.locator("h1")).to_have_text(button.text_content() or "")
-        expect(pane.locator(".page-intro p")).to_have_text(re.compile(r"\S"))
+        for description in pane.locator(".page-intro p").all():
+            expect(description).to_have_text(re.compile(r"\S"))
+    expect(page.locator("#profilePage .page-intro p")).to_have_count(0)
     page.locator("#generalNav").click()
     page.locator("#interfaceLanguage").select_option("es")
     expect(page.locator("#generalPage .page-intro p")).to_contain_text("idioma")

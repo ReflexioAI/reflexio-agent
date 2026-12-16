@@ -22,9 +22,9 @@ dialog.popup {
   max-height: 76dvh;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--card);
+  background: var(--surface-elevated);
   color: var(--ink);
-  box-shadow: 0 12px 48px #0003;
+  box-shadow: var(--shadow-overlay);
 }
 .message-popup { width: 24rem; padding: 20px; }
 .message-popup p { margin: 0 0 20px; overflow-wrap: anywhere; white-space: pre-wrap; }

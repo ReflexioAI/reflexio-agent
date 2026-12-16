@@ -9,6 +9,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.engine import run
 from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools import executable
 from reflexio_agent.tools.reusable import inventory
 
 
@@ -94,6 +95,7 @@ def send(
                 for p in (home() / k).glob("*.md" if k == "memory" else "*/*")
                 if p.is_file()
             ]
+            names.extend(f"tools/{name}" for name in executable.names())
             value = "\n".join(sorted([*names, *(f"tools/{name}.json" for name in inventory())]))
         else:
             try:

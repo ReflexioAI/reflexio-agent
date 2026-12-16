@@ -15,9 +15,9 @@ from markdown_it.renderer import RendererHTML
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.tools import vault
+from reflexio_agent.interfaces import note_answers
+from reflexio_agent.tools import note_links, note_search, vault
 
-TAG = re.compile(r"(?<!\S)#([\w/-]+)")
 LINK = re.compile(
     r"^reflexio_session: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.M
 )
@@ -76,6 +76,22 @@ class NoteRenderer(RendererHTML):
             return alt
 
 
+def wiki_link(state, silent):
+    match = note_search.WIKI.match(state.src, state.pos)
+    if not match:
+        return False
+    if not silent:
+        token = state.push("link_open", "a", 1)
+        token.attrSet("href", "")
+        token.attrSet("data-wiki", match[1])
+        token.attrSet("role", "link")
+        token.attrSet("tabindex", "0")
+        state.push("text", "", 0).content = match[0][2:-2].partition("|")[2] or match[1]
+        state.push("link_close", "a", -1)
+    state.pos = match.end()
+    return True
+
+
 def embed(state, silent):
     """Recognize local Obsidian image embeds without rewriting code spans or fences."""
     if not state.src.startswith("![[", state.pos):
@@ -96,11 +112,48 @@ def embed(state, silent):
 _reader = MarkdownIt("commonmark", {"html": False}, renderer_cls=NoteRenderer)
 _reader.enable(["table", "strikethrough"])
 _reader.inline.ruler.before("image", "embed", embed)
+_reader.inline.ruler.before("link", "wiki", wiki_link)
 
 
 def render_note(root, path, body):
-    return _reader.render(
-        body,
+    # Keep the source outside editable ranges byte-for-byte, including list
+    # markers, indentation, heading syntax and Markdown reference definitions.
+    tokens = _reader.parse(body)
+    lines = body.split("\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line.encode("utf-16-le")) // 2 + 1)
+    for i, token in enumerate(tokens):
+        if token.type != "inline" or not token.map:
+            continue
+        block = tokens[i - 1]
+        if block.type not in {"heading_open", "paragraph_open"}:
+            continue
+        start, end = token.map
+        source = "\n".join(lines[start:end])
+        column = source.rfind(token.content)
+        if column < 0:
+            continue
+        pos = offsets[start] + len(source[:column].encode("utf-16-le")) // 2
+        size = len(token.content.encode("utf-16-le")) // 2
+        if block.hidden:
+            block.hidden = tokens[i + 1].hidden = False
+            block.attrSet("class", "tight")
+        if (
+            token.children
+            and token.children[0].type == "text"
+            and tokens[i - 2].type == "list_item_open"
+            and re.match(r"\[[ xX]\] ", token.content)
+        ):
+            block.attrSet("data-check", token.content[1])
+            token.children[0].content = token.children[0].content[4:]
+            pos += 4
+            size -= 4
+        block.attrSet("data-start", str(pos))
+        block.attrSet("data-size", str(size))
+    return _reader.renderer.render(
+        tokens,
+        _reader.options,
         {
             "root": root,
             "folder": vault.note_parts(path)[:-1],
@@ -118,25 +171,6 @@ def split_note(path, text):
         if path == f"Reflexio Sessions/{identity}.md" and str(UUID(identity)) == identity:
             return header + boundary, body, identity
     return "", text, ""
-
-
-def files(root, parts=()):
-    with vault.directory(root, parts) as fd:
-        with os.scandir(fd) as entries:
-            names = sorted(e.name for e in entries if not e.name.startswith("."))
-        for name in names:
-            path = "/".join((*parts, name))
-            try:
-                vault.note_parts(path)
-                path.encode()
-                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                if stat.S_ISDIR(info.st_mode) and len(parts) < 64:
-                    yield from files(root, (*parts, name))
-                elif vault.markdown(name) and stat.S_ISREG(info.st_mode):
-                    content, _ = vault.read_note(fd, name)
-                    yield path, content.decode(), info.st_mtime
-            except (ValueError, OSError):
-                continue
 
 
 def favorite(scope, path):
@@ -159,29 +193,71 @@ def preview(body):
     return " ".join(" ".join(blocks).split())[:150]
 
 
-def catalog(root, scope, query):
+def catalog(index, embed, scope, query):
     items = []
-    for path, text, modified in files(root):
-        if query not in path.casefold() and query not in text.casefold():
-            continue
+    matches = index.search(query, embed, limit=None) if query else [{"path": p} for p in index.docs]
+    vocabulary = {tag.casefold(): tag for doc in index.docs.values() for tag in doc["tags"]}
+    for hit in matches:
+        path = hit["path"]
+        doc = index.docs[path]
+        text = doc["text"]
         _, body, source = split_note(path, text.replace("\r\n", "\n"))
         title = Path(path).stem
         if source:
             title = body.lstrip().split("\n", 1)[0].lstrip("# ") or title
+        inferred = {
+            vocabulary[word]
+            for word in note_links.keywords(title + " " + body)
+            if word in vocabulary
+        } - set(doc["tags"])
         items.append(
             dict(
                 path=path,
                 title=title[:180],
-                preview=preview(body),
-                tags=sorted(set(TAG.findall(body)))[:100],
-                modified=modified,
+                linked=bool(source),
+                revision=doc["revision"],
+                preview=preview(hit.get("passage", body)),
+                tags=doc["tags"],
+                inferred=sorted(inferred)[:3],
+                modified=doc["modified"],
                 starred=favorite(scope, path).is_file(),
             )
         )
     return {"scope": scope, "items": items}
 
 
-def handle(args):
+def knowledge(args, scope, index, embed):
+    op = args["op"]
+    query = args.get("query", "").strip()
+    if op == "list":
+        return catalog(index, embed, scope, query)
+    if op == "suggest":
+        path = args.get("path", "")
+        text = index.docs[path]["text"] if path else args["content"]
+        return note_links.suggest(index, embed, text, path)
+    if op == "review":
+        issues = []
+        for path, kind, other, detail in note_links.review(index.docs):
+            revision = index.docs[path]["revision"]
+            target = index.docs.get(other, {}).get("revision")
+            key = (scope, path, kind, other, detail, revision, target)
+            issues.append(
+                dict(
+                    path=path,
+                    kind=kind,
+                    other=other,
+                    detail=detail,
+                    revision=revision,
+                    id=vault.revision(str(key).encode()),
+                )
+            )
+        return {"items": issues}
+    if op == "find":
+        return {"scope": scope, "items": index.search(query, embed)}
+    return note_answers.select_sources(args, index, embed)
+
+
+def handle(args, *, secret=None, check=lambda: True) -> dict:
     root = vault.selected()
     op = args["op"]
     if not root:
@@ -190,10 +266,16 @@ def handle(args):
         raise ValueError("Choose a notes folder first.")
     info = root.stat()
     scope = vault.revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
-    if op == "list":
-        return catalog(root, scope, args.get("query", "").strip().casefold())
-    if args.get("scope") != scope:
+    if op not in {"list", "find"} and args.get("scope") != scope:
         raise ValueError("The notes folder changed. Reopen Notes.")
+    if op in {"list", "find", "review", "suggest", "ask", "topic", "audit"}:
+        result = note_search.inspect_notes(
+            root, lambda index, embed: knowledge(args, scope, index, embed)
+        )
+        if op in {"ask", "topic", "audit"}:
+            return note_answers.generate(root, args, result, secret, check)
+        assert isinstance(result, dict)
+        return result
     path = args.get("path", "")
     if op == "create":
         return vault.execute(root, args)
@@ -213,7 +295,7 @@ def handle(args):
             return {
                 **current,
                 "content": body,
-                "html": render_note(root, path, body),
+                "html": render_note(root, path, body) if args.get("render", True) else "",
                 "source": source,
                 "linked": bool(identity),
             }

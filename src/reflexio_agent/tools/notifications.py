@@ -79,6 +79,17 @@ def record(state, kind, body, now, session="", interrupt=False):
     state["pending"] = [*state["pending"][-29:], item]
 
 
+def delegated(session, title, status, report):
+    # Chat attention alerts need a pending permission token. Task decisions
+    # live in task state instead, so use the desktop's ordinary update kind.
+    with store() as state:
+        prefs = state["prefs"]
+        if prefs["enabled"] and prefs["tasks"]:
+            kind = "finished" if status == "Completed" else "notice"
+            body = f"{title} · {status}\n{report}" if prefs["previews"] else ""
+            record(state, kind, body, datetime.now(), session)
+
+
 def phone_proposal(args, now: str):
     """A display-only proposal. The server cannot schedule an iPhone alert."""
     kind, at, title = args.get("op"), args.get("at"), args.get("message")
@@ -193,6 +204,7 @@ def daily(state, now, task_access):
     today = now.date().isoformat()
     if state.get("date") != today:
         state.update(date=today, briefed=False, retry="")
+        state["meetings"] = state.get("meetings", [])[-100:]
     if quiet(prefs, now) or not task_access or now.isoformat() < state["retry"]:
         return
     brief = prefs["brief"] and not state["briefed"] and now.strftime("%H:%M") >= prefs["end"]
@@ -207,12 +219,25 @@ def daily(state, now, task_access):
         items = task_store.sidebar("read").get("items", [])
     except (ValueError, OSError):
         return
+    reviews = [
+        dict(
+            item,
+            id="review:" + item["id"],
+            due=item["review_on"],
+            time="",
+            title="Review · " + item["title"],
+        )
+        for item in items
+        if item.get("review_on")
+    ]
     tasks = sorted(
         (
             item
-            for item in items
+            for item in items + reviews
             if item.get("owner") != "reflexio"
             and not item.get("archived")
+            and not item.get("paused")
+            and item.get("until", "") <= today
             and not item["done"]
             and item["due"]
             and item["due"] <= today
@@ -233,11 +258,50 @@ def daily(state, now, task_access):
         group = tasks
     else:
         group = [item for item in due if previous.get(item["id"], "") not in (None, deadline(item))]
+    from reflexio_agent.tools.task_calendar import mirror
+
+    try:
+        events, _ = mirror(now.date() - timedelta(days=1), 3, skip_invalid=True)
+    except (ValueError, OSError):
+        events = []
+    notices = []
     if group:
         titles = " · ".join(item["title"] for item in group[:5])
         if len(group) > 5:
             titles += f" · +{len(group) - 5}"
-        record(state, "brief" if brief else "check", f"{len(group)} due or overdue · {titles}", now)
+        notices.append(f"{len(group)} due or overdue · {titles}")
+    minute = now.hour * 60 + now.minute
+    count = sum(event["day"] == today for event in events)
+    if brief and count:
+        notices.append(f"{count} calendar blocks today")
+    if prefs["checks"]:
+        for event in events:
+            if event["all_day"]:
+                continue
+            offset = (datetime.fromisoformat(event["day"]).date() - now.date()).days * 1440
+            for label, at, boundary in (
+                ("Prepare", offset + event["start"] - 30, event["begins"]),
+                ("Follow up", offset + event["end"], event["finishes"]),
+            ):
+                if not boundary or at >= 1440:
+                    continue
+                if minute < at:
+                    state["retry"] = min(state["retry"], f"{today}T{at // 60:02}:{at % 60:02}")
+                elif minute < at + 30:
+                    key = hashlib.sha256(str((label, event)).encode()).hexdigest()
+                    seen = state.setdefault("meetings", [])
+                    if key not in seen:
+                        notices.append(label + " · " + (event["title"] or "Meeting"))
+                        seen.append(key)
+    # Keep each title visible even when the deadline summary fills one alert.
+    body = ""
+    for notice in notices:
+        if body and len(body) + 3 + len(notice) > 400:
+            record(state, "brief" if brief else "check", body, now)
+            body = ""
+        body = (body + " · " if body else "") + notice[:400]
+    if body:
+        record(state, "brief" if brief else "check", body, now)
 
 
 def tick(now, task_access):

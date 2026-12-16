@@ -1,0 +1,113 @@
+"""Find excerpts at read time. No separate store of past messages."""
+
+import json
+import re
+from contextlib import suppress
+from heapq import nlargest
+from uuid import UUID
+
+from reflexio_agent.context.lexical import _runs
+from reflexio_agent.conversation_learning import ATTACHED
+from reflexio_agent.core.sessions import CORRECTION, run_completed
+
+# Limit both disk reads and the amount of historical text sent to a provider.
+MAX_CHATS = 50
+TAIL = 256 * 1024
+MAX_EXCERPT = 500
+STOP = set(
+    "about and are can did for from have how our that the this what when where with you".split()
+)
+
+
+def terms(text):
+    result = set()
+    for latin, word in _runs(text):
+        if latin:
+            if len(word) >= 3 and word not in STOP:
+                result.add(word.removesuffix("s") if len(word) > 4 else word)
+        else:
+            result.update(word[i : i + 2] for i in range(len(word) - 1))
+    return result
+
+
+def journals(session):
+    for folder in session.path.parent.iterdir():
+        with suppress(OSError, ValueError):
+            if folder == session.path or str(UUID(folder.name)) != folder.name:
+                continue
+            path = folder / "events.jsonl"
+            if folder.is_symlink() or path.is_symlink() or not path.is_file():
+                continue
+            if not any(
+                (folder / flag).exists() for flag in ("deleted", "archived", "delete-pending")
+            ):
+                yield path.stat().st_mtime_ns, path
+
+
+def messages(path):
+    with path.open("rb") as stream:
+        stream.seek(max(0, stream.seek(0, 2) - TAIL))
+        if stream.tell():
+            stream.readline()
+        lines = stream.read(TAIL).split(b"\n")[:-1]
+    allowed, users = set(), {}
+    for line in lines:
+        event = json.loads(line)
+        run = event["run"]
+        if event["kind"] == "started" and "command" not in event["data"]:
+            allowed.add(run)
+        elif event["kind"] == "user" and run in allowed:
+            # Terminal text attachments can be inline without an attachment event.
+            if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
+                users[run] = [event]
+        elif event["kind"] == "direction" and run in users:
+            if ATTACHED.search(event["data"]):
+                users.pop(run)
+                continue
+            users[run].append(event)
+        elif event["kind"] in ("attachment", "document_attachment"):
+            users.pop(run, None)
+        elif run_completed(event) and run in users:
+            turn = users.pop(run)
+            yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
+
+
+def related(session, query):
+    if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
+        raise ValueError("Supply specific chat keywords (up to 300 characters)")
+    seen = {event["id"] for event in session.events() if event["kind"] in {"user", "direction"}}
+    matches = {}
+    for _, path in nlargest(MAX_CHATS, journals(session)):
+        with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):
+            for event in messages(path):
+                if event["id"] in seen:
+                    continue
+                seen.add(event["id"])
+                data = event["data"]
+                # Retry embeds the corrections in one prompt. For both formats,
+                # score and cite the ordered revisions together.
+                if event["kind"] == "direction" or CORRECTION in data:
+                    # Trim oldest revisions first. Never drop a later correction
+                    # to fit a matching but superseded fact.
+                    revisions = data.split(CORRECTION)
+                    text = revisions.pop()
+                    while (
+                        revisions
+                        and len(revisions[-1]) + len(CORRECTION) + len(text) <= MAX_EXCERPT
+                    ):
+                        text = revisions.pop() + CORRECTION + text
+                    parts = [text]
+                else:
+                    parts = re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", data)
+                for part in parts:
+                    text = part.strip()
+                    if not 0 < len(text) <= MAX_EXCERPT or text.endswith(("?", "？")):
+                        continue
+                    score = len(wanted & terms(text))
+                    if score >= min(2, len(wanted)):
+                        record = (score, float(event["time"]), path.parent.name, event["id"])
+                        matches[text] = max(matches.get(text, record), record)
+    return [
+        dict(session=sid, message=mid, time=stamp, excerpt=text)
+        for text, (_, stamp, sid, mid) in nlargest(4, matches.items(), key=lambda item: item[1])
+    ]

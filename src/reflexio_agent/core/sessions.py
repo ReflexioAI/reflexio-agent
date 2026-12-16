@@ -21,6 +21,12 @@ RUN_LOCK_FILE = "run.lock"
 DRAFT_FILE = "partial.txt"
 TITLE_FILE = "title.txt"
 RUN_COMPLETE = "complete"
+CORRECTION = "\n\nUser correction: "
+
+
+def conversation_role(event):
+    """Keep corrections distinct in the journal and user-authored in conversation views."""
+    return "user" if event["kind"] == "direction" else event["kind"]
 
 
 def run_completed(event) -> bool:
@@ -202,6 +208,13 @@ class Session:
             prompt = next((e["data"] for e in turn if e["kind"] == "user"), None)
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Original prompt not found.")
+            changes = [e["data"] for e in turn if e["kind"] == "direction"]
+            if changes:
+                # Keep the exact file section at the end for extraction and redaction.
+                size = self.retry_document(event_id).get("section_size", 0)
+                boundary = len(prompt) - size if 0 < size <= len(prompt) else len(prompt)
+                corrections = "".join(CORRECTION + text for text in changes)
+                prompt = prompt[:boundary] + corrections + prompt[boundary:]
 
             image = next(
                 (
@@ -280,7 +293,12 @@ def sidebar_sessions(
                     kind, data = event["kind"], event["data"]
                     if kind == "started" and isinstance(data, dict):
                         data = data.get("command")
-                    elif kind not in {"user", "assistant", "notice"} and not run_failed(event):
+                    elif kind not in {
+                        "user",
+                        "direction",
+                        "assistant",
+                        "notice",
+                    } and not run_failed(event):
                         continue
                     if not isinstance(data, str) or not (message := " ".join(data.split())):
                         continue

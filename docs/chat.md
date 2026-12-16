@@ -1,5 +1,7 @@
 # Using chat
 
+[Search Gmail and edit an email draft in chat](gmail.md)
+
 ## Desktop app
 
 Start the service on the machine where you want the agent to work:
@@ -177,6 +179,25 @@ When Reflexio Desktop is connected to the agent on this computer, open **Setting
 
 ## Search
 
+**Continuing a subject across chats.** Mention a Japan hotel preference in
+a work chat and later ask “Which hotels would fit my Japan trip?” Reflexio
+can use saved knowledge first and choose to search other chats for missing
+details. You can change subjects freely. The model decides when to search
+and can miss a match. Ask it to check earlier chats if needed.
+
+The local search checks up to 50 other recent active chats, reading the last
+256 KiB of each journal. It matches keywords in short passages from completed
+user messages. It skips archived and deleted chats, attachment turns, tool
+outputs and assistant replies. Up to four matching passages and their source
+IDs and times go to the current AI provider, which may differ from the one
+used in the original chat. The tool log records source IDs. The reply may
+quote what it found.
+
+Available in local and full workspace chats. Set `chat_recall: false` in
+the host's `config.yaml` to disable the tool. This leaves saved memory and
+manual chat search available. Forgetting a memory leaves the original chat
+intact. Archive that chat to exclude it from future searches by the agent.
+
 Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
 
 Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. On touchscreens, open the sidebar, tap the magnifying glass and choose **Find in this chat**. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
@@ -281,9 +302,9 @@ approval. It cannot undo changes already made.
   Coordinates are rounded to two decimal places before sending. Browser and
   OS permissions still apply. If your desktop runtime has no location service,
   use the local browser link, a Mac shortcut, or type a city in chat.
-  **Show nearby city in profile** is a separate, per-browser or desktop
-  preference. Turn it on to request device location when enabled and when
-  opening the account menu. It grants no chat access. On Mac desktop, allow
+  **Profile location** has three choices on each device. **Off** disables
+  location lookup. **Nearby city** requests device location when enabled
+  and when opening the account menu. It grants no chat access. On Mac desktop, allow
   **Reflexio Location** when macOS asks. To change this later, open **System
   Settings → Privacy & Security → Location Services** and enable Reflexio
   Location, then select **Retry** in Reflexio. The signed helper requests
@@ -296,7 +317,7 @@ approval. It cannot undo changes already made.
   menu is open. Turning it off clears the label. If the device cannot get
   a fix within 10 km accuracy or no city matches, the menu shows the device
   or browser region as a three-letter country code when available.
-  **Show weather in profile** separately enables a request to
+  **City and weather** also enables a request to
   [Open-Meteo](https://open-meteo.com/) using the matched city center.
   The profile rounds current, low and high temperatures to whole degrees
   ([CC BY 4.0](https://open-meteo.com/en/licence)). Select the weather

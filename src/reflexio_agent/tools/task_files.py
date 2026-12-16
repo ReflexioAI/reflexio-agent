@@ -44,6 +44,7 @@ def read(content):
         "content": todo.getChildValue("description", ""),
         "done": status in ("COMPLETED", "CANCELLED")
         or (not status and "completed" in todo.contents),
+        "in_progress": status == "IN-PROCESS",
         "created_at": created.timestamp() if created else 0,
         "created": created.astimezone().date().isoformat() if created else "",
         "due": due.isoformat() if due else "",
@@ -130,6 +131,7 @@ def update(todo, op, data, now):
         if value:
             todo.add(key).value = value
 
+    put("sequence", str(int(todo.getChildValue("sequence", "0")) + 1))
     put("dtstamp", now)
     put("last-modified", now)
     for field, key in (
@@ -140,6 +142,8 @@ def update(todo, op, data, now):
     ):
         if field in data:
             put(key, data[field])
+    if "in_progress" in data:
+        put("status", "IN-PROCESS" if data["in_progress"] else "NEEDS-ACTION")
     if "priority" in data:
         put("priority", str(data["priority"]))
     if "flagged" in data:

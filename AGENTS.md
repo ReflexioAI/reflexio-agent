@@ -11,6 +11,13 @@ small. Before adding a built-in, ask what capability the agent needs to solve
 this class of requests. Reuse an existing capability when it suffices. Add a
 general mechanism to the core only when a local component needs it to work.
 
+Use the [capability guide](docs/design.md#capability-guide) to identify who
+owns each record, what the model interprets and what code must enforce.
+For each required guarantee, identify the check and
+what happens if it fails.
+
+Follow the [capability design principle](docs/design.md#extend-an-existing-capability-first) when proposing a new page, tool or integration.
+
 - Give the model factual runtime context, such as the formats the active client
   can display. A user's preferred card design belongs in their local instructions
   or skills.
@@ -52,6 +59,8 @@ blocker and keep the change open until verified.
 
 ## Desktop and web UI
 
+- Use the [shared page width](docs/ui-conventions.md#page-width) across pages
+  and view modes. Check alignment on desktop and mobile when switching views.
 - Before adding or changing a button, identify the states that affect the task
   and the action available in each. Consider empty, configured, loading, and
   error states, along with permissions and unsaved changes where relevant.

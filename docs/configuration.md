@@ -86,6 +86,14 @@ command that opens the profile migrates it automatically. Use
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
 
+The connected Notes folder holds Markdown, including optional `Inbox/`,
+`Topics/` and `Archive/` folders. The passage index lives in service memory.
+Enabling semantic search stores the model in the host Hugging Face cache.
+Changing folders clears that preference. Review dismissals and the draft
+suggestion preference live in browser storage. Removing the Notes page
+removes its installed view files. The standard package retains the factory
+view for offline restoration. The folder, settings and chat history survive.
+
 Notes and personal collections keep their own trash. Existing certificate paths,
 `personal-integrations.json` and unrecognized entries stay in place. Paired
 clients use the service computer's data. No manual move on the iPhone is needed.
@@ -96,3 +104,74 @@ before retrying. Check your data before discarding any copy. Update scripts that
 read internal paths. Avoid running older releases against an upgraded profile.
 To roll back, restore your complete pre-upgrade backup in a separate directory
 and point the older version there with `REFLEXIO_HOME`.
+
+## Calendar availability
+
+### Connected accounts
+
+On the host, open **Settings → Tasks → Connected calendars**. For another
+account, expand **Add account**. Pick a source if several are available,
+choose access and select **Connect**. Complete sign-in on the host.
+Each account starts with its current access level when reconnecting.
+Under **Manage account**, select one or more calendars and save. The
+default is the primary calendar. Reconnect to refresh the calendar list.
+Disconnect removes local state and the saved refresh credential. Revoke
+the provider grant separately in your Google or Microsoft account.
+
+- Availability only keeps time ranges and omits titles. Google uses free/busy.
+  Outlook requests basic access and selects timing and availability fields.
+- Read only adds event titles for Day, Week, meeting preparation and alerts.
+  Full workspace clients can see the same schedule. Limited clients cannot.
+- Manage events enables explicit host edits to individual timed events
+  without guests. Choose **New event** in Today or Calendar, or use
+  **Add to calendar** in task activity to copy a single occurrence.
+  The event is independent. Changing the task later leaves the event intact.
+  Planning, applying or undoing a plan never modifies external calendars.
+  Open an eligible event in Day or Week to edit or cancel it. Use the
+  provider for invitations, recurring series and all-day edits.
+
+The host checks for updates about every four minutes for a ten-week
+window beginning two Mondays before this week. Failed, out-of-range or
+stale data (over 15 minutes) stops planning. Use **Sync now** to retry.
+The host stores selected event times, identifiers, sync cursors and
+optional titles in its private profile. Avoid importing the same schedule twice.
+
+### Publisher setup
+
+Configure the agent server environment before starting the app. Users
+sign in with their own accounts. No user app registration is needed.
+
+- Enable Google Calendar API and register a desktop OAuth client. Set
+  `REFLEXIO_GOOGLE_CLIENT_ID` and `REFLEXIO_GOOGLE_CLIENT_SECRET`.
+  Separately, existing host `gog` calendar accounts are available without
+  this setup. The CLI retains its existing grant and can retrieve full
+  events even when Reflexio discards titles. Disconnect leaves that CLI
+  grant untouched.
+- Register a Microsoft public desktop client for personal and organizational
+  accounts with loopback redirect `http://localhost`. Set
+  `REFLEXIO_MICROSOFT_CLIENT_ID`. Support delegated offline access and
+  Calendars.ReadBasic, Calendars.Read or Calendars.ReadWrite as selected.
+  An organization may restrict user consent.
+- Native flows use PKCE, a loopback listener and the OS credential store.
+  Google event sync uses sync tokens and Outlook uses Graph delta on
+  the default calendar. Other sources refresh a bounded window.
+
+### Optional local files
+
+Create `calendars/` in the agent profile (normally
+`~/.reflexio-agent/calendars/`). Save or sync UTF-8 iCalendar files there
+using a local connector or calendar export. Use regular files ending in
+`.ics` up to 5 MB each. Replace files atomically when possible. Removing
+a copy removes its availability on refresh. Reflexio reads these files
+without modifying the source or logging into a calendar provider.
+
+Use VEVENT entries with a start and end or duration. All-day dates and
+daily, weekly, monthly and yearly recurrence are supported. Transparent and
+cancelled events leave time free. Invalid files or unsupported high-frequency
+rules block planning. Range overrides such as THISANDFUTURE also require
+a fresh export with individual occurrences. Alerts still use valid files.
+Times use the host clock. A meeting crossing a repeated daylight-saving
+hour conservatively reserves both possible local times. Full workspace users
+can see event titles and times. Asking the agent about availability or
+preparing a meeting can send those details to the configured AI provider.
+Limited task sharing excludes calendar and private planning data.

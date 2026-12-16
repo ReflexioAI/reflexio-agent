@@ -202,6 +202,16 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     p.get_by_role("button", name="Open settings").click()
     p.locator("#alertsNav").click()
     expect(p.locator("#alertJobs")).to_contain_text("org/test")
+    fields = p.locator("input:is([type=time], [type=date], [type=datetime-local])")
+    for theme, system in (("dark", "light"), ("light", "dark")):
+        p.emulate_media(color_scheme=system)
+        p.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        for field in fields.all():
+            expect(field).to_have_css("color-scheme", theme)
+    p.locator("#alert-enabled").uncheck()
+    expect(p.locator("#alert-sound")).to_be_hidden()
+    expect(p.locator("#alertJobs")).to_be_visible()
+    p.locator("#alert-enabled").check()
     p.locator("#alert-sound").uncheck()
     expect(p.locator("#alert-sound")).to_be_enabled()
     p.locator("#alertTest").click()
@@ -283,10 +293,38 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     master.uncheck()
     expect(master).to_be_enabled()
     expect(sound).to_be_disabled()
+    expect(sound).to_be_hidden()
+    expect(page.locator("#alertTest")).to_be_hidden()
+    expect(page.locator("#alertRecent")).to_be_hidden()
+    expect(page.locator("#alertJobs")).to_be_hidden()
     master.check()
+    expect(sound).to_be_visible()
+    page.locator("#alert-quiet").uncheck()
+    expect(page.locator("#alert-start")).to_be_hidden()
+    expect(page.get_by_label("Morning brief time")).to_be_visible()
+    page.locator("#alert-brief").uncheck()
+    expect(page.locator("#alert-end")).to_be_hidden()
+    page.locator("#alert-quiet").check()
+    expect(page.locator("#alert-start")).to_be_visible()
+    expect(page.locator("#alert-end")).to_be_visible()
     expect(sound).to_be_enabled()
-    page.route("**/notifications", lambda r: r.fulfill(status=400, json={}), times=1)
-    sound.uncheck()
+    # Hold the failed save until Playwright has observed the attempted change.
+    pending = []
+
+    def hold_save(route):
+        if route.request.post_data_json["action"] == "save":
+            pending.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/notifications", hold_save)
+    with page.expect_request(
+        lambda r: r.url.endswith("/notifications") and r.post_data_json["action"] == "save"
+    ):
+        sound.uncheck()
+    expect(sound).to_be_disabled()
+    pending.pop().fulfill(status=400, json={})
+    expect(page.locator("#alertStatus")).to_contain_text("Check your settings")
     expect(sound).to_be_checked()
     expect(sound).to_be_enabled()
     page.locator("#alertRefresh").click()
@@ -356,3 +394,80 @@ def test_phone_push(clock, monkeypatch, tmp_path):
     path.unlink()
     apple_push.send(token)
     assert len(calls) == 1
+
+
+@pytest.mark.unit
+def test_delegated_desktop_alerts(clock):
+    sid = str(uuid4())
+    alerts.delegated(sid, "Private", "Ready for review", "Draft")
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    (item,) = call()["alerts"]
+    assert (item["kind"], item["session"], item["body"]) == ("notice", sid, "")
+    assert not call()["alerts"]
+    call("save", changes={"previews": True})
+    for status in ("Needs approval", "Needs input", "Completed"):
+        alerts.delegated(sid, "Check", status, "Result")
+        (item,) = call()["alerts"]
+        assert item["kind"] == ("finished" if status == "Completed" else "notice")
+        assert status in item["body"] and "Result" in item["body"]
+    call("save", changes={"tasks": False})
+    alerts.delegated(sid, "Check", "Completed", "Result")
+    assert call("read")["recent"][0]["body"] == "Check · Completed\nResult"
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_review_does_not_replace_deadline(clock, monkeypatch):
+    day = "2027-01-06"
+    items = [dict(id="a", done=False, due=day, time="17:00", review_on=day, title="Draft")]
+    monkeypatch.setattr(alerts.task_store, "sidebar", lambda _: {"items": items})
+    call("save", changes={"brief": False})
+    clock.current += timedelta(hours=10)
+    assert call()["alerts"][0]["body"].endswith("Review · Draft")
+    clock.current += timedelta(hours=9)
+    assert call()["alerts"][0]["body"].endswith("overdue · Draft")
+
+
+@pytest.mark.unit
+def test_calendar_brief_and_checkins(clock, tmp_path):
+    cal = tmp_path / "calendars" / "day.ics"
+    cal.parent.mkdir()
+    cal.write_text(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270106T090000\n"
+        "SUMMARY:Demo\nDURATION:PT30M\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    assert "calendar blocks" in call()["alerts"][0]["body"]
+    clock.current += timedelta(minutes=30)
+    assert "Prepare" in call()["alerts"][0]["body"]
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=1)
+    assert "Follow up" in call()["alerts"][0]["body"]
+    cal.write_text("bad")
+    clock.current += timedelta(hours=1)
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_overnight_alerts_and_partial_calendar(clock, tmp_path):
+    folder = tmp_path / "calendars"
+    folder.mkdir()
+    (folder / "broken.ics").write_text("invalid")
+    events = "".join(
+        f"BEGIN:VEVENT\nDTSTART:20270106T001500\nSUMMARY:{i}{'x' * 190}"
+        "\nDURATION:PT15M\nEND:VEVENT\n"
+        for i in range(3)
+    )
+    (folder / "day.ics").write_text(
+        "BEGIN:VCALENDAR\n" + events + "BEGIN:VEVENT\n"
+        "DTSTART:20270105T234500\nDURATION:PT35M\nSUMMARY:Overnight\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    call("save", changes={"quiet": False, "brief": False})
+    clock.current = datetime(2027, 1, 5, 23, 45)
+    alerts = call()["alerts"]
+    assert alerts[0]["kind"] == "digest"
+    assert sum(a["body"].count("Prepare") for a in call("read")["recent"]) == 3
+    clock.current = datetime(2027, 1, 6, 0, 20)
+    assert call()["alerts"][0]["body"] == "Follow up · Overnight"

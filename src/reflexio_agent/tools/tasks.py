@@ -11,7 +11,8 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.tools import task_files
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.tools import task_files, task_progress
 from reflexio_agent.tools.task_files import WEEKDAYS
 
 
@@ -92,6 +93,8 @@ def _validated_fields(args):
     data = {}
     extra = details(args) if op in {"create", "edit", "schedule"} else {}
     if op in {"create", "edit"}:
+        extra.update(task_progress.fields(args))
+    if op in {"create", "edit"}:
         if "location" in args:
             if not isinstance(args["location"], str) or len(args["location"]) > 500:
                 raise ValueError("Invalid location.")
@@ -100,6 +103,10 @@ def _validated_fields(args):
             if not isinstance(args["archived"], bool):
                 raise ValueError("Invalid archive state.")
             extra["archived"] = args["archived"]
+        if "in_progress" in args:
+            if not isinstance(args["in_progress"], bool):
+                raise ValueError("Invalid task stage.")
+            data["in_progress"] = args["in_progress"]
         if "flagged" in args:
             if not isinstance(args["flagged"], bool):
                 raise ValueError("Invalid flag.")
@@ -157,9 +164,81 @@ class SharingDenied(PermissionError):
     pass
 
 
-def execute(args, check=None, session=None, *, paired=False):
-    data, extra = _validated_fields(args)
+SUGGESTIONS = {"suggestions": "list", "accept_suggestion": "accept", "dismiss": "dismiss"}
+DECISIONS = {
+    "clock_in",
+    "clock_out",
+    "reviewed",
+    "respond",
+    "approve",
+    "accept",
+    "skip",
+    "pause_run",
+}
+
+
+def planning_hours(options=None):
+    path = internal(home(), "task-hours.json")
+    if options is not None:
+        _save(
+            path,
+            {
+                k: options[k]
+                for k in ("from", "to", "busy", "buffer", "cap", "default")
+                if k in options
+            },
+        )
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def execute(args, check=None, session=None, *, paired=False, model=None):
     op = args["op"]
+    if paired and (op in SUGGESTIONS or op in {"suggest", "plan", "book", "undo_plan", "agenda"}):
+        raise SharingDenied
+    if op in ("book", "undo_plan"):
+        return _book(args, check)
+    if op in ("plan", "agenda"):
+        from reflexio_agent.tools.day_plan import plan
+
+        if check:
+            check()
+        fields = {**planning_hours(), "days": 7} if op == "agenda" else {}
+        result = plan(execute({"op": "list"})["items"], {**fields, **args}, model)
+        return result
+    if op in SUGGESTIONS:
+        from reflexio_agent.tools.task_assist import inbox
+
+        result = inbox(SUGGESTIONS[op], identity=args.get("id", ""), changes=args, check=check)
+        if not check:
+            return result
+        if op != "suggestions":
+            return {"action": op, "id": args["id"]}
+        drafts = [
+            {k: v for k, v in entry.items() if k in {"id", "source", "reason", "fields"}}
+            for entry in result["items"]
+        ]
+        return _page(drafts, args)
+    if op == "suggest" and session:
+        from reflexio_agent.tools.task_assist import inbox, suggestion
+
+        if check:
+            check()
+        entry = suggestion(
+            args,
+            {"session": session, "source": str(args.get("source", "Chat"))[:500]},
+            args.get("reason", ""),
+        )
+        inbox("add", [entry], check=check)
+        return {"suggested": True}
+    if op in DECISIONS:
+        if paired:
+            raise SharingDenied
+        if not args.get("revision"):
+            raise StaleTask("Refresh Tasks.")
+        data = {k: args[k] for k in ("run", "answer") if k in args}
+        extra = {}
+    else:
+        data, extra = _validated_fields(args)
     if op not in {"list", "create"}:
         identity = args.get("id")
         if not isinstance(identity, str) or not identity or len(identity) > 500:
@@ -181,27 +260,77 @@ def execute(args, check=None, session=None, *, paired=False):
         result = _apply(op, data, extra, args.get("revision"), check, paired=paired)
     if op == "list" and check:
         items = sorted(result["items"], key=lambda item: item["done"])
-        revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
-        offset = 0
-        if cursor := args.get("cursor"):
-            version, _, position = str(cursor).partition(":")
-            if version != revision or not position.isdecimal():
-                raise ValueError("The list changed. Read it again from the first page.")
-            offset = int(position)
-        page = []
-        length = 0
-        for item in items[offset : offset + 25]:
-            length += len(json.dumps(item, ensure_ascii=False))
-            if length > 12000 and page:
-                break
-            page.append(item)
-        end = offset + len(page)
-        return {
-            "skipped": result["skipped"],
-            "items": page,
-            "next_cursor": f"{revision}:{end}" if end < len(items) else None,
-        }
+        return {"skipped": result["skipped"], **_page(items, args)}
     return result
+
+
+def _page(items, args):
+    revision = hashlib.sha256(json.dumps(items).encode()).hexdigest()[:16]
+    offset = 0
+    if cursor := args.get("cursor"):
+        version, _, position = str(cursor).partition(":")
+        if version != revision or not position.isdecimal():
+            raise ValueError("The list changed. Read it again from the first page.")
+        offset = int(position)
+    page = []
+    length = 0
+    for item in items[offset : offset + 25]:
+        length += len(json.dumps(item, ensure_ascii=False))
+        if length > 12000 and page:
+            break
+        page.append(item)
+    end = offset + len(page)
+    return {
+        "items": page,
+        "next_cursor": f"{revision}:{end}" if end < len(items) else None,
+    }
+
+
+def _book(args, check):
+    """Change only private slot metadata. Commit the whole batch with one replace."""
+    from reflexio_agent.tools import day_plan
+
+    with FileLock(internal(home(), "tasks.lock")):
+        items = _apply("list", {}, {}, None, check)["items"]
+        path, store = _state()
+        if args["op"] == "undo_plan":
+            batch = args.get("batch")
+            selected = [
+                t for t in items if batch and (t.get("undo_slot") or {}).get("batch") == batch
+            ]
+            if not selected or len(selected) != selected[0]["undo_slot"]["count"]:
+                raise StaleTask("Refresh Tasks.")
+            for t in selected:
+                old = t["undo_slot"]
+                if t["revision"] != old["revision"] or t.get("timer") or t.get("locked"):
+                    raise StaleTask("Refresh Tasks.")
+                store[t["id"]].update(planned=old["planned"], block=old["block"], undo_slot=None)
+        else:
+            slots = args["slots"]
+            if not isinstance(slots, dict) or not slots:
+                raise ValueError("Specify slots.")
+            try:
+                day_plan.plan(items, args["options"], placements=slots, expected=args["snapshot"])
+            except day_plan.Changed as exc:
+                raise StaleTask("Refresh Tasks.") from exc
+            batch = str(uuid4())
+            for t in items:
+                if t["id"] in slots:
+                    slot = slots[t["id"]]
+                    old = dict(
+                        batch=batch,
+                        count=len(slots),
+                        revision=t["revision"],
+                        planned=t.get("planned", ""),
+                        block=t.get("block", 0),
+                    )
+                    store.setdefault(t["id"], {}).update(
+                        undo_slot=old, planned=slot["planned"], block=slot["minutes"]
+                    )
+        if check:
+            check()
+        _save(path, store)
+        return {"batch": batch}
 
 
 def _save(path, store):
@@ -218,12 +347,28 @@ def _state():
 def _apply(op, data, extra, revision, check, *, paired=False):
     path, store = _state()
     records, skipped = task_files.scan(check)
+    # A portable calendar client can finish a task without touching private state.
+    # Its actual end time is unknown. Keep the last confirmed total.
+    ended = False
+    for uid, meta in store.items():
+        if meta.get("timer") and uid in records and records[uid][0]["done"]:
+            meta["timer"] = ""
+            ended = True
+    if ended:
+        _save(path, store)
     if op == "list":
         items = []
         for uid, (item, _, _) in records.items():
             meta = store.get(uid, {})
             item.update({k: v for k, v in meta.items() if k != "assigned_revision"})
+            if not paired and not check and meta.get("state") == "Running" and meta.get("run"):
+                from contextlib import suppress
+
+                with suppress(OSError, ValueError):
+                    item["activity"] = (Session(meta["run"]).draft() or "")[-220:]
             if paired:
+                for key in task_progress.PRIVATE:
+                    item.pop(key, None)
                 item.pop("session", None)
                 item.pop("run", None)
             if source := item.get("session"):
@@ -243,11 +388,83 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     # A completion can schedule another run. Only the host can change delegated tasks.
     if paired and saved.get("owner") == "reflexio":
         raise StaleTask("Manage assigned tasks on the host.")
+    if "in_progress" in data and (
+        current.get("done") or saved.get("archived") or saved.get("owner") == "reflexio"
+    ):
+        raise StaleTask("Refresh Tasks.")
+    if op == "reviewed":
+        if not saved.get("review_on") or current["done"]:
+            raise StaleTask("Refresh Tasks.")
+        days = saved.get("review_days", 0)
+        extra.update(
+            review_on=(date.today() + timedelta(days=days)).isoformat() if days else "",
+            history=task_progress.log(saved, "Reviewed", str(data.get("answer", ""))),
+        )
+        op = "edit"
+    if (
+        extra.get("condition", saved.get("condition"))
+        and extra.get("owner", saved.get("owner")) == "reflexio"
+        and extra.get("repeat", current.get("repeat"))
+    ):
+        raise ValueError("Use the monitor interval instead of a repeat schedule.")
     for field in ("tags", "repeat"):
         if field in extra:
             data[field] = extra.pop(field)
+    if op == "pause_run":
+        if saved.get("state") != "Running" or saved.get("run") != data.get("run"):
+            raise StaleTask("Refresh Tasks.")
+        saved["pause_requested"] = True
+        _save(path, store)
+        TaskSession(saved["run"]).pause_signal.touch()
+        return {"action": op}
     if saved.get("state") == "Running" and op != "finish":
         raise StaleTask("Stop the task run before editing.")
+    if op in ("clock_in", "clock_out"):
+        if (
+            current["done"]
+            or saved.get("owner") == "reflexio"
+            or saved.get("archived")
+            or (saved.get("paused") and op == "clock_in")
+            or bool(saved.get("timer")) != (op == "clock_out")
+        ):
+            raise StaleTask("Refresh Tasks.")
+        if op == "clock_in":
+            if any(m.get("timer") and k in records for k, m in store.items()):
+                raise ValueError("Stop the current timer first.")
+            # A removed file must not resurrect a second timer when restored.
+            for meta in store.values():
+                if meta.get("timer"):
+                    meta["timer"] = ""
+            extra["timer"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        else:
+            extra.update(timer="", actual=task_progress.elapsed(saved))
+        op = "edit"
+    if saved.get("timer") and op == "complete":
+        extra["actual"] = task_progress.elapsed(saved)
+    if "actual" in extra:
+        # An explicit correction is the entire total through this instant.
+        extra["timer"] = ""
+        extra["spent"] = extra.pop("actual")
+        extra["history"] = task_progress.log(saved, "Minutes", str(extra["spent"]))
+    if "planned" in extra:
+        extra.update(undo_slot=None, block=0)
+    if extra.get("owner") == "reflexio" or extra.get("archived"):
+        extra.update(timer="", undo_slot=None)
+    if "progress" in extra and extra["progress"] != saved.get("progress", 0):
+        extra["history"] = task_progress.log(saved | extra, "Progress", str(extra["progress"]))
+    skip = op == "skip"
+    if skip:
+        if current.get("done") or not current.get("repeat"):
+            raise StaleTask("Refresh Tasks.")
+        op = "complete"
+    decision = op in ("respond", "approve", "accept")
+    if decision:
+        if saved.get("assigned_revision") != current["revision"] or current.get("done"):
+            raise StaleTask("Refresh Tasks.")
+        op = task_progress.decision(op, data, saved, extra)
+    if extra.get("owner") == "me":
+        extra.update(condition="", interval=0, reply="", review=False)
+    task_progress.validate(identity, saved, extra, records, store)
     if op == "finish":
         op = "complete"
     delegated = extra.get("owner", saved.get("owner")) == "reflexio"
@@ -257,12 +474,35 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     blocked = saved.get("state") == "Blocked"
     if retry and (not blocked or not delegated or data.pop("retry_run") != saved.get("run")):
         raise StaleTask("Refresh Tasks.")
-    if delegated and (retry or (not blocked and (extra.get("owner") or op == "reopen"))):
-        extra.update(state="Queued", run="")
+    if (
+        delegated
+        and not decision
+        and op in ("edit", "rename", "schedule")
+        and (
+            saved.get("reply")
+            or saved.get("state") in ("Needs input", "Needs approval", "Ready for review")
+        )
+        and (
+            any(value != current.get(k) for k, value in data.items() if k in current)
+            or any(
+                k in extra and extra[k] != saved.get(k)
+                for k in ("subtasks", "after", "condition", "context")
+            )
+        )
+    ):
+        extra.update(state="Blocked", reply="", report="")
+    elif delegated and (
+        retry
+        or (
+            not blocked
+            and ((extra.get("owner") and saved.get("owner") != "reflexio") or op == "reopen")
+        )
+    ):
+        extra.update(state="Queued", run="", reply="", report="", pause_requested=False)
         if current.get("done") and op != "reopen":
             raise StaleTask("Refresh Tasks.")
     elif not delegated and "owner" in extra:
-        extra.update(state="", start="", assigned_revision="", run="")
+        extra.update(state="", start="", assigned_revision="", run="", report="")
     elif delegated and saved.get("assigned_revision") != current["revision"]:
         # An outside app can change any field, including the recurrence or the instructions.
         # An ordinary edit must not implicitly authorize the new version.
@@ -270,6 +510,8 @@ def _apply(op, data, extra, revision, check, *, paired=False):
 
     advance = op == "complete" and current.get("repeat")
     reschedule = op == "edit" and ("due" in data or "time" in data or data.get("repeat"))
+    if op == "complete" and not current.get("done"):
+        task_progress.advance(saved, extra, current, skip, occurrence)
     if advance or reschedule:
         data.setdefault("time", current["time"])
         if reschedule:
@@ -288,14 +530,21 @@ def _apply(op, data, extra, revision, check, *, paired=False):
             data["due"] = occurrence(current["repeat"], max(date.today(), due) + timedelta(days=1))
             if delegated and not blocked and extra.get("state") != "Blocked":
                 clock = (saved.get("start") or "T" + (data["time"] or "00:00")).split("T")[1]
-                extra.update(state="Queued", start=data["due"] + "T" + clock)
+                extra.update(state="Queued", start=data["due"] + "T" + clock, report="", run="")
             extra["subtasks"] = [dict(task, done=False) for task in saved.get("subtasks", [])]
+            if current.get("in_progress"):
+                data["in_progress"] = False
             op = "schedule"
     if delegated and op == "complete":
         extra["state"] = "Completed"
     if check:
         check()
     identity, version = task_files.save(record, op, data)
+    if advance and not skip:
+        # A dependency on a routine waits for its next real completion.
+        for dependent in store.values():
+            if dependent.get("after") == identity:
+                dependent.pop("after")
     if delegated and op != "delete":
         extra["assigned_revision"] = version
     if op == "delete":
@@ -321,6 +570,7 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             "location",
             "priority",
             "flagged",
+            "in_progress",
             "expected",
             "revision",
         }
@@ -331,12 +581,18 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             raise SharingDenied
         if action in {"edit", "complete", "reopen"} and not (fields or {}).get("revision"):
             raise StaleTask("Refresh Tasks.")
+    if action in DECISIONS or action in SUGGESTIONS or action in ("book", "undo_plan", "agenda"):
+        return execute({**(fields or {}), "op": action, "id": item_id}, paired=paired)
     if action == "download":
         return task_files.download(item_id)
     if action == "folder":
         return {"folder": str(home() / "tasks")}
     if action == "read":
-        return {**execute({"op": "list"}, paired=paired), "today": date.today().isoformat()}
+        return {
+            **execute({"op": "list"}, paired=paired),
+            "today": date.today().isoformat(),
+            "now": datetime.now().isoformat(timespec="minutes"),
+        }
     if action not in {"create", "edit", "complete", "reopen", "delete"}:
         raise ValueError("Unknown task action.")
     args = {**(fields or {}), "op": action, "id": item_id}
@@ -345,9 +601,20 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
     return execute(args, paired=paired)
 
 
+class TaskSession(Session):
+    """A pause can arrive before the engine allocates its turn ID."""
+
+    @property
+    def pause_signal(self):
+        return self.path / "task-paused"
+
+    def cancelled(self, run):
+        return self.pause_signal.exists() or super().cancelled(run)
+
+
 def work_once(perform):
     with FileLock(internal(home(), "task-worker.lock"), timeout=0):
-        _work_once(perform)
+        return _work_once(perform)
 
 
 def _work_once(perform):
@@ -356,53 +623,109 @@ def _work_once(perform):
     with lock:
         path, store = _state()
         now = datetime.now().isoformat(timespec="minutes")
+        files = None
         for identity, record in store.items():
             if (
                 record.get("archived")
+                or record.get("paused")
+                or record.get("until", "") > now[:10]
                 or record.get("owner") != "reflexio"
                 or record.get("state")
                 not in (
                     "Running",
                     "Queued",
+                    "Monitoring",
                 )
             ):
                 continue
             if record["state"] == "Running":
+                record.pop("pause_requested", None)
                 # A previous service exited mid-run. Never replay possible side effects.
                 record["state"] = "Blocked"
                 _save(path, store)
                 continue
             if record.get("start", "") > now:
                 continue
-            files, _ = task_files.scan()
+            if files is None:
+                files, _ = task_files.scan()
             current = files[identity][0] if identity in files else None
             if not current or current["done"] or record["assigned_revision"] != current["revision"]:
                 record["state"] = "Blocked"
                 _save(path, store)
                 continue
-            run_id = str(uuid4())
+            dependency = record.get("after")
+            if dependency and (dependency not in files or not files[dependency][0]["done"]):
+                continue
+            # A follow-up is another turn in the same isolated session. The engine
+            # still allocates a fresh turn ID, including its own cancellation marker.
+            run_id = (record.get("run") if record.get("reply") else None) or str(uuid4())
+            # Clear the previous pause only while claiming a new turn under the task lock.
+            if record.get("reply"):
+                try:
+                    TaskSession(run_id).pause_signal.unlink(missing_ok=True)
+                except (ValueError, OSError):
+                    record["state"] = "Blocked"
+                    _save(path, store)
+                    continue
             record.update(state="Running", run=run_id)
             _save(path, store)
             break
         else:
             return
-    completed = False
+    state, report = "Blocked", ""
     try:
-        completed = perform(run_id, {**current, "subtasks": record.get("subtasks", [])})
+        context = {
+            key: record[key]
+            for key in ("subtasks", "context", "review", "condition", "reply", "report")
+            if key in record
+        }
+        result = perform(run_id, {**current, **context})
+        if isinstance(result, tuple):
+            state, report = result
+        elif result:
+            state = "Completed"
     finally:
         with lock:
             path, store = _state()
-            if completed:
+            entry = store[identity]
+            if entry.pop("pause_requested", False):
+                state = "Paused"
+            if state not in ("Completed", "Paused", "Blocked"):
+                latest = task_files.scan()[0].get(identity)
+                if not latest or latest[0]["revision"] != current["revision"]:
+                    state = "Blocked"
+            entry.update(
+                report=report[:8000],
+                history=task_progress.log(
+                    entry, "Result" if state == "Completed" else state, report, run_id
+                ),
+            )
+            if state == "Completed":
                 try:
-                    _apply("finish", {"id": identity}, {}, current["revision"], None)
-                except StaleTask:
-                    completed = False
-            if not completed:
-                store[identity]["state"] = "Blocked"
+                    _apply(
+                        "finish",
+                        {"id": identity},
+                        {"report": entry["report"], "history": entry["history"]},
+                        current["revision"],
+                        None,
+                    )
+                except (ValueError, OSError):
+                    state = "Blocked"
+            if state != "Completed":
+                entry["state"] = state
+                entry["reply"] = ""
+                if state == "Monitoring":
+                    next_check = datetime.now() + timedelta(minutes=entry["interval"])
+                    entry.update(start=next_check.isoformat(timespec="minutes"), reply="")
                 _save(path, store)
+    if state in ("Needs input", "Needs approval", "Ready for review") or (
+        state == "Completed" and record.get("condition")
+    ):
+        return run_id, current["title"], state, report
+    return None
 
 
-def parse_task(text, requests):
+def parse_task(text, requests, *, single=False) -> dict:
     if not text.strip() or len(text) > 500:
         raise ValueError("Invalid task.")
     prompt = (
@@ -412,11 +735,23 @@ def parse_task(text, requests):
         "content (additional details), location, tags (array of strings), priority (1 high, "
         "5 medium, 9 low), due (YYYY-MM-DD), time (HH:MM, 24 hour), repeat (daily, weekdays, "
         "weekends or lowercase English weekday). Resolve relative dates. For time alone use "
-        "the next occurrence. Omit due for routines without an explicit start date."
+        "the next occurrence. Omit due for routines without an explicit start date. "
     )
+    if not single:
+        prompt += (
+            'For multiple distinct tasks only return {"tasks":[task objects]}. Honor corrections.'
+        )
     result = requests.ask(
         [{"role": "system", "content": prompt}, {"role": "user", "content": text}], "task_parse"
     )
+    if result.get("tasks"):
+        if single:
+            raise ValueError("Review the configured task before saving.")
+        from reflexio_agent.tools.task_assist import inbox, suggestion
+
+        return inbox(
+            "add", [suggestion(row, {"source": "Capture"}, text) for row in result["tasks"][:20]]
+        )
     fields = {
         key: result[key]
         for key in ("title", "content", "location", "tags", "priority", "due", "time", "repeat")
