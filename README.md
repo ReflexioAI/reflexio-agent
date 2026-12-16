@@ -270,12 +270,30 @@ target, vacation end date, note path, measurable goal or review schedule.
 Use **Mark reviewed** to record feedback and advance the review date.
 **Skip once** advances a routine without counting a completion.
 
-Use **Today → Plan my day** to propose blocks around busy intervals or
-one-off calendar events from an ICS file. Enter recurring meetings manually.
-The planner uses the host clock, deadlines, priority, location and typical
-duration. Optional written preferences ask your AI provider to rank work.
-Review and edit the proposed times before applying. No calendar events or
-deadlines change. Planning a time does not start a delegated run.
+Open **Today** for available time, work that fits, decisions and risks.
+Use **Plan my day** to preview today or the next seven days. Previewing
+saves your working hours, daily limit, meeting buffer, busy intervals and
+default estimate for the profile. Written preferences optionally ask your
+AI provider to rank eligible work. Edit proposed times before applying.
+**Undo plan** restores the last unchanged batch while this page is open.
+Saved plans preserve deadlines and never assign work.
+
+In **Calendar**, choose **Week** or **Day**. Drag a personal task to a free
+hour or use **Task activity → Planned time** for precise placement. Lock a
+planned time in the editor to protect it. For flexible routines set the
+earliest start, preferred time, finish limit, minimum minutes and weekly
+target. The planner schedules the current occurrence. Complete or skip it
+to advance. **Start timer** and **Stop timer** track personal work in Task
+activity. Correcting **Minutes spent** stops the timer and sets the total.
+Prior completions with
+matching tags inform estimates when you leave estimated minutes blank.
+
+Supply availability with a one-off .ics file or refresh local copies in
+[the calendar folder](docs/configuration.md#calendar-availability). Open
+a meeting to prepare with your AI provider or find suggested follow-ups
+from your notes. Desktop briefings and check-ins follow notification
+preferences and quiet hours. Ask in chat “What fits now and what can I
+delegate?” to review the same schedule.
 
 ### Storage and delegated work
 

@@ -231,3 +231,23 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
   #taskGroups .task-lane li { align-items: start; }
   #taskGroups .task-lane .task-more { margin-top: -10px; }
 }
+
+#taskActions, .day-brief { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; }
+#taskActions[hidden] { display:none; }
+.day-brief { margin:8px 0 18px; font-size:.86rem; color:var(--subtle); }
+.day-brief button { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; max-width:100%; }
+.time-grid {
+  position:relative; display:grid; grid-template-columns:52px repeat(var(--days), minmax(92px,1fr));
+  overflow:auto; max-height:44vh; background:var(--card); border:1px solid var(--line);
+  border-radius:12px; margin-top:12px; font-variant-numeric:tabular-nums;
+}
+.time-grid > * { min-width:0; padding:4px; border-bottom:1px solid var(--line); }
+.time-grid small { color:var(--subtle); font-size:.74rem; background:var(--card); }
+.time-grid small:first-child, .time-grid small.hour { position:sticky; left:0; z-index:1; }
+.time-grid small:not(.hour) { position:sticky; top:0; z-index:2; }
+.time-grid div { border-inline-start:1px solid var(--line); min-height:40px; }
+.time-grid .occupied { background:var(--accent); }
+.time-grid .working { background:color-mix(in srgb,var(--ring) 16%,var(--card)); }
+.time-grid .drop-target {background:var(--accent);}
+#tasks .time-grid button { width:100%; padding:1px; font-size:.75rem; text-align:start; border:0; background:none; overflow-wrap:anywhere; white-space:normal; }
+.time-grid small:first-child { z-index:3; }

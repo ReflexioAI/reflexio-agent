@@ -1261,10 +1261,10 @@ def serve(
                             else session_notes.single_request(secret, settings(), lambda: None)
                         )
                         if action == "plan":
-                            return self.reply(
-                                200,
-                                tasks.execute({**fields, "op": "plan"}, model=model),
-                            )
+                            preview = tasks.execute({**fields, "op": "plan"}, model=model)
+                            if fields.get("remember"):
+                                tasks.planning_hours(fields)
+                            return self.reply(200, preview)
                         result = (
                             task_assist.advise if action == "advise" else task_assist.propose
                         )(fields, model)
@@ -1288,6 +1288,17 @@ def serve(
                     args.get("fields"),
                     paired=not access.workspace,
                 )
+                if action == "read" and access.workspace and "planning" in args:
+                    from reflexio_agent.tools import day_plan
+
+                    try:
+                        result["hours"] = tasks.planning_hours()
+                        result["outlook"] = day_plan.plan(
+                            result["items"],
+                            {**result["hours"], "week": args["planning"].get("week"), "days": 7},
+                        )
+                    except (ValueError, OSError, TypeError, AttributeError, OverflowError):
+                        result["outlook"] = {"unavailable": True}
                 if args["action"] == "folder":
                     result["sharing"] = tasks.sharing()
                 if args["action"] == "read" and not access.administer:

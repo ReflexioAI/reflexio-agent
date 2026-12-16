@@ -104,3 +104,23 @@ before retrying. Check your data before discarding any copy. Update scripts that
 read internal paths. Avoid running older releases against an upgraded profile.
 To roll back, restore your complete pre-upgrade backup in a separate directory
 and point the older version there with `REFLEXIO_HOME`.
+
+## Calendar availability
+
+Create `calendars/` in the agent profile (normally
+`~/.reflexio-agent/calendars/`). Save or sync UTF-8 iCalendar files there
+using a local connector or calendar export. Use regular files ending in
+`.ics` up to 5 MB each. Replace files atomically when possible. Removing
+a copy removes its availability on refresh. Reflexio reads these files
+without modifying the source or logging into a calendar provider.
+
+Use VEVENT entries with a start and end or duration. All-day dates and
+daily, weekly, monthly and yearly recurrence are supported. Transparent and
+cancelled events leave time free. Invalid files or unsupported high-frequency
+rules block planning. Range overrides such as THISANDFUTURE also require
+a fresh export with individual occurrences. Alerts still use valid files.
+Times use the host clock. A meeting crossing a repeated daylight-saving
+hour conservatively reserves both possible local times. Full workspace users
+can see event titles and times. Asking the agent about availability or
+preparing a meeting can send those details to the configured AI provider.
+Limited task sharing excludes calendar and private planning data.

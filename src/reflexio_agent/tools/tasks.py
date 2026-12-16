@@ -165,19 +165,46 @@ class SharingDenied(PermissionError):
 
 
 SUGGESTIONS = {"suggestions": "list", "accept_suggestion": "accept", "dismiss": "dismiss"}
-DECISIONS = {"reviewed", "respond", "approve", "accept", "skip", "pause_run"}
+DECISIONS = {
+    "clock_in",
+    "clock_out",
+    "reviewed",
+    "respond",
+    "approve",
+    "accept",
+    "skip",
+    "pause_run",
+}
+
+
+def planning_hours(options=None):
+    path = internal(home(), "task-hours.json")
+    if options is not None:
+        _save(
+            path,
+            {
+                k: options[k]
+                for k in ("from", "to", "busy", "buffer", "cap", "default")
+                if k in options
+            },
+        )
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def execute(args, check=None, session=None, *, paired=False, model=None):
     op = args["op"]
-    if paired and (op in SUGGESTIONS or op in {"suggest", "plan"}):
+    if paired and (op in SUGGESTIONS or op in {"suggest", "plan", "book", "undo_plan", "agenda"}):
         raise SharingDenied
-    if op == "plan":
+    if op in ("book", "undo_plan"):
+        return _book(args, check)
+    if op in ("plan", "agenda"):
         from reflexio_agent.tools.day_plan import plan
 
         if check:
             check()
-        return plan(execute({"op": "list"})["items"], {"default": 30, **args}, model)
+        fields = {**planning_hours(), "days": 7} if op == "agenda" else {}
+        result = plan(execute({"op": "list"})["items"], {**fields, **args}, model)
+        return result
     if op in SUGGESTIONS:
         from reflexio_agent.tools.task_assist import inbox
 
@@ -259,6 +286,53 @@ def _page(items, args):
     }
 
 
+def _book(args, check):
+    """Change only private slot metadata. Commit the whole batch with one replace."""
+    from reflexio_agent.tools import day_plan
+
+    with FileLock(internal(home(), "tasks.lock")):
+        items = _apply("list", {}, {}, None, check)["items"]
+        path, store = _state()
+        if args["op"] == "undo_plan":
+            batch = args.get("batch")
+            selected = [
+                t for t in items if batch and (t.get("undo_slot") or {}).get("batch") == batch
+            ]
+            if not selected or len(selected) != selected[0]["undo_slot"]["count"]:
+                raise StaleTask("Refresh Tasks.")
+            for t in selected:
+                old = t["undo_slot"]
+                if t["revision"] != old["revision"] or t.get("timer") or t.get("locked"):
+                    raise StaleTask("Refresh Tasks.")
+                store[t["id"]].update(planned=old["planned"], block=old["block"], undo_slot=None)
+        else:
+            slots = args["slots"]
+            if not isinstance(slots, dict) or not slots:
+                raise ValueError("Specify slots.")
+            try:
+                day_plan.plan(items, args["options"], placements=slots, expected=args["snapshot"])
+            except day_plan.Changed as exc:
+                raise StaleTask("Refresh Tasks.") from exc
+            batch = str(uuid4())
+            for t in items:
+                if t["id"] in slots:
+                    slot = slots[t["id"]]
+                    old = dict(
+                        batch=batch,
+                        count=len(slots),
+                        revision=t["revision"],
+                        planned=t.get("planned", ""),
+                        block=t.get("block", 0),
+                    )
+                    store.setdefault(t["id"], {}).update(
+                        undo_slot=old, planned=slot["planned"], block=slot["minutes"]
+                    )
+        if check:
+            check()
+        _save(path, store)
+        return {"batch": batch}
+
+
 def _save(path, store):
     with NamedTemporaryFile("w", dir=path.parent, delete=False) as temp:
         json.dump(store, temp)
@@ -273,6 +347,15 @@ def _state():
 def _apply(op, data, extra, revision, check, *, paired=False):
     path, store = _state()
     records, skipped = task_files.scan(check)
+    # A portable calendar client can finish a task without touching private state.
+    # Its actual end time is unknown. Keep the last confirmed total.
+    ended = False
+    for uid, meta in store.items():
+        if meta.get("timer") and uid in records and records[uid][0]["done"]:
+            meta["timer"] = ""
+            ended = True
+    if ended:
+        _save(path, store)
     if op == "list":
         items = []
         for uid, (item, _, _) in records.items():
@@ -336,8 +419,37 @@ def _apply(op, data, extra, revision, check, *, paired=False):
         return {"action": op}
     if saved.get("state") == "Running" and op != "finish":
         raise StaleTask("Stop the task run before editing.")
+    if op in ("clock_in", "clock_out"):
+        if (
+            current["done"]
+            or saved.get("owner") == "reflexio"
+            or saved.get("archived")
+            or (saved.get("paused") and op == "clock_in")
+            or bool(saved.get("timer")) != (op == "clock_out")
+        ):
+            raise StaleTask("Refresh Tasks.")
+        if op == "clock_in":
+            if any(m.get("timer") and k in records for k, m in store.items()):
+                raise ValueError("Stop the current timer first.")
+            # A removed file must not resurrect a second timer when restored.
+            for meta in store.values():
+                if meta.get("timer"):
+                    meta["timer"] = ""
+            extra["timer"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        else:
+            extra.update(timer="", actual=task_progress.elapsed(saved))
+        op = "edit"
+    if saved.get("timer") and op == "complete":
+        extra["actual"] = task_progress.elapsed(saved)
     if "actual" in extra:
-        extra["history"] = task_progress.log(saved, "Minutes", str(extra.pop("actual")))
+        # An explicit correction is the entire total through this instant.
+        extra["timer"] = ""
+        extra["spent"] = extra.pop("actual")
+        extra["history"] = task_progress.log(saved, "Minutes", str(extra["spent"]))
+    if "planned" in extra:
+        extra.update(undo_slot=None, block=0)
+    if extra.get("owner") == "reflexio" or extra.get("archived"):
+        extra.update(timer="", undo_slot=None)
     if "progress" in extra and extra["progress"] != saved.get("progress", 0):
         extra["history"] = task_progress.log(saved | extra, "Progress", str(extra["progress"]))
     skip = op == "skip"
@@ -469,7 +581,7 @@ def sidebar(action, title="", item_id="", fields=None, *, paired=False) -> dict:
             raise SharingDenied
         if action in {"edit", "complete", "reopen"} and not (fields or {}).get("revision"):
             raise StaleTask("Refresh Tasks.")
-    if action in DECISIONS or action in SUGGESTIONS:
+    if action in DECISIONS or action in SUGGESTIONS or action in ("book", "undo_plan", "agenda"):
         return execute({**(fields or {}), "op": action, "id": item_id}, paired=paired)
     if action == "download":
         return task_files.download(item_id)

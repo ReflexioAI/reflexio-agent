@@ -404,3 +404,47 @@ def test_review_does_not_replace_deadline(clock, monkeypatch):
     assert call()["alerts"][0]["body"].endswith("Review · Draft")
     clock.current += timedelta(hours=9)
     assert call()["alerts"][0]["body"].endswith("overdue · Draft")
+
+
+@pytest.mark.unit
+def test_calendar_brief_and_checkins(clock, tmp_path):
+    cal = tmp_path / "calendars" / "day.ics"
+    cal.parent.mkdir()
+    cal.write_text(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270106T090000\n"
+        "SUMMARY:Demo\nDURATION:PT30M\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=10)
+    assert "calendar blocks" in call()["alerts"][0]["body"]
+    clock.current += timedelta(minutes=30)
+    assert "Prepare" in call()["alerts"][0]["body"]
+    assert not call()["alerts"]
+    clock.current += timedelta(hours=1)
+    assert "Follow up" in call()["alerts"][0]["body"]
+    cal.write_text("bad")
+    clock.current += timedelta(hours=1)
+    assert not call()["alerts"]
+
+
+@pytest.mark.unit
+def test_overnight_alerts_and_partial_calendar(clock, tmp_path):
+    folder = tmp_path / "calendars"
+    folder.mkdir()
+    (folder / "broken.ics").write_text("invalid")
+    events = "".join(
+        f"BEGIN:VEVENT\nDTSTART:20270106T001500\nSUMMARY:{i}{'x' * 190}"
+        "\nDURATION:PT15M\nEND:VEVENT\n"
+        for i in range(3)
+    )
+    (folder / "day.ics").write_text(
+        "BEGIN:VCALENDAR\n" + events + "BEGIN:VEVENT\n"
+        "DTSTART:20270105T234500\nDURATION:PT35M\nSUMMARY:Overnight\nEND:VEVENT\nEND:VCALENDAR"
+    )
+    call("save", changes={"quiet": False, "brief": False})
+    clock.current = datetime(2027, 1, 5, 23, 45)
+    alerts = call()["alerts"]
+    assert alerts[0]["kind"] == "digest"
+    assert sum(a["body"].count("Prepare") for a in call("read")["recent"]) == 3
+    clock.current = datetime(2027, 1, 6, 0, 20)
+    assert call()["alerts"][0]["body"] == "Follow up · Overnight"

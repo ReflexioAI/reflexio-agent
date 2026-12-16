@@ -214,6 +214,11 @@ target and suggest one adjustment and one next action based on related work.
 Never claim actions taken."""
     if model is None:
         raise ValueError("Connect a model for task advice.")
+    if data.get("meeting"):
+        prompt += (
+            " Prepare a meeting brief from the supplied notes and event. Give an agenda, "
+            "questions and potential follow-ups. Clearly distinguish proposals from decisions."
+        )
     if data.get("include_memory"):
         from reflexio_agent.context import Catalog
 

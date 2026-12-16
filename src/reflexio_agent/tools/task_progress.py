@@ -6,6 +6,7 @@ NUMBERS = {
     "actual": 1440,
     "minutes": 1440,
     "weekly": 7,
+    "minimum": 1440,
     "review_days": 365,
     "target": 10**9,
     "progress": 10**9,
@@ -20,13 +21,30 @@ TEXT = {
     "note": 500,
     "context": 2000,
     "planned": 16,
+    "flex_from": 5,
+    "flex_to": 5,
+    "preferred": 5,
     "until": 10,
     "review_on": 10,
 }
 PRIVATE = (
     set(NUMBERS)
     | set(TEXT)
-    | {"history", "paused", "reply", "report", "review", "pause_requested", "matched", "source_id"}
+    | {
+        "history",
+        "paused",
+        "reply",
+        "report",
+        "review",
+        "pause_requested",
+        "matched",
+        "source_id",
+        "block",
+        "undo_slot",
+        "timer",
+        "spent",
+        "locked",
+    }
 )
 
 
@@ -47,10 +65,12 @@ def fields(args):
                 raise ValueError(key)
             if value and key in ("until", "review_on"):
                 value = date.fromisoformat(value).isoformat()
+            if value and key in ("flex_from", "flex_to", "preferred"):
+                value = datetime.strptime(value, "%H:%M").strftime("%H:%M")
             if value and key == "planned":
                 value = datetime.strptime(value, "%Y-%m-%dT%H:%M").isoformat(timespec="minutes")
             result[key] = value.strip()
-    for key in ("review", "paused"):
+    for key in ("review", "paused", "locked"):
         if key in args:
             if type(args[key]) is not bool:
                 raise ValueError(key)
@@ -60,6 +80,10 @@ def fields(args):
 
 def validate(identity, saved, changes, records, store):
     meta = saved | changes
+    if meta.get("flex_from") and meta.get("flex_to") and meta["flex_from"] >= meta["flex_to"]:
+        raise ValueError("Invalid window")
+    if meta.get("locked") and not meta.get("planned"):
+        raise ValueError("Choose a planned time to lock.")
     for key in ("parent", "after"):
         if key not in changes or not changes[key]:
             continue
@@ -99,7 +123,16 @@ def advance(saved, changes, current, skip, next_date):
                 break
             history = log({"history": history}, "Missed", missed)
             day = date.fromisoformat(missed)
-    changes.update(history=history, planned="", reply="")
+    changes.update(
+        history=history,
+        planned="",
+        reply="",
+        locked=False,
+        block=0,
+        timer="",
+        spent=0,
+        undo_slot=None,
+    )
 
 
 def decision(action, data, saved, changes):
@@ -152,3 +185,8 @@ def outcome(message, ok, item):
     elif marker != "TASK_COMPLETED":
         return "Blocked", message
     return ("Ready for review" if item.get("review") else "Completed"), body
+
+
+def elapsed(saved):
+    seconds = datetime.now().timestamp() - datetime.fromisoformat(saved["timer"]).timestamp()
+    return min(1440, saved.get("spent", 0) + max(1, round(seconds / 60)))

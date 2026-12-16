@@ -163,6 +163,13 @@ and child tasks in **Task activity**. Keep AI changes reviewable and make
 delegation explicit. Pause background list updates during edits, dialogs
 and menu interaction. Keep modal dialogs outside the page visibility class.
 
+Keep additional schedules inside Calendar. Preserve the task identity and
+give drag actions a keyboard and touch alternative. Show existing and
+proposed times together when moving work. Separate occupied time from
+editable blocks and leave unscheduled work visible. Put exceptions and
+recommendations in Today. A suggestion must leave the decision to apply,
+delegate or accept clearly visible.
+
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
 In Settings → Devices, show the [current connection](images/workspace-phone.png)
 on paired clients and [approval controls](images/workspace-host.png) on the host.
