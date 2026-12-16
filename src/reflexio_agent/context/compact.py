@@ -112,13 +112,23 @@ class Results:
     def __init__(self):
         self.items = {}
 
-    def attachment(self, text, space):
-        if not isinstance(text, str) or tokens(text) <= space:
+    def attachment(self, text, space, prefix="file"):
+        if isinstance(text, list):
+            remaining = space - 2048 * sum(part["type"] != "text" for part in text)
+            parts = []
+            for i, part in enumerate(text):
+                if part["type"] == "text":
+                    value = self.attachment(part["text"], remaining, f"file{i}-")
+                    remaining -= tokens(value)
+                    part = dict(part, text=value)
+                parts.append(part)
+            return parts
+        if tokens(text) <= space:
             return text
 
         def offload(match):
             value = match.group()
-            ref = f"file{match.start()}"
+            ref = f"{prefix}{match.start()}"
             self.items[ref] = value
             return f"[Attached file ref={ref}, {len(value)} characters. Use read_result.]"
 
@@ -158,16 +168,21 @@ class Results:
             ):
                 space -= size
                 continue
+            # Equal results can come from different operations.
+            action_ref = f"a{index}"
+            self.items[action_ref] = action["content"]
             self.items[ref] = raw
             offloaded.append(ref)
             if index != indices[-1] and (duplicate or pressure >= 85 or size > space):
                 messages[index - 1 : index + 1] = [None, None]
-                receipts.append([tool, ref])
+                receipts.append([tool, action_ref, ref])
                 continue
             brief = "Tool observation: " + encode(
                 [{"ref": ref, "length": len(raw), "preview": raw[:240], "end": raw[-140:]}]
             )
-            messages[index - 1] = dict(action, content=encode({"tool": tool, "args": "omitted"}))
+            messages[index - 1] = dict(
+                action, content=encode({"tool": tool, "action_ref": action_ref})
+            )
             messages[index] = dict(
                 observation,
                 content=brief if isinstance(body, str) else [dict(body[0], text=brief), *body[1:]],

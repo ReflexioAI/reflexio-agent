@@ -279,3 +279,33 @@ def test_no_checkpoint_revives_an_instruction_without_its_correction():
     )
     assert not history.render(0, 90)[0]
     assert not history.latest(0, 90)
+
+
+def test_distinct_actions_with_identical_results_are_recoverable():
+    b, m = build()
+    for command in ("first", "second", "third"):
+        observe(b, m, "same" * 4000)
+        m[-2]["content"] = json.dumps({"tool": "shell", "args": {"script": command}})
+    payload, _ = b.build(m)
+    assert '["shell", "a4", "r8"]' in payload[1]["content"]
+    assert '["shell", "a6", "r8"]' in payload[1]["content"]
+    assert json.loads(payload[-2]["content"])["action_ref"] == "a8"
+    for i in (4, 6, 8):
+        assert b.results.read({"ref": f"a{i}"})["text"] == m[i - 1]["content"]
+    assert "error" in Results().read({"ref": "a4"})
+
+
+def test_image_and_large_document_keep_both_sources():
+    b, m = build()
+    image = {"type": "image_url", "image_url": {"url": "example"}}
+    m[2]["content"] = [
+        {"type": "text", "text": "Read" + document_section("doc", "x" * 8500 + "CEDAR")},
+        {"type": "text", "text": "Image label"},
+        image,
+    ]
+    payload, report = b.build(m)
+    parts = payload[2]["content"]
+    assert parts[1:] == m[2]["content"][1:]
+    assert parts[0]["text"].startswith("Read\n\n[Attached file ref=file0-6")
+    assert "CEDAR" in b.results.read({"ref": "file0-6", "offset": 8400})["text"]
+    assert 2048 < report["estimated"] <= b.budget.available
