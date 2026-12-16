@@ -39,6 +39,7 @@ class Capabilities:
     phone_time: str = ""
     notifications: bool = False
     task_access: bool = False
+    chat_recall: bool = False
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -58,6 +59,7 @@ class Capabilities:
             notifications=False,
             interface_commands=False,
             task_access=False,
+            chat_recall=False,
         )
 
 

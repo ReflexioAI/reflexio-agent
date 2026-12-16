@@ -204,3 +204,28 @@ def test_cli_keeps_workflow_state_local(env, monkeypatch, capsys):
     reply = json.loads(capsys.readouterr().out)
     assert reply["events"][0]["data"] is None
     assert "private result" in Session(reply["session"]).log.read_text()
+
+
+@pytest.mark.docker
+@pytest.mark.integration
+def test_workflow_runs_standalone_tool_without_workspace(env):
+    path = env.session.path.parent.parent / "tools" / "upper"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(
+        "#!/usr/bin/env python3\nimport sys,os\n"
+        "assert not os.listdir('.')\nprint(sys.argv[1].upper())\n"
+    )
+    path.chmod(0o700)
+    env.workspace.mkdir(parents=True, exist_ok=True)
+    (env.workspace / "private").write_text("private")
+    assert act(env, "run_tool", name="upper", argv=["$(date)"])["output"] == "$(DATE)\n"
+    code = 'result=dict(value=call("run_tool",name="upper",argv=["how are you"])["output"].strip())'
+    env.catalog.entries["workflows", "upper-test"] = json.dumps(
+        [dict(code=code, expect={"value": "HOW ARE YOU"})]
+    )
+    assert act(env, name="upper-test")["verified"] == 1
+    path.write_text("#!/bin/sh\nexit 3")
+    assert "Standalone tool failed" in act(env, "run_code", code=code)["error"]
+    assert (
+        "only read" in act(env, "run_code", code="result=call('run_tool', name='upper')")["error"]
+    )

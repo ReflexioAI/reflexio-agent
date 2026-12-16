@@ -64,6 +64,10 @@ Keep this folder with your profile. It holds permissions, reminders, task
 details, file history and other state needed to restore your workspace.
 [Upgrade and recovery details](docs/configuration.md#profile-storage).
 
+When context is missing, Reflexio can [search other active chats](docs/chat.md#search)
+and send relevant excerpts to the current provider. Set `chat_recall: false`
+in `config.yaml` to disable that tool.
+
 ## Choose which pages to keep
 
 In desktop or web chat on the service computer, ask “Remove Dashboard and keep
@@ -378,6 +382,7 @@ To pair another desktop app or troubleshoot a missing **Same network** link, see
 
 ## Guides
 
+- [Capability guide](docs/design.md#capability-guide) — how conversations, knowledge and actions fit together
 - [Using chat](docs/chat.md) — desktop, pairing a phone, attachments, dictation, and read aloud
 - [Accounts and configuration](docs/configuration.md) — provider sign-in, usage, and personal instructions
 - [Tools, skills and memory](docs/tools-and-memory.md) — coding, browsing, and reviewing what Reflexio learns

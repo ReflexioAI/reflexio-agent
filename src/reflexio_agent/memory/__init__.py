@@ -7,7 +7,15 @@ from reflexio_agent.components import digest, save_memory
 
 
 def prompt(offline: bool) -> str:
-    return files(__package__).joinpath("tune.md" if offline else "extract.md").read_text("utf-8")
+    return files(__package__).joinpath("tune.md" if offline else "extract.md").read_text(
+        "utf-8"
+    ) + (
+        "\nGroup facts by subject across chats, even when the user changes topics mid-message. "
+        "Preserve explicit scope in the topic name and text. For example, a preference for "
+        "hotels near stations on a Japan trip belongs with that trip, never all travel. "
+        "Merge it with matching saved knowledge regardless of the chat title. "
+        "Leave tracked task status and due dates in Tasks."
+    )
 
 
 def save_change(name, body, sources, evidence, existing):

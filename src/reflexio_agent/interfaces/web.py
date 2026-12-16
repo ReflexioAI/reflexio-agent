@@ -1115,6 +1115,7 @@ def serve(
                 notifications=access.administer and alert_host,
                 task_access=access.workspace and personal_host,
                 vault_access=access.workspace,
+                chat_recall=access.workspace,
             )
 
             key = self.headers.get("X-Reflexio-Connection", "")

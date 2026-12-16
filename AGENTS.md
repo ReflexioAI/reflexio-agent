@@ -11,9 +11,9 @@ small. Before adding a built-in, ask what capability the agent needs to solve
 this class of requests. Reuse an existing capability when it suffices. Add a
 general mechanism to the core only when a local component needs it to work.
 
-Use [Skills, tools, and workflows](docs/design.md#skills-tools-and-workflows)
-to decide what the model should interpret, what it can call, and what the
-runtime must enforce. For each required guarantee, identify the check and
+Use the [capability guide](docs/design.md#capability-guide) to identify who
+owns each record, what the model interprets and what code must enforce.
+For each required guarantee, identify the check and
 what happens if it fails.
 
 Follow the [capability design principle](docs/design.md#extend-an-existing-capability-first) when proposing a new page, tool or integration.

@@ -1,0 +1,113 @@
+import json
+from uuid import uuid4
+
+import pytest
+
+from reflexio_agent.configuration import settings
+from reflexio_agent.context import related
+from reflexio_agent.core import engine
+from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session, change_session
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    return Session(str(uuid4()))
+
+
+def turn(s, message, *, status="complete", recall=True):
+    run = str(uuid4())
+    s.add(run, "started", {} if recall else {"command": "/tune"})
+    event = s.add(run, "user", message)
+    s.add(run, "assistant", "Japan trip assistant guess")
+    s.add(run, "finished", status)
+    return event
+
+
+def test_passages_and_lifetime(chat):
+    source = Session(str(uuid4()))
+    turn(source, "Japan trip failed", status="cancelled")
+    turn(source, "Japan trip excluded", recall=False)
+    turn(source, "Work spec: Copper Finch")
+    msg = turn(source, "Draft specs. For my Japan trip choose hotels near Kyoto station.")
+    turn(chat, "Japan trip current")
+    prompt = "Japan trip hotels"
+    result = json.dumps(related.related(chat, prompt))
+    assert str(msg["id"]) in result and source.id in result and "Kyoto" in result
+    for other in ["failed", "excluded", "guess", "Copper", "specs", "current"]:
+        assert other not in result
+
+    assert related.related(chat, "hotels")
+    change_session(source.id, "archive")
+    assert "Kyoto" not in str(related.related(chat, prompt))
+    change_session(source.id, "unarchive")
+    assert "Kyoto" in str(related.related(chat, prompt))
+    change_session(source.id, "delete")
+    assert "Kyoto" not in str(related.related(chat, prompt))
+
+
+def test_bounded_matching(chat, monkeypatch):
+    source = Session(str(uuid4()))
+    turn(source, "東京旅行" + "x" * 600)
+    for i in range(6):
+        turn(source, f"東京旅行 Hotel {i}")
+    turn(source, "東京旅行 Hotel 5")
+    with source.log.open("ab") as stream:
+        stream.write(b"partial")
+    monkeypatch.setattr(related, "TAIL", source.log.stat().st_size - 10)
+    (chat.path.parent / "unrelated").mkdir()
+    bad = Session(str(uuid4()))
+    bad.log.write_text("bad json\n")
+    link = Session(str(uuid4()))
+    link.log.symlink_to(source.log)
+    result = json.dumps(related.related(chat, "東京旅行 hotel"))
+    assert result.count("Hotel") == 4 and result.count("Hotel 5") == 1
+    assert "Hotel 0" not in result and link.id not in result
+    assert not related.related(chat, "other topic")
+
+
+@pytest.mark.integration
+def test_run_recall_is_scoped(chat, monkeypatch):
+    captured = []
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "chat":
+            captured.append(str(messages))
+            if len(messages) == 3 and "hotel" in messages[-1]["content"]:
+                return {"tool": "search_chats", "args": {"query": "Japan trip"}}
+        return {"reply": "ok"}
+
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    access = Capabilities(chat_recall=True)
+
+    def request(s, text, caps=access, enabled=True, **extra):
+        s.set_title("test")
+        engine.run(
+            s,
+            text,
+            secret="local-placeholder",
+            config=settings({"calls": 2, "chat_recall": enabled}),
+            capabilities=caps,
+            **extra,
+        )
+        assert s.events()[-1]["data"] == "complete"
+        return captured[-1]
+
+    def fresh():
+        return Session(str(uuid4()))
+
+    request(chat, "Japan trip work document", document="plan.txt", document_size=8)
+    request(chat, "Japan trip to Kyoto")
+    query = "Which hotel did I prefer?"
+    assert "Kyoto" not in request(fresh(), query, access.delegated())
+    assert "Kyoto" not in request(fresh(), query, enabled=False)
+    assert "Kyoto" not in request(fresh(), "What about the Japan trip?")
+    current = fresh()
+    context = request(current, query)
+    assert "Kyoto" in context and "work document" not in context
+    assert "Kyoto" not in current.log.read_text() and chat.id in current.log.read_text()
+    with pytest.raises(ValueError):
+        related.related(current, "the")
