@@ -99,7 +99,7 @@ The agent can [search past user passages](chat.md#search) when saved
 context falls short. A result links to its source session and message.
 Keep any resulting knowledge specific to the subject it came from.
 
-**Working memory** is the context needed for the current assignment.
+[**Working memory**](context-management.md) is the context needed for the current assignment.
 A temporary working note can help agents compare evidence. Keep it in the
 workspace and preserve a final document or reusable fact only when authorized.
 

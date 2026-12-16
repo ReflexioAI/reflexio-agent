@@ -193,9 +193,10 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
         {"connection": "private-fingerprint", "approval": {"commands": [["private-command"]]}},
     )
     checkpoint = session.add("test", "workflow_checkpoint", {"previous": "private result"})
+    context = session.add("test", "context", {"checkpoint": ["private reference"]})
     response = host.get("/" + session.id, headers=headers)
     assert response.status_code == 200
-    assert response.json() == [{**stored, "data": None}, {**checkpoint, "data": None}]
+    assert response.json() == [{**e, "data": None} for e in (stored, checkpoint, context)]
 
 
 def test_dictation_http_outcomes(host):

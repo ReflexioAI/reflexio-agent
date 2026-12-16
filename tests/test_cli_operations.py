@@ -166,3 +166,22 @@ def test_service_command_selects_host_policy(command, monkeypatch, flags, enable
     monkeypatch.setattr(web, "serve", serve)
     command("service", "start", *flags)
     assert serve.call_args.kwargs["host_commands"] is enabled
+
+
+@pytest.mark.integration
+def test_context_report(command, capsys):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    session = Session(str(uuid4()))
+    session.add("a", "user", "sensitive prompt")
+    session.add("a", "context", {"estimated": 123})
+    session.add("a", "tool_result", {"tool": "search_chats", "result": {"sources": []}})
+    session.add("a", "tool_result", {"tool": "shell", "result": "sensitive output"})
+    command("context", session.id)
+    output = capsys.readouterr().out
+    assert "sensitive" not in output and "123" in output and "sources" in output
+    for missing in ("bad", str(uuid4())):
+        with pytest.raises(SystemExit):
+            command("context", missing)

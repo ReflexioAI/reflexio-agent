@@ -5,7 +5,7 @@ import logging
 import os
 import sys
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from filelock import FileLock
 
@@ -27,6 +27,7 @@ def agent_main():
     modes.add_parser("setup", help="Set up the agent").add_argument(
         "--instructions", action="store_true", help="Create an optional personal AGENTS.md starter"
     )
+    modes.add_parser("context", help="Inspect context usage for a chat").add_argument("session")
     tool = modes.add_parser("tool", help="Run a standalone tool in an isolated sandbox")
     tool.add_argument("name")
     tool.add_argument("argv", nargs=argparse.REMAINDER)
@@ -113,6 +114,19 @@ def agent_main():
                     a.operation, a.page, a.document.read_text() if a.document else ""
                 )
             print("Installed pages:", ", ".join(installed) or "none")
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return
+    if a.mode == "context":
+        try:
+            folder = home() / "sessions" / str(UUID(a.session))
+            if not (folder / "events.jsonl").is_file():
+                p.error("Session not found")
+            for event in Session(a.session).events():
+                if event["kind"] in {"context", "rules_used", "usage", "cache_read", "request"}:
+                    print(json.dumps(event))
+                elif event["kind"] == "tool_result" and event["data"]["tool"] == "search_chats":
+                    print(json.dumps(event))
         except (ValueError, OSError) as exc:
             p.error(str(exc))
         return

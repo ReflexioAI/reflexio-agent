@@ -50,9 +50,12 @@ def messages(path):
         if stream.tell():
             stream.readline()
         lines = stream.read(TAIL).split(b"\n")[:-1]
+    yield from eligible(map(json.loads, lines))
+
+
+def eligible(events):
     allowed, users = set(), {}
-    for line in lines:
-        event = json.loads(line)
+    for event in events:
         run = event["run"]
         if event["kind"] == "started" and "command" not in event["data"]:
             allowed.add(run)
@@ -72,15 +75,26 @@ def messages(path):
             yield {**turn[-1], "data": CORRECTION.join(row["data"] for row in turn)}
 
 
-def related(session, query):
+def related(session, query, scope="other"):
+    if scope not in ("current", "other", "all"):
+        raise ValueError("Use current, other or all")
     if not isinstance(query, str) or len(query) > 300 or not (wanted := terms(query)):
         raise ValueError("Supply specific chat keywords (up to 300 characters)")
-    seen = {event["id"] for event in session.events() if event["kind"] in {"user", "direction"}}
+    history = session.events()
+    local_ids = {e["id"] for e in history}
+    seen = set()
     matches = {}
-    for _, path in nlargest(MAX_CHATS, journals(session)):
+    sources = []
+    if scope != "other" and not any(
+        (session.path / flag).exists() for flag in ("archived", "delete-pending")
+    ):
+        sources.append((session.log, eligible(history)))
+    if scope != "current":
+        sources.extend((path, messages(path)) for _, path in nlargest(MAX_CHATS, journals(session)))
+    for path, events in sources:
         with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):
-            for event in messages(path):
-                if event["id"] in seen:
+            for event in events:
+                if event["id"] in seen or (path != session.log and event["id"] in local_ids):
                     continue
                 seen.add(event["id"])
                 data = event["data"]

@@ -185,7 +185,8 @@ can use saved knowledge first and choose to search other chats for missing
 details. You can change subjects freely. The model decides when to search
 and can miss a match. Ask it to check earlier chats if needed.
 
-The local search checks up to 50 other recent active chats, reading the last
+The agent can search earlier messages in the current chat, other active chats,
+or both (the default). It checks up to 50 other recent chats, reading the last
 256 KiB of each journal. It matches keywords in short passages from completed
 user messages. It skips archived and deleted chats, attachment turns, tool
 outputs and assistant replies. Up to four matching passages and their source
@@ -195,7 +196,8 @@ quote what it found.
 
 Available in local and full workspace chats. Set `chat_recall: false` in
 the host's `config.yaml` to disable the tool. This leaves saved memory and
-manual chat search available. Forgetting a memory leaves the original chat
+manual chat search available. The current conversation still provides
+[working context](context-management.md). Forgetting a memory leaves the original chat
 intact. Archive that chat to exclude it from future searches by the agent.
 
 Press Cmd+K (Ctrl+K on Windows and Linux) or select the magnifying glass beside the sidebar toggle to search chats, settings, actions and chat commands together. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
