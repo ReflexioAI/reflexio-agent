@@ -688,3 +688,121 @@ def test_inline_subagent_rejects_missing_instructions():
 
     with pytest.raises(ValueError, match="assignment instructions"):
         assignment(" ", "Review changes", inline=True)
+
+
+@pytest.mark.unit
+def test_turn_corrections_replace_stale_actions_and_validate_location():
+    from reflexio_agent.core.capabilities import Steering
+
+    steering = Steering()
+    steering.run = "this"
+    assert not steering.offer("old", "stale")
+    assert not steering.offer("this", " ")
+    assert not steering.offer("this", "x" * 2001)
+    assert steering.offer("this", "Look at the screenshot")
+    caps = Capabilities(steering=steering, html_preview=True)
+    assert caps.delegated().steering is None
+
+    def ask(messages, purpose):
+        if messages[-1]["content"] == "Look at the screenshot":
+            assert steering.offer("this", "Just point")
+            return {"tool": "open_app", "args": {}}
+        assert messages[-1]["content"] == "Just point"
+        return {"reply": "Here", "point": [75, 25]}
+
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=3),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=caps,
+        attachment=(b"\x89PNG\r\n\x1a\n", "Selection"),
+        event=Mock(),
+        session=Mock(),
+        host_review="Help me",
+    )
+    assert engine.invoke(env, "Help me", "") == "Here"
+    assert env.event.call_args_list[-1].args == ("guide", [75, 25])
+    assert env.host_review.endswith("Just point")
+    assert not steering.offer("this", "late")
+    env.requests.ask = lambda *_: {"reply": "Unknown", "point": [-1, True]}
+    env.event.reset_mock()
+    assert engine.invoke(env, "Where?", "") == "Unknown"
+    env.event.assert_not_called()
+
+
+@pytest.mark.unit
+def test_corrected_decision_keeps_tool_frame_until_accepted():
+    from reflexio_agent.core.capabilities import Steering
+
+    steering = Steering()
+    steering.run = "run"
+    frames = []
+
+    def ask(messages, purpose):
+        frames.append([m["content"] for m in messages if isinstance(m["content"], list)])
+        if len(frames) == 2:
+            assert steering.offer("run", "Describe the right side instead")
+        if len(frames) == 3:
+            assert messages[-1]["content"] == "Describe the right side instead"
+        return {"reply": "Done"} if len(frames) == 4 else {"tool": "browser", "args": {}}
+
+    def execute(action):
+        if len(frames) == 1:
+            env.requests.image = b"\x89PNG\r\n\x1a\n"
+        return "window"
+
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=6),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(steering=steering),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+        execute=execute,
+    )
+    assert engine.invoke(env, "Look", "") == "Done"
+    assert frames[1] == frames[2]
+    assert frames[2][0][0]["text"].startswith("Tool observation:")
+    assert frames[2][0][1]["type"] == "image_url"
+    assert not frames[3]
+
+
+@pytest.mark.unit
+def test_redirect_reserves_budget_for_invalid_response_recovery(monkeypatch):
+    from reflexio_agent.core.capabilities import Steering
+    from reflexio_agent.models import InvalidProviderReply, Requests
+
+    steering = Steering()
+    steering.run = "current"
+    assert steering.offer("current", "Already queued")
+    requests = Requests({"provider": "openai", "base_url": "", "calls": 2}, Mock(), Mock())
+
+    def ask_once(messages, purpose, **kwargs):
+        requests.left -= 1
+        assert not steering.offer("current", "Too late")
+        if requests.left:
+            assert messages[-1]["content"] == "Already queued"
+            raise InvalidProviderReply()
+        return {"reply": "Recovered"}
+
+    monkeypatch.setattr(requests, "_ask_once", ask_once)
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=requests,
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(steering=steering),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+    )
+    assert engine.invoke(env, "Question", "") == "Recovered"
+    assert requests.left == 0

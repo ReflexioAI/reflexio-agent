@@ -545,3 +545,41 @@ def test_initial_capture_includes_nearby_decisions_before_each_attachment(worksp
     ]
     assert [row["run"] for row in media] == ["board", "agreement"]
     assert cursor == media[-1]["seq"]
+
+
+def test_corrected_turn_keeps_document_for_retry_and_notes(workspace, monkeypatch):
+    import json
+    from unittest.mock import Mock
+
+    from reflexio_agent.core.documents import document_section, split_document_turn
+
+    section = document_section("schedule.md", "Original agenda")
+    workspace.add("a", "user", "Meet Monday" + section)
+    details = {"name": "schedule.md", "section_size": len(section)}
+    workspace.add("a", "document_attachment", details)
+    workspace.add("a", "direction", "Actually Tuesday")
+    workspace.add("a", "direction", "At noon")
+    workspace.add("a", "assistant", "Agreed")
+    workspace.add("a", "finished", "complete")
+    events = workspace.events()
+    _, text, _ = workspace.retry_branch(events[-2]["id"])
+    question, source = split_document_turn(text, details)
+    assert source == section
+    assert (
+        question == "Meet Monday\n\nUser correction: Actually Tuesday\n\nUser correction: At noon"
+    )
+
+    model = Mock(secret="")
+    model.ask.return_value = {}
+    monkeypatch.setattr(notes, "single_request", lambda *_: model)
+    for updating in (False, True):
+        inputs = notes.review_inputs(events, 0, 0, updating)
+        assert inputs is not None
+        context, media, _ = inputs
+        for rows in (events, context):
+            notes.ask_summary(workspace, rows, media, "", {}, lambda: None)
+            conversation = json.loads(model.ask.call_args.args[0][1]["content"])["conversation"]
+            assert conversation[1:3] == [
+                {"role": "user", "text": "Actually Tuesday"},
+                {"role": "user", "text": "At noon"},
+            ]

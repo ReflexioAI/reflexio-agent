@@ -267,3 +267,10 @@ it. Use native labeled fields, a compact toolbar with accessible icon names,
 and a visible status. Preserve edits during transcript updates. Show only
 applicable actions. Confirm the exact edited content before external delivery,
 then lock the submitted proposal and show its outcome. See [Gmail](gmail.md).
+
+## Floating chat
+
+Keep one active chat when switching between compact and full views. Preserve
+the draft, attachments, pending approvals and Stop. Keep a draggable title
+region clear of the Mac window controls. Preview a selection before sending.
+Draw guidance relative to the displayed image so it stays aligned on resize.

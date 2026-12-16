@@ -25,7 +25,15 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pyright --threads 4
       - run: uv run playwright install --with-deps chromium
-      - run: docker pull python:3.12-slim
+      - name: Pull the Python sandbox image
+        run: |
+          if ! docker pull python:3.12-slim; then
+            # Shared runners can hit Docker Hub rate limits. Use the same verified
+            # Docker Official Image from Google's cache for this test job only.
+            fallback=mirror.gcr.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+            docker pull "$fallback"
+            docker tag "$fallback" python:3.12-slim
+          fi
       - run: uv run pytest -q -rs --cov=reflexio_agent --cov-report=term --cov-report=json
       - run: uv run --locked python tests/check_python_coverage.py coverage.json
   web:

@@ -206,5 +206,5 @@ function createAttachments() {
     const name = file.name.replace(/[\r\n]+/g, " ");
     return {text: `${text}\n\n[Attached file ${tag}: ${name}]\n${content}\n[End of attached file ${tag}]`, document: file.name};
   }
-  return {clear, message};
+  return {clear, message, stage};
 }

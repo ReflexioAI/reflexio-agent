@@ -3893,3 +3893,85 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-4o mini")
     undo.click()
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-5 mini")
+
+
+def test_companion_stages_selection_and_restores_chat(chat_page: Page):
+    page = chat_page
+    expect(page.locator("#openCompanion")).to_be_hidden()
+    page.add_init_script("""
+      window.reflexioCompanion = {
+        onToggle: fn => window.toggle = fn,
+        request: async action => {
+          if (action !== 'capture') return true;
+          if (window.cancelCapture) return null;
+          const png = document.createElement('canvas').toDataURL().split(',')[1];
+          return Uint8Array.from(atob(png), c => c.charCodeAt(0));
+        }
+      };
+    """)
+    page.reload()
+    draft = page.locator("#chat textarea")
+    draft.fill("Where is Apply?")
+    page.locator("#openCompanion").click()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_visible()
+    expect(page.locator("article")).to_be_empty()
+    page.locator("#removeAttachment").click()
+    page.evaluate("window.cancelCapture = true")
+    page.locator("#captureArea").click()
+    expect(page.locator("#attachment")).to_be_hidden()
+    page.evaluate("window.toggle()")
+    expect(page.locator("#companionBar")).to_be_hidden()
+    expect(draft).to_have_value("Where is Apply?")
+
+
+def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch):
+    import base64
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    page.add_init_script("""
+      window.reflexioCompanion = {onToggle() {}, request: async () => true};
+    """)
+    page.reload()
+    page.locator("#openCompanion").click()
+    draft = page.locator("#chat textarea")
+    draft.fill("Show me the button")
+    draft.press("Enter")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    run = next(row["run"] for row in session.events() if row["kind"] == "user")
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    image = session.artifact(base64.b64decode(data), ".png")
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [75, 25])
+    session.add("next", "started", {})
+    expect(page.locator("#stop")).to_be_visible()
+    guide = page.locator(".location-guide")
+    expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
+    guide.click()
+    expect(guide).to_have_attribute("aria-expanded", "true")
+    draft.fill("Use the other window")
+    page.locator("#redirect").click()
+    popup = page.get_by_role("dialog", name="Message")
+    expect(popup).to_contain_text("Could not redirect")
+    popup.get_by_text("Close").click()
+    expect(draft).to_have_value("Use the other window")
+    expect(page.locator("#redirect")).to_be_enabled()
+    page.route("**/steer", lambda route: route.fulfill(json={}))
+    with page.expect_request("**/steer") as sent:
+        page.locator("#redirect").click()
+    assert sent.value.post_data_json == {
+        "id": session.id,
+        "run": "next",
+        "text": "Use the other window",
+    }
+    expect(draft).to_have_value("")
+    session.add("next", "direction", "Use the other window")
+    expect(page.locator("article")).to_contain_text("Use the other window")
+    with page.expect_request("**/stop"):
+        draft.press("Escape")
+        draft.press("Escape")
