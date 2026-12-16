@@ -3924,3 +3924,54 @@ def test_companion_stages_selection_and_restores_chat(chat_page: Page):
     page.evaluate("window.toggle()")
     expect(page.locator("#companionBar")).to_be_hidden()
     expect(draft).to_have_value("Where is Apply?")
+
+
+def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch):
+    import base64
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    page.add_init_script("""
+      window.reflexioCompanion = {onToggle() {}, request: async () => true};
+    """)
+    page.reload()
+    page.locator("#openCompanion").click()
+    draft = page.locator("#chat textarea")
+    draft.fill("Show me the button")
+    draft.press("Enter")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    run = next(row["run"] for row in session.events() if row["kind"] == "user")
+    data = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    image = session.artifact(base64.b64decode(data), ".png")
+    session.add(run, "attachment", {"artifact": image.name})
+    session.add(run, "guide", [75, 25])
+    session.add("next", "started", {})
+    expect(page.locator("#stop")).to_be_visible()
+    guide = page.locator(".location-guide")
+    expect(guide.locator("span")).to_have_attribute("style", "left: 75%; top: 25%;")
+    guide.click()
+    expect(guide).to_have_attribute("aria-expanded", "true")
+    draft.fill("Use the other window")
+    page.locator("#redirect").click()
+    popup = page.get_by_role("dialog", name="Message")
+    expect(popup).to_contain_text("Could not redirect")
+    popup.get_by_text("Close").click()
+    expect(draft).to_have_value("Use the other window")
+    expect(page.locator("#redirect")).to_be_enabled()
+    page.route("**/steer", lambda route: route.fulfill(json={}))
+    with page.expect_request("**/steer") as sent:
+        page.locator("#redirect").click()
+    assert sent.value.post_data_json == {
+        "id": session.id,
+        "run": "next",
+        "text": "Use the other window",
+    }
+    expect(draft).to_have_value("")
+    session.add("next", "direction", "Use the other window")
+    expect(page.locator("article")).to_contain_text("Use the other window")
+    with page.expect_request("**/stop"):
+        draft.press("Escape")
+        draft.press("Escape")
