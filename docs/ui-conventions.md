@@ -78,6 +78,10 @@ stacking outlined boxes inside one another.
   `--shadow-overlay`. Document dialogs can keep the page color over a backdrop.
   Sticky controls must match the surface they cover and hide text underneath.
 
+Native controls inherit `color-scheme` from the root. A local `light dark` declaration
+can switch the field and picker to the system theme while text keeps the app theme.
+Test each explicit theme against the opposite system appearance.
+
 Check light and dark themes at phone and desktop widths. Verify that internal
 rules are quieter than outer edges, controls remain identifiable and menus
 are legible over text.

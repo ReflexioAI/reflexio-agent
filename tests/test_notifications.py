@@ -202,6 +202,12 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     p.get_by_role("button", name="Open settings").click()
     p.locator("#alertsNav").click()
     expect(p.locator("#alertJobs")).to_contain_text("org/test")
+    fields = p.locator("input:is([type=time], [type=date], [type=datetime-local])")
+    for theme, system in (("dark", "light"), ("light", "dark")):
+        p.emulate_media(color_scheme=system)
+        p.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        for field in fields.all():
+            expect(field).to_have_css("color-scheme", theme)
     p.locator("#alert-sound").uncheck()
     expect(p.locator("#alert-sound")).to_be_enabled()
     p.locator("#alertTest").click()
