@@ -1152,6 +1152,24 @@
     "Preferred time": "Heure souhaitée",
     "Earliest start": "Début au plus tôt",
     "Finish by": "Fin au plus tard",
-    "Minimum minutes": "Durée minimale (min)"
+    "Minimum minutes": "Durée minimale (min)",
+    "Connected calendars": "Calendriers connectés",
+    "Access on connect or reconnect": "Accès lors de la connexion ou reconnexion",
+    "Use selected calendars to plan tasks. Availability only hides event titles.": "Planifiez les tâches avec les calendriers choisis. Le mode Disponibilités masque les titres.",
+    "Availability only": "Disponibilités",
+    "Read only": "Lecture seule",
+    "Manage events": "Gérer les événements",
+    "Finish sign-in in your browser.": "Terminez la connexion dans le navigateur.",
+    "Sync failed": "Échec de synchronisation",
+    "Save selection": "Enregistrer la sélection",
+    "Sync now": "Synchroniser",
+    "Unavailable in this build": "Indisponible dans cette version",
+    "Could not connect. Check calendar access and try again.": "Connexion impossible. Vérifiez l’accès au calendrier et réessayez.",
+    "New event": "Nouvel événement",
+    "Edit event": "Modifier l’événement",
+    "One event in the host time zone. No guests. Tasks stay independent.": "Événement unique dans le fuseau de l’hôte, sans invités. Les tâches restent indépendantes.",
+    "Create event": "Créer l’événement",
+    "Cancel event": "Annuler l’événement",
+    "Add to calendar": "Ajouter au calendrier"
   }
 }

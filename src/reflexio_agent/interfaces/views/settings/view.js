@@ -975,8 +975,111 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         shareTasks.disabled = false;
       }
     };
+    const calendarBox = el("#calendarAccounts"),
+      calendarStatus = el("#calendarStatus"),
+      calendarMode = el("#calendarMode");
+    async function calendars(action = "list", options = {}) {
+      const card = el("#calendarCard");
+      if (card.inert) return;
+      card.inert = true;
+      calendarStatus.textContent = localize(
+        action === "connect" && options.provider !== "gog" ? "Finish sign-in in your browser." : "Loading…"
+      );
+      try {
+        const data = await post("/calendars", { action, ...options });
+        calendarBox.replaceChildren();
+        calendarStatus.textContent = "";
+        function command(label, run) {
+          const b = node("button", label);
+          b.type = "button";
+          b.onclick = run;
+          return b;
+        }
+        for (const a of data.accounts) {
+          const row = node("div", "");
+          row.className = "settings-row";
+          const info = node("div", "");
+          info.append(
+            node("strong", a.label),
+            node(
+              "p",
+              calendarMode.querySelector('[value="' + a.mode + '"]').textContent +
+                " · " +
+                (a.error ? localize("Sync failed") : new Date(a.updated * 1000).toLocaleString())
+            )
+          );
+          const details = node("details", "");
+          details.append(node("summary", localize("Manage account")));
+          const selected = new Set(a.calendars.filter(c => c.selected).map(c => c.id));
+          const save = command(localize("Save selection"), () =>
+            calendars("select", { key: a.key, selected: [...selected] })
+          );
+          save.disabled = true;
+          for (const c of a.calendars) {
+            const label = node("label", c.name);
+            const check = node("input", "");
+            check.type = "checkbox";
+            check.checked = c.selected;
+            check.onchange = () => {
+              if (check.checked) selected.add(c.id);
+              else selected.delete(c.id);
+              save.disabled = !selected.size;
+            };
+            label.prepend(check);
+            details.append(label);
+          }
+          const bar = node("div", "");
+          bar.className = "settings-actions";
+          bar.append(
+            save,
+            command(localize("Reconnect"), () =>
+              calendars("connect", { provider: a.provider, login: a.label, mode: calendarMode.value })
+            ),
+            command(localize("Disconnect"), () => {
+              if (window.confirm(localize("Disconnect") + " · " + a.label + "?"))
+                void calendars("disconnect", { key: a.key });
+            })
+          );
+          details.append(bar);
+          info.append(details);
+          row.append(
+            info,
+            command(localize("Sync now"), () => calendars("sync", { key: a.key }))
+          );
+          calendarBox.append(row);
+        }
+        const bar = node("div", "");
+        bar.className = "settings-actions";
+        for (const [provider, label] of [
+          ["google", "Google Calendar"],
+          ["outlook", "Outlook"],
+        ]) {
+          if (data.providers.includes(provider))
+            bar.append(
+              command(localize("Connect") + " · " + label, () =>
+                calendars("connect", { provider, mode: calendarMode.value })
+              )
+            );
+          else if (provider === "outlook" || !data.local.length)
+            bar.append(node("small", label + " · " + localize("Unavailable in this build")));
+        }
+        for (const login of data.local)
+          if (!data.accounts.some(a => a.provider === "gog" && a.label === login))
+            bar.append(
+              command(localize("Connect") + " · Google Calendar · " + login, () =>
+                calendars("connect", { provider: "gog", login, mode: calendarMode.value })
+              )
+            );
+        calendarBox.append(bar);
+      } catch {
+        calendarStatus.textContent = localize("Could not connect. Check calendar access and try again.");
+      } finally {
+        card.inert = false;
+      }
+    }
     tasksNav.onclick = async () => {
       showSettingsPage(el("#taskSettingsPage"));
+      void calendars();
       const folder = el("#taskFolder");
       folder.textContent = localize("Loading…");
       shareTasks.disabled = true;

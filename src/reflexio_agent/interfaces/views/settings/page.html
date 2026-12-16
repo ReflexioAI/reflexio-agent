@@ -165,6 +165,22 @@
         <h1>Tasks</h1>
         <p>Manage task files and access from paired devices.</p>
       </header>
+      <section class="settings-card" id="calendarCard">
+        <h2>Connected calendars</h2>
+        <div class="settings-row">
+          <div>
+            <label for="calendarMode">Access on connect or reconnect</label>
+            <p class="settings-hint">Use selected calendars to plan tasks. Availability only hides event titles.</p>
+          </div>
+          <select id="calendarMode">
+            <option value="busy">Availability only</option>
+            <option value="read" selected>Read only</option>
+            <option value="manage">Manage events</option>
+          </select>
+        </div>
+        <div id="calendarAccounts"></div>
+        <p role="status" class="settings-hint" id="calendarStatus"></p>
+      </section>
       <section class="settings-card">
         <div class="settings-row">
           <div>

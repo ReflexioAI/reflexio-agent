@@ -97,6 +97,7 @@ HOST_ONLY_POSTS = frozenset(
         "/access-rules",
         "/vault",
         "/notifications",
+        "/calendars",
         "/mac-permissions",
         "/keep-awake",
     }
@@ -133,6 +134,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         "starred?": bool,
         "render?": bool,
     },
+    "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
     "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
@@ -1297,6 +1299,10 @@ def serve(
                             result["items"],
                             {**result["hours"], "week": args["planning"].get("week"), "days": 7},
                         )
+                        if access.administer and not demo:
+                            from reflexio_agent.tools import calendar_accounts
+
+                            result["outlook"]["targets"] = calendar_accounts.targets()
                     except (ValueError, OSError, TypeError, AttributeError, OverflowError):
                         result["outlook"] = {"unavailable": True}
                 if args["action"] == "folder":
@@ -1536,6 +1542,19 @@ def serve(
                             },
                         )
                     return self.reply(200, result)
+                if self.path == "/calendars":
+                    if not personal_host or demo:
+                        return self.reply(403, {})
+                    from reflexio_agent.tools import calendar_accounts
+
+                    try:
+                        response = calendar_accounts.handle(args)
+                    except Exception as exc:
+                        logging.getLogger(__name__).warning(
+                            "Calendar request failed (%s)", type(exc).__name__
+                        )
+                        return self.reply(409, {})
+                    return self.reply(200, response)
                 if self.path == "/tasks":
                     return self.task_request(args)
                 if self.path == "/vault":
@@ -1886,6 +1905,11 @@ def serve(
                 daemon=True,
             ).start()
         if personal_host and not demo:
+            from reflexio_agent.tools import calendar_accounts
+
+            threading.Thread(
+                target=calendar_accounts.watch, args=(stop_notes,), name="calendars", daemon=True
+            ).start()
 
             def perform(identity, item):
                 with activity_lock:

@@ -135,6 +135,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       if (t.source || t.note) top.append(node("p", [...new Set([t.source, t.note].filter(Boolean))].join(" · ")));
       const bar = actions(top);
       if (personal(t) && session.workspace) {
+        if (outlook.targets?.length && !t.done) bar.append(button("Add to calendar", () => calendarEvent({},t)));
         const active = taskItems.find(x => x.timer);
         if ((!active && !paused(t)) || t.timer)
           bar.append(
@@ -570,10 +571,63 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     }
     const hhmm = min => [Math.floor(min / 60), min % 60].map(n => String(n).padStart(2, "0")).join(":");
     const at = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    function calendarEvent(event = {}, task = {}) {
+      const editing = Boolean(event.reference);
+      const choices = outlook.targets.filter(t => !editing || t.target === event.target);
+      showPanel(localize(editing ? "Edit event" : "New event"));
+      const label = node("label", localize("Calendar")),
+        select = node("select", "");
+      for (const t of choices) select.append(node("option", t.label));
+      select.disabled = choices.length === 1;
+      label.append(select);
+      content.append(label);
+      const title = field(content, "Title", event.title || task.title || "");
+      const from = task.planned || hostTime.slice(0, 16);
+      const until = new Date(Date.parse(from + "Z") + (task.block || task.minutes || 30) * 60000)
+        .toISOString()
+        .slice(0, 16);
+      const start = field(content, "Start time", event.eventStart || from, "datetime-local");
+      const end = field(content, "End time", event.eventEnd || until, "datetime-local");
+      content.append(node("small", localize("One event in the host time zone. No guests. Tasks stay independent.")));
+      const save = operation =>
+        busy(async () => {
+          const { key, calendar } = choices[select.selectedIndex];
+          await post("/calendars", {
+            action: "write",
+            key,
+            calendar,
+            operation,
+            confirmed: true,
+            reference: event.reference,
+            title: title.value,
+            start: start.value,
+            end: end.value,
+          });
+          panel.close();
+          await loadTasks();
+        });
+      const submit = button(editing ? "Save changes" : "Create event", () => save(editing ? "edit" : "create"), true);
+      const validate = () => {
+        submit.disabled = !title.value.trim() || !start.value || !end.value || start.value >= end.value;
+      };
+      title.maxLength = 200;
+      title.oninput = start.oninput = end.oninput = validate;
+      validate();
+      const bar = actions(content, submit);
+      if (editing)
+        bar.append(
+          button("Cancel event", () => {
+            if (window.confirm(localize("Cancel event") + " · " + event.title + "?")) void save("cancel");
+          })
+        );
+    }
+    el("#newEvent").onclick = () => calendarEvent();
     function meeting(event) {
       showPanel(event.title || localize("Busy"));
       const summary = event.day + " · " + hhmm(event.start) + "–" + hhmm(event.end);
       content.append(node("p", summary));
+      if (event.reference && outlook.targets?.some(t => t.target === event.target))
+        actions(content, button("Edit event", () => calendarEvent(event)));
       const notes = field(content, "Meeting notes", "", "textarea");
       content.append(node("small", localize("This sends task details and selected context to your AI provider.")));
       actions(
@@ -1873,6 +1927,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       el("#undoPlan").hidden=!planningVisible || !batch;
       el("#taskCapture").hidden=!drafts;
       el("#planDay").hidden=!planningVisible;
+      el("#newEvent").hidden=!planningVisible || !outlook.targets?.length;
       filterButton.disabled=drafts;
       if (drafts) {
         for (const entry of suggestions) draftRow(entry);
