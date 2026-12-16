@@ -8,6 +8,7 @@ from reflexio_agent.context import related
 from reflexio_agent.core import engine
 from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session, change_session
+from reflexio_agent.interfaces.terminal import read_attachment
 
 pytestmark = pytest.mark.unit
 
@@ -47,6 +48,19 @@ def test_passages_and_lifetime(chat):
     assert "Kyoto" in str(related.related(chat, prompt))
     change_session(source.id, "delete")
     assert "Kyoto" not in str(related.related(chat, prompt))
+
+
+def test_exclude_inline_files_and_questions(chat, tmp_path):
+    source = Session(str(uuid4()))
+    path = tmp_path / "notes"
+    path.write_text("Japan trip hotel near Kyoto station")
+    body, _ = read_attachment(path)
+    turn(source, "Review these notes" + body)
+    turn(source, "Japan trip hotel in Tokyo?")
+    turn(source, "東京旅行？大阪旅行。")
+    assert not related.related(chat, "Japan trip")
+    assert not related.related(chat, "東京")
+    assert related.related(chat, "大阪")[0]["excerpt"] == "大阪旅行。"
 
 
 def test_bounded_matching(chat, monkeypatch):

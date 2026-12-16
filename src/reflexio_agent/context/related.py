@@ -7,6 +7,7 @@ from heapq import nlargest
 from uuid import UUID
 
 from reflexio_agent.context.lexical import _runs
+from reflexio_agent.conversation_learning import ATTACHED
 from reflexio_agent.core.sessions import run_completed
 
 # Limit both disk reads and the amount of historical text sent to a provider.
@@ -55,7 +56,8 @@ def messages(path):
         if event["kind"] == "started" and "command" not in event["data"]:
             allowed.add(run)
         elif event["kind"] == "user" and run in allowed:
-            if not event["data"].startswith("/"):
+            # Terminal text attachments can be inline without an attachment event.
+            if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
                 users[run] = event
         elif event["kind"] in ("attachment", "document_attachment"):
             users.pop(run, None)
@@ -74,9 +76,9 @@ def related(session, query):
                 if event["id"] in seen:
                     continue
                 seen.add(event["id"])
-                for part in re.split(r"[\n。！？]+|(?<=[.!?])\s+", event["data"]):
+                for part in re.split(r"\n+|(?<=[。！？])|(?<=[.!?])\s+", event["data"]):
                     text = part.strip()
-                    if not 0 < len(text) <= 500 or text.endswith("?"):
+                    if not 0 < len(text) <= 500 or text.endswith(("?", "？")):
                         continue
                     score = len(wanted & terms(text))
                     if score >= min(2, len(wanted)):
