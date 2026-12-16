@@ -418,7 +418,6 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       if (!page.hidden) showChat();
     }
   }
-  access();
   new MutationObserver(() => {
     if (page.hidden) open.removeAttribute("aria-current");
     else open.setAttribute("aria-current", "page");
@@ -857,5 +856,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     button.onclick = () => finish(action);
   }
   editor.oncancel = event => { event.preventDefault(); void finish("close"); };
+  // A restricted device closes the editor during this first access check.
+  access();
   return {access,addCapture};
 };
