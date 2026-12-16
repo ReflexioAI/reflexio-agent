@@ -2270,6 +2270,7 @@
     el("#openSearch").onclick = () => palette.open();
     el("#closeSearch").onclick = () => searchDialog.close();
     el("#newChat").onclick = () => {
+      if (!id) companion?.end();
       select("");
       el("article").replaceChildren();
       updateJumpToLatest();

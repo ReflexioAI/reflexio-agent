@@ -4039,6 +4039,11 @@ def test_live_companion_window(chat_page: Page):
     choose.click()
     page.locator("#livePicker button[value=share]").click()
     expect(page.locator("#liveImage")).to_be_visible()
+    page.evaluate("document.querySelector('#newChat').click()")
+    expect(page.locator("#liveStrip")).to_be_hidden()
+    choose.click()
+    page.locator("#livePicker button[value=share]").click()
+    expect(page.locator("#liveImage")).to_be_visible()
     with page.expect_request(
         lambda req: (
             req.url.endswith("/window-share") and (req.post_data_json or {}).get("action") == "stop"
