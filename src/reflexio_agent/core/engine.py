@@ -421,25 +421,23 @@ def invoke(env, task, context):
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
 
+    observation_index = len(messages) - 1
     while True:
+        if steering:
+            redirect(last=requests.left <= 1)
         payload = messages
         if requests.image:
-            # Send a tool screenshot with its current observation once.
-            payload = [
-                *messages[:-1],
-                {
-                    **messages[-1],
-                    "content": [
-                        {"type": "text", "text": messages[-1]["content"]},
-                        image_part(requests.image),
-                    ],
-                },
-            ]
-            requests.image = None
-        # Keep a one-shot screenshot with the observation that produced it.
-        before = len(messages)
-        if steering and redirect(last=requests.left <= 1) and payload is not messages:
-            payload.extend(messages[before:])
+            # A redirected decision still needs the same frame. Keep it attached
+            # to its observation, even when several user corrections follow it.
+            payload = messages.copy()
+            observation_message = messages[observation_index]
+            payload[observation_index] = {
+                **observation_message,
+                "content": [
+                    {"type": "text", "text": observation_message["content"]},
+                    image_part(requests.image),
+                ],
+            }
         if isinstance(getattr(requests, "left", None), int):
             payload = [
                 dict(
@@ -455,6 +453,7 @@ def invoke(env, task, context):
             # Discard a decision made before the correction arrived.
             env.session.clear_draft()
             continue
+        requests.image = None
         if isinstance(reply, str):
             point = action.get("point")
             if (
@@ -476,6 +475,7 @@ def invoke(env, task, context):
             raise RuntimeError("Request budget exhausted")
         messages.append({"role": "assistant", "content": json.dumps(action)})
         observation = env.execute(action)
+        observation_index = len(messages)
         messages.append(
             {"role": "user", "content": "Tool observation: " + json.dumps([observation])}
         )

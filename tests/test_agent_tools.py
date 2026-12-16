@@ -730,3 +730,44 @@ def test_turn_corrections_replace_stale_actions_and_validate_location():
     env.event.reset_mock()
     assert engine.invoke(env, "Where?", "") == "Unknown"
     env.event.assert_not_called()
+
+
+@pytest.mark.unit
+def test_corrected_decision_keeps_tool_frame_until_accepted():
+    from reflexio_agent.core.capabilities import Steering
+
+    steering = Steering()
+    steering.run = "run"
+    frames = []
+
+    def ask(messages, purpose):
+        frames.append([m["content"] for m in messages if isinstance(m["content"], list)])
+        if len(frames) == 2:
+            assert steering.offer("run", "Describe the right side instead")
+        if len(frames) == 3:
+            assert messages[-1]["content"] == "Describe the right side instead"
+        return {"reply": "Done"} if len(frames) == 4 else {"tool": "browser", "args": {}}
+
+    def execute(action):
+        if len(frames) == 1:
+            env.requests.image = b"\x89PNG\r\n\x1a\n"
+        return "window"
+
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=6),
+        browser=SimpleNamespace(origins=set()),
+        catalog=Catalog({}, {}),
+        capabilities=Capabilities(steering=steering),
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+        execute=execute,
+    )
+    assert engine.invoke(env, "Look", "") == "Done"
+    assert frames[1] == frames[2]
+    assert frames[2][0][0]["text"].startswith("Tool observation:")
+    assert frames[2][0][1]["type"] == "image_url"
+    assert not frames[3]
