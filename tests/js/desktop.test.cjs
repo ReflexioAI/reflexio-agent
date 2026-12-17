@@ -542,6 +542,13 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
   win.isVisible = win.isFocused = () => true;
   assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
+  win.getBounds = () => ({x:200, y:10, width:400, height:420});
+  assert.equal(await invoke(event, "avoid", [0, 0, 500, 600]), true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments[0], {x:500, y:10, width:400, height:420});
+  assert.equal(await invoke(event, "avoid", [0, 0, 900, 800]), false);
+  assert.equal(await invoke(event, "avoid", [0, 0, 180, 120]), true);
+  assert.equal(await invoke(event, "avoid", []), false);
+  win.getBounds = () => bounds;
   assert.equal(await invoke(event, "point", -100, 60), true);
   const tip = windows.at(-1);
   assert.equal(tip.options.focusable, false);

@@ -96,7 +96,16 @@ Branches get new IDs. Deleting a session removes its grant. Changing the
 global switch clears individual grants. App blocks take priority and window
 sharing limits control to the selected window.
 
-Each turn owns its accessibility snapshot. Serialize native actions and
+Each turn owns its accessibility snapshot and a single-use visual frame.
+The computer tool binds the frame to the selected process, window, bounds,
+image and keyboard focus. Pointer coordinates use the window image origin.
+Check the foreground window and hit target before pointer input. Target
+keyboard events to the application process. A shared turn compares against
+the latest image supplied to the model. A changed image requires a new
+decision. After input, show the resulting image when available. Delivery
+alone does not verify that the requested change happened.
+
+Serialize native actions and
 refresh observations after approval. Remote clients and delegated runs have
 no desktop controls. Tool receipts omit window contents, but replies may
 contain observed information.

@@ -1,12 +1,18 @@
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
+
+
+class FramePreview(Protocol):
+    def __call__(
+        self, app: str, operation: str, image: bytes, bounds: list[float] | None = None, /
+    ) -> None: ...
 
 
 class Steering:
@@ -49,7 +55,7 @@ class Capabilities:
     # The client renders fenced rich-html replies.
     html_preview: bool = False
     # Observations for the running chat only. Never included in model messages.
-    show_frame: Callable[[str, str, bytes], None] | None = None
+    show_frame: FramePreview | None = None
     interface_commands: bool = False
     # Asks the user to approve browser origins, private handoffs and apps.
     browser_prompt: Callable[..., Any] | None = None

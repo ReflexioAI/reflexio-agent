@@ -212,7 +212,13 @@ Interactive `chat` and `ask` request approval in the terminal. Type `once` or `c
 On a Mac, ask Reflexio to open an app by its name without the .app extension.
 It looks in the system and user Applications folders, including Utilities, and
 recognizes regular apps already running from elsewhere. Use a unique name.
-The controls available depend on what each app exposes through Accessibility.
+Reflexio uses Accessibility to read controls. For a canvas, custom button
+or shortcut, it can also use [visual input](companion.md#use-the-mouse-and-keyboard).
+This sends a window screenshot to your model and can move the pointer,
+click, double-click, drag, scroll, type text or press a key combination.
+Each visual action requests another screenshot to check the result.
+Use a model with image input and a window with a stable title and layout.
+Voice commands can omit spaces in an app name if the match is unique.
 
 Chat and Companion share the same Mac app permissions. The first time a
 request needs access, review the proposed operation and choose one option.

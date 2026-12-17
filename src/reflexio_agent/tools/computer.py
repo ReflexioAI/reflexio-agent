@@ -5,8 +5,13 @@ import time
 from importlib.resources import files
 from uuid import uuid4
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS, discover_apps
-from reflexio_agent.tools import mac_control, wechat
+from reflexio_agent.configuration.permissions import (
+    SUPPORTED_APPS,
+    WECHAT_APPS,
+    discover_apps,
+    resolve_app,
+)
+from reflexio_agent.tools import mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
@@ -19,7 +24,7 @@ def missing_permission(op):
     access = mac_control.access()
     if not access.get("accessibility"):
         return "accessibility"
-    if op == "screenshot" and not access.get("capture"):
+    if (op == "screenshot" or op in visual.ACTIONS) and not access.get("capture"):
         return "capture"
     return None
 
@@ -39,6 +44,7 @@ class Computer:
         self.snapshot = ""
         self.image = None
         self.incomplete = False
+        self.frame: visual.Frame | None = None
 
     def preview(self, row):
         parent = self.rows.get(row["parent"], {})
@@ -65,13 +71,35 @@ class Computer:
         self.image = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
-        if op not in ACTIONS | {"apps", "windows", "inspect", "wait", "raise", "screenshot"}:
+        if op not in ACTIONS | visual.ACTIONS | {
+            "apps",
+            "windows",
+            "inspect",
+            "wait",
+            "raise",
+            "screenshot",
+        }:
             raise ValueError("Unknown computer operation. Use help.")
         details = {"operation": op}
-        if op in {"inspect", "windows"}:
+        frame, self.frame = self.frame, None
+        direct = op == "screenshot" and "window" in args
+        if direct:
+            selected = self.windows.get(args["window"])
+            if not selected or selected[0] in WECHAT_APPS:
+                raise ValueError("List windows and choose a supported window ID.")
+            if "app" in args and args["app"] != selected[0]:
+                raise ValueError("Use just the window ID returned by windows.")
+            details.update(app=selected[0], window=selected[3])
+        elif op in visual.ACTIONS:
+            if not frame or frame.token != args.get("frame"):
+                raise ValueError(visual.STALE)
+            details.update(app=self.app, window=self.title, requires_grant=True)
+        elif op in {"inspect", "windows"}:
             app = args["app"]
-            if app not in SUPPORTED_APPS and app not in discover_apps():
+            if not isinstance(app, str):
                 raise ValueError("Choose a supported Mac app.")
+            if app not in SUPPORTED_APPS:
+                app = resolve_app(app, discover_apps())
             details["app"] = app
             if op == "inspect":
                 selected = self.windows.get(args.get("window"))
@@ -186,13 +214,21 @@ class Computer:
                     show_frame(app, op, frame)
                 return result
 
-            if op == "inspect":
+            if op == "inspect" or direct:
                 _, owner, window, title = self.windows[args["window"]]
                 if owner != pid or window not in windows or mac.get(window, "Title") != title:
                     raise ValueError(STALE)
                 self.app, self.pid, self.window, self.title = app, pid, window, title
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
+                if direct:
+                    if args.get("focus") is True:
+                        if self.live:
+                            self.live.verify()
+                        check()
+                        mac.bring_forward(pid, window)
+                        time.sleep(0.3)
+                    return self.capture(mac, check, show_frame)
                 if app in WECHAT_APPS:
                     result = wechat.read(
                         mac,
@@ -215,12 +251,27 @@ class Computer:
                 raise ValueError(STALE)
             check()
             if op == "screenshot":
-                image = mac.capture(pid, self.window)
-                self.validate_window(mac, check)
-                self.image = image
-                if show_frame:
-                    show_frame(app, op, image)
-                return {"captured": self.title}
+                return self.capture(mac, check, show_frame)
+            if op in visual.ACTIONS:
+                assert frame is not None
+                self.snapshot = ""
+                try:
+                    frame.perform(mac, pid, self.window, args, check, self.live)
+                except visual.ChangedPixels:
+                    return {
+                        "delivered": False,
+                        "reason": "Screen changed. Decide again using this image.",
+                        **self.capture(mac, check, show_frame, previous=frame),
+                    }
+                result = {"delivered": True, "verification": "unverified"}
+                time.sleep(0.15)
+                try:
+                    result.update(self.capture(mac, check, show_frame, previous=frame))
+                except InterruptedError:
+                    raise
+                except (ValueError, OSError):
+                    result["observation_error"] = "Input sent. Inspect the outcome before retrying."
+                return result
             if op == "wait":
                 deadline = time.monotonic() + 5
                 while True:
@@ -278,6 +329,28 @@ class Computer:
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
+
+    def capture(self, mac, check, show_frame, previous=None):
+        def validate():
+            self.validate_window(mac, check)
+
+        frame, image = visual.Frame.capture(mac, self.pid, self.window, validate)
+        self.frame = frame
+        self.created = time.monotonic()
+        if not self.live:
+            self.image = image
+            if show_frame:
+                bounds = frame.identity[1]
+                show_frame(
+                    self.app,
+                    "screenshot",
+                    image,
+                    [bounds[k] for k in ("X", "Y", "Width", "Height")],
+                )
+        result = {"captured": self.title, **frame.describe()}
+        if previous:
+            result["screen_changed"] = frame.digest != previous.digest
+        return result
 
     def describe(self, mac, item):
         subrole = mac.get(item, "Subrole")

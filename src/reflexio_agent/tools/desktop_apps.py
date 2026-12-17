@@ -6,6 +6,7 @@ from reflexio_agent.configuration.permissions import (
     app_path,
     bundle_id,
     discover_apps,
+    resolve_app,
 )
 from reflexio_agent.tools.shell import command
 
@@ -13,8 +14,10 @@ from reflexio_agent.tools.shell import command
 def open_app(name, approve, check):
     if sys.platform != "darwin" or not isinstance(name, str):
         raise ValueError("Choose a supported Mac app.")
+    installed = {} if name in SUPPORTED_APPS else discover_apps()
+    name = resolve_app(name, installed)
     extra = name not in SUPPORTED_APPS
-    target = discover_apps().get(name) if extra else app_path(name)
+    target = installed.get(name) if extra else app_path(name)
     if not target or (name in OPTIONAL_APPS and not target.is_dir()):
         raise ValueError("Choose a supported Mac app.")
     identity = bundle_id(target) if extra else None

@@ -36,8 +36,9 @@ def takeover(mac, previous, current, panel):
     if not panel or not panel[4]:
         return True
     # A focus change between polls (e.g. Command-Tab) invalidates the exemption.
-    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    if not front or front.processIdentifier() != panel[4]:
+    if not 0 < panel[4] < 2**31 or not mac.get(
+        mac.ax.AXUIElementCreateApplication(panel[4]), "Frontmost"
+    ):
         return True
     if previous[:-1] == current[:-1]:
         return False
@@ -180,8 +181,11 @@ class LiveTurn:
                 return image
             time.sleep(0.2)
 
+    def unchanged(self):
+        return self.share.sample()[1] == self.revision
+
     def verify(self):
-        if self.share.sample()[1] != self.revision:
+        if not self.unchanged():
             raise InterruptedError(CHANGED)
 
     def mark(self, point):

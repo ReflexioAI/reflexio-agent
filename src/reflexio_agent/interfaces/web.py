@@ -281,6 +281,7 @@ class LiveFrame(NamedTuple):
     operation: str
     image: bytes
     viewer: str
+    bounds: list[float] | None
 
 
 def serve(
@@ -812,6 +813,7 @@ def serve(
                                         "key": frame.key,
                                         "app": frame.app,
                                         "operation": frame.operation,
+                                        **({"bounds": frame.bounds} if frame.bounds else {}),
                                     },
                                 }
                             )
@@ -1107,11 +1109,13 @@ def serve(
 
             def approve_mac(action, target, check, pump):
                 if not permissions.mac_allowed(s.id):
+                    if action == "computer" and target.get("requires_grant"):
+                        raise ValueError("Mac app access was revoked.")
                     browser_requests.ask(s.id, action, target, check, pump)
 
             viewer = "" if self.local() else self.bearer()
 
-            def show_frame(app, operation, image):
+            def show_frame(app, operation, image, bounds=None):
                 with activity_lock:
                     if not image or len(image) > 12 * 1024 * 1024:
                         frames.pop(s.id, None)
@@ -1122,6 +1126,7 @@ def serve(
                             operation,
                             image,
                             viewer if app == "Browser" else "",
+                            bounds,
                         )
 
             def request_access(action, target, check, pump, *, pairing=None):

@@ -1243,7 +1243,7 @@
       }
     }
     document.addEventListener("visibilitychange", () => { if (document.hidden) clearFrame(); });
-    let chatView = 0, retryPrompt = null, pendingPrompt = null;
+    let chatView = 0, retryPrompt = null, pendingPrompt = null, targetBounds = "";
     async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText, stay = false} = {}) {
       const article = el("article");
       if (pendingPrompt !== sent) pendingPrompt?.section.remove();
@@ -1630,10 +1630,18 @@
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const live = rows.find(e => e.kind === "live_frame");
+      const bounds = live?.data?.bounds;
+      if (bounds && bounds.join() !== targetBounds && companion && !el("#companionBar").hidden) {
+        targetBounds = bounds.join();
+        void window.reflexioCompanion.request("avoid", bounds);
+      }
       // Request the panel before renderFrame checks document visibility. The next
       // poll can load the image once the native window is back on screen.
-      previewDock.toggleAttribute("data-pending-frame", !!live?.data);
-      void renderFrame(active, live?.data);
+      // A screenshot used to select the next input must not reopen the voice
+      // panel and take keyboard focus away from the target window.
+      const preview = live?.data?.operation === "screenshot" && companion?.listening() ? null : live?.data;
+      previewDock.toggleAttribute("data-pending-frame", !!preview);
+      void renderFrame(active, preview);
       if (live) rows.splice(rows.indexOf(live), 1);
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
@@ -2507,6 +2515,7 @@
           resizing = false;
         }
         if (!open) companion.end();
+        targetBounds = "";
         bar.hidden = !open;
         document.body.classList.toggle("companion", open);
         draft.focus();
