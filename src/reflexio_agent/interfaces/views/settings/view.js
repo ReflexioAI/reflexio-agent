@@ -631,7 +631,6 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     };
     let permissionsLoad = 0, permissionBusy = false;
     const linuxPermissions = local && hostOS === "Linux";
-    let networkRequested = false;
     function permissionRows(state) {
       if (linuxPermissions) {
         const rows = [{kind: "microphone", label: "Microphone", status: state.microphone,
@@ -657,7 +656,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
       if (state.local_network !== "unsupported") {
         rows.push({kind: "local_network", label: "Local network", status: state.local_network,
-          hint: "Lets the agent service share chat on your network and reach local devices such as a home hub. macOS does not report this status."});
+          hint: "Lets the agent share chat and reach local devices. Check access in System Settings → Privacy & Security → Local Network."});
       }
       rows.push({kind: "files", label: "Full Disk Access", status: state.files,
         hint: "Lets the service read protected files. If you change access for {app}, quit and reopen it, then restart the service."});
@@ -698,10 +697,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const actions = node("div", "");
         actions.className = "permission-actions";
         const request = ["denied", "not-determined"].includes(row.status)
-          || (row.status === "unknown" && (row.kind === "automation"
-            || (row.kind === "local_network" && !networkRequested)));
+          || (row.status === "unknown" && row.kind === "automation");
         // macOS may require a manual grant even when access has never been enabled.
-        const canPrompt = request && (linuxPermissions || row.kind === "local_network"
+        const canPrompt = request && (linuxPermissions
           || row.kind === "automation" || (row.kind === "microphone" && row.status === "not-determined"));
         const label = localize(request ? "Request access" : "Open settings");
         const button = node("button", label);
@@ -777,20 +775,17 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         if (!linuxPermissions && (row.kind !== "microphone" || action === "open")) {
           const result = await post("/mac-permissions", {action, kind: row.kind});
           // The desktop app can start from a different terminal than the service.
-          if (result.opened && row.status === "granted") {
+          if (result.opened && (row.status === "granted" || row.kind === "local_network")) {
             message = "Opened System Settings.";
           } else if (result.opened && row.kind === "microphone") {
             message = "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.";
           } else if (result.opened) message = "Opened System Settings. Allow {app} there, then return here.";
-          else if (row.kind === "local_network") {
-            networkRequested = true;
-            message = "If macOS shows a prompt, choose Allow.";
-          }
           else if (result[row.kind] === "granted") message = "Access granted.";
           else message = "Request sent. Check for a macOS prompt.";
         }
       } catch (error) {
-        message = linuxPermissions ? "Allow microphone access to record." : error.message || "Could not reach macOS settings.";
+        message = linuxPermissions ? "Allow microphone access to record."
+          : error instanceof TypeError || !error.message ? "Could not reach macOS settings." : error.message;
       }
       // Stay busy through the reading after the change, so a focus refresh cannot replace it.
       const state = await loadPermissions(row.kind);

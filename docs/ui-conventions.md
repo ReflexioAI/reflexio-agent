@@ -123,7 +123,7 @@ See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
 | Actions | Stack labels above long fields. Allow trailing actions to wrap. Icon buttons need accessible names and tooltips. Use `.settings-status` for feedback. |
 | State | Use `.status-badge` for ready, `.attention` for blocked and `.neutral` for unknown or unrequested. Include text with color. |
 | Platform | Hide unsupported destinations. Explain how to install missing dependencies. Use the platform’s names for keys and credential stores. |
-| Permissions | Name the responsible app in the label and accessible action. Offer **Request access** or **Open settings** according to state. Keep focus when the action changes. |
+| Permissions | Name the responsible app in the label and accessible action. Offer **Request access** or **Open settings** according to state. For Local Network, show **Managed by macOS** and **Open settings** because the grant is unknown. Keep focus when the action changes. |
 
 ## Search
 

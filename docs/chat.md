@@ -60,6 +60,11 @@ the service, granting access to that terminal can affect every command it
 launches. After changing Full Disk Access, reopen the terminal and restart
 the service. Microphone and notification permissions belong to the client.
 
+For **Local network**, choose **Open settings** and check **Privacy & Security →
+Local Network**. The **Managed by macOS** badge stays the same with the switch
+on or off. If the listed app is missing, try connecting to a local device
+from Reflexio so macOS can ask for access.
+
 If **Accessibility · Reflexio Agent** shows **Denied** while the switch is on,
 macOS may have saved access for an older build. Remove the entry from the
 Accessibility list (called **Device Control and Data Access** on some Macs),

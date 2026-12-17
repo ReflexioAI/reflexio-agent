@@ -3646,6 +3646,13 @@ def test_permissions_follow_service_owner_and_recheck_grants(chat_page: Page):
     expect(rows.filter(has_text="Screen Recording").get_by_role("button")).to_have_text(
         "Request access"
     )
+    network = rows.filter(has_text="Local network")
+    network.get_by_role("button", name="Open settings").click()
+    expect(page.locator("#macPermissionsStatus")).to_have_text("Opened System Settings.")
+    expect(network.locator(".status-badge")).to_have_text("Managed by macOS")
+    page.route("**/mac-permissions", lambda route: route.abort(), times=1)
+    network.get_by_role("button").click()
+    expect(page.locator("#macPermissionsStatus")).to_have_text("Could not reach macOS settings.")
     files.get_by_role("button").click()
     expect(page.locator("#macPermissionsStatus")).to_have_text("Opened System Settings.")
     state.update(files="denied", app=None)
@@ -3698,9 +3705,10 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
 
     files.get_by_role("button", name="Request access").click()
     expect(status).to_have_text("Opened System Settings. Allow Wave there, then return here.")
-    network.get_by_role("button", name="Request access").click()
-    expect(status).to_have_text("If macOS shows a prompt, choose Allow.")
-    network.get_by_role("button", name="Open settings").click()
+    expect(network).to_contain_text("Privacy & Security → Local Network")
+    with page.expect_request("**/mac-permissions") as opened:
+        network.get_by_role("button", name="Open settings").click()
+    assert opened.value.post_data_json == {"action": "open", "kind": "local_network"}
     expect(status).to_have_text("Could not reach macOS settings.")
     expect(network.get_by_role("button", name="Open settings")).to_be_enabled()
     held = []
