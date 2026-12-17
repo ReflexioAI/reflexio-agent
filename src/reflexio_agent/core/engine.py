@@ -383,7 +383,7 @@ def invoke(env, task, context):
         context = Background.assignment(context, None)
     config = getattr(env.requests, "config", {})
     builder = Builder(config if isinstance(config, dict) else {}, context)
-    context = context.selected + context.profile
+    context = context.selected + ("" if env.capabilities.voice_task else context.profile)
     # Standing rules reach every invocation, including delegated agents and workflow steps.
     if rules := standing_rules(env.catalog):
         context = "Standing rules from installed skills:\n" + rules + "\n\n" + context
@@ -391,6 +391,8 @@ def invoke(env, task, context):
         context = (
             "Personal standing instructions (AGENTS.md):\n" + env.instructions + "\n\n" + context
         )
+    if env.capabilities.voice_task:
+        return env.capabilities.voice_task(env, task, context)
     instructions = build_system_prompt(env.browser.origins, env.capabilities)
     if getattr(env, "parallel", False):
         instructions += (
@@ -663,13 +665,14 @@ def run(
         if paired_chrome and paired_chrome.enabled.exists():
             chrome_sites: set[str] = set()
             chrome_pairing = paired_chrome.pairing
-            browser.paired = lambda args: paired_chrome.act(
+            browser.paired = lambda args, **options: paired_chrome.act(
                 session.id,
                 args,
                 granted=chrome_sites,
                 prompt=browser.prompt,
                 check=check,
                 pairing=chrome_pairing,
+                **options,
                 show_frame=capabilities.show_frame,
             )
         else:
@@ -685,6 +688,8 @@ def run(
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
         }
+        if capabilities.voice_task:
+            started["voice_task"] = True
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()

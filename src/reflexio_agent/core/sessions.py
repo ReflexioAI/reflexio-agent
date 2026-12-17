@@ -205,6 +205,13 @@ class Session:
                 raise ValueError("Retry target not found.")
             run = target["run"]
             turn = [e for e in events if e["run"] == run]
+            if any(
+                e["kind"] == "started"
+                and isinstance(e["data"], dict)
+                and e["data"].get("voice_task")
+                for e in turn
+            ):
+                raise ValueError("Voice tasks require a fresh spoken instruction.")
             prompt = next((e["data"] for e in turn if e["kind"] == "user"), None)
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError("Original prompt not found.")

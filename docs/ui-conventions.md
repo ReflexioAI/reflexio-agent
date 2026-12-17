@@ -306,3 +306,7 @@ visible status and a labeled stop control next to each active input. Show
 the selected window title and a preview. Clear stale previews and markers
 on interruption. Keep partial speech separate from the editable draft.
 An on-screen guide must ignore clicks and never grant permission to act.
+
+For a spoken task that stays active across turns, prefix the listening and
+working status with its name. Keep the exit action available. Never queue a
+spoken send command while a previous edit is running.

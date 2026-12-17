@@ -903,3 +903,25 @@ def test_live_companion_rejects_attachment_before_binding(host):
     assert response.status_code == 400 and "Stop sharing" in response.json()["error"]
     assert host.post("/send", json=message).status_code == 200
     assert host.post("/send", json=message).status_code == 409
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_local_voice_task_requires_separate_valid_session(host):
+    message = {"voice_task": f"gmail:{uuid4()}", "text": "Open Gmail"}
+    for invalid in (
+        {"voice_task": "unknown:" + str(uuid4())},
+        {"voice_task": "gmail:short"},
+        {"text": "/tune"},
+        {"share": "selected"},
+        {"image": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()},
+    ):
+        assert host.post("/send", json=message | invalid).status_code == 403
+    response = host.post("/send", json=message)
+    assert response.status_code == 200
+    rows = wait_for(
+        lambda: host.get("/" + response.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
+    reply = next(e["id"] for e in rows if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400

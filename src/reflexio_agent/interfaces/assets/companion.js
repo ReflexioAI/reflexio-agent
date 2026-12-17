@@ -3,6 +3,11 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
   const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
   const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
+  const modes = [{
+    name: "gmail", label: "Gmail",
+    start: /^(?:(?:can|could|would) you )?(?:please[, ]+)?(?:open|launch|go to|navigate to|bring up) (?:(?:the |my )?(?:google chrome|chrome|browser)[,. ]+(?:and |then )*(?:open |go to |navigate to )?)?(?:my )?g[ -]?mail\b/i,
+    exit: /^(?:exit|leave|stop) g[ -]?mail mode[.!]?$/i,
+  }];
   let selection, active, microphone, reading, speaking = false, opening = false;
   const request = (action, params = {}) => post("/window-share", {action, ...params});
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
@@ -120,6 +125,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     silence();
     const job = microphone;
     microphone = null;
+    choose.hidden = !canShare || !!active;
     if (job) {
       job.abort.abort();
       job.stream?.getTracks().forEach(track => track.stop());
@@ -157,6 +163,15 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (clause && window.speechSynthesis) {
       const localVoice = window.speechSynthesis.getVoices().find(v => v.localService &&
         v.lang.startsWith(document.documentElement.lang.split("-")[0]));
+      if (!localVoice && final && !window.speechSynthesis.getVoices().length) {
+        if (reading.waiting) return;
+        const pending = reading;
+        pending.waiting = true;
+        window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+          if (reading === pending) reply(rows);
+        }, {once: true});
+        return;
+      }
       if (localVoice) {
         const utterance = new SpeechSynthesisUtterance(clause);
         utterance.voice = localVoice;
@@ -166,6 +181,10 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       }
     }
     if (final) reading = null;
+  }
+
+  function listeningLabel(job) {
+    return (job.mode ? job.mode.label + " · " : "") + localize("Listening…");
   }
 
   async function transcribe(job, final) {
@@ -179,7 +198,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       if (microphone !== job) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       const text = data.text.trim();
-      if (!job.finishing) caption.textContent = text || localize("Listening…");
+      if (!job.finishing) caption.textContent = text || listeningLabel(job);
       if (final && text) {
         const stop = el("#stop");
         if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
@@ -187,12 +206,25 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
           stopVoice();
           return showMessagePopup(text);
         }
+        if (job.mode?.exit.test(text)) {
+          job.mode = null;
+          choose.hidden = !canShare;
+          return;
+        }
         draft.value = text;
         draft.dispatchEvent(new Event("input", {bubbles: true}));
         if (text.startsWith("/")) return stopVoice();
         reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
           redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
-        draft.form.requestSubmit();
+        if (!active && !job.mode && stop.hidden && canShare) {
+          const mode = modes.find(item => item.start.test(text));
+          if (mode) {
+            job.mode = {...mode, key: mode.name + ":" + crypto.randomUUID()};
+            choose.hidden = true;
+          }
+        }
+        job.submitting = true;
+        try { draft.form.requestSubmit(); } finally { job.submitting = false; }
       }
     } catch (error) {
       if (microphone === job) {
@@ -207,7 +239,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         job.finishing = false;
         if (microphone === job) {
           for (const track of job.stream.getTracks()) track.enabled = true;
-          caption.textContent = localize("Listening…");
+          caption.textContent = listeningLabel(job);
         }
       } else if (job.finishing && microphone === job) void transcribe(job, true);
     }
@@ -217,6 +249,16 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   function audio(job, samples) {
     if (job.finishing || microphone !== job) return;
     const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
+    if (job.mode && !job.blocks.length) {
+      // Never steer an in-flight action or queue a send before the draft is visible.
+      if (busy() || !el("#stop").hidden || job.discard) {
+        // Discard the entire utterance, including any tail after the action finishes.
+        job.discard = loud ? 7 : Math.max(0, (job.discard || 0) - 1);
+        caption.textContent = job.mode.label + " · " + localize("Working…");
+        return;
+      }
+      if (!job.pending) caption.textContent = listeningLabel(job);
+    }
     if (loud) job.voiced++;
     if (!loud && !job.blocks.length) return;
     if (loud && job.voiced === 3) silence();
@@ -224,7 +266,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       const stop = el("#stop");
       job.run = stop.dataset.run;
       job.redirect = !stop.hidden;
-      caption.textContent = localize("Listening…");
+      caption.textContent = listeningLabel(job);
     }
     job.blocks.push(Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768))));
     job.quiet = loud ? 0 : job.quiet + 1;
@@ -249,8 +291,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (microphone || opening) return stopVoice();
     if (occupied() || draft.value || (selection && !active)) return showMessagePopup(
       localize("Finish your draft or resume sharing first."));
+    window.speechSynthesis?.getVoices();
     opening = true;
-    if (!await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback."), localize("Start voice chat")) || !opening || offscreen()) {
+    if (!await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself."), localize("Start voice chat")) || !opening || offscreen()) {
       opening = false;
       return;
     }
@@ -271,7 +314,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       context.createMediaStreamSource(stream).connect(processor);
       processor.connect(context.destination);
       await context.resume();
-      if (microphone === job) caption.textContent = localize("Listening…");
+      if (microphone === job) caption.textContent = listeningLabel(job);
     } catch {
       if (microphone === job) {
         stopVoice();
@@ -283,5 +326,5 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

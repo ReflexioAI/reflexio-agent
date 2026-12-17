@@ -1633,6 +1633,7 @@
         el("#companionHint").textContent = localize("Esc twice to stop");
       el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
+      el("#redirect").hidden = !!lastRun?.data?.voice_task;
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;
       if (pendingPrompt) {
@@ -1682,6 +1683,8 @@
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
       const runStarts = new Map();
+      const retryId = run => rows[runStarts.get(run)]?.data?.voice_task
+        ? undefined : userTurns.get(run)?.dataset.eventId;
       const shownActivity = new Set();
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
@@ -1888,7 +1891,7 @@
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
             : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : reason));
-          const promptId = userTurns.get(e.run)?.dataset.eventId;
+          const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
             replyActions.add(s, e, promptId, runStarts.get(e.run));
           }
@@ -1957,7 +1960,7 @@
             s.append(apply);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
-          replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
+          replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
         if (e.kind === "assistant" && guide && guide.run === e.run) guide.section.before(s);
@@ -2383,7 +2386,9 @@
         scrollToLatest();
       }
       try {
+        const voiceTask = companion?.task();
         const message = await attachments.message(text);
+        if (voiceTask) message.voice_task = voiceTask;
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
@@ -2432,7 +2437,7 @@
     const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
     async function redirectTurn() {
       const button = el("#redirect"), text = draft.value, view = chatView;
-      if (button.disabled || !text.trim() || el("#stop").hidden) return;
+      if (button.hidden || button.disabled || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
       button.disabled = true;
       try {
