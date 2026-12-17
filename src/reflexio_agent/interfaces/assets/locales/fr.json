@@ -1,10 +1,6 @@
 {
   "label": "Français",
   "messages": {
-    "Start voice companion": "Démarrer le compagnon vocal",
-    "End voice and return to chat": "Arrêter la voix et revenir au chat",
-    "End voice \u00b7 Right-click for controls": "Arrêter la voix · Clic droit pour les commandes",
-    "Microphone disconnected. Check Voice settings.": "Micro déconnecté. Vérifiez les réglages vocaux.",
     "Click the microphone to record. Stop to review the text before sending.": "Cliquez sur le micro pour enregistrer. Arrêtez pour relire le texte avant l’envoi.",
     "Speech is transcribed on the agent host. Models download on first use.": "La transcription se fait sur l’hôte de l’agent. Les modèles sont téléchargés à la première utilisation.",
     "Live transcription": "Transcription en direct",

@@ -55,12 +55,6 @@ cases speak the references into the device. Keep these results separate.
 Compare wording ignoring capitalization and punctuation, check names and
 numbers individually, and manually review Chinese script variants.
 
-## Companion acceptance cases
-
-- Open Companion with an empty composer and a selected microphone. Expect a single floating logo, automatic listening, one submission after a pause and no screen capture.
-- Click the logo or press Escape while focused. Expect input to stop and chat to regain its original bounds. Disconnect the chosen microphone during recording. Expect a visible error and no fallback recording.
-- Open with an unsent draft. Expect the review panel and unchanged draft. Right-click the logo during voice input to reveal controls. Verify that window sharing still requires separate approval.
-
 ## Local replay results
 
 Each model received the same 210 synthetic recordings with ten vocabulary hints.

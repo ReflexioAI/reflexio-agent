@@ -1,10 +1,6 @@
 {
   "label": "日本語",
   "messages": {
-    "Start voice companion": "音声コンパニオンを開始",
-    "End voice and return to chat": "音声を終了してチャットに戻る",
-    "End voice \u00b7 Right-click for controls": "音声を終了 · 右クリックで操作を表示",
-    "Microphone disconnected. Check Voice settings.": "マイクが切断されました。音声設定を確認してください。",
     "Click the microphone to record. Stop to review the text before sending.": "マイクを押して録音し、停止して送信前に内容を確認できます。",
     "Speech is transcribed on the agent host. Models download on first use.": "エージェントのホストで文字起こしを行います。モデルは初回にダウンロードされます。",
     "Live transcription": "リアルタイム文字起こし",

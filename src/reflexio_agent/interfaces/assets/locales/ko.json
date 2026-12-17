@@ -1,10 +1,6 @@
 {
   "label": "한국어",
   "messages": {
-    "Start voice companion": "음성 도우미 시작",
-    "End voice and return to chat": "음성 종료 후 채팅으로 돌아가기",
-    "End voice \u00b7 Right-click for controls": "음성 종료 · 우클릭하여 제어 메뉴 열기",
-    "Microphone disconnected. Check Voice settings.": "마이크 연결이 끊겼습니다. 음성 설정을 확인하세요.",
     "Click the microphone to record. Stop to review the text before sending.": "마이크를 눌러 녹음하세요. 중지한 후 내용을 확인하고 보내세요.",
     "Speech is transcribed on the agent host. Models download on first use.": "에이전트 호스트에서 음성을 인식합니다. 처음 사용할 때 모델을 다운로드합니다.",
     "Live transcription": "실시간 받아쓰기",

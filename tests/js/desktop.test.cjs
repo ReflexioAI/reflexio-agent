@@ -540,12 +540,6 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
   win.isVisible = win.isFocused = () => true;
-  win.setWindowButtonVisibility = mock.fn();
-  assert.equal(await invoke(event, "icon"), true);
-  assert.equal(win.setBounds.mock.calls.at(-1).arguments[0].width, 108);
-  assert.equal(win.setWindowButtonVisibility.mock.calls.at(-1).arguments[0], false);
-  assert.equal(await invoke(event, "open"), true);
-  assert.equal(win.setWindowButtonVisibility.mock.calls.at(-1).arguments[0], true);
   assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
   assert.equal(await invoke(event, "point", -100, 60), true);
   const tip = windows.at(-1);

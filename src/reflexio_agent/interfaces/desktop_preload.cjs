@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("refl
 if (process.argv.includes("--reflexio-privacy")) {
   contextBridge.exposeInMainWorld("reflexioInsert", (action, value) => ipcRenderer.invoke("reflexio:insert", action, value));
   contextBridge.exposeInMainWorld("reflexioCompanion", {
-    iconMode: true,
     request: (action, ...args) => ipcRenderer.invoke("reflexio:companion", action, ...args),
     onHidden: callback => { ipcRenderer.on("reflexio:companion-hidden", () => callback()); },
     onToggle: callback => { ipcRenderer.on("reflexio:companion-toggle", () => callback()); },

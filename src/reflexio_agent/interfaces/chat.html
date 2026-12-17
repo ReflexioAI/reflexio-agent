@@ -78,7 +78,6 @@
       </form>
     </dialog>
   <main id="chat">
-    <button type="button" id="companionIcon" hidden aria-label="End voice and return to chat" title="End voice · Right-click for controls"><span class="logo" aria-hidden="true"></span></button>
     <div id="companionBar" hidden>
       <strong>Companion</strong>
       <small id="companionHint" role="status">Esc twice to stop</small>
@@ -2459,55 +2458,27 @@
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
-      const icon = el("#companionIcon");
       let resizing = false;
-      async function reveal() {
-        if (icon.hidden) return;
-        icon.hidden = true;
-        document.body.classList.remove("voice-icon");
-        await bridge.request("open");
-      }
-      icon.addEventListener("reveal", reveal);
-      icon.oncontextmenu = event => { event.preventDefault(); void reveal(); };
-      // Never strand a permission request, error or review draft inside the icon.
-      const needsApproval = () => !el("#hostApproval").hidden ||
-        !!el("article > section[data-kind=browser_request]");
-      const observe = new MutationObserver(() => {
-        if (!icon.hidden && (needsApproval() || !el("#voiceBar").hidden ||
-          !el("#attachment").hidden || el("#chat").hidden || el("#liveCaption").hidden ||
-          document.querySelector("dialog[open]"))) void reveal();
-      });
-      observe.observe(document.body, {childList:true});
-      observe.observe(el("article"), {childList:true});
-      for (const target of document.querySelectorAll("#hostApproval, #voiceBar, #attachment, #liveCaption, #chat, dialog"))
-        observe.observe(target, {attributes:true, attributeFilter:["hidden","open"]});
       async function togglePanel() {
         if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
         const open = bar.hidden;
-        const compact = open && bridge.iconMode && !el("#liveVoice").hidden &&
-          !draft.value && el("#attachment").hidden && el("#voiceBar").hidden && !needsApproval();
         resizing = true;
-        if (!open) { icon.hidden = true; companion.end(); }
         try {
-          if (!await bridge.request(compact ? "icon" : open ? "open" : "close")) return showMessagePopup("Leave full screen to use Companion.");
+          if (!await bridge.request(open ? "open" : "close")) return showMessagePopup("Leave full screen to use Companion.");
         } finally {
           resizing = false;
         }
+        if (!open) companion.end();
         bar.hidden = !open;
-        icon.hidden = !compact;
-        document.body.classList.toggle("voice-icon", !!compact);
         document.body.classList.toggle("companion", open);
-        if (compact) {
-          icon.focus({preventScroll:true});
-          void companion.start();
-        } else draft.focus();
+        draft.focus();
       }
       el("#redirect").onclick = redirectTurn;
       el("#openCompanion").hidden = false;
-      icon.onclick = el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
+      el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
       bridge.onToggle(togglePanel);
       bridge.request("register").then(ok => {
-        el("#openCompanion").title = localize("Start voice companion") + (ok ? " (⌘⇧J)" : "");
+        if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
       });
       select.onclick = () => captureArea(false);
       captureForVoice = () => captureArea(true);
@@ -2534,11 +2505,6 @@
       let escapeAt = -Infinity;
       window.addEventListener("keydown", event => {
         if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
-        if (!icon.hidden && event.key === "Escape") {
-          event.preventDefault();
-          void togglePanel();
-          return;
-        }
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
           if (!companion.listening()) composer.toggleDictation();

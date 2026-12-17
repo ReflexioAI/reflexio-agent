@@ -1,10 +1,6 @@
 {
   "label": "中文（简体）",
   "messages": {
-    "Start voice companion": "启动语音伴侣",
-    "End voice and return to chat": "结束语音并返回聊天",
-    "End voice \u00b7 Right-click for controls": "结束语音 · 右键显示控件",
-    "Microphone disconnected. Check Voice settings.": "麦克风已断开。请检查语音设置。",
     "Click the microphone to record. Stop to review the text before sending.": "点击麦克风录音。停止后可检查文字再发送。",
     "Speech is transcribed on the agent host. Models download on first use.": "在智能体主机上转写语音。首次使用时下载模型。",
     "Live transcription": "实时转写",

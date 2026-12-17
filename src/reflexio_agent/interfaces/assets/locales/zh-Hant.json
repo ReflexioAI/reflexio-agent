@@ -1,10 +1,6 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
-    "Start voice companion": "啟動語音夥伴",
-    "End voice and return to chat": "結束語音並返回聊天",
-    "End voice \u00b7 Right-click for controls": "結束語音 · 按右鍵顯示控制項",
-    "Microphone disconnected. Check Voice settings.": "麥克風已中斷。請檢查語音設定。",
     "Click the microphone to record. Stop to review the text before sending.": "點按麥克風錄音。停止後可檢查文字再傳送。",
     "Speech is transcribed on the agent host. Models download on first use.": "在代理主機上轉寫語音。首次使用時下載模型。",
     "Live transcription": "即時轉寫",

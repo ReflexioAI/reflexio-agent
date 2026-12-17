@@ -145,7 +145,6 @@ app.whenReady().then(async () => {
       clearPointer();
       if (!original) return;
       win.setAlwaysOnTop(false);
-      win.setWindowButtonVisibility?.(true);
       win.setBounds(original);
       original = null;
     }
@@ -192,22 +191,18 @@ app.whenReady().then(async () => {
           if (dir) await rm(dir, {recursive: true, force: true});
         }
       }
-      if (!["open", "icon", "close"].includes(action)) return false;
+      if (action !== "open" && action !== "close") return false;
       if (win.isFullScreen()) return false;
-      const inactive = action === "open" && original && (win.isMinimized() || !win.isVisible());
-      if (!inactive && win.isMinimized()) win.restore();
-      if (action !== "close") {
+      if (win.isMinimized()) win.restore();
+      if (action === "open" && !original) {
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-        const compact = action === "icon";
-        const width = Math.min(compact ? 108 : 490, area.width);
-        original ??= win.getBounds();
-        win.setWindowButtonVisibility?.(!compact);
+        const width = Math.min(490, area.width);
+        original = win.getBounds();
         win.setBounds({x: area.x + Math.floor((area.width - width) / 2), y: area.y + 10,
-          width, height: Math.min(compact ? 108 : 420, area.height - 10)});
+          width, height: Math.min(420, area.height - 10)});
         win.setAlwaysOnTop(true, "floating");
-      } else restore();
-      if (inactive) return true;
+      } else if (action === "close") restore();
       win.show();
       win.focus();
       return true;
