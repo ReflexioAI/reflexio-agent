@@ -884,7 +884,11 @@ def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
             {"choices": [], "usage": {"total_tokens": 12}},
         ]
         if json["messages"][-1]["content"] == "Tool":
-            events[1] = {"choices": [{"delta": {"content": action}, "finish_reason": "stop"}]}
+            events[1] = {
+                "choices": [
+                    {"delta": {"content": "```json\n" + action + "\n```"}, "finish_reason": "stop"}
+                ]
+            }
         yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
 
     monkeypatch.setattr(httpx, "stream", stream)
@@ -905,6 +909,8 @@ def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
             assert req.tool_message is None
         assert req.ask([{"role": "user", "content": "Hello"}], "chat")["reply"] == "OK"
         assert sent[-1]["model"] == name
+        reasoning = provider in {"glm", "kimi", "kimi-code"} or name == "MiniMax-M3.1-Flash"
+        assert sent[-1]["max_tokens"] == (8192 if reasoning else 2500)
         assert sent[-1].get("reasoning_effort") == ("low" if levels else None)
         assert sent[-1]["stream"] and "response_format" not in sent[-1]
         if name == "MiniMax-M3.1-Flash":

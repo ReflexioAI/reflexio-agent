@@ -320,7 +320,6 @@ class Requests:
                     or purpose in {"host_review", "search_rewrite", "session_note", "task_parse"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")
-                original = content
                 if purpose in {
                     "chat",
                     "extract",
@@ -364,7 +363,7 @@ class Requests:
                     if reasoning:
                         self.tool_message = {
                             "role": "assistant",
-                            "content": original,
+                            "content": content,
                             "reasoning_content": reasoning,
                         }
                 return result
