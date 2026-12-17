@@ -36,16 +36,14 @@
   </aside>
   <div id="providerUsage" role="region" aria-label="Provider usage">
     <button id="openUsage" popovertarget="usagePanel" aria-label="Show provider usage"><span id="usageValues">…</span></button>
-    <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg>
-    </button>
+    <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage"></button>
     <span id="usageFeedback" role="status"></span>
   </div>
   <div id="usagePanel" class="popup" popover aria-label="Usage details">
-    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage">↻</button></div>
+    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage" title="Refresh usage"></button></div>
     <div id="usageRows"></div>
     <div id="providerDetail" class="popup" popover aria-labelledby="detailName">
-      <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage">⟳</button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
+      <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage"></button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
       <div id="detailBody"></div>
       <a id="planUsage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>View plan usage ↗</a>
     </div>
@@ -298,6 +296,20 @@
       path.setAttribute("d", d);
       svg.append(path);
       return svg;
+    }
+    function bindRefresh(button, refresh) {
+      const icon = lineIcon("M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5");
+      button.classList.add("refresh-button");
+      button.replaceChildren(icon);
+      button.onclick = async () => {
+        if (button.ariaBusy === "true") return;
+        button.ariaBusy = "true";
+        try {
+          await refresh();
+        } finally {
+          button.removeAttribute("aria-busy");
+        }
+      };
     }
     const features = {
       task_host: "{{task_host}}" === "true", personal_access: "{{personal_access}}" === "true",
@@ -740,7 +752,7 @@
           const plan = usageProviders.find(entry => entry.provider === "chatgpt");
           el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? localize("ChatGPT refresh failed")
             : plan?.refresh_status === "no_quota" ? localize("Plan quota available in ChatGPT settings")
-            : "Checked";
+            : "";
           clearTimeout(feedbackTimer);
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
         }
@@ -755,7 +767,9 @@
     }
     el("#manageAccounts").hidden = !window.mountSettings;
     el("#manageAccounts").onclick = () => { el("#usagePanel").hidePopover(); el("#connectionNav")?.click(); };
-    el("#detailRefresh").onclick = el("#panelRefresh").onclick = el("#refreshUsage").onclick = () => refreshUsage(false, true);
+    for (const id of ["#detailRefresh", "#panelRefresh", "#refreshUsage"]) {
+      bindRefresh(el(id), () => refreshUsage(false, true));
+    }
     refreshUsage();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");

@@ -868,7 +868,6 @@
     "Request sent. Check for a macOS prompt.": "リクエストを送信しました。macOS の確認を確かめてください。",
     "Could not reach macOS settings.": "macOS の設定にアクセスできませんでした。",
     "the app that started Reflexio": "Reflexio を起動したアプリ",
-    "Permissions updated.": "アクセス許可を更新しました。",
     "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.": "システム設定を開きました。Reflexio Desktop を開いたアプリを許可してから、ここに戻ってください。",
     "Could not send the network request. Try again.": "ネットワークリクエストを送信できませんでした。もう一度お試しください。",
     "Connect to a network, then try again.": "ネットワークに接続してから、もう一度お試しください。",

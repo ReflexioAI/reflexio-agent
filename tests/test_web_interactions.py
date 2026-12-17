@@ -3265,6 +3265,9 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
         assert label_box and label_box["x"] + label_box["width"] < box["x"]
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     language.select_option("fr")
+    for button in page.locator(".refresh-button").all():
+        expect(button).to_have_attribute("aria-label", re.compile("^Actualiser"))
+        expect(button).to_have_attribute("title", button.get_attribute("aria-label") or "")
     terminal = page.locator("#terminalMode")
     terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
     for field in ("interfaceLanguage", "terminalMode"):
@@ -3700,8 +3703,18 @@ def test_mac_permissions_page_requests_access_and_opens_settings(chat_page: Page
     network.get_by_role("button", name="Open settings").click()
     expect(status).to_have_text("Could not reach macOS settings.")
     expect(network.get_by_role("button", name="Open settings")).to_be_enabled()
-    page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(status).to_have_text("Permissions updated.")
+    held = []
+    page.route("**/mac-permissions", held.append, times=1)
+    with page.expect_request("**/mac-permissions"):
+        refresh.click()
+    expect(refresh).to_have_text("")
+    expect(refresh).to_have_attribute("aria-busy", "true")
+    expect(refresh.locator("svg")).to_have_css("animation-name", "refresh-spin")
+    page.emulate_media(reduced_motion="reduce")
+    expect(refresh.locator("svg")).to_have_css("animation-name", "none")
+    held.pop().continue_()
+    expect(refresh).not_to_have_attribute("aria-busy", "true")
+    expect(status).to_be_empty()
 
     # While a request is pending, every action stays blocked and focus does not reload,
     # so the request's own reading and message are what the page shows afterwards.

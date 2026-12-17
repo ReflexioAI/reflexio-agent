@@ -38,7 +38,8 @@
         <h1>Notifications</h1>
       </header>
       <p id="alertStatus" class="settings-status" role="status"></p>
-      <button id="alertRecover" hidden></button>
+      <button id="alertRecover" aria-label="Refresh" title="Refresh" hidden></button>
+      <button id="alertReconnect" hidden>Reconnect</button>
       <div id="alertPanel" hidden>
         <section class="settings-card settings-group">
           <div class="settings-row">
@@ -104,7 +105,7 @@
           <div id="alertJobs" class="settings-group"></div>
         </section>
         <section class="settings-card settings-group">
-          <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh">Refresh</button></div>
+          <div class="settings-group-heading settings-row"><h2>Recent notifications</h2><button id="alertRefresh" aria-label="Refresh" title="Refresh"></button></div>
           <div id="alertRecent" class="settings-group"></div>
         </section>
       </div>
