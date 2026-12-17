@@ -923,3 +923,5 @@ def test_local_voice_task_requires_separate_valid_session(host):
         lambda events: any(e["kind"] == "finished" for e in events),
     )
     assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
+    reply = next(e["id"] for e in rows if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400

@@ -1683,6 +1683,8 @@
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
       const runStarts = new Map();
+      const retryId = run => rows[runStarts.get(run)]?.data?.voice_task
+        ? undefined : userTurns.get(run)?.dataset.eventId;
       const shownActivity = new Set();
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
@@ -1889,7 +1891,7 @@
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
             : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : reason));
-          const promptId = userTurns.get(e.run)?.dataset.eventId;
+          const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
             replyActions.add(s, e, promptId, runStarts.get(e.run));
           }
@@ -1958,7 +1960,7 @@
             s.append(apply);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
-          replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
+          replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
         if (e.kind === "assistant" && guide && guide.run === e.run) guide.section.before(s);

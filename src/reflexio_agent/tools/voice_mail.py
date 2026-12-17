@@ -76,7 +76,12 @@ def command(text, ask, instructions="", draft=None):
             return {}
     if "body" in edit and "append" in edit:
         return {}
-    return edit
+    return {
+        key: value.strip().replace("\r\n", "\n").replace("\r", "\n")
+        if isinstance(value, str)
+        else value
+        for key, value in edit.items()
+    }
 
 
 def run(text, ask, paired, instructions="", draft=None):
@@ -108,13 +113,14 @@ OPERATION = r"""async (page, input) => {
   const dialogs = page.locator('[role="dialog"]')
     .filter({has:page.locator('input[name="subjectbox"]')});
   let state = page[key];
-  if (edit.compose) {
-    if (await dialogs.count()) return result("There is already a draft open. Please check Gmail.");
+  const existing = edit.compose && await dialogs.count() > 0;
+  if (edit.compose && !existing) {
     await compose.click({timeout:3000});
     await dialogs.waitFor({timeout:5000});
     state = page[key] = {voice, node:await dialogs.elementHandle()};
   }
-  if (edit.open && Object.keys(edit).length === 1) return result("Gmail is open.");
+  const opening = edit.open && Object.keys(edit).length === 1;
+  if (opening && (!state || state.voice !== voice)) return result("Gmail is open.");
   if (!state || state.voice !== voice || await dialogs.count() !== 1 ||
       !await dialogs.evaluate((el,node)=>el===node,state.node)) return changed();
   // Scope field operations to the original editor even if a second dialog opens.
@@ -166,6 +172,8 @@ OPERATION = r"""async (page, input) => {
     if (state.dictated) dictation.body = state.review.body;
     return {dictation, reply};
   };
+  if (opening) return verified("Gmail is open.");
+  if (existing) return verified("Your draft is already open. Please check Gmail.");
   if (edit.send) {
     if (before.rich || !state.dictated || !matches(before) || !self(before)
         || !before.subject || !before.body)
@@ -203,7 +211,11 @@ OPERATION = r"""async (page, input) => {
     await editor.fill(next);
   }
   const after = await read();
-  if (!current() || !valid(after) || (next && after.rich) ||
+  // Playwright can represent newlines as divs or br tags. Compare the underlying
+  // text as well as the rendered body before treating an edit as reviewed.
+  const rawMatches = next ? after.raw.replaceAll("\n","")===next.replaceAll("\n","")
+                          : after.raw===before.raw;
+  if (!current() || !rawMatches || !valid(after) || (next && after.rich) ||
       ((edit.self || self(before)) && !self(after)) ||
       after.subject !== (edit.subject ?? before.subject) || after.body !== (next ?? before.body))
     return changed();

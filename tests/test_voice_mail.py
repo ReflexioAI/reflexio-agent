@@ -19,6 +19,9 @@ def test_voice_command_boundary():
         {},
     ):
         assert not voice_mail.command("Don't send it", lambda *_, edit=edit: edit)
+    assert voice_mail.command("dictation", lambda *_: {"body": " One.\r\nTwo.\n"}) == {
+        "body": "One.\nTwo."
+    }
     assert not Capabilities(voice_task=voice_mail.bind("a")).delegated().voice_task
     assert "Connect Chrome" in voice_mail.run("", None, None)
     assert "separate" in voice_mail.run("maybe", lambda *_: {}, True)
@@ -105,6 +108,9 @@ def test_compose_and_send_in_browser():
         const incomplete=await run(p,{voice:"one",edit:{send:true}});
         assert.match(incomplete.reply,/recipient/);
         assert.deepEqual(incomplete.dictation,{subject:"test",body:"Hello."});
+        const again=await run(p,{voice:"one",edit:{compose:true}});
+        assert.deepEqual(again.dictation,incomplete.dictation);
+        assert.match(await act({compose:true},"two"),/stopped/);
         await act({self:true});
         const appended=await run(p,{voice:"one",edit:{append:"More."}});
         assert.deepEqual(appended.dictation,{subject:"test",body:"Hello. More."});
@@ -128,6 +134,12 @@ def test_compose_and_send_in_browser():
         assert.match(await act(send),/confirmed/);
         assert.match(await act(send),/stopped/);
         assert.equal(await p.evaluate(()=>window.sent),1);
+        await p.reload();
+        await act({compose:true,body:"One.\nTwo."});
+        await p.locator("input[name=subjectbox]").evaluate(el=>el.oninput=()=>{
+          document.querySelector("[contenteditable]").innerHTML+="<span hidden>extra</span>";
+        });
+        assert.match(await act({subject:"new"}),/stopped/);
         await p.reload();
         await act({compose:true,self:true,subject:"test",body:"hi"});
         await p.evaluate(()=>{

@@ -458,7 +458,9 @@ class Chrome:
             try:
                 if check:
                     check()
-                if op == "open":
+                # Reopening the same live editor must not navigate away from it.
+                owner = getattr(tab, "voice_draft", (None,))[0]
+                if op == "open" and not (voice and owner == voice):
                     self.authorize(session, website_origin(args["url"]), granted)
                     state = tab.document("open", target=args["url"])
                 else:
@@ -469,9 +471,10 @@ class Chrome:
                     self.authorize(session, website_origin(state["url"]), granted)
                     if check:
                         check()
-                    tab.voice_draft = (voice, {})
+                    tab.voice_draft = (None, {})
                     result = tab.document("voice_mail", voice=voice, edit=args["edit"])
-                    tab.voice_draft = (voice, result.get("dictation", {}))
+                    if "dictation" in result:
+                        tab.voice_draft = (voice, result["dictation"])
                     return result["reply"], None
                 tree = self._observe(session, tab, state, granted)
                 if op in {"click", "fill", "scroll"}:

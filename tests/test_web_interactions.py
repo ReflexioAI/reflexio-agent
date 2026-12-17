@@ -4245,7 +4245,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
 
     def accept(route):
         text = route.request.post_data_json["text"]
-        session.add(text, "started", {})
+        session.add(text, "started", {"voice_task": True})
         session.add(text, "user", text)
         session.add(text, "assistant", "Done " + text)
         session.add(text, "finished", "complete")
@@ -4284,6 +4284,9 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
         page.evaluate("blocks(4,.3);blocks(7,0)")
     assert (followup.value.post_data_json or {})["voice_task"] == key
     expect(page.locator("article")).to_contain_text("Done Compose")
+    expect(
+        page.locator("section").filter(has_text="Done Compose").locator("[data-retry]")
+    ).to_be_hidden()
     expect(caption).to_have_text("Gmail · Listening…")
     page.evaluate("blocks(4,.3);blocks(7,0)")
     expect(caption).to_have_text("Listening…")
