@@ -24,7 +24,12 @@ from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.configuration import credential_slot, home, settings
-from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
+from reflexio_agent.configuration.permissions import (
+    RULE_GROUPS,
+    SUPPORTED_APPS,
+    PermissionRules,
+    installed_apps,
+)
 from reflexio_agent.configuration.profile import read_profile, update_profile
 from reflexio_agent.configuration.setup import (
     configure,
@@ -829,14 +834,24 @@ def serve(
         def decide_browser(self, s, args):
             remember = args.get("remember", False)
             scope = args.get("scope", "always" if remember else "turn")
-            if scope not in {"turn", "conversation", "always"} or (
+            if scope not in {"turn", "conversation", "always", "mac_task"} or (
                 (remember or scope != "turn") and not args["allow"]
             ):
                 raise ValueError()
 
             def save_access(request):
                 action = request.get("action")
-                if action == "personal" and request["site"]["name"] == "browser":
+                if scope == "mac_task":
+                    if (
+                        not self.local()
+                        or not request.get("offer_mac_task")
+                        or action not in {"computer", "app"}
+                        or args.get("preview")
+                        or remember
+                    ):
+                        raise ValueError()
+                    request["scope"] = scope
+                elif action == "personal" and request["site"]["name"] == "browser":
                     position = args.get("position")
                     if (
                         scope != "turn"
@@ -1093,6 +1108,25 @@ def serve(
                 queue.request(s.id, details, check)
 
             opened_panes = set()
+            mac_task = False
+
+            def approve_mac(action, target, check, pump):
+                nonlocal mac_task
+                if mac_task:
+                    return
+                scope = browser_requests.request(
+                    s.id,
+                    {
+                        "action": action,
+                        "site": target,
+                        "offer_mac_task": capabilities.app_access and not live,
+                        "can_remember": action == "app" and target in SUPPORTED_APPS,
+                    },
+                    check,
+                    pump,
+                )
+                mac_task = scope == "mac_task"
+
             viewer = "" if self.local() else self.bearer()
 
             def show_frame(app, operation, image):
@@ -1148,7 +1182,7 @@ def serve(
                                     f"→ Privacy & Security → {label}, then retry."
                                 ) from None
                             opened_panes.add(kind)
-                    browser_requests.ask(s.id, action, target, check_control, pump)
+                    approve_mac(action, target, check_control, pump)
                     return check_control
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
@@ -1156,9 +1190,11 @@ def serve(
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
                     if decision == "allow":
                         return
+                    approve_mac(action, target, check, pump)
+                    if permissions.read()["apps"].get(target) == "block":
+                        raise ValueError(f"{target} is blocked in Computer Use settings.")
+                    return
                 browser_requests.ask(s.id, action, target, check, pump)
-                if action == "app" and permissions.read()["apps"].get(target) == "block":
-                    raise ValueError(f"{target} is blocked in Computer Use settings.")
 
             access = self.access()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
@@ -1290,6 +1326,7 @@ def serve(
                 {
                     "rules": rules[group],
                     "apps": list(installed_apps()) if group == "apps" else [],
+                    "rememberable": SUPPORTED_APPS if group == "apps" else [],
                     "browser_default": rules["browser_default"],
                 },
             )

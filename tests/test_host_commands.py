@@ -374,7 +374,7 @@ def test_desktop_app_approval_is_for_a_fixed_launch_only(monkeypatch):
     with pytest.raises(ValueError, match="declined"):
         desktop_apps.open_app("Calculator", denied, lambda: None)
     with pytest.raises(ValueError, match="supported Mac app"):
-        desktop_apps.open_app("Terminal", pytest.fail, lambda: None)
+        desktop_apps.open_app("../Terminal", pytest.fail, lambda: None)
     assert not calls
     requested = []
     assert desktop_apps.open_app(

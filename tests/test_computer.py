@@ -155,7 +155,15 @@ def test_mac_provider(monkeypatch):
     app.bundleURL.return_value.path.return_value = "/System/Applications/TextEdit.app"
     app.processIdentifier.return_value = 10
     api.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = [app]
-    assert mac.running() == {"TextEdit": 10}
+    safari = Mock()
+    safari.bundleIdentifier.return_value = "com.apple.Safari"
+    safari.processIdentifier.return_value = 11
+    from pathlib import Path
+
+    path = Path("/Applications/Safari.app").resolve()
+    monkeypatch.setattr(mac_control, "discover_apps", lambda: {"Safari": path})
+    monkeypatch.setattr(mac_control, "running_bundles", lambda: [(path, safari)])
+    assert mac.running() == {"TextEdit": 10, "Safari": 11}
     api.AXUIElementCopyAttributeValue.return_value = (0, ["editor"])
     assert mac.windows(10) == ["editor"]
     api.AXUIElementSetAttributeValue.return_value = 0
@@ -444,3 +452,102 @@ def test_live_companion_rechecks_after_approval(desktop):
     mac.windows.return_value.remove("editor")
     with pytest.raises(InterruptedError):
         run("windows", app="TextEdit")
+
+
+@pytest.mark.browser
+@pytest.mark.integration
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_one_mac_task_approval(chat_page, tmp_path):
+    from playwright.sync_api import expect
+
+    message = chat_page.get_by_role("textbox", name="Message")
+    message.fill("app Safari")
+    message.press("Enter")
+    grant = chat_page.get_by_role("button", name="Allow all Mac apps this turn")
+    expect(grant).to_be_visible()
+    grant.click()
+    expect(chat_page.get_by_text("Approved Safari", exact=True)).to_be_visible()
+    message.fill("computer Next task")
+    message.press("Enter")
+    expect(grant).to_be_visible()
+    chat_page.get_by_role("button", name="Decline", exact=True).click()
+    expect(chat_page.get_by_text("Computer use request declined.")).to_be_visible()
+
+    # A launch block still applies to a second app after granting task access.
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    PermissionRules(tmp_path).set("apps", "Notes", "block")
+    message.fill("app Safari")
+    message.press("Enter")
+    grant.click()
+    expect(chat_page.get_by_text("Notes is blocked in Computer Use settings.")).to_be_visible()
+
+
+@pytest.mark.unit
+def test_discovered_mac_app(desktop, monkeypatch, tmp_path):
+    import plistlib
+
+    from reflexio_agent.configuration import permissions
+    from reflexio_agent.tools import desktop_apps
+
+    run, mac, _, _ = desktop
+    path = tmp_path / "Example.app" / "Contents"
+    path.mkdir(parents=True)
+    (path / "Info.plist").write_bytes(
+        plistlib.dumps({"CFBundleIdentifier": "test.Example", "CFBundlePackageType": "APPL"})
+    )
+    monkeypatch.setattr(permissions, "APP_ROOTS", (tmp_path,), raising=False)
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    assert "Example" in permissions.installed_apps()
+    mac.running.return_value = {"Example": 10}
+    assert run("windows", app="Example")["windows"]
+    command = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr(desktop_apps, "command", command)
+    desktop_apps.open_app("Example", Mock(), Mock())
+    assert command.call_args.args[0][-1] == str(path.parent)
+    rules = permissions.PermissionRules(tmp_path)
+    rules.set("apps", "Example", "block")
+    assert rules.read()["apps"] == {"Example": "block"}
+    with pytest.raises(ValueError):
+        rules.set("apps", "Example", "allow")
+
+    def swap(*args):
+        (path / "Info.plist").unlink()
+
+    with pytest.raises(ValueError, match="changed"):
+        desktop_apps.open_app("Example", swap, Mock())
+    command.assert_called_once()
+    (tmp_path / "Other/Example.app").mkdir(parents=True)
+    (tmp_path / "Alias.app").symlink_to(path.parent)
+    assert "Example" not in permissions.installed_apps()
+    assert "Alias" not in permissions.installed_apps()
+
+
+@pytest.mark.unit
+def test_running_app_outside_applications(monkeypatch, tmp_path):
+    from reflexio_agent.configuration import permissions
+    from reflexio_agent.tools import desktop_apps
+
+    kit = Mock()
+    external, background = Mock(), Mock()
+    external.activationPolicy.return_value = 0
+    external.bundleURL.return_value.path.return_value = str(tmp_path / "External.app")
+    background.activationPolicy.return_value = 1
+    kit.NSWorkspace.sharedWorkspace.return_value.runningApplications.return_value = [
+        external,
+        background,
+    ]
+    monkeypatch.setattr(permissions, "importlib", SimpleNamespace(import_module=lambda _: kit))
+    monkeypatch.setattr(permissions, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "sys", permissions.sys)
+    root = tmp_path / "Applications"
+    (root / ".hidden" / "Private.app").mkdir(parents=True)
+    (root / "Example.app" / "Contents").mkdir(parents=True)
+    monkeypatch.setattr(permissions, "APP_ROOTS", (root,))
+    assert set(permissions.discover_apps()) == {"Example", "External"}
+    with pytest.raises(ValueError, match="installed"):
+        desktop_apps.open_app("Example", pytest.fail, pytest.fail)
+    with pytest.raises(ValueError, match="supported"):
+        desktop_apps.open_app("../../External", pytest.fail, pytest.fail)
+    (root / "External.app").mkdir()
+    assert "External" not in permissions.discover_apps()

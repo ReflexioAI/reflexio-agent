@@ -3,7 +3,13 @@
 import importlib
 import sys
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS, app_path
+from reflexio_agent.configuration.permissions import (
+    SUPPORTED_APPS,
+    WECHAT_APPS,
+    app_path,
+    discover_apps,
+    running_bundles,
+)
 
 BUNDLES = {
     **dict.fromkeys(WECHAT_APPS, "com.tencent.xinWeChat"),
@@ -53,6 +59,11 @@ class Mac:
             ):
                 if app.bundleURL().path() == str(app_path(name)):
                     apps[name] = app.processIdentifier()
+        extra = discover_apps()
+        for path, app in running_bundles():
+            name = path.stem
+            if extra.get(name) == path and app.bundleIdentifier() not in BUNDLES.values():
+                apps[name] = app.processIdentifier()
         return apps
 
     def get(self, item, key):

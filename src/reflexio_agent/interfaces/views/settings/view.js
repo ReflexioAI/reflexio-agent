@@ -382,7 +382,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       if (card.inert) return false;
       card.inert = true;
       try {
-        const {rules, apps, browser_default} = await post("/access-rules", {group, ...change});
+        const {rules, apps, rememberable = apps, browser_default} = await post("/access-rules", {group, ...change});
         if (site) {
           const choice = el("#browserDefault");
           choice.value = choice.dataset.saved = browser_default;
@@ -390,7 +390,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }
         list.replaceChildren();
         if (!site) {
-          renderAppRules(list, apps, rules);
+          renderAppRules(list, apps, rules, rememberable);
           status.textContent = change.decision ? localize("Permission saved.") : "";
           return true;
         }
@@ -426,9 +426,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
     }
     const appMeaning = {ask: "Asks before opening", allow: "Opens without asking", block: "Never opens"};
-    function renderAppRules(list, apps, rules) {
+    function renderAppRules(list, apps, rules, rememberable) {
       for (const target of apps) {
-        const value = rules[target] || "ask";
+        const value = Object.hasOwn(rules, target) ? rules[target] : "ask";
         const row = node("div", "");
         row.className = "access-rule app-rule";
         const text = node("div", "");
@@ -438,6 +438,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         choices.setAttribute("role", "radiogroup");
         choices.setAttribute("aria-label", target + " permission");
         for (const [decision, label] of [["ask", "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
+          if (decision === "allow" && !rememberable.includes(target)) continue;
           const option = node("label", "");
           const input = node("input", "");
           input.type = "radio";

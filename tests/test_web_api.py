@@ -570,6 +570,7 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     attention = host.get("/" + session, headers={"X-Reflexio-Task-After": "0"}).json()
     assert attention == {"kind": "attention", "token": request["data"]["token"]}
     decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    assert host.post("/browser-decision", json={**decision, "scope": "mac_task"}).status_code == 409
     unsaved = host.post("/browser-decision", json={**decision, "scope": "conversation"})
     assert unsaved.status_code == 409
     assert unsaved.json() == {"error": "This permission cannot be saved."}

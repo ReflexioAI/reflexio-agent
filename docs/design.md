@@ -209,7 +209,11 @@ browsing default when there is no site rule. A block takes precedence over a
 temporary turn or conversation approval.
 
 The local Mac chat exposes a computer tool with an on-demand guide. Each turn
-owns one bounded accessibility snapshot. A process-wide lock serializes native
+owns one bounded accessibility snapshot. The host can approve a single
+operation or grant access across apps for this turn. The broader grant lives
+only in the local request handler. It never overrides app blocks or enables
+another tool. Installed and running apps are resolved by name on this Mac.
+The app inventory stays out of the model prompt. A process-wide lock serializes native
 actions and fresh observations after local approval. The PyObjC adapter uses
 public accessibility APIs and Quartz single-window capture. Tool events record
 completion or error only. Replies can include information from the observed

@@ -5,7 +5,7 @@ import time
 from importlib.resources import files
 from uuid import uuid4
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS
+from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS, discover_apps
 from reflexio_agent.tools import mac_control, wechat
 from reflexio_agent.tools.live_window import LiveTurn
 
@@ -70,7 +70,7 @@ class Computer:
         details = {"operation": op}
         if op in {"inspect", "windows"}:
             app = args["app"]
-            if app not in SUPPORTED_APPS:
+            if app not in SUPPORTED_APPS and app not in discover_apps():
                 raise ValueError("Choose a supported Mac app.")
             details["app"] = app
             if op == "inspect":
