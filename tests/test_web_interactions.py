@@ -56,7 +56,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Computer Use").click()
     expect(page.get_by_text("App control", exact=True)).to_be_visible()
-    app = page.get_by_role("radiogroup", name="Calculator permission")
+    app = page.get_by_role("radiogroup", name="Calculator permission", exact=True)
     expect(app.get_by_role("radio", name="Allow")).to_be_checked()
     expect(page.get_by_text("Opens without asking")).to_be_visible()
     reset = page.get_by_role("button", name="Reset access")
@@ -80,7 +80,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(page.get_by_text("Never opens")).to_be_visible()
 
     # Resets save one app at a time: when one fails, the list shows what the host kept.
-    calendar = page.get_by_role("radiogroup", name="Calendar permission")
+    calendar = page.get_by_role("radiogroup", name="Calendar permission", exact=True)
     calendar.get_by_role("radio", name="Allow").check()
     expect(calendar.get_by_role("radio", name="Allow")).to_be_checked()
 
@@ -1908,6 +1908,8 @@ def test_failed_turn_explains_recovery_without_showing_tool_journal(
     session = "11111111-1111-4111-8111-111111111111"
     rows = [
         {"kind": "user", "data": "Check this page."},
+        {"kind": "context", "data": None},
+        {"kind": "cache_read", "data": None},
         {"kind": "tool_started", "id": "internal-id", "data": "browser"},
         {
             "kind": "tool_result",

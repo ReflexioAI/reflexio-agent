@@ -65,6 +65,9 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
                 target = ({"name": "browser"} if target == "location" else
                           {"name": "Reflexio Update Health", "text": target})
             browser_prompt(action, target, lambda: None, None)
+            if action == "app" and target == "Safari":
+                browser_prompt("computer", {"operation":"windows","app":"Safari"},lambda:None,None)
+                browser_prompt("app", "Notes",lambda:None,None)
             if action == "computer" and target.get("preview"):
                 import base64
                 image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"

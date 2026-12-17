@@ -1,5 +1,9 @@
+import importlib
 import json
+import os
+import plistlib
 import re
+import sys
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -20,8 +24,85 @@ def app_path(name):
     return Path(directory) / f"{name}.app"
 
 
+APP_ROOTS = (
+    (
+        Path("/Applications"),
+        Path("/System/Applications"),
+        Path("/System/Library/CoreServices/Applications"),
+        Path.home() / "Applications",
+    )
+    if sys.platform == "darwin"
+    else ()
+)
+
+
+def running_bundles():
+    """Regular Mac applications, including those started outside Applications."""
+    if not APP_ROOTS or sys.platform != "darwin":
+        return
+    workspace = importlib.import_module("AppKit").NSWorkspace.sharedWorkspace()
+    for app in workspace.runningApplications():
+        if app.activationPolicy() == 0 and (url := app.bundleURL()):
+            yield Path(url.path()).resolve(), app
+
+
+def installed_paths():
+    for root in APP_ROOTS:
+        if root.is_symlink():
+            continue
+        for folder, dirs, _ in os.walk(root):
+            for entry in list(dirs):
+                if entry.startswith("."):
+                    dirs.remove(entry)
+                elif entry.endswith(".app"):
+                    dirs.remove(entry)
+                    path = Path(folder) / entry
+                    if not path.is_symlink():
+                        yield path
+                    elif path == Path("/Applications/Safari.app"):
+                        # macOS installs Safari as a link into the system cryptex.
+                        resolved = path.resolve()
+                        if resolved.is_relative_to("/System"):
+                            yield resolved
+
+
+def discover_apps():
+    """Index unique app names, never construct a launch path from tool input."""
+    paths = set(installed_paths())
+    paths.update(path for path, _ in running_bundles())
+    apps = {}
+    ambiguous = set()
+    for path in paths:
+        name = path.stem
+        if (
+            path.suffix != ".app"
+            or name in SUPPORTED_APPS
+            or not name.isprintable()
+            or name != name.strip()
+        ):
+            continue
+        if name in apps:
+            ambiguous.add(name)
+        apps[name] = path
+    return {name: path for name, path in apps.items() if name not in ambiguous}
+
+
+def bundle_id(path):
+    try:
+        with (path / "Contents/Info.plist").open("rb") as source:
+            info = plistlib.load(source)
+        if isinstance(info, dict) and info.get("CFBundlePackageType") == "APPL":
+            value = info.get("CFBundleIdentifier")
+            if isinstance(value, str) and value and value != "com.tencent.xinWeChat":
+                return value
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        pass
+    return None
+
+
 def installed_apps():
-    return SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
+    known = SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
+    return known + tuple(sorted(discover_apps(), key=str.casefold))
 
 
 SHORTCUTS = {
@@ -128,7 +209,9 @@ class PermissionRules:
                 and target not in {"read:region", "read:calendar", "read:contacts", "read:tasks"}
             ):
                 raise ValueError("Choose an available personal permission.")
-        elif target not in SUPPORTED_APPS:
+        elif target not in SUPPORTED_APPS and (
+            decision == "allow" or target not in discover_apps()
+        ):
             raise ValueError("Choose a supported desktop app.")
         with self.lock:
             rules = self.read()

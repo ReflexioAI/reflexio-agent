@@ -185,7 +185,20 @@ Interactive `chat` and `ask` request approval in the terminal. Type `once` or `c
 
 ## Computer Use and websites
 
-In local chat on a Mac, Reflexio can open Calculator, Calendar, Notes, Reminders, and TextEdit. **Settings → Computer Use** manages prompts and saved rules for each app. App approvals cover launching the app. Blocking an app also blocks computer control.
+On a Mac, ask Reflexio to open an app by its name without the .app extension.
+It looks in the system and user Applications folders, including Utilities, and
+recognizes regular apps already running from elsewhere. Use a unique name.
+The controls available depend on what each app exposes through Accessibility.
+
+Choose **Allow once** for a single operation. **Allow all Mac apps this turn**
+covers launching, reading, screenshots and actions across unblocked apps
+until the current request ends. The AI provider can receive the results.
+New requests need fresh approval. This option is unavailable while sharing
+one window. Terminal commands and other tools keep their own permission checks.
+
+Use **Settings → Computer Use** to block an app or restore prompts. Saved
+launch approvals are available only for apps with a predefined identity.
+A launch approval alone gives no access to window contents.
 
 For WeChat, name the installed copy and conversation, for example “Open
 WeChat 2 and summarize my chat with Alex over the last three days.” Reflexio
@@ -196,7 +209,7 @@ exact name in an empty WeChat Search field. It checks the conversation
 heading before reading. Clear an existing search or open the chat yourself
 if the results are missing or ambiguous.
 Opening a chat can mark it read. Each history scroll brings the window
-forward and requires approval. Coverage depends on messages loaded on this
+forward. Coverage depends on messages loaded on this
 Mac. Voice call entries show duration only.
 
 When a local Mac action needs Accessibility, Reflexio opens that pane in
@@ -206,7 +219,7 @@ service, then return to chat and choose **Allow once**. The macOS grant
 persists separately from that one action. Only screenshots require Screen
 Recording. If macOS requires a restart, restart the service and retry.
 Try “Read the open TextEdit document and tell me
-its title.” Each operation asks once in local chat, including reads. The
+its title.” By default, each operation asks for approval, including reads. The
 selected provider receives the results. Review the proposed field and text
 before replacing contents. An edited document may still need saving.
 

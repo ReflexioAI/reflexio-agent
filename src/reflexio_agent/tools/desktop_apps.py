@@ -1,15 +1,29 @@
 import sys
 
-from reflexio_agent.configuration.permissions import OPTIONAL_APPS, app_path, installed_apps
+from reflexio_agent.configuration.permissions import (
+    OPTIONAL_APPS,
+    SUPPORTED_APPS,
+    app_path,
+    bundle_id,
+    discover_apps,
+)
 from reflexio_agent.tools.shell import command
 
 
 def open_app(name, approve, check):
-    if sys.platform != "darwin" or not isinstance(name, str) or name not in installed_apps():
+    if sys.platform != "darwin" or not isinstance(name, str):
         raise ValueError("Choose a supported Mac app.")
+    extra = name not in SUPPORTED_APPS
+    target = discover_apps().get(name) if extra else app_path(name)
+    if not target or (name in OPTIONAL_APPS and not target.is_dir()):
+        raise ValueError("Choose a supported Mac app.")
+    identity = bundle_id(target) if extra else None
+    if extra and not identity:
+        raise ValueError("Check the installed app and try again.")
     approve("app", name, None)
     check()
-    target = app_path(name)
+    if extra and (discover_apps().get(name) != target or bundle_id(target) != identity):
+        raise ValueError("The installed app changed. Try again.")
     if name in OPTIONAL_APPS:
         from reflexio_agent.tools.mac_control import validate_bundle
 
