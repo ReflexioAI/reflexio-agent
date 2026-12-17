@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     webPreferences: {
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       preload: join(__dirname, "desktop_preload.cjs"),
-      ...(notificationsSupported && { backgroundThrottling: false }),
+      ...((mac || notificationsSupported) && { backgroundThrottling: false }),
       additionalArguments: [
         ...(notificationsSupported ? ["--reflexio-notifications"] : []),
         ...(mac ? ["--reflexio-privacy"] : []),
@@ -106,13 +106,79 @@ app.whenReady().then(async () => {
       timeout = setTimeout(clearPointer, 1200);
       return true;
     }
+    // A separate, sandboxed surface keeps the chat and its controls out of the way
+    // without resizing the document or interrupting microphone capture.
+    let orb, paint;
+    function unfold(show = true) {
+      const old = orb;
+      orb = paint = null;
+      if (!old) return;
+      if (!old.isDestroyed()) old.destroy();
+      if (show && !win.isDestroyed()) win.show();
+    }
+    async function showVoice(state) {
+      if (!original || !["listening", "working", "speaking"].includes(state)) return false;
+      if (!orb) {
+        if (!win.isVisible() || win.isMinimized()) return false;
+        const { screen } = require("electron");
+        const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+        const mark = require("node:fs").readFileSync(join(__dirname, "assets", "logo-dark.svg"), "utf8");
+        const bubble = orb = new BrowserWindow({
+          width: 108, height: 108, x: Math.round(area.x + area.width / 2 - 54),
+          y: area.y + area.height - 124, transparent: true, frame: false, resizable: false,
+          show: false, hasShadow: false, skipTaskbar: true, title: "Reflexio Voice",
+          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+        });
+        bubble.setAlwaysOnTop(true, "floating");
+        function endVoice() {
+          if (orb !== bubble) return;
+          unfold();
+          interrupt();
+        }
+        bubble.on("closed", endVoice);
+        bubble.on("hide", endVoice);
+        bubble.webContents.on("render-process-gone", endVoice);
+        bubble.webContents.on("will-navigate", event => { event.preventDefault(); endVoice(); });
+        bubble.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+        const html = `<!doctype html><meta charset="utf-8"><title>Reflexio Voice</title>
+          <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><style>
+          body{margin:0;display:grid;place-items:center;height:100vh;-webkit-app-region:drag}
+          button{padding:0;border:none;cursor:pointer;display:grid;place-items:center;width:76px;height:76px;border-radius:50%;
+            -webkit-app-region:no-drag;position:relative;background:radial-gradient(at 45% 12%,#353533,#101010);
+            box-shadow:0 4px 12px #0004,inset 0 0 0 1px #ffffff30}
+          svg{width:44px;pointer-events:none}
+          button::before{content:"";position:absolute;inset:-4px;border-radius:50%;
+            border:3px solid var(--ring,#d7be96);border-top-color:var(--tip,#fff0cf);
+            animation:var(--motion,breathe 2s ease-in-out infinite)}
+          @keyframes breathe{50%{transform:scale(1.055);opacity:.65}}
+          @keyframes turn{to{transform:rotate(360deg)}}
+          @media(prefers-reduced-motion:reduce){button::before{animation:none}}
+        </style><button onclick="window.close()" aria-label="End voice chat" title="End voice chat">${mark}</button>`;
+        await bubble.loadURL("data:text/html," + encodeURIComponent(html));
+        if (bubble !== orb) return false;
+        bubble.showInactive();
+        win.hide();
+      }
+      const current = orb;
+      const css = {
+        listening: "",
+        working: "--ring:#aaa9ff44;--tip:#aaa9ff;--motion:turn 1s linear infinite",
+        speaking: "--ring:#85d9bc;--tip:#85d9bc;--motion:breathe .52s ease-in-out infinite",
+      };
+      if (paint) await current.webContents.removeInsertedCSS(paint);
+      paint = await current.webContents.insertCSS("body{" + css[state] + "}");
+      return current === orb;
+    }
     function interrupt() {
       clearPointer();
       if (original && !win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
     }
-    win.on("hide", interrupt);
+    win.on("hide", () => { if (!orb) interrupt(); });
+    win.on("show", () => { if (orb) { unfold(false); interrupt(); } });
+    win.webContents.on("render-process-gone", () => unfold());
     win.on("minimize", interrupt);
     function restore() {
+      unfold();
       clearPointer();
       if (!original) return;
       win.setAlwaysOnTop(false);
@@ -125,6 +191,10 @@ app.whenReady().then(async () => {
     }
     ipcMain.handle("reflexio:companion", async (event, action, x, y) => {
       if (!trusted(event) || selecting) return false;
+      if (action === "voice") {
+        if (x === "off") { unfold(); return true; }
+        try { return await showVoice(x); } catch { unfold(); return false; }
+      }
       if (action === "clear") { clearPointer(); return true; }
       if (action === "point" || action === "panel") {
         if (!original || !win.isVisible() || win.isMinimized()) return false;
@@ -183,7 +253,7 @@ app.whenReady().then(async () => {
       registered = false;
     }
     win.webContents.on("did-navigate", () => { release(); restore(); });
-    win.once("closed", () => { clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
+    win.once("closed", () => { unfold(false); clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
   }
   // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
   const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;
