@@ -26,6 +26,38 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     diagnostics.onchange = () => { diagnosticsPending = refreshDiagnostics(true); };
 
+    const updates = local && desktopClient && window.reflexioUpdates;
+    const updateSwitch = el("#automaticUpdates");
+    let updateRequest = 0;
+    async function refreshUpdates(save = false) {
+      if (!updates) return;
+      const request = ++updateRequest;
+      const focused = document.activeElement === updateSwitch;
+      const status = el("#updatesStatus");
+      updateSwitch.disabled = true;
+      try {
+        const enabled = await updates.automatic(save ? updateSwitch.checked : undefined);
+        if (request !== updateRequest) return;
+        updateSwitch.checked = enabled;
+        updateSwitch.disabled = false;
+        status.textContent = "";
+      } catch {
+        if (request !== updateRequest) return;
+        if (save) {
+          updateSwitch.checked = !updateSwitch.checked;
+          updateSwitch.disabled = false;
+        }
+        status.textContent = localize(save ? "Couldn’t save. Try again."
+          : "Couldn’t load this preference. Reopen General to retry.");
+      }
+      if (focused && document.activeElement === document.body) updateSwitch.focus();
+    }
+    if (updates) {
+      el("#updatesRow").hidden = false;
+      updateSwitch.onchange = () => refreshUpdates(true);
+      updates.onChange(() => refreshUpdates());
+    }
+
     const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
     const awakeAvailable = features.mac_permissions;
     el("#awakeRow").hidden = !awakeAvailable;
@@ -1328,6 +1360,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     el("#generalNav").onclick = () => {
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
+      void refreshUpdates();
       void refreshAwake();
       if (local) diagnosticsPending ??= refreshDiagnostics();
     };

@@ -40,6 +40,7 @@ app.whenReady().then(async () => {
       additionalArguments: [
         ...(notificationsSupported ? ["--reflexio-notifications"] : []),
         ...(mac ? ["--reflexio-privacy"] : []),
+        ...(app.reflexioLauncher?.automaticUpdates ? ["--reflexio-updates"] : []),
       ],
     }
   });
@@ -301,6 +302,16 @@ app.whenReady().then(async () => {
     dictationKeys = [];
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
+  if (app.reflexioLauncher?.automaticUpdates) {
+    ipcMain.handle("reflexio:updates", (event, enabled) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+          !isLocalChat(event.senderFrame.url) || (enabled !== undefined && typeof enabled !== "boolean")) {
+        throw Error("Invalid update preference request");
+      }
+      return app.reflexioLauncher.automaticUpdates(enabled);
+    });
+    win.once("closed", () => ipcMain.removeHandler("reflexio:updates"));
+  }
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return null;

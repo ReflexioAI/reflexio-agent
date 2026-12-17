@@ -584,6 +584,8 @@
     "Context diagnostics": "上下文诊断",
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "在每个对话的本地历史记录中保存新请求的预估令牌数、来源 ID 和耗时。关闭后会保留已有记录。",
     "Couldn’t load this preference. Reopen General to retry.": "无法加载此设置。请重新打开“通用”重试。",
+    "Automatic updates": "自动更新",
+    "Check for desktop app updates in the background. You can still check manually from the app menu.": "在后台检查桌面应用更新。你也可以从应用菜单手动检查更新。",
     "Keep Mac awake": "保持 Mac 唤醒",
     "While working": "工作时",
     "While service runs": "服务运行时",
