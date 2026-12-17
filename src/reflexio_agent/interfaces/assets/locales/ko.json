@@ -1,6 +1,11 @@
 {
   "label": "한국어",
   "messages": {
+    "New voice chat": "새 음성 채팅",
+    "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "Mac의 어느 앱에서나 새 채팅을 시작하세요. 말을 멈추면 전송되고 답변을 읽어 줍니다. 다시 누르면 종료됩니다.",
+    "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "이 단축키를 누르면 새 채팅에서 마이크가 켜집니다. 잠시 멈추면 메시지가 전송되거나 실행 중인 작업에 새 지시가 전달됩니다. 답변은 소리 내어 읽습니다. 단축키를 다시 누르거나 “End voice”라고 말하면 종료됩니다.",
+    "Start voice chat": "음성 채팅 시작",
+    "Finish your draft, recording or screen share before starting a new voice chat.": "작성 중인 메시지, 녹음 또는 화면 공유를 마친 후 새 음성 채팅을 시작하세요.",
     "Click the microphone to record. Stop to review the text before sending.": "마이크를 눌러 녹음하세요. 중지한 후 내용을 확인하고 보내세요.",
     "Speech is transcribed on the agent host. Models download on first use.": "에이전트 호스트에서 음성을 인식합니다. 처음 사용할 때 모델을 다운로드합니다.",
     "Live transcription": "실시간 받아쓰기",

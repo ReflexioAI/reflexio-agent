@@ -1,6 +1,11 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "New voice chat": "新增語音聊天",
+    "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "在任何 Mac App 中開始新聊天。停頓後自動傳送，回覆會朗讀出來。再按一次即可結束。",
+    "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "此快速鍵會新增聊天並立即開始聆聽。停頓後會傳送你的話，或調整正在執行的任務。回覆會朗讀出來。再按一次快速鍵或說「End voice」即可停止。",
+    "Start voice chat": "開始語音聊天",
+    "Finish your draft, recording or screen share before starting a new voice chat.": "請先處理草稿、結束錄音或停止螢幕共享，再開始新的語音聊天。",
     "Click the microphone to record. Stop to review the text before sending.": "點按麥克風錄音。停止後可檢查文字再傳送。",
     "Speech is transcribed on the agent host. Models download on first use.": "在代理主機上轉寫語音。首次使用時下載模型。",
     "Live transcription": "即時轉寫",

@@ -1,6 +1,11 @@
 {
   "label": "Español",
   "messages": {
+    "New voice chat": "Nuevo chat de voz",
+    "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "Inicia un chat desde cualquier app del Mac. Haz una pausa para enviar. Las respuestas se leen en voz alta. Pulsa de nuevo para terminar.",
+    "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "Este atajo activa el micrófono en un chat nuevo. Una pausa envía tus palabras o redirige la tarea en curso. Las respuestas se leen en voz alta. Pulsa otra vez el atajo o di «End voice» para terminar.",
+    "Start voice chat": "Iniciar chat de voz",
+    "Finish your draft, recording or screen share before starting a new voice chat.": "Termina el borrador, la grabación o la pantalla compartida antes de iniciar un chat de voz.",
     "Click the microphone to record. Stop to review the text before sending.": "Pulsa el micrófono para grabar. Detén la grabación para revisar el texto antes de enviarlo.",
     "Speech is transcribed on the agent host. Models download on first use.": "El audio se transcribe en el equipo del agente. Los modelos se descargan al usarlos por primera vez.",
     "Live transcription": "Transcripción en directo",

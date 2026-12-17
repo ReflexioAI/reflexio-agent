@@ -1,5 +1,28 @@
 # Companion on Mac
 
+## Start a voice chat from another app
+
+Keep Reflexio Desktop running and connected to your local agent. Press **⌘⇧K**
+(Command–Shift–K) from any app. Confirm **Start voice chat** the first time
+and allow microphone access. Future presses start listening immediately.
+Wait for the gold ring, then speak. Pause for about a second to send.
+Replies play aloud when a matching local system voice is available.
+
+Follow-ups stay in this conversation. Press **⌘⇧K** again, click the floating
+icon, or say “End voice” to stop. Your next launch starts a fresh conversation.
+Previous conversations stay in Sessions. Stopping ends listening and playback.
+It leaves work already in progress running.
+
+Change or remove **New voice chat** in **Settings → Keyboard shortcuts → Voice**.
+If the shortcut is unavailable, choose a different combination. Finish any
+unsent new-chat draft, recording, attachment or screen share before starting.
+Text drafts in existing sessions stay with those sessions. Leave full screen
+in Reflexio first.
+
+## Continue the current chat
+
+Use **⌘⇧Space** for ordinary dictation or open Companion for hands-free follow-ups.
+
 In the Mac desktop app, open a local chat and choose **Companion** in the sidebar.
 **⌘⇧J** toggles the panel from another app when the shortcut is available.
 Leave full screen first. Drag the top bar to reposition the panel. The diagonal

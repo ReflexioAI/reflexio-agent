@@ -688,3 +688,29 @@ test("only the local packaged main frame can manage automatic updates", async ()
   win.emit("closed");
   assert.equal(handlers.has(channel), false);
 });
+
+test("global voice chat is independent of dictation and never captures another app", async () => {
+  const {windows:[win], handlers, registeredKeys, execFile, contextBridge, ipcRenderer, load} =
+    await start(launch, {platform:"darwin"});
+  const event = {sender:win.webContents, senderFrame:win.webContents.mainFrame};
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioShortcuts");
+  ipcRenderer.invoke.mock.mockImplementation((channel, ...args) => handlers.get(channel)(event, ...args));
+  const key = "CommandOrControl+Shift+K";
+  assert.equal(await bridge.setDictation("Alt+Shift+D"), true);
+  assert.equal(await bridge.setVoiceChat(key), true);
+  await handlers.get("reflexio:insert")(event, "enable", true);
+  win.isFocused = () => false;
+  const before = execFile.mock.callCount();
+  registeredKeys.get(key)();
+  const calls = win.webContents.send.mock.calls.length;
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:voice-chat"]);
+  registeredKeys.get(key)();
+  assert.equal(win.webContents.send.mock.calls.length, calls);
+  assert.equal(execFile.mock.callCount(), before);
+  assert.equal(await bridge.setVoiceChat(""), true);
+  assert.deepEqual([...registeredKeys.keys()], ["Alt+Shift+D"]);
+  win.emit("closed");
+  assert.equal(registeredKeys.size, 0);
+});

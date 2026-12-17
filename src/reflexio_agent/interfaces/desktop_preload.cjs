@@ -20,6 +20,8 @@ if (process.argv.includes("--reflexio-notifications")) {
 }
 
 contextBridge.exposeInMainWorld("reflexioShortcuts", {
+  setVoiceChat: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, true),
+  onVoiceChat: callback => { ipcRenderer.on("reflexio:voice-chat", () => callback()); },
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),
   onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", (_, target) => callback(target)); },
 });
