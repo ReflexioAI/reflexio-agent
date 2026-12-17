@@ -401,10 +401,11 @@ def test_only_visual_actions_with_new_frames_use_bounded_default_reserve(tmp_pat
         workspace=tmp_path,
         capabilities=Capabilities(app_access=True),
     )
-    env.computer = Mock()
+    computer = Mock()
+    env.computer = computer
 
     def action(**result):
-        env.computer.execute.return_value = result
+        computer.execute.return_value = result
         env.execute({"tool": "computer", "args": {}})
 
     action(frame="screenshot")
