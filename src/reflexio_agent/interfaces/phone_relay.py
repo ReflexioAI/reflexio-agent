@@ -15,6 +15,7 @@ from websockets.sync.client import connect
 
 HOST = "relay.reflexio.ai"
 MAX_STREAMS = 12
+UPLOAD_TIMEOUT = 35
 
 
 def admission(root):
@@ -88,7 +89,15 @@ def tunnel(channel, handler, devices):
     def reply(stream, pipe):
         try:
             with pipe:
-                while data := pipe.recv(32768):
+                while True:
+                    try:
+                        data = pipe.recv(32768)
+                    except TimeoutError:
+                        # The upload deadline also wakes this reader. A handler can
+                        # still be generating a reply. EOF or disconnect ends it.
+                        continue
+                    if not data:
+                        break
                     channel.send(stream, data)
         except (OSError, WebSocketException):
             pass
@@ -111,7 +120,7 @@ def tunnel(channel, handler, devices):
                     if not number or len(streams) >= MAX_STREAMS:
                         raise ValueError
                     pipe, endpoint = socket.socketpair()
-                    pipe.settimeout(35)
+                    pipe.settimeout(UPLOAD_TIMEOUT)
                     streams[stream] = pipe
                     threading.Thread(target=serve, args=(endpoint,), daemon=True).start()
                     threading.Thread(target=reply, args=(stream, pipe), daemon=True).start()

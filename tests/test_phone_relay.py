@@ -38,6 +38,14 @@ original=phone_relay.connect
 def connect(url, **kw):
     return original(url.replace('wss://relay.reflexio.ai',sys.argv[1]), **kw)
 phone_relay.connect=connect
+# Simulate a slow handler without a model download.
+import time
+phone_relay.UPLOAD_TIMEOUT=0.05
+sessions=web.sessions
+def delayed_sessions():
+    time.sleep(0.2)
+    return sessions()
+web.sessions=delayed_sessions
 vault.configure('create').joinpath('Sample.md').write_text('# Sample')
 s=web.Session(str(uuid4()))
 s.add('fixture','user','History')
