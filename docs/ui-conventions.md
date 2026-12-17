@@ -269,6 +269,12 @@ read-only dialog that follows the same image. Keep approvals in the chat flow.
 Clear the viewer on handoff, session change, backgrounding or turn end.
 Never add a preview for each step to the conversation history.
 
+For Mac app access, show the requested operation and explain what the AI
+provider can receive. Offer the current session first, all sessions second
+and **Decline** last. Mirror all-session access in **Settings → Computer Use**.
+Keep preview preferences separate from access decisions. Use the same choices
+in Companion and full chat.
+
 ## Optional pages
 
 Give a page a single entry point. Keep the navigation button, markup, page styles

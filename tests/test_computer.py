@@ -222,10 +222,17 @@ def test_computer_approval(chat_page, tmp_path):
     expect(chat_page.get_by_role("button", name="Always allow this app")).to_have_count(0)
     chat_page.get_by_role("button", name="Decline", exact=True).click()
     expect(chat_page.get_by_text("Computer use request declined.")).to_be_visible()
+    chat_page.get_by_role("button", name="Open settings").click()
+    chat_page.get_by_role("button", name="Computer Use").click()
+    preview = chat_page.get_by_role("switch", name="Show window previews")
+    expect(preview).not_to_be_checked()
+    preview.check()
+    expect(preview).to_be_enabled()
+    chat_page.get_by_role("button", name="Back to chat").click()
     message.fill("computer Update")
     message.press("Enter")
     with chat_page.expect_response("**/preview/*") as fetched:
-        chat_page.get_by_role("button", name="Allow once with window preview").click()
+        chat_page.get_by_role("button", name="Allow all Mac apps this session").click()
     assert fetched.value.headers["cache-control"] == "no-store"
     chat_page.locator("#previewOpen").click()
     expect(chat_page.locator("#previewViewer strong")).to_have_text("TextEdit")
@@ -419,12 +426,12 @@ def test_chat_permission_guidance(chat_page):
         chat_page.get_by_text("Enable Accessibility in System Settings", exact=False)
     ).to_be_visible()
     expect(chat_page.get_by_text("Reflexio uses the macOS access of Terminal.")).to_be_visible()
-    chat_page.get_by_role("button", name="Allow once").click()
+    chat_page.get_by_role("button", name="Allow all Mac apps this session").click()
     expect(chat_page.get_by_text("Opened accessibility", exact=True)).to_be_visible()
     message.fill("capture")
     message.press("Enter")
     expect(chat_page.get_by_text("Could not open Screen Recording.", exact=False)).to_be_visible()
-    expect(chat_page.get_by_role("button", name="Allow once")).to_have_count(0)
+    expect(chat_page.get_by_role("button", name="Allow all Mac apps this session")).to_have_count(0)
 
 
 @pytest.mark.unit
@@ -457,30 +464,83 @@ def test_live_companion_rechecks_after_approval(desktop):
 @pytest.mark.browser
 @pytest.mark.integration
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
-def test_one_mac_task_approval(chat_page, tmp_path):
+def test_mac_access_scopes_and_revocation(chat_page, tmp_path):
     from playwright.sync_api import expect
 
-    message = chat_page.get_by_role("textbox", name="Message")
-    message.fill("app Safari")
-    message.press("Enter")
-    grant = chat_page.get_by_role("button", name="Allow all Mac apps this turn")
-    expect(grant).to_be_visible()
-    grant.click()
-    expect(chat_page.get_by_text("Approved Safari", exact=True)).to_be_visible()
-    message.fill("computer Next task")
-    message.press("Enter")
-    expect(grant).to_be_visible()
-    chat_page.get_by_role("button", name="Decline", exact=True).click()
-    expect(chat_page.get_by_text("Computer use request declined.")).to_be_visible()
-
-    # A launch block still applies to a second app after granting task access.
     from reflexio_agent.configuration.permissions import PermissionRules
 
+    def button(label):
+        return chat_page.get_by_role("button", name=label, exact=True)
+
+    def ask(text):
+        message = chat_page.get_by_role("textbox", name="Message")
+        message.fill(text)
+        message.press("Enter")
+
+    def settings():
+        button("Open settings").click()
+        button("Computer Use").click()
+        expect(toggle).to_be_enabled()
+
+    session = button("Allow all Mac apps this session")
+    every = button("Allow all Mac apps for all sessions")
+    toggle = chat_page.get_by_role("switch", name="Allow all Mac apps for all sessions")
+    clear = button("Clear session approvals")
+    ask("app Safari")
+    expect(chat_page.locator('[data-kind="browser_request"] button')).to_have_text(
+        ["Allow all Mac apps this session", "Allow all Mac apps for all sessions", "Decline"]
+    )
+    session.click()
+    expect(chat_page.locator("article").get_by_text("Approved Safari", exact=True)).to_be_visible()
+    ask("app Calculator")
+    expect(
+        chat_page.locator("article").get_by_text("Approved Calculator", exact=True)
+    ).to_be_visible()
+    settings()
+    expect(toggle).not_to_be_checked()
+    expect(clear).to_be_visible()
+    button("Back to chat").click()
+    button("New chat").click()
+    ask("app Safari")
+    every.click()
+    expect(chat_page.locator("article").get_by_text("Approved Safari", exact=True)).to_be_visible()
+    button("New chat").click()
+    ask("app Calculator")
+    expect(
+        chat_page.locator("article").get_by_text("Approved Calculator", exact=True)
+    ).to_be_visible()
+
     PermissionRules(tmp_path).set("apps", "Notes", "block")
-    message.fill("app Safari")
-    message.press("Enter")
-    grant.click()
-    expect(chat_page.get_by_text("Notes is blocked in Computer Use settings.")).to_be_visible()
+    ask("app Safari")
+    expect(
+        chat_page.locator("article").get_by_text("Notes is blocked in Computer Use settings.")
+    ).to_be_visible()
+    settings()
+    expect(toggle).to_be_checked()
+    expect(clear).to_be_hidden()
+    chat_page.route(
+        "**/access-rules",
+        lambda route: route.fulfill(status=503, json={"error": "Host unavailable."}),
+        times=1,
+    )
+    toggle.click()
+    expect(chat_page.locator("#macAccessStatus")).to_have_text("Host unavailable.")
+    expect(toggle).to_be_checked()
+    toggle.uncheck()
+    expect(toggle).to_be_enabled()
+    button("Back to chat").click()
+    ask("computer Next task")
+    session.click()
+    expect(chat_page.locator("article").get_by_text("Approved {", exact=False)).to_be_visible()
+    settings()
+    clear.click()
+    expect(clear).to_be_hidden()
+    button("Back to chat").click()
+    ask("computer Next task")
+    button("Decline").click()
+    expect(
+        chat_page.locator("article").get_by_text("Computer use request declined.")
+    ).to_be_visible()
 
 
 @pytest.mark.unit
