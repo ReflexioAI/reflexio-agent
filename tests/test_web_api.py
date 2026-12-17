@@ -882,3 +882,11 @@ def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
     assert failed.json() == {"error": "Could not reach macOS settings."}
     anonymous = httpx.get(str(host.base_url) + "/mac-permissions", trust_env=False)
     assert anonymous.status_code == 403
+
+
+def test_watch_unconfigured_host(host):
+    assert host.post("/watch", json={}).status_code == 400
+    for action in ("status", "disconnect"):
+        result = host.post("/watch", json={"action": action})
+        assert result.status_code == 200
+        assert result.json() == {"state": "unavailable"}
