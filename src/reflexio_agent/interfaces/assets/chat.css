@@ -334,7 +334,7 @@ article img { max-width: 100%; }
 #sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
 #sessionLinks button:hover { color: var(--ink); text-decoration: underline; }
 #sessionNoteBody { margin-block: 1.5rem; }
-#chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
+#chat form { max-width: 656px; margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
 #chat textarea { display: block; min-height: 0; field-sizing: content; caret-color: var(--ink); }
 #chat textarea:focus { outline: none; }
