@@ -2,13 +2,13 @@
 
 import time
 from dataclasses import dataclass
-from hashlib import sha256
 from uuid import uuid4
 
+from reflexio_agent.tools import desktop_apps
 from reflexio_agent.tools.live_window import inputs
 
 POINTER = {"move", "click", "double_click", "triple_click", "drag", "scroll"}
-ACTIONS = POINTER | {"key", "type"}
+ACTIONS = POINTER | {"key", "type", "drag_between"}
 STALE = "Window changed. Take a fresh screenshot before acting."
 FOCUS = "Bring the requested window forward and take a fresh screenshot."
 # macOS virtual key codes for the ANSI layout. Literal text uses Unicode instead.
@@ -67,11 +67,138 @@ def focus(mac, pid):
     return mac.get(app, "FocusedUIElement")
 
 
+def mouse_events(q, number, flags):
+    def mouse(kind, point, count=0):
+        event = q.CGEventCreateMouseEvent(None, kind, point, number)
+        q.CGEventSetFlags(event, flags)
+        q.CGEventSetIntegerValueField(event, q.kCGMouseEventClickState, count)
+        q.CGEventPost(q.kCGSessionEventTap, event)
+
+    return mouse
+
+
+def click_dock(mac, application, check):
+    """Click one application icon. Never expose or click arbitrary Dock contents."""
+    q, ax = mac.quartz, mac.ax
+    _, target, _ = application
+    previous = inputs(mac)
+
+    def guard():
+        check()
+        state = q.CGSessionCopyCurrentDictionary()
+        if (
+            not state
+            or state.get("CGSSessionScreenIsLocked")
+            or not state.get("kCGSSessionOnConsoleKey", True)
+        ):
+            raise InterruptedError("Mac is locked.")
+        if previous != inputs(mac):
+            raise InterruptedError("User took control.")
+
+    guard()
+    mouse = mouse_events(q, q.kCGMouseButtonLeft, 0)
+    docks = mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.dock")
+    if len(docks) != 1:
+        raise ValueError("Mac Dock unavailable.")
+    dock = ax.AXUIElementCreateApplication(docks[0].processIdentifier())
+
+    def matches(item):
+        if not item or mac.get(item, "Subrole") != "AXApplicationDockItem":
+            return False
+        url = mac.get(item, "URL")
+        return bool(url and url.isFileURL() and url.path() == str(target))
+
+    items = [
+        item
+        for group in mac.get(dock, "Children") or []
+        if mac.get(group, "Role") == "AXList"
+        for item in mac.get(group, "Children") or []
+        if matches(item)
+    ]
+    if len(items) != 1:
+        raise ValueError("No unique application icon in the Dock.")
+    item = items[0]
+    displays = [
+        q.CGDisplayBounds(s.deviceDescription()["NSScreenNumber"])
+        for s in mac.kit.NSScreen.screens()
+    ]
+    system = ax.AXUIElementCreateSystemWide()
+    for _ in range(16):
+        guard()
+        frame = mac.frame(item)
+        if not frame or not displays:
+            break
+        x, y = q.CGRectGetMidX(frame), q.CGRectGetMidY(frame)
+        # The center of a hidden Dock icon is just outside the display.
+        point = min(
+            (
+                (
+                    max(b.origin.x, min(x, b.origin.x + b.size.width - 1)),
+                    max(b.origin.y, min(y, b.origin.y + b.size.height - 1)),
+                )
+                for b in displays
+            ),
+            key=lambda p: (x - p[0]) ** 2 + (y - p[1]) ** 2,
+        )
+        mouse(q.kCGEventMouseMoved, point, 0)
+        time.sleep(0.075)
+        guard()
+        hit = ax.AXUIElementCopyElementAtPosition(system, *point, None)[1]
+        if hit == item and matches(hit):
+            desktop_apps.verify_target(*application)
+            guard()
+            hit = ax.AXUIElementCopyElementAtPosition(system, *point, None)[1]
+            if hit != item or not matches(hit):
+                break
+            mouse(q.kCGEventLeftMouseDown, point, 1)
+            try:
+                time.sleep(0.04)
+            finally:
+                mouse(q.kCGEventLeftMouseUp, point, 1)
+            return {"delivered": True, "verification": "unverified"}
+    raise ValueError("Dock icon is covered or hidden. No click sent.")
+
+
+def distant_animation(mac, bounds, point, images):
+    """Three distinct frames must differ only in one small area far from the click."""
+    import numpy as np
+
+    width, height = int(bounds["Width"]), int(bounds["Height"])
+    frames = []
+    for image in images:
+        bitmap = mac.kit.NSBitmapImageRep.imageRepWithData_(image)
+        if (
+            not bitmap
+            or bitmap.bitsPerPixel() != 32
+            or bitmap.isPlanar()
+            or bitmap.pixelsWide() != width
+            or bitmap.pixelsHigh() != height
+            or bitmap.bytesPerRow() != width * 4
+        ):
+            return False
+        frames.append(
+            np.frombuffer(bytes(bitmap.bitmapData()), dtype=np.uint32).reshape(height, width)
+        )
+    a, b, c = frames
+    if any(np.array_equal(x, y) for x, y in ((a, b), (a, c), (b, c))):
+        return False
+    changed = (a != b) | (a != c)
+    if changed.sum() > min(1600, changed.size // 500):
+        return False
+    rows, cols = np.nonzero(changed)
+    x, y = point[0] - bounds["X"], point[1] - bounds["Y"]
+    return bool(
+        np.ptp(rows) < 80
+        and np.ptp(cols) < 192
+        and (np.min(abs(rows - y)) > 128 or np.min(abs(cols - x)) > 128)
+    )
+
+
 @dataclass
 class Frame:
     token: str
     identity: tuple
-    digest: bytes
+    image: bytes
     focused: object
     user_input: tuple
 
@@ -92,7 +219,7 @@ class Frame:
         if mac.identify(pid, window) != identity or focus(mac, pid) != focused:
             raise ValueError(STALE)
         check()
-        return cls(uuid4().hex[:12], identity, sha256(image).digest(), focused, inputs(mac)), image
+        return cls(uuid4().hex[:12], identity, image, focused, inputs(mac)), image
 
     def describe(self):
         _, b = self.identity
@@ -105,7 +232,7 @@ class Frame:
             raise ValueError("Use integer coordinates inside the screenshot.")
         return (b["X"] + x, b["Y"] + y)
 
-    def perform(self, mac, pid, window, args, check, live):
+    def perform(self, mac, pid, window, args, check, live, destination=None):
         q = mac.quartz
         op = args["op"]
 
@@ -154,8 +281,17 @@ class Frame:
                     ) from exc
                 raise
 
-        # A blinking caret can temporarily change the image. Only act on an exact match.
-        deadline = time.monotonic() + 0.75
+        # Wait for a blinking caret. Only a plain click outside window sharing can
+        # tolerate a small, independently changing animation away from the target.
+        plain_click = (
+            op == "click"
+            and args.get("button", "left") == "left"
+            and not args.get("modifiers")
+            and not args.get("hold_ms")
+            and not live
+        )
+        deadline = time.monotonic() + (2 if plain_click else 0.75)
+        different = None
         while True:
             check()
             if inputs(mac) != self.user_input:
@@ -163,17 +299,27 @@ class Frame:
             if mac.identify(pid, window) != self.identity:
                 raise ValueError(STALE)
             # The shared-window loop supplied a newer image at inference time.
-            matches = (
-                live.unchanged()
-                if live
-                else sha256(mac.pixels(self.identity[0])).digest() == self.digest
-            )
-            if matches:
-                break
+            if live:
+                if live.unchanged():
+                    break
+            else:
+                current = mac.pixels(self.identity[0])
+                if current == self.image:
+                    break
+                if plain_click and current != different:
+                    if different is not None and distant_animation(
+                        mac, self.identity[1], self.point(args), (self.image, different, current)
+                    ):
+                        break
+                    different = current
             if time.monotonic() >= deadline:
                 raise ChangedPixels(STALE)
             time.sleep(0.08)
-        if op in POINTER:
+        if op == "drag_between":
+            if live or not destination or destination.window == window:
+                raise ValueError("Choose two different visible windows without sharing.")
+            destination.drag(mac, self, args, guard)
+        elif op in POINTER:
             self.pointer(q, args, guard)
         else:
             for index, (code, flags, text) in enumerate(keyboard(args)):
@@ -253,12 +399,7 @@ class Frame:
                 q.kCGEventLeftMouseDragged,
             )
 
-        def mouse(kind, point, count=0):
-            event = q.CGEventCreateMouseEvent(None, kind, point, number)
-            q.CGEventSetFlags(event, flags)
-            q.CGEventSetIntegerValueField(event, q.kCGMouseEventClickState, count)
-            q.CGEventPost(q.kCGSessionEventTap, event)
-
+        mouse = mouse_events(q, number, flags)
         if op == "move":
             guard(start)
             mouse(q.kCGEventMouseMoved, start)
@@ -301,3 +442,123 @@ class Frame:
                 mouse(up, last, count)
             if count < clicks:
                 time.sleep(0.04)
+
+
+@dataclass
+class DropTarget:
+    """An explicitly marked, single-use destination for a native drag."""
+
+    app: str
+    pid: int
+    window: object
+    title: str
+    created: float
+    frame: Frame
+
+    def check_age(self):
+        if time.monotonic() - self.created > 120:
+            raise ValueError("Drop target expired. Mark the destination again.")
+
+    def refresh(self, mac, check):
+        def validate():
+            check()
+            self.check_age()
+            if inputs(mac) != self.frame.user_input:
+                raise InterruptedError("User took control.")
+            if (
+                self.window not in mac.windows(self.pid)
+                or mac.get(self.window, "Title") != self.title
+                or mac.identify(self.pid, self.window) != self.frame.identity
+            ):
+                raise ValueError(STALE)
+
+        if mac.running().get(self.app) != self.pid:
+            raise ValueError(STALE)
+        self.frame, _ = Frame.capture(mac, self.pid, self.window, validate)
+
+    def drag(self, mac, source, args, guard):
+        if args.get("modifiers") or args.get("button", "left") != "left" or args.get("via"):
+            raise ValueError("Only a direct primary drag between windows is supported.")
+        start = source.point(args)
+        end = self.frame.point(args, "to_")
+        q = mac.quartz
+        mouse = mouse_events(q, q.kCGMouseButtonLeft, 0)
+
+        def validate(*, started=False):
+            guard(start, started=started)
+            self.check_age()
+            if (
+                source.user_input != self.frame.user_input
+                or self.window not in mac.windows(self.pid)
+                or mac.get(self.window, "Title") != self.title
+                or mac.identify(self.pid, self.window) != self.frame.identity
+            ):
+                raise ValueError(STALE)
+            hit = mac.ax.AXUIElementCopyElementAtPosition(
+                mac.ax.AXUIElementCreateSystemWide(), *end, None
+            )[1]
+            if (
+                not hit
+                or (hit != self.window and mac.get(hit, "Window") != self.window)
+                or mac.get(hit, "Subrole") == "AXSecureTextField"
+            ):
+                raise ValueError("The drop target must be visible and unobstructed.")
+
+        if mac.running().get(self.app) != self.pid:
+            raise ValueError(STALE)
+        steps = [
+            tuple(a + max(-d, min(d, b - a)) for a, b in zip(start, end, strict=True))
+            for d in (2, 5, 9, 12)
+        ]
+        for step in steps:
+            guard(step)
+
+        # A brief animation in either window can settle before mouse down.
+        # Never retry a drag once input has begun.
+        deadline = time.monotonic() + 1.25
+        while True:
+            validate()
+            if (
+                mac.pixels(self.frame.identity[0]) == self.frame.image
+                and mac.pixels(source.identity[0]) == source.image
+            ):
+                break
+            if time.monotonic() >= deadline:
+                raise ChangedPixels(STALE)
+            time.sleep(0.1)
+        validate()
+        release = start
+        mouse(q.kCGEventMouseMoved, start)
+        time.sleep(0.08)
+        # Hover can change the selection or reveal a new control. Sample in
+        # reverse order to catch destination changes during the source read.
+        for step in steps:
+            guard(step)
+        if (
+            mac.pixels(source.identity[0]) != source.image
+            or mac.pixels(self.frame.identity[0]) != self.frame.image
+        ):
+            raise ChangedPixels(STALE)
+        validate()
+        mouse(q.kCGEventLeftMouseDown, start, 1)
+        try:
+            time.sleep(0.18)
+            # Let the source start its native drag session before entering the
+            # destination. Never send motion to intervening windows.
+            for step in steps:
+                guard(step, started=True)
+                mouse(q.kCGEventLeftMouseDragged, step, 1)
+                time.sleep(0.055)
+            # Drag entry and drag update are separate events in native apps.
+            for _ in range(3):
+                validate(started=True)
+                mouse(q.kCGEventLeftMouseDragged, end, 1)
+                time.sleep(0.09)
+            validate(started=True)
+            release = end
+        except ValueError as exc:
+            raise InterruptedError(
+                "Drag interrupted. Inspect both windows before attempting another drop."
+            ) from exc
+        finally:
+            mouse(q.kCGEventLeftMouseUp, release, 1)

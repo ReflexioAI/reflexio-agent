@@ -10,6 +10,17 @@ from reflexio_agent.tools import mac_control
 from reflexio_agent.tools.computer import Computer
 
 
+@pytest.mark.unit
+def test_spoken_confirmation_only_for_voice_chat():
+    from reflexio_agent.context.prompt import build_system_prompt
+
+    voice = Capabilities(spoken_reply=True)
+    instruction = "Companion is reading your reply aloud"
+    assert instruction in build_system_prompt([], voice)
+    assert instruction not in build_system_prompt([], voice.delegated())
+    assert instruction not in build_system_prompt([], Capabilities())
+
+
 @pytest.fixture
 def desktop(monkeypatch):
     mac = Mock()
@@ -51,6 +62,146 @@ def pad(desktop, monkeypatch):
     )
     (window,) = run("windows", app="TextEdit")["windows"]
     return run, window, mac, attrs, approve
+
+
+@pytest.fixture
+def dock(pad, monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
+    run, window, mac, attrs, approve = pad
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "discover_apps", lambda: {})
+    monkeypatch.setattr(desktop_apps, "command", pytest.fail)
+    docks = mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_
+    docks.return_value = [Mock()]
+    mac.ax.AXUIElementCreateApplication.return_value = "dock"
+    url = Mock()
+    url.path.return_value = "/System/Applications/TextEdit.app"
+    attrs.update(
+        dock={"Children": ["list"]},
+        list={"Role": "AXList", "Children": ["document", "target"]},
+        document={"Subrole": "AXDocumentDockItem"},
+        target={"Subrole": "AXApplicationDockItem", "URL": url},
+    )
+    q = mac.quartz
+    mac.kit.NSScreen.screens.return_value = [
+        SimpleNamespace(deviceDescription=lambda: {"NSScreenNumber": 1})
+    ]
+    q.CGDisplayBounds.return_value = SimpleNamespace(
+        origin=SimpleNamespace(x=-1200, y=-20), size=SimpleNamespace(width=1200, height=900)
+    )
+    q.CGRectGetMidX.return_value = -78
+    q.CGRectGetMidY.return_value = 898
+    q.CGEventCreateMouseEvent.side_effect = lambda _, kind, point, button: (kind, point)
+    mac.ax.AXUIElementCopyElementAtPosition.return_value = (0, "target")
+    return run, window, mac, attrs, approve
+
+
+@pytest.mark.unit
+def test_dock_reveals_hidden_icon_and_rechecks_exact_app(dock):
+    run, window, mac, _, approve = dock
+    q = mac.quartz
+    q.CGRectGetMidY.side_effect = [898, 850]
+    hit = mac.ax.AXUIElementCopyElementAtPosition
+    hit.side_effect = [(0, "other"), (0, "target"), (0, "target")]
+    result = run("dock_click", app="text edit")
+    assert result == {"delivered": True, "verification": "unverified"}
+    assert approve.call_args.args[1] == {"operation": "dock_click", "app": "TextEdit"}
+    assert [c.args[1] for c in q.CGEventPost.call_args_list] == [
+        (q.kCGEventMouseMoved, (-78, 879)),
+        (q.kCGEventMouseMoved, (-78, 850)),
+        (q.kCGEventLeftMouseDown, (-78, 850)),
+        (q.kCGEventLeftMouseUp, (-78, 850)),
+    ]
+    with pytest.raises(ValueError, match="window ID"):
+        run("screenshot", window=window)
+    mac.bring_forward.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case",
+    [
+        "lock",
+        "missing",
+        "wrong_url",
+        "changed_url",
+        "duplicate",
+        "obscured",
+        "moved",
+        "takeover",
+        "revoke",
+        "hidden",
+        "sharing",
+    ],
+)
+def test_dock_no_click_on_unsafe_or_ambiguous_target(dock, case):
+    run, _, mac, attrs, approve = dock
+    q = mac.quartz
+    hit = mac.ax.AXUIElementCopyElementAtPosition
+    if case == "lock":
+        q.CGSessionCopyCurrentDictionary.return_value = {"CGSSessionScreenIsLocked": True}
+    if case == "missing":
+        mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = []
+    if case == "wrong_url":
+        attrs["target"]["URL"].path.return_value = "/different/TextEdit.app"
+    if case == "changed_url":
+        path = attrs["target"]["URL"].path
+        path.side_effect = [path.return_value, path.return_value, "/different/TextEdit.app"]
+    if case == "duplicate":
+        attrs["list"]["Children"].append("target")
+    if case == "obscured":
+        hit.return_value = (0, "other")
+    if case == "moved":
+        hit.side_effect = [(0, "target"), (0, "other")]
+    if case == "hidden":
+        mac.frame.return_value = None
+    if case == "sharing":
+        tool = Computer()
+        tool.live = Mock()
+        with pytest.raises(ValueError, match="sharing"):
+            tool.execute({"op": "dock_click", "app": "TextEdit"}, approve, Mock())
+        return
+    if case == "takeover":
+        q.CGEventPost.side_effect = lambda *_: setattr(
+            q.CGEventSourceCounterForEventType, "return_value", 123
+        )
+    if case == "revoke":
+        approve.return_value = Mock()
+        q.CGEventPost.side_effect = lambda *_: setattr(
+            approve.return_value, "side_effect", ValueError("revoked")
+        )
+    with pytest.raises((ValueError, InterruptedError)):
+        run("dock_click", app="TextEdit")
+    assert all(c.args[1][0] == q.kCGEventMouseMoved for c in q.CGEventPost.call_args_list)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change", ["content", "user", "unchanged"])
+def test_scroll_comparison_is_transient_and_read_only(pad, change):
+    _, _, mac, _, approve = pad
+    tool = Computer()
+
+    def act(op, **kwargs):
+        return tool.execute({"op": op, **kwargs}, approve, Mock())
+
+    def scroll(*_):
+        if change != "unchanged":
+            mac.pixels.return_value = b"after"
+        if change == "user":
+            mac.quartz.CGEventSourceCounterForEventType.return_value = 42
+
+    mac.quartz.CGEventPost.side_effect = scroll
+    (window,) = act("windows", app="TextEdit")["windows"]
+    old = act("screenshot", window=window)["frame"]
+    state = act("scroll", frame=old, x=100, y=100, dy=320)
+    assert state["delivered"] and state["frame"] != old
+    assert tool.before_scroll == (b"image" if change == "content" else None)
+    assert "before_scroll" not in state
+    with pytest.raises(ValueError, match="Window changed"):
+        act("click", frame=old, x=100, y=100)
+    assert tool.before_scroll is None
+    mac.quartz.CGEventPost.assert_called_once()
 
 
 @pytest.mark.unit
@@ -238,13 +389,192 @@ def test_invalid_visual_input_never_posts(pad, args):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "case", ["animation", "near", "wide", "large", "static", "bad_size", "modified", "type"]
+)
+def test_only_distant_animation_can_pass_a_plain_click(pad, monkeypatch, case):
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+
+    # A rotating status icon well away from a stationary button.
+    def decode(raw):
+        b = Mock()
+        b.bitsPerPixel.return_value = 32
+        b.isPlanar.return_value = False
+        b.pixelsWide.return_value = 801 if case == "bad_size" else 800
+        b.pixelsHigh.return_value = 600
+        b.bytesPerRow.return_value = 3200
+        data = bytearray(800 * 600 * 4)
+        offset = 4 * (500 * 800 + 100)
+        n = 4 * (1200 if case == "large" else 20)
+        data[offset : offset + n] = raw * n
+        if case == "wide":
+            data[0] = raw[0]
+        b.bitmapData.return_value = data
+        return b
+
+    mac.kit.NSBitmapImageRep.imageRepWithData_.side_effect = decode
+    mac.pixels.side_effect = [b"a", b"a", b"b", b"b" if case == "static" else b"c", b"d", b"d"]
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
+    frame = run("screenshot", window=window)["frame"]
+    if case == "type":
+        result = run("type", frame=frame, text="hello")
+    else:
+        result = run(
+            "click",
+            frame=frame,
+            x=100,
+            y=470 if case == "near" else 45,
+            modifiers=["shift"] if case == "modified" else [],
+        )
+    assert result["delivered"] == (case == "animation")
+    assert mac.quartz.CGEventPost.call_count == (2 if case == "animation" else 0)
+    mac.quartz.CGEventPostToPid.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ok",
+        "revoked",
+        "reuse",
+        "wrong_id",
+        "covered",
+        "user",
+        "replaced",
+        "stale",
+        "expired_refresh",
+        "edge",
+        "source_hover",
+        "destination_redraw",
+        "transient",
+        "moved",
+        "shared",
+        "interrupted",
+        "invalid",
+    ],
+)
+def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
+    from reflexio_agent.tools import visual
+
+    run, _, mac, attrs, approve = pad
+    attrs["target"] = {"Title": "Page", "FocusedUIElement": "target"}
+    mac.running.return_value["Notes"] = 11
+    mac.windows.side_effect = lambda pid: ["editor" if pid == 10 else "target"]
+    mac.ax.AXUIElementCreateApplication.side_effect = lambda pid: mac.windows(pid)[0]
+    orig = mac.identify.return_value
+    mac.identify.side_effect = lambda pid, w: orig if pid == 10 else (2, dict(orig[1], X=-800))
+    mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda _, x, y, out: (
+        0,
+        "target" if x < 0 else "field",
+    )
+    q = mac.quartz
+    q.CGEventCreateMouseEvent.side_effect = lambda _, kind, point, number: (kind, point)
+    (dest,) = run("windows", app="Notes")["windows"]
+    if case == "shared":
+        tool = Computer()
+        tool.live = Mock()
+        with pytest.raises(ValueError, match="without focus"):
+            tool.execute({"op": "screenshot", "window": dest, "drop_target": True}, approve, Mock())
+        return
+    drop = run("screenshot", window=dest, drop_target=True)["frame"]
+    (src,) = run("windows", app="TextEdit")["windows"]
+    source = run("screenshot", window=src)
+    assert source["to_frame"] == drop
+    assert source["source_in_destination"] == [820, 0, 800, 600]
+    frame = source["frame"]
+    if case == "wrong_id":
+        drop = "other"
+    if case == "reuse":
+        with pytest.raises(ValueError):
+            run("drag_between", frame=frame, to_frame=drop, x=4, y=8, to_x=950, to_y=22)
+        frame = run("screenshot", window=src)["frame"]
+    if case in ("stale", "expired_refresh"):
+        mac.pixels.side_effect = lambda n: b"updated" if n == 2 else b"image"
+        now = time.monotonic()
+        ticks = iter([now, now, now, now + 2])
+        after = now + (121 if case == "expired_refresh" else 2)
+        monkeypatch.setattr(visual.time, "monotonic", lambda: next(ticks, after))
+    if case == "transient":
+        mac.pixels.side_effect = [b"image", b"blinking"] + [b"image"] * 6
+    if case in ("source_hover", "destination_redraw"):
+        changed = 1 if case == "source_hover" else 2
+        mac.pixels.side_effect = lambda n: (
+            b"updated" if n == changed and q.CGEventPost.called else b"image"
+        )
+    if case == "edge":
+        mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda _, x, y, out: (
+            0,
+            "target" if x < 92 else "field",
+        )
+    if case == "covered":
+        mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda *a: (0, "field")
+    if case == "user":
+        q.CGEventSourceCounterForEventType.return_value = 13
+    if case == "replaced":
+        mac.running.return_value["Notes"] = 12
+    if case == "moved":
+        attrs["target"]["Title"] = "other"
+    if case == "revoked":
+        approve.side_effect = lambda _, d, check: Mock(
+            side_effect=ValueError("denied") if d["app"] == "Notes" else None
+        )
+    if case == "interrupted":
+
+        def cover_after_down(_, event):
+            if event[0] == q.kCGEventLeftMouseDown:
+                attrs["target"]["Title"] = "moved"
+
+        q.CGEventPost.side_effect = cover_after_down
+    params = dict(
+        frame=frame, to_frame=drop, x=80, y=60, to_x=42, to_y=-3 if case == "invalid" else 100
+    )
+    if case in ("stale", "source_hover", "destination_redraw"):
+        refreshed = run("drag_between", **params)
+        assert not refreshed["delivered"]
+        assert refreshed["frame"] != frame and refreshed["to_frame"] != drop
+        if case == "stale":
+            q.CGEventPost.assert_not_called()
+        else:
+            assert [c.args[1][0] for c in q.CGEventPost.call_args_list] == [q.kCGEventMouseMoved]
+    elif case in ("ok", "transient"):
+        result = run("drag_between", **params)
+        assert result["delivered"] and result["captured"] == "Page"
+        assert mac.pixels.call_args.args == (2,)
+        assert approve.call_args_list[-1].args[1]["app"] == "Notes"
+        assert [c.args[1] for c in q.CGEventPost.call_args_list] == [
+            (q.kCGEventMouseMoved, (100, 70)),
+            (q.kCGEventLeftMouseDown, (100, 70)),
+            (q.kCGEventLeftMouseDragged, (98, 72)),
+            (q.kCGEventLeftMouseDragged, (95, 75)),
+            (q.kCGEventLeftMouseDragged, (91, 79)),
+            (q.kCGEventLeftMouseDragged, (88, 82)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
+            (q.kCGEventLeftMouseUp, (-758, 110)),
+        ]
+    else:
+        with pytest.raises((ValueError, InterruptedError)):
+            run("drag_between", **params)
+        if case == "interrupted":
+            assert q.CGEventPost.call_args.args[1] == (q.kCGEventLeftMouseUp, (100, 70))
+        else:
+            q.CGEventPost.assert_not_called()
+    with pytest.raises(ValueError):
+        run("drag_between", **params)
+
+
+@pytest.mark.unit
 def test_stale_pixels_refresh_without_delivery(pad, monkeypatch):
     from reflexio_agent.tools import visual
 
     run, window, mac, _, _ = pad
     frame = run("screenshot", window=window)["frame"]
     mac.pixels.return_value = b"changed"
-    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 2]))
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
     result = run("click", frame=frame, x=3, y=7)
     assert not result["delivered"] and result["screen_changed"]
     assert result["frame"] != frame
@@ -967,6 +1297,23 @@ def test_mac_access_scopes_and_revocation(chat_page, tmp_path):
     expect(
         chat_page.locator("article").get_by_text("Computer use request declined.")
     ).to_be_visible()
+
+
+@pytest.mark.unit
+def test_only_system_finder_can_use_fndr_package(monkeypatch, tmp_path):
+    import plistlib
+    from io import BytesIO
+    from pathlib import Path
+
+    from reflexio_agent.configuration.permissions import bundle_id
+
+    info = {"CFBundlePackageType": "FNDR", "CFBundleIdentifier": "com.apple.finder"}
+    monkeypatch.setattr(Path, "open", lambda *args: BytesIO(plistlib.dumps(info)))
+    finder = Path("/System/Library/CoreServices/Finder.app")
+    assert bundle_id(finder) == "com.apple.finder"
+    assert bundle_id(tmp_path / "Finder.app") is None
+    info["CFBundleIdentifier"] = "test.other"
+    assert bundle_id(finder) is None
 
 
 @pytest.mark.unit

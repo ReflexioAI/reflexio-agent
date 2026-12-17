@@ -11,7 +11,7 @@ from reflexio_agent.configuration.permissions import (
     discover_apps,
     resolve_app,
 )
-from reflexio_agent.tools import mac_control, visual, wechat
+from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
@@ -43,8 +43,10 @@ class Computer:
         self.next_id = 1
         self.snapshot = ""
         self.image = None
+        self.before_scroll: bytes | None = None
         self.incomplete = False
         self.frame: visual.Frame | None = None
+        self.drop_target: visual.DropTarget | None = None
 
     def preview(self, row):
         parent = self.rows.get(row["parent"], {})
@@ -69,10 +71,12 @@ class Computer:
     def execute(self, args, approve, check, show_frame=None):
         op = args["op"]
         self.image = None
+        self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
         if op not in ACTIONS | visual.ACTIONS | {
             "apps",
+            "dock_click",
             "windows",
             "inspect",
             "wait",
@@ -82,10 +86,15 @@ class Computer:
             raise ValueError("Unknown computer operation. Use help.")
         details = {"operation": op}
         frame, self.frame = self.frame, None
+        destination, self.drop_target = self.drop_target, None
+        dock_target = None
         direct = op == "screenshot" and "window" in args
+        mark_drop = args.get("drop_target") is True
+        if mark_drop and (self.live or not direct or args.get("focus")):
+            raise ValueError("Use a window screenshot without focus or window sharing.")
         if direct:
             selected = self.windows.get(args["window"])
-            if not selected or selected[0] in WECHAT_APPS:
+            if not selected or selected[0] in WECHAT_APPS or (mark_drop and not selected[3]):
                 raise ValueError("List windows and choose a supported window ID.")
             if "app" in args and args["app"] != selected[0]:
                 raise ValueError("Use just the window ID returned by windows.")
@@ -93,7 +102,16 @@ class Computer:
         elif op in visual.ACTIONS:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
+            if op == "drag_between" and (
+                self.live or not destination or destination.frame.token != args.get("to_frame")
+            ):
+                raise ValueError("Take a drop target screenshot, then a fresh source screenshot.")
             details.update(app=self.app, window=self.title, requires_grant=True)
+        elif op == "dock_click":
+            if self.live:
+                raise ValueError("Stop window sharing before clicking the Dock.")
+            dock_target = desktop_apps.resolve_target(args["app"])
+            details["app"] = dock_target[0]
         elif op in {"inspect", "windows"}:
             app = args["app"]
             if not isinstance(app, str):
@@ -171,6 +189,24 @@ class Computer:
         # The local approval supplies a guard that rechecks app blocks and cancellation.
         check = approve("computer", details, None) or check
         check()
+        pair = direct and destination is not None and not args.get("focus") and not mark_drop
+        if op == "drag_between" or pair:
+            assert destination
+            drop_check = (
+                approve(
+                    "computer",
+                    dict(details, app=destination.app, window=destination.title),
+                    None,
+                )
+                or check
+            )
+            source_check = check
+
+            def check_both():
+                source_check()
+                drop_check()
+
+            check = check_both
         with _CONTROL:
             check()
             if missing := missing_permission(op):
@@ -180,6 +216,10 @@ class Computer:
                     "Stop and ask the user to retry after enabling this permission."
                 )
             mac = mac_control.Mac()
+            if dock_target is not None:
+                self.snapshot = ""
+                self.windows.clear()
+                return visual.click_dock(mac, dock_target, check)
             running = mac.running()
             if op == "apps":
                 return {"apps": [self.live.share.app] if self.live else list(running)}
@@ -198,6 +238,7 @@ class Computer:
                 self.windows = {
                     uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
                 }
+                self.drop_target = destination
                 return {"windows": {key: entry[3] for key, entry in self.windows.items()}}
 
             def observed(result):
@@ -228,7 +269,16 @@ class Computer:
                         check()
                         mac.bring_forward(pid, window)
                         time.sleep(0.3)
-                    return self.capture(mac, check, show_frame)
+                    result = self.capture(mac, check, show_frame)
+                    if mark_drop:
+                        assert self.frame and title
+                        self.drop_target = visual.DropTarget(
+                            app, pid, window, title, self.created, self.frame
+                        )
+                        self.frame = None
+                    elif pair and destination and self.frame:
+                        self.pair_frames(destination, result)
+                    return result
                 if app in WECHAT_APPS:
                     result = wechat.read(
                         mac,
@@ -256,8 +306,16 @@ class Computer:
                 assert frame is not None
                 self.snapshot = ""
                 try:
-                    frame.perform(mac, pid, self.window, args, check, self.live)
+                    frame.perform(mac, pid, self.window, args, check, self.live, destination)
                 except visual.ChangedPixels:
+                    if op == "drag_between":
+                        assert destination
+                        destination.refresh(mac, check)
+                        result = self.capture(mac, check, show_frame, previous=frame)
+                        self.pair_frames(destination, result)
+                        return dict(
+                            result, delivered=False, reason="Window changed. Recheck both images."
+                        )
                     return {
                         "delivered": False,
                         "reason": "Screen changed. Decide again using this image.",
@@ -266,7 +324,28 @@ class Computer:
                 result = {"delivered": True, "verification": "unverified"}
                 time.sleep(0.15)
                 try:
+                    if op == "drag_between":
+                        # Check the effect in the recipient. A source selection
+                        # change does not establish whether the drop succeeded.
+                        assert destination
+                        self.windows.clear()
+                        self.app, self.pid = destination.app, destination.pid
+                        self.window, self.title = destination.window, destination.title
+                        frame = destination.frame
+                        if mac.running().get(self.app) != self.pid:
+                            raise ValueError(STALE)
                     result.update(self.capture(mac, check, show_frame, previous=frame))
+                    if (
+                        op == "scroll"
+                        and not self.live
+                        and result["screen_changed"]
+                        and self.frame
+                        and self.frame.identity == frame.identity
+                        and self.frame.user_input == frame.user_input
+                    ):
+                        # The view that just left the screen is evidence only.
+                        # Retain no extra action token or scroll history.
+                        self.before_scroll = frame.image
                 except InterruptedError:
                     raise
                 except (ValueError, OSError):
@@ -330,6 +409,24 @@ class Computer:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
 
+    def pair_frames(self, destination, result):
+        assert self.frame
+        destination.check_age()
+        self.drop_target = destination
+        src = self.frame.identity[1]
+        dest = destination.frame.identity[1]
+        result.update(
+            to_frame=destination.frame.token,
+            source_in_destination=[
+                src["X"] - dest["X"],
+                src["Y"] - dest["Y"],
+                src["Width"],
+                src["Height"],
+            ],
+            next="Use drag_between now. The source covers this x,y,width,height "
+            "rectangle in the destination. Listing windows invalidates the frame.",
+        )
+
     def capture(self, mac, check, show_frame, previous=None):
         def validate():
             self.validate_window(mac, check)
@@ -349,7 +446,7 @@ class Computer:
                 )
         result = {"captured": self.title, **frame.describe()}
         if previous:
-            result["screen_changed"] = frame.digest != previous.digest
+            result["screen_changed"] = frame.image != previous.image
         return result
 
     def describe(self, mac, item):

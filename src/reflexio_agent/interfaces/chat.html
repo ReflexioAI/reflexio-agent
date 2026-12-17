@@ -1796,7 +1796,7 @@
               older: "Bring chat forward, scroll up and read messages",
               newer: "Bring chat forward, scroll down and read messages",
               conversation: "Find and open chat and read visible messages",
-              apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
+              dock_click: "Open app", apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
               screenshot: "Capture window", raise: "Bring window forward", wait: "Wait for text",
               set_value: "Replace field contents", insert_text: "Insert text at selection",
               press: "Activate control", scroll_up: "Scroll up", scroll_down: "Scroll down"
@@ -2435,6 +2435,7 @@
         const voiceTask = companion?.task();
         const message = await attachments.message(text);
         if (voiceTask) message.voice_task = voiceTask;
+        else if (companion?.listening()) message.spoken_reply = true;
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;

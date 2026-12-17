@@ -71,6 +71,18 @@ agent loop, and user interactions.
 
 ### Mac pointer checks
 
+In Companion voice chat without window sharing, put a test app in the
+auto-hidden Dock. Say “Click TextEdit in the Dock using only the mouse,
+then check that it opened.” Expect one click on its icon and a fresh
+observation of the app. Repeat with the icon missing or covered and
+confirm no click or fallback launch occurs.
+
+With window sharing off, use two visible scratch windows. Ask by voice
+to drag a test image from Finder into the editor. Verify the image appears
+once in the intended document. Check that a covered destination or a
+changed window blocks the drop. For a page with animated status icons,
+check that the agent can click a stationary button away from the icons.
+
 Use a disposable foreground drawing window with a native event log, an
 in-window menu and a native context menu. Use the real computer tool with
 a fresh screenshot and pass each returned frame to the next operation.

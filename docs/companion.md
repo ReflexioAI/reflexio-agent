@@ -70,6 +70,17 @@ forward, click in my scratch document, select all with Command+A and type
 Café. Check the text without saving.” In a drawing app, try “Drag the
 orange square to the center of the blue box and check where it landed.”
 
+For mouse-only navigation, start voice chat without sharing a window and
+say “Click TextEdit in the Dock and check that it opened.” The app needs
+a unique icon in the Dock. Reflexio can try to reveal a hidden Dock.
+
+To drag a file between windows, keep the file and the destination visible
+at the same time. For example, say “Drag Mouse checks.png from Finder
+to the bottom of my open test page and check that the image appears.”
+This uses a direct left-button drag. If the windows overlap at either
+point or the view changes, the agent may need new screenshots. Check
+the destination before repeating a drop.
+
 Reflexio can use accessibility controls or work from a screenshot. Visual
 input needs Accessibility and Screen Recording. Keep the target window
 visible and the intended field focused. The pointer can move on your Mac.

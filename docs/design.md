@@ -105,6 +105,28 @@ the latest image supplied to the model. A changed image requires a new
 decision. After input, show the resulting image when available. Delivery
 alone does not verify that the requested change happened.
 
+After a scroll changes a non-shared window, the next decision can compare
+the new view with the previous one from that window. Only the current
+view supplies an action token. Discard the comparison on the next operation
+and keep both images out of chat history.
+
+Outside window sharing, an approved app can also be selected by mouse
+through the Dock. Resolve its installed path before asking for access.
+Match a single application icon by file URL and check the target under
+the pointer again before clicking. Discard old window references and
+verify the result with a fresh observation of the requested app.
+
+Outside a shared window, plain left clicks can tolerate a small animation
+away from the pointer. Compare three distinct frames, limit both the area
+and the number of changed pixels and keep the target neighborhood unchanged.
+Keyboard input, modified clicks, drags and shared windows keep exact matching.
+
+For a drag across windows, a turn can reserve one destination screenshot
+before capturing the foreground source. Each endpoint uses its own window
+coordinates. Check both app grants, window identities, screenshots and hit
+targets. A drag consumes both references. Send motion only in the source
+and at the destination. Check the resulting content separately.
+
 Serialize native actions and
 refresh observations after approval. Remote clients and delegated runs have
 no desktop controls. Tool receipts omit window contents, but replies may

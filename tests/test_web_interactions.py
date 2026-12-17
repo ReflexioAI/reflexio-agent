@@ -4318,7 +4318,9 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
     expect(caption).to_have_text("Tentative")
     expect(page.locator("article")).to_be_empty()
-    page.evaluate("blocks(7,0)")
+    with page.expect_request("**/send") as spoken:
+        page.evaluate("blocks(7,0)")
+    assert (spoken.value.post_data_json or {})["spoken_reply"] is True
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Final message")
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
 
