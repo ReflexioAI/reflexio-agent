@@ -299,7 +299,10 @@ app.whenReady().then(async () => {
   // Bind to the focused control at shortcut time. Keep text out of argv and
   // the clipboard. A single-use helper rechecks the field and caret on insert.
   let offerInsertion = false, recording = false, destination, opening = false;
+  let pendingCapture;
   function forgetDestination() {
+    pendingCapture?.kill();
+    pendingCapture = undefined;
     destination?.child.kill();
     destination = undefined;
   }
@@ -308,16 +311,20 @@ app.whenReady().then(async () => {
     return new Promise(resolve => {
       const child = execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", insertScript, String(process.pid)],
         {timeout: 180000}, error => {
+          if (pendingCapture === child) pendingCapture = undefined;
           if (destination?.child === child) destination = undefined;
           complete(!error);
           resolve("");
         });
+      pendingCapture = child;
       let complete;
       const result = new Promise(done => { complete = done; });
       child.stdin.on("error", () => child.kill());
       const timer = setTimeout(() => { child.kill(); resolve(""); }, 2000);
       child.stdout.once("data", data => {
         clearTimeout(timer);
+        if (pendingCapture !== child) return resolve("");
+        pendingCapture = undefined;
         try {
           const name = JSON.parse(String(data));
           if (!child.killed && name) {

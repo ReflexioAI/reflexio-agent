@@ -650,7 +650,12 @@ test("Mac insertion requires an opted-in shortcut, an editable target and native
   assert.equal(inserted, "reviewed");
   assert.equal(await insert(event, "insert", "duplicate"), false);
   assert.equal(await insert(event, "cancel"), true);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  const pending = press();
   await insert(event,"enable",false);
+  await pending;
+  assert.equal(await insert(event, "insert", "late"), false);
+  assert.equal(inserted, "reviewed");
   win.emit("closed");
   assert.ok(!handlers.has("reflexio:insert"));
 });

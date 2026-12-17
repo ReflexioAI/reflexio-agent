@@ -150,7 +150,8 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
     audio /= 32768
     if not speech(pcm, audio):
         return ""
-    if not _lock.acquire(timeout=0 if preview else 120):
+    # First-use downloads can take minutes. Only speculative previews may be dropped.
+    if not _lock.acquire(blocking=not preview):
         raise BlockingIOError("Another recording is being transcribed. Try again shortly.")
     try:
         options = preferences()

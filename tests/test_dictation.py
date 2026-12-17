@@ -206,6 +206,10 @@ def test_live_preview_cancel_learn_and_external_insertion(chat_page):
     expect(page.locator("#speechWords")).to_have_value("Reflexio")
     page.locator("#insertMode").check()
     assert page.evaluate("localStorage.insertDictation") == "on"
+    page.evaluate("window.reflexioInsert = async () => false")
+    page.locator("#insertMode").click()
+    expect(page.locator("#insertMode")).to_be_checked()
+    assert page.evaluate("localStorage.insertDictation") == "on"
 
 
 @pytest.mark.browser

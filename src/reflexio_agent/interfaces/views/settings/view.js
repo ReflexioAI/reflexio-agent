@@ -1368,9 +1368,18 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       const mode = el("#insertMode");
       el("#insertRow").hidden = false;
       mode.checked = localStorage.insertDictation === "on";
-      mode.onchange = () => {
-        localStorage.insertDictation = mode.checked ? "on" : "off";
-        void window.reflexioInsert("enable", mode.checked);
+      mode.onchange = async () => {
+        mode.disabled = true;
+        try {
+          if (await window.reflexioInsert("enable", mode.checked)) {
+            localStorage.insertDictation = mode.checked ? "on" : "off";
+          }
+        } catch (error) {
+          el("#dictationNotice").textContent = error.message;
+        } finally {
+          mode.checked = localStorage.insertDictation === "on";
+          mode.disabled = false;
+        }
       };
     }
     const liveText = el("#showDictation"), options = el("#speechPreferences");
