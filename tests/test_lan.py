@@ -277,6 +277,10 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                 local + "/local-start", json={"code": launch_code}, headers={"Origin": local}
             ).json()["access"]
             browser_headers = {"Authorization": "Bearer " + browser_key}
+            sharing = client.get(local + "/sharing", headers=browser_headers).json()
+            assert not sharing["managed"] and sharing["code"] == code
+            assert sharing["links"][0]["url"] == lan
+            assert sharing["links"][0]["qr"].startswith("data:image/png")
             assert client.get(local + "/sessions", headers=browser_headers).status_code == 200
             assert client.get(lan + "/sessions", headers=browser_headers).status_code == 403
             assert client.get(lan + "/sessions").status_code == 403

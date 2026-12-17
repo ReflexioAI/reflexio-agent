@@ -1,5 +1,4 @@
 import SwiftUI
-import VisionKit
 
 /// Resolve only the service type advertised by Reflexio's LAN listener.
 final class NearbyServers: NSObject, ObservableObject, NetServiceBrowserDelegate, NetServiceDelegate {
@@ -82,7 +81,6 @@ final class NearbyServers: NSObject, ObservableObject, NetServiceBrowserDelegate
 
 struct LocalServers: View {
     @Binding var address: String
-    @Binding var scanning: Bool
     let open: (Server, String?) -> Void
     @StateObject private var nearby = NearbyServers()
     @State private var searching = true
@@ -123,11 +121,6 @@ struct LocalServers: View {
         .onDisappear { nearby.stop() }
 
         Section {
-            if DataScannerViewController.isSupported {
-                Button { scanning = true } label: {
-                    Label("Scan QR code", systemImage: "qrcode.viewfinder")
-                }
-            }
             TextField("192.168.1.2:8765", text: $address)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)

@@ -36,6 +36,19 @@ struct Home: View {
         }.accessibilityAddTraits(route == option ? .isSelected : [])
     }
 
+    private func connectRelay(_ key: String) {
+        route = .relay
+        relay.start(key) { server, access in
+            code = ""
+            let session = Connection(server)
+            relay.disconnected = { [weak session] in
+                session?.failure = String(localized: "The relay disconnected.")
+            }
+            session.openRelay(access)
+            connection = session
+        }
+    }
+
     private func open(_ server: Server, invitation: String? = nil) {
         lastServer = server.url.absoluteString
         address = lastServer
@@ -54,11 +67,16 @@ struct Home: View {
             } else {
                 Form {
                     Section("Connect to a server") {
+                        if DataScannerViewController.isSupported {
+                            Button { scanning = true } label: {
+                                Label("Scan QR code", systemImage: "qrcode.viewfinder")
+                            }.disabled(relay.busy)
+                        }
                         choice(.wifi, "Local Wi-Fi", "wifi", "On the same network as your computer")
                         choice(.relay, "Relay", "globe", "Over the internet via relay.reflexio.ai")
                     }
                     if route == .wifi {
-                        LocalServers(address: $address, scanning: $scanning, open: open)
+                        LocalServers(address: $address, open: open)
                     } else if route == .relay {
                         Section {
                             SecureField("Relay pairing code", text: $code)
@@ -73,22 +91,14 @@ struct Home: View {
                                 }
                             } else {
                                 Button("Connect") {
-                                    relay.start(code.trimmingCharacters(in: .whitespacesAndNewlines)) { server, access in
-                                        code = ""
-                                        let session = Connection(server)
-                                        relay.disconnected = { [weak session] in
-                                            session?.failure = String(localized: "The relay disconnected.")
-                                        }
-                                        session.openRelay(access)
-                                        connection = session
-                                    }
+                                    connectRelay(code.trimmingCharacters(in: .whitespacesAndNewlines))
                                 }.disabled(!PhoneRelay.valid(code.trimmingCharacters(in: .whitespacesAndNewlines)))
                             }
                             if let issue = relay.problem { Text(issue).foregroundStyle(.red) }
                         } header: {
                             Text("Pair over the internet")
                         } footer: {
-                            Text("On your approved Mac, run reflexio-agent service start --relay. Paste the 22-character code from the terminal within five minutes.")
+                            Text("On your computer, open Settings → Devices → Relay and choose Show QR code. Paste the private code here within five minutes.")
                         }
                     }
                     Section {
@@ -102,7 +112,10 @@ struct Home: View {
                 .sheet(isPresented: $scanning) {
                     PairingScanner { link in
                         scanning = false
-                        open(link.server, invitation: link.invitation)
+                        switch link {
+                        case .wifi(let invitation): open(invitation.server, invitation: invitation.invitation)
+                        case .relay(let key): connectRelay(key)
+                        }
                     }
                 }
                 .navigationTitle("Reflexio")

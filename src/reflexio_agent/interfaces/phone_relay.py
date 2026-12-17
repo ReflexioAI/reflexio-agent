@@ -3,9 +3,11 @@
 import hashlib
 import hmac
 import json
+import math
 import secrets
 import socket
 import threading
+import time
 from contextlib import suppress
 
 from cryptography.exceptions import InvalidTag
@@ -25,9 +27,7 @@ def admission(root):
         if pilot["url"] != "https://" + HOST or len(key) != 32:
             raise ValueError
     except (OSError, KeyError, TypeError, ValueError):
-        raise SystemExit(
-            "Relay access requires an approved Mac. See the iPhone pairing guide."
-        ) from None
+        return None
     return hashlib.sha256(b"rx1:route" + key).hexdigest()
 
 
@@ -65,6 +65,9 @@ class Channel:
 
 def tunnel(channel, handler, devices):
     class Paired(handler):
+        def scheme(self):
+            return "relay"
+
         def local(self):
             return False
 
@@ -79,7 +82,7 @@ def tunnel(channel, handler, devices):
 
     streams = {}
     lock = threading.Lock()
-    access = devices.pair("http")
+    access = devices.pair("relay")
 
     def serve(endpoint):
         with endpoint, suppress(OSError):
@@ -130,41 +133,102 @@ def tunnel(channel, handler, devices):
                 else:
                     pipe.shutdown(socket.SHUT_RDWR)
     finally:
-        devices.unpair("http", access)
+        devices.unpair("relay", access)
         with lock:
             for pipe in streams.values():
                 with suppress(OSError):
                     pipe.shutdown(socket.SHUT_RDWR)
 
 
-def start(stack, root, handler, devices):
-    token = admission(root)
-    code = secrets.token_urlsafe(16)
-    route = hashlib.sha256(b"rx-phone:" + code.encode()).hexdigest()
-    try:
-        ws = stack.enter_context(
-            connect(
-                f"wss://{HOST}/v2/host/{route}",
-                additional_headers={"Authorization": "Bearer " + token},
-                proxy=None,
-                compression=None,
-                max_size=65536,
-                close_timeout=2,
-            )
-        )
-        if ws.recv(timeout=10) != b"ready":
-            raise ValueError
-    except (OSError, WebSocketException, ValueError):
-        raise SystemExit("Relay unavailable. Check your connection and Mac approval.") from None
+class Relay:
+    """One pending invitation or active phone, shared by the CLI and host UI."""
 
-    def run():
+    def __init__(self, root, handler, devices):
+        self.root = root
+        self.handler = handler
+        self.devices = devices
+        self.lock = threading.Lock()
+        self.socket = None
+        self.code = ""
+        self.deadline = 0.0
+
+    def status(self):
+        import segno
+
+        with self.lock:
+            if not self.socket:
+                return {"state": "idle" if admission(self.root) else "unapproved"}
+            if not self.code:
+                return {"state": "connected"}
+            remaining = math.ceil(self.deadline - time.monotonic())
+            if remaining <= 0:
+                self._close()
+                return {"state": "idle"}
+            return dict(
+                state="waiting",
+                code=self.code,
+                seconds=remaining,
+                qr=segno.make_qr("reflexio-relay:" + self.code).png_data_uri(scale=5),
+            )
+
+    def _close(self):
+        if self.socket:
+            self.socket.close()
+            self.socket = None
+            self.code = ""
+
+    def stop(self):
+        with self.lock:
+            self._close()
+
+    def start(self):
+        with self.lock:
+            if self.code and time.monotonic() >= self.deadline:
+                self._close()
+            if self.socket:
+                raise ValueError("Relay already in use.")
+            token = admission(self.root)
+            if not token:
+                raise PermissionError("Relay access requires an approved Mac.")
+            code = secrets.token_urlsafe(16)
+            route = hashlib.sha256(b"rx-phone:" + code.encode()).hexdigest()
+            ws = None
+            try:
+                ws = connect(
+                    f"wss://{HOST}/v2/host/{route}",
+                    additional_headers={"Authorization": "Bearer " + token},
+                    proxy=None,
+                    compression=None,
+                    max_size=65536,
+                    close_timeout=2,
+                )
+                if ws.recv(timeout=10) != b"ready":
+                    raise ValueError
+            except (OSError, WebSocketException, ValueError):
+                if ws:
+                    ws.close()
+                raise OSError(
+                    "Relay unavailable. Check your connection and Mac approval."
+                ) from None
+            self.socket = ws
+            self.code = code
+            self.deadline = time.monotonic() + 300
+            threading.Thread(target=self._run, args=(ws, code), daemon=True).start()
+            return code
+
+    def _run(self, ws, code):
         try:
-            tunnel(Channel(ws, code.encode()), handler, devices)
+            channel = Channel(ws, code.encode())
+            with self.lock:
+                if self.socket is not ws or time.monotonic() >= self.deadline:
+                    return
+                self.code = ""
+            tunnel(channel, self.handler, self.devices)
         except (InvalidTag, ValueError, OSError, WebSocketException):
             pass
         finally:
             ws.close()
-            print("iPhone relay closed. Restart with --relay for a new code.", flush=True)
-
-    print(f"iPhone relay pairing code (private, expires in 5 minutes): {code}", flush=True)
-    threading.Thread(target=run, daemon=True).start()
+            with self.lock:
+                if self.socket is ws:
+                    self.socket = None
+                    self.code = ""

@@ -406,8 +406,11 @@ footer { position: relative; }
 /* Settings use one readable column of compact groups and control rows. */
 .settings-page { overflow: auto; }
 #shareCode { font-size: 20px; letter-spacing: .12em; font-variant-numeric: tabular-nums; user-select: text; }
-#shareLinks img { width: min(28%, 120px); image-rendering: pixelated; }
-#shareLinks .settings-row > div { flex: 1; overflow-wrap: anywhere; user-select: text; }
+#relayCode { font: 14px ui-monospace, monospace; user-select: all; overflow-wrap: anywhere; }
+#shareLinks img, #relayQR { width: min(32%, 148px); image-rendering: pixelated; }
+#shareLinks .settings-row > div, #relayDetails > div { min-width: 0; flex: 1; overflow-wrap: anywhere; user-select: text; }
+#shareLinks p { margin: 4px 0; color: var(--subtle); font-size: 13px; }
+#shareDetails > .settings-row { border-block-start: 1px solid var(--divider); }
 #shareDetails button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; flex: none; }
 #shareDetails svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.7; fill: none; }
 #deviceList { display: grid; list-style: none; padding: 0 14px; margin: 0; }

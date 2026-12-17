@@ -43,6 +43,18 @@ final class ReflexioTests: XCTestCase {
         XCTAssertFalse(server.permits(URL(string: "http://127.0.0.1:8765")!))
     }
 
+    @MainActor func testScanChoosesConnection() throws {
+        let code = "Abc_-12345678901234567"
+        let qr = "reflexio-relay:" + code
+        guard case .relay(let value) = try XCTUnwrap(PairingTarget(qr)) else { return XCTFail() }
+        XCTAssertEqual(value, code)
+        XCTAssertNil(PairingTarget(qr + "\n"))
+        XCTAssertNil(PairingTarget("reflexio-relay://elsewhere/" + code))
+        let url = "http://192.168.1.4:8765/pair#invite=012345." + String(repeating: "a", count: 32)
+        guard case .wifi(let link) = try XCTUnwrap(PairingTarget(url)) else { return XCTFail() }
+        XCTAssertEqual(link.server, Server("192.168.1.4:8765"))
+    }
+
     func testPairingLink() throws {
         let token = "012345." + String(repeating: "a", count: 32)
         let target = "http://192.168.1.4:8765/pair#invite="

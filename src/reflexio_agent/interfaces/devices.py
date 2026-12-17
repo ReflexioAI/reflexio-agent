@@ -99,11 +99,12 @@ class DevicePresence:
             if (scheme, bearer) in self.pairs:
                 self._forget(scheme, bearer)
 
-    def disconnect(self, code=None):
+    def disconnect(self, code=None, *, lan_only=False):
         with self.lock:
             if code is None:
                 for pair in list(self.pairs):
-                    self._forget(*pair)
+                    if not lan_only or pair[0] != "relay":
+                        self._forget(*pair)
                 return
             for client, (label, _) in self.grants.items():
                 if label == code:
@@ -181,7 +182,7 @@ class DevicePresence:
                 self.devices.pop(oldest)
                 if not oldest[0]:
                     self.push_tokens.pop(oldest[1], None)
-                    for protocol in ("http", "https"):
+                    for protocol in ("http", "https", "relay"):
                         self.owners.pop((protocol, oldest[1]), None)
                         self.grants.pop((protocol, oldest[1]), None)
         return result

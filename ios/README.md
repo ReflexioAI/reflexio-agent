@@ -24,21 +24,17 @@ identifier in project.yml before generating. The generated project is ignored.
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
-Choose a connection on iPhone.
+On the computer, open **Settings → Devices** in the Mac app or local web app.
+Enable **Local Wi-Fi** on a trusted network or select **Show QR code** under
+**Relay** for access across networks. Tap **Scan QR code** on the first iPhone
+screen. The QR selects the route. For Wi-Fi, confirm the matching number.
 
-- **Local Wi-Fi**. Enable local sharing in **Settings → Devices** on the
-  computer or run `reflexio-agent service start --lan`. Allow Local Network
-  access, select the discovered server and enter its six-digit code. You can
-  also scan the QR code or type a private address and port. The system camera
-  opens the browser. Use HTTP only on a trusted network.
-- **Relay** (pilot). Requires an approved Mac with an existing relay admission
-  and the [phone sidecar](../cloud/apps/phone/) deployed. Start the service
-  from a private terminal with `reflexio-agent service start --relay` instead
-  of running a second server. Paste its 22-character code within five minutes
-  and tap **Connect**. The relay alone opens no Wi-Fi listener. The session
-  lasts until disconnection, including network loss or iOS suspension.
-  Run `reflexio-agent service restart` on the relay host for a fresh code
-  when no work is active. Keep the terminal output private.
+Without a camera, choose **Local Wi-Fi** on iPhone and select a discovered
+server or enter its address, then enter the six-digit manual code. For
+**Relay**, paste the private code and tap **Connect**. Relay requires
+an approved Mac and the [phone sidecar](../cloud/apps/phone/) deployed.
+Use the in-app scanner for Relay. The system camera can open Wi-Fi links
+in the browser. After a disconnection, request a new code on the host.
 
 Both routes open the same chat and session history. Grant workspace access
 as described below for Notes and Tasks. The relay carries encrypted traffic

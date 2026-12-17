@@ -841,15 +841,60 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
     let sharingBusy = false;
     let lastQR = "";
+    const relayAction = el("#relayAction"), relayStatus = el("#relayStatus");
+    let relayTimer, expiresTimer;
+    function showRelay(remote) {
+      clearTimeout(relayTimer);
+      clearTimeout(expiresTimer);
+      el("#relaySharing").hidden = !remote;
+      if (!remote) return;
+      const waiting = remote.state === "waiting", connected = remote.state === "connected";
+      const hints = {
+        unapproved: "Remote pairing requires an approved computer.",
+        idle: "Connect an iPhone over the internet, even on another network.",
+        waiting: "Scan within five minutes. This code works once.",
+        connected: "iPhone connected over the internet.",
+      };
+      el("#relayHint").textContent = localize(hints[remote.state] || hints.idle);
+      relayAction.hidden = remote.state === "unapproved";
+      relayAction.textContent = localize(connected ? "Disconnect" : waiting ? "Cancel" : "Show QR code");
+      relayAction.onclick = () => loadSharing(connected || waiting ? "relay-stop" : "relay-start");
+      el("#relayDetails").hidden = !waiting;
+      el("#relayCode").textContent = remote.code || "";
+      if (waiting) {
+        el("#relayQR").src = remote.qr;
+        expiresTimer = setTimeout(() => showRelay({state: "idle"}), remote.seconds * 1000);
+      } else {
+        el("#relayQR").removeAttribute("src");
+        relayStatus.textContent = "";
+      }
+      if (waiting || connected) {
+        relayTimer = setTimeout(() => {
+          if (!devicesPage.hidden) void loadSharing();
+        }, waiting ? 2000 : 5000);
+      }
+    }
+    el("#copyRelay").onclick = async () => {
+      const value = el("#relayCode").textContent;
+      try {
+        await navigator.clipboard.writeText(value);
+        relayStatus.textContent = localize("Copied");
+      } catch { void showMessagePopup(value); }
+    };
     async function loadSharing(action, code) {
       if (!local || sharingBusy) return;
       sharingBusy = true;
-      shareNetwork.disabled = el("#rotateCode").disabled = true;
+      relayAction.disabled = shareNetwork.disabled = el("#rotateCode").disabled = true;
+      if (action) relayStatus.textContent = action === "relay-start" ? localize("Connecting…") : "";
       try {
         const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
-        el("#networkSharing").hidden = !state.managed;
-        el("#externalService").hidden = state.managed !== false;
-        if (!state.managed) return;
+        el("#pairHint").hidden = !state.relay;
+        showRelay(state.relay);
+        if (action) relayStatus.textContent = "";
+        el("#networkSharing").hidden = !state.managed && !state.enabled;
+        el("#externalService").hidden = !!state.relay;
+        shareNetwork.hidden = !state.managed;
+        if (!state.managed) el("#networkHint").textContent = localize("Use only on trusted networks. HTTP traffic is unencrypted.");
         shareNetwork.checked = state.enabled;
         el("#shareDetails").hidden = !state.links.length;
         el("#shareCode").textContent = state.code.replace(/^(...)(...)/, "$1 $2");
@@ -861,11 +906,12 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           const row = node("div", "");
           row.className = "settings-row";
           const image = node("img", "");
-          image.alt = localize("Server address");
+          image.alt = localize("Local Wi-Fi");
           image.src = qr;
           const address = node("div", "");
-          address.append(node("h2", localize("Server address")), node("span", url),
-            node("p", localize("QR confirmation") + " · " + match.slice(0, 3) + " " + match.slice(3)));
+          address.append(node("h2", localize("QR confirmation") + " · " + match.slice(0, 3) + " " + match.slice(3)),
+            node("p", localize("Scan and confirm the matching number. Each QR code works once for five minutes.")),
+            node("span", url));
           const copy = node("button", "");
           copy.title = localize("Copy server address");
           copy.setAttribute("aria-label", copy.title);
@@ -881,12 +927,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }));
         if (action) await refreshDevices();
       } catch {
-        if (action) {
+        if (action?.startsWith("relay-")) {
+          relayStatus.textContent = localize("Could not reach the relay. Check your connection and try again.");
+        } else if (action) {
           if (action === "disable" || action === "enable") shareNetwork.checked = action === "disable";
           networkStatus.textContent = localize("Could not update sharing. Check your network and try again.");
         }
       } finally {
-        sharingBusy = shareNetwork.disabled = el("#rotateCode").disabled = false;
+        sharingBusy = relayAction.disabled = shareNetwork.disabled = el("#rotateCode").disabled = false;
       }
     }
     shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");
@@ -931,7 +979,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
           button.onclick = () => changeAccess(device, button);
           line.append(label, button);
-          if (!el("#networkSharing").hidden) {
+          if (device.scheme !== "relay" && !el("#networkSharing").hidden) {
             const disconnect = node("button", localize("Disconnect"));
             disconnect.onclick = async () => {
               if (await showMessagePopup(localize("Disconnect this device and regenerate the pairing code?"), localize("Disconnect"))) {
@@ -962,7 +1010,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
         renderDevices(await response.json());
-        if (shareNetwork.checked) void loadSharing();
+        if (shareNetwork.checked || !el("#relaySharing").hidden) void loadSharing();
     }
     function presenceError() {
       if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
@@ -1665,7 +1713,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         ...(el("#vaultNav").hidden ? [] : [
           settingsItem("notes", "Notes", "Notes folder", ["markdown", "obsidian"], "#vaultNav"),
         ]),
-        settingsItem("devices", "Devices", "Device activity", ["paired", "connected", "phone", "computer"], "#devicesNav"),
+        settingsItem("devices", "Devices", "Device activity", ["pair", "connect", "phone", "computer", "QR", "Wi-Fi", "relay"], "#devicesNav"),
         ...(el("#browserNav").hidden ? [] : [
           settingsItem("browser", "Browser", "Connect Chrome and manage website access", ["chrome", "extension", "token", "playwright", "tab", "website", "permissions", "browsing"], "#browserNav"),
         ]),

@@ -93,6 +93,9 @@ below the composer or the setting that changed.
 
 ## iPhone connections
 
+Put one scanner above the route choices. A valid QR selects the route.
+Keep manual entry available without camera permission. Show invitations only
+in the host’s Devices settings. Put the QR before the manual fallback.
 Offer routes as labeled buttons with a short network hint and one selection
 indicator. Show discovery and the manual fallback only for the local route.
 Request Local Network access when that route opens. Clear private codes on

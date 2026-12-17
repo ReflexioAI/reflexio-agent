@@ -19,7 +19,7 @@ final class PhoneRelay: ObservableObject {
     var disconnected: (() -> Void)?
 
     static func valid(_ value: String) -> Bool {
-        value.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil
+        value.wholeMatch(of: /[A-Za-z0-9_-]{22}/) != nil
     }
 
     func stop() {

@@ -6,7 +6,6 @@ import json
 import os
 import subprocess
 import sys
-from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -65,12 +64,14 @@ def test_relay_excludes_wifi(monkeypatch, capsys):
 
 
 def test_configuration(tmp_path):
-    with pytest.raises(SystemExit, match="approved"):
-        phone_relay.admission(tmp_path)
+    assert phone_relay.admission(tmp_path) is None
+    relay = phone_relay.Relay(tmp_path, None, None)
+    assert relay.status() == {"state": "unapproved"}
+    with pytest.raises(PermissionError):
+        relay.start()
     (tmp_path / "remote").mkdir()
     (tmp_path / "remote/watch.json").write_text('{"key":"00","url":"other"}')
-    with pytest.raises(SystemExit, match="approved"):
-        phone_relay.admission(tmp_path)
+    assert phone_relay.admission(tmp_path) is None
 
 
 @pytest.fixture
@@ -79,7 +80,9 @@ def gateway(tmp_path):
     (tmp_path / "remote/watch.json").write_text(
         json.dumps({"key": "ab" * 32, "url": "https://relay.reflexio.ai"})
     )
-    fingerprint = hashlib.sha256(phone_relay.admission(tmp_path).encode()).hexdigest()
+    token = phone_relay.admission(tmp_path)
+    assert token
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()
     with subprocess.Popen(
         [sys.executable, "-c", BROKER, fingerprint],
         cwd=Path(__file__).resolve().parents[1],
@@ -91,6 +94,26 @@ def gateway(tmp_path):
             yield "ws://127.0.0.1:" + str(int(process.stdout.readline()))
         finally:
             process.terminate()
+
+
+def test_expired_invitation(gateway, tmp_path, monkeypatch):
+    original = phone_relay.connect
+
+    def connect_local(url, **options):
+        return original(url.replace("wss://relay.reflexio.ai", gateway), **options)
+
+    monkeypatch.setattr(phone_relay, "connect", connect_local)
+    relay = phone_relay.Relay(tmp_path, None, None)
+    try:
+        first = relay.start()
+        assert relay.status()["code"] == first
+        with pytest.raises(ValueError):
+            relay.start()
+        relay.deadline = 0
+        assert relay.status() == {"state": "idle"}
+        assert relay.start() != first
+    finally:
+        relay.stop()
 
 
 class Phone:
@@ -220,5 +243,63 @@ def test_denial(gateway, tmp_path, monkeypatch):
         return original(url.replace("wss://relay.reflexio.ai", gateway), **kw)
 
     monkeypatch.setattr(phone_relay, "connect", denied)
-    with ExitStack() as stack, pytest.raises(SystemExit, match="Relay unavailable"):
-        phone_relay.start(stack, tmp_path, None, None)
+    with pytest.raises(OSError, match="Relay unavailable"):
+        phone_relay.Relay(tmp_path, None, None).start()
+
+
+@pytest.mark.browser
+def test_pair_from_devices(gateway, tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+
+    script = HOST.replace("relay=True", "manage_sharing=True")
+    with subprocess.Popen(
+        [sys.executable, "-c", script, gateway],
+        env={**os.environ, "REFLEXIO_HOME": str(tmp_path)},
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as service:
+        try:
+            assert service.stdout is not None
+            link = next(line.strip() for line in service.stdout if line.startswith("http://"))
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                page = browser.new_page(permissions=["clipboard-read", "clipboard-write"])
+                page.goto(link)
+                page.locator("#sidebarSettings").click()
+                page.locator("#devicesNav").click()
+                action = page.locator("#relayAction")
+                expect(action).to_have_text("Show QR code")
+                action.click()
+                expect(page.locator("#relayQR")).to_be_visible()
+                first = page.locator("#relayCode").inner_text()
+                page.locator("#copyRelay").click()
+                expect(page.locator("#relayStatus")).to_have_text("Copied")
+                assert page.evaluate("navigator.clipboard.readText()") == first
+                action.click()
+                expect(page.locator("#relayDetails")).to_be_hidden()
+                action.click()
+                expect(page.locator("#relayQR")).to_be_visible()
+                code = page.locator("#relayCode").inner_text()
+                assert code != first
+                route = hashlib.sha256(b"rx-phone:" + code.encode()).hexdigest()
+                with connect(gateway + "/v2/phone/" + route, proxy=None) as client:
+                    phone = Phone(client, code.encode())
+                    phone.request("/sharing", status=403)
+                    phone.request("/sharing", {"action": "relay-stop"}, 403)
+                    phone.request("/device-presence", {"id": "b" * 32})
+                    expect(action).to_have_text("Disconnect", timeout=12000)
+                    expect(page.locator("#relayCode")).to_be_empty()
+                    origin, token = link.split("/#")
+                    headers = {"Authorization": "Bearer " + token, "Origin": origin}
+                    with httpx.Client(trust_env=False, headers=headers) as admin:
+                        assert admin.post(
+                            origin + "/sharing", json={"action": "disable"}
+                        ).is_success
+                        assert json.loads(phone.request("/sessions"))
+                    action.click()
+                    expect(action).to_have_text("Show QR code")
+                    with pytest.raises(ConnectionClosed):
+                        client.recv(timeout=5)
+                browser.close()
+        finally:
+            service.terminate()

@@ -74,15 +74,15 @@ HTTP exposes messages and credentials on the network. Prefer HTTPS for
 sensitive work. Pairing shares history, including content previously quoted
 from private sources.
 
-**Installed Mac app**
+**Local Wi-Fi**
 
-1. In **Settings → Devices**, enable **Allow connections on local network**.
+1. In the Mac app, open **Settings → Devices** and enable **Local Wi-Fi**.
    This persists across restarts. Turn it off before joining an untrusted network.
 2. Scan the QR code with the iPhone app or phone camera. Confirm the matching
    number. Keep the single-use invitation private. It expires after five minutes.
 3. For manual pairing, enter the host address and **Manual pairing code**.
    A bare address uses HTTP. Regenerating the code invalidates unused
-   invitations. **Disconnect** ends a pairing. Disabling sharing ends them all.
+   invitations. **Disconnect** ends a pairing. Turning off Wi-Fi sharing ends local network connections.
 
 **Terminal service**
 
@@ -93,9 +93,18 @@ check the host firewall, Wi-Fi address and guest network isolation.
 
 ![Host address and manual pairing code](images/pair-device.webp)
 
-A separately started service controls its own sharing, even when the Mac
-app connects to it. Stop that service and reopen the app to use the app’s
-switch. After a restart, use the new links and codes.
+The local web app and Mac app show the same QR codes and manual codes in
+**Settings → Devices**. For a separately started service the launch options
+control the Wi-Fi listener. An explicit `--local-only` blocks both routes.
+
+**Relay (pilot)**
+
+On an approved host with the phone relay deployed, choose **Settings →
+Devices → Relay → Show QR code**. Tap **Scan QR code** in Reflexio on
+iPhone. You can also choose **Relay** on iPhone and paste the private code.
+Keep the code private. It works once for five minutes. Choose **Cancel** to
+withdraw it or **Disconnect** to end the session. The next invitation works
+without restarting the server. Workspace access remains a separate decision.
 
 ### Workspace access
 
