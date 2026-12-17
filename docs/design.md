@@ -131,9 +131,10 @@ the current coordinate frame at native size. Never journal these images.
 
 One shared frame token can authorize a bounded sequence of independent
 pointer gestures. Validate all coordinates before starting. Between gestures
-allow only small local effects of the previous gesture, outside all pending
-target neighborhoods. Compare the accepted surface exactly again before
-each gesture. Recheck user input, grant, focus and hit targets throughout.
+wait for a small visible change at the click or drop, outside all pending
+target neighborhoods. Stop if the app does not respond. Compare the accepted
+surface exactly again before each gesture. Recheck user input, grant, focus
+and hit targets throughout.
 Interrupt on takeover, release held buttons and never replay a partial batch.
 
 For a drag across windows, a turn can reserve one destination screenshot

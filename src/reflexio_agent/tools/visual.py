@@ -204,11 +204,11 @@ def distant_animation(mac, bounds, point, images):
 
 
 def local_effect(mac, bounds, before, after, endpoints, pending, previous):
-    """Permit small changes at the last gesture, never at a pending target."""
+    """Require a local response at the click or drop, never at a pending target."""
     import numpy as np
 
     if before == after:
-        return True
+        return False
     frames = pixel_arrays(mac, bounds, [before, after])
     if not frames:
         return False
@@ -216,6 +216,10 @@ def local_effect(mac, bounds, before, after, endpoints, pending, previous):
     if changed.sum() > min(24000, changed.size // 20):
         return False
     rows, cols = np.nonzero(changed)
+    # Posting an event does not mean the app has processed it yet.
+    x, y = endpoints[-1]
+    if not np.any((abs(cols - x) <= 168) & (abs(rows - y) <= 48)):
+        return False
     for x, y in pending:
         if np.any((abs(cols - x) <= 32) & (abs(rows - y) <= 32)):
             return False

@@ -1395,6 +1395,9 @@ def test_running_app_outside_applications(monkeypatch, tmp_path):
     "case",
     [
         "success",
+        "delayed",
+        "unchanged",
+        "source_only",
         "stale",
         "unrelated",
         "pending",
@@ -1437,11 +1440,16 @@ def test_shared_batch(pad, case, monkeypatch):
     if case == "short":
         actions.pop()
     q = mac.quartz
+    samples_after_input = 0
 
     def sample():
+        nonlocal samples_after_input
         if case == "stale":
             return b"stale", "stale"
         if not q.CGEventPost.called:
+            return b"first", "seen"
+        samples_after_input += 1
+        if case == "unchanged" or (case == "delayed" and samples_after_input <= 2):
             return b"first", "seen"
         if case == "takeover":
             raise InterruptedError("user")
@@ -1456,6 +1464,9 @@ def test_shared_batch(pad, case, monkeypatch):
     a = np.zeros((600, 800), dtype=np.uint32)
     b = a.copy()
     b[139:154, 50:112] = 1
+    if case == "source_only":
+        b = a.copy()
+        b[50, 40] = 1
     if case == "unrelated":
         b[420, 20] = 1
     if case == "pending":
@@ -1481,8 +1492,11 @@ def test_shared_batch(pad, case, monkeypatch):
     else:
         result = batch()
         assert result["delivered"] and result["frame"] != frame
-        assert result["completed"] == (2 if case == "success" else 1)
-        assert q.CGEventPost.call_count == (14 if case == "success" else 12)
+        success = case in ("success", "delayed")
+        assert result["completed"] == (2 if success else 1)
+        assert q.CGEventPost.call_count == (14 if success else 12)
+        if case == "delayed":
+            assert samples_after_input >= 3
     with pytest.raises(ValueError):
         batch()
 

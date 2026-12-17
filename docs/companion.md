@@ -113,9 +113,10 @@ or a busy animation can hide a result. Ask it to check the saved item if
 the confirmation was unclear.
 
 For a task like “Drag these three cards to the numbered slots,” Reflexio
-can group up to four independent clicks or drags. It checks the window again
-between gestures. If another control moves or becomes covered, it can stop
-partway through. Take over with your mouse or keyboard outside the panel to
+can group up to four independent clicks or drags. It waits for a visible
+response at each target before moving on. It can stop partway through if
+the app does not respond or another control moves or becomes covered.
+Take over with your mouse or keyboard outside the panel to
 interrupt. Check what already happened before asking it to continue.
 
 ## What gets shared
