@@ -48,7 +48,7 @@ Leave that terminal running. Choose where to chat:
 
 In the app or browser, open **Settings → AI providers** and connect ChatGPT or choose **Add provider** for OpenAI, Claude, MiniMax, GLM, DeepSeek or Kimi. See [API keys and subscription plans](docs/configuration.md#choose-how-to-pay-for-the-model). Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
-On a Mac, choose **Companion** in the local desktop chat or press **⌘⇧J** to talk hands-free, share one supported window or a selected area, and redirect a running task. [Use Companion](docs/companion.md)
+On a Mac, press **⌘⇧K** from any app to start a new voice chat with Reflexio Desktop. Pause to send, then speak again to follow up. Press **⌘⇧K** again to stop. For the current chat, choose **Companion** in the local desktop chat or press **⌘⇧J** to talk hands-free, share one supported window or a selected area, and redirect a running task. [Use Companion](docs/companion.md)
 
 On a Mac, use **Settings → General → Keep Mac awake** for long runs with the display off. Choose **While service runs** for overnight availability, including gaps between scheduled tasks. [Mac sleep settings](docs/chat.md#keep-mac-awake)
 

@@ -48,11 +48,13 @@ function setupShortcuts({el, node, actions, dictation}) {
     ["sessions", "Navigation", "View all chats", "Shift+H", "All chats, including archived"],
     ["tasks", "Navigation", "Tasks", "Shift+T", "Open your task list."],
     ["settings", "Navigation", "Open settings", ",", "Manage your preferences."],
+    ["voiceChat", "Voice", "New voice chat", "Shift+K", "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end."],
     ["dictation", "Voice", "Dictate to Reflexio", "Shift+Space", "Press once to start recording and again to send. The shortcut works while Reflexio Desktop is open, even when another app is active. If you have a draft or a reply is in progress, the transcript stays in the composer for review."],
   ];
   const items = [];
   for (const [id, group, title, suffix, hint] of definitions) {
     if (id === "dictation" ? !bridge || !dictation : !actions[id]) continue;
+    if (id === "voiceChat" && !bridge?.setVoiceChat) continue;
     const storage = id === "dictation" ? "dictationShortcut" : "shortcut." + id;
     const initial = primary + suffix;
     // Keep existing single dictation shortcuts and the empty (disabled) preference.
@@ -60,13 +62,15 @@ function setupShortcuts({el, node, actions, dictation}) {
     const keys = saved === null ? [initial] : saved.split(" ").filter(Boolean);
     items.push({id, group, title, hint, storage, initial, keys, custom: saved !== null});
   }
-  const voice = items.find(item => item.id === "dictation");
+  const globals = items.filter(item => ["dictation", "voiceChat"].includes(item.id));
+  const voice = globals.find(item => item.id === "dictation");
+  const chat = globals.find(item => item.id === "voiceChat");
   // Saved choices, including legacy dictation bindings, outrank new defaults.
   const claimed = new Set(items.filter(item => item.custom).flatMap(item => item.keys));
   for (const item of items) {
     if (!item.custom && claimed.has(item.initial)) item.keys = [];
   }
-  let activeVoice = [];
+  const active = new Map(globals.map(item => [item, []]));
   let group = "All", recording = null;
   function busy(value) {
     list.inert = value;
@@ -111,7 +115,7 @@ function setupShortcuts({el, node, actions, dictation}) {
       }
       if (keys[index]) showKeys(caps, keys[index]);
       else caps.textContent = localize("Not set");
-      if (item === voice && keys[index] && !activeVoice.includes(keys[index])) {
+      if (active.has(item) && keys[index] && !active.get(item).includes(keys[index])) {
         caps.append(node("span", localize("Unavailable")));
       }
       edit.prepend(caps);
@@ -153,21 +157,25 @@ function setupShortcuts({el, node, actions, dictation}) {
     filter();
   }
 
-  const register = keys => bridge.setDictation(keys.length > 1 ? keys : keys[0] || "").catch(() => false);
+  function register(item, keys) {
+    const value = keys.length > 1 ? keys : keys[0] || "";
+    return (item === chat ? bridge.setVoiceChat(value) : bridge.setDictation(value)).catch(() => false);
+  }
   // At launch or after recording, one busy system shortcut should not disable the rest.
   async function restoreVoice() {
     if (list) busy(true);
-    const available = [];
-    if (await register(voice.keys)) available.push(...voice.keys);
-    else if (voice.keys.length > 1) {
-      for (const key of voice.keys) {
-        if (await register([...available, key])) available.push(key);
+    for (const item of globals) {
+      const available = [];
+      if (await register(item, item.keys)) available.push(...item.keys);
+      else if (item.keys.length > 1) {
+        for (const key of item.keys) {
+          if (await register(item, [...available, key])) available.push(key);
+        }
       }
+      active.set(item, available);
+      if (list) renderItem(item);
     }
-    activeVoice = available;
-    if (!list) return;
-    busy(false);
-    renderItem(voice);
+    if (list) busy(false);
   }
   async function save(item, keys, editedIndex = null) {
     if (list.inert) return;
@@ -175,29 +183,29 @@ function setupShortcuts({el, node, actions, dictation}) {
     const conflict = new Set(keys).size !== keys.length ||
       items.some(other => other !== item && keys.some(key => other.keys.includes(key)));
     // A saved, unavailable key can be removed or left alone during another edit.
-    const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || activeVoice.includes(key));
-    const accepted = !conflict && (item !== voice || await register(requested));
-    let restore = editedIndex !== null && voice && (item !== voice || !accepted);
+    const requested = keys.filter((key, index) => index === editedIndex || !item.keys.includes(key) || active.get(item)?.includes(key));
+    const accepted = !conflict && (!active.has(item) || await register(item, requested));
+    let restore = editedIndex !== null && globals.some(other => other !== item || !accepted);
     if (accepted) {
       const custom = keys.length !== 1 || keys[0] !== item.initial;
       try {
         if (!custom) localStorage.removeItem(item.storage);
         else localStorage.setItem(item.storage, keys.join(" "));
       } catch {
-        if (voice && (item === voice || editedIndex !== null)) await restoreVoice();
+        if (active.has(item) || editedIndex !== null) await restoreVoice();
         busy(false);
         renderItem(item);
         status.textContent = localize("Couldn’t save. Try again.");
         return;
       }
-      if (item === voice) activeVoice = requested;
+      if (active.has(item)) active.set(item, requested);
       item.keys = keys;
       item.custom = custom;
       // A displaced default becomes available as soon as its owner releases it.
       for (const other of items) {
         if (other.custom || other.keys.length || items.some(entry => entry.keys.includes(other.initial))) continue;
         other.keys = [other.initial];
-        if (other === voice) restore = true;
+        if (active.has(other)) restore = true;
         else renderItem(other);
       }
     }
@@ -211,7 +219,7 @@ function setupShortcuts({el, node, actions, dictation}) {
   function record(item, index, button) {
     if (list.inert || recording) return;
     // Release system bindings while listening, so even a conflicting key reaches the editor.
-    if (voice) void register([]);
+    for (const binding of globals) void register(binding, []);
     recording = {item, index, button};
     status.textContent = "";
     button.classList.add("recording");
@@ -225,7 +233,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     recording = null;
     button.onblur = null;
     const focused = document.activeElement === button;
-    if (voice) await restoreVoice();
+    if (globals.length) await restoreVoice();
     renderItem(item);
     if (focused) item.row.querySelector("button").focus();
   }
@@ -273,7 +281,7 @@ function setupShortcuts({el, node, actions, dictation}) {
     if (!bridge && (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey)) return;
     const binding = bridge ? key : primary + event.key.toUpperCase();
     const item = items.find(item => item.keys.includes(binding));
-    if (!item || item === voice) return;
+    if (!item || active.has(item)) return;
     // Within the palette preserve its navigation keys, including numbered results.
     if (el("#chatSearch").open && !(item.id === "search" && binding === primary + "K")) return;
     if (!bridge && !["find", "search"].includes(item.id)) return;
@@ -295,12 +303,15 @@ function setupShortcuts({el, node, actions, dictation}) {
     render();
     document.addEventListener("interface-language-change", () => { cancel(); render(); });
   }
+  if (globals.length) void restoreVoice();
+  if (chat) bridge.onVoiceChat(() => {
+    if (!recording) void actions.voiceChat();
+  });
   if (bridge && voice) {
-      void restoreVoice();
       bridge.onDictation(target => {
         if (!recording && !el("#chatSearch").open && !blockingDialog()) dictation(target);
         else if (target) void window.reflexioInsert("cancel");
       });
   }
-  return {showKeys, dictationKey: () => activeVoice[0]};
+  return {showKeys, dictationKey: () => active.get(voice)?.[0]};
 }

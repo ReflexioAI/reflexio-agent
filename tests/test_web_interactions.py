@@ -4162,12 +4162,7 @@ def test_live_companion_window(chat_page: Page):
     expect(choose).to_be_visible()
 
 
-@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
-def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
-    from reflexio_agent.core.sessions import Session
-
-    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
-    page = chat_page
+def prepare_voice(page):
     page.add_init_script("""
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
         request: async (action,state) => {
@@ -4192,6 +4187,73 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
         {inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(v)}})};
     """)
     page.reload()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_global_voice_conversations(chat_page: Page):
+    page = chat_page
+    page.add_init_script("""
+      window.reflexioShortcuts = {
+        setDictation: async () => true, onDictation() {},
+        setVoiceChat: async key => { window.voiceKey = key; return true; },
+        onVoiceChat: fn => { window.pressVoice = fn; }
+      };
+    """)
+    prepare_voice(page)
+    page.wait_for_function("window.voiceKey === 'CommandOrControl+Shift+K'")
+    draft = page.locator("#chat form textarea")
+    draft.fill("Unsent")
+    page.evaluate("pressVoice()")
+    expect(page.locator("dialog[open]")).to_contain_text("Finish your draft")
+    page.keyboard.press("Escape")
+    expect(draft).to_have_value("Unsent")
+    draft.fill("Previous conversation")
+    draft.press("Enter")
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+    previous = page.evaluate("localStorage.session")
+    draft.fill("Keep this draft")
+    page.evaluate("pressVoice()")
+    expect(page.get_by_text("Start voice chat", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_text("Start voice chat", exact=True)).to_have_count(0)
+    assert page.evaluate("localStorage.session") == previous
+    assert not page.evaluate("window.proc")
+    page.evaluate("pressVoice()")
+    page.get_by_text("Start voice chat", exact=True).click()
+    caption = page.locator("#liveCaption")
+    expect(caption).to_have_text("Listening…")
+    assert page.evaluate("localStorage.session") == ""
+    assert page.evaluate("id => localStorage['reflexioDraft:' + id]", previous) == "Keep this draft"
+    words = iter(["First question", "Follow up", "Separate chat"])
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+    first = None
+    for count in (1, 2):
+        page.evaluate("blocks(4,.05); blocks(7,0)")
+        expect(page.locator("section[data-kind=assistant]")).to_have_count(count)
+        page.wait_for_function("n => spoken.length >= n", arg=count)
+        if count == 1:
+            first = page.evaluate("localStorage.session")
+            assert first and first != previous
+        else:
+            assert page.evaluate("localStorage.session") == first
+    page.evaluate("pressVoice()")
+    expect(caption).to_be_hidden()
+    assert page.evaluate("window.stopped")
+    page.evaluate("pressVoice()")
+    expect(caption).to_have_text("Listening…")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+    assert page.evaluate("localStorage.session") not in ("", previous, first)
+    expect(page.locator("article")).not_to_contain_text("Follow up")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    prepare_voice(page)
     page.locator("#openCompanion").click()
     voice = page.locator("#liveVoice")
     caption = page.locator("#liveCaption")

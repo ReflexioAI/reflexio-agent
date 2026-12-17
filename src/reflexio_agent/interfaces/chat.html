@@ -2472,9 +2472,9 @@
         button.disabled = false;
       }
     }
-    let companion, captureForVoice;
+    let companion, captureForVoice, voiceChat;
     if (local && window.reflexioCompanion) {
-      const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
+      const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
@@ -2492,6 +2492,29 @@
         document.body.classList.toggle("companion", open);
         draft.focus();
       }
+      let launching = false;
+      if (!el("#liveVoice").hidden) voiceChat = async () => {
+        if (companion.listening()) return companion.end();
+        if (launching || resizing || document.querySelector("dialog[open]")) return;
+        launching = true;
+        try {
+          const view = chatView;
+          if (bar.hidden) {
+            showChat();
+            await togglePanel();
+          } else if (!await bridge.request("open")) return;
+          if (bar.hidden || chatView !== view) return;
+          const blocked = () => savedDraft("") || (!id && draft.value) || !el("#attachment").hidden ||
+            !el("#voiceBar").hidden || !el("#liveStrip").hidden || pendingPrompt || sendingDrafts.has("");
+          if (blocked()) return showMessagePopup(localize("Finish your draft, recording or screen share before starting a new voice chat."));
+          if (!await companion.confirmShortcut() || blocked() || chatView !== view ||
+              bar.hidden || document.hidden || el("#chat").hidden) return;
+          await select("");
+          await companion.startShortcut();
+        } finally {
+          launching = false;
+        }
+      };
       el("#redirect").onclick = redirectTurn;
       el("#openCompanion").hidden = false;
       el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
@@ -2499,13 +2522,13 @@
       bridge.request("register").then(ok => {
         if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
       });
-      select.onclick = () => captureArea(false);
+      capture.onclick = () => captureArea(false);
       captureForVoice = () => captureArea(true);
       async function captureArea(record) {
         if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
           return showMessagePopup("Finish the current task, recording or attachment first.");
         const view = chatView;
-        select.disabled = true;
+        capture.disabled = true;
         try {
           const bytes = await bridge.request(record ? "dictate-area" : "capture");
           if (bytes && chatView === view && el("#attachment").hidden && el("#voiceBar").hidden) {
@@ -2518,7 +2541,7 @@
         } catch {
           await showMessagePopup("Couldn’t capture the area. Check Screen Recording in Permissions.");
         } finally {
-          select.disabled = false;
+          capture.disabled = false;
         }
       }
       let escapeAt = -Infinity;
@@ -2545,6 +2568,7 @@
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
+        voiceChat,
         search: openSearch,
         find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },

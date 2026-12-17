@@ -295,7 +295,14 @@ app.whenReady().then(async () => {
     const modifiers = key.split("+").slice(0, -1);
     return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
   };
-  let dictationKeys = [], lastPress = -Infinity;
+  const bindings = {dictation: [], voiceChat: []};
+  let lastPress = -Infinity, lastVoice = -Infinity;
+  function toggleVoiceChat() {
+    const now = performance.now(), interval = now - lastVoice;
+    lastVoice = now;
+    if (interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    win.webContents.send("reflexio:voice-chat");
+  }
   // Bind to the focused control at shortcut time. Keep text out of argv and
   // the clipboard. A single-use helper rechecks the field and caret on insert.
   let offerInsertion = false, recording = false, destination, opening = false;
@@ -385,7 +392,10 @@ app.whenReady().then(async () => {
     win.focus();
     win.webContents.send("reflexio:toggle-dictation", target);
   }
-  ipcMain.handle("reflexio:dictation-shortcut", (event, key) => {
+  ipcMain.handle("reflexio:dictation-shortcut", (event, key, voiceChat = false) => {
+    if (voiceChat && !mac) return false;
+    const kind = voiceChat ? "voiceChat" : "dictation";
+    const dictationKeys = bindings[kind];
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return false;
     const keys = Array.isArray(key) ? key : key === "" ? [] : [key];
@@ -395,7 +405,7 @@ app.whenReady().then(async () => {
     try {
       for (const next of keys) {
         if (dictationKeys.includes(next)) continue;
-        if (!globalShortcut.register(next, toggleDictation)) throw Error("Shortcut unavailable");
+        if (!globalShortcut.register(next, voiceChat ? toggleVoiceChat : toggleDictation)) throw Error("Shortcut unavailable");
         added.push(next);
       }
     } catch {
@@ -403,14 +413,16 @@ app.whenReady().then(async () => {
       return false;
     }
     for (const old of dictationKeys) if (!keys.includes(old)) globalShortcut.unregister(old);
-    dictationKeys = keys;
+    bindings[kind] = keys;
     return true;
   });
   function clearDictationShortcut() {
     recording = offerInsertion = false;
     forgetDestination();
-    for (const key of dictationKeys) globalShortcut.unregister(key);
-    dictationKeys = [];
+    for (const keys of Object.values(bindings)) {
+      for (const key of keys) globalShortcut.unregister(key);
+      keys.length = 0;
+    }
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
   if (app.reflexioLauncher?.automaticUpdates) {

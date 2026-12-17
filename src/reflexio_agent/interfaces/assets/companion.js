@@ -312,13 +312,23 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   }
 
   voice.hidden = !navigator.mediaDevices?.getUserMedia || !window.AudioContext;
-  voice.onclick = async () => {
+  async function confirmVoice(shortcut = false) {
+    if (shortcut && localStorage.voiceShortcutConsent === "yes") return true;
+    const message = shortcut
+      ? localize("This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.")
+      : localize("Speak in short turns. A floating icon replaces the panel. Click it or say “End voice” to stop. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself.");
+    const accepted = await showMessagePopup(message, localize("Start voice chat"));
+    if (accepted && shortcut) localStorage.voiceShortcutConsent = "yes";
+    return accepted;
+  }
+  async function startVoice(shortcut = false) {
     if (microphone || opening) return stopVoice();
     if (occupied() || draft.value || (selection && !active)) return showMessagePopup(
       localize("Finish your draft or resume sharing first."));
     window.speechSynthesis?.getVoices();
     opening = true;
-    if (!await showMessagePopup(localize("Speak in short turns. A floating icon replaces the panel. Click it or say “End voice” to stop. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself."), localize("Start voice chat")) || !opening || offscreen()) {
+    const accepted = shortcut || await confirmVoice();
+    if (!accepted || !opening || offscreen()) {
       opening = false;
       return;
     }
@@ -353,10 +363,11 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         void showMessagePopup(localize("Allow microphone access to record."));
       }
     }
-  };
+  }
+  voice.onclick = () => startVoice();
   new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange", () => { if (document.hidden && !microphone?.compact) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, confirmShortcut: () => confirmVoice(true), startShortcut: () => startVoice(true), task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

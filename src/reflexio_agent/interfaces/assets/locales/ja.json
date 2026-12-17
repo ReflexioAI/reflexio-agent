@@ -1,6 +1,11 @@
 {
   "label": "日本語",
   "messages": {
+    "New voice chat": "新しい音声チャット",
+    "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "Macのどのアプリからでも会話を開始できます。話を止めると送信され、返信が読み上げられます。もう一度押すと終了します。",
+    "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "このショートカットは新しいチャットでマイクを起動します。話を止めると発言が送信されるか、実行中のタスクに指示が加わります。返信は読み上げられます。もう一度押すか「End voice」と言うと終了します。",
+    "Start voice chat": "音声チャットを開始",
+    "Finish your draft, recording or screen share before starting a new voice chat.": "下書き、録音、画面共有を終了してから音声チャットを開始してください。",
     "Click the microphone to record. Stop to review the text before sending.": "マイクを押して録音し、停止して送信前に内容を確認できます。",
     "Speech is transcribed on the agent host. Models download on first use.": "エージェントのホストで文字起こしを行います。モデルは初回にダウンロードされます。",
     "Live transcription": "リアルタイム文字起こし",
