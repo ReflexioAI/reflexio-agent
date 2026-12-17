@@ -170,8 +170,10 @@ The packaged app checks the public GitHub latest release endpoint, rejects
 downgrades and non-stable tags, and uses Electron's native macOS updater for
 Developer ID builds. Preview users get a link to the release instead. For a
 release smoke test, launch the prior signed build from Applications, check
-manually, defer restart, quit, and verify the version after reopening. Repeat
-with automatic updates enabled and check that a busy service can defer restart.
+manually, inspect Release Notes, close the window and verify no download starts.
+Check again and choose Update and Restart. Verify download progress, automatic
+relaunch and the new version. Repeat with automatic checks enabled. A busy
+service should defer restart until the user chooses Restart Now.
 CLI-managed services remain independent and require their own upgrade.
 
 ## Lean builds
