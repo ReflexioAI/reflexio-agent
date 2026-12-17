@@ -74,3 +74,22 @@ Turbo missed the 500 ms target on this Mac. Keep Base as the lightweight
 default. Evaluate Qwen3-ASR 1.7B for multilingual use on supported hardware.
 Name hits do not measure whole-sentence accuracy. Synthetic clips exclude
 real microphone conditions. The separate twenty Watch cases require hardware.
+
+## Live acceptance record
+
+- In the local web client, a synthetic microphone produced the first sentence
+  before Stop. The final draft contained both sentences once. Editing
+  “plants” to “roses” and accepting saved the spelling. Cancelling the next
+  recording preserved that draft. A separate run retained the selected text
+  and image for review without sending.
+- On macOS, a disposable AppKit editor received one reviewed sentence through
+  Accessibility. The Electron test invoked the shortcut callback and accepted
+  the confirmation only for the expected editor and phrase. No chat was sent.
+  Physical shortcut keys, the native confirmation UI and dragging the region
+  picker still need manual checks.
+- The Watch build 3 test on Series 10 returned one reply after a pause.
+  Separately, all 20 Watch references were synthesized and replayed through
+  the Swift pause detector using 100 ms RMS samples with appended silence.
+  Each triggered once after 20 quiet samples. The Mac Base endpoint retained
+  all 20 requested numbers. This replay bypassed the physical Watch microphone,
+  relay and headphones. The full phone-free hardware set remains open.

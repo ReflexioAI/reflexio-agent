@@ -93,3 +93,38 @@ separates locating and showing a target from acting on it.
    final transcript after silence. Speech synthesis queues complete sentences
    while the model responds. These are turn-based model requests. Continuous
    provider audio and video streaming would require a separate adapter.
+
+## A self-addressed draft by voice
+
+Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
+account in the first account slot. Allow mail.google.com for this task if
+prompted. Start **Voice chat** without sharing a window. Keep the Chrome task
+tab selected. Wait for **Gmail · Listening** between instructions.
+
+1. “Open Chrome and go to Gmail. Compose a new email.”
+2. “Address it to myself. The subject is Trip checklist. The body is Pack a raincoat.”
+3. “Add two more sentences. Bring a map. Charge the camera.”
+4. Review the recipient, subject and text on screen. To send, say “Send the email.”
+   as a separate command. Check Sent if Gmail doesn't confirm.
+
+Say “Exit Gmail mode” to return to regular voice chat or choose **End voice**.
+Neither action discards a draft. Ending the mode releases voice control of that
+draft. Finish it in Gmail if you want to make manual changes.
+
+This mode edits a new plain-text message. Setting the body replaces the whole
+editor, including any automatic signature. It doesn't address other contacts
+or apply rich formatting. Local transcription sends the spoken instructions to
+chat. The model extracts edits without receiving the inbox. A fixed controller
+uses Gmail's Compose, recipient, subject, body and Send controls in paired
+Chrome. It checks the same editor, account and draft before sending. The model
+cannot choose Send. The normal email tool and draft cards are unchanged.
+
+Personal instructions and standing rules apply when interpreting speech. To
+customize dictation, create a local skill named `voice-gmail`. For example, ask
+the skill to use sentence case for subjects. The host still controls the
+recipient and the separate final send command.
+
+For a correction such as “Replace raincoat with umbrella”, the task tab keeps
+the last verified dictated subject and body in memory. Only the matching voice
+session can supply those fields to the parser. The controller compares the
+visible draft again before applying an edit.

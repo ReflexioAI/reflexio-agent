@@ -4126,6 +4126,7 @@ def test_live_companion_window(chat_page: Page):
     expect(choose).to_be_visible()
 
 
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     from reflexio_agent.core.sessions import Session
 
@@ -4235,6 +4236,59 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     voice.click()
     page.get_by_text("Cancel", exact=True).filter(visible=True).click()
     expect(caption).to_be_hidden()
+    # Only final microphone submissions carry the ephemeral Gmail mode.
+    words = iter(["Open Chrome and go to Gmail.", "Compose a new email.", "Exit Gmail mode."])
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+
+    def accept(route):
+        text = route.request.post_data_json["text"]
+        session.add(text, "started", {"voice_task": True})
+        session.add(text, "user", text)
+        session.add(text, "assistant", "Done " + text)
+        session.add(text, "finished", "complete")
+        route.fulfill(json=session.id)
+
+    page.route("**/send", accept)
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(caption).to_have_text("Listening…")
+    page.evaluate("""() => {
+      const voices = speechSynthesis.getVoices;
+      speechSynthesis.getVoices = () => [];
+      speechSynthesis.addEventListener = (_, fn) => {
+        window.voicesReady = () => {speechSynthesis.getVoices = voices; fn()};
+      };
+    }""")
+    with page.expect_request("**/send") as opened:
+        page.evaluate("blocks(4,.3);blocks(7,0)")
+    key = (opened.value.post_data_json or {})["voice_task"]
+    assert key.startswith("gmail:")
+    expect(page.locator("article")).to_contain_text("Done Open Chrome")
+    expect(caption).to_have_text("Gmail · Listening…")
+    expect(page.locator("#liveChoose")).to_be_hidden()
+    page.wait_for_function("!!window.voicesReady", timeout=4000)
+    page.evaluate("voicesReady()")
+    assert "Done Open Chrome" in page.evaluate("spoken.at(-1)")
+    session.add("pending", "started", {"voice_task": True})
+    expect(page.locator("#stop")).to_be_visible()
+    page.evaluate("blocks(3,.3)")
+    expect(caption).to_have_text("Gmail · Working…")
+    session.add("pending", "finished", "complete")
+    expect(page.locator("#stop")).to_be_hidden()
+    page.evaluate("blocks(3,.3);blocks(8,0)")
+    expect(caption).to_have_text("Gmail · Listening…")
+    with page.expect_request("**/send", timeout=5000) as followup:
+        page.evaluate("blocks(4,.3);blocks(7,0)")
+    assert (followup.value.post_data_json or {})["voice_task"] == key
+    expect(page.locator("article")).to_contain_text("Done Compose")
+    expect(
+        page.locator("section").filter(has_text="Done Compose").locator("[data-retry]")
+    ).to_be_hidden()
+    expect(caption).to_have_text("Gmail · Listening…")
+    page.evaluate("blocks(4,.3);blocks(7,0)")
+    expect(caption).to_have_text("Listening…")
+    voice.click()
+    page.unroute("**/send")
     page.evaluate("""() => {navigator.mediaDevices.getUserMedia = () =>
         new Promise(resolve => window.ready = () =>
           resolve({getTracks:()=>[{stop:()=>window.released=true}]}))}""")
