@@ -446,7 +446,10 @@ def test_two_window_drag_rechecks_both_bindings(pad, case):
         return
     drop = run("screenshot", window=dest, drop_target=True)["frame"]
     (src,) = run("windows", app="TextEdit")["windows"]
-    frame = run("screenshot", window=src)["frame"]
+    source = run("screenshot", window=src)
+    assert source["to_frame"] == drop
+    assert source["source_in_destination"] == [820, 0, 800, 600]
+    frame = source["frame"]
     if case == "wrong_id":
         drop = "other"
     if case == "reuse":

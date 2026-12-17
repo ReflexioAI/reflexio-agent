@@ -733,7 +733,8 @@ def test_turn_corrections_replace_stale_actions_and_validate_location():
 
 
 @pytest.mark.unit
-def test_corrected_decision_keeps_tool_frame_until_accepted():
+@pytest.mark.parametrize("paired", [False, True])
+def test_corrected_decision_keeps_tool_frame_until_accepted(paired):
     from reflexio_agent.core.capabilities import Steering
 
     steering = Steering()
@@ -746,11 +747,15 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
             assert steering.offer("run", "Describe the right side instead")
         if len(frames) == 3:
             assert messages[-1]["content"] == "Describe the right side instead"
-        return {"reply": "Done"} if len(frames) == 4 else {"tool": "browser", "args": {}}
+        return (
+            {"reply": "Done"}
+            if len(frames) == 4
+            else {"tool": "computer" if paired else "browser", "args": {}}
+        )
 
     def execute(action):
         if len(frames) == 1:
-            env.requests.image = b"\x89PNG\r\n\x1a\n"
+            env.requests.image = env.computer.image if paired else b"\x89PNG\r\n\x1a\n"
         return "window"
 
     env = SimpleNamespace(
@@ -759,7 +764,14 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
         requests=SimpleNamespace(ask=ask, image=None, left=6),
         browser=SimpleNamespace(origins=set()),
         catalog=Catalog({}, {}),
-        capabilities=Capabilities(steering=steering),
+        capabilities=Capabilities(steering=steering, app_access=True),
+        computer=SimpleNamespace(
+            image=b"\x89PNG\r\n\x1a\nsource",
+            frame=Mock(),
+            drop_target=SimpleNamespace(
+                frame=SimpleNamespace(token="dest", image=b"\x89PNG\r\n\x1a\ndestination")
+            ),
+        ),
         attachment=None,
         event=Mock(),
         session=Mock(),
@@ -770,6 +782,10 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
     assert frames[1] == frames[2]
     assert frames[2][0][0]["text"].startswith("Tool observation:")
     assert frames[2][0][1]["type"] == "image_url"
+    assert len(frames[2][0]) == (4 if paired else 2)
+    if paired:
+        assert "to_frame=dest" in frames[2][0][2]["text"]
+        assert frames[2][0][3] == engine.image_part(env.computer.drop_target.frame.image)
     assert not frames[3]
 
 

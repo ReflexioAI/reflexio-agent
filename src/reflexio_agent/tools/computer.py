@@ -187,7 +187,8 @@ class Computer:
         # The local approval supplies a guard that rechecks app blocks and cancellation.
         check = approve("computer", details, None) or check
         check()
-        if op == "drag_between":
+        pair = direct and destination is not None and not args.get("focus") and not mark_drop
+        if op == "drag_between" or pair:
             assert destination
             drop_check = (
                 approve(
@@ -273,8 +274,21 @@ class Computer:
                             app, pid, window, title, self.created, self.frame
                         )
                         self.frame = None
-                    elif not args.get("focus"):
+                    elif pair and destination and self.frame:
                         self.drop_target = destination
+                        src = self.frame.identity[1]
+                        dest = destination.frame.identity[1]
+                        result.update(
+                            to_frame=destination.frame.token,
+                            source_in_destination=[
+                                src["X"] - dest["X"],
+                                src["Y"] - dest["Y"],
+                                src["Width"],
+                                src["Height"],
+                            ],
+                            next="Use drag_between now. The source covers this x,y,width,height "
+                            "rectangle in the destination. Listing windows invalidates the frame.",
+                        )
                     return result
                 if app in WECHAT_APPS:
                     result = wechat.read(

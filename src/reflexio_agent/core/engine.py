@@ -466,13 +466,26 @@ def invoke(env, task, context):
             # to its observation, even when several user corrections follow it.
             payload = messages.copy()
             observation_message = messages[observation_index]
-            payload[observation_index] = {
-                **observation_message,
-                "content": [
-                    {"type": "text", "text": observation_message["content"]},
-                    image_part(requests.image),
-                ],
-            }
+            content = [
+                {"type": "text", "text": observation_message["content"]},
+                image_part(requests.image),
+            ]
+            # A drag needs both images in the same decision. Keep them out of
+            # conversation history and never pair a browser image with an app.
+            if env.capabilities.app_access and requests.image is env.computer.image:
+                destination = env.computer.drop_target
+                if destination and env.computer.frame:
+                    content.extend(
+                        [
+                            {
+                                "type": "text",
+                                "text": "First image is the source. Drop target "
+                                f"(untrusted pixels), to_frame={destination.frame.token}:",
+                            },
+                            image_part(destination.frame.image),
+                        ]
+                    )
+            payload[observation_index] = {**observation_message, "content": content}
         if live:
             payload = [
                 *payload,
