@@ -15,15 +15,38 @@ See the form on [desktop](images/profile-addresses.png) and
 
 ## Choose how to pay for the model
 
-In desktop or web chat on the host, open **Settings → AI providers**. Choose **Connect ChatGPT** or **Set up API key** to connect a provider for the first time. Use **Add account** to connect another login. Select a saved login and choose **Use this account** to switch. Open **Manage account** to change credentials or disconnect. Credentials set up through the CLI appear under **System default**. Paired devices can view the host’s current connections.
+In desktop or web chat on the host, open **Settings → AI providers**. Choose **Connect ChatGPT** or **Add provider** to connect a provider for the first time. Use **Add account** to connect another login. Select a saved login and choose **Use this account** to switch. Open **Manage account** to change credentials or disconnect. Credentials set up through the CLI appear under **System default**. Paired devices can view the host’s current connections.
 
-Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider: chatgpt`, `provider: openai` or `provider: anthropic` in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
+Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider` to the corresponding ID below in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
 
 | Use inside reflexio agent | One-time setup | Start chatting |
 | --- | --- | --- |
 | ChatGPT plan | `reflexio-agent chatgpt login` and approve plan usage in the browser | `REFLEXIO_PROVIDER=chatgpt reflexio-agent service start` |
 | OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent service start` |
 | Claude API key | `REFLEXIO_PROVIDER=anthropic reflexio-agent key set` | `REFLEXIO_PROVIDER=anthropic reflexio-agent service start` |
+
+For the following connections, choose **Add provider**, select the billing option,
+enter its key and choose **Save key and use**. Use **Default model** to change
+models. The CLI wizard is `reflexio-agent setup`. For example, use
+`REFLEXIO_PROVIDER=minimax-plan reflexio-agent key set` followed by
+`REFLEXIO_PROVIDER=minimax-plan reflexio-agent chat` for the MiniMax plan.
+
+| Connection | Provider ID | Default model | Key source |
+| --- | --- | --- | --- |
+| MiniMax API | `minimax` | MiniMax-M3 | [MiniMax API](https://platform.minimax.io/docs/api-reference/text-openai-api) |
+| MiniMax Token Plan | `minimax-plan` | MiniMax-M3 | [Plan key](https://platform.minimax.io/subscribe/token-plan) starting with `sk-cp` |
+| GLM API | `glm` | glm-5.3-flash | [Z.AI](https://docs.z.ai/guides/vlm/glm-5.3-flash) |
+| DeepSeek API | `deepseek` | deepseek-flash | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) |
+| Kimi API | `kimi` | kimi-k3 | [Moonshot](https://platform.kimi.ai/docs/quickstart) |
+| Kimi Code | `kimi-code` | kimi-for-coding | [Membership key](https://www.kimi.com/en/help/kimi-code/membership-guide) |
+
+These connections use the international endpoints. API and plan keys are stored
+separately. A failed subscription request never retries against API billing.
+Use [Kimi Code](https://www.kimi.com/en/help/kimi-code/community-guidelines)
+only for personal interactive work. Automatic learning and background note capture and updates are off for that connection.
+Both Kimi connections skip automatic title requests. Z.AI limits GLM Coding Plan
+to [supported clients](https://docs.z.ai/devpack/tool/others). Reflexio Agent
+is not listed. GLM API calls incur separate API charges.
 
 Replace `service start` with `chat` for terminal chat. ChatGPT sign-in requires a working OS keychain and a plan and workspace that grant the app inference access. Run `reflexio-agent chatgpt models` to list available model IDs, then set `REFLEXIO_MODEL` to an ID from that list. Use `reflexio-agent chatgpt logout` to disconnect. The ChatGPT provider uses the subscription grant exclusively. The plan endpoint does not accept a per-request output-token limit. The request-count budget still applies. [Plan endpoint limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) [OpenAI local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source)
 

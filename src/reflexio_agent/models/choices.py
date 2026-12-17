@@ -10,6 +10,7 @@ from reflexio_agent.configuration import (
     settings,
     setup,
 )
+from reflexio_agent.configuration.providers import PROVIDERS
 from reflexio_agent.configuration.storage import internal
 
 EFFORTS = ("low", "medium", "high")
@@ -17,13 +18,21 @@ MODELS = {
     "openai": {"gpt-4o-mini": (), "gpt-5-mini": EFFORTS, "gpt-5": EFFORTS},
     "chatgpt": {"gpt-6.2-sol": EFFORTS, "gpt-6.2-astra": EFFORTS},
     "anthropic": {"claude-sonnet-4-6": EFFORTS, "claude-opus-4-6": EFFORTS},
+    **{key: {model: () for model in spec.models} for key, spec in PROVIDERS.items()},
 }
+
+
+MODELS["minimax"]["MiniMax-M3.1-Flash"] = EFFORTS
+for key in ("kimi", "kimi-code"):
+    MODELS[key] = dict.fromkeys(PROVIDERS[key].models, ("low", "high", "max"))
 
 
 def choices(config):
     provider = config["provider"]
     models = MODELS[provider]
     custom = provider == "openai" and config["base_url"].rstrip("/") != "https://api.openai.com/v1"
+    levels = models.get(config["model"], ())
+    effort = config.get("effort", "medium")
     if custom:
         models = {}
     return {
@@ -32,7 +41,7 @@ def choices(config):
         "account": selected_slot(config, provider, config["base_url"]),
         "model": config["model"],
         "custom": custom,
-        "effort": config.get("effort", "medium") if models.get(config["model"]) else "default",
+        "effort": effort if not custom and effort in levels else "default",
         "models": {config["model"]: (), **models},
     }
 

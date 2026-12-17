@@ -1,4 +1,8 @@
 /* exported createComposer, setupModels */
+window.additionalProviders = {
+  minimax: "MiniMax API", "minimax-plan": "MiniMax Token Plan", glm: "GLM API",
+  deepseek: "DeepSeek API", kimi: "Kimi API", "kimi-code": "Kimi Code"
+};
 function createComposer(api, canSendDictation, canLearn) {
   const byId = (id) => document.getElementById(id);
   const status = byId("composerStatus"), mic = byId("dictate");
@@ -401,7 +405,12 @@ function setupModels(api, post, current, local, refreshSettings) {
   const names = {
     "gpt-4o-mini": "GPT-4o mini", "gpt-5-mini": "GPT-5 mini", "gpt-5": "GPT-5",
     "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.2-astra": "GPT-6.2 Astra",
-    "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6"
+    "claude-sonnet-4-6": "Sonnet 4.6", "claude-opus-4-6": "Opus 4.6",
+    "MiniMax-M3": "MiniMax M3", "MiniMax-M3.1-Flash": "MiniMax M3.1 Flash",
+    "deepseek-flash": "DeepSeek Flash", "deepseek-v4-pro": "DeepSeek V4 Pro",
+    "glm-5.3-flash": "GLM 5.3 Flash", "glm-5.4": "GLM 5.4",
+    "kimi-k3": "Kimi K3", "kimi-k3.1-pro": "Kimi K3.1 Pro",
+    "kimi-for-coding": "Kimi for Coding", k3: "Kimi K3", "k3-256k": "Kimi K3 256K"
   };
   const modelRow = byId("pickModel"), effortRow = byId("pickEffort"), panel = byId("choicePanel");
   let menu, model, effort, currentRow;
@@ -471,7 +480,7 @@ function setupModels(api, post, current, local, refreshSettings) {
 
   const scope = byId("modelScope"), provider = byId("modelProvider");
   const notice = byId("modelNotice"), error = byId("modelError"), save = byId("saveModel");
-  const providers = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
+  const providers = {chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude", ...window.additionalProviders};
   const next = new Map();
   let base, snapshot, menus, source, loading = 0, opening = 0;
   const reset = byId("resetModel");
@@ -629,9 +638,9 @@ function setupModels(api, post, current, local, refreshSettings) {
     const query = text.toLowerCase().replace(/[.!?]$/, "");
     const match = query.match(/\b(low|medium|high)\b/);
     const normalize = s => s.toLowerCase().replace(/[\s.-]/g, "");
-    const requested = query.includes("faster model") ? {chatgpt:"sol",openai:"gpt-5-mini",anthropic:"sonnet"}[menu.provider] :
+    const requested = query.includes("faster model") ? {chatgpt:"sol",openai:"gpt-5-mini",anthropic:"sonnet", deepseek:"deepseek-flash", glm:"glm-5.3-flash", minimax:"MiniMax-M3.1-Flash"}[menu.provider] || "" :
       query.replace(/^(?:please )?(?:\/model|switch to|use|make|set)\s*/, "").replace(/ (?:for |my default).*$/, "").replace(/[.!?]$/, "");
-    const candidates = Object.values(menus).flatMap(m => Object.keys(m.models).map(id => ({m, id})));
+    const candidates = [menu, ...Object.values(menus).filter(m => m.provider !== menu.provider)].flatMap(m => Object.keys(m.models).map(id => ({m, id})));
     const target = candidates.find(({id}) => [id, knownName(id)].some(x => x && normalize(x) === normalize(requested))) ||
       candidates.find(({m,id}) => /^(claude|opus|sonnet|chatgpt|sol|astra)$/.test(requested) && (normalize(id).includes(normalize(requested)) || providers[m.provider].toLowerCase() === requested));
     if (match && levels().includes(match[1])) {

@@ -46,7 +46,7 @@ Leave that terminal running. Choose where to chat:
 - **Desktop app:** Open a second terminal on the same computer and run `reflexio-agent desktop`. The app connects to the service automatically.
 - **Web browser:** Copy the full URL printed beside **Open on this computer**, including the code after `#`. Paste it into your browser’s address bar on that computer and press Enter.
 
-In the app or browser, open **Settings → AI providers** and connect an eligible ChatGPT plan, an OpenAI API key, or a Claude API key. Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
+In the app or browser, open **Settings → AI providers** and connect ChatGPT or choose **Add provider** for OpenAI, Claude, MiniMax, GLM, DeepSeek or Kimi. See [API keys and subscription plans](docs/configuration.md#choose-how-to-pay-for-the-model). Start a new chat and try “I have 20 minutes to cook. Suggest a vegetarian dinner and make a shopping list.”
 
 On a Mac, choose **Companion** in the local desktop chat or press **⌘⇧J** to talk hands-free, share one supported window or a selected area, and redirect a running task. [Use Companion](docs/companion.md)
 

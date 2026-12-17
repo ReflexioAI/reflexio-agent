@@ -502,6 +502,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageValues, .usage-provider, .quota-window { display: inline-flex; align-items: center; gap: 5px; }
 #usageValues { gap: 14px; }
 .usage-provider { gap: 8px; }
+.provider-initial { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 5px; background: var(--accent); font-size: 11px; font-weight: 600; }
 #usageValues svg, #usageRows svg { width: 16px; height: 16px; flex: none; }
 .quota-window { font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .quota-window meter { width: 36px; height: 8px; }
