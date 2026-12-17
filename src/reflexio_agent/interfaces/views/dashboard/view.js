@@ -1,4 +1,4 @@
-/* global localize, showMessagePopup */
+/* global bindRefresh, localize, showMessagePopup */
 /* exported createDashboard */
 // The dashboard: an overview of recent activity, and one filterable table per kind of saved data.
 function createDashboard({ api, post, confirmAction, openSession, sessionOptions, sessionsChanged, sessionsDeleted }) {
@@ -688,7 +688,7 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
       void refresh();
     };
   }
-  el("#dashboardRefresh").onclick = () => void refresh();
+  bindRefresh(el("#dashboardRefresh"), refresh);
 
   function open(name = "overview") {
     tabs.find(button => button.dataset.collection === name).click();

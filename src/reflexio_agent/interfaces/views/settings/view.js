@@ -1,4 +1,4 @@
-/* global localize, showMessagePopup, interfaceLanguageNames, setupProfile */
+/* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
 window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
@@ -815,10 +815,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       macPermissionsStatus.textContent = "";
       void loadPermissions();
     };
-    el("#refreshMacPermissions").onclick = async () => {
+    bindRefresh(el("#refreshMacPermissions"), () => {
       macPermissionsStatus.textContent = "";
-      if (await loadPermissions()) macPermissionsStatus.textContent = localize("Permissions updated.");
-    };
+      return loadPermissions();
+    });
     // A return from System Settings can restore a tab without focusing its window.
     function refreshVisiblePermissions() {
       if (macPermissionsPage.hidden || permissionBusy) return;
@@ -1247,15 +1247,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     for (const id of ["#alert-brief", "#alert-checks"]) el(id).closest(".settings-row").hidden = tasksNav.hidden;
     function alertsUnavailable(error) {
       alertPanel.hidden = true;
-      alertRecover.hidden = false;
       const expired = error.status === 403;
       const picker = desktopClient && /^[1-9][0-9]{0,4}$/.test(pickerPort);
       alertStatus.textContent = localize(expired
         ? picker ? "Reconnect to the local agent to load notification settings."
           : "Open the latest local link from the service terminal to reconnect."
         : "Could not load notification settings. Check that the service is running.");
-      alertRecover.textContent = localize(expired && picker ? "Reconnect" : "Refresh");
-      alertRecover.onclick = expired && picker ? () => el("#switchAgent").click() : () => changeAlerts();
+      alertRecover.hidden = Boolean(expired && picker);
+      el("#alertReconnect").hidden = !alertRecover.hidden;
     }
     function renderAlerts({prefs, jobs, recent}) {
       for (const input of alertControls) {
@@ -1315,9 +1314,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
     }
     async function changeAlerts(request = {action: "read"}) {
-      alertRecover.hidden = true;
-      if (request.action === "read") alertPanel.hidden = true;
-      alertStatus.textContent = alertPanel.hidden ? localize("Loading…") : "";
+      el("#alertReconnect").hidden = true;
+      alertStatus.textContent = alertPanel.hidden && alertRecover.hidden ? localize("Loading…") : "";
       for (const input of alertControls) input.disabled = true;
       for (const button of alertPanel.querySelectorAll("button")) button.disabled = true;
       try {
@@ -1334,6 +1332,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             ? "Choose a different time or change the start of quiet hours."
             : "Check your settings and try again.");
         }
+        alertRecover.hidden = true;
         renderAlerts(data);
         alertPanel.hidden = false;
         el("#alertRefresh").disabled = false;
@@ -1343,9 +1342,12 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     alertsNav.onclick = () => {
       showSettingsPage(el("#alertsPage"));
+      alertPanel.hidden = alertRecover.hidden = true;
       void changeAlerts();
     };
-    el("#alertRefresh").onclick = () => changeAlerts();
+    el("#alertReconnect").onclick = () => el("#switchAgent").click();
+    bindRefresh(alertRecover, () => changeAlerts());
+    bindRefresh(el("#alertRefresh"), () => changeAlerts());
     for (const input of alertControls) input.onchange = () => {
       const key = input.id.slice(6);
       const value = input.type === "checkbox" ? input.checked : input.value;

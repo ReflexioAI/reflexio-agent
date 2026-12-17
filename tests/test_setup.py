@@ -254,7 +254,8 @@ serve(0, True, "")
                 plan.wait_for()
                 assert plan.get_attribute("href") == "https://chatgpt.com/settings/usage"
                 bar.get_by_role("button", name="Refresh usage").click()
-                bar.get_by_text("Checked", exact=True).wait_for()
+                bar.locator("#refreshUsage:not([aria-busy])").wait_for()
+                assert not bar.locator("#usageFeedback").text_content()
                 bar.get_by_label("Secondary used").wait_for()
                 from reflexio_agent.models import usage
 

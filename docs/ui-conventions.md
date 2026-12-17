@@ -132,6 +132,14 @@ the filter each time the dialog opens. Fall back to All when the page has no
 available filter. Keep the query when switching filters. Leave `/` available
 for text entry, chat commands and dialog controls.
 
+## Refresh controls
+
+Use the shared icon-only refresh button with a localized accessible name and
+tooltip. Spin the icon during a manual request and ignore repeat clicks until
+it settles. With reduced motion, dim the icon without rotating it. Keep the
+current content visible during refresh. Show errors and actionable guidance.
+A successful refresh needs no confirmation message.
+
 ## Interaction and verification
 
 - Associate every input with a visible label. Link meaningful hints with

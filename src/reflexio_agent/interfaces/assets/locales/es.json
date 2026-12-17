@@ -868,7 +868,6 @@
     "Request sent. Check for a macOS prompt.": "Solicitud enviada. Busca un aviso de macOS.",
     "Could not reach macOS settings.": "No se pudo acceder a los ajustes de macOS.",
     "the app that started Reflexio": "la app que inició Reflexio",
-    "Permissions updated.": "Permisos actualizados.",
     "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.": "Se abrió Ajustes del Sistema. Permite la app que usaste para abrir Reflexio Desktop y vuelve aquí.",
     "Could not send the network request. Try again.": "No se pudo enviar la solicitud de red. Inténtalo de nuevo.",
     "Connect to a network, then try again.": "Conéctate a una red e inténtalo de nuevo.",

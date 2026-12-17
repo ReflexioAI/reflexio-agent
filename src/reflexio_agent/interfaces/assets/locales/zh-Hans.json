@@ -868,7 +868,6 @@
     "Request sent. Check for a macOS prompt.": "已发送请求。请查看 macOS 提示。",
     "Could not reach macOS settings.": "无法打开 macOS 设置。",
     "the app that started Reflexio": "启动 Reflexio 的应用",
-    "Permissions updated.": "权限已更新。",
     "Opened System Settings. Allow the app you used to open Reflexio Desktop, then return here.": "已打开系统设置。请允许你用来打开 Reflexio Desktop 的应用，然后返回此处。",
     "Could not send the network request. Try again.": "无法发送网络请求。请重试。",
     "Connect to a network, then try again.": "请连接网络后重试。",

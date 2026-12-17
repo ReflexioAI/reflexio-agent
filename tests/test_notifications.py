@@ -285,7 +285,7 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     page.unroute("**/notifications")
     page.route("**/notifications", lambda r: r.abort(), times=1)
     page.locator("#alertsNav").click()
-    expect(page.locator("#alertRecover")).to_have_text("Refresh")
+    expect(page.locator("#alertRecover")).to_have_accessible_name("Refresh")
     expect(master).to_be_hidden()
     page.locator("#alertRecover").click()
     expect(master).to_be_checked()
