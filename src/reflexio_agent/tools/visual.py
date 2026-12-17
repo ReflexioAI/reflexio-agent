@@ -8,7 +8,7 @@ from reflexio_agent.tools import desktop_apps
 from reflexio_agent.tools.live_window import inputs
 
 POINTER = {"move", "click", "double_click", "triple_click", "drag", "scroll"}
-ACTIONS = POINTER | {"key", "type", "drag_between"}
+ACTIONS = POINTER | {"key", "type", "drag_between", "batch"}
 STALE = "Window changed. Take a fresh screenshot before acting."
 FOCUS = "Bring the requested window forward and take a fresh screenshot."
 # macOS virtual key codes for the ANSI layout. Literal text uses Unicode instead.
@@ -159,8 +159,7 @@ def click_dock(mac, application, check):
     raise ValueError("Dock icon is covered or hidden. No click sent.")
 
 
-def distant_animation(mac, bounds, point, images):
-    """Three distinct frames must differ only in one small area far from the click."""
+def pixel_arrays(mac, bounds, images):
     import numpy as np
 
     width, height = int(bounds["Width"]), int(bounds["Height"])
@@ -175,10 +174,20 @@ def distant_animation(mac, bounds, point, images):
             or bitmap.pixelsHigh() != height
             or bitmap.bytesPerRow() != width * 4
         ):
-            return False
+            return None
         frames.append(
             np.frombuffer(bytes(bitmap.bitmapData()), dtype=np.uint32).reshape(height, width)
         )
+    return frames
+
+
+def distant_animation(mac, bounds, point, images):
+    """Three distinct frames must differ only in one small area far from the click."""
+    import numpy as np
+
+    frames = pixel_arrays(mac, bounds, images)
+    if not frames:
+        return False
     a, b, c = frames
     if any(np.array_equal(x, y) for x, y in ((a, b), (a, c), (b, c))):
         return False
@@ -192,6 +201,31 @@ def distant_animation(mac, bounds, point, images):
         and np.ptp(cols) < 192
         and (np.min(abs(rows - y)) > 128 or np.min(abs(cols - x)) > 128)
     )
+
+
+def local_effect(mac, bounds, before, after, endpoints, pending, previous):
+    """Permit small changes at the last gesture, never at a pending target."""
+    import numpy as np
+
+    if before == after:
+        return True
+    frames = pixel_arrays(mac, bounds, [before, after])
+    if not frames:
+        return False
+    changed = frames[0] != frames[1]
+    if changed.sum() > min(24000, changed.size // 20):
+        return False
+    rows, cols = np.nonzero(changed)
+    for x, y in pending:
+        if np.any((abs(cols - x) <= 32) & (abs(rows - y) <= 32)):
+            return False
+    for x, y in endpoints:
+        changed[max(0, y - 48) : y + 49, max(0, x - 168) : x + 169] = False
+    # A repaint can re-rasterize rounded corners at earlier drop sites.
+    if changed.sum() <= 128:
+        for x, y in previous:
+            changed[max(0, y - 48) : y + 49, max(0, x - 168) : x + 169] = False
+    return not changed.any()
 
 
 @dataclass
@@ -232,7 +266,89 @@ class Frame:
             raise ValueError("Use integer coordinates inside the screenshot.")
         return (b["X"] + x, b["Y"] + y)
 
-    def perform(self, mac, pid, window, args, check, live, destination=None):
+    def batch(self, mac, pid, window, actions, check, live):
+        if not live or not isinstance(actions, list) or not 2 <= len(actions) <= 4:
+            raise ValueError("Batch requires a shared window and 2–4 clicks or drags.")
+        points = []
+        for item in actions:
+            if not isinstance(item, dict) or item.get("op") not in ("click", "drag"):
+                raise ValueError("Use only simple clicks or drags.")
+            keys = {"op", "x", "y"}
+            self.point(item)
+            targets = [(item["x"], item["y"])]
+            if item["op"] == "drag":
+                keys.update(("to_x", "to_y"))
+                self.point(item, "to_")
+                targets.append((item["to_x"], item["to_y"]))
+            if item.keys() != keys:
+                raise ValueError("Use only coordinates in batch actions.")
+            points.append(targets)
+        before, digest = live.share.sample()
+        if digest != live.revision:
+            raise ChangedPixels(STALE)
+        completed = 0
+        try:
+            for item in actions:
+                self.perform(mac, pid, window, item, check, live, expected=digest)
+                completed += 1
+                if completed == len(actions):
+                    break
+                pending = [p for group in points[completed:] for p in group]
+                previous = [p for group in points[: completed - 1] for p in group]
+                # macOS can temporarily redraw the frame and title after a drag.
+                # Wait locally for the original surroundings, never replay a gesture.
+                for _ in range(8):
+                    time.sleep(0.12)
+                    check()
+                    after, digest = live.share.sample()
+                    if local_effect(
+                        mac,
+                        self.identity[1],
+                        before,
+                        after,
+                        points[completed - 1],
+                        pending,
+                        previous,
+                    ):
+                        break
+                else:
+                    return completed
+                before = after
+        except InterruptedError as exc:
+            raise InterruptedError(
+                f"Batch stopped after {completed} completed actions. Check the window."
+            ) from exc
+        except (OSError, ValueError):
+            if not completed:
+                raise
+        return completed
+
+    def activate(self, mac, pid, window, check, live):
+        """Click only an exposed standard title bar in the selected window."""
+        button = mac.get(window, "CloseButton")
+        rect = mac.frame(button) if button else None
+        _, bounds = self.identity
+        if not rect or mac.get(window, "Subrole") != "AXStandardWindow":
+            raise ValueError(FOCUS)
+        x = int(bounds["Width"] / 2)
+        y = round(rect.origin.y + rect.size.height / 2 - bounds["Y"])
+        if not 8 <= y <= 30 or x < 100:
+            raise ValueError(FOCUS)
+        self.perform(mac, pid, window, {"op": "click", "x": x, "y": y}, check, live, titlebar=True)
+
+    def perform(
+        self,
+        mac,
+        pid,
+        window,
+        args,
+        check,
+        live,
+        destination=None,
+        *,
+        expected=None,
+        titlebar=False,
+    ):
         q = mac.quartz
         op = args["op"]
 
@@ -246,8 +362,10 @@ class Frame:
                 not state
                 or state.get("CGSSessionScreenIsLocked")
                 or not state.get("kCGSSessionOnConsoleKey", True)
-                or not mac.get(app, "Frontmost")
-                or mac.get(app, "FocusedWindow") != window
+                or (
+                    not titlebar
+                    and (not mac.get(app, "Frontmost") or mac.get(app, "FocusedWindow") != window)
+                )
                 or mac.identify(pid, window) != self.identity
             ):
                 raise ValueError(FOCUS)
@@ -263,6 +381,8 @@ class Frame:
                 item = mac.ax.AXUIElementCopyElementAtPosition(
                     mac.ax.AXUIElementCreateSystemWide(), *point, None
                 )[1]
+                if titlebar and item != window:
+                    raise ValueError(FOCUS)
                 if not item or (item != window and mac.get(item, "Window") != window):
                     raise ValueError("Target is covered. Check the window before retrying.")
             if mac.get(item, "Subrole") == "AXSecureTextField":
@@ -299,6 +419,10 @@ class Frame:
             if mac.identify(pid, window) != self.identity:
                 raise ValueError(STALE)
             # The shared-window loop supplied a newer image at inference time.
+            if expected is not None:
+                if live.share.sample()[1] != expected:
+                    raise ChangedPixels(STALE)
+                break
             if live:
                 if live.unchanged():
                     break

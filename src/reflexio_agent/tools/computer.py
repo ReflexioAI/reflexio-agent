@@ -68,12 +68,28 @@ class Computer:
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
-    def execute(self, args, approve, check, show_frame=None):
+    def execute(self, args: dict, approve, check, show_frame=None) -> dict:
         op = args["op"]
         self.image = None
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
+        if op == "watch" or "watch_ms" in args:
+            ms = args.get("watch_ms")
+            if (
+                not self.live
+                or op not in ("click", "drag", "watch")
+                or type(ms) is not int
+                or not 250 <= ms <= 5000
+            ):
+                raise ValueError(
+                    "Use watch_ms from 250 to 5000 on a shared window click, drag or watch."
+                )
+            if op == "watch":
+                self.frame = None
+                self.snapshot = ""
+                self.live.watch(ms, check)
+                return {"watched_ms": ms}
         if op not in ACTIONS | visual.ACTIONS | {
             "apps",
             "dock_click",
@@ -88,6 +104,10 @@ class Computer:
         frame, self.frame = self.frame, None
         destination, self.drop_target = self.drop_target, None
         dock_target = None
+        if self.live and op == "screenshot" and "snapshot" not in args and "window" not in args:
+            share = self.live.share
+            self.windows["shared"] = (share.app, share.pid, share.window, share.title)
+            args = {**args, "window": "shared"}
         direct = op == "screenshot" and "window" in args
         mark_drop = args.get("drop_target") is True
         if mark_drop and (self.live or not direct or args.get("focus")):
@@ -120,7 +140,7 @@ class Computer:
                 app = resolve_app(app, discover_apps())
             details["app"] = app
             if op == "inspect":
-                selected = self.windows.get(args.get("window"))
+                selected = self.windows.get(args.get("window", ""))
                 if not selected or selected[0] != app:
                     raise ValueError("List windows and choose a current window ID.")
                 details["window"] = selected[3]
@@ -263,11 +283,23 @@ class Computer:
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
                 if direct:
+                    if self.live and args.get("focus") == "mouse":
+                        app_ref = mac.ax.AXUIElementCreateApplication(pid)
+                        if (
+                            not mac.get(app_ref, "Frontmost")
+                            or mac.get(app_ref, "FocusedWindow") != window
+                        ):
+                            source, _ = visual.Frame.capture(mac, pid, window, check)
+                            source.activate(mac, pid, window, check, self.live)
+                            self.live.pointer_changed()
+                            time.sleep(0.3)
                     if args.get("focus") is True:
                         if self.live:
                             self.live.verify()
                         check()
                         mac.bring_forward(pid, window)
+                        if self.live:
+                            self.live.pointer_changed()
                         time.sleep(0.3)
                     result = self.capture(mac, check, show_frame)
                     if mark_drop:
@@ -305,8 +337,18 @@ class Computer:
             if op in visual.ACTIONS:
                 assert frame is not None
                 self.snapshot = ""
+                result = {"delivered": True, "verification": "unverified"}
                 try:
-                    frame.perform(mac, pid, self.window, args, check, self.live, destination)
+                    if op == "batch":
+                        actions = args.get("actions", [])
+                        count = frame.batch(mac, pid, self.window, actions, check, self.live)
+                        result["completed"] = count
+                        if count != len(actions):
+                            result["reason"] = (
+                                "Batch stopped early. Check the window before continuing."
+                            )
+                    else:
+                        frame.perform(mac, pid, self.window, args, check, self.live, destination)
                 except visual.ChangedPixels:
                     if op == "drag_between":
                         assert destination
@@ -321,8 +363,13 @@ class Computer:
                         "reason": "Screen changed. Decide again using this image.",
                         **self.capture(mac, check, show_frame, previous=frame),
                     }
-                result = {"delivered": True, "verification": "unverified"}
-                time.sleep(0.15)
+                if self.live and op in visual.POINTER | {"batch"}:
+                    self.live.pointer_changed()
+                if self.live and "watch_ms" in args:
+                    self.live.watch(args["watch_ms"], check)
+                    result["watched_ms"] = args["watch_ms"]
+                else:
+                    time.sleep(0.15)
                 try:
                     if op == "drag_between":
                         # Check the effect in the recipient. A source selection

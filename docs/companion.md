@@ -104,6 +104,20 @@ A shared window is optional. When sharing, native actions stay in that
 window. A blue guidance marker only shows a location. Asking for a click
 is a separate instruction.
 
+### Following changes in a shared window
+
+Try “Click Save once, watch for four seconds and read me the receipt.”
+Reflexio can watch for up to five seconds at a time. It samples the window
+locally and compares changed views in one model request. Very brief changes
+or a busy animation can hide a result. Ask it to check the saved item if
+the confirmation was unclear.
+
+For a task like “Drag these three cards to the numbered slots,” Reflexio
+can group up to four independent clicks or drags. It checks the window again
+between gestures. If another control moves or becomes covered, it can stop
+partway through. Take over with your mouse or keyboard outside the panel to
+interrupt. Check what already happened before asking it to continue.
+
 ## What gets shared
 
 Opening the panel starts no recording. macOS writes the selected region to a
@@ -116,8 +130,9 @@ an approved task.
 
 Live sharing requires Accessibility and Screen Recording on the local Mac.
 It includes supported Computer Use windows with unambiguous titles and bounds,
-excluding blocked apps and WeChat. Each main chat decision can send a fresh
-image to your configured model, including after tool use. The live images
+excluding blocked apps and WeChat. Each main chat decision can send the
+current view to your configured model. After watching for changes, it can
+also send up to four recent views from that interval. The live images
 are not saved as chat attachments. Replies, transcripts and tool results
 can still contain what the model saw. Microphone audio is transcribed locally.
 Pausing ends voice and interrupts the shared run. It cannot recall a request

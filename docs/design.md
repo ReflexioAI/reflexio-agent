@@ -121,6 +121,21 @@ away from the pointer. Compare three distinct frames, limit both the area
 and the number of changed pixels and keep the target neighborhood unchanged.
 Keyboard input, modified clicks, drags and shared windows keep exact matching.
 
+During a shared Companion turn, sample the chosen window locally while the
+model is busy. Only panel heartbeats extend consent. Reuse a recent sample
+for the preview and always recapture before input. During a watch, keep
+at most eight changed frames (12 MB) in memory. Send up to four recent
+views in chronological order on the next decision only. Label each as
+untrusted evidence. Scale earlier views and large read-only views, keeping
+the current coordinate frame at native size. Never journal these images.
+
+One shared frame token can authorize a bounded sequence of independent
+pointer gestures. Validate all coordinates before starting. Between gestures
+allow only small local effects of the previous gesture, outside all pending
+target neighborhoods. Compare the accepted surface exactly again before
+each gesture. Recheck user input, grant, focus and hit targets throughout.
+Interrupt on takeover, release held buttons and never replay a partial batch.
+
 For a drag across windows, a turn can reserve one destination screenshot
 before capturing the foreground source. Each endpoint uses its own window
 coordinates. Check both app grants, window identities, screenshots and hit

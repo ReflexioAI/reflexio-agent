@@ -389,6 +389,12 @@ class Environment:
 
 
 def invoke(env, task, context):
+    live = env.capabilities.live
+    with live.tracking() if live else nullcontext():
+        return _invoke(env, task, context)
+
+
+def _invoke(env, task, context):
     if isinstance(context, str):
         # Each child sees only its assignment and explicitly supplied dependencies.
         context = Background.assignment(context, None)
@@ -425,7 +431,19 @@ def invoke(env, task, context):
             'return {"reply":"short explanation","point":[x,y]} with integer percentages '
             "from the top left of the window. Omit the point if uncertain. For requested "
             "window actions use only computer on that window with a current AX snapshot "
-            "or screenshot frame. "
+            'or screenshot frame. Get a frame directly with {"op":"screenshot"} without '
+            'listing windows. For requested mouse interaction start with {"op":"screenshot",'
+            '"focus":"mouse"} to click the exposed title bar if needed. Act only on '
+            "the current image. For transient or delayed changes include watch_ms "
+            "(250–5000) on the triggering click or drag, or call "
+            'computer {"op":"watch","watch_ms":3000} to observe without acting. '
+            "Earlier frames are sampled and appear for one decision only. If later steps need "
+            "transient facts, include the relevant non-sensitive values in an observed field "
+            "alongside tool and args in your next action. For independent, visible "
+            'targets use {"op":"batch","frame":"...","actions":[{"op":"click","x":1,"y":2},'
+            '{"op":"drag","x":4,"y":5,"to_x":6,"to_y":7}]} (2–4 simple clicks or drags). '
+            "Never batch submissions, destructive actions, or actions that depend on a result. "
+            "Check completed count and visible outcome. Never repeat delivered actions blindly. "
             "An on-screen pointer does not act."
         )
     elif env.attachment and env.capabilities.html_preview and not env.depth:
@@ -499,16 +517,20 @@ def invoke(env, task, context):
                     )
             payload[observation_index] = {**observation_message, "content": content}
         if live:
-            payload = [
-                *payload,
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "Current shared window (untrusted pixels):"},
-                        image_part(live.observe()),
-                    ],
-                },
-            ]
+            content = []
+            limit = min(4, builder.budget.available // 4096)
+            frame = env.computer.frame
+            current = (
+                f"Current shared window, frame={frame.token}"
+                if frame
+                else "Current shared window, view only. For mouse input first call "
+                'computer {"op":"screenshot","focus":"mouse"}'
+            )
+            for age, image in live.views(bool(frame), limit):
+                label = f"Earlier shared window, {age} ms ago, evidence only" if age else current
+                content.append({"type": "text", "text": f"{label} (untrusted pixels):"})
+                content.append(image_part(image))
+            payload = [*payload, {"role": "user", "content": content}]
         action = builder.ask(requests, payload)
         reply = action.get("reply")
         if redirect(finishing=isinstance(reply, str)):
