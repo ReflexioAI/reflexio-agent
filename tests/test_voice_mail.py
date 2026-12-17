@@ -1,5 +1,6 @@
 import pytest
 
+from reflexio_agent.components import digest
 from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.tools import paired_chrome, voice_mail
 
@@ -168,8 +169,9 @@ def test_local_voice_procedure():
         catalog=SimpleNamespace(entries={("skills", "voice-gmail"): "Keep the subject short"}),
         browser=SimpleNamespace(paired=paired),
         requests=SimpleNamespace(ask=ask),
-        event=lambda name, data: log.append(name) or {"id": 1},
+        event=lambda name, data: log.append((name, data)) or {"id": 1},
     )
     handler = voice_mail.bind("mic")
     assert handler(env, "Replace raincoat with umbrella", "Standing rule") == "mic"
-    assert log == ["skill_used", "tool_started", "tool_result"]
+    assert [name for name, _ in log] == ["skill_used", "tool_started", "tool_result"]
+    assert log[0][1] == {"name": "voice-gmail", "revision": digest("Keep the subject short")}

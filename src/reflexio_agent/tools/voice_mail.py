@@ -3,6 +3,8 @@
 import json
 import re
 
+from reflexio_agent.components import digest
+
 URL = "https://mail.google.com/mail/u/0/"
 SEND = re.compile(
     r"(?:please[, ]+)?(?:send (?:it|(?:the |this |my )?(?:e-?mail|message|draft))|"
@@ -28,8 +30,8 @@ def bind(nonce):
         # A local procedure can refine how dictation is interpreted. It never
         # receives browser handles or controls the host-side send decision.
         skill = env.catalog.entries.get(("skills", "voice-gmail"), "")
-        if skill:
-            env.event("skill_used", {"name": "voice-gmail"})
+        if skill and env.browser.paired and not SEND.fullmatch(text.strip()):
+            env.event("skill_used", {"name": "voice-gmail", "revision": digest(skill)})
         record = env.event("tool_started", "browser")
 
         def paired(args):
