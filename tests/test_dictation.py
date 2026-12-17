@@ -226,7 +226,24 @@ def test_companion_icon_starts_selected_input_and_releases_on_close(chat_page):
     assert page.evaluate("requests.at(-1)") == "close"
     page.evaluate("toggle()")
     expect(icon).to_have_attribute("data-phase", "listening")
+    page.evaluate("""() => {
+      const section = document.createElement("section");
+      section.dataset.kind = "browser_request";
+      section.textContent = "Allow opening Calculator?";
+      document.querySelector("article").append(section);
+    }""")
+    approval = page.locator("article > section[data-kind=browser_request]")
+    expect(approval).to_be_visible()
+    expect(icon).to_be_hidden()
+    page.evaluate("toggle()")
+    page.evaluate("toggle()")
+    expect(approval).to_be_visible()
+    assert page.evaluate("requests.at(-1)") == "open"
+    page.evaluate("toggle()")
+    approval.evaluate("node => node.remove()")
+    page.evaluate("toggle()")
+    expect(icon).to_have_attribute("data-phase", "listening")
     page.evaluate("micTrack.dispatchEvent(new Event('ended'))")
     expect(icon).to_be_hidden()
     expect(page.locator("dialog[open]")).to_contain_text("Microphone disconnected")
-    assert page.evaluate("stops") == 2
+    assert page.evaluate("stops") == 3

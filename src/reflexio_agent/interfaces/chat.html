@@ -2470,19 +2470,22 @@
       icon.addEventListener("reveal", reveal);
       icon.oncontextmenu = event => { event.preventDefault(); void reveal(); };
       // Never strand a permission request, error or review draft inside the icon.
+      const needsApproval = () => !el("#hostApproval").hidden ||
+        !!el("article > section[data-kind=browser_request]");
       const observe = new MutationObserver(() => {
-        if (!icon.hidden && (!el("#hostApproval").hidden || !el("#voiceBar").hidden ||
+        if (!icon.hidden && (needsApproval() || !el("#voiceBar").hidden ||
           !el("#attachment").hidden || el("#chat").hidden || el("#liveCaption").hidden ||
           document.querySelector("dialog[open]"))) void reveal();
       });
       observe.observe(document.body, {childList:true});
+      observe.observe(el("article"), {childList:true});
       for (const target of document.querySelectorAll("#hostApproval, #voiceBar, #attachment, #liveCaption, #chat, dialog"))
         observe.observe(target, {attributes:true, attributeFilter:["hidden","open"]});
       async function togglePanel() {
         if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
         const open = bar.hidden;
         const compact = open && bridge.iconMode && !el("#liveVoice").hidden &&
-          !draft.value && el("#attachment").hidden && el("#voiceBar").hidden && el("#hostApproval").hidden;
+          !draft.value && el("#attachment").hidden && el("#voiceBar").hidden && !needsApproval();
         resizing = true;
         if (!open) { icon.hidden = true; companion.end(); }
         try {
