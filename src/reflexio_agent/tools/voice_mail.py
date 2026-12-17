@@ -158,16 +158,22 @@ OPERATION = r"""async (page, input) => {
     (fields.from===email || fields.from?.endsWith("<"+email+">"));
   if (!current() || !valid(before) || (state.review && !matches(before)) ||
       (before.recipients.length && !self(before))) return changed();
+  const verified = reply => {
+    const dictation = {};
+    if (state.titled) dictation.subject = state.review.subject;
+    if (state.dictated) dictation.body = state.review.body;
+    return {dictation, reply};
+  };
   if (edit.send) {
     if (before.rich || !state.dictated || !matches(before) || !self(before)
         || !before.subject || !before.body)
-      return result("Please set yourself as recipient, a subject and a body first.");
+      return verified("Please set yourself as recipient, a subject and a body first.");
     const button = await root.$('[role=button][data-tooltip^="Send "][data-tooltip*="Enter"]');
     const sent = page.locator('[role=alert], [role=status], [aria-live]')
       .getByText("Message sent",{exact:true}).first();
     if (!button || await sent.isVisible() || !await button.isVisible() ||
         !await page.evaluate(()=>document.hasFocus()))
-      return result("Keep the Gmail tab selected and check the Send button.");
+      return verified("Keep the Gmail tab selected and check the Send button.");
     await button.click({trial:true, timeout:2500});
     delete page[key];
     if (!await state.node.evaluate(snapshot,{button,expected:state.review})) return changed();
@@ -179,9 +185,9 @@ OPERATION = r"""async (page, input) => {
     return result("Gmail confirmed the message was sent.");
   }
   if (edit.append && before.signature && !state.dictated)
-    return result("Please dictate the body first. This replaces the automatic signature.");
+    return verified("Please dictate the body first. This replaces the automatic signature.");
   const next = edit.append ? [before.body,edit.append].filter(Boolean).join(" ") : edit.body;
-  if (next?.length > 5000) return result("Please keep the message under 5,000 characters.");
+  if (next?.length > 5000) return verified("Please keep the message under 5,000 characters.");
   if (edit.self && !self(before)) {
     const to = await root.waitForSelector('input[aria-label="To recipients"]',{timeout:3000});
     await to.fill(email,{timeout:3000});
@@ -202,9 +208,6 @@ OPERATION = r"""async (page, input) => {
   state.review = after;
   if (next) state.dictated = true;
   if (edit.subject) state.titled = true;
-  const dictation = {};
-  if (state.titled) dictation.subject = after.subject;
-  if (state.dictated) dictation.body = after.body;
-  return {dictation, reply:Object.keys(edit).every(k=>["open","compose"].includes(k)) ?
-    "Your new Gmail draft is open." : "Updated the draft. Please review it in Gmail."};
+  return verified(Object.keys(edit).every(k=>["open","compose"].includes(k)) ?
+    "Your new Gmail draft is open." : "Updated the draft. Please review it in Gmail.");
 }"""

@@ -100,7 +100,11 @@ def test_compose_and_send_in_browser():
         await p.goto("https://mail.google.com/mail/u/0/");
         const act = async(edit,voice="one")=>(await run(p,{voice,edit})).reply;
         await act({compose:true});
-        assert.match(await act({self:true,subject:"test",body:"Hello."}),/Updated/);
+        assert.match(await act({subject:"test",body:"Hello."}),/Updated/);
+        const incomplete=await run(p,{voice:"one",edit:{send:true}});
+        assert.match(incomplete.reply,/recipient/);
+        assert.deepEqual(incomplete.dictation,{subject:"test",body:"Hello."});
+        await act({self:true});
         const appended=await run(p,{voice:"one",edit:{append:"More."}});
         assert.deepEqual(appended.dictation,{subject:"test",body:"Hello. More."});
         const body=p.locator("[contenteditable]");
