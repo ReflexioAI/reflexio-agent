@@ -37,6 +37,14 @@
             <option value="always">While service runs</option>
           </select>
         </div>
+        <div id="updatesRow" class="settings-row" hidden>
+          <div>
+            <label for="automaticUpdates">Automatic updates</label>
+            <p id="updatesHint" class="settings-hint">Check for desktop app updates in the background. You can still check manually from the app menu.</p>
+            <p id="updatesStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="automaticUpdates" class="settings-switch" type="checkbox" role="switch" aria-describedby="updatesHint updatesStatus" disabled>
+        </div>
         <div id="diagnosticsRow" class="settings-row" hidden>
           <div>
             <label for="contextDiagnostics">Context diagnostics</label>

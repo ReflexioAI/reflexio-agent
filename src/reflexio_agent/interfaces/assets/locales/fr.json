@@ -600,6 +600,8 @@
     "Context diagnostics": "Diagnostic du contexte",
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "Enregistre les estimations de jetons, les identifiants des sources et les durées des nouvelles requêtes dans l’historique local de chaque discussion. Les données existantes sont conservées après désactivation.",
     "Couldn’t load this preference. Reopen General to retry.": "Impossible de charger cette préférence. Rouvrez Général pour réessayer.",
+    "Automatic updates": "Mises à jour automatiques",
+    "Check for desktop app updates in the background. You can still check manually from the app menu.": "Recherche les mises à jour de l’application de bureau en arrière-plan. Vous pouvez aussi les rechercher manuellement dans le menu de l’application.",
     "Keep Mac awake": "Garder le Mac éveillé",
     "While working": "Pendant le travail",
     "While service runs": "Tant que le service tourne",

@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+if (process.argv.includes("--reflexio-updates")) {
+  contextBridge.exposeInMainWorld("reflexioUpdates", {
+    automatic: enabled => ipcRenderer.invoke("reflexio:updates", enabled),
+    onChange: callback => { ipcRenderer.on("reflexio:updates-changed", () => callback()); },
+  });
+}
+
 if (process.argv.includes("--reflexio-notifications")) {
   contextBridge.exposeInMainWorld("reflexioNotifications", {
     show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),

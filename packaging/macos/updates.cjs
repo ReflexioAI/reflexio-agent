@@ -26,7 +26,7 @@ async function signed() {
   }
 }
 
-function updates({app, autoUpdater, dialog, shell}, restart, verify = signed, request = fetch) {
+function updates({app, autoUpdater, dialog, shell}, restart, changed, verify = signed, request = fetch) {
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
   const installed = app.getVersion();
   const arch = process.arch === "x64" ? "x86_64" : process.arch;
@@ -93,19 +93,26 @@ function updates({app, autoUpdater, dialog, shell}, restart, verify = signed, re
   }
   setTimeout(() => void check(false), 15000).unref();
   setInterval(() => void check(false), 6 * 3600000).unref();
-  return [
-    {label: "Check for Updates…", click: () => check(true)},
-    {label: "Automatic Updates", type: "checkbox", checked: !existsSync(disabled), click: item => {
+  function automatic(enabled) {
+    if (enabled === undefined) return !existsSync(disabled);
+    if (enabled) rmSync(disabled, {force:true});
+    else writeFileSync(disabled, "");
+    if (enabled) void check(false);
+    return enabled;
+  }
+  const checkbox = {
+    id: "automatic", label: "Automatic Updates", type: "checkbox", checked: automatic(),
+    click: item => {
       try {
-        if (item.checked) rmSync(disabled, {force:true});
-        else writeFileSync(disabled, "");
+        automatic(item.checked);
       } catch {
-        item.checked = !existsSync(disabled);
+        item.checked = automatic();
         return notify("Could not save the update preference.");
       }
-      if (item.checked) return check(false);
-    }},
-  ];
+      changed();
+    },
+  };
+  return {checkbox, manual: {label: "Check for Updates…", click: () => check(true)}, automatic};
 }
 
 // Preserve Electron's standard menus, shortcuts and native macOS roles.
