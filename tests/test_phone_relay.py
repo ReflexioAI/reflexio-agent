@@ -46,6 +46,16 @@ web.serve(0, True, '', lan=False, relay=True, host_commands=True,
 """
 
 
+def test_relay_excludes_wifi(monkeypatch, capsys):
+    from reflexio_agent.cli import agent_main
+
+    args = ["service", "start", "--demo", "--relay", "--https", "cert", "key"]
+    monkeypatch.setattr(sys, "argv", ["reflexio-agent", *args])
+    with pytest.raises(SystemExit):
+        agent_main()
+    assert "remove --relay" in capsys.readouterr().err
+
+
 def test_configuration(tmp_path):
     with pytest.raises(SystemExit, match="approved"):
         phone_relay.admission(tmp_path)

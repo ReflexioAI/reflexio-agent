@@ -253,6 +253,8 @@ def dispatch(p, a):
 
             logging.basicConfig(stream=sys.stdout)
             logging.getLogger("reflexio_agent.conversation_learning").setLevel(logging.INFO)
+            if a.https and a.relay:
+                p.error("--https requires Wi-Fi sharing; remove --relay")
             if a.https and a.lan is False:
                 p.error("--https requires Wi-Fi sharing; remove --local-only")
             if a.https and not 0 <= a.https_port <= 65535:

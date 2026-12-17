@@ -91,6 +91,7 @@ final class PhoneRelay: ObservableObject {
     }
 
     private func run(_ code: String, _ port: UInt16, _ open: (Server, String) -> Void) async throws {
+        try Task.checkCancellation()
         let route = SHA256.hash(data: Data(("rx-phone:" + code).utf8)).map { String(format: "%02x", $0) }.joined()
         var endpoint = "wss://relay.reflexio.ai"
         #if DEBUG && targetEnvironment(simulator)
@@ -145,10 +146,17 @@ final class PhoneRelay: ObservableObject {
         Data(repeating: 0, count: 4) + withUnsafeBytes(of: n.bigEndian) { Data($0) }
     }
 
-    private func receive(_ connection: NWConnection, _ id: UInt32) {
+    private func receive(_ connection: NWConnection, _ id: UInt32, opened: Bool = false) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 32768) { [weak self] data, _, done, error in
             MainActor.assumeIsolated {
                 guard let self, self.streams[id] === connection, let key = self.sending, let ws = self.socket else { return }
+                // A speculative WebKit connection may close before making any request.
+                // No stream exists on the host to acknowledge that close.
+                if !opened && (data?.isEmpty ?? true) {
+                    self.streams.removeValue(forKey: id)
+                    connection.cancel()
+                    return
+                }
                 let frame = withUnsafeBytes(of: id.bigEndian) { Data($0) } + (data ?? Data())
                 do {
                     let box = try AES.GCM.seal(frame, using: key, nonce: AES.GCM.Nonce(data: Self.nonce(self.sent)))
@@ -157,7 +165,7 @@ final class PhoneRelay: ObservableObject {
                         Task { @MainActor in
                             guard let self, self.socket === ws else { return }
                             if failure != nil { self.fail(); return }
-                            if !done, error == nil, self.streams[id] === connection { self.receive(connection, id) }
+                            if !done, error == nil, self.streams[id] === connection { self.receive(connection, id, opened: true) }
                         }
                     }
                 } catch { self.fail() }

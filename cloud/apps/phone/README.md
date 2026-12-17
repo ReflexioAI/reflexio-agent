@@ -7,6 +7,10 @@ loads the list at startup. Recreate both relay services after changing it.
 
 ## Rollout
 
+For deployment and rollback, confirm the pilot's Compose `.env` sets
+`RELAY_ADMISSIONS_FILE` to the absolute path of the approved fingerprints
+file or export that variable before running Compose.
+
 1. Check free memory and transfer allowance. Confirm the existing HTTPS
    `/ready` returns 204. Back up the Caddyfile and copy this directory to
    `/opt/reflexio-relay/phone`. From `/opt/reflexio-relay` run
