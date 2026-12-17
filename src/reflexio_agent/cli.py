@@ -77,6 +77,9 @@ def agent_main():
     start.add_argument(
         "--https-port", type=int, default=8766, help="Wi-Fi HTTPS port (default: 8766)"
     )
+    sharing.add_argument(
+        "--relay", action="store_true", help="Pair one iPhone through relay.reflexio.ai"
+    )
     start.set_defaults(lan=None)
     start.add_argument("--port", type=int, default=8765, help="Listen on this port (default: 8765)")
     modes.add_parser("chatgpt", help="Manage your ChatGPT subscription").add_argument(
@@ -258,7 +261,8 @@ def dispatch(p, a):
                 a.port,
                 a.demo,
                 secret,
-                lan=True if a.https else a.lan,
+                lan=True if a.https else (False if a.relay else a.lan),
+                relay=a.relay,
                 https=a.https,
                 https_port=a.https_port,
                 host_commands=a.host_commands,

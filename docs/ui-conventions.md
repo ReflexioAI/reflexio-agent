@@ -91,6 +91,14 @@ Keep model configuration in AI providers, agent details and `/model`. Show
 the scope and destination before saving. Show a short confirmation with Undo
 below the composer or the setting that changed.
 
+## iPhone connections
+
+Offer routes as labeled buttons with a short network hint and one selection
+indicator. Show discovery and the manual fallback only for the local route.
+Request Local Network access when that route opens. Clear private codes on
+route changes, allow cancellation during pairing and explain how to recover
+from a dropped connection. Keep workspace grants separate from pairing.
+
 ## iPhone chat
 
 Keep phone-specific styles in [Phone.css](../ios/Reflexio/Phone.css).

@@ -295,6 +295,7 @@ def serve(
     restartable=False,
     on_ready=None,
     manage_sharing=False,
+    relay=False,
 ):
     tls = None
     if https:
@@ -2061,6 +2062,10 @@ def serve(
             print("Local access only. No private network listener is available.", flush=True)
         if approval_key and tls:
             print(f"Remote host command approval key: {approval_key}", flush=True)
+        if relay:
+            from reflexio_agent.interfaces import phone_relay
+
+            phone_relay.start(stack, root, Handler, devices)
         stop_notes = threading.Event()
         stack.callback(stop_notes.set)
         if not demo:

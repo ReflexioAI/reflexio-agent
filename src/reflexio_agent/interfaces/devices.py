@@ -94,6 +94,11 @@ class DevicePresence:
                 self.push_tokens.pop(client[1], None)
                 self.devices.pop((False, client[1]), None)
 
+    def unpair(self, scheme, bearer):
+        with self.lock:
+            if (scheme, bearer) in self.pairs:
+                self._forget(scheme, bearer)
+
     def disconnect(self, code=None):
         with self.lock:
             if code is None:

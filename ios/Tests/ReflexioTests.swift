@@ -32,6 +32,17 @@ final class ReflexioTests: XCTestCase {
         XCTAssertNotNil(PhoneAlert.proposal(["kind": "reminder", "title": "Read", "at": ""]))
     }
 
+    @MainActor func testRelayBoundaries() {
+        XCTAssertTrue(PhoneRelay.valid("Abc_-12345678901234567"))
+        XCTAssertFalse(PhoneRelay.valid("123456"))
+        XCTAssertFalse(PhoneRelay.valid(String(repeating: "/", count: 22)))
+        let server = Server(relayPort: 12345)
+        XCTAssertTrue(server.isRelay)
+        XCTAssertNil(Server(server.url.absoluteString))
+        XCTAssertTrue(server.permits(server.url))
+        XCTAssertFalse(server.permits(URL(string: "http://127.0.0.1:8765")!))
+    }
+
     func testPairingLink() throws {
         let token = "012345." + String(repeating: "a", count: 32)
         let target = "http://192.168.1.4:8765/pair#invite="
@@ -42,6 +53,21 @@ final class ReflexioTests: XCTestCase {
                     "http://8.8.8.8:80/pair#invite=" + token, target + token + "?extra"] {
             XCTAssertNil(PairingLink(URL(string: bad)!))
         }
+    }
+
+    func testBonjourDiscoveryRequiresPrivateIPv4AndValidPort() {
+        func resolve(_ host: String, port: Int = 8765) -> Server? {
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr(host)
+            return withUnsafeBytes(of: address) { NearbyServers.resolve(Data($0), port: port) }
+        }
+        XCTAssertEqual(resolve("192.168.1.42")?.url.absoluteString, "http://192.168.1.42:8765")
+        XCTAssertNil(resolve("192.168.1.42", port: 0))
+        XCTAssertNil(resolve("127.0.0.1"))
+        XCTAssertNil(resolve("8.8.8.8"))
+        XCTAssertNil(NearbyServers.resolve(Data([1]), port: 8765))
+        XCTAssertNil(NearbyServers.resolve(Data(count: 28), port: 8765))
     }
 
     func testServerAddress() throws {
