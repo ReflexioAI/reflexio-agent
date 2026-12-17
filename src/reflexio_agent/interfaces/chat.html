@@ -2554,6 +2554,9 @@
     draft.addEventListener("input", event => {
       if (!event.detail?.restored) saveDraft(id, draft.value);
     });
+    // Restore the destination policy before registering shortcuts, even without Settings.
+    if (local && window.reflexioInsert)
+      void window.reflexioInsert("enable", localStorage.insertDictation === "on");
     const shortcuts = setupShortcuts({
       el, node,
       actions: {

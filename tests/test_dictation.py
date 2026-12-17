@@ -271,3 +271,19 @@ def test_companion_icon_starts_selected_input_and_releases_on_close(
     expect(icon).to_be_hidden()
     expect(page.locator("dialog[open]")).to_contain_text("Microphone disconnected")
     assert page.evaluate("stops") == 4
+
+
+@pytest.mark.browser
+def test_external_dictation_restores_before_shortcut_without_settings(chat_page):
+    page = chat_page
+    page.add_init_script("""(() => {
+      Object.defineProperty(window, "mountSettings", {get:()=>undefined, set:()=>{}});
+      localStorage.insertDictation="on";
+      window.startup=[];
+      window.reflexioInsert=async (action,value)=>{startup.push([action,value]);return true;};
+      window.reflexioShortcuts={onDictation(){},
+        setDictation:async()=>{startup.push(["register"]);return true;}};
+    })()""")
+    page.reload()
+    page.wait_for_function("startup.some(item=>item[0]==='register')")
+    assert page.evaluate("startup[0]") == ["enable", True]

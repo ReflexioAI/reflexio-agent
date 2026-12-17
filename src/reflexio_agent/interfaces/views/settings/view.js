@@ -1281,7 +1281,6 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         localStorage.insertDictation = mode.checked ? "on" : "off";
         void window.reflexioInsert("enable", mode.checked);
       };
-      void window.reflexioInsert("enable", mode.checked);
     }
     const liveText = el("#showDictation"), options = el("#speechPreferences");
     liveText.checked = localStorage.liveDictation !== "off";
