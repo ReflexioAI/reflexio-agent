@@ -26,7 +26,12 @@ from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
 from reflexio_agent.configuration.profile import read_profile, update_profile
-from reflexio_agent.configuration.setup import configure, overview, usage_report
+from reflexio_agent.configuration.setup import (
+    configure,
+    context_diagnostics,
+    overview,
+    usage_report,
+)
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import session_notes
@@ -105,6 +110,7 @@ HOST_ONLY_POSTS = frozenset(
         "/calendars",
         "/mac-permissions",
         "/keep-awake",
+        "/context-diagnostics",
     }
 )
 
@@ -160,6 +166,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
     "/keep-awake": {"mode": str},
+    "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {
         "preview?": bool,
@@ -1611,6 +1618,12 @@ def serve(
                     return self.reply(200, result)
                 if self.path == "/interfaces":
                     return self.manage_interface(args)
+                if self.path == "/context-diagnostics":
+                    try:
+                        enabled = context_diagnostics(args.get("enabled"))
+                    except Exception:
+                        return self.reply(409, {})
+                    return self.reply(200, {"enabled": enabled})
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":

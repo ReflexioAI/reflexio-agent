@@ -548,6 +548,22 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(tip.setPosition.mock.calls[0].arguments, [-129, 31]);
   await invoke(event, "clear");
   assert.equal(tip.destroy.mock.calls.length, 1);
+  assert.equal(await invoke(event, "voice", "bad"), false);
+  assert.equal(await invoke(event, "voice", "listening"), true);
+  const bubble = windows.at(-1);
+  assert.equal(bubble.options.transparent, true);
+  assert.equal(bubble.options.frame, false);
+  assert.equal(bubble.options.webPreferences.sandbox, true);
+  assert.equal(bubble.showInactive.mock.callCount(), 1);
+  assert.equal(await invoke(event, "voice", "working"), true);
+  assert.equal(await invoke(event, "voice", "speaking"), true);
+  assert.equal(bubble.webContents.insertCSS.mock.callCount(), 3);
+  assert.equal(navigate(bubble.webContents, "about:blank"), true);
+  assert.equal(bubble.destroy.mock.callCount(), 1);
+  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
+  await invoke(event, "voice", "listening");
+  await invoke(event, "voice", "off");
+  assert.equal(windows.at(-1).destroy.mock.callCount(), 1);
   let file;
   execFile.mock.mockImplementation((cmd, args, options, done) => {
     assert.equal(cmd, "/usr/sbin/screencapture");
