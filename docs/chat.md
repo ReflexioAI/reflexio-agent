@@ -85,10 +85,17 @@ Each service permission shows the responsible app beside its name. For example, 
 | Access | Used for | Status | Action |
 | --- | --- | --- | --- |
 | Microphone (desktop app only) | Dictation | Reported by macOS | **Request access** or **Open settings** |
+| Accessibility | Read and interact with supported windows | Checked by the running service | **Request access** opens System Settings |
 | Automation for Reminders | Optional Apple automation, independent of Tasks | Reported while Reminders is open | **Request access** shows the prompt. After a denial it opens System Settings |
 | Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask, then switches to **Open settings** |
 | Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Request access** opens the system pane |
 | Notifications (desktop app only) | Task alerts | Not reported | **Open settings** |
+
+If **Accessibility · Reflexio Agent** shows **Denied** while the switch is on,
+macOS may have saved access for an older build. Remove the entry from the
+Accessibility list (called **Device Control and Data Access** on some Macs),
+add **Reflexio Agent** from Applications, enable it and click **Refresh**.
+This removes only the permission entry. It keeps the app and your chats.
 
 Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices.
 

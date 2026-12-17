@@ -33,7 +33,14 @@ def sign_app(bundle: Path, identity: str):
 
     with TemporaryDirectory() as directory:
         jit = Path(directory) / "jit.plist"
-        jit.write_bytes(plistlib.dumps({"com.apple.security.cs.allow-jit": True}))
+        runtime = {"com.apple.security.cs.allow-jit": True}
+        jit.write_bytes(plistlib.dumps(runtime))
+        # The main app requests consent. Chromium captures audio in its utility helper.
+        audio = Path(directory) / "audio.plist"
+        audio.write_bytes(
+            plistlib.dumps({**runtime, "com.apple.security.device.audio-input": True})
+        )
+        utility = bundle / "Contents/Frameworks/Electron Helper.app"
 
         def nested(path):
             sign(path, identity, jit if path.name == "node" else None)
@@ -42,8 +49,9 @@ def sign_app(bundle: Path, identity: str):
             list(pool.map(nested, binaries))
         for container in sorted(containers, key=lambda path: -len(path.parts)):
             helper = container.name.startswith("Electron Helper")
-            sign(container, identity, jit if helper else None)
-        sign(bundle, identity, jit)
+            entitlements = jit if helper else None
+            sign(container, identity, audio if container == utility else entitlements)
+        sign(bundle, identity, audio)
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], check=True)
 
 
