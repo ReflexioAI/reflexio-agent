@@ -455,9 +455,14 @@ class DropTarget:
     created: float
     frame: Frame
 
+    def check_age(self):
+        if time.monotonic() - self.created > 120:
+            raise ValueError("Drop target expired. Mark the destination again.")
+
     def refresh(self, mac, check):
         def validate():
             check()
+            self.check_age()
             if inputs(mac) != self.frame.user_input:
                 raise InterruptedError("User took control.")
             if (
@@ -481,9 +486,9 @@ class DropTarget:
 
         def validate(*, started=False):
             guard(start, started=started)
+            self.check_age()
             if (
-                time.monotonic() - self.created > 120
-                or source.user_input != self.frame.user_input
+                source.user_input != self.frame.user_input
                 or self.window not in mac.windows(self.pid)
                 or mac.get(self.window, "Title") != self.title
                 or mac.identify(self.pid, self.window) != self.frame.identity
@@ -501,6 +506,13 @@ class DropTarget:
 
         if mac.running().get(self.app) != self.pid:
             raise ValueError(STALE)
+        steps = [
+            tuple(a + max(-d, min(d, b - a)) for a, b in zip(start, end, strict=True))
+            for d in (2, 5, 9, 12)
+        ]
+        for step in steps:
+            guard(step)
+
         # A brief animation in either window can settle before mouse down.
         # Never retry a drag once input has begun.
         deadline = time.monotonic() + 1.25
@@ -518,17 +530,22 @@ class DropTarget:
         release = start
         mouse(q.kCGEventMouseMoved, start)
         time.sleep(0.08)
+        # Hover can change the selection or reveal a new control. Sample in
+        # reverse order to catch destination changes during the source read.
+        for step in steps:
+            guard(step)
+        if (
+            mac.pixels(source.identity[0]) != source.image
+            or mac.pixels(self.frame.identity[0]) != self.frame.image
+        ):
+            raise ChangedPixels(STALE)
         validate()
         mouse(q.kCGEventLeftMouseDown, start, 1)
         try:
             time.sleep(0.18)
             # Let the source start its native drag session before entering the
             # destination. Never send motion to intervening windows.
-            for distance in (2, 5, 9, 12):
-                step = tuple(
-                    a + max(-distance, min(distance, b - a))
-                    for a, b in zip(start, end, strict=True)
-                )
+            for step in steps:
                 guard(step, started=True)
                 mouse(q.kCGEventLeftMouseDragged, step, 1)
                 time.sleep(0.055)

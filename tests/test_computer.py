@@ -445,6 +445,10 @@ def test_only_distant_animation_can_pass_a_plain_click(pad, monkeypatch, case):
         "user",
         "replaced",
         "stale",
+        "expired_refresh",
+        "edge",
+        "source_hover",
+        "destination_redraw",
         "transient",
         "moved",
         "shared",
@@ -487,11 +491,24 @@ def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
         with pytest.raises(ValueError):
             run("drag_between", frame=frame, to_frame=drop, x=4, y=8, to_x=950, to_y=22)
         frame = run("screenshot", window=src)["frame"]
-    if case == "stale":
+    if case in ("stale", "expired_refresh"):
         mac.pixels.side_effect = lambda n: b"updated" if n == 2 else b"image"
-        monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1, 1, 3]))
+        now = time.monotonic()
+        ticks = iter([now, now, now, now + 2])
+        after = now + (121 if case == "expired_refresh" else 2)
+        monkeypatch.setattr(visual.time, "monotonic", lambda: next(ticks, after))
     if case == "transient":
-        mac.pixels.side_effect = [b"image", b"blinking", b"image", b"image", b"image", b"image"]
+        mac.pixels.side_effect = [b"image", b"blinking"] + [b"image"] * 6
+    if case in ("source_hover", "destination_redraw"):
+        changed = 1 if case == "source_hover" else 2
+        mac.pixels.side_effect = lambda n: (
+            b"updated" if n == changed and q.CGEventPost.called else b"image"
+        )
+    if case == "edge":
+        mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda _, x, y, out: (
+            0,
+            "target" if x < 92 else "field",
+        )
     if case == "covered":
         mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda *a: (0, "field")
     if case == "user":
@@ -514,11 +531,14 @@ def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
     params = dict(
         frame=frame, to_frame=drop, x=80, y=60, to_x=42, to_y=-3 if case == "invalid" else 100
     )
-    if case == "stale":
+    if case in ("stale", "source_hover", "destination_redraw"):
         refreshed = run("drag_between", **params)
         assert not refreshed["delivered"]
         assert refreshed["frame"] != frame and refreshed["to_frame"] != drop
-        q.CGEventPost.assert_not_called()
+        if case == "stale":
+            q.CGEventPost.assert_not_called()
+        else:
+            assert [c.args[1][0] for c in q.CGEventPost.call_args_list] == [q.kCGEventMouseMoved]
     elif case in ("ok", "transient"):
         result = run("drag_between", **params)
         assert result["delivered"] and result["captured"] == "Page"

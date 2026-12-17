@@ -411,6 +411,7 @@ class Computer:
 
     def pair_frames(self, destination, result):
         assert self.frame
+        destination.check_age()
         self.drop_target = destination
         src = self.frame.identity[1]
         dest = destination.frame.identity[1]
