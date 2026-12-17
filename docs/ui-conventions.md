@@ -302,7 +302,10 @@ Draw guidance relative to the displayed image so it stays aligned on resize.
 ### Live input in Companion
 
 Start microphone or window sharing only after an explicit choice. Keep a
-visible status and a labeled stop control next to each active input. Show
+visible status and an accessible stop control for each active input. During
+voice-only use, let a single floating icon show the current state and stop
+listening. Give it an accessible name, a keyboard exit and reduced-motion
+styling. Restore the panel for decisions, errors or a shared preview. Show
 the selected window title and a preview. Clear stale previews and markers
 on interruption. Keep partial speech separate from the editable draft.
 An on-screen guide must ignore clicks and never grant permission to act.

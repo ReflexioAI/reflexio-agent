@@ -1606,6 +1606,9 @@
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const live = rows.find(e => e.kind === "live_frame");
+      // Request the panel before renderFrame checks document visibility. The next
+      // poll can load the image once the native window is back on screen.
+      previewDock.toggleAttribute("data-pending-frame", !!live?.data);
       void renderFrame(active, live?.data);
       if (live) rows.splice(rows.indexOf(live), 1);
       const jobs = rows.find(e => e.kind === "terminal_jobs");
@@ -1633,6 +1636,7 @@
         el("#companionHint").textContent = localize("Esc twice to stop");
       el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
+      el("#stop").toggleAttribute("data-failed", lastRun?.kind === "finished" && lastRun.data !== "complete");
       el("#redirect").hidden = !!lastRun?.data?.voice_task;
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;

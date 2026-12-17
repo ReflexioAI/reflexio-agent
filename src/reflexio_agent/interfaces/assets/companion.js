@@ -11,7 +11,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   let selection, active, microphone, reading, speaking = false, opening = false;
   const request = (action, params = {}) => post("/window-share", {action, ...params});
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
-  const offscreen = () => document.hidden || el("#chat").hidden || el("#companionBar").hidden;
+  const offscreen = () => (document.hidden && !microphone?.compact) || el("#chat").hidden || el("#companionBar").hidden;
 
   function suspend(reason = "") {
     const previous = active;
@@ -120,6 +120,28 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     speaking = false;
     reading = null;
   }
+  async function updateIcon(job) {
+    if (job !== microphone || job.painting) return;
+    const stop = el("#stop");
+    const failed = stop.hasAttribute("data-failed") && stop.dataset.run !== job.previousFailure;
+    const needsPanel = active || failed || occupied() || document.querySelector(
+      'dialog[open], #hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
+      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
+    const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
+      busy() || !stop.hidden || job.finishing ? "working" : "listening";
+    if (state === job.state) return;
+    job.painting = true;
+    job.compact = true;
+    try {
+      if (!await bridge.request("voice", state)) return stopVoice();
+      job.state = state;
+      job.compact = state !== "off";
+    } catch {
+      if (job === microphone) stopVoice();
+    } finally {
+      job.painting = false;
+    }
+  }
   function stopVoice() {
     opening = false;
     silence();
@@ -127,6 +149,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     microphone = null;
     choose.hidden = !canShare || !!active;
     if (job) {
+      clearInterval(job.icon);
+      if (job.compact) void bridge.request("voice", "off");
       job.abort.abort();
       job.stream?.getTracks().forEach(track => track.stop());
       job.processor?.disconnect();
@@ -206,6 +230,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
           stopVoice();
           return showMessagePopup(text);
         }
+        if (/^(?:stop|end|exit) voice(?: chat| mode)?[.!]?$/i.test(text)) return stopVoice();
         if (job.mode?.exit.test(text)) {
           job.mode = null;
           choose.hidden = !canShare;
@@ -293,12 +318,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       localize("Finish your draft or resume sharing first."));
     window.speechSynthesis?.getVoices();
     opening = true;
-    if (!await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself."), localize("Start voice chat")) || !opening || offscreen()) {
+    if (!await showMessagePopup(localize("Speak in short turns. A floating icon replaces the panel. Click it or say “End voice” to stop. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself."), localize("Start voice chat")) || !opening || offscreen()) {
       opening = false;
       return;
     }
     opening = false;
     const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0};
+    job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voice.textContent = localize("End voice");
     voice.setAttribute("aria-pressed", "true");
     caption.hidden = false;
@@ -314,7 +340,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       context.createMediaStreamSource(stream).connect(processor);
       processor.connect(context.destination);
       await context.resume();
-      if (microphone === job) caption.textContent = listeningLabel(job);
+      if (microphone === job) {
+        caption.textContent = listeningLabel(job);
+        if (!active) {
+          job.icon = setInterval(() => void updateIcon(job), 150);
+          void updateIcon(job);
+        }
+      }
     } catch {
       if (microphone === job) {
         stopVoice();
@@ -323,7 +355,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
   };
   new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
-  document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !microphone?.compact) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
   return {end, silence, task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};

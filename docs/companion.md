@@ -11,9 +11,14 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
   Use **Pause** to keep the selection or **Stop sharing** to discard it.
   After a move, resize or title change, stop and select the window again.
 - **Voice chat.** Start with an empty draft, confirm and speak in short turns.
-  Pause for about a second to send. Watch the transcript as you speak.
-  The mic pauses during final transcription. Wait for **Listening** before
-  starting the next request.
+  A floating Reflexio icon replaces the chat while you speak. A slowly pulsing
+  gold ring means listening, a rotating violet ring means working, and a mint
+  pulse means speaking. Reduced motion keeps the colors without animation.
+  Pause for about a second to submit a turn. Wait for gold before speaking again.
+  Say “End voice”, click the icon, or use **⌘⇧J** to end voice chat. Stopping
+  voice input does not cancel work already underway. Approvals and dialogs
+  bring the panel back. If you started with a shared window, the preview stays
+  visible in the panel.
   With a matching local system voice, replies play aloud. Speaking again
   interrupts playback. During a task the next utterance redirects it.
   Use headphones to avoid feedback. **End voice** discards unfinished audio.
@@ -99,7 +104,7 @@ separates locating and showing a target from acting on it.
 Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
 account in the first account slot. Allow mail.google.com for this task if
 prompted. Start **Voice chat** without sharing a window. Keep the Chrome task
-tab selected. Wait for **Gmail · Listening** between instructions.
+tab selected. Wait for the gold ring between instructions.
 
 1. “Open Chrome and go to Gmail. Compose a new email.”
 2. “Address it to myself. The subject is Trip checklist. The body is Pack a raincoat.”

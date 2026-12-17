@@ -4137,7 +4137,10 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page = chat_page
     page.add_init_script("""
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
-        request: async () => true};
+        request: async (action,state) => {
+          if(action==="voice") window.iconState=state;
+          return true;
+        }};
       window.AudioContext = class {
         createScriptProcessor() {return window.proc = {connect(){}, disconnect(){}}}
         createMediaStreamSource(){return {connect(){}}}
@@ -4162,6 +4165,15 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     voice.click(timeout=3000)
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
+    page.wait_for_function("window.iconState === 'listening'")
+    page.evaluate("speechSynthesis.speaking=true")
+    page.wait_for_function("window.iconState === 'speaking'")
+    page.evaluate(
+        "speechSynthesis.speaking=false;document.querySelector('#hostApproval').hidden=false"
+    )
+    page.wait_for_function("window.iconState === 'off'")
+    page.evaluate("document.querySelector('#hostApproval').hidden=true")
+    page.wait_for_function("window.iconState === 'listening'")
     words = iter(["Tentative", "Final message", "Change course", "Too late", "Keep both"])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
@@ -4172,6 +4184,30 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
 
     session = Session(page.evaluate("localStorage.session"))
+    # An approved task preview can arrive while only the voice icon is visible.
+    page.route(
+        "**/preview/demo", lambda route: route.fulfill(body=b"frame", content_type="image/png")
+    )
+
+    def with_preview(route):
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            json=[
+                *response.json(),
+                {
+                    "kind": "live_frame",
+                    "data": {"key": "demo", "app": "Notes", "operation": "inspect"},
+                },
+            ],
+        )
+
+    page.route("**/" + session.id, with_preview)
+    page.wait_for_function("window.iconState === 'off'", timeout=4000)
+    expect(page.locator("#previewDock")).to_be_visible()
+    page.unroute("**/" + session.id, with_preview)
+    page.wait_for_function("window.iconState === 'listening'", timeout=4000)
+    expect(page.locator("#previewDock")).to_be_hidden()
     session.add("next", "started", {})
     session.add("next", "user", "Original")
     session.write_draft("Old answer.")
@@ -4191,6 +4227,15 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("next", "assistant", "New answer.")
     session.add("next", "finished", "complete")
     page.wait_for_function("spoken.join('').includes('New answer.')", timeout=4000)
+    session.add("failed", "started", {})
+    session.add("failed", "user", "Try a task")
+    session.add("failed", "finished", "LimitsExceeded")
+    page.wait_for_function("window.iconState === 'off'", timeout=4000)
+    expect(page.get_by_text("Task stopped", exact=True)).to_be_visible()
+    voice.click()
+    voice.click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    page.wait_for_function("window.iconState === 'listening'", timeout=4000)
     session.add("later", "started", {})
     session.add("later", "user", "Another request")
     expect(page.locator("#stop")).to_be_visible()
@@ -4225,7 +4270,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.get_by_text("Please pause between requests.", exact=False)).to_be_visible()
     page.locator("dialog[open] button").last.click()
     expect(caption).to_be_hidden()
-    expect(page.locator("section[data-kind=user]")).to_have_count(4)
+    expect(page.locator("section[data-kind=user]")).to_have_count(5)
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
@@ -4240,7 +4285,9 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.get_by_text("Cancel", exact=True).filter(visible=True).click()
     expect(caption).to_be_hidden()
     # Only final microphone submissions carry the ephemeral Gmail mode.
-    words = iter(["Open Chrome and go to Gmail.", "Compose a new email.", "Exit Gmail mode."])
+    words = iter(
+        ["Open Chrome and go to Gmail.", "Compose a new email.", "Exit Gmail mode.", "End voice."]
+    )
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
 
     def accept(route):
@@ -4276,6 +4323,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.locator("#stop")).to_be_visible()
     page.evaluate("blocks(3,.3)")
     expect(caption).to_have_text("Gmail · Working…")
+    page.wait_for_function("window.iconState === 'working'")
     session.add("pending", "finished", "complete")
     expect(page.locator("#stop")).to_be_hidden()
     page.evaluate("blocks(3,.3);blocks(8,0)")
@@ -4290,7 +4338,9 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(caption).to_have_text("Gmail · Listening…")
     page.evaluate("blocks(4,.3);blocks(7,0)")
     expect(caption).to_have_text("Listening…")
-    voice.click()
+    page.evaluate("blocks(4,.3);blocks(7,0)")
+    expect(caption).to_be_hidden()
+    assert page.evaluate("window.iconState") == "off"
     page.unroute("**/send")
     page.evaluate("""() => {navigator.mediaDevices.getUserMedia = () =>
         new Promise(resolve => window.ready = () =>
