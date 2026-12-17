@@ -1,0 +1,143 @@
+"""A voice-controlled, self-addressed draft in the foreground Chrome task tab."""
+
+import re
+
+URL = "https://mail.google.com/mail/u/0/"
+SEND = re.compile(
+    r"(?:please[, ]+)?(?:send (?:it|(?:the |this |my )?(?:e-?mail|message|draft))|"
+    r"(?:press|click|hit) (?:the )?send(?: button)?|send)(?:,? please)?[.!]?",
+    re.I,
+)
+
+PROMPT = """Extract a single Gmail UI edit from speech. Return only JSON.
+Use {"open":true} to open Gmail, {"compose":true} for a new message. Include
+"open":true if asked to open Chrome or Gmail. Combine these with optional edits:
+"self":true ONLY if explicitly addressed to myself, "subject":"...", "body":"..."
+to set or replace plain text, or "append":"..." to add text. Preserve dictated words.
+Restore sentence punctuation and capitalization from
+speech, respecting explicit sentence counts. Do not include the instruction itself.
+Never invent fields. For other recipients, sending, unclear
+instructions or unsupported requests return {}. No other keys."""
+
+
+def command(text, ask):
+    if SEND.fullmatch(text.strip()):
+        return {"send": True}
+    edit = ask(
+        [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}], "task_parse"
+    )
+    if not edit or set(edit) - {"open", "compose", "self", "subject", "body", "append"}:
+        return {}
+    for key, value in edit.items():
+        if key in {"open", "compose", "self"}:
+            if value is not True:
+                return {}
+        elif not isinstance(value, str) or not value.strip() or len(value) > 5000:
+            return {}
+    if "body" in edit and "append" in edit:
+        return {}
+    return edit
+
+
+def run(text, ask, paired):
+    if not paired:
+        return "Connect Chrome in Browser settings, then ask me to open Gmail again."
+    edit = command(text, ask)
+    if not edit:
+        return (
+            "I can edit a plain text email to yourself. Give one edit or a separate send command."
+        )
+    try:
+        return paired({"op": "open" if edit.get("open") else "inspect", "url": URL, "edit": edit})[
+            0
+        ]
+    except ValueError as exc:
+        return f"Check the Gmail tab before trying again. {exc}"
+
+
+# Only the service selects this operation. The model supplies data, never page code.
+OPERATION = r"""async (page, input) => {
+  const {voice, edit} = input;
+  const key = Symbol.for("reflexio.voice.mail");
+  const result = reply => ({reply});
+  const changed = () => result("The draft changed. Please check Gmail. I stopped.");
+  const current = () => page.url().startsWith("https://mail.google.com/mail/u/0/");
+  if (!current()) return changed();
+  const compose = page.locator('[gh="cm"][role="button"]');
+  await compose.waitFor({timeout:15000});
+  const dialogs = page.locator('[role="dialog"]')
+    .filter({has:page.locator('input[name="subjectbox"]')});
+  let state = page[key];
+  if (edit.compose) {
+    if (await dialogs.count()) return result("There is already a draft open. Please check Gmail.");
+    await compose.click({timeout:3000});
+    await dialogs.waitFor({timeout:5000});
+    state = page[key] = {voice, node:await dialogs.elementHandle()};
+  }
+  if (edit.open && Object.keys(edit).length === 1) return result("Gmail is open.");
+  if (!state || state.voice !== voice || await dialogs.count() !== 1 ||
+      !await dialogs.evaluate((el,node)=>el===node,state.node)) return changed();
+  const root = dialogs;
+  const subject = root.locator('input[name="subjectbox"]');
+  const body = root.locator('[aria-label="Message Body"][contenteditable=true]');
+  const account = await page.locator('a[aria-label*="Google Account"]').first()
+    .getAttribute("aria-label",{timeout:3000});
+  const email = account?.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]+/)?.[0];
+  if (!email) return result("I could not verify your Gmail account.");
+  const read = () => root.evaluate(el=>({
+    // Gmail renders both an editable chip and a collapsed summary for the same address.
+    recipients:[...new Set([...el.querySelectorAll('[data-hovercard-id],[email]')]
+      .flatMap(n=>[n.getAttribute("data-hovercard-id"),n.getAttribute("email")]).filter(Boolean))],
+    from:el.querySelector('input[name=from]')?.value,
+    attachments:el.querySelectorAll('[download_url], [aria-label^="Remove attachment"]').length,
+    pending:[...el.querySelectorAll('input[role=combobox]')].some(n=>n.value),
+    subject:el.querySelector('input[name=subjectbox]').value,
+    body:el.querySelector('[aria-label="Message Body"][contenteditable=true]').innerText.trim(),
+    // Gmail wraps plain text in divs on autosave. Reject embedded content.
+    rich:!!el.querySelector('[aria-label="Message Body"][contenteditable=true] :is(a,img,video)')
+  }));
+  const before = await read();
+  const matches = fields => JSON.stringify(fields)===JSON.stringify(state.review);
+  const self = fields => fields.recipients.length===1 && fields.recipients[0]===email;
+  const valid = fields => !fields.pending && !fields.attachments && !fields.rich &&
+    (fields.from===email || fields.from?.endsWith("<"+email+">"));
+  if (!current() || !valid(before) || (state.review && !matches(before)) ||
+      (before.recipients.length && !self(before))) return changed();
+  if (edit.send) {
+    if (!state.dictated || !matches(before) || !self(before) || !before.subject || !before.body)
+      return result("Please set yourself as recipient, a subject and a body first.");
+    const send = root.locator('[role=button][data-tooltip^="Send "][data-tooltip*="Enter"]');
+    const sent = page.getByText("Message sent",{exact:true});
+    if (await sent.isVisible() || !await send.isVisible() ||
+        !await page.evaluate(()=>document.hasFocus()))
+      return result("Keep the Gmail tab selected and check the Send button.");
+    const button = await send.elementHandle({timeout:1500});
+    if (!matches(await read()) || !current() ||
+        !await button.evaluate((el,node)=>node.contains(el),state.node)) return changed();
+    delete page[key];
+    await button.click({timeout:2500});
+    try {
+      await sent.waitFor({timeout:6000});
+    } catch {
+      return result("I could not confirm delivery. Check Sent before trying again.");
+    }
+    return result("Gmail confirmed the message was sent.");
+  }
+  if (edit.self && !self(before)) {
+    const to = root.locator('input[aria-label="To recipients"]');
+    await to.fill(email,{timeout:3000});
+    await to.press("Enter");
+    await root.locator('[data-hovercard-id]').first().waitFor({timeout:3000});
+  }
+  if (edit.subject) await subject.fill(edit.subject);
+  const next = edit.append ? [before.body,edit.append].filter(Boolean).join(" ") : edit.body;
+  if (next) await body.fill(next);
+  const after = await read();
+  if (!current() || !valid(after) || ((edit.self || self(before)) && !self(after)) ||
+      after.subject !== (edit.subject ?? before.subject) || after.body !== (next ?? before.body))
+    return changed();
+  state.review = after;
+  if (next) state.dictated = true;
+  return result(Object.keys(edit).every(k=>["open","compose"].includes(k)) ?
+    "Your new Gmail draft is open." : "Updated the draft. Please review it in Gmail.");
+}"""

@@ -48,6 +48,7 @@ from reflexio_agent.tools import (
     reusable,
     tasks,
     vault,
+    voice_mail,
 )
 from reflexio_agent.tools.browser import Browser, PlaywrightError, failure
 from reflexio_agent.tools.shell import shell
@@ -670,6 +671,7 @@ def run(
                 prompt=browser.prompt,
                 check=check,
                 pairing=chrome_pairing,
+                **({"voice": capabilities.voice_gmail} if capabilities.voice_gmail else {}),
                 show_frame=capabilities.show_frame,
             )
         else:
@@ -854,6 +856,15 @@ def run(
                             on_write_error=lambda reason: event("learning_warning", reason),
                         )
                     )
+                elif capabilities.voice_gmail:
+                    event("user", message)
+                    record = event("tool_started", "browser")
+                    output = voice_mail.run(message, requests.ask, browser.paired)
+                    event(
+                        "tool_result", {"tool": "browser", "call": record["id"], "result": output}
+                    )
+                    check()
+                    event("assistant", output)
                 else:
                     event("user", message)
                     if document:

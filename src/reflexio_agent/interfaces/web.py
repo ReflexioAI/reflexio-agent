@@ -168,7 +168,14 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
-    "/send": {**SESSION_ID, "share?": str, "text": str, "document?": str, "document_data?": str},
+    "/send": {
+        **SESSION_ID,
+        "voice_gmail?": str,
+        "share?": str,
+        "text": str,
+        "document?": str,
+        "document_data?": str,
+    },
     "/retry": {**SESSION_ID, "reply": str},
     "/undo-skill": {"id": str, "event": str},
     "/stop": SESSION_ID,
@@ -1029,6 +1036,17 @@ def serve(
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
             live = None
+            voice_gmail = args.get("voice_gmail", "")
+            if voice_gmail and (
+                not self.local()
+                or not mac_apps
+                or not self.access().administer
+                or not re.fullmatch("[0-9a-f-]{36}", voice_gmail)
+                or image
+                or document
+                or args.get("share")
+            ):
+                return self.reply(403, {})
             if share_key := args.get("share"):
                 if (
                     not self.local()
@@ -1133,7 +1151,10 @@ def serve(
                 else "",
                 html_preview=True,
                 live=live,
-                steering=Steering() if access.administer and self.local() else None,
+                voice_gmail=voice_gmail,
+                steering=Steering()
+                if not voice_gmail and access.administer and self.local()
+                else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
                 paired_chrome=chrome,

@@ -18,6 +18,7 @@ from playwright._impl._driver import compute_driver_executable
 from reflexio_agent.configuration.permissions import PermissionRules, website_origin
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
+from reflexio_agent.tools import voice_mail
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -255,10 +256,11 @@ class Bridge:
 
     def document(self, op, **args):
         data = json.dumps({**args, "op": op})
+        operation = voice_mail.OPERATION if op == "voice_mail" else DOCUMENT_OPERATION
         report = self.tool(
             "browser_run_code_unsafe",
             truncate=False,
-            code=f"async page => ({DOCUMENT_OPERATION})(page, {data})",
+            code=f"async page => ({operation})(page, {data})",
             _meta={"json": True},
         )
         value = json.loads(json.loads(report)["result"])
@@ -388,7 +390,16 @@ class Chrome:
             raise ValueError(f"Chrome website blocked in Settings: {site}")
 
     def act(
-        self, session, args, *, granted=None, prompt=None, check=None, pairing=None, show_frame=None
+        self,
+        session,
+        args,
+        *,
+        granted=None,
+        prompt=None,
+        check=None,
+        pairing=None,
+        show_frame=None,
+        voice="",
     ):
         if pairing is None:
             pairing = self.pairing
@@ -396,7 +407,7 @@ class Chrome:
             granted = set()
         while True:
             try:
-                return self._act(session, args, granted, check, pairing, show_frame)
+                return self._act(session, args, granted, check, pairing, show_frame, voice)
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
@@ -416,7 +427,7 @@ class Chrome:
                 if site not in self.conversation_sites.get(session, ()):
                     raise WebsiteApproval(site, inspect=inspect)
 
-    def _act(self, session, args, granted, check, pairing, show_frame):
+    def _act(self, session, args, granted, check, pairing, show_frame, voice=""):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
@@ -446,6 +457,13 @@ class Chrome:
                     state = tab.document("open", target=args["url"])
                 else:
                     state = tab.document("location")
+                if voice:
+                    if not state["url"].startswith(voice_mail.URL):
+                        raise ValueError("Open Gmail in Chrome and check the signed-in account.")
+                    self.authorize(session, website_origin(state["url"]), granted)
+                    if check:
+                        check()
+                    return tab.document("voice_mail", voice=voice, edit=args["edit"])["reply"], None
                 tree = self._observe(session, tab, state, granted)
                 if op in {"click", "fill", "scroll"}:
                     if state["url"] == "about:blank":

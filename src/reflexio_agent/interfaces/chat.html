@@ -2383,7 +2383,9 @@
         scrollToLatest();
       }
       try {
+        const gmail = companion?.gmail();
         const message = await attachments.message(text);
+        if (gmail) message.voice_gmail = gmail;
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
