@@ -10,6 +10,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   }];
   let selection, active, microphone, reading, speaking = false, opening = false;
   const request = (action, params = {}) => post("/window-share", {action, ...params});
+  // An inline editor on a hidden page may still have the open attribute.
+  const dialogOpen = () => [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.getClientRects().length);
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
   const offscreen = () => (document.hidden && !microphone?.compact) || el("#chat").hidden || el("#companionBar").hidden;
 
@@ -124,8 +126,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (job !== microphone || job.painting) return;
     const stop = el("#stop");
     const failed = stop.hasAttribute("data-failed") && stop.dataset.run !== job.previousFailure;
-    const needsPanel = active || failed || occupied() || document.querySelector(
-      'dialog[open], #hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
+    const needsPanel = active || failed || occupied() || dialogOpen() || document.querySelector(
+      '#hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
       '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
     const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
       busy() || !stop.hidden || job.finishing ? "working" : "listening";
@@ -226,7 +228,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       if (final && text) {
         const stop = el("#stop");
         if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
-            offscreen() || draft.value || occupied() || busy() || document.querySelector("dialog[open]")) {
+            offscreen() || draft.value || occupied() || busy() || dialogOpen()) {
           stopVoice();
           return showMessagePopup(text);
         }
@@ -369,5 +371,5 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   document.addEventListener("visibilitychange", () => { if (document.hidden && !microphone?.compact) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, confirmShortcut: () => confirmVoice(true), startShortcut: () => startVoice(true), task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, dialogOpen, confirmShortcut: () => confirmVoice(true), startShortcut: () => startVoice(true), task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

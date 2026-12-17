@@ -4201,10 +4201,16 @@ def test_global_voice_conversations(chat_page: Page):
     """)
     prepare_voice(page)
     page.wait_for_function("window.voiceKey === 'CommandOrControl+Shift+K'")
+    page.evaluate("""() => {
+      const hiddenPage = document.createElement("div");
+      hiddenPage.hidden = true;
+      hiddenPage.innerHTML = "<dialog open>Inactive editor</dialog>";
+      document.body.append(hiddenPage);
+    }""")
     draft = page.locator("#chat form textarea")
     draft.fill("Unsent")
     page.evaluate("pressVoice()")
-    expect(page.locator("dialog[open]")).to_contain_text("Finish your draft")
+    expect(page.locator("dialog[open]:visible")).to_contain_text("Finish your draft")
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Unsent")
     draft.fill("Previous conversation")

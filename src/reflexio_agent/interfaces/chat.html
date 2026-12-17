@@ -2479,7 +2479,7 @@
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
-        if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
+        if (resizing || el("#chat").hidden || companion.dialogOpen()) return;
         const open = bar.hidden;
         resizing = true;
         try {
@@ -2495,7 +2495,7 @@
       let launching = false;
       if (!el("#liveVoice").hidden) voiceChat = async () => {
         if (companion.listening()) return companion.end();
-        if (launching || resizing || document.querySelector("dialog[open]")) return;
+        if (launching || resizing || companion.dialogOpen()) return;
         launching = true;
         try {
           const view = chatView;
@@ -2509,6 +2509,7 @@
           if (!await companion.confirmShortcut() || blocked() || chatView !== view ||
               bar.hidden || document.hidden || el("#chat").hidden) return;
           await select("");
+          if (chatView !== view + 1 || id || companion.dialogOpen()) return;
           await companion.startShortcut();
         } finally {
           launching = false;
@@ -2545,7 +2546,7 @@
       }
       let escapeAt = -Infinity;
       window.addEventListener("keydown", event => {
-        if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
+        if (bar.hidden || event.repeat || companion.dialogOpen()) return;
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
           if (!companion.listening()) composer.toggleDictation();
