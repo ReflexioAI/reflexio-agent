@@ -72,6 +72,9 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
     if provider == "chatgpt" and values["base_url"] != "https://api.openai.com/v1":
         raise ValueError("ChatGPT sign-in requires the official OpenAI API endpoint")
     values["calls"] = max(1, int(values["calls"]))
+    # A configured request limit is always a hard ceiling, including visual turns.
+    explicit = "calls" in config or os.getenv("REFLEXIO_CALLS") or env.get("REFLEXIO_CALLS")
+    values["visual_reserve"] = 0 if explicit else 12
     return values
 
 

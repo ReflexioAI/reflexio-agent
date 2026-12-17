@@ -386,6 +386,41 @@ def test_revalidate_after_prompt(desktop, monkeypatch):
 
 
 @pytest.mark.unit
+def test_only_visual_actions_with_new_frames_use_bounded_default_reserve(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import settings
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({})
+    requests = SimpleNamespace(config=config, left=4, check=Mock())
+    env = Environment(
+        Mock(path=tmp_path),
+        Mock(return_value={"id": "test"}),
+        requests,
+        Mock(),
+        Mock(),
+        workspace=tmp_path,
+        capabilities=Capabilities(app_access=True),
+    )
+    env.computer = Mock()
+
+    def action(**result):
+        env.computer.execute.return_value = result
+        env.execute({"tool": "computer", "args": {}})
+
+    action(frame="screenshot")
+    action(delivered=True, observation_error="closed")
+    assert requests.left == 4
+    action(frame="changed", delivered=False)
+    assert requests.left == 5
+    for i in range(15):
+        action(frame=str(i), delivered=True)
+    assert requests.left == 16
+    assert settings({"calls": 12})["visual_reserve"] == 0
+    monkeypatch.setenv("REFLEXIO_CALLS", "8")
+    assert settings({})["visual_reserve"] == 0
+
+
+@pytest.mark.unit
 def test_local_only_and_private_results(desktop, tmp_path):
     event = Mock(return_value={"id": "test"})
     env = Environment(
