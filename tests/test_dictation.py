@@ -179,7 +179,14 @@ def test_live_preview_cancel_learn_and_external_insertion(chat_page):
 
 
 @pytest.mark.browser
-def test_companion_icon_starts_selected_input_and_releases_on_close(chat_page):
+def test_companion_icon_starts_selected_input_and_releases_on_close(
+    chat_page, tmp_path, monkeypatch
+):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     page.add_init_script("""(() => {
       localStorage.microphone="chosen";
@@ -243,7 +250,24 @@ def test_companion_icon_starts_selected_input_and_releases_on_close(chat_page):
     approval.evaluate("node => node.remove()")
     page.evaluate("toggle()")
     expect(icon).to_have_attribute("data-phase", "listening")
+    identity = str(uuid4())
+    session = Session(identity)
+    session.add("failed", "started", {})
+    session.add("failed", "user", "Test failure")
+    session.add("failed", "finished", "Request budget exhausted")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Test failure"}))
+    page.route("**/send", lambda route: route.fulfill(json=identity))
+    page.evaluate("""() => {
+        for(let i=0;i<10;i++) proc.onaudioprocess({
+          inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(i<3?0.4:0)}
+        });
+    }""")
+    expect(page.locator("section[data-kind=finished]")).to_be_visible()
+    expect(icon).to_be_hidden()
+    page.evaluate("toggle()")
+    page.evaluate("toggle()")
+    expect(icon).to_have_attribute("data-phase", "listening")
     page.evaluate("micTrack.dispatchEvent(new Event('ended'))")
     expect(icon).to_be_hidden()
     expect(page.locator("dialog[open]")).to_contain_text("Microphone disconnected")
-    assert page.evaluate("stops") == 3
+    assert page.evaluate("stops") == 4

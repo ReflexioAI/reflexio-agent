@@ -147,6 +147,11 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (prompt?.data !== reading.prompt) return;
     if (reading.run && reading.run !== run) return silence();
     reading.run = run;
+    if (rows.some(row => row.run === run && row.kind === "finished" && row.data !== "complete")) {
+      silence();
+      icon?.dispatchEvent(new Event("reveal"));
+      return;
+    }
     const final = rows.findLast(row => row.kind === "assistant" && row.run === run);
     // A correction may reach the journal just before the superseded draft clears.
     const delegated = rows.some(row => row.run === run && row.kind === "tool_started" &&
