@@ -276,15 +276,20 @@ app.whenReady().then(async () => {
         return true;
       }
       if (action === "cancel") { forgetDestination(); return true; }
-      if (!destination || action !== "insert" || typeof value !== "string" || !value.trim() || value.length > 16000) return false;
+      if (!destination || action !== "insert") return false;
       const target = destination;
-      const choice = await dialog.showMessageBox(win, {
-        message: "Insert text into " + target.name + "?", detail: value, buttons: ["Insert", "Cancel"], cancelId: 1
-      });
-      if (target !== destination || choice.response !== 0) return false;
-      destination = undefined;
-      target.child.stdin.end(value);
-      return target.result;
+      try {
+        if (typeof value !== "string" || !value.trim() || value.length > 16000) return false;
+        const choice = await dialog.showMessageBox(win, {
+          message: "Insert text into " + target.name + "?", detail: value, buttons: ["Insert", "Cancel"], cancelId: 1
+        });
+        if (target !== destination || choice.response !== 0) return false;
+        target.child.stdin.end(value);
+        destination = undefined;
+        return target.result;
+      } finally {
+        if (target === destination) forgetDestination();
+      }
     });
     win.once("closed", () => { forgetDestination(); ipcMain.removeHandler("reflexio:insert"); });
   }
@@ -294,7 +299,8 @@ app.whenReady().then(async () => {
     if (opening || interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
     let target;
     // Stopping from a different foreground app must preserve the original AX selection.
-    if (offerInsertion && !recording && !destination && !win.isFocused()) {
+    if (offerInsertion && !recording && !win.isFocused()) {
+      if (destination) return;
       opening = true;
       try { target = await captureDestination(); }
       catch { target = ""; }

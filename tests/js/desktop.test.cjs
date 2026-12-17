@@ -628,6 +628,12 @@ test("Mac insertion requires an opted-in shortcut, an editable target and native
   dialog.showMessageBox = async () => ({response:1});
   assert.equal(await insert(event, "insert", "hold"), false);
   assert.equal(inserted, undefined);
+  assert.equal(child.kill.mock.callCount(), 1);
+  assert.equal(await insert(event, "insert", "stale"), false);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  await press();
+  assert.equal(execFile.mock.callCount(), captures + 1);
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
   dialog.showMessageBox = async () => ({response:0});
   assert.equal(await insert(event, "insert", "reviewed"), true);
   assert.equal(inserted, "reviewed");
