@@ -1,6 +1,8 @@
 # Development
 
-See [the design and implementation plan](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
+[Live tests](#live-testing) · [Documentation](#maintaining-the-guides) · [Locales](#interface-locales) · [Mac preview](#mac-desktop-preview) · [Lean builds](#lean-builds)
+
+See [the architecture guide](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
 
 ```sh
 uv sync --locked
@@ -30,11 +32,6 @@ uv run --locked python tests/check_python_coverage.py coverage.json
 npm run check
 npm run coverage
 ```
-
-The repository file check validates YAML, TOML, JSON, SVG, and the shell
-installer. It also checks whitespace, final newlines, file sizes, and Python
-debug statements. Install the optional Git hook with
-`uv run --locked pre-commit install` to run these checks on staged files.
 
 | Scope | Python | JavaScript |
 | --- | --- | --- |
@@ -72,6 +69,28 @@ agent loop, and user interactions.
    and pass or fail status. Omit secrets and private data. If a case is
    blocked, state what prevented it and what remains unverified before merge.
 
+### Dictation checks
+
+Use the [speech cases](dictation-cases.jsonl) in a disposable profile.
+Replay synthetic 16 kHz mono PCM16 audio with one model or language change
+at a time. Separate cold start from warm latency and device recordings from
+synthetic results. Check names, numbers, negation and mixed languages.
+Silence should leave the draft unchanged. Cancel during preview and check
+that late text cannot overwrite a draft. Test Watch and Mac insertion on
+real devices with disposable content.
+
+## Maintaining the guides
+
+Keep installation and navigation in the [README](../README.md). Give each
+workflow one home and link to it. Document decisions, permissions, recovery
+and examples that a reader cannot get from `--help` or a source file.
+Keep rollout plans, benchmark snapshots and live results in issues or PRs.
+
+When behavior changes, check labels and commands against the running client.
+Follow relative links, including section anchors, after moving content.
+Markdown under `src/` can be runtime input. Treat prompt edits as behavior
+changes and follow [live testing](#live-testing).
+
 ## Platform settings
 
 Settings pages depend on the host and the client. `tests/test_linux_settings.py`
@@ -103,8 +122,6 @@ exercise them:
    without a keyring, confirm `service start --session-key` works.
 5. Choose a notes folder with the native folder dialog, and dictate with a
    USB or Bluetooth microphone.
-
-[Back to the quickstart](../README.md)
 
 ## Interface locales
 

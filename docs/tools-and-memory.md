@@ -1,5 +1,7 @@
 # Tools, skills and memory
 
+[Host commands](#approved-commands-on-the-service-computer) · [Chrome](#browser-access) · [Memory](#learning-memories-and-skills) · [Terminal jobs](#terminal-jobs) · [Delegation](#delegating-to-specialists)
+
 ## Coding sandbox
 
 For coding, start Docker. The first coding task downloads the sandbox image automatically. Ask the agent to write a program and run its tests. Regular shell work persists in `.internal/workspaces/<session-id>/` inside the data directory until the conversation is deleted. Copy the files you want to work on into that workspace. Each shell command runs in an unprivileged, network-disabled container with one CPU and 256 MiB of memory. The task workspace runs in bounded tmpfs. Up to 8 MiB of regular files and 512 entries are persisted after execution. Linux with Docker is the tested configuration.
@@ -92,7 +94,25 @@ its original list of saved JSON and temporary names.
 
 ## Browser access
 
-Desktop and web chat can request browser access to a site during a turn. The terminal uses the HTTP(S) origins in configuration. Include any required resource origins there. The browser returns an accessibility snapshot and screenshot after each action. [Browser access and sign-in](chat.md#use-a-website)
+Chat can request [isolated browser access](chat.md#use-a-website) per site.
+Terminal browsing uses `browser_origins` in the profile. Include required
+resource origins.
+
+### Connect Chrome
+
+1. On the host, open **Settings → Browser** and install the linked Playwright
+   extension in the signed-in profile.
+2. Copy the extension’s entire `PLAYWRIGHT_MCP_EXTENSION_TOKEN=…` line.
+   Paste it into Settings and choose **Connect Chrome**. The host tests the
+   connection before saving the token in its credential store.
+3. If the wrong profile opens, use the last folder of **Profile Path** from
+   `chrome://version` under **Chrome profile**. Choose **Test connection**.
+4. Keep the dedicated task tab selected and the window open during actions.
+   Use **Manage connection → Disconnect Chrome** to return to isolated browsing.
+
+In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for paired Chrome. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the Chrome pairing changes. An effective block takes precedence over an earlier temporary approval.
+
+Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in Chrome before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use Chrome's normal networking.
 
 ## Chat commands
 
@@ -111,18 +131,24 @@ Type `/` in desktop or web chat to browse commands and installed skills. Hover o
 
 ## Learning memories and skills
 
-Reflexio can remember durable facts you share in a follow-up. For example, when you provide a home address in response to a weather question, it can save the city or postal code for future weather chats.
+| What to keep | Example | Where to review it |
+| --- | --- | --- |
+| Memory | “I prefer vegetarian meals.” | `memory/<name>.md` |
+| Skill or standing rule | “Always give the answer before the explanation.” | `skills/<name>/SKILL.md` |
 
-Memory and skills have separate jobs. Memory records what is true about you and your world, such as your home city, your work or your food preferences. Skills record what the agent should do: procedures you teach and behavior rules from your corrections or lasting instructions, such as “always give me the answer before the explanation”. A learning is saved in one place, never both.
+After a successful reply, remaining model budget can fund automatic
+extraction. Interactive clients queue it in the background. One-shot `ask`
+waits for it. Kimi Code skips automatic learning. Use `/extract` to request
+a pass explicitly. An abrupt shutdown can interrupt queued work.
 
-Desktop, web and interactive terminal chat queue automatic extraction after a successful reply when request budget remains. You can send another message while the worker processes the previous turn. Jobs run in order within each process and drain on graceful shutdown. An abrupt process exit can interrupt pending work. Use `/extract` to process the conversation explicitly. One-shot `ask` waits for extraction before exiting. Automatic extraction failures are recorded in the session journal and service log. It saves extracted memories directly to `~/.reflexio-agent/memory/<name>.md`. Before replacing or removing a note, extraction keeps its previous Markdown in `.internal/history/memory/<name>/`. To restore a version, copy it back to the note. For example, `/show memory/food-preferences` displays the active Markdown and `/undo memory/food-preferences` reverses the last recorded write, including creation or deletion. Undo checks for later edits. Search ranks names and full bodies of memory notes and skills using SQLite FTS5 and BM25. Extracted skills are installed directly under `skills/<name>/SKILL.md`. Skills can link to local text resources. User edits, installs and rollbacks are visible to subsequent runs. Sessions record the versions of active entries. Avoid storing sensitive task inputs in notes. The local journal and screenshot files contain private task data.
+Learned changes take effect on subsequent runs. Use `/show ID` to inspect
+a change and `/undo ID` to reverse it. For example, `/undo memory/food-preferences`
+checks for newer edits before restoring the previous version. Older Markdown
+lives in `.internal/history/memory/<name>/`. Removing a memory leaves the
+[original conversation](chat.md#search) intact.
 
-Teach a repeatable procedure, or tell the agent how it should behave from now on, to create a skill. Every model call, including delegated steps, receives your standing rules, so a rule such as “answer first” applies without you invoking it. Tell the agent to change or stop following a rule to replace or remove it.
-Learned skills install immediately, like memories. The chat shows each saved or
-removed skill with its change ID; use `/show ID` to read the change and
-`/undo ID` to restore the previous version. Invoke an installed skill and give
-feedback in a later message, then run `/tune` to revise it from that feedback.
-A change is skipped if the skill was edited while the agent was learning.
+Give feedback after using a skill, then run `/tune` to revise it. Concurrent
+edits invalidate stale proposals. Keep sensitive inputs out of reusable content.
 
 ### Multilingual memory search
 
@@ -162,18 +188,16 @@ reflexio-agent component import revised-weekly-review.json
 reflexio-agent component apply CANDIDATE-UUID
 ```
 
-[Back to the quickstart](../README.md)
-
 ## Approved commands on the service computer
 
-Start the service with `reflexio-agent service start`. In chat, open **Agent details** (the computer icon) to verify the host OS and whether host commands are enabled. Open chat
-and ask “Is Docker ready on this computer?” Review the host, directory and each
-argument in the banner above the composer. Choose **Run once** or **Decline** for each batch. **Terminal permissions** in **Settings → General** defaults to **Ask for approval**. Select **Workspace only** to keep commands in the isolated Docker workspace. The preference is saved in this browser and applies when you send a new message or regenerate a reply.
-The page remembers the key until you reload or close it. A batch runs in order and stops at the first unsuccessful command. Output is
-recorded in the conversation and sent to the configured model. Stop cancels the
-active foreground command. Each foreground host command has a 30-second limit.
-A verbose command can finish normally. Reflexio shows the last 8 KiB of host
-output or 64 KiB of workspace output and flags a shortened result.
+Commands run as your operating system user. Review the directory, arguments
+and scripts. The provider receives output, which also appears in chat history.
+
+| Settings → General | Behavior |
+| --- | --- |
+| Workspace only | Keep commands in the isolated Docker workspace. |
+| Ask for approval | Inspect each host batch. Choose **Run once** or **Decline**. The first failed command stops the batch. |
+| Review commands with AI | The provider reviews the request, arguments, directory and recent approvals. It can allow, block or ask. Unavailable reviews require human approval. |
 
 Desktop and local web chat can approve requests. On a phone use the paired
 HTTPS address described in the connection guide and enter the remote approval key printed by the host service. Plain HTTP chat can request a
@@ -211,18 +235,6 @@ to restore prompts. When only individual sessions have access, choose
 and is available for apps with a predefined identity. **Reset app rules**
 removes per-app exceptions, including blocks.
 
-For WeChat, name the installed copy and conversation, for example “Open
-WeChat 2 and summarize my chat with Alex over the last three days.” Reflexio
-recognizes WeChat.app and WeChat 2.app under /Applications. It reads the
-named chat in an open window or selects an exact visible match in recent
-chats. Otherwise Reflexio brings the main window forward and enters the
-exact name in an empty WeChat Search field. It checks the conversation
-heading before reading. Clear an existing search or open the chat yourself
-if the results are missing or ambiguous.
-Opening a chat can mark it read. Each history scroll brings the window
-forward. Coverage depends on messages loaded on this
-Mac. Voice call entries show duration only.
-
 When a local Mac action needs Accessibility, Reflexio opens that pane in
 System Settings once per turn. Some macOS versions call the pane **Device
 Control and Data Access**. Enable access for the app that started the
@@ -238,10 +250,6 @@ app is active. Some controls bring windows forward or open dialogs. Use Stop
 to cancel the remaining work. Controls, window references and screenshots are
 scoped to the current turn. Store reusable steps in skills using control names
 and fresh observations each time.
-
-In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for paired Chrome. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the Chrome pairing changes. An effective block takes precedence over an earlier temporary approval.
-
-Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in Chrome before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use Chrome's normal networking.
 
 ## Terminal jobs
 

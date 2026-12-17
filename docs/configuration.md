@@ -1,5 +1,7 @@
 # Accounts and configuration
 
+[Accounts](#choose-how-to-pay-for-the-model) · [Usage](#provider-usage) · [Instructions](#personal-instructions) · [Context](#working-context) · [Backups](#profile-storage) · [Calendars](#calendar-availability)
+
 ## Profile
 
 In **Settings → Profile**, enter a **Home address** or **Work address** and
@@ -15,9 +17,14 @@ See the form on [desktop](images/profile-addresses.png) and
 
 ## Choose how to pay for the model
 
-In desktop or web chat on the host, open **Settings → AI providers**. Choose **Connect ChatGPT** or **Add provider** to connect a provider for the first time. Use **Add account** to connect another login. Select a saved login and choose **Use this account** to switch. Open **Manage account** to change credentials or disconnect. Credentials set up through the CLI appear under **System default**. Paired devices can view the host’s current connections.
+On the host, open **Settings → AI providers**. Use **Connect ChatGPT** for
+a subscription or **Add provider** for a key. Choose **Save key and use**.
+For a second login choose **Add account**. Switch with **Use this account**
+and reconnect or disconnect under **Manage account**.
 
-Use these advanced commands to manage individual connections. The same provider powers web chat, terminal chat, tool decisions and memory extraction. To keep a selection across launches, set `provider` to the corresponding ID below in `~/.reflexio-agent/config.yaml`. Remove old `model` and `base_url` overrides from that file and your environment when switching providers.
+For terminal setup, run `reflexio-agent setup`. For scripted configuration,
+set `provider` in `config.yaml` or use `REFLEXIO_PROVIDER`. Remove stale
+`model` and `base_url` overrides when switching providers.
 
 | Use inside reflexio agent | One-time setup | Start chatting |
 | --- | --- | --- |
@@ -25,20 +32,18 @@ Use these advanced commands to manage individual connections. The same provider 
 | OpenAI API key | `REFLEXIO_PROVIDER=openai reflexio-agent key set` | `REFLEXIO_PROVIDER=openai reflexio-agent service start` |
 | Claude API key | `REFLEXIO_PROVIDER=anthropic reflexio-agent key set` | `REFLEXIO_PROVIDER=anthropic reflexio-agent service start` |
 
-For the following connections, choose **Add provider**, select the billing option,
-enter its key and choose **Save key and use**. Use **Default model** to change
-models. The CLI wizard is `reflexio-agent setup`. For example, use
-`REFLEXIO_PROVIDER=minimax-plan reflexio-agent key set` followed by
-`REFLEXIO_PROVIDER=minimax-plan reflexio-agent chat` for the MiniMax plan.
+Use the same key commands with these provider IDs. For example, run
+`REFLEXIO_PROVIDER=minimax-plan reflexio-agent key set` before starting
+`REFLEXIO_PROVIDER=minimax-plan reflexio-agent chat`.
 
-| Connection | Provider ID | Default model | Key source |
-| --- | --- | --- | --- |
-| MiniMax API | `minimax` | MiniMax-M3 | [MiniMax API](https://platform.minimax.io/docs/api-reference/text-openai-api) |
-| MiniMax Token Plan | `minimax-plan` | MiniMax-M3 | [Plan key](https://platform.minimax.io/subscribe/token-plan) starting with `sk-cp` |
-| GLM API | `glm` | glm-5.3-flash | [Z.AI](https://docs.z.ai/guides/vlm/glm-5.3-flash) |
-| DeepSeek API | `deepseek` | deepseek-flash | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) |
-| Kimi API | `kimi` | kimi-k3 | [Moonshot](https://platform.kimi.ai/docs/quickstart) |
-| Kimi Code | `kimi-code` | kimi-for-coding | [Membership key](https://www.kimi.com/en/help/kimi-code/membership-guide) |
+| Connection | Provider ID | Key source |
+| --- | --- | --- |
+| MiniMax API | `minimax` | [MiniMax API](https://platform.minimax.io/docs/api-reference/text-openai-api) |
+| MiniMax Token Plan | `minimax-plan` | [Plan key](https://platform.minimax.io/subscribe/token-plan) starting with `sk-cp` |
+| GLM API | `glm` | [Z.AI](https://docs.z.ai/guides/vlm/glm-5.3-flash) |
+| DeepSeek API | `deepseek` | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) |
+| Kimi API | `kimi` | [Moonshot](https://platform.kimi.ai/docs/quickstart) |
+| Kimi Code | `kimi-code` | [Membership key](https://www.kimi.com/en/help/kimi-code/membership-guide) |
 
 These connections use the international endpoints. API and plan keys are stored
 separately. A failed subscription request never retries against API billing.
@@ -54,7 +59,15 @@ Claude subscription login inside reflexio agent is unavailable. Anthropic reserv
 
 ## Provider usage
 
-Each provider icon shows its reported quota usage and time until reset. The bar prioritizes the weekly or secondary window, then the highest reported utilization. For ChatGPT, the host also checks the signed-in Codex CLI for a matching account’s plan quota. Sign in to Codex on the host with the same ChatGPT account and workspace to use this source. A signed-in host Codex CLI shares its quota meter automatically with the desktop and paired browsers. Use **Settings → AI providers → Show provider usage bar** to show or hide the footer on this device. The bar shows “Quota unavailable” when there is no verified reading. Click the strip to see all providers, then select one for its quota windows, locally recorded requests, and latest token count. ChatGPT’s account usage link is in its detail panel. Manual refresh also checks the selected ChatGPT account via its model catalog and uses any quota headers it returns. This sends no inference request. ChatGPT may expose plan-wide usage only in its account settings.
+Click the usage bar to see quota windows, local request counts and the latest
+token count. **Settings → AI providers → Show provider usage bar** controls
+visibility on this device. The bar prefers the weekly or secondary window,
+then the window with the highest usage.
+
+For ChatGPT, sign in to Codex on the host with the same account and workspace.
+Paired browsers can see the host quota too. Refresh checks the model catalog
+for quota headers without running inference. If you see **Quota unavailable**,
+open the account usage link in the ChatGPT details panel.
 
 ## Personal settings
 
@@ -89,7 +102,21 @@ delegated agents and workflow steps. Edits take effect on the next turn across d
 web and terminal. Personal instructions are sent to your configured chat model. Memory
 extraction and tuning use their own prompts.
 
-[Back to the quickstart](../README.md)
+## Working context
+
+Reflexio assembles each turn from the journal. It keeps recent exchanges
+together and selects earlier excerpts when space is tight. Missing details
+can still exist in history. Check mutable facts in Tasks or Notes. Control
+[cross-chat recall](chat.md#search) separately.
+
+| Problem | What to check |
+| --- | --- |
+| The server rejects long prompts | Set `context_window` in `config.yaml` to the serving limit in tokens (minimum 4096) and restart. Remove it to restore [model defaults](../src/reflexio_agent/context/budget.py). Estimates vary by tokenizer. |
+| A large result was shortened | The agent can page through it with `read_result` during that invocation. Save paths or message IDs for later use. Temporary references expire and cannot pass between workers. |
+| A turn seems to miss evidence | On the host enable **Settings → General → Context diagnostics**, reproduce the issue, then run `reflexio-agent context SESSION_ID`. Compare estimated pressure and selected sources with reported usage. |
+
+Diagnostics are off by default. They record metadata such as component names
+and message IDs in the local journal. Turning them off leaves existing records.
 
 ## Profile storage
 
