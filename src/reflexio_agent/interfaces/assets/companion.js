@@ -155,6 +155,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       clearInterval(job.icon);
       if (job.compact) void bridge.request("voice", "off");
       job.abort.abort();
+      void job.reader?.cancel().catch(() => {});
       job.stream?.getTracks().forEach(track => track.stop());
       job.processor?.disconnect();
       void job.context?.close();
@@ -316,6 +317,40 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     } else if (!job.pending && job.blocks.length % 12 === 0) void transcribe(job, false);
   }
 
+  // Creating an output AudioContext can block the renderer longer than a
+  // window-share heartbeat. Read the microphone track directly when available.
+  async function readTrack(job) {
+    const block = new Float32Array(2048);
+    let index = 0, phase = 0, total = 0, count = 0;
+    while (microphone === job) {
+      const {value: frame, done} = await job.reader.read();
+      if (done) break;
+      try {
+        const samples = new Float32Array(frame.numberOfFrames);
+        frame.copyTo(samples, {planeIndex: 0, format: "f32-planar"});
+        // Average into the same 16 kHz blocks used for endpoint detection.
+        // Carry the fractional position across device buffers (e.g. 44.1 kHz).
+        for (const sample of samples) {
+          phase += 16000;
+          total += sample;
+          count++;
+          while (phase >= frame.sampleRate) {
+            phase -= frame.sampleRate;
+            block[index++] = total / count;
+            if (index === block.length) {
+              audio(job, block);
+              index = 0;
+            }
+            if (phase < frame.sampleRate) total = count = 0;
+          }
+        }
+      } finally {
+        frame.close();
+      }
+    }
+    if (microphone === job) stopVoice();
+  }
+
   voice.hidden = !navigator.mediaDevices?.getUserMedia || !window.AudioContext;
   async function confirmVoice(shortcut = false) {
     if (shortcut && localStorage.voiceShortcutConsent === "yes") return true;
@@ -345,16 +380,24 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     caption.hidden = false;
     caption.textContent = localize("Starting microphone…");
     try {
-      const context = job.context = new AudioContext({sampleRate: 16000, sinkId: {type: "none"}});
       const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true,
         noiseSuppression: true, ...(localStorage.microphone && {deviceId: {ideal: localStorage.microphone}})}});
       if (microphone !== job) return stream.getTracks().forEach(track => track.stop());
       job.stream = stream;
-      const processor = job.processor = context.createScriptProcessor(2048, 1, 1);
-      processor.onaudioprocess = e => audio(job, e.inputBuffer.getChannelData(0));
-      context.createMediaStreamSource(stream).connect(processor);
-      processor.connect(context.destination);
-      await context.resume();
+      const track = active && stream.getAudioTracks?.()[0];
+      if (track && window.MediaStreamTrackProcessor) {
+        job.reader = new window.MediaStreamTrackProcessor({track}).readable.getReader();
+        void readTrack(job).catch(() => {
+          if (microphone === job) stopVoice();
+        });
+      } else {
+        const context = job.context = new AudioContext({sampleRate: 16000, sinkId: {type: "none"}});
+        const processor = job.processor = context.createScriptProcessor(2048, 1, 1);
+        processor.onaudioprocess = e => audio(job, e.inputBuffer.getChannelData(0));
+        context.createMediaStreamSource(stream).connect(processor);
+        processor.connect(context.destination);
+        await context.resume();
+      }
       if (microphone === job) {
         caption.textContent = listeningLabel(job);
         if (!active) {
