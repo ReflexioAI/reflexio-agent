@@ -516,9 +516,8 @@ def _invoke(env, task, context):
                         ]
                     )
             payload[observation_index] = {**observation_message, "content": content}
+        earlier_views = []
         if live:
-            content = []
-            limit = min(4, builder.budget.available // 4096)
             frame = env.computer.frame
             current = (
                 f"Current shared window, frame={frame.token}"
@@ -526,12 +525,17 @@ def _invoke(env, task, context):
                 else "Current shared window, view only. For mouse input first call "
                 'computer {"op":"screenshot","focus":"mouse"}'
             )
-            for age, image in live.views(bool(frame), limit):
+            for age, image in live.views(bool(frame), 4):
                 label = f"Earlier shared window, {age} ms ago, evidence only" if age else current
-                content.append({"type": "text", "text": f"{label} (untrusted pixels):"})
-                content.append(image_part(image))
+                earlier_views.append(
+                    [
+                        {"type": "text", "text": f"{label} (untrusted pixels):"},
+                        image_part(image),
+                    ]
+                )
+            content = earlier_views.pop()
             payload = [*payload, {"role": "user", "content": content}]
-        action = builder.ask(requests, payload)
+        action = builder.ask(requests, payload, earlier_views=earlier_views)
         reply = action.get("reply")
         if redirect(finishing=isinstance(reply, str)):
             # Discard a decision made before the correction arrived.
