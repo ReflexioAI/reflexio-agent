@@ -388,7 +388,11 @@ footer { position: relative; }
 #attachmentInfo:empty { display: none; }
 #attachment #removeAttachment { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); }
 #composerStatus { color: var(--subtle); font-size: .8125rem; }
-#composerStatus:empty { display: none; }
+#speechPreferences { border: 0; padding: 0; margin: 0; min-width: 0; }
+#speechWords { width: 100%; resize: vertical; box-sizing: border-box; }
+#insertSpeech, #learnWord, #dictationPreview { grid-column: 1 / -1; grid-row: 5; justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+#dictationPreview { max-height: 5em; overflow-y: auto; color: var(--subtle); }
+#dictationPreview:empty, #composerStatus:empty { display: none; }
 .repository { color: var(--ink); text-underline-offset: 3px; }
 #starPrompt {
   position: relative; align-self: flex-end; flex: none; margin: 0 16px 16px;
@@ -853,8 +857,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #chat form:has(#voiceBar:not([hidden])) footer { grid-column: 1 / -1; }
 #chat form:has(#voiceBar:not([hidden])) .compose-actions,
 #chat form:has(#stop:not([hidden])) :is(#dictate,button[type=submit]),
-#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit],
-#chat form:has(textarea:not(:placeholder-shown), #attachment:not([hidden])) #dictate { display: none; }
+#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit] { display: none; }
 #chat form > #attachment { grid-row: 1; }
 #chat form > #composerStatus { grid-row: 3; }
 #chat form > #commandPending { grid-row: 4; }

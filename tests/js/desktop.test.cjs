@@ -605,6 +605,60 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!handlers.has("reflexio:companion"));
 });
 
+test("Mac insertion requires an opted-in shortcut, an editable target and native confirmation", async () => {
+  const {windows:[win], handlers, registeredKeys, execFile, dialog} = await start(launch, {platform:"darwin"});
+  const frame = win.webContents.mainFrame;
+  const event = {sender:win.webContents, senderFrame:frame};
+  const insert = handlers.get("reflexio:insert");
+  assert.equal(await insert({...event, senderFrame:{}}, "enable", true), false);
+  assert.equal(await insert(event, "insert", "unbound"), false);
+  win.isFocused = () => false;
+  const key = "Alt+Shift+R";
+  assert.equal(handlers.get("reflexio:dictation-shortcut")(event, key), true);
+  const child = {stdout:new EventEmitter(),stdin:new EventEmitter(),kill:mock.fn()};
+  const press = registeredKeys.get(key);
+  let inserted;
+  execFile.mock.mockImplementation((file, args, options, done) => {
+    assert.equal(file, "/usr/bin/osascript");
+    assert.ok(options.timeout);
+    child.stdin.end = text => { inserted = text; done(null); };
+    setImmediate(() => child.stdout.emit("data", '"TextEdit"\n'));
+    return child;
+  });
+  await insert(event, "enable", true);
+  await press();
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
+  await insert(event, "recording", true);
+  const captures = execFile.mock.callCount();
+  await new Promise(resolve => setTimeout(resolve, 610));
+  await press();
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation",undefined]);
+  assert.equal(execFile.mock.callCount(), captures);
+  assert.equal(child.kill.mock.callCount(), 0);
+  await insert(event, "recording", false);
+  dialog.showMessageBox = async () => ({response:1});
+  assert.equal(await insert(event, "insert", "hold"), false);
+  assert.equal(inserted, undefined);
+  assert.equal(child.kill.mock.callCount(), 1);
+  assert.equal(await insert(event, "insert", "stale"), false);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  await press();
+  assert.equal(execFile.mock.callCount(), captures + 1);
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
+  dialog.showMessageBox = async () => ({response:0});
+  assert.equal(await insert(event, "insert", "reviewed"), true);
+  assert.equal(inserted, "reviewed");
+  assert.equal(await insert(event, "insert", "duplicate"), false);
+  assert.equal(await insert(event, "cancel"), true);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  const pending = press();
+  await insert(event,"enable",false);
+  await pending;
+  assert.equal(await insert(event, "insert", "late"), false);
+  assert.equal(inserted, "reviewed");
+  win.emit("closed");
+  assert.ok(!handlers.has("reflexio:insert"));
+});
 test("only the local packaged main frame can manage automatic updates", async () => {
   const automaticUpdates = mock.fn(value => value ?? true);
   const { windows: [win], handlers, load, contextBridge, ipcRenderer } = await start(launch, {

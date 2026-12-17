@@ -2,6 +2,35 @@ const { app, BrowserWindow, WebContentsView, Notification, dialog, globalShortcu
 const { join } = require("node:path");
 const { execFile } = require("node:child_process");
 const icon = join(__dirname, "assets", "app-icon.png");
+const insertScript = `ObjC.import("AppKit");
+ObjC.import("ApplicationServices");
+ObjC.bindFunction("AXUIElementCopyAttributeValue", ["int", ["id", "id", "id*"]]);
+ObjC.bindFunction("AXUIElementCreateApplication", ["id", ["int"]]);
+ObjC.bindFunction("AXUIElementSetAttributeValue", ["int", ["id", "id", "id"]]);
+ObjC.bindFunction("CFEqual", ["bool", ["id","id"]]);
+function run(argv) {
+  const app = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  if (!$.AXIsProcessTrusted() || app.processIdentifier === Number(argv[0])) throw Error("Unavailable");
+  function read(item, key) {
+    const result = Ref();
+    if ($.AXUIElementCopyAttributeValue(item, $(key), result) !== 0) throw Error("Unsupported field");
+    return result[0];
+  }
+  const target = $.AXUIElementCreateApplication(app.processIdentifier);
+  const field = read(target, "AXFocusedUIElement");
+  const role = ObjC.unwrap(read(field, "AXRole"));
+  if (role !== "AXTextArea" && role !== "AXTextField") throw Error("Unsupported field");
+  if (role === "AXTextField" && ObjC.unwrap(read(field, "AXSubrole")) === "AXSecureTextField") throw Error("Private field");
+  const selection = read(field, "AXSelectedTextRange");
+  const output = $.NSFileHandle.fileHandleWithStandardOutput;
+  output.writeData($(JSON.stringify(ObjC.unwrap(app.localizedName))+"\\n").dataUsingEncoding($.NSUTF8StringEncoding));
+  const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+  if (!data.length || app.terminated) return;
+  const text = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
+  if (!$.CFEqual(field, read(target, "AXFocusedUIElement")) ||
+      !$.CFEqual(selection, read(field, "AXSelectedTextRange"))) throw Error("Selection moved");
+  if ($.AXUIElementSetAttributeValue(field, $("AXSelectedText"), text) !== 0) throw Error("Cannot insert");
+}`;
 app.setName(app.reflexioLauncher ? "Reflexio Agent" : "reflexio agent");
 if (process.platform === "linux") {
   // Chromium leaves speech-dispatcher off unless asked, so device voices never load without it.
@@ -207,20 +236,20 @@ app.whenReady().then(async () => {
         if (!registered) registered = globalShortcut.register(key, toggle);
         return registered;
       }
-      if (action === "capture" && original) {
+      if ((action === "capture" && original) || action === "dictate-area") {
         const { mkdtemp, readFile, rm } = require("node:fs/promises");
         selecting = true;
         let dir;
         try {
           dir = await mkdtemp(join(app.getPath("temp"), "reflexio-selection-"));
           const path = join(dir, "selection.png");
-          if (!original || win.isDestroyed() || !trusted(event)) return null;
+          if ((!original && action !== "dictate-area") || win.isDestroyed() || !trusted(event)) return null;
           win.hide();
           const captured = await new Promise(resolve => {
             execFile("/usr/sbin/screencapture", ["-i", "-s", "-x", "-t", "png", path],
               {timeout: 60000}, error => resolve(!error));
           });
-          if (!captured || !original || win.isDestroyed() || !trusted(event)) return null;
+          if (!captured || (!original && action !== "dictate-area") || win.isDestroyed() || !trusted(event)) return null;
           try {
             return await readFile(path);
           } catch (error) {
@@ -267,14 +296,94 @@ app.whenReady().then(async () => {
     return new Set(modifiers).size === modifiers.length && modifiers.some(part => part !== "Shift");
   };
   let dictationKeys = [], lastPress = -Infinity;
-  function toggleDictation() {
+  // Bind to the focused control at shortcut time. Keep text out of argv and
+  // the clipboard. A single-use helper rechecks the field and caret on insert.
+  let offerInsertion = false, recording = false, destination, opening = false;
+  let pendingCapture;
+  function forgetDestination() {
+    pendingCapture?.kill();
+    pendingCapture = undefined;
+    destination?.child.kill();
+    destination = undefined;
+  }
+  function captureDestination() {
+    forgetDestination();
+    return new Promise(resolve => {
+      const child = execFile("/usr/bin/osascript", ["-l", "JavaScript", "-e", insertScript, String(process.pid)],
+        {timeout: 180000}, error => {
+          if (pendingCapture === child) pendingCapture = undefined;
+          if (destination?.child === child) destination = undefined;
+          complete(!error);
+          resolve("");
+        });
+      pendingCapture = child;
+      let complete;
+      const result = new Promise(done => { complete = done; });
+      child.stdin.on("error", () => child.kill());
+      const timer = setTimeout(() => { child.kill(); resolve(""); }, 2000);
+      child.stdout.once("data", data => {
+        clearTimeout(timer);
+        if (pendingCapture !== child) return resolve("");
+        pendingCapture = undefined;
+        try {
+          const name = JSON.parse(String(data));
+          if (!child.killed && name) {
+            destination = {child, result, name};
+            resolve(name);
+          }
+        } catch { child.kill(); resolve(""); }
+      });
+    });
+  }
+  if (mac) {
+    ipcMain.handle("reflexio:insert", async (event, action, value) => {
+      if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+          !isLocalChat(event.senderFrame.url) || overlay) return false;
+      if (action === "recording") {
+        recording = value === true;
+        return true;
+      }
+      if (action === "enable") {
+        offerInsertion = value === true;
+        if (!offerInsertion) forgetDestination();
+        return true;
+      }
+      if (action === "cancel") { forgetDestination(); return true; }
+      if (!destination || action !== "insert") return false;
+      const target = destination;
+      try {
+        if (typeof value !== "string" || !value.trim() || value.length > 16000) return false;
+        const choice = await dialog.showMessageBox(win, {
+          message: "Insert text into " + target.name + "?", detail: value, buttons: ["Insert", "Cancel"], cancelId: 1
+        });
+        if (target !== destination || choice.response !== 0) return false;
+        target.child.stdin.end(value);
+        destination = undefined;
+        return target.result;
+      } finally {
+        if (target === destination) forgetDestination();
+      }
+    });
+    win.once("closed", () => { forgetDestination(); ipcMain.removeHandler("reflexio:insert"); });
+  }
+  async function toggleDictation() {
     const now = performance.now(), interval = now - lastPress;
     lastPress = now;
-    if (interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    if (opening || interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    let target;
+    // Stopping from a different foreground app must preserve the original AX selection.
+    if (offerInsertion && !recording && !win.isFocused()) {
+      if (destination) return;
+      opening = true;
+      try { target = await captureDestination(); }
+      catch { target = ""; }
+      finally { opening = false; }
+      if (overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return forgetDestination();
+    }
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
-    win.webContents.send("reflexio:toggle-dictation");
+    win.webContents.send("reflexio:toggle-dictation", target);
   }
   ipcMain.handle("reflexio:dictation-shortcut", (event, key) => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
@@ -298,6 +407,8 @@ app.whenReady().then(async () => {
     return true;
   });
   function clearDictationShortcut() {
+    recording = offerInsertion = false;
+    forgetDestination();
     for (const key of dictationKeys) globalShortcut.unregister(key);
     dictationKeys = [];
   }

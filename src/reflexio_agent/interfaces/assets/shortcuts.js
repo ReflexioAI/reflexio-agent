@@ -297,8 +297,9 @@ function setupShortcuts({el, node, actions, dictation}) {
   }
   if (bridge && voice) {
       void restoreVoice();
-      bridge.onDictation(() => {
-        if (!recording && !el("#chatSearch").open && !blockingDialog()) dictation();
+      bridge.onDictation(target => {
+        if (!recording && !el("#chatSearch").open && !blockingDialog()) dictation(target);
+        else if (target) void window.reflexioInsert("cancel");
       });
   }
   return {showKeys, dictationKey: () => activeVoice[0]};

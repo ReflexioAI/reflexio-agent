@@ -149,6 +149,9 @@
       <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
       <div id="commandDescription" role="tooltip" hidden></div>
       <p id="commandPending" role="status" hidden></p>
+      <div id="dictationPreview" aria-live="polite"></div>
+      <button id="insertSpeech" hidden type="button"></button>
+      <button id="learnWord" hidden type="button"></button>
       <p id="composerStatus" role="status"></p>
       <footer>
         <div id="voiceBar" hidden role="group" aria-label="Voice recording">
@@ -553,7 +556,8 @@
       return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
     };
     const composer = createComposer(api, () =>
-      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView
+      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
+      local ? word => post("/dictation-settings", {learn: word}) : null
     );
     const models = setupModels(api, post, () => id, local, () => settingsView.reload());
     models.loadModels();
@@ -2239,7 +2243,7 @@
       searchNotes: query => notesView.search(query),
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
-        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
+        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
         if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
@@ -2263,6 +2267,7 @@
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
+        ...(local && window.reflexioCompanion && !el("#dictate").hidden ? [{section: "actions", id: "action:dictate-area", title: localize("Select area and dictate"), keywords: ["screenshot", "voice"], run: () => { showChat(); void captureForVoice(); }}] : []),
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
@@ -2463,7 +2468,7 @@
         button.disabled = false;
       }
     }
-    let companion;
+    let companion, captureForVoice;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
@@ -2490,25 +2495,28 @@
       bridge.request("register").then(ok => {
         if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
       });
-      select.onclick = async () => {
+      select.onclick = () => captureArea(false);
+      captureForVoice = () => captureArea(true);
+      async function captureArea(record) {
         if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
           return showMessagePopup("Finish the current task, recording or attachment first.");
         const view = chatView;
         select.disabled = true;
         try {
-          const bytes = await bridge.request("capture");
+          const bytes = await bridge.request(record ? "dictate-area" : "capture");
           if (bytes && chatView === view && el("#attachment").hidden && el("#voiceBar").hidden) {
             await attachments.stage([new File([bytes], "Selection.png", {type: "image/png"})]);
             if (!el("#attachmentPreview").hidden)
               el("#attachmentInfo").textContent = localize("Sending shares this image with your model and saves it in chat.");
             draft.focus();
+            if (record && !el("#attachmentPreview").hidden && chatView === view) composer.recordWithContext();
           }
         } catch {
           await showMessagePopup("Couldn’t capture the area. Check Screen Recording in Permissions.");
         } finally {
           select.disabled = false;
         }
-      };
+      }
       let escapeAt = -Infinity;
       window.addEventListener("keydown", event => {
         if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
@@ -2527,6 +2535,9 @@
     draft.addEventListener("input", event => {
       if (!event.detail?.restored) saveDraft(id, draft.value);
     });
+    // Restore the destination policy before registering shortcuts, even without Settings.
+    if (local && window.reflexioInsert)
+      void window.reflexioInsert("enable", localStorage.insertDictation === "on");
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
@@ -2540,10 +2551,13 @@
         settings: window.mountSettings ? () => el("#connectionNav").click() : null,
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
-      dictation: local && !el("#dictate").hidden ? () => {
-        if (companion?.listening()) return;
+      dictation: local && !el("#dictate").hidden ? target => {
+        if (companion?.listening()) {
+          if (target) void window.reflexioInsert("cancel");
+          return;
+        }
         showChat();
-        composer.toggleDictation();
+        composer.toggleDictation(target);
       } : null,
     });
     const commands = [
@@ -2645,11 +2659,14 @@
       const session = ++menuSession;
       if (await loadSkillCommands() && session === menuSession) renderCommands();
     }
-    async function loadSkillCommands() {
+    let skillRequest = 0;
+    async function loadSkillCommands(signal) {
+      const request = ++skillRequest;
       try {
-        const response = await api("/skills");
+        const response = await api("/skills", {signal});
         if (!response.ok) return false;
         const skills = await response.json();
+        if (signal?.aborted || request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
           return [(collision ? "/skill:" : "/") + name, description, "skill"];

@@ -259,7 +259,7 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     # A waking microphone sends exact silence before real input; this one wakes on wakeMic().
     page.evaluate("""() => {
         navigator.mediaDevices.getUserMedia = async () => {
-            const context = new AudioContext();
+            const context = new AudioContext({sinkId: {type: "none"}});
             const tone = context.createOscillator(), gain = context.createGain();
             gain.gain.value = 0;
             window.wakeMic = () => {
@@ -301,7 +301,7 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     expect(page.get_by_role("textbox", name="Message")).to_have_value("Hello")
 
     # A microphone that stays silent still lets the user record after a short wait.
-    expect(page.locator("#dictate")).to_be_hidden()
+    expect(page.locator("#dictate")).to_be_visible()
     page.get_by_role("textbox", name="Message").fill("")
     page.evaluate("window.listeningAfter = undefined")
     page.get_by_role("button", name="Start recording").click()
@@ -566,7 +566,7 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
     page.locator("#voiceNav").click()
     usage = page.locator("#dictationUsage")
     expect(usage).to_have_text(
-        "Click the microphone in the message box to start, and again to send."
+        "Click the microphone to record. Stop to review the text before sending."
     )
     expect(usage.get_by_role("button")).to_have_count(0)
     microphone = page.get_by_role("combobox", name="Microphone")
@@ -1079,6 +1079,8 @@ def test_slash_search_tracks_the_page_and_respects_editors(chat_page: Page, tmp_
 
 def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page = chat_page
+    installed = []
+    page.route("**/skills", lambda route: route.fulfill(json=installed))
     dialog = page.get_by_role("dialog", name="Search")
     query = page.get_by_role("combobox", name="Search")
     page.keyboard.press("Control+k")
@@ -1129,12 +1131,7 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
         dialog.locator("[data-scope=all]").click()
 
     # Installed skills are listed, and choosing a command from Settings returns to chat.
-    page.route(
-        "**/skills",
-        lambda route: route.fulfill(
-            json=[{"name": "weekly-review", "description": "Plan the week"}]
-        ),
-    )
+    installed.append({"name": "weekly-review", "description": "Plan the week"})
     search_all_from_settings()
     query.fill("weekly")
     expect(dialog.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
@@ -4391,6 +4388,27 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.get_by_text("Start voice chat", exact=True).click()
     expect(page.get_by_text("Allow microphone access to record.")).to_be_visible()
     expect(caption).to_be_hidden()
+
+
+def test_older_skill_response_cannot_erase_new_commands(chat_page: Page):
+    page = chat_page
+    held = []
+
+    def respond(route):
+        if not held:
+            held.append(route)
+        else:
+            route.fulfill(json=[{"name": "weekly-review", "description": "Plan the week"}])
+
+    page.route("**/skills", respond)
+    with page.expect_request("**/skills"):
+        page.evaluate("window.oldSkills = loadSkillCommands(); void 0")
+    assert page.evaluate("loadSkillCommands()")
+    held[0].fulfill(json=[])
+    assert not page.evaluate("window.oldSkills")
+    page.keyboard.press("Control+k")
+    page.get_by_role("combobox", name="Search").fill("weekly")
+    expect(page.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
 
 
 def test_context_diagnostics_switch(chat_page: Page):

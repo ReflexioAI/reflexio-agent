@@ -21,7 +21,7 @@ if (process.argv.includes("--reflexio-notifications")) {
 
 contextBridge.exposeInMainWorld("reflexioShortcuts", {
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),
-  onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", () => callback()); },
+  onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", (_, target) => callback(target)); },
 });
 
 contextBridge.exposeInMainWorld("reflexioNotes", {
@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("reflexioNotes", {
 contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("reflexio:region"));
 
 if (process.argv.includes("--reflexio-privacy")) {
+  contextBridge.exposeInMainWorld("reflexioInsert", (action, value) => ipcRenderer.invoke("reflexio:insert", action, value));
   contextBridge.exposeInMainWorld("reflexioCompanion", {
     request: (action, ...args) => ipcRenderer.invoke("reflexio:companion", action, ...args),
     onHidden: callback => { ipcRenderer.on("reflexio:companion-hidden", () => callback()); },

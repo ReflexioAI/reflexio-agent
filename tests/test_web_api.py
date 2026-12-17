@@ -25,7 +25,12 @@ def host(tmp_path, request):
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
-def speech(pcm, *, live=False):
+def prepare():
+    if (home() / "offline-model").exists(): raise OSError()
+dictation.prepare = prepare
+def speech(pcm, *, live=False, preview=False, hints=()):
+    if preview: return "partial"
+    if hints: return ", ".join(hints)
     if live: return "live speech"
     if pcm == b"xx": raise BlockingIOError("busy")
     if pcm == b"yy": raise RuntimeError()
@@ -215,6 +220,24 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
     response = host.get("/" + session.id, headers=headers)
     assert response.status_code == 200
     assert response.json() == [{**e, "data": None} for e in (stored, checkpoint, context)]
+
+
+def test_dictation_preferences_and_preview(host, tmp_path):
+    settings = "/dictation-settings"
+    assert host.get(settings).json()["language"] == "auto"
+    assert host.post(settings, json={"model": "unknown"}).status_code == 400
+    assert host.post(settings, json={"language": "zh"}).json()["language"] == "zh"
+    assert host.post(settings, json={"learn": "Reflexio"}).json()["words"] == ["Reflexio"]
+    assert host.get(settings).json()["language"] == "zh"
+    assert host.post("/dictation-prepare", json={}).status_code == 200
+    (tmp_path / "offline-model").touch()
+    assert host.post("/dictation-prepare", json={}).status_code == 503
+    headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Terms": "A,B,C,D,E,F,G"}
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == (
+        "A, B, C, D, E, F"
+    )
+    headers["X-Reflexio-Voice"] = "preview"
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "partial"
 
 
 def test_dictation_http_outcomes(host):

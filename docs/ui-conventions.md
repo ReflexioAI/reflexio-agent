@@ -313,3 +313,11 @@ An on-screen guide must ignore clicks and never grant permission to act.
 For a spoken task that stays active across turns, prefix the listening and
 working status with its name. Keep the exit action available. Never queue a
 spoken send command while a previous edit is running.
+
+## Dictation across surfaces
+
+Keep provisional captions separate from the editable draft. Only the final
+transcript can update it. Cancelling leaves earlier input and attachments
+intact. A shortcut with an existing draft, screenshot or other app as its
+destination always stops for review. Learning a preferred spelling requires
+an explicit choice. Keep the microphone available next to an existing draft.

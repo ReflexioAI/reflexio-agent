@@ -237,8 +237,36 @@
         <div class="settings-group-heading">
           <h2 id="dictationHeading">Dictation</h2>
           <p id="dictationUsage" class="settings-hint"></p>
-          <p class="settings-hint">Audio stays on the agent host for transcription. Whisper downloads on first use.</p>
+          <p class="settings-hint">Speech is transcribed on the agent host. Models download on first use.</p>
         </div>
+        <div class="settings-row">
+          <label for="showDictation">Live transcription</label>
+          <input class="settings-switch" type="checkbox" id="showDictation" role="switch">
+        </div>
+        <div class="settings-row" id="insertRow" hidden>
+          <div><label for="insertMode">Dictate into other apps</label>
+            <p class="settings-hint">Use the desktop shortcut in an editable field. Review in Reflexio before inserting. Requires Mac Accessibility.</p></div>
+          <input class="settings-switch" id="insertMode" type="checkbox" role="switch">
+        </div>
+        <fieldset class="settings-group settings-choices" id="speechPreferences" hidden disabled>
+          <div class="settings-choice">
+            <label for="recognitionLanguage">Spoken language</label>
+            <select id="recognitionLanguage"><option value="auto">Automatic</option><option value="en">English</option><option value="zh">Chinese</option></select>
+          </div>
+          <div class="settings-choice">
+            <label for="recognizer">Local speech model</label>
+            <select id="recognizer"><option value="base">Whisper Base</option><option value="small">Whisper Small</option><option value="turbo">Whisper Turbo</option><option value="0.6">Qwen3-ASR 0.6B · MLX</option><option value="1.7">Qwen3-ASR 1.7B · MLX</option></select>
+          </div>
+          <div class="settings-choice">
+            <label for="cleanSpeech">Text cleanup</label>
+            <select id="cleanSpeech"><option value="clean">Clean</option><option value="verbatim">Verbatim</option></select>
+          </div>
+          <div class="settings-group-heading"><label for="speechWords">Personal vocabulary</label>
+          <p class="settings-hint">One term per line, up to 64. Hints apply to all devices using this host.</p></div>
+          <textarea id="speechWords" rows="3" placeholder="Reflexio"></textarea>
+          <button type="button" id="saveWords" disabled>Save vocabulary</button>
+        </fieldset>
+        <p id="dictationNotice" class="settings-hint" role="status"></p>
         <div class="settings-choice">
           <div>
             <label for="microphoneInput">Microphone</label>
