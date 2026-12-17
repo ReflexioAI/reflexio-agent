@@ -147,3 +147,8 @@
   #calendarSetup .settings-row { flex-direction: column; align-items: stretch; }
   #calendarSetup .settings-row > div { flex-basis: auto; }
 }
+
+#speechPreferences { border: 0; padding: 0; margin: 0; min-width: 0; }
+#speechWords { width: 100%; resize: vertical; box-sizing: border-box; }
+#saveWords { justify-self: end; margin-block: 8px; }
+#dictationNotice:empty, #saveWords:disabled { display: none; }

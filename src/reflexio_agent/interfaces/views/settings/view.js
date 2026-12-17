@@ -1273,10 +1273,52 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       showSettingsPage(el("#generalPage"));
       void refreshAwake();
     };
+    if (window.reflexioInsert && local) {
+      const mode = el("#insertMode");
+      el("#insertRow").hidden = false;
+      mode.checked = localStorage.insertDictation === "on";
+      mode.onchange = () => {
+        localStorage.insertDictation = mode.checked ? "on" : "off";
+        void window.reflexioInsert("enable", mode.checked);
+      };
+      void window.reflexioInsert("enable", mode.checked);
+    }
+    const liveText = el("#showDictation"), options = el("#speechPreferences");
+    liveText.checked = localStorage.liveDictation !== "off";
+    liveText.onchange = () => { localStorage.liveDictation = liveText.checked ? "on" : "off"; };
+    const words = el("#speechWords"), saveWords = el("#saveWords"), notice = el("#dictationNotice");
+    const fields = {language: el("#recognitionLanguage"), model: el("#recognizer"), cleanup: el("#cleanSpeech")};
+    let speechState;
+    async function speechSettings(change) {
+      if (!local || (!options.hidden && options.disabled)) return;
+      options.hidden = false;
+      options.disabled = true;
+      notice.textContent = localize(change ? "Saving preference…" : "Loading…");
+      try {
+        speechState = change ? await post("/dictation-settings", change)
+          : await api("/dictation-settings").then(r => { if (!r.ok) throw Error(); return r.json(); });
+        if (!change || change.words) {
+          words.value = speechState.words.join("\n");
+          saveWords.disabled = true;
+        }
+        notice.textContent = change ? localize("Saved") : "";
+      } catch (error) {
+        notice.textContent = error.message || localize("Could not load dictation settings.");
+      } finally {
+        if (speechState) {
+          for (const [key, control] of Object.entries(fields)) control.value = speechState[key];
+          options.disabled = false;
+        } else options.hidden = true;
+      }
+    }
+    for (const [key, control] of Object.entries(fields)) control.onchange = () => speechSettings({[key]: control.value});
+    words.oninput = () => { saveWords.disabled = false; };
+    saveWords.onclick = () => speechSettings({words: words.value.split("\n").map(w => w.trim()).filter(Boolean)});
     el("#voiceNav").onclick = () => {
       showSettingsPage(el("#voicePage"));
       if (dictationCard.hidden) return;
       describeDictation();
+      if (saveWords.disabled) void speechSettings();
       void listMicrophones();
     };
     el("#shortcutsNav").onclick = () => showSettingsPage(el("#shortcutsPage"));
@@ -1399,7 +1441,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       const usage = el("#dictationUsage");
       const key = shortcuts.dictationKey();
       if (!key) {
-        usage.replaceChildren(localize("Click the microphone in the message box to start, and again to send."));
+        usage.replaceChildren(localize("Click the microphone to record. Stop to review the text before sending."));
       } else {
         const keys = node("span", "");
         keys.className = "shortcut-keys";

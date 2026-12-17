@@ -259,7 +259,7 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     # A waking microphone sends exact silence before real input; this one wakes on wakeMic().
     page.evaluate("""() => {
         navigator.mediaDevices.getUserMedia = async () => {
-            const context = new AudioContext();
+            const context = new AudioContext({sinkId: {type: "none"}});
             const tone = context.createOscillator(), gain = context.createGain();
             gain.gain.value = 0;
             window.wakeMic = () => {
@@ -301,7 +301,7 @@ def test_dictation_waits_for_a_waking_microphone_while_already_recording(chat_pa
     expect(page.get_by_role("textbox", name="Message")).to_have_value("Hello")
 
     # A microphone that stays silent still lets the user record after a short wait.
-    expect(page.locator("#dictate")).to_be_hidden()
+    expect(page.locator("#dictate")).to_be_visible()
     page.get_by_role("textbox", name="Message").fill("")
     page.evaluate("window.listeningAfter = undefined")
     page.get_by_role("button", name="Start recording").click()
@@ -566,7 +566,7 @@ def test_voice_settings_explain_dictation_choose_a_microphone_and_preview(chat_p
     page.locator("#voiceNav").click()
     usage = page.locator("#dictationUsage")
     expect(usage).to_have_text(
-        "Click the microphone in the message box to start, and again to send."
+        "Click the microphone to record. Stop to review the text before sending."
     )
     expect(usage.get_by_role("button")).to_have_count(0)
     microphone = page.get_by_role("combobox", name="Microphone")

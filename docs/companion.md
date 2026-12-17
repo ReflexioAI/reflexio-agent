@@ -1,7 +1,15 @@
 # Companion on Mac
 
 In the Mac desktop app, open a local chat and choose **Companion** in the sidebar.
-**⌘⇧J** toggles the panel from another app when the shortcut is available.
+**⌘⇧J** also works from another app when the shortcut is available.
+With a clear composer, Companion starts listening automatically on the
+microphone chosen in Voice settings (system default if unset). Allow microphone
+access the first time. The floating Reflexio icon pulses with speech. Pause
+for about a second to send. Click the icon, press Escape while focused, or
+use **⌘⇧J** again to end voice and restore chat. Right-click for controls.
+If the selected microphone disconnects, listening stops. An existing draft,
+attachment or pending approval opens the panel for review instead.
+
 Leave full screen first. Drag the top bar to reposition the panel. The diagonal
 arrow restores the full chat and keeps your draft. Leaving the panel ends voice and window sharing. Ordinary text tasks can continue.
 
@@ -37,7 +45,7 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
 
 ## What gets shared
 
-Opening the panel starts no recording. macOS writes the selected region to a
+Starting Companion enables voice input only. Window sharing and region capture require separate actions. macOS writes the selected region to a
 temporary directory. The desktop app removes that directory after reading the
 file. Sending a selection uses the normal attachment path. Your configured
 provider receives the image and the chat retains it. Recent images can be
@@ -89,7 +97,7 @@ separates locating and showing a target from acting on it.
    the panel guard capture. Computer Use checks the approved accessibility
    target and the decision image again before acting. Only the selected
    window is available through this tool. The floating pointer ignores clicks.
-5. Voice chat runs local Whisper on growing PCM segments and commits the
+5. Voice chat runs local recognition on growing PCM segments and commits the
    final transcript after silence. Speech synthesis queues complete sentences
    while the model responds. These are turn-based model requests. Continuous
    provider audio and video streaming would require a separate adapter.

@@ -78,6 +78,7 @@
       </form>
     </dialog>
   <main id="chat">
+    <button type="button" id="companionIcon" hidden aria-label="End voice and return to chat" title="End voice · Right-click for controls"><span class="logo" aria-hidden="true"></span></button>
     <div id="companionBar" hidden>
       <strong>Companion</strong>
       <small id="companionHint" role="status">Esc twice to stop</small>
@@ -149,6 +150,9 @@
       <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
       <div id="commandDescription" role="tooltip" hidden></div>
       <p id="commandPending" role="status" hidden></p>
+      <div id="dictationPreview" aria-live="polite"></div>
+      <button id="insertSpeech" hidden type="button"></button>
+      <button id="learnWord" hidden type="button"></button>
       <p id="composerStatus" role="status"></p>
       <footer>
         <div id="voiceBar" hidden role="group" aria-label="Voice recording">
@@ -553,7 +557,8 @@
       return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
     };
     const composer = createComposer(api, () =>
-      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView
+      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
+      local ? word => post("/dictation-settings", {learn: word}) : null
     );
     const models = setupModels(api, post, () => id, local, () => settingsView.reload());
     models.loadModels();
@@ -2250,6 +2255,7 @@
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
+        ...(local && window.reflexioCompanion && !el("#dictate").hidden ? [{section: "actions", id: "action:dictate-area", title: localize("Select area and dictate"), keywords: ["screenshot", "voice"], run: () => { showChat(); void captureForVoice(); }}] : []),
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
@@ -2448,55 +2454,88 @@
         button.disabled = false;
       }
     }
-    let companion;
+    let companion, captureForVoice;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
+      const icon = el("#companionIcon");
       let resizing = false;
+      async function reveal() {
+        if (icon.hidden) return;
+        icon.hidden = true;
+        document.body.classList.remove("voice-icon");
+        await bridge.request("open");
+      }
+      icon.addEventListener("reveal", reveal);
+      icon.oncontextmenu = event => { event.preventDefault(); void reveal(); };
+      // Never strand a permission request, error or review draft inside the icon.
+      const observe = new MutationObserver(() => {
+        if (!icon.hidden && (!el("#hostApproval").hidden || !el("#voiceBar").hidden ||
+          !el("#attachment").hidden || el("#chat").hidden || el("#liveCaption").hidden ||
+          document.querySelector("dialog[open]"))) void reveal();
+      });
+      observe.observe(document.body, {childList:true});
+      for (const target of document.querySelectorAll("#hostApproval, #voiceBar, #attachment, #liveCaption, #chat, dialog"))
+        observe.observe(target, {attributes:true, attributeFilter:["hidden","open"]});
       async function togglePanel() {
         if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
         const open = bar.hidden;
+        const compact = open && bridge.iconMode && !el("#liveVoice").hidden &&
+          !draft.value && el("#attachment").hidden && el("#voiceBar").hidden && el("#hostApproval").hidden;
         resizing = true;
+        if (!open) { icon.hidden = true; companion.end(); }
         try {
-          if (!await bridge.request(open ? "open" : "close")) return showMessagePopup("Leave full screen to use Companion.");
+          if (!await bridge.request(compact ? "icon" : open ? "open" : "close")) return showMessagePopup("Leave full screen to use Companion.");
         } finally {
           resizing = false;
         }
-        if (!open) companion.end();
         bar.hidden = !open;
+        icon.hidden = !compact;
+        document.body.classList.toggle("voice-icon", !!compact);
         document.body.classList.toggle("companion", open);
-        draft.focus();
+        if (compact) {
+          icon.focus({preventScroll:true});
+          void companion.start();
+        } else draft.focus();
       }
       el("#redirect").onclick = redirectTurn;
       el("#openCompanion").hidden = false;
-      el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
+      icon.onclick = el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
       bridge.onToggle(togglePanel);
       bridge.request("register").then(ok => {
-        if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
+        el("#openCompanion").title = localize("Start voice companion") + (ok ? " (⌘⇧J)" : "");
       });
-      select.onclick = async () => {
+      select.onclick = () => captureArea(false);
+      captureForVoice = () => captureArea(true);
+      async function captureArea(record) {
         if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
           return showMessagePopup("Finish the current task, recording or attachment first.");
         const view = chatView;
         select.disabled = true;
         try {
-          const bytes = await bridge.request("capture");
+          const bytes = await bridge.request(record ? "dictate-area" : "capture");
           if (bytes && chatView === view && el("#attachment").hidden && el("#voiceBar").hidden) {
             await attachments.stage([new File([bytes], "Selection.png", {type: "image/png"})]);
             if (!el("#attachmentPreview").hidden)
               el("#attachmentInfo").textContent = localize("Sending shares this image with your model and saves it in chat.");
             draft.focus();
+            if (record && !el("#attachmentPreview").hidden && chatView === view) composer.recordWithContext();
           }
         } catch {
           await showMessagePopup("Couldn’t capture the area. Check Screen Recording in Permissions.");
         } finally {
           select.disabled = false;
         }
-      };
+      }
       let escapeAt = -Infinity;
       window.addEventListener("keydown", event => {
         if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
+        if (!icon.hidden && event.key === "Escape") {
+          event.preventDefault();
+          void togglePanel();
+          return;
+        }
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
           if (!companion.listening()) composer.toggleDictation();
@@ -2525,10 +2564,10 @@
         settings: window.mountSettings ? () => el("#connectionNav").click() : null,
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
-      dictation: local && !el("#dictate").hidden ? () => {
+      dictation: local && !el("#dictate").hidden ? target => {
         if (companion?.listening()) return;
         showChat();
-        composer.toggleDictation();
+        composer.toggleDictation(target);
       } : null,
     });
     const commands = [

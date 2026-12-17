@@ -540,6 +540,12 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
   win.isVisible = win.isFocused = () => true;
+  win.setWindowButtonVisibility = mock.fn();
+  assert.equal(await invoke(event, "icon"), true);
+  assert.equal(win.setBounds.mock.calls.at(-1).arguments[0].width, 108);
+  assert.equal(win.setWindowButtonVisibility.mock.calls.at(-1).arguments[0], false);
+  assert.equal(await invoke(event, "open"), true);
+  assert.equal(win.setWindowButtonVisibility.mock.calls.at(-1).arguments[0], true);
   assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
   assert.equal(await invoke(event, "point", -100, 60), true);
   const tip = windows.at(-1);
@@ -586,4 +592,40 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!registeredKeys.has(key));
   win.emit("closed");
   assert.ok(!handlers.has("reflexio:companion"));
+});
+
+test("Mac insertion requires an opted-in shortcut, an editable target and native confirmation", async () => {
+  const {windows:[win], handlers, registeredKeys, execFile, dialog} = await start(launch, {platform:"darwin"});
+  const frame = win.webContents.mainFrame;
+  const event = {sender:win.webContents, senderFrame:frame};
+  const insert = handlers.get("reflexio:insert");
+  assert.equal(await insert({...event, senderFrame:{}}, "enable", true), false);
+  assert.equal(await insert(event, "insert", "unbound"), false);
+  win.isFocused = () => false;
+  const key = "Alt+Shift+R";
+  assert.equal(handlers.get("reflexio:dictation-shortcut")(event, key), true);
+  const child = {stdout:new EventEmitter(),stdin:new EventEmitter(),kill:mock.fn()};
+  const press = registeredKeys.get(key);
+  let inserted;
+  execFile.mock.mockImplementation((file, args, options, done) => {
+    assert.equal(file, "/usr/bin/osascript");
+    assert.ok(options.timeout);
+    child.stdin.end = text => { inserted = text; done(null); };
+    setImmediate(() => child.stdout.emit("data", '"TextEdit"\n'));
+    return child;
+  });
+  await insert(event, "enable", true);
+  await press();
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
+  dialog.showMessageBox = async () => ({response:1});
+  assert.equal(await insert(event, "insert", "hold"), false);
+  assert.equal(inserted, undefined);
+  dialog.showMessageBox = async () => ({response:0});
+  assert.equal(await insert(event, "insert", "reviewed"), true);
+  assert.equal(inserted, "reviewed");
+  assert.equal(await insert(event, "insert", "duplicate"), false);
+  assert.equal(await insert(event, "cancel"), true);
+  await insert(event,"enable",false);
+  win.emit("closed");
+  assert.ok(!handlers.has("reflexio:insert"));
 });

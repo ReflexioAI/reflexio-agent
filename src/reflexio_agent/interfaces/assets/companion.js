@@ -1,5 +1,6 @@
 /* exported createLiveCompanion */
 function createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, canShare, busy}) {
+  const icon = el("#companionIcon");
   const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
   const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
   const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
@@ -128,6 +129,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
     voice.textContent = localize("Voice chat");
     voice.setAttribute("aria-pressed", "false");
+    if (icon) delete icon.dataset.phase;
     caption.hidden = true;
     caption.textContent = "";
   }
@@ -165,7 +167,10 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         reading.said += clause;
       }
     }
-    if (final) reading = null;
+    if (final) {
+      if (!reading.said && document.body.classList.contains("voice-icon")) icon.dispatchEvent(new Event("reveal"));
+      reading = null;
+    }
   }
 
   async function transcribe(job, final) {
@@ -217,6 +222,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   function audio(job, samples) {
     if (job.finishing || microphone !== job) return;
     const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
+    if (icon) icon.dataset.phase = loud ? "speaking" : "listening";
     if (loud) job.voiced++;
     if (!loud && !job.blocks.length) return;
     if (loud && job.voiced === 3) silence();
@@ -238,6 +244,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         return;
       }
       job.finishing = true;
+      if (icon) icon.dataset.phase = "processing";
       for (const track of job.stream.getTracks()) track.enabled = false;
       caption.textContent = localize("Transcribing… Microphone paused");
       if (!job.pending) void transcribe(job, true);
@@ -245,12 +252,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   }
 
   voice.hidden = !navigator.mediaDevices?.getUserMedia || !window.AudioContext;
-  voice.onclick = async () => {
+  voice.onclick = () => startVoice(false);
+  async function startVoice(direct) {
     if (microphone || opening) return stopVoice();
     if (occupied() || draft.value || (selection && !active)) return showMessagePopup(
       localize("Finish your draft or resume sharing first."));
     opening = true;
-    if (!await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback."), localize("Start voice chat")) || !opening || offscreen()) {
+    if ((!direct && !await showMessagePopup(localize("Speak in short turns. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback."), localize("Start voice chat"))) || !opening || offscreen()) {
       opening = false;
       return;
     }
@@ -260,28 +268,37 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     voice.setAttribute("aria-pressed", "true");
     caption.hidden = false;
     caption.textContent = localize("Starting microphone…");
+    if (icon) icon.dataset.phase = "starting";
     try {
       const context = job.context = new AudioContext({sampleRate: 16000, sinkId: {type: "none"}});
       const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true,
-        noiseSuppression: true, ...(localStorage.microphone && {deviceId: {ideal: localStorage.microphone}})}});
+        noiseSuppression: true, ...(localStorage.microphone && {deviceId: {exact: localStorage.microphone}})}});
       if (microphone !== job) return stream.getTracks().forEach(track => track.stop());
       job.stream = stream;
+      for (const track of stream.getTracks()) track.addEventListener?.("ended", () => {
+        if (job !== microphone) return;
+        stopVoice();
+        void showMessagePopup(localize("Microphone disconnected. Check Voice settings."));
+      }, {once:true});
       const processor = job.processor = context.createScriptProcessor(2048, 1, 1);
       processor.onaudioprocess = e => audio(job, e.inputBuffer.getChannelData(0));
       context.createMediaStreamSource(stream).connect(processor);
       processor.connect(context.destination);
       await context.resume();
-      if (microphone === job) caption.textContent = localize("Listening…");
-    } catch {
+      if (microphone === job) {
+        caption.textContent = localize("Listening…");
+        if (icon) icon.dataset.phase = "listening";
+      }
+    } catch (error) {
       if (microphone === job) {
         stopVoice();
-        void showMessagePopup(localize("Allow microphone access to record."));
+        void showMessagePopup(localize(error.name === "OverconstrainedError" ? "Microphone disconnected. Check Voice settings." : "Allow microphone access to record."));
       }
     }
-  };
+  }
   new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, start: () => startVoice(true), listening: () => !!microphone, reply, key: () => active?.key};
 }

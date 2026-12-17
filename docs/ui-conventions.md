@@ -301,8 +301,18 @@ Draw guidance relative to the displayed image so it stays aligned on resize.
 
 ### Live input in Companion
 
-Start microphone or window sharing only after an explicit choice. Keep a
-visible status and a labeled stop control next to each active input. Show
+Starting voice Companion activates only the selected microphone. Show one
+accessible icon with a visible listening state and a direct stop gesture.
+Reveal the panel for review, errors and approvals. Require a separate
+choice for screen sharing and keep a labeled stop control beside it. Show
 the selected window title and a preview. Clear stale previews and markers
 on interruption. Keep partial speech separate from the editable draft.
 An on-screen guide must ignore clicks and never grant permission to act.
+
+## Dictation across surfaces
+
+Keep provisional captions separate from the editable draft. Only the final
+transcript can update it. Cancelling leaves earlier input and attachments
+intact. A shortcut with an existing draft, screenshot or other app as its
+destination always stops for review. Learning a preferred spelling requires
+an explicit choice. Keep the microphone available next to an existing draft.

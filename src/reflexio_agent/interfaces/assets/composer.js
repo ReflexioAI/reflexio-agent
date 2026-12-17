@@ -1,5 +1,5 @@
 /* exported createComposer, setupModels */
-function createComposer(api, canSendDictation) {
+function createComposer(api, canSendDictation, canLearn) {
   const byId = (id) => document.getElementById(id);
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording");
@@ -39,7 +39,7 @@ function createComposer(api, canSendDictation) {
   // microphone can restart the input device and drop the first seconds of the recording.
   function openMeter(job) {
     try {
-      job.context = new AudioContext();
+      job.context = new AudioContext({sinkId: {type: "none"}});
       const analyser = job.context.createAnalyser();
       analyser.fftSize = 1024;
       job.source = job.context.createMediaStreamSource(job.stream);
@@ -100,6 +100,101 @@ function createComposer(api, canSendDictation) {
     job.frame = requestAnimationFrame(draw);
   }
 
+  const preview = byId("dictationPreview"), learn = byId("learnWord");
+  const insert = byId("insertSpeech");
+  let recognized = "";
+  function offerInsert(name) {
+    if (!name) {
+      status.textContent = localize("No writable field. Check Accessibility or copy the draft.");
+      return;
+    }
+    insert.hidden = false;
+    insert.textContent = localize("Insert into") + " " + name;
+    insert.onclick = async () => {
+      const value = draft.value;
+      insert.disabled = true;
+      try {
+        const ok = await window.reflexioInsert("insert", value);
+        if (ok && draft.value === value) {
+          draft.value = "";
+          draft.dispatchEvent(new Event("input", {bubbles:true}));
+        } else if (!ok) status.textContent = localize("Text kept in draft. Check the selection or copy it manually.");
+      } finally {
+        insert.disabled = false;
+        insert.hidden = true;
+      }
+    };
+  }
+  function resetTranscript() {
+    preview.textContent = "";
+    recognized = "";
+    learn.hidden = true;
+  }
+
+  // Previews are disposable. MediaRecorder remains authoritative, so packet
+  // loss, a busy model or a word across a boundary cannot corrupt a draft.
+  function monitor(job) {
+    if (job.target !== draft || localStorage.liveDictation === "off" || !job.context?.createScriptProcessor) return;
+    const rate = job.context.sampleRate;
+    const processor = job.processor = job.context.createScriptProcessor(4096, 1, 1);
+    let samples = [], quiet = 0, busy = false, spoken = false;
+    processor.onaudioprocess = async event => {
+      if (job !== active || job.recorder?.state !== "recording") return;
+      const block = event.inputBuffer.getChannelData(0);
+      if (block.some(v => Math.abs(v) > 0.015)) {
+        quiet = 0;
+        spoken = true;
+      } else quiet += block.length;
+      const step = rate / 16000;
+      for (let i = 0; i < block.length; i += step) samples.push(Math.max(-32768, Math.min(32767, block[Math.floor(i)] * 32768)));
+      if (samples.length > 320000) samples.splice(0, samples.length - 320000);
+      if (!spoken || busy || samples.length < 16000 || (quiet < rate / 2 && samples.length < 80000)) return;
+      const body = new Int16Array(samples);
+      samples = quiet < rate / 2 ? samples.slice(-4800) : [];
+      spoken = false;
+      busy = true;
+      try {
+        const response = await api("/dictation", {method: "POST", signal: job.abort.signal, body,
+          headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "preview"}});
+        if (!response.ok) return;
+        const {text} = await response.json();
+        if (text && job === active && job.recorder.state === "recording") {
+          preview.textContent = (preview.textContent + " " + text).trim();
+          preview.scrollTop = preview.scrollHeight;
+        }
+      } catch {
+        // Stop still transcribes the complete recording.
+      } finally { busy = false; }
+    };
+    job.source.connect(processor);
+    processor.connect(job.context.destination);
+  }
+
+  draft.addEventListener("input", () => {
+    learn.hidden = true;
+    if (!draft.value) {
+      if (!insert.hidden) void window.reflexioInsert("cancel");
+      insert.hidden = true;
+      recognized = "";
+    }
+    if (!recognized || !draft.value || !canLearn || !insert.hidden) return;
+    const tokens = value => value.match(/[\p{L}\p{M}\d'-]+/gu) || [];
+    const before = tokens(recognized), after = tokens(draft.value);
+    if (before.length !== after.length) return;
+    const edits = after.filter((word, i) => word !== before[i]);
+    if (edits.length !== 1 || !/^[\p{L}][\p{L}\p{M}'-]{1,47}$/u.test(edits[0])) return;
+    learn.textContent = localize("Add to vocabulary") + " · " + edits[0];
+    learn.hidden = false;
+    learn.onclick = async () => {
+      learn.disabled = true;
+      try {
+        await canLearn(edits[0]);
+        resetTranscript();
+      } catch (error) { status.textContent = error.message; }
+      finally { learn.disabled = false; }
+    };
+  });
+
   function release(job, {keepStream = false} = {}) {
     if (!keepStream) {
       clearTimeout(job.timer);
@@ -107,6 +202,7 @@ function createComposer(api, canSendDictation) {
       cancelAnimationFrame(job.frame);
     }
     if (job.context && job.context.state !== "closed") {
+      job.processor?.disconnect();
       job.source?.disconnect();
       void job.context.close();
     }
@@ -115,6 +211,9 @@ function createComposer(api, canSendDictation) {
   }
 
   function discard() {
+    resetTranscript();
+    if (!insert.hidden || active?.destination) void window.reflexioInsert("cancel");
+    insert.hidden = true;
     const job = active;
     active = null;
     if (job) {
@@ -135,6 +234,7 @@ function createComposer(api, canSendDictation) {
   async function finish(job, blob) {
     release(job);
     if (active !== job) return;
+    preview.textContent = "";
     delete draft.form.dataset.startingMic;
     delete draft.form.dataset.listening;
     voiceHint.textContent = "";
@@ -154,22 +254,29 @@ function createComposer(api, canSendDictation) {
         for (let i = 0; i < samples.length; i++) samples[i] += channel[i] / buffer.numberOfChannels;
       }
       const pcm = Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768)));
+      const terms = job.target.value.match(/\b[A-Z][a-zA-Z]{2,24}\b/g)?.slice(-6);
       const response = await api("/dictation", { method: "POST", signal: job.abort.signal,
-        headers: { "Content-Type": "application/octet-stream" }, body: pcm });
+        headers: { "Content-Type": "application/octet-stream", ...(terms && {"X-Reflexio-Terms": terms.join(",")}) }, body: pcm });
       const data = await response.json();
       if (active !== job) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
+      job.feedback.textContent = data.text ? "" : localize("No speech detected.");
       if (data.text) {
         submit = job.send && canSendDictation();
         const input = job.target;
         input.value += (input.value && !/\s$/.test(input.value) ? " " : "") + data.text;
+        if (job.destination !== undefined) {
+          offerInsert(job.destination);
+          job.destination = undefined;
+        }
+        if (!submit && input === draft && input.value === data.text) recognized = input.value;
         input.dispatchEvent(new Event("input", {bubbles:true}));
       }
-      job.feedback.textContent = data.text ? "" : localize("No speech detected.");
     } catch (err) {
       if (active === job) job.feedback.textContent = err.message;
     } finally {
       if (active === job) {
+        if (job.destination) void window.reflexioInsert("cancel");
         bar.hidden = true;
         active = null;
         job.target.focus();
@@ -193,9 +300,9 @@ function createComposer(api, canSendDictation) {
     finishButton.toggleAttribute("data-send", Boolean(sendOnStop));
   }
 
-  async function startRecording(sendOnStop, target = draft, feedback = status) {
+  async function startRecording(sendOnStop, target = draft, feedback = status, destination) {
     discard();
-    const job = { abort: new AbortController(), sendOnStop, target, feedback };
+    const job = { abort: new AbortController(), sendOnStop, target, feedback, destination };
     labelFinish(sendOnStop);
     active = job;
     send.disabled = true;
@@ -240,6 +347,8 @@ function createComposer(api, canSendDictation) {
         }
       });
       recorder.start();
+      void api("/dictation-prepare", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}).catch(() => {});
+      try { monitor(job); } catch { /* Batch-only audio device. */ }
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
     } catch (err) {
       if (active === job) {
@@ -262,12 +371,16 @@ function createComposer(api, canSendDictation) {
     labelMicrophone(microphoneLabel);
     labelFinish(active?.sendOnStop);
   });
-  function toggleDictation() {
+  function toggleDictation(destination) {
     if (active) finishButton.click();
-    else if (!mic.hidden) void startRecording(canSendDictation());
+    else if (destination !== undefined && !canSendDictation()) {
+      void window.reflexioInsert("cancel");
+      status.textContent = localize("Finish this draft or reply before dictating into another app.");
+    } else if (!mic.hidden) void startRecording(destination === undefined && canSendDictation(), draft, status, destination);
   }
   return {
     discard, toggleDictation,
+    recordWithContext() { if (!active && !mic.hidden) void startRecording(false); },
     recordingTask: () => active?.target !== undefined && active.target !== draft,
     cancelTask() { if (active && active.target !== draft) discard(); },
     recordTask(input, feedback) {

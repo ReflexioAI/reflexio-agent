@@ -388,7 +388,11 @@ footer { position: relative; }
 #attachmentInfo:empty { display: none; }
 #attachment #removeAttachment { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); }
 #composerStatus { color: var(--subtle); font-size: .8125rem; }
-#composerStatus:empty { display: none; }
+#speechPreferences { border: 0; padding: 0; margin: 0; min-width: 0; }
+#speechWords { width: 100%; resize: vertical; box-sizing: border-box; }
+#insertSpeech, #learnWord, #dictationPreview { grid-column: 1 / -1; grid-row: 5; justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+#dictationPreview { max-height: 5em; overflow-y: auto; color: var(--subtle); }
+#dictationPreview:empty, #composerStatus:empty { display: none; }
 .repository { color: var(--ink); text-underline-offset: 3px; }
 #starPrompt {
   position: relative; align-self: flex-end; flex: none; margin: 0 16px 16px;
@@ -852,8 +856,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #chat form:has(#voiceBar:not([hidden])) footer { grid-column: 1 / -1; }
 #chat form:has(#voiceBar:not([hidden])) .compose-actions,
 #chat form:has(#stop:not([hidden])) :is(#dictate,button[type=submit]),
-#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit],
-#chat form:has(textarea:not(:placeholder-shown), #attachment:not([hidden])) #dictate { display: none; }
+#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit] { display: none; }
 #chat form > #attachment { grid-row: 1; }
 #chat form > #composerStatus { grid-row: 3; }
 #chat form > #commandPending { grid-row: 4; }
@@ -951,3 +954,27 @@ article .location-guide img { display: block; margin: 0; }
 #chat:has(#liveStrip:not([hidden])) :is(#captureArea, .attach-tool),
 #chat:has(#liveCaption:not([hidden])) :is(#dictate, #captureArea),
 #chat:has(#stop:not([hidden])) #liveChoose { display: none; }
+
+/* The compact Mac window is a single voice control. The outer margin drags. */
+body.voice-icon { padding: 0; overflow: hidden; -webkit-app-region: drag; }
+body.voice-icon > :not(#chat,dialog), body.voice-icon #chat > :not(#companionIcon,dialog) { display: none !important; }
+body.voice-icon #chat { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; padding: 0; }
+#companionIcon {
+  -webkit-app-region: no-drag; display: grid; place-items: center; width: 82px; height: 82px;
+  padding: 0; color: var(--ink); border-radius: 50%; border: none; background: transparent;
+  position: relative;
+}
+#companionIcon .logo { width: 62px; height: 58px; }
+#companionIcon::after {
+  content: ""; position: absolute; inset: 0; border: 2px solid #b7945e;
+  border-radius: inherit; opacity: .65; transition: transform .15s, opacity .15s;
+}
+#companionIcon[data-phase=speaking]::after { transform: scale(1.14); opacity: 1; }
+#companionIcon:is([data-phase=starting],[data-phase=processing])::after {
+  border-inline-color: transparent; animation: companion-spin 1s linear infinite;
+}
+#companionIcon:focus-visible { outline-offset: 4px; }
+@keyframes companion-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  #companionIcon::after { animation: none !important; transition: none; }
+}
