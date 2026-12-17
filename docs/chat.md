@@ -95,6 +95,7 @@ If **Accessibility · Reflexio Agent** shows **Denied** while the switch is on,
 macOS may have saved access for an older build. Remove the entry from the
 Accessibility list (called **Device Control and Data Access** on some Macs),
 add **Reflexio Agent** from Applications, enable it and click **Refresh**.
+If it still shows **Denied**, quit and reopen Reflexio to restart its local service.
 This removes only the permission entry. It keeps the app and your chats.
 
 Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices.

@@ -1,7 +1,7 @@
 {
   "label": "Français",
   "messages": {
-    "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Then refresh.": "Si Reflexio Agent est déjà activé, supprimez son entrée dans Réglages Système et ajoutez-le à nouveau depuis Applications. Actualisez ensuite l’état.",
+    "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "Si Reflexio Agent est déjà activé, supprimez son entrée dans Réglages Système et ajoutez-le à nouveau depuis Applications. Activez-le, quittez Reflexio et rouvrez-le.",
     "New voice chat": "Nouvelle discussion vocale",
     "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "Depuis toute app Mac, parlez puis faites une pause pour envoyer. Les réponses sont lues à voix haute. Répétez le raccourci pour arrêter.",
     "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "Ce raccourci active le micro dans une nouvelle discussion. Une pause envoie vos paroles ou réoriente la tâche en cours. Les réponses sont lues à voix haute. Répétez le raccourci ou dites « End voice » pour arrêter.",

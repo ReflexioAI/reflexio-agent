@@ -691,7 +691,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         title.append(node("strong", target), badge);
         const hint = node("p", localize(row.hint).replace("{app}", () => serviceApp));
         if (row.kind === "accessibility" && row.status === "denied" && state.app === "Reflexio Agent") {
-          hint.append(" ", localize("If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Then refresh."));
+          hint.append(" ", localize("If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio."));
         }
         hint.className = "settings-hint";
         text.append(title, hint);

@@ -1,7 +1,7 @@
 {
   "label": "中文（简体）",
   "messages": {
-    "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Then refresh.": "如果 Reflexio Agent 已开启，请在系统设置中移除该条目，再从“应用程序”文件夹重新添加，然后刷新。",
+    "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "如果 Reflexio Agent 已开启，请在系统设置中移除该条目，再从“应用程序”文件夹重新添加。开启权限后，退出并重新打开 Reflexio。",
     "New voice chat": "新建语音聊天",
     "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "在任何 Mac 应用中开始新聊天。停顿后自动发送，回复会朗读出来。再次按下即可结束。",
     "This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.": "此快捷键会新建聊天并立即开始聆听。停顿后会发送你的话，或调整正在执行的任务。回复会朗读出来。再次按下快捷键或说“End voice”即可停止。",
