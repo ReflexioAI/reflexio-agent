@@ -1606,6 +1606,9 @@
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const live = rows.find(e => e.kind === "live_frame");
+      // Request the panel before renderFrame checks document visibility. The next
+      // poll can load the image once the native window is back on screen.
+      previewDock.toggleAttribute("data-pending-frame", !!live?.data);
       void renderFrame(active, live?.data);
       if (live) rows.splice(rows.indexOf(live), 1);
       const jobs = rows.find(e => e.kind === "terminal_jobs");

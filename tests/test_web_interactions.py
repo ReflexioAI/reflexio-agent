@@ -4184,6 +4184,30 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
 
     session = Session(page.evaluate("localStorage.session"))
+    # An approved task preview can arrive while only the voice icon is visible.
+    page.route(
+        "**/preview/demo", lambda route: route.fulfill(body=b"frame", content_type="image/png")
+    )
+
+    def with_preview(route):
+        response = route.fetch()
+        route.fulfill(
+            response=response,
+            json=[
+                *response.json(),
+                {
+                    "kind": "live_frame",
+                    "data": {"key": "demo", "app": "Notes", "operation": "inspect"},
+                },
+            ],
+        )
+
+    page.route("**/" + session.id, with_preview)
+    page.wait_for_function("window.iconState === 'off'", timeout=4000)
+    expect(page.locator("#previewDock")).to_be_visible()
+    page.unroute("**/" + session.id, with_preview)
+    page.wait_for_function("window.iconState === 'listening'", timeout=4000)
+    expect(page.locator("#previewDock")).to_be_hidden()
     session.add("next", "started", {})
     session.add("next", "user", "Original")
     session.write_draft("Old answer.")

@@ -123,7 +123,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   async function updateIcon(job) {
     if (job !== microphone || job.painting) return;
     const needsPanel = active || occupied() || document.querySelector(
-      'dialog[open], #hostApproval:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
+      'dialog[open], #hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
+      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
     const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
       busy() || !el("#stop").hidden || job.finishing ? "working" : "listening";
     if (state === job.state) return;
