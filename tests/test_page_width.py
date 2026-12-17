@@ -7,7 +7,7 @@ pytestmark = [pytest.mark.browser, pytest.mark.e2e]
 def test_shared_page_width(chat_page: Page):
     page = chat_page
 
-    def check(selector):
+    def check(selector, limit=1120):
         column = page.locator(selector)
         expect(column).to_be_visible()
         for width in (390, 1100, 1560):
@@ -22,11 +22,16 @@ def test_shared_page_width(chat_page: Page):
                 }"""
             )
             assert overflow <= 1, (selector, width)
-            expected = min(1120, available - (24 if width <= 700 else 32))
+            expected = min(limit, available - (24 if width <= 700 else 32))
             assert size == expected, (selector, width)
             assert abs(left - (available - expected) / 2) <= 1
 
-    check("#chat form")
+    check("#chat form", limit=656)
+    page.get_by_label("Message", exact=True).fill("Hello")
+    page.get_by_role("button", name="Send", exact=True).click()
+    expect(page.get_by_text("Offline demo: Hello", exact=True)).to_be_visible()
+    check("#chat form", limit=656)
+    check("#chat article > section:first-child")
     page.locator("#openTasks").click()
     for layout in ("list", "calendar", "board"):
         page.locator(f"#taskLayouts button[data-layout={layout}]").click()

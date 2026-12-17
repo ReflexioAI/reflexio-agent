@@ -14,8 +14,10 @@ The column grows to 1120 px with a minimum gutter of 16 px per side, reduced
 to 12 px at viewport widths of 700 px or less.
 
 Use `.settings-content` for Settings, Tasks and Notes, and `.dashboard-content`
-for Dashboard and session notes. Chat messages, composer, activity, previews
-and approvals share the same outer width. Keep page headings and actions inside
+for Dashboard and session notes. Chat messages, activity, previews and
+approvals share the same outer width. Center the composer in the chat pane
+with a maximum width of 656 px and the same minimum gutters in new and
+active chats. Keep page headings and actions inside
 the column. Let wide tables and boards scroll within it. Dialogs, drawers and
 individual controls can use their own sizes.
 
