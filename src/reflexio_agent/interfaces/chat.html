@@ -2231,7 +2231,7 @@
       searchNotes: query => notesView.search(query),
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
-        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
+        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
         if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
@@ -2678,11 +2678,14 @@
       const session = ++menuSession;
       if (await loadSkillCommands() && session === menuSession) renderCommands();
     }
-    async function loadSkillCommands() {
+    let skillRequest = 0;
+    async function loadSkillCommands(signal) {
+      const request = ++skillRequest;
       try {
-        const response = await api("/skills");
+        const response = await api("/skills", {signal});
         if (!response.ok) return false;
         const skills = await response.json();
+        if (signal?.aborted || request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
           return [(collision ? "/skill:" : "/") + name, description, "skill"];

@@ -1079,6 +1079,8 @@ def test_slash_search_tracks_the_page_and_respects_editors(chat_page: Page, tmp_
 
 def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
     page = chat_page
+    installed = []
+    page.route("**/skills", lambda route: route.fulfill(json=installed))
     dialog = page.get_by_role("dialog", name="Search")
     query = page.get_by_role("combobox", name="Search")
     page.keyboard.press("Control+k")
@@ -1129,12 +1131,7 @@ def test_search_palette_finds_settings_actions_and_commands(chat_page: Page):
         dialog.locator("[data-scope=all]").click()
 
     # Installed skills are listed, and choosing a command from Settings returns to chat.
-    page.route(
-        "**/skills",
-        lambda route: route.fulfill(
-            json=[{"name": "weekly-review", "description": "Plan the week"}]
-        ),
-    )
+    installed.append({"name": "weekly-review", "description": "Plan the week"})
     search_all_from_settings()
     query.fill("weekly")
     expect(dialog.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
@@ -4253,3 +4250,24 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.get_by_text("Start voice chat", exact=True).click()
     expect(page.get_by_text("Allow microphone access to record.")).to_be_visible()
     expect(caption).to_be_hidden()
+
+
+def test_older_skill_response_cannot_erase_new_commands(chat_page: Page):
+    page = chat_page
+    held = []
+
+    def respond(route):
+        if not held:
+            held.append(route)
+        else:
+            route.fulfill(json=[{"name": "weekly-review", "description": "Plan the week"}])
+
+    page.route("**/skills", respond)
+    with page.expect_request("**/skills"):
+        page.evaluate("window.oldSkills = loadSkillCommands(); void 0")
+    assert page.evaluate("loadSkillCommands()")
+    held[0].fulfill(json=[])
+    assert not page.evaluate("window.oldSkills")
+    page.keyboard.press("Control+k")
+    page.get_by_role("combobox", name="Search").fill("weekly")
+    expect(page.get_by_role("option", name="/weekly-review", exact=False)).to_be_visible()
