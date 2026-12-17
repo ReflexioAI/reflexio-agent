@@ -50,6 +50,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       const frame = await request("poll", {key: job.key, revision: job.revision, panel});
       if (active !== job) return;
       if (frame.image) {
+        if (!job.revision) void bridge.request("avoid", frame.bounds);
         job.revision = frame.revision;
         image.src = "data:image/png;base64," + frame.image;
         image.hidden = false;
@@ -199,7 +200,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         return;
       }
       if (localVoice) {
-        const utterance = new SpeechSynthesisUtterance(clause);
+        // Keep offsets in the original reply, but don't read formatting aloud.
+        const spoken = clause.replace(/\*\*([^*\n]+)\*\*/gu, "$1").replace(/`([^`\n]+)`/gu, "$1");
+        const utterance = new SpeechSynthesisUtterance(spoken);
         utterance.voice = localVoice;
         speaking = true;
         window.speechSynthesis.speak(utterance);

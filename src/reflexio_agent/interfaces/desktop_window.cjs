@@ -226,6 +226,27 @@ app.whenReady().then(async () => {
         try { return await showVoice(x); } catch { unfold(); return false; }
       }
       if (action === "clear") { clearPointer(); return true; }
+      if (action === "avoid") {
+        if (!original || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
+        const panel = orb || win;
+        const box = panel.getBounds();
+        const [left, top, width, height] = x;
+        const clear = (a, b) => a + box.width <= left || a >= left + width ||
+          b + box.height <= top || b >= top + height;
+        if (clear(box.x, box.y)) return true;
+        const area = require("electron").screen.getDisplayNearestPoint({x: box.x, y: box.y}).workArea;
+        // Move once, within this display, only if the whole target can stay visible.
+        const right = area.x + area.width - box.width;
+        const bottom = area.y + area.height - box.height;
+        if (area.x > right || area.y > bottom) return false;
+        for (const [a, b] of [[right, box.y], [area.x, box.y], [box.x, bottom], [box.x, area.y]]) {
+          if (a >= area.x && a <= right && b >= area.y && b <= bottom && clear(a, b)) {
+            panel.setBounds({...box, x:a, y:b});
+            return true;
+          }
+        }
+        return false;
+      }
       if (action === "point" || action === "panel") {
         if (!original || !win.isVisible() || win.isMinimized()) return false;
         if (action === "point") return pointAt(x, y);

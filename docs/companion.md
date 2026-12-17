@@ -63,6 +63,23 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
   or press **Escape twice** in the focused panel to cancel the run.
   Check what happened before repeating a request.
 
+## Use the mouse and keyboard
+
+Ask for the app and the result you want. For example, “Bring TextEdit
+forward, click in my scratch document, select all with Command+A and type
+Café. Check the text without saving.” In a drawing app, try “Drag the
+orange square to the center of the blue box and check where it landed.”
+
+Reflexio can use accessibility controls or work from a screenshot. Visual
+input needs Accessibility and Screen Recording. Keep the target window
+visible and the intended field focused. The pointer can move on your Mac.
+Use **Stop** to cancel. If you take over, the window changes or an app stops
+responding, check what happened before asking Reflexio to continue.
+
+A shared window is optional. When sharing, native actions stay in that
+window. A blue guidance marker only shows a location. Asking for a click
+is a separate instruction.
+
 ## What gets shared
 
 Opening the panel starts no recording. macOS writes the selected region to a

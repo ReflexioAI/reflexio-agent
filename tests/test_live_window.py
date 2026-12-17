@@ -11,8 +11,6 @@ pytestmark = pytest.mark.unit
 @pytest.fixture
 def windows(monkeypatch):
     mac = Mock()
-    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    front.processIdentifier.return_value = 1234
     mac.running.return_value = {"TextEdit": 1, "Notes": 2}
     mac.windows.return_value = ["editor"]
     mac.get.return_value = "Example"
@@ -127,8 +125,8 @@ def test_focus_and_panel_occlusion(windows):
     panel = [0, 0, 20, 20, 1234]
     before = (0, 0)
     assert not live.takeover(share.mac, before, (0, 1), panel)
-    front = share.mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    front.processIdentifier.return_value = 9999
+    share.mac.ax.AXUIElementCreateApplication.assert_called_with(1234)
+    share.mac.get.return_value = False
     assert live.takeover(share.mac, before, (0, 1), panel)
 
 

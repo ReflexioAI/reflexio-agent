@@ -4128,6 +4128,7 @@ def test_live_companion_window(chat_page: Page):
     page.locator("#livePicker button[value=share]").click()
     expect(page.locator("#liveLabel")).to_contain_text("Example")
     page.wait_for_function("calls.some(([a,x,y])=>a==='point' && x===-150 && y===70)")
+    assert page.evaluate("calls.filter(([a])=>a==='avoid').length") == 1
     page.wait_for_function("calls.some(([a])=>a==='clear')")
     assert requests[1] == {"action": "start", "key": "choice"}
     assert requests[3]["revision"] == "a"
@@ -4306,6 +4307,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
         "**/preview/demo", lambda route: route.fulfill(body=b"frame", content_type="image/png")
     )
 
+    operation = "screenshot"
+
     def with_preview(route):
         response = route.fetch()
         route.fulfill(
@@ -4314,12 +4317,19 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
                 *response.json(),
                 {
                     "kind": "live_frame",
-                    "data": {"key": "demo", "app": "Notes", "operation": "inspect"},
+                    "data": {"key": "demo", "app": "Notes", "operation": operation},
                 },
             ],
         )
 
     page.route("**/" + session.id, with_preview)
+    # The voice icon must stay compact while a model is targeting a window.
+    for _ in range(2):
+        with page.expect_response("**/" + session.id):
+            pass
+    expect(page.locator("#previewDock")).to_be_hidden()
+    assert page.evaluate("window.iconState") != "off"
+    operation = "inspect"
     page.wait_for_function("window.iconState === 'off'", timeout=4000)
     expect(page.locator("#previewDock")).to_be_visible()
     page.unroute("**/" + session.id, with_preview)
@@ -4341,7 +4351,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.locator("article")).to_contain_text("Change course")
     assert not page.evaluate("spoken.join('').includes('Old answer')")
     session.clear_draft()
-    session.add("next", "assistant", "New answer.")
+    session.add("next", "assistant", "**New** `answer`.")
     session.add("next", "finished", "complete")
     page.wait_for_function("spoken.join('').includes('New answer.')", timeout=4000)
     session.add("failed", "started", {})

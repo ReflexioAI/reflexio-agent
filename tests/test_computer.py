@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -22,6 +23,9 @@ def desktop(monkeypatch):
     }
     mac.get.side_effect = lambda item, key: attributes[item].get(key)
     mac.capture.return_value = b"image"
+    mac.identify.return_value = (1, dict(X=20, Y=10, Width=800, Height=600))
+    mac.pixels.return_value = b"image"
+    mac.ax.AXUIElementCreateApplication.return_value = "editor"
     monkeypatch.setattr(mac_control, "Mac", lambda: mac)
     monkeypatch.setattr(mac_control, "access", lambda: dict(accessibility=True, capture=True))
     computer = Computer()
@@ -32,6 +36,274 @@ def desktop(monkeypatch):
         return computer.execute(args, approve, Mock(), show_frame)
 
     return run, mac, attributes, approve
+
+
+@pytest.fixture
+def pad(desktop, monkeypatch):
+    from reflexio_agent.tools import visual
+
+    run, mac, attrs, approve = desktop
+    attrs["editor"].update(Frontmost=True, FocusedWindow="editor", FocusedUIElement="field")
+    mac.ax.AXUIElementCopyElementAtPosition.return_value = (0, "field")
+    mac.quartz.CGSessionCopyCurrentDictionary.return_value = {"kCGSSessionOnConsoleKey": True}
+    monkeypatch.setattr(
+        visual, "time", SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic)
+    )
+    (window,) = run("windows", app="TextEdit")["windows"]
+    return run, window, mac, attrs, approve
+
+
+@pytest.mark.unit
+def test_visual_pointer_follows_window_and_checks_each_result(pad):
+    run, window, mac, _, _ = pad
+    q = mac.quartz
+    q.CGEventCreateMouseEvent.side_effect = lambda _, kind, point, button: (kind, point)
+    view = Mock()
+    state = run("screenshot", window=window, focus=True)
+    assert (state["width"], state["height"]) == (800, 600)
+    mac.bring_forward.assert_called_once_with(10, "editor")
+    for op, count in (("move", 1), ("click", 2), ("double_click", 4), ("drag", 12), ("scroll", 1)):
+        q.CGEventPost.reset_mock()
+        before = state["frame"]
+        state = run(op, frame=before, x=3, y=7, to_x=103, to_y=57, dy=200, show_frame=view)
+        assert state["delivered"] and state["verification"] == "unverified"
+        assert not state["screen_changed"] and state["frame"] != before
+        assert q.CGEventPost.call_count == count
+        view.assert_called_with("TextEdit", "screenshot", b"image", [20, 10, 800, 600])
+        if op == "scroll":
+            q.CGEventSetLocation.assert_called_with(
+                q.CGEventCreateScrollWheelEvent.return_value, (23, 17)
+            )
+            q.CGEventCreateScrollWheelEvent.assert_called_once_with(
+                None, q.kCGScrollEventUnitPixel, 1, -200
+            )
+        else:
+            assert q.CGEventPost.call_args_list[0].args[1][1] == (23, 17)
+        if op == "drag":
+            assert q.CGEventPost.call_args.args[1] == (q.kCGEventLeftMouseUp, (123, 67))
+        if op == "double_click":
+            assert q.CGEventSetIntegerValueField.call_args.args[-1] == 2
+
+    with pytest.raises(ValueError, match="changed"):
+        run("move", frame=before, x=3, y=7)
+    with pytest.raises(ValueError, match="window ID"):
+        run("screenshot", window=window, app="Safari")
+
+
+@pytest.mark.unit
+def test_visual_keys_and_unicode(pad):
+    run, window, mac, _, _ = pad
+    q = mac.quartz
+    state = run("screenshot", window=window)
+    mac.bring_forward.assert_not_called()
+    state = run("key", frame=state["frame"], key="a", modifiers=["command", "shift"])
+    assert q.CGEventCreateKeyboardEvent.call_args.args == (None, 0, False)
+    assert q.CGEventSetFlags.call_args.args[-1] == (1 << 20) | (1 << 17)
+    state = run("key", frame=state["frame"], key="Left")
+    assert q.CGEventCreateKeyboardEvent.call_args.args == (None, 123, False)
+    state = run("type", frame=state["frame"], text="123456789🌊世界")
+    strings = [c.args[1:] for c in q.CGEventKeyboardSetUnicodeString.call_args_list]
+    assert strings == [(11, "123456789🌊")] * 2 + [(2, "世界")] * 2
+    assert [c.args[0] for c in q.CGEventPostToPid.call_args_list] == [10] * 8
+    q.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "args",
+    [
+        dict(op="click", x=True, y=1),
+        dict(op="move", x=0, y=-1),
+        dict(op="drag", x=3, y=2, to_x=800, to_y=25),
+        dict(op="scroll", x=1, y=2, dy=0),
+        dict(op="key", key="cmd+v"),
+        dict(op="key", key="c", modifiers="control"),
+        dict(op="type", text="a\nb"),
+        dict(op="type", text="x" * 1001),
+    ],
+)
+def test_invalid_visual_input_never_posts(pad, args):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(ValueError):
+        run(**args, frame=frame)
+    mac.quartz.CGEventPost.assert_not_called()
+    mac.quartz.CGEventPostToPid.assert_not_called()
+
+
+@pytest.mark.unit
+def test_stale_pixels_refresh_without_delivery(pad, monkeypatch):
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    mac.pixels.return_value = b"changed"
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 2]))
+    result = run("click", frame=frame, x=3, y=7)
+    assert not result["delivered"] and result["screen_changed"]
+    assert result["frame"] != frame
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "locked",
+        "blocked",
+        "moved",
+        "background",
+        "focus",
+        "covered",
+        "secure",
+        "user",
+        "permission",
+    ],
+)
+def test_visual_input_stops_on_changed_target(pad, problem, monkeypatch):
+    run, window, mac, attrs, approve = pad
+    state = run("screenshot", window=window)
+    if problem == "locked":
+        mac.quartz.CGSessionCopyCurrentDictionary.return_value = {"CGSSessionScreenIsLocked": True}
+    if problem == "blocked":
+        approve.return_value = Mock(side_effect=ValueError("App blocked"))
+    if problem == "moved":
+        mac.identify.return_value = (11, mac.identify.return_value[1])
+    if problem == "focus":
+        attrs["editor"]["FocusedUIElement"] = "secret"
+    if problem == "background":
+        attrs["editor"]["Frontmost"] = False
+    if problem == "covered":
+        mac.ax.AXUIElementCopyElementAtPosition.return_value = (1, None)
+    if problem == "secure":
+        attrs["field"]["Subrole"] = "AXSecureTextField"
+    if problem == "user":
+        mac.quartz.CGEventSourceCounterForEventType.return_value = 91
+    if problem == "permission":
+        monkeypatch.setattr(mac_control, "access", lambda: dict(accessibility=True))
+    with pytest.raises((ValueError, InterruptedError)):
+        if problem == "covered":
+            run("click", frame=state["frame"], x=1, y=2)
+        else:
+            run("key", frame=state["frame"], key="return")
+    mac.quartz.CGEventPost.assert_not_called()
+    mac.quartz.CGEventPostToPid.assert_not_called()
+
+
+@pytest.mark.unit
+def test_interrupted_typing_never_continues_in_another_field(pad):
+    run, window, mac, attrs, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+
+    def redirect(*args):
+        attrs["editor"]["FocusedUIElement"] = "secret"
+
+    mac.quartz.CGEventPostToPid.side_effect = redirect
+    with pytest.raises(InterruptedError, match="mid-action"):
+        run("type", frame=frame, text="first ten characters only")
+    assert mac.quartz.CGEventPostToPid.call_count == 2
+
+
+@pytest.mark.unit
+def test_visual_interrupted_drag_releases_button(pad):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    q = mac.quartz
+
+    def interrupt(*args):
+        q.CGEventSourceCounterForEventType.return_value = 2
+
+    q.CGEventPost.side_effect = interrupt
+    with pytest.raises(InterruptedError):
+        run("drag", frame=frame, x=1, y=2, to_x=100, to_y=150)
+    assert q.CGEventPost.call_count == 2
+    assert q.CGEventCreateMouseEvent.call_args.args[1:3] == (q.kCGEventLeftMouseUp, (21, 12))
+
+
+@pytest.mark.unit
+def test_visual_lost_observation_is_not_a_failed_click(pad):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+
+    def close(*args):
+        mac.windows.return_value = []
+
+    mac.quartz.CGEventPost.side_effect = close
+    result = run("click", frame=frame, x=20, y=50)
+    assert result["delivered"] and "observation_error" in result and "frame" not in result
+    assert mac.quartz.CGEventPost.call_count == 2
+
+
+@pytest.mark.unit
+def test_shared_input_binds_to_the_last_image_sent_to_the_model(pad):
+    _, _, mac, _, approve = pad
+    computer = Computer()
+    turn = Mock()
+    turn.share.app, turn.share.pid, turn.share.window = "TextEdit", 10, "editor"
+    computer.live = turn
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, **args), approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    first = run("screenshot", window=window, focus=True)
+    turn.verify.assert_called_once()
+    assert computer.image is None
+    turn.unchanged.side_effect = [False, True]
+    mac.pixels.return_value = b"new live view"
+    result = run("move", frame=first["frame"], x=50, y=60)
+    assert turn.unchanged.call_count == 2 and result["delivered"]
+    assert computer.image is None
+    turn.unchanged.side_effect = InterruptedError("Sharing stopped")
+    with pytest.raises(InterruptedError):
+        run("click", frame=result["frame"], x=50, y=60)
+    assert mac.quartz.CGEventPost.call_count == 1
+
+
+@pytest.mark.unit
+def test_visual_waits_for_settled_frame_and_rechecks_user(pad):
+    run, window, mac, _, _ = pad
+    mac.pixels.side_effect = [b"transient", b"steady", b"steady"]
+    state = run("screenshot", window=window)
+    assert mac.pixels.call_count == 3
+
+    def takeover(number):
+        mac.quartz.CGEventSourceCounterForEventType.return_value = 8
+        return b"steady"
+
+    mac.pixels.side_effect = takeover
+    with pytest.raises(InterruptedError, match="User took control"):
+        run("double_click", frame=state["frame"], x=3, y=6)
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+def test_spoken_app_uses_canonical_permissions(desktop, monkeypatch):
+    from reflexio_agent.configuration.permissions import resolve_app
+    from reflexio_agent.tools import desktop_apps
+
+    run, _, _, approve = desktop
+    run("windows", app="Text Edit")
+    assert approve.call_args.args[1]["app"] == "TextEdit"
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "command", Mock(return_value={"returncode": 0}))
+    desktop_apps.open_app("text edit", approve, Mock())
+    assert approve.call_args.args[1] == "TextEdit"
+    with pytest.raises(ValueError):
+        resolve_app("visualpad", {"Visual Pad": 1, "VisualPad": 2})
+
+
+@pytest.mark.unit
+def test_visual_capture_rechecks_identity_and_blocks_wechat(pad):
+    run, window, mac, _, _ = pad
+    mac.running.return_value["WeChat"] = 42
+    mac.identify.side_effect = [(1, {}), (2, {})]
+    with pytest.raises(ValueError, match="changed"):
+        run("screenshot", window=window)
+    (wechat,) = run("windows", app="WeChat")["windows"]
+    with pytest.raises(ValueError, match="supported"):
+        run("screenshot", window=wechat, focus=True)
+    mac.bring_forward.assert_not_called()
 
 
 @pytest.mark.unit
@@ -59,7 +331,7 @@ def test_observe_change_and_verify(desktop):
     (window,) = run("windows", app="TextEdit")["windows"]
     state = run("inspect", app="TextEdit", window=window)
     assert "private" not in str(state)
-    assert run("screenshot") == {"captured": "Example"}
+    assert run("screenshot")["captured"] == "Example"
     assert run("wait", query="before")["matched"]
 
     def write(item, op, value):
@@ -410,7 +682,7 @@ def test_only_prompt_for_required_access(desktop, monkeypatch):
     assert approve.call_args.args[1]["permission"] == "capture"
     mac.capture.assert_not_called()
     approve.side_effect = grant
-    assert run("screenshot") == {"captured": "Example"}
+    assert run("screenshot")["captured"] == "Example"
 
 
 @pytest.mark.browser

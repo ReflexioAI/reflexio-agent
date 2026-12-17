@@ -89,6 +89,19 @@ def discover_apps():
     return {name: path for name, path in apps.items() if name not in ambiguous}
 
 
+def resolve_app(name, installed):
+    """Speech can join words in app names. Always authorize the canonical app."""
+    if name in SUPPORTED_APPS or name in installed:
+        return name
+    spoken = name.lower().replace(" ", "")
+    matches = [
+        app for app in (*SUPPORTED_APPS, *installed) if app.lower().replace(" ", "") == spoken
+    ]
+    if len(matches) != 1:
+        raise ValueError("Choose a supported Mac app.")
+    return matches[0]
+
+
 def bundle_id(path):
     try:
         with (path / "Contents/Info.plist").open("rb") as source:
