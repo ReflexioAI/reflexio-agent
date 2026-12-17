@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import yaml
 
 from reflexio_agent.interfaces import web
 
@@ -134,6 +135,23 @@ def test_local_launch_limits_incorrect_codes(host):
         assert host.post("/local-start", json={"code": "invalid"}).status_code == 403
     assert host.post("/local-start", json={"code": "invalid"}).status_code == 429
     assert host.get("/sessions").status_code == 200
+
+
+def test_context_diagnostics_preference(host, tmp_path):
+    path = tmp_path / "config.yaml"
+    url = "/context-diagnostics"
+    assert host.post(url, json={}).json() == {"enabled": False}
+    assert not path.exists()
+    path.write_text("model: my-model\n")
+    assert host.post(url, json={"enabled": "false"}).status_code == 400
+    assert host.post(url, json={"enabled": True}).json() == {"enabled": True}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model", "context_diagnostics": True}
+    assert host.post(url, json={}).json() == {"enabled": True}
+    assert host.post(url, json={"enabled": False}).json() == {"enabled": False}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model"}
+    path.write_text("invalid: [")
+    assert host.post(url, json={"enabled": True}).status_code == 409
+    assert path.read_text() == "invalid: ["
 
 
 def test_service_preferences_credentials_and_usage(host, tmp_path):
@@ -677,6 +695,8 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
             client.post("/undo-skill", json={"id": str(uuid4()), "event": "unknown"}).status_code
             == 403
         )
+        assert client.post("/context-diagnostics", json={}).status_code == 403
+        assert client.post("/context-diagnostics", json={"enabled": True}).status_code == 403
         assert client.get("/keep-awake").status_code == 403
         assert client.post("/keep-awake", json={"mode": "always"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})

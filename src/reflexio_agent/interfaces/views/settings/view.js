@@ -1,5 +1,31 @@
 /* global localize, showMessagePopup, interfaceLanguageNames, setupProfile */
 window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+    const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
+    el("#diagnosticsRow").hidden = !local;
+    let diagnosticsBusy = false;
+    async function refreshDiagnostics(save = false) {
+      if (!local || diagnosticsBusy) return;
+      diagnosticsBusy = true;
+      diagnostics.disabled = true;
+      diagnosticsStatus.textContent = localize(save ? "Saving preference…" : "Loading…");
+      try {
+        const state = await post("/context-diagnostics", save ? {enabled: diagnostics.checked} : {});
+        diagnostics.checked = state.enabled;
+        diagnosticsStatus.textContent = "";
+        diagnostics.disabled = false;
+      } catch {
+        if (save) {
+          diagnostics.checked = !diagnostics.checked;
+          diagnostics.disabled = false;
+        }
+        diagnosticsStatus.textContent = localize(save ? "Couldn’t save. Try again."
+          : "Couldn’t load this preference. Reopen General to retry.");
+      } finally {
+        diagnosticsBusy = false;
+      }
+    }
+    diagnostics.onchange = () => refreshDiagnostics(true);
+
     const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
     const awakeAvailable = features.mac_permissions;
     el("#awakeRow").hidden = !awakeAvailable;
@@ -1272,6 +1298,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
       void refreshAwake();
+      void refreshDiagnostics();
     };
     el("#voiceNav").onclick = () => {
       showSettingsPage(el("#voicePage"));
@@ -1470,6 +1497,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       items: () => [
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
         ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
+        ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
