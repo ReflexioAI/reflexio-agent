@@ -4,9 +4,11 @@ import os
 import plistlib
 import re
 import sys
+from collections.abc import Iterator
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Any
 from urllib.parse import urlsplit
 
 from filelock import FileLock
@@ -36,7 +38,7 @@ APP_ROOTS = (
 )
 
 
-def running_bundles():
+def running_bundles() -> Iterator[tuple[Path, Any]]:
     """Regular Mac applications, including those started outside Applications."""
     if not APP_ROOTS or sys.platform != "darwin":
         return
