@@ -4255,6 +4255,13 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
+    page.evaluate("""() => {
+      const voices = speechSynthesis.getVoices;
+      speechSynthesis.getVoices = () => [];
+      speechSynthesis.addEventListener = (_, fn) => {
+        window.voicesReady = () => {speechSynthesis.getVoices = voices; fn()};
+      };
+    }""")
     with page.expect_request("**/send") as opened:
         page.evaluate("blocks(4,.3);blocks(7,0)")
     key = (opened.value.post_data_json or {})["voice_task"]
@@ -4262,6 +4269,17 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.locator("article")).to_contain_text("Done Open Chrome")
     expect(caption).to_have_text("Gmail · Listening…")
     expect(page.locator("#liveChoose")).to_be_hidden()
+    page.wait_for_function("!!window.voicesReady", timeout=4000)
+    page.evaluate("voicesReady()")
+    assert "Done Open Chrome" in page.evaluate("spoken.at(-1)")
+    session.add("pending", "started", {"voice_task": True})
+    expect(page.locator("#stop")).to_be_visible()
+    page.evaluate("blocks(3,.3)")
+    expect(caption).to_have_text("Gmail · Working…")
+    session.add("pending", "finished", "complete")
+    expect(page.locator("#stop")).to_be_hidden()
+    page.evaluate("blocks(3,.3);blocks(8,0)")
+    expect(caption).to_have_text("Gmail · Listening…")
     with page.expect_request("**/send", timeout=5000) as followup:
         page.evaluate("blocks(4,.3);blocks(7,0)")
     assert (followup.value.post_data_json or {})["voice_task"] == key

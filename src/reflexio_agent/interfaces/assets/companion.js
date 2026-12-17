@@ -163,7 +163,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (clause && window.speechSynthesis) {
       const localVoice = window.speechSynthesis.getVoices().find(v => v.localService &&
         v.lang.startsWith(document.documentElement.lang.split("-")[0]));
-      if (!localVoice && final && !reading.waiting && !window.speechSynthesis.getVoices().length) {
+      if (!localVoice && final && !window.speechSynthesis.getVoices().length) {
+        if (reading.waiting) return;
         const pending = reading;
         pending.waiting = true;
         window.speechSynthesis.addEventListener?.("voiceschanged", () => {
