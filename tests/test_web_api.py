@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import yaml
 
 from reflexio_agent.interfaces import web
 
@@ -24,7 +25,8 @@ def host(tmp_path, request):
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
-def speech(pcm):
+def speech(pcm, *, live=False):
+    if live: return "live speech"
     if pcm == b"xx": raise BlockingIOError("busy")
     if pcm == b"yy": raise RuntimeError()
     return "hello"
@@ -77,6 +79,13 @@ if (home() / "test-prompts").exists():
 if (home() / "test-privacy").exists():
     from reflexio_agent.interfaces import mac_privacy
     web.operating_system = lambda: "macOS"
+    from types import SimpleNamespace
+    sessions = []
+    def bind(session):
+        sessions.append(session)
+        if len(set(sessions)) > 1: raise ValueError("wrong session")
+        return SimpleNamespace(share=SimpleNamespace(check=lambda:None))
+    web.live_window.Windows.current = lambda self,key: SimpleNamespace(bind=bind)
     calls = []
     def privacy_status(reminders=True):
         return {"app": "Wave", "automation": "granted" if calls else "not-determined",
@@ -126,6 +135,23 @@ def test_local_launch_limits_incorrect_codes(host):
         assert host.post("/local-start", json={"code": "invalid"}).status_code == 403
     assert host.post("/local-start", json={"code": "invalid"}).status_code == 429
     assert host.get("/sessions").status_code == 200
+
+
+def test_context_diagnostics_preference(host, tmp_path):
+    path = tmp_path / "config.yaml"
+    url = "/context-diagnostics"
+    assert host.post(url, json={}).json() == {"enabled": False}
+    assert not path.exists()
+    path.write_text("model: my-model\n")
+    assert host.post(url, json={"enabled": "false"}).status_code == 400
+    assert host.post(url, json={"enabled": True}).json() == {"enabled": True}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model", "context_diagnostics": True}
+    assert host.post(url, json={}).json() == {"enabled": True}
+    assert host.post(url, json={"enabled": False}).json() == {"enabled": False}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model"}
+    path.write_text("invalid: [")
+    assert host.post(url, json={"enabled": True}).status_code == 409
+    assert path.read_text() == "invalid: ["
 
 
 def test_service_preferences_credentials_and_usage(host, tmp_path):
@@ -185,9 +211,10 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
         {"connection": "private-fingerprint", "approval": {"commands": [["private-command"]]}},
     )
     checkpoint = session.add("test", "workflow_checkpoint", {"previous": "private result"})
+    context = session.add("test", "context", {"checkpoint": ["private reference"]})
     response = host.get("/" + session.id, headers=headers)
     assert response.status_code == 200
-    assert response.json() == [{**stored, "data": None}, {**checkpoint, "data": None}]
+    assert response.json() == [{**e, "data": None} for e in (stored, checkpoint, context)]
 
 
 def test_dictation_http_outcomes(host):
@@ -668,6 +695,8 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
             client.post("/undo-skill", json={"id": str(uuid4()), "event": "unknown"}).status_code
             == 403
         )
+        assert client.post("/context-diagnostics", json={}).status_code == 403
+        assert client.post("/context-diagnostics", json={"enabled": True}).status_code == 403
         assert client.get("/keep-awake").status_code == 403
         assert client.post("/keep-awake", json={"mode": "always"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
@@ -882,3 +911,37 @@ def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
     assert failed.json() == {"error": "Could not reach macOS settings."}
     anonymous = httpx.get(str(host.base_url) + "/mac-permissions", trust_env=False)
     assert anonymous.status_code == 403
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_live_companion_rejects_attachment_before_binding(host):
+    headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "live speech"
+    message = {"share": "selected", "text": "Hello"}
+    image = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
+    response = host.post("/send", json=dict(message, image=image))
+    assert response.status_code == 400 and "Stop sharing" in response.json()["error"]
+    assert host.post("/send", json=message).status_code == 200
+    assert host.post("/send", json=message).status_code == 409
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_local_voice_task_requires_separate_valid_session(host):
+    message = {"voice_task": f"gmail:{uuid4()}", "text": "Open Gmail"}
+    for invalid in (
+        {"voice_task": "unknown:" + str(uuid4())},
+        {"voice_task": "gmail:short"},
+        {"text": "/tune"},
+        {"share": "selected"},
+        {"image": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()},
+    ):
+        assert host.post("/send", json=message | invalid).status_code == 403
+    response = host.post("/send", json=message)
+    assert response.status_code == 200
+    rows = wait_for(
+        lambda: host.get("/" + response.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
+    reply = next(e["id"] for e in rows if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400

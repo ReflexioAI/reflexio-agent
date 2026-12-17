@@ -134,6 +134,13 @@ between cards and use the shared card padding and row dividers. Reserve the
 strongest text for the page title, use medium weight for item names, and use
 smaller secondary text for descriptions.
 
+## Search
+
+Open the shared search dialog with the current page’s filter selected. Resolve
+the filter each time the dialog opens. Fall back to All when the page has no
+available filter. Keep the query when switching filters. Leave `/` available
+for text entry, chat commands and dialog controls.
+
 ## Interaction and verification
 
 - Associate every input with a visible label. Link meaningful hints with
@@ -291,3 +298,18 @@ Keep one active chat when switching between compact and full views. Preserve
 the draft, attachments, pending approvals and Stop. Keep a draggable title
 region clear of the Mac window controls. Preview a selection before sending.
 Draw guidance relative to the displayed image so it stays aligned on resize.
+
+### Live input in Companion
+
+Start microphone or window sharing only after an explicit choice. Keep a
+visible status and an accessible stop control for each active input. During
+voice-only use, let a single floating icon show the current state and stop
+listening. Give it an accessible name, a keyboard exit and reduced-motion
+styling. Restore the panel for decisions, errors or a shared preview. Show
+the selected window title and a preview. Clear stale previews and markers
+on interruption. Keep partial speech separate from the editable draft.
+An on-screen guide must ignore clicks and never grant permission to act.
+
+For a spoken task that stays active across turns, prefix the listening and
+working status with its name. Keep the exit action available. Never queue a
+spoken send command while a previous edit is running.

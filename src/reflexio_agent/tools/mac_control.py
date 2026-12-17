@@ -165,7 +165,7 @@ class Mac:
         for event in events:
             q.CGEventPost(q.kCGHIDEventTap, event)
 
-    def capture(self, pid, window):
+    def identify(self, pid, window):
         # Only capture an unambiguous single window owned by this application.
         pos = self.get(window, "Position")
         dimensions = self.get(window, "Size")
@@ -190,10 +190,18 @@ class Mac:
             or self.get(window, "Minimized")
         ):
             raise ValueError("Show the window with unique bounds and inspect again.")
+        return matches[0]["kCGWindowNumber"], bounds
+
+    def capture(self, pid, window):
+        number, _ = self.identify(pid, window)
+        return self.pixels(number)
+
+    def pixels(self, number):
+        q = self.quartz
         image = q.CGWindowListCreateImage(
             q.CGRectNull,
             q.kCGWindowListOptionIncludingWindow,
-            matches[0]["kCGWindowNumber"],
+            number,
             q.kCGWindowImageBoundsIgnoreFraming | q.kCGWindowImageNominalResolution,
         )
         if not image:

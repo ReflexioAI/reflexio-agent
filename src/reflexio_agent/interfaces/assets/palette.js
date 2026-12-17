@@ -1,10 +1,11 @@
 /* exported createSearchPalette, rankPaletteItem, formatPaletteAge */
 // One search box for chats, settings, actions and chat commands.
-// Chats come from the host's full-text search; the other sections are local.
+// The host searches chats and notes.
 
 const PALETTE_SECTIONS = [
   ["chats", "Chats"],
   ["tasks", "Tasks"],
+  ["notes", "Notes"],
   ["settings", "Settings"],
   ["actions", "Actions"],
   ["commands", "Chat commands"],
@@ -43,10 +44,11 @@ function formatPaletteAge(updated, now) {
   return hours < 48 ? hours + "h" : Math.floor(hours / 24) + "d";
 }
 
-function createSearchPalette({ dialog, input, list, status, scopes, searchChats, localItems, openChat }) {
+function createSearchPalette({ dialog, input, list, status, scopes, searchChats, searchNotes, localItems, openChat }) {
   const mac = /Mac|iPhone|iPad/u.test(navigator.platform);
   // Until the user moves the selection, it follows the top result as results arrive.
-  let scope = "all", chats = [], chatState = "idle", expanded = {}, selectedId = "", options = [], moved = false;
+  let scope = "all", expanded = {}, selectedId = "", options = [], moved = false;
+  let chats = [], notes = [], pending = 0, error = "";
   let timer, request;
 
   function highlight(text, query) {
@@ -81,6 +83,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
         badge: chat.pinned ? localize("Pinned") : "", updated: chat.updated_ms, matched: Boolean(query), icon: "chat",
         run: () => openChat(chat),
       })),
+      ...notes,
       ...localItems(),
     ];
     const grouped = PALETTE_SECTIONS.map(([key, label]) => ({ key, label, items: [], best: 4 }));
@@ -108,7 +111,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     options = [];
     let shortcut = 0;
     // Until the first chat search returns, hold the space recent chats will take so the list does not jump.
-    if (chatState === "loading" && !chats.length && !query && ["all", "chats"].includes(scope)) {
+    if (pending && !chats.length && !query && ["all", "chats"].includes(scope)) {
       const placeholder = document.createElement("div");
       placeholder.className = "palette-loading";
       placeholder.setAttribute("aria-hidden", "true");
@@ -202,10 +205,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       list.append(container);
     }
     const loading = Boolean(list.querySelector(".palette-loading"));
-    const [heading, hint] = loading ? ["Searching…", ""] : chatState === "error" ? ["Could not search chats.", "Check that Reflexio is running, then try again."]
+    const [heading, hint] = loading ? ["Searching…", ""] : error ? [error, "Check that Reflexio is running, then try again."]
       : options.length ? ["", ""]
-        : chatState === "loading" ? ["Searching…", ""]
-          : query && scope !== "all" ? ["No results", "Choose All above to search everything."]
+        : pending ? ["Searching…", ""]
+          : scope !== "all" && (query || scope !== "chats") ? ["No results", "Choose All above to search everything."]
             : query ? ["No results", "Try other words, or search for a setting or action."]
               : ["No chats yet", "Start a new chat and it will show up here."];
     // Beside usable results, the error stays one compact line so the results keep their space.
@@ -251,41 +254,61 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
   }
 
   function setScope(next) {
-    scope = next;
-    input.placeholder = localize(scope === "tasks" ? "Search tasks" : "Search chats, settings and actions");
+    const active = scopes.querySelector(`button[data-scope="${next}"]:not([hidden])`) || scopes.firstElementChild;
+    scope = active.dataset.scope;
+    input.placeholder = localize(({tasks: "Search tasks", notes: "Search notes", all: "Search chats, settings and actions"})[scope] || "Search");
     expanded = {};
     moved = false;
-    for (const button of scopes.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.scope === scope));
-    render();
+    for (const button of scopes.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === active));
+    active.scrollIntoView({block: "nearest", inline: "nearest"});
+    refresh(0);
   }
 
-  function refreshChats(delay) {
+  function refresh(delay) {
     clearTimeout(timer);
     request?.abort();
     chats = [];
-    chatState = "loading";
+    notes = [];
+    error = "";
+    const query = input.value.trim();
+    const includeChats = ["all", "chats", "commands"].includes(scope);
+    const includeNotes = !scopes.querySelector("[data-scope=notes]").hidden &&
+      (scope === "notes" || (scope === "all" && query.length > 0));
+    pending = Number(includeChats) + Number(includeNotes);
     render();
+    if (!pending) return;
     const controller = new AbortController();
     request = controller;
-    timer = setTimeout(async () => {
+    // A slow folder search must not hold up chats or overwrite a newer filter.
+    async function load(fetchItems, accept, message) {
       try {
-        chats = await searchChats(input.value.trim(), controller.signal);
-        chatState = "idle";
+        const results = await fetchItems(query, controller.signal);
+        if (!controller.signal.aborted) accept(results);
       } catch {
-        if (controller.signal.aborted) return;
-        chatState = "error";
+        if (!controller.signal.aborted) error = message;
       }
-      if (!controller.signal.aborted) render();
+      if (!controller.signal.aborted) {
+        pending--;
+        render();
+      }
+    }
+    timer = setTimeout(() => {
+      if (includeChats) void load(searchChats, rows => { chats = rows; }, "Could not search chats.");
+      if (includeNotes) void load(searchNotes, rows => { notes = rows; }, "Could not load this page.");
     }, delay);
   }
 
   input.oninput = () => {
     expanded = {};
     moved = false;
-    refreshChats(140);
+    refresh(140);
   };
   for (const button of scopes.querySelectorAll("button")) button.onclick = () => { setScope(button.dataset.scope); input.focus(); };
-  dialog.onclose = () => { clearTimeout(timer); request?.abort(); };
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    clearTimeout(timer);
+    request?.abort();
+  };
   dialog.onkeydown = event => {
     if (event.key === "Escape") { event.stopPropagation(); return; }
     const down = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n");
@@ -315,7 +338,6 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
       if (!dialog.open) dialog.showModal();
       input.focus();
       setScope(nextScope);
-      refreshChats(0);
     },
   };
 }

@@ -211,6 +211,20 @@ def release_slot(provider, slot):
         write_config(config)
 
 
+def context_diagnostics(enabled: bool | None = None) -> bool:
+    with FileLock(internal(home(), "config.lock"), timeout=2):
+        config = read_config()
+        if not isinstance(config, dict):
+            raise ValueError("Expected a configuration mapping")
+        if enabled is not None:
+            if enabled:
+                config["context_diagnostics"] = True
+            else:
+                config.pop("context_diagnostics", None)
+            write_config(config)
+        return config.get("context_diagnostics") is True
+
+
 def write_config(config):
     path = home() / "config.yaml"
     with NamedTemporaryFile("w", dir=home(), delete=False) as tmp:

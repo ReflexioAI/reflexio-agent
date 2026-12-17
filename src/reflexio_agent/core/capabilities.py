@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
 
@@ -65,11 +66,14 @@ class Capabilities:
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
+    # Bound by the local interface for one finalized utterance. Never delegated.
+    voice_task: Callable[..., str] | None = None
     phone_time: str = ""
     notifications: bool = False
     task_access: bool = False
     chat_recall: bool = False
     steering: Steering | None = None
+    live: "LiveTurn | None" = None
 
     def delegated(self) -> "Capabilities":
         """Capabilities for a delegated subagent or workflow step.
@@ -85,12 +89,14 @@ class Capabilities:
             review_host=False,
             app_access=False,
             personal_access=False,
+            voice_task=None,
             phone_time="",
             notifications=False,
             interface_commands=False,
             task_access=False,
             chat_recall=False,
             steering=None,
+            live=None,
         )
 
 

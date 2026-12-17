@@ -99,7 +99,7 @@ def execute(plan, requests, event, worker):
                     results[key] = {"error": "Dependency failed"}
                     progress(key, "skipped")
                     continue
-                inputs = {k: results[k]["reply"][:4000] for k in job["after"]}
+                inputs = {k: results[k]["reply"] for k in job["after"]}
                 running[pool.submit(run, key, job, inputs)] = key
             if running:
                 for future in wait(running, return_when=FIRST_COMPLETED).done:
