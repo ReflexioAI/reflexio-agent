@@ -2499,10 +2499,9 @@
         launching = true;
         try {
           const view = chatView;
-          if (bar.hidden) {
-            showChat();
-            await togglePanel();
-          } else if (!await bridge.request("open")) return;
+          showChat();
+          if (bar.hidden) await togglePanel();
+          else if (!await bridge.request("open")) return;
           if (bar.hidden || chatView !== view) return;
           const blocked = () => savedDraft("") || (!id && draft.value) || !el("#attachment").hidden ||
             !el("#voiceBar").hidden || !el("#liveStrip").hidden || pendingPrompt || sendingDrafts.has("");
