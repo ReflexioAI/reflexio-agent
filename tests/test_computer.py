@@ -294,6 +294,18 @@ def test_spoken_app_uses_canonical_permissions(desktop, monkeypatch):
 
 
 @pytest.mark.unit
+def test_invalid_and_missing_spoken_apps_do_not_prompt(monkeypatch, tmp_path):
+    from reflexio_agent.tools import desktop_apps
+
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "discover_apps", lambda: {})
+    monkeypatch.setattr(desktop_apps, "app_path", lambda name: tmp_path / f"{name}.app")
+    for name in (None, "We Chat 2"):
+        with pytest.raises(ValueError, match="supported Mac app"):
+            desktop_apps.open_app(name, pytest.fail, pytest.fail)
+
+
+@pytest.mark.unit
 def test_visual_capture_rechecks_identity_and_blocks_wechat(pad):
     run, window, mac, _, _ = pad
     mac.running.return_value["WeChat"] = 42

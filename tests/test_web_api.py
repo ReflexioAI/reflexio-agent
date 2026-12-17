@@ -22,6 +22,7 @@ def host(tmp_path, request):
         (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
+import time
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
@@ -57,7 +58,6 @@ web.credential = credential
 web.STAR_INVITATION_ENABLED = True
 web.star_prompt_after = lambda _: 1
 if (home() / "test-workers").exists():
-    import time
     start = web.threading.Thread.start
     def start_worker(thread):
         if (home() / "fail-start").exists() and "(work)" in thread.name:
@@ -75,7 +75,18 @@ if (home() / "test-prompts").exists():
     def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)
         try:
-            capabilities.browser_prompt(action, target, lambda: None, None)
+            if action == "computer":
+                details = {"app": target, "operation": "click", "requires_grant": True}
+                guard = capabilities.browser_prompt(action, details, lambda: None, None)
+                guard()
+                (home() / "ready-for-click").touch()
+                for _ in range(500):
+                    if (home() / "resume-click").exists():
+                        break
+                    time.sleep(.01)
+                guard()
+            else:
+                capabilities.browser_prompt(action, target, lambda: None, None)
         except ValueError as exc:
             session.add("fixture", "assistant", str(exc))
         else:
@@ -603,6 +614,29 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     assert host.post("/browser-decision", json={**decision, "allow": False}).is_success
     rules = host.post("/access-rules", json={"group": "apps"}).json()
     assert not rules["mac_all"] and not rules["has_sessions"]
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_visual_action_rechecks_grant_without_prompting_again(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    first, second = (host.post("/new", json={}).json() for _ in range(2))
+    PermissionRules(tmp_path).approve_mac(first, "TextEdit", all_sessions=False)
+    for session in (first, second):
+        assert host.post("/send", json={"id": session, "text": "computer TextEdit"}).is_success
+        if session == first:
+            # Revoke after the initial check but before delivery. The second
+            # session starts without a grant and must never prompt for a click.
+            wait_for(lambda: (tmp_path / "ready-for-click").exists(), bool)
+            assert host.post(
+                "/access-rules", json={"group": "apps", "clear_sessions": True}
+            ).is_success
+            (tmp_path / "resume-click").touch()
+        wait_for(
+            lambda session=session: host.get("/" + session).json(),
+            lambda rows: rows and rows[-1]["data"] == "Mac app access was revoked.",
+        )
+    assert host.post("/window-share", json={"action": "poll", "key": "expired"}).status_code == 409
 
 
 @pytest.mark.parametrize("host", ["prompts"], indirect=True)
