@@ -28,7 +28,8 @@ def prepare(bundle: Path, output: Path):
             "--deep",
             "-R=anchor apple generic and "
             "certificate leaf[field.1.2.840.113635.100.6.1.13] exists and "
-            'identifier "ai.reflexio.agent"',
+            'identifier "ai.reflexio.agent" and '
+            'entitlement["com.apple.security.device.audio-input"]',
             bundle,
         ],
         check=True,

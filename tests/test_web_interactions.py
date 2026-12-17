@@ -3650,6 +3650,14 @@ def test_permissions_follow_service_owner_and_recheck_grants(chat_page: Page):
     expect(files.locator(".status-badge")).to_have_text("Denied")
     expect(files.get_by_role("button")).to_have_text("Request access")
     expect(files).not_to_contain_text("Terminal")
+    accessibility = rows.filter(has_text="Accessibility")
+    state.update(app="Reflexio Agent", accessibility="denied")
+    page.evaluate("dispatchEvent(new Event('focus'))")
+    expect(accessibility).to_contain_text("add it again from Applications")
+    state.update(accessibility="granted")
+    page.locator("#refreshMacPermissions").click()
+    expect(accessibility.locator(".status-badge")).to_have_text("Granted")
+    expect(accessibility).not_to_contain_text("add it again from Applications")
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
