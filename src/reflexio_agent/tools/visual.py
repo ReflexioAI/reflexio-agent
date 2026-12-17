@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from reflexio_agent.tools.live_window import inputs
 
-POINTER = {"move", "click", "double_click", "drag", "scroll"}
+POINTER = {"move", "click", "double_click", "triple_click", "drag", "scroll"}
 ACTIONS = POINTER | {"key", "type"}
 STALE = "Window changed. Take a fresh screenshot before acting."
 FOCUS = "Bring the requested window forward and take a fresh screenshot."
@@ -48,14 +48,18 @@ def keyboard(args):
         # A Quartz event carries at most 20 UTF-16 units. Keep surrogate pairs intact.
         return [(0, 0, text[i : i + 10]) for i in range(0, len(text), 10)]
     key = args.get("key")
-    modifiers = args.get("modifiers", [])
     if not isinstance(key, str) or key.lower() not in KEYS:
         raise ValueError("Choose one supported key.")
+    return [(KEYS[key.lower()], modifier_flags(args), "")]
+
+
+def modifier_flags(args):
+    modifiers = args.get("modifiers", [])
     if not isinstance(modifiers, list) or any(
         not isinstance(m, str) or m not in MODIFIERS for m in modifiers
     ):
         raise ValueError("Use command, shift, option or control modifiers.")
-    return [(KEYS[key.lower()], sum(MODIFIERS[m] for m in set(modifiers)), "")]
+    return sum(MODIFIERS[m] for m in set(modifiers))
 
 
 def focus(mac, pid):
@@ -190,45 +194,110 @@ class Frame:
         op = args["op"]
         start = self.point(args)
 
+        flags = modifier_flags(args)
+        button = args.get("button", "left")
+        hold = args.get("hold_ms", 0)
+        if button not in ("left", "right", "middle") or (
+            op in ("scroll", "move") and "button" in args
+        ):
+            raise ValueError("Choose left, right or middle for clicks and drags only.")
+        if (
+            type(hold) is not int
+            or not 0 <= hold <= 2000
+            or (hold and op not in ("move", "click", "drag"))
+        ):
+            raise ValueError("Use hold_ms from 0 to 2000 on move, click or drag.")
+
+        def wait(ms):
+            deadline = time.monotonic() + ms / 1000
+            for _ in range(0, ms, 50):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(remaining, 0.05))
+                guard(start, started=True)
+
+        if op == "scroll":
+            dx, dy = args.get("dx", 0), args.get("dy", 0)
+            if not all(type(d) is int and abs(d) <= 2000 for d in (dx, dy)) or not (dx or dy):
+                raise ValueError("Use dx or dy in pixels, right or down positive, up to 2000.")
+            axes = (-dy, -dx) if dx else (-dy,)
+            event = q.CGEventCreateScrollWheelEvent(
+                None, q.kCGScrollEventUnitPixel, len(axes), *axes
+            )
+            q.CGEventSetLocation(event, start)
+            q.CGEventSetFlags(event, flags)
+            guard(start)
+            q.CGEventPost(q.kCGSessionEventTap, event)
+            return
+
+        if button == "right":
+            number = q.kCGMouseButtonRight
+            down, up, drag = (
+                q.kCGEventRightMouseDown,
+                q.kCGEventRightMouseUp,
+                q.kCGEventRightMouseDragged,
+            )
+        elif button == "middle":
+            number = q.kCGMouseButtonCenter
+            down, up, drag = (
+                q.kCGEventOtherMouseDown,
+                q.kCGEventOtherMouseUp,
+                q.kCGEventOtherMouseDragged,
+            )
+        else:
+            number = q.kCGMouseButtonLeft
+            down, up, drag = (
+                q.kCGEventLeftMouseDown,
+                q.kCGEventLeftMouseUp,
+                q.kCGEventLeftMouseDragged,
+            )
+
         def mouse(kind, point, count=0):
-            event = q.CGEventCreateMouseEvent(None, kind, point, q.kCGMouseButtonLeft)
-            q.CGEventSetFlags(event, 0)
+            event = q.CGEventCreateMouseEvent(None, kind, point, number)
+            q.CGEventSetFlags(event, flags)
             q.CGEventSetIntegerValueField(event, q.kCGMouseEventClickState, count)
             q.CGEventPost(q.kCGSessionEventTap, event)
 
         if op == "move":
             guard(start)
             mouse(q.kCGEventMouseMoved, start)
+            wait(hold)
             return
-        if op == "scroll":
-            dy = args.get("dy")
-            if type(dy) is not int or not 0 < abs(dy) <= 2000:
-                raise ValueError("Use dy in pixels, positive down, up to 2000.")
-            event = q.CGEventCreateScrollWheelEvent(None, q.kCGScrollEventUnitPixel, 1, -dy)
-            q.CGEventSetLocation(event, start)
-            q.CGEventSetFlags(event, 0)
-            guard(start)
-            q.CGEventPost(q.kCGSessionEventTap, event)
-            return
-        end = self.point(args, "to_") if op == "drag" else None
-        if end:
-            guard(end)
-        for count in range(1, 3 if op == "double_click" else 2):
+        path = []
+        if op == "drag":
+            via = args.get("via", [])
+            if (
+                not isinstance(via, list)
+                or len(via) > 16
+                or not all(isinstance(p, dict) for p in via)
+            ):
+                raise ValueError("Use up to 16 intermediate {x,y} points.")
+            path = [self.point(p) for p in via] + [self.point(args, "to_")]
+            for point in path:
+                guard(point)
+        clicks = {"double_click": 2, "triple_click": 3}.get(op, 1)
+        for count in range(1, clicks + 1):
             guard(start, started=count > 1)
             last = start
-            mouse(q.kCGEventLeftMouseDown, start, count)
+            mouse(down, start, count)
             try:
-                time.sleep(0.025)
-                if end:
-                    for step in range(1, 11):
+                if hold:
+                    wait(hold)
+                else:
+                    time.sleep(0.025)
+                for end in path:
+                    origin = last
+                    steps = max(2, 10 // len(path))
+                    for step in range(1, steps + 1):
                         time.sleep(0.012)
                         point = tuple(
-                            a + (b - a) * step / 10 for a, b in zip(start, end, strict=True)
+                            a + (b - a) * step / steps for a, b in zip(origin, end, strict=True)
                         )
                         guard(point, started=True)
-                        mouse(q.kCGEventLeftMouseDragged, point)
+                        mouse(drag, point)
                         last = point
             finally:
-                mouse(q.kCGEventLeftMouseUp, last, count)
-            if op == "double_click" and count == 1:
+                mouse(up, last, count)
+            if count < clicks:
                 time.sleep(0.04)

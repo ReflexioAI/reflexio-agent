@@ -23,7 +23,11 @@ def inputs(mac):
             q.kCGEventMouseMoved,
             q.kCGEventLeftMouseDown,
             q.kCGEventRightMouseDown,
+            q.kCGEventOtherMouseDown,
             q.kCGEventLeftMouseDragged,
+            q.kCGEventRightMouseDragged,
+            q.kCGEventOtherMouseDragged,
+            q.kCGEventFlagsChanged,
             q.kCGEventScrollWheel,
             q.kCGEventKeyDown,
         )

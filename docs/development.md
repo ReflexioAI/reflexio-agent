@@ -69,6 +69,22 @@ agent loop, and user interactions.
    and pass or fail status. Omit secrets and private data. If a case is
    blocked, state what prevented it and what remains unverified before merge.
 
+### Mac pointer checks
+
+Use a disposable foreground drawing window with a native event log, an
+in-window menu and a native context menu. Use the real computer tool with
+a fresh screenshot and pass each returned frame to the next operation.
+Compare app state and received events, including button, flags, timestamp,
+location and click count. Keep other windows and personal data out of view.
+
+| Sequence | Expected outcome |
+| --- | --- |
+| Hover for 300 ms, right-click an item and left-click its visible inline menu entry. Repeat on a native menu target. | The first selection changes the item. The native menu starts tracking even if the window capture omits it. Dismiss it locally. |
+| Shift triple-click, Command middle-click, then hold a primary click for 500 ms. | Counts advance through three with Shift, button 2 receives Command and the last press lasts at least half a second. |
+| Option-drag from (140,110) via (140,310) and (420,310) to (420,110) around a central obstacle. Drag back with secondary and out with middle. | Each route has one matching down and up. The first stays clear of the obstacle and retains Option at both corners. |
+| Scroll by (89,0), then (−42,71) pixels over a nested view. | The target receives horizontal then diagonal pixel deltas with opposite horizontal signs. |
+| Submit an off-window waypoint, reuse the rejected frame, then take a fresh screenshot and cancel a secondary drag during its initial hold. | Neither invalid request starts. Cancellation releases the secondary button at the origin with no drag motion. |
+
 ### Dictation checks
 
 Use the [speech cases](dictation-cases.jsonl) in a disposable profile.
