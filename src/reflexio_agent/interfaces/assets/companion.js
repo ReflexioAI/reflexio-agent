@@ -326,13 +326,21 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       const {value: frame, done} = await job.reader.read();
       if (done) break;
       try {
+        const channels = frame.numberOfChannels;
         const samples = new Float32Array(frame.numberOfFrames);
         frame.copyTo(samples, {planeIndex: 0, format: "f32-planar"});
+        if (channels > 1) {
+          const plane = new Float32Array(samples.length);
+          for (let c = 1; c < channels; c++) {
+            frame.copyTo(plane, {planeIndex: c, format: "f32-planar"});
+            for (let i = 0; i < samples.length; i++) samples[i] += plane[i];
+          }
+        }
         // Average into the same 16 kHz blocks used for endpoint detection.
         // Carry the fractional position across device buffers (e.g. 44.1 kHz).
         for (const sample of samples) {
           phase += 16000;
-          total += sample;
+          total += sample / channels;
           count++;
           while (phase >= frame.sampleRate) {
             phase -= frame.sampleRate;

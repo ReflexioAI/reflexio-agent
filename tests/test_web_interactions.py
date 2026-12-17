@@ -4264,10 +4264,15 @@ def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
     expect(page.locator("#liveCaption")).to_have_text("Listening…")
     with page.expect_request("**/dictation") as request:
         page.evaluate("""
-          for (let i=0; i<154; i++) enqueue({
-            numberOfFrames:441, sampleRate:44100, copyTo: a=>a.fill(.25),
-            close() { closedFrames++; }
-          });
+          // Mono, left-only and right-only speech should produce the same PCM.
+          for (let i=0; i<154; i++) {
+            const planes = [[.25], [.5, 0], [0, .5]][i % 3];
+            enqueue({
+              numberOfFrames:441, sampleRate:44100, numberOfChannels:planes.length,
+              copyTo(a, {planeIndex}) { a.fill(planes[planeIndex]); },
+              close() { closedFrames++; }
+            });
+          }
         """)
     assert request.value.post_data_buffer == bytes([0, 32]) * (12 * 2048)
     page.wait_for_function("closedFrames === 154")
