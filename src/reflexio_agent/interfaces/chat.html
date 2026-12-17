@@ -2565,7 +2565,10 @@
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
       dictation: local && !el("#dictate").hidden ? target => {
-        if (companion?.listening()) return;
+        if (companion?.listening()) {
+          if (target) void window.reflexioInsert("cancel");
+          return;
+        }
         showChat();
         composer.toggleDictation(target);
       } : null,

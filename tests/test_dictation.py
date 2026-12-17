@@ -183,6 +183,9 @@ def test_companion_icon_starts_selected_input_and_releases_on_close(chat_page):
     page = chat_page
     page.add_init_script("""(() => {
       localStorage.microphone="chosen";
+      window.reflexioShortcuts={setDictation:async()=>true,
+        onDictation(callback){window.externalShortcut=callback;}};
+      window.reflexioInsert=async op=>{window.lastInsertAction=op;return true;};
       window.requests=[];
       window.reflexioCompanion={iconMode:true,onToggle(fn){window.toggle=fn;},
         async request(action){requests.push(action);return true;}};
@@ -208,6 +211,9 @@ def test_companion_icon_starts_selected_input_and_releases_on_close(chat_page):
     expect(page.locator("#chat form")).to_be_hidden()
     expect(page.locator("#companionBar")).to_be_hidden()
     assert page.evaluate("constraint") == "chosen"
+    page.evaluate('window.externalShortcut("TextEdit")')
+    assert page.evaluate("lastInsertAction") == "cancel"
+    expect(icon).to_have_attribute("data-phase", "listening")
     assert page.evaluate("requests.includes('icon')")
     page.evaluate(
         "proc.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(0.4)}})"
