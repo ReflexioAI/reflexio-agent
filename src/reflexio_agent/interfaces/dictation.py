@@ -1,6 +1,7 @@
 """Local dictation for 16 kHz mono signed PCM16 recordings."""
 
 import json
+import platform
 import re
 from functools import lru_cache
 from importlib import import_module
@@ -28,11 +29,22 @@ QWEN = {
 DEFAULT = {"language": "auto", "model": "base", "cleanup": "clean", "words": []}
 
 
+def _default_model():
+    if (
+        platform.system() == "Darwin"
+        and platform.machine() == "arm64"
+        and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
+        and find_spec("mlx_audio")
+    ):
+        return "1.7"
+    return "base"
+
+
 def preferences():
     try:
         return json.loads((profile_root() / "dictation.json").read_text())
     except FileNotFoundError:
-        return DEFAULT.copy()
+        return {**DEFAULT, "model": _default_model(), "words": []}
 
 
 def configure(changes):
@@ -142,7 +154,7 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
     try:
         options = preferences()
         name = options["model"]
-        model = _model(live, name)
+        model = _model(live and name in WHISPER, name)
         words = list(dict.fromkeys([*hints, *options["words"]]))[:64]
         prompt = ", ".join(words)[:420]
         language = options["language"]

@@ -69,19 +69,30 @@ def build(volume, identity=None, profile=None):
         "-o",
         requirements,
     )
-    run(
-        "uv",
-        "pip",
-        "install",
-        "--python",
-        sys.executable,
-        "--target",
-        site,
-        "--link-mode",
-        "copy",
-        "--no-deps",
-        "-r",
-        requirements,
+    # A native install on a new Mac otherwise selects MLX wheels requiring
+    # that macOS version, even when an older compatible wheel exists.
+    target = []
+    if platform.machine() == "arm64":
+        target = ["--python-platform", "aarch64-apple-darwin"]
+    subprocess.run(
+        [
+            "uv",
+            "pip",
+            "install",
+            "--python",
+            sys.executable,
+            "--target",
+            site,
+            "--link-mode",
+            "copy",
+            "--no-deps",
+            *target,
+            "-r",
+            requirements,
+        ],
+        env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": "14.0"},
+        check=True,
+        cwd=ROOT,
     )
     if (site / "bin").exists():
         shutil.rmtree(site / "bin")

@@ -35,6 +35,26 @@ def test_speech_boundaries_and_preservation(isolated):
 
 
 @pytest.mark.unit
+def test_default_model_and_saved_choice(isolated, monkeypatch):
+    monkeypatch.setattr(d.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(d.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(d.platform, "mac_ver", lambda: ("14.0", (), ""))
+    monkeypatch.setattr(d, "find_spec", lambda _: True)
+    assert d.preferences()["model"] == "1.7"
+    with monkeypatch.context() as patch:
+        patch.setattr(d.platform, "machine", lambda: "x86_64")
+        assert d.preferences()["model"] == "base"
+    with monkeypatch.context() as patch:
+        patch.setattr(d.platform, "mac_ver", lambda: ("13.6", (), ""))
+        assert d.preferences()["model"] == "base"
+    with monkeypatch.context() as patch:
+        patch.setattr(d, "find_spec", lambda _: None)
+        assert d.preferences()["model"] == "base"
+    d.configure({"model": "small"})
+    assert d.preferences()["model"] == "small"
+
+
+@pytest.mark.unit
 def test_local_options_and_cache(isolated, monkeypatch):
     monkeypatch.setattr(d, "speech", lambda *_: True)
     model = Mock()
@@ -42,7 +62,7 @@ def test_local_options_and_cache(isolated, monkeypatch):
     factory = Mock(return_value=model)
     monkeypatch.setattr(d, "Model", factory)
     monkeypatch.setattr(d, "hf_hub_download", lambda *a, **kw: "model")
-    d.configure({"words": ["Ana", "Ana"]})
+    d.configure({"model": "base", "words": ["Ana", "Ana"]})
     d.prepare()
     with d._lock:
         d.prepare()

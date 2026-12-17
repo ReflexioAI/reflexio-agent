@@ -179,7 +179,7 @@ In **Settings → Voice**, choose the language, local model and cleanup on the h
 
 On Mac desktop you can also enable **Dictate into other apps** in Voice. Use the shortcut in a supported text field, review the draft and choose **Insert into** the named app. Confirm the native dialog. If Accessibility is unavailable or the field changes, the text stays in the draft. No clipboard access or Return keystroke is needed. Close or finish any draft before using this mode.
 
-Models download on first use. Audio is processed locally on the host. See the [dictation design and test cases](dictation.md) for optional MLX support and limits.
+Models download on first use. Apple Silicon Macs running macOS 14 or later default to Qwen3-ASR 1.7B (about 1.5 GB) when MLX is available. Other hosts default to Whisper Base. Saved selections take precedence. Audio is processed locally on the host. See the [dictation design and test cases](dictation.md) for MLX support and limits.
 
 When Reflexio Desktop is connected to the agent on this computer, open **Settings → Keyboard shortcuts** and choose a key combination for **Dictate to Reflexio**. Press it while the app is open to bring the current chat forward and start recording, even from another app. Press it again or choose **Stop and send** to send the transcription. On Linux the recorder names the Windows logo key **Super**, and a Wayland desktop may ask you to allow the shortcut. If you have an existing draft, an attachment, or an active reply, the transcript stays in the composer for review. If a recording reaches the two-minute limit, review and send the transcript from the composer.
 

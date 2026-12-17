@@ -11,7 +11,7 @@ Device keyboard dictation and spoken replies have separate settings.
 | 2. Preparation and vocabulary | Warm the local provider when recording starts. Bound hints from host vocabulary and relevant draft terms. Never use model hints as substitutions. | Add Reflexio and Obsidian in Voice, reopen, dictate 帮我把这份笔记保存到 Obsidian 里面。 Expect Obsidian. | Remove the hint and retry. No stale prompt. Remote clients cannot edit host vocabulary. |
 | 3. Live preview | Recognize speech at pauses and periodic boundaries. Show provisional text separately. Reconcile against the full recording on Stop. | Speak two sentences separated by a second. Expect the first before Stop and each once in the draft after Stop. | Cancel mid-request. Original draft survives and late results disappear. Unsupported capture falls back to batch. |
 | 4. Cleanup | Conservative local cleanup and verbatim mode. Keep ambiguous corrections, negation, dates, quantities and names. | Say “Um, please call Sam.” Expect the leading hesitation removed in Clean and preserved when recognized in Verbatim. | Say “Do not delete 15 notes.” No change to negation or count. |
-| 5. Model selection | Compare Base, Small, Turbo and optional local MLX Qwen3-ASR 0.6B and 1.7B. Measure warm finishing time separately from first load. | Replay the same clips on each engine. Verify language, names and time. Target warm short clip median under 500 ms. | Missing model or runtime gives actionable feedback. No cloud fallback. |
+| 5. Model selection | Compare Base, Small, Turbo and local MLX Qwen3-ASR 0.6B and 1.7B. Measure warm finishing time separately from first load. | Replay the same clips on each engine. Verify language, names and time. Target warm short clip median under 500 ms. | Missing model or runtime gives actionable feedback. No cloud fallback. |
 | 6. Corrections | Offer a single edited word as a vocabulary hint with explicit acceptance. Never replace ordinary speech globally. | Change a dictated noun to Reflexio, accept, reopen Voice. Expect one entry. | Dismiss or edit several words. No automatic learning. |
 | 7. Watch | Opt-in send after sustained silence following speech. Keep manual send, cancel, recording limit and existing encrypted delivery. | On paired Watch enable automatic send, speak, pause, hear exactly one reply on the allowed route. | Start in silence, pause briefly or cancel. No premature submission. Interrupt recording and verify recovery. |
 | 8. Visual context | Explicitly attach a screenshot or selected text before dictating. Keep both for review. | Copy a sentence or screen region, paste into chat, dictate “Explain this”. Expect both visible before Send. | Cancel audio. Preserve the selection and never automatically share it. |
@@ -27,13 +27,13 @@ population accuracy or hardware behavior.
 
 ## Model and device boundaries
 
-Whisper Base is the default. Whisper Small and Turbo download separately.
-The Apple Silicon Qwen3-ASR models require an optional MLX runtime in the
-**agent service process**. For source builds use
-`uv run --with mlx-audio==0.6.12 reflexio-agent service start` with a
-separate profile. An already-running service or packaged app does not
-inherit a new terminal environment. If MLX is absent, choose Whisper.
-The first load can be slow. Whisper uses CPU for live window assistance.
+On Apple Silicon running macOS 14 or later, the packaged agent includes MLX
+and defaults to Qwen3-ASR 1.7B (4-bit). The model downloads on first use
+and takes about 1.5 GB. Explicit model choices survive upgrades. Other
+hosts and environments without MLX default to Whisper Base. Select a
+different model under **Settings → Voice**. The service host determines
+the default for all paired clients. An independently started CLI service
+needs its own upgrade. The first load can be slow.
 
 A preview is provisional. It uses pauses or roughly five seconds of speech
 to schedule background recognition and may skip a segment if the host is
@@ -70,8 +70,8 @@ the expected term in each of 30 clips per column.
 | Qwen3-ASR 0.6B | 131 | 27 | 29 | 29 | 20 |
 | Qwen3-ASR 1.7B | 270 | 30 | 30 | 30 | 20 |
 
-Turbo missed the 500 ms target on this Mac. Keep Base as the lightweight
-default. Evaluate Qwen3-ASR 1.7B for multilingual use on supported hardware.
+Turbo missed the 500 ms target on this Mac. Qwen3-ASR 1.7B met the
+latency target and retained the most mixed-language terms.
 Name hits do not measure whole-sentence accuracy. Synthetic clips exclude
 real microphone conditions. The separate twenty Watch cases require hardware.
 

@@ -14,6 +14,7 @@ pytestmark = pytest.mark.unit
 
 def test_transcription_normalizes_pcm_and_caches_model(monkeypatch, tmp_path):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    dictation.configure({"model": "base"})
     download = Mock(return_value="model.bin")
     model = Mock()
     model.transcribe.return_value = [
