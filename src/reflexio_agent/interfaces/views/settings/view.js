@@ -2,10 +2,9 @@
 window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
-    let diagnosticsBusy = false;
+    let diagnosticsPending;
     async function refreshDiagnostics(save = false) {
-      if (!local || diagnosticsBusy) return;
-      diagnosticsBusy = true;
+      const focused = document.activeElement === diagnostics;
       diagnostics.disabled = true;
       diagnosticsStatus.textContent = localize(save ? "Saving preference…" : "Loading…");
       try {
@@ -21,10 +20,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         diagnosticsStatus.textContent = localize(save ? "Couldn’t save. Try again."
           : "Couldn’t load this preference. Reopen General to retry.");
       } finally {
-        diagnosticsBusy = false;
+        diagnosticsPending = null;
+        if (save && focused && document.activeElement === document.body) diagnostics.focus();
       }
     }
-    diagnostics.onchange = () => refreshDiagnostics(true);
+    diagnostics.onchange = () => { diagnosticsPending = refreshDiagnostics(true); };
 
     const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
     const awakeAvailable = features.mac_permissions;
@@ -1298,7 +1298,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
       void refreshAwake();
-      void refreshDiagnostics();
+      if (local) diagnosticsPending ??= refreshDiagnostics();
     };
     el("#voiceNav").onclick = () => {
       showSettingsPage(el("#voicePage"));
@@ -1488,7 +1488,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
       run: () => {
         el(nav).click();
-        if (focus) requestAnimationFrame(() => el(focus)?.focus());
+        if (focus === "#contextDiagnostics" && diagnosticsPending) {
+          diagnosticsPending.then(() => {
+            if (document.activeElement === el(nav)) diagnostics.focus();
+          });
+        } else if (focus) requestAnimationFrame(() => el(focus)?.focus());
       },
     });
     return {
