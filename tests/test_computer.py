@@ -53,6 +53,118 @@ def pad(desktop, monkeypatch):
     return run, window, mac, attrs, approve
 
 
+@pytest.fixture
+def dock(pad, monkeypatch):
+    from reflexio_agent.tools import desktop_apps
+
+    run, window, mac, attrs, approve = pad
+    monkeypatch.setattr(desktop_apps, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop_apps, "discover_apps", lambda: {})
+    monkeypatch.setattr(desktop_apps, "command", pytest.fail)
+    docks = mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_
+    docks.return_value = [Mock()]
+    mac.ax.AXUIElementCreateApplication.return_value = "dock"
+    url = Mock()
+    url.path.return_value = "/System/Applications/TextEdit.app"
+    attrs.update(
+        dock={"Children": ["list"]},
+        list={"Role": "AXList", "Children": ["document", "target"]},
+        document={"Subrole": "AXDocumentDockItem"},
+        target={"Subrole": "AXApplicationDockItem", "URL": url},
+    )
+    q = mac.quartz
+    mac.kit.NSScreen.screens.return_value = [
+        SimpleNamespace(deviceDescription=lambda: {"NSScreenNumber": 1})
+    ]
+    q.CGDisplayBounds.return_value = SimpleNamespace(
+        origin=SimpleNamespace(x=-1200, y=-20), size=SimpleNamespace(width=1200, height=900)
+    )
+    q.CGRectGetMidX.return_value = -78
+    q.CGRectGetMidY.return_value = 898
+    q.CGEventCreateMouseEvent.side_effect = lambda _, kind, point, button: (kind, point)
+    mac.ax.AXUIElementCopyElementAtPosition.return_value = (0, "target")
+    return run, window, mac, attrs, approve
+
+
+@pytest.mark.unit
+def test_dock_reveals_hidden_icon_and_rechecks_exact_app(dock):
+    run, window, mac, _, approve = dock
+    q = mac.quartz
+    q.CGRectGetMidY.side_effect = [898, 850]
+    hit = mac.ax.AXUIElementCopyElementAtPosition
+    hit.side_effect = [(0, "other"), (0, "target"), (0, "target")]
+    result = run("dock_click", app="text edit")
+    assert result == {"delivered": True, "verification": "unverified"}
+    assert approve.call_args.args[1] == {"operation": "dock_click", "app": "TextEdit"}
+    assert [c.args[1] for c in q.CGEventPost.call_args_list] == [
+        (q.kCGEventMouseMoved, (-78, 879)),
+        (q.kCGEventMouseMoved, (-78, 850)),
+        (q.kCGEventLeftMouseDown, (-78, 850)),
+        (q.kCGEventLeftMouseUp, (-78, 850)),
+    ]
+    with pytest.raises(ValueError, match="window ID"):
+        run("screenshot", window=window)
+    mac.bring_forward.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case",
+    [
+        "lock",
+        "missing",
+        "wrong_url",
+        "changed_url",
+        "duplicate",
+        "obscured",
+        "moved",
+        "takeover",
+        "revoke",
+        "hidden",
+        "sharing",
+    ],
+)
+def test_dock_no_click_on_unsafe_or_ambiguous_target(dock, case):
+    run, _, mac, attrs, approve = dock
+    q = mac.quartz
+    hit = mac.ax.AXUIElementCopyElementAtPosition
+    if case == "lock":
+        q.CGSessionCopyCurrentDictionary.return_value = {"CGSSessionScreenIsLocked": True}
+    if case == "missing":
+        mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_.return_value = []
+    if case == "wrong_url":
+        attrs["target"]["URL"].path.return_value = "/different/TextEdit.app"
+    if case == "changed_url":
+        path = attrs["target"]["URL"].path
+        path.side_effect = [path.return_value, path.return_value, "/different/TextEdit.app"]
+    if case == "duplicate":
+        attrs["list"]["Children"].append("target")
+    if case == "obscured":
+        hit.return_value = (0, "other")
+    if case == "moved":
+        hit.side_effect = [(0, "target"), (0, "other")]
+    if case == "hidden":
+        mac.frame.return_value = None
+    if case == "sharing":
+        tool = Computer()
+        tool.live = Mock()
+        with pytest.raises(ValueError, match="sharing"):
+            tool.execute({"op": "dock_click", "app": "TextEdit"}, approve, Mock())
+        return
+    if case == "takeover":
+        q.CGEventPost.side_effect = lambda *_: setattr(
+            q.CGEventSourceCounterForEventType, "return_value", 123
+        )
+    if case == "revoke":
+        approve.return_value = Mock()
+        q.CGEventPost.side_effect = lambda *_: setattr(
+            approve.return_value, "side_effect", ValueError("revoked")
+        )
+    with pytest.raises((ValueError, InterruptedError)):
+        run("dock_click", app="TextEdit")
+    assert all(c.args[1][0] == q.kCGEventMouseMoved for c in q.CGEventPost.call_args_list)
+
+
 @pytest.mark.unit
 def test_visual_pointer_follows_window_and_checks_each_result(pad):
     run, window, mac, _, _ = pad

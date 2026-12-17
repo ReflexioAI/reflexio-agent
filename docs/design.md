@@ -105,6 +105,12 @@ the latest image supplied to the model. A changed image requires a new
 decision. After input, show the resulting image when available. Delivery
 alone does not verify that the requested change happened.
 
+Outside window sharing, an approved app can also be selected by mouse
+through the Dock. Resolve its installed path before asking for access.
+Match a single application icon by file URL and check the target under
+the pointer again before clicking. Discard old window references and
+verify the result with a fresh observation of the requested app.
+
 Serialize native actions and
 refresh observations after approval. Remote clients and delegated runs have
 no desktop controls. Tool receipts omit window contents, but replies may

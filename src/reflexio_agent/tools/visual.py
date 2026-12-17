@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from uuid import uuid4
 
+from reflexio_agent.tools import desktop_apps
 from reflexio_agent.tools.live_window import inputs
 
 POINTER = {"move", "click", "double_click", "triple_click", "drag", "scroll"}
@@ -65,6 +66,98 @@ def modifier_flags(args):
 def focus(mac, pid):
     app = mac.ax.AXUIElementCreateApplication(pid)
     return mac.get(app, "FocusedUIElement")
+
+
+def mouse_events(q, number, flags):
+    def mouse(kind, point, count=0):
+        event = q.CGEventCreateMouseEvent(None, kind, point, number)
+        q.CGEventSetFlags(event, flags)
+        q.CGEventSetIntegerValueField(event, q.kCGMouseEventClickState, count)
+        q.CGEventPost(q.kCGSessionEventTap, event)
+
+    return mouse
+
+
+def click_dock(mac, application, check):
+    """Click one application icon. Never expose or click arbitrary Dock contents."""
+    q, ax = mac.quartz, mac.ax
+    _, target, _ = application
+    previous = inputs(mac)
+
+    def guard():
+        check()
+        state = q.CGSessionCopyCurrentDictionary()
+        if (
+            not state
+            or state.get("CGSSessionScreenIsLocked")
+            or not state.get("kCGSSessionOnConsoleKey", True)
+        ):
+            raise InterruptedError("Mac is locked.")
+        if previous != inputs(mac):
+            raise InterruptedError("User took control.")
+
+    guard()
+    mouse = mouse_events(q, q.kCGMouseButtonLeft, 0)
+    docks = mac.kit.NSRunningApplication.runningApplicationsWithBundleIdentifier_("com.apple.dock")
+    if len(docks) != 1:
+        raise ValueError("Mac Dock unavailable.")
+    dock = ax.AXUIElementCreateApplication(docks[0].processIdentifier())
+
+    def matches(item):
+        if not item or mac.get(item, "Subrole") != "AXApplicationDockItem":
+            return False
+        url = mac.get(item, "URL")
+        return bool(url and url.isFileURL() and url.path() == str(target))
+
+    items = [
+        item
+        for group in mac.get(dock, "Children") or []
+        if mac.get(group, "Role") == "AXList"
+        for item in mac.get(group, "Children") or []
+        if matches(item)
+    ]
+    if len(items) != 1:
+        raise ValueError("No unique application icon in the Dock.")
+    item = items[0]
+    displays = [
+        q.CGDisplayBounds(s.deviceDescription()["NSScreenNumber"])
+        for s in mac.kit.NSScreen.screens()
+    ]
+    system = ax.AXUIElementCreateSystemWide()
+    for _ in range(16):
+        guard()
+        frame = mac.frame(item)
+        if not frame or not displays:
+            break
+        x, y = q.CGRectGetMidX(frame), q.CGRectGetMidY(frame)
+        # The center of a hidden Dock icon is just outside the display.
+        point = min(
+            (
+                (
+                    max(b.origin.x, min(x, b.origin.x + b.size.width - 1)),
+                    max(b.origin.y, min(y, b.origin.y + b.size.height - 1)),
+                )
+                for b in displays
+            ),
+            key=lambda p: (x - p[0]) ** 2 + (y - p[1]) ** 2,
+        )
+        mouse(q.kCGEventMouseMoved, point, 0)
+        time.sleep(0.075)
+        guard()
+        hit = ax.AXUIElementCopyElementAtPosition(system, *point, None)[1]
+        if hit == item and matches(hit):
+            desktop_apps.verify_target(*application)
+            guard()
+            hit = ax.AXUIElementCopyElementAtPosition(system, *point, None)[1]
+            if hit != item or not matches(hit):
+                break
+            mouse(q.kCGEventLeftMouseDown, point, 1)
+            try:
+                time.sleep(0.04)
+            finally:
+                mouse(q.kCGEventLeftMouseUp, point, 1)
+            return {"delivered": True, "verification": "unverified"}
+    raise ValueError("Dock icon is covered or hidden. No click sent.")
 
 
 @dataclass
@@ -253,12 +346,7 @@ class Frame:
                 q.kCGEventLeftMouseDragged,
             )
 
-        def mouse(kind, point, count=0):
-            event = q.CGEventCreateMouseEvent(None, kind, point, number)
-            q.CGEventSetFlags(event, flags)
-            q.CGEventSetIntegerValueField(event, q.kCGMouseEventClickState, count)
-            q.CGEventPost(q.kCGSessionEventTap, event)
-
+        mouse = mouse_events(q, number, flags)
         if op == "move":
             guard(start)
             mouse(q.kCGEventMouseMoved, start)

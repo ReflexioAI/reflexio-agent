@@ -11,7 +11,7 @@ from reflexio_agent.configuration.permissions import (
     discover_apps,
     resolve_app,
 )
-from reflexio_agent.tools import mac_control, visual, wechat
+from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
 from reflexio_agent.tools.live_window import LiveTurn
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
@@ -73,6 +73,7 @@ class Computer:
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
         if op not in ACTIONS | visual.ACTIONS | {
             "apps",
+            "dock_click",
             "windows",
             "inspect",
             "wait",
@@ -82,6 +83,7 @@ class Computer:
             raise ValueError("Unknown computer operation. Use help.")
         details = {"operation": op}
         frame, self.frame = self.frame, None
+        dock_target = None
         direct = op == "screenshot" and "window" in args
         if direct:
             selected = self.windows.get(args["window"])
@@ -94,6 +96,11 @@ class Computer:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
             details.update(app=self.app, window=self.title, requires_grant=True)
+        elif op == "dock_click":
+            if self.live:
+                raise ValueError("Stop window sharing before clicking the Dock.")
+            dock_target = desktop_apps.resolve_target(args["app"])
+            details["app"] = dock_target[0]
         elif op in {"inspect", "windows"}:
             app = args["app"]
             if not isinstance(app, str):
@@ -180,6 +187,10 @@ class Computer:
                     "Stop and ask the user to retry after enabling this permission."
                 )
             mac = mac_control.Mac()
+            if dock_target is not None:
+                self.snapshot = ""
+                self.windows.clear()
+                return visual.click_dock(mac, dock_target, check)
             running = mac.running()
             if op == "apps":
                 return {"apps": [self.live.share.app] if self.live else list(running)}

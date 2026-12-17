@@ -70,6 +70,12 @@ forward, click in my scratch document, select all with Command+A and type
 Café. Check the text without saving.” In a drawing app, try “Drag the
 orange square to the center of the blue box and check where it landed.”
 
+For mouse-only navigation, start voice chat without sharing a window and
+say “Click TextEdit in the Dock and check that it opened.” The app needs
+a unique icon in the Dock. Reflexio can try to reveal a hidden Dock.
+Drags stay inside one window, so moving a file from Finder into another
+app still requires your help.
+
 Reflexio can use accessibility controls or work from a screenshot. Visual
 input needs Accessibility and Screen Recording. Keep the target window
 visible and the intended field focused. The pointer can move on your Mac.
