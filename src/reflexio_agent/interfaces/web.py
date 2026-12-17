@@ -174,7 +174,6 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {
-        "preview?": bool,
         **SESSION_ID,
         "allow": bool,
         "remember?": bool,
@@ -834,23 +833,26 @@ def serve(
         def decide_browser(self, s, args):
             remember = args.get("remember", False)
             scope = args.get("scope", "always" if remember else "turn")
-            if scope not in {"turn", "conversation", "always", "mac_task"} or (
+            if scope not in {"turn", "conversation", "always", "mac_session", "mac_all"} or (
                 (remember or scope != "turn") and not args["allow"]
             ):
                 raise ValueError()
 
             def save_access(request):
                 action = request.get("action")
-                if scope == "mac_task":
+                if action in {"computer", "app"}:
                     if (
                         not self.local()
-                        or not request.get("offer_mac_task")
-                        or action not in {"computer", "app"}
-                        or args.get("preview")
+                        or not mac_apps
                         or remember
+                        or scope not in {"mac_session", "mac_all"}
                     ):
                         raise ValueError()
-                    request["scope"] = scope
+                    site = request["site"]
+                    app = site if action == "app" else site.get("app")
+                    permissions.approve_mac(s.id, app, all_sessions=scope == "mac_all")
+                elif scope in {"mac_session", "mac_all"}:
+                    raise ValueError()
                 elif action == "personal" and request["site"]["name"] == "browser":
                     position = args.get("position")
                     if (
@@ -866,14 +868,8 @@ def serve(
                     request["site"]["position"] = {
                         k: round(position[k], 2) for k in ("latitude", "longitude")
                     }
-                elif action == "computer" and args.get("preview") and scope == "turn":
-                    if not request["site"].get("can_preview"):
-                        raise ValueError()
-                    request["site"]["preview"] = True
                 elif action == "chrome":
                     chrome.approve_website(s.id, request["site"], request["pairing"], scope)
-                elif scope == "always" and action == "app":
-                    permissions.set("apps", request["site"], "allow", from_prompt=True)
                 elif scope != "turn":
                     raise ValueError()
 
@@ -1108,24 +1104,10 @@ def serve(
                 queue.request(s.id, details, check)
 
             opened_panes = set()
-            mac_task = False
 
             def approve_mac(action, target, check, pump):
-                nonlocal mac_task
-                if mac_task:
-                    return
-                scope = browser_requests.request(
-                    s.id,
-                    {
-                        "action": action,
-                        "site": target,
-                        "offer_mac_task": capabilities.app_access and not live,
-                        "can_remember": action == "app" and target in SUPPORTED_APPS,
-                    },
-                    check,
-                    pump,
-                )
-                mac_task = scope == "mac_task"
+                if not permissions.mac_allowed(s.id):
+                    browser_requests.ask(s.id, action, target, check, pump)
 
             viewer = "" if self.local() else self.bearer()
 
@@ -1156,6 +1138,8 @@ def serve(
                         check_website,
                         pump,
                     )
+                if action in {"computer", "app"} and not capabilities.app_access:
+                    raise ValueError("Use local Mac chat for computer access.")
                 if action == "computer":
 
                     def check_control():
@@ -1165,8 +1149,6 @@ def serve(
 
                     check_control()
                     if kind := target.get("permission"):
-                        if not capabilities.app_access:
-                            raise ValueError("Use local Mac chat for computer access.")
                         target["responsible"] = mac_privacy.responsible_app()
                         if kind not in opened_panes:
                             try:
@@ -1183,7 +1165,15 @@ def serve(
                                 ) from None
                             opened_panes.add(kind)
                     approve_mac(action, target, check_control, pump)
-                    return check_control
+                    if target.get("can_preview") and permissions.read().get("mac_preview"):
+                        target["preview"] = True
+
+                    def check_approved():
+                        check_control()
+                        if not permissions.mac_allowed(s.id):
+                            raise ValueError("Mac app access was revoked.")
+
+                    return check_approved
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
                     if decision == "block":
@@ -1191,6 +1181,8 @@ def serve(
                     if decision == "allow":
                         return
                     approve_mac(action, target, check, pump)
+                    if not permissions.mac_allowed(s.id):
+                        raise ValueError("Mac app access was revoked.")
                     if permissions.read()["apps"].get(target) == "block":
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
                     return
@@ -1300,6 +1292,12 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
+            mac_settings = {"mac_all", "mac_preview", "clear_sessions"}.intersection(args)
+            if mac_settings:
+                if group != "apps" or not mac_apps or len(args) != 2:
+                    raise ValueError()
+                setting = mac_settings.pop()
+                permissions.configure_mac(setting, args[setting])
             if group == "personal" and personal_host:
                 if "provider" in args:
                     source = args["source"]
@@ -1327,6 +1325,9 @@ def serve(
                     "rules": rules[group],
                     "apps": list(installed_apps()) if group == "apps" else [],
                     "rememberable": SUPPORTED_APPS if group == "apps" else [],
+                    "mac_all": rules.get("mac_all", False),
+                    "mac_preview": rules.get("mac_preview", False),
+                    "has_sessions": bool(rules.get("mac_sessions")),
                     "browser_default": rules["browser_default"],
                 },
             )

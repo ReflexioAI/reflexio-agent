@@ -49,7 +49,6 @@ class BrowserRequests:
             check()
             if not item["answer"]:
                 raise ValueError(f"{kind} request declined.")
-            return request.get("scope")
         finally:
             with self.lock:
                 self.pending.pop(session, None)

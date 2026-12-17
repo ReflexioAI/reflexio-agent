@@ -90,10 +90,17 @@ explicit allow verdict skips human approval. A block stops the batch. A missing
 or invalid decision requires one-time approval. App launch and website access
 use separate rules. Explicit blocks override temporary grants.
 
-Mac desktop control is local to the turn. Serialize native actions and refresh
-the observation after approval. Remote clients and delegated runs cannot
-inherit desktop control. Tool receipts omit window contents, but replies may
-contain observed information. [Access and approvals](tools-and-memory.md#approved-commands-on-the-service-computer)
+Chat and Companion share [Mac app permissions](tools-and-memory.md#computer-use-and-websites).
+Grants persist across restarts for one session ID or all local sessions.
+Branches get new IDs. Deleting a session removes its grant. Changing the
+global switch clears individual grants. App blocks take priority and window
+sharing limits control to the selected window.
+
+Each turn owns its accessibility snapshot. Serialize native actions and
+refresh observations after approval. Remote clients and delegated runs have
+no desktop controls. Tool receipts omit window contents, but replies may
+contain observed information.
+
 
 ### Terminal jobs
 

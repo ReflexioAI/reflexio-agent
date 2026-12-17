@@ -172,6 +172,42 @@ class PermissionRules:
         except FileNotFoundError:
             return {"sites": {}, "apps": {}, "personal": {}, "browser_default": "ask"}
 
+    def mac_allowed(self, session):
+        rules = self.read()
+        return rules.get("mac_all") is True or session in rules.get("mac_sessions", [])
+
+    def approve_mac(self, session, app, *, all_sessions):
+        with self.lock:
+            rules = self.read()
+            if rules["apps"].get(app) == "block":
+                raise ValueError("App blocked in Computer Use settings.")
+            if all_sessions:
+                rules["mac_all"] = True
+                rules.pop("mac_sessions", None)
+            elif not rules.get("mac_all") and session not in rules.setdefault("mac_sessions", []):
+                rules["mac_sessions"].append(session)
+            self._write(rules)
+
+    def configure_mac(self, setting, enabled):
+        with self.lock:
+            rules = self.read()
+            if setting == "clear_sessions" and enabled is True:
+                rules.pop("mac_sessions", None)
+            elif setting in {"mac_all", "mac_preview"} and isinstance(enabled, bool):
+                rules[setting] = enabled
+                if setting == "mac_all":
+                    rules.pop("mac_sessions", None)
+            else:
+                raise ValueError()
+            self._write(rules)
+
+    def forget_mac_session(self, session):
+        with self.lock:
+            rules = self.read()
+            if session in rules.get("mac_sessions", []):
+                rules["mac_sessions"].remove(session)
+                self._write(rules)
+
     def website_decision(self, site):
         rules = self.read()
         return rules["sites"].get(site, rules["browser_default"])
