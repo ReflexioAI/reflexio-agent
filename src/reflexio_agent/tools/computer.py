@@ -45,6 +45,7 @@ class Computer:
         self.image = None
         self.incomplete = False
         self.frame: visual.Frame | None = None
+        self.drop_target: visual.DropTarget | None = None
 
     def preview(self, row):
         parent = self.rows.get(row["parent"], {})
@@ -83,11 +84,15 @@ class Computer:
             raise ValueError("Unknown computer operation. Use help.")
         details = {"operation": op}
         frame, self.frame = self.frame, None
+        destination, self.drop_target = self.drop_target, None
         dock_target = None
         direct = op == "screenshot" and "window" in args
+        mark_drop = args.get("drop_target") is True
+        if mark_drop and (self.live or not direct or args.get("focus")):
+            raise ValueError("Use a window screenshot without focus or window sharing.")
         if direct:
             selected = self.windows.get(args["window"])
-            if not selected or selected[0] in WECHAT_APPS:
+            if not selected or selected[0] in WECHAT_APPS or (mark_drop and not selected[3]):
                 raise ValueError("List windows and choose a supported window ID.")
             if "app" in args and args["app"] != selected[0]:
                 raise ValueError("Use just the window ID returned by windows.")
@@ -95,6 +100,10 @@ class Computer:
         elif op in visual.ACTIONS:
             if not frame or frame.token != args.get("frame"):
                 raise ValueError(visual.STALE)
+            if op == "drag_between" and (
+                self.live or not destination or destination.frame.token != args.get("to_frame")
+            ):
+                raise ValueError("Take a drop target screenshot, then a fresh source screenshot.")
             details.update(app=self.app, window=self.title, requires_grant=True)
         elif op == "dock_click":
             if self.live:
@@ -178,6 +187,23 @@ class Computer:
         # The local approval supplies a guard that rechecks app blocks and cancellation.
         check = approve("computer", details, None) or check
         check()
+        if op == "drag_between":
+            assert destination
+            drop_check = (
+                approve(
+                    "computer",
+                    dict(details, app=destination.app, window=destination.title),
+                    None,
+                )
+                or check
+            )
+            source_check = check
+
+            def check_both():
+                source_check()
+                drop_check()
+
+            check = check_both
         with _CONTROL:
             check()
             if missing := missing_permission(op):
@@ -209,6 +235,7 @@ class Computer:
                 self.windows = {
                     uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
                 }
+                self.drop_target = destination
                 return {"windows": {key: entry[3] for key, entry in self.windows.items()}}
 
             def observed(result):
@@ -239,7 +266,16 @@ class Computer:
                         check()
                         mac.bring_forward(pid, window)
                         time.sleep(0.3)
-                    return self.capture(mac, check, show_frame)
+                    result = self.capture(mac, check, show_frame)
+                    if mark_drop:
+                        assert self.frame and title
+                        self.drop_target = visual.DropTarget(
+                            app, pid, window, title, self.created, self.frame
+                        )
+                        self.frame = None
+                    elif not args.get("focus"):
+                        self.drop_target = destination
+                    return result
                 if app in WECHAT_APPS:
                     result = wechat.read(
                         mac,
@@ -267,7 +303,7 @@ class Computer:
                 assert frame is not None
                 self.snapshot = ""
                 try:
-                    frame.perform(mac, pid, self.window, args, check, self.live)
+                    frame.perform(mac, pid, self.window, args, check, self.live, destination)
                 except visual.ChangedPixels:
                     return {
                         "delivered": False,
@@ -360,7 +396,7 @@ class Computer:
                 )
         result = {"captured": self.title, **frame.describe()}
         if previous:
-            result["screen_changed"] = frame.digest != previous.digest
+            result["screen_changed"] = frame.image != previous.image
         return result
 
     def describe(self, mac, item):

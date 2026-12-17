@@ -350,13 +350,145 @@ def test_invalid_visual_input_never_posts(pad, args):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "case", ["animation", "near", "wide", "large", "static", "bad_size", "modified", "type"]
+)
+def test_only_distant_animation_can_pass_a_plain_click(pad, monkeypatch, case):
+    from reflexio_agent.tools import visual
+
+    run, window, mac, _, _ = pad
+
+    # A rotating status icon well away from a stationary button.
+    def decode(raw):
+        b = Mock()
+        b.bitsPerPixel.return_value = 32
+        b.isPlanar.return_value = False
+        b.pixelsWide.return_value = 801 if case == "bad_size" else 800
+        b.pixelsHigh.return_value = 600
+        b.bytesPerRow.return_value = 3200
+        data = bytearray(800 * 600 * 4)
+        offset = 4 * (500 * 800 + 100)
+        n = 4 * (1200 if case == "large" else 20)
+        data[offset : offset + n] = raw * n
+        if case == "wide":
+            data[0] = raw[0]
+        b.bitmapData.return_value = data
+        return b
+
+    mac.kit.NSBitmapImageRep.imageRepWithData_.side_effect = decode
+    mac.pixels.side_effect = [b"a", b"a", b"b", b"b" if case == "static" else b"c", b"d", b"d"]
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
+    frame = run("screenshot", window=window)["frame"]
+    if case == "type":
+        result = run("type", frame=frame, text="hello")
+    else:
+        result = run(
+            "click",
+            frame=frame,
+            x=100,
+            y=470 if case == "near" else 45,
+            modifiers=["shift"] if case == "modified" else [],
+        )
+    assert result["delivered"] == (case == "animation")
+    assert mac.quartz.CGEventPost.call_count == (2 if case == "animation" else 0)
+    mac.quartz.CGEventPostToPid.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case",
+    [
+        "ok",
+        "revoked",
+        "reuse",
+        "wrong_id",
+        "covered",
+        "user",
+        "replaced",
+        "stale",
+        "moved",
+        "shared",
+        "interrupted",
+        "invalid",
+    ],
+)
+def test_two_window_drag_rechecks_both_bindings(pad, case):
+    run, _, mac, attrs, approve = pad
+    attrs["target"] = {"Title": "Page", "FocusedUIElement": "target"}
+    mac.running.return_value["Notes"] = 11
+    mac.windows.side_effect = lambda pid: ["editor" if pid == 10 else "target"]
+    mac.ax.AXUIElementCreateApplication.side_effect = lambda pid: mac.windows(pid)[0]
+    orig = mac.identify.return_value
+    mac.identify.side_effect = lambda pid, w: orig if pid == 10 else (2, dict(orig[1], X=-800))
+    mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda _, x, y, out: (
+        0,
+        "target" if x < 0 else "field",
+    )
+    q = mac.quartz
+    q.CGEventCreateMouseEvent.side_effect = lambda _, kind, point, number: (kind, point)
+    (dest,) = run("windows", app="Notes")["windows"]
+    if case == "shared":
+        tool = Computer()
+        tool.live = Mock()
+        with pytest.raises(ValueError, match="without focus"):
+            tool.execute({"op": "screenshot", "window": dest, "drop_target": True}, approve, Mock())
+        return
+    drop = run("screenshot", window=dest, drop_target=True)["frame"]
+    (src,) = run("windows", app="TextEdit")["windows"]
+    frame = run("screenshot", window=src)["frame"]
+    if case == "wrong_id":
+        drop = "other"
+    if case == "reuse":
+        with pytest.raises(ValueError):
+            run("drag_between", frame=frame, to_frame=drop, x=4, y=8, to_x=950, to_y=22)
+        frame = run("screenshot", window=src)["frame"]
+    if case == "stale":
+        mac.pixels.side_effect = lambda n: b"updated" if n == 2 else b"image"
+    if case == "covered":
+        mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda *a: (0, "field")
+    if case == "user":
+        q.CGEventSourceCounterForEventType.return_value = 13
+    if case == "replaced":
+        mac.running.return_value["Notes"] = 12
+    if case == "moved":
+        attrs["target"]["Title"] = "other"
+    if case == "revoked":
+        approve.side_effect = lambda _, d, check: Mock(
+            side_effect=ValueError("denied") if d["app"] == "Notes" else None
+        )
+    if case == "interrupted":
+        q.CGEventPost.side_effect = lambda *a: attrs["target"].update(Title="moved")
+    params = dict(
+        frame=frame, to_frame=drop, x=80, y=60, to_x=42, to_y=-3 if case == "invalid" else 100
+    )
+    if case == "ok":
+        assert run("drag_between", **params)["delivered"]
+        assert approve.call_args_list[-1].args[1]["app"] == "Notes"
+        assert [c.args[1] for c in q.CGEventPost.call_args_list] == [
+            (q.kCGEventLeftMouseDown, (100, 70)),
+            (q.kCGEventLeftMouseDragged, (92, 78)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
+            (q.kCGEventLeftMouseUp, (-758, 110)),
+        ]
+    else:
+        with pytest.raises((ValueError, InterruptedError)):
+            run("drag_between", **params)
+        if case == "interrupted":
+            assert q.CGEventPost.call_args.args[1] == (q.kCGEventLeftMouseUp, (100, 70))
+        else:
+            q.CGEventPost.assert_not_called()
+    with pytest.raises(ValueError):
+        run("drag_between", **params)
+
+
+@pytest.mark.unit
 def test_stale_pixels_refresh_without_delivery(pad, monkeypatch):
     from reflexio_agent.tools import visual
 
     run, window, mac, _, _ = pad
     frame = run("screenshot", window=window)["frame"]
     mac.pixels.return_value = b"changed"
-    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 2]))
+    monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1.1, 4]))
     result = run("click", frame=frame, x=3, y=7)
     assert not result["delivered"] and result["screen_changed"]
     assert result["frame"] != frame

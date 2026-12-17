@@ -111,6 +111,17 @@ Match a single application icon by file URL and check the target under
 the pointer again before clicking. Discard old window references and
 verify the result with a fresh observation of the requested app.
 
+Outside a shared window, plain left clicks can tolerate a small animation
+away from the pointer. Compare three distinct frames, limit both the area
+and the number of changed pixels and keep the target neighborhood unchanged.
+Keyboard input, modified clicks, drags and shared windows keep exact matching.
+
+For a drag across windows, a turn can reserve one destination screenshot
+before capturing the foreground source. Each endpoint uses its own window
+coordinates. Check both app grants, window identities, screenshots and hit
+targets. A drag consumes both references. Send motion only in the source
+and at the destination. Check the resulting content separately.
+
 Serialize native actions and
 refresh observations after approval. Remote clients and delegated runs have
 no desktop controls. Tool receipts omit window contents, but replies may
