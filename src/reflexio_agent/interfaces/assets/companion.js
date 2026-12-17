@@ -3,6 +3,11 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
   const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
   const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
+  const modes = [{
+    name: "gmail", label: "Gmail",
+    start: /^(?:(?:can|could|would) you )?(?:please[, ]+)?(?:open|launch|go to|navigate to|bring up) (?:(?:the |my )?(?:google chrome|chrome|browser)[,. ]+(?:and |then )*(?:open |go to |navigate to )?)?(?:my )?g[ -]?mail\b/i,
+    exit: /^(?:exit|leave|stop) g[ -]?mail mode[.!]?$/i,
+  }];
   let selection, active, microphone, reading, speaking = false, opening = false;
   const request = (action, params = {}) => post("/window-share", {action, ...params});
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
@@ -178,7 +183,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   }
 
   function listeningLabel(job) {
-    return (job.gmail ? "Gmail · " : "") + localize("Listening…");
+    return (job.mode ? job.mode.label + " · " : "") + localize("Listening…");
   }
 
   async function transcribe(job, final) {
@@ -200,8 +205,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
           stopVoice();
           return showMessagePopup(text);
         }
-        if (job.gmail && /^(?:exit|leave|stop) gmail mode[.!]?$/i.test(text)) {
-          job.gmail = null;
+        if (job.mode?.exit.test(text)) {
+          job.mode = null;
           choose.hidden = !canShare;
           return;
         }
@@ -210,9 +215,12 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         if (text.startsWith("/")) return stopVoice();
         reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
           redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
-        if (!active && /\b(?:open|launch|go to|navigate to|bring up)\b.*\bg[ -]?mail\b/i.test(text)) {
-          job.gmail ??= crypto.randomUUID();
-          choose.hidden = true;
+        if (!active && !job.mode && stop.hidden && canShare) {
+          const mode = modes.find(item => item.start.test(text));
+          if (mode) {
+            job.mode = {...mode, key: mode.name + ":" + crypto.randomUUID()};
+            choose.hidden = true;
+          }
         }
         job.submitting = true;
         try { draft.form.requestSubmit(); } finally { job.submitting = false; }
@@ -240,12 +248,12 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   function audio(job, samples) {
     if (job.finishing || microphone !== job) return;
     const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
-    if (job.gmail && !job.blocks.length) {
+    if (job.mode && !job.blocks.length) {
       // Never steer an in-flight action or queue a send before the draft is visible.
       if (busy() || !el("#stop").hidden || job.discard) {
         // Discard the entire utterance, including any tail after the action finishes.
         job.discard = loud ? 7 : Math.max(0, (job.discard || 0) - 1);
-        caption.textContent = "Gmail · " + localize("Working…");
+        caption.textContent = job.mode.label + " · " + localize("Working…");
         return;
       }
       if (!job.pending) caption.textContent = listeningLabel(job);
@@ -317,5 +325,5 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, gmail: () => microphone?.submitting && microphone.gmail, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

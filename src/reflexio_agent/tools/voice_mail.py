@@ -20,11 +20,39 @@ Never invent fields. For other recipients, sending, unclear
 instructions or unsupported requests return {}. No other keys."""
 
 
-def command(text, ask):
+def bind(nonce):
+    def handle(env, text, context):
+        # A local procedure can refine how dictation is interpreted. It never
+        # receives browser handles or controls the host-side send decision.
+        skill = env.catalog.entries.get(("skills", "voice-gmail"), "")
+        if skill:
+            env.event("skill_used", {"name": "voice-gmail"})
+        record = env.event("tool_started", "browser")
+
+        def paired(args):
+            return env.browser.paired(args, voice=nonce)
+
+        output = run(
+            text,
+            env.requests.ask,
+            paired if env.browser.paired else None,
+            context + "\n" + skill[:8000],
+        )
+        env.event("tool_result", {"tool": "browser", "call": record["id"], "result": output})
+        return output
+
+    return handle
+
+
+def command(text, ask, instructions=""):
     if SEND.fullmatch(text.strip()):
         return {"send": True}
     edit = ask(
-        [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}], "task_parse"
+        [
+            {"role": "system", "content": PROMPT + "\n" + instructions},
+            {"role": "user", "content": text},
+        ],
+        "task_parse",
     )
     if not edit or set(edit) - {"open", "compose", "self", "subject", "body", "append"}:
         return {}
@@ -39,10 +67,10 @@ def command(text, ask):
     return edit
 
 
-def run(text, ask, paired):
+def run(text, ask, paired, instructions=""):
     if not paired:
         return "Connect Chrome in Browser settings, then ask me to open Gmail again."
-    edit = command(text, ask)
+    edit = command(text, ask, instructions)
     if not edit:
         return (
             "I can edit a plain text email to yourself. Give one edit or a separate send command."
@@ -77,45 +105,62 @@ OPERATION = r"""async (page, input) => {
   if (edit.open && Object.keys(edit).length === 1) return result("Gmail is open.");
   if (!state || state.voice !== voice || await dialogs.count() !== 1 ||
       !await dialogs.evaluate((el,node)=>el===node,state.node)) return changed();
-  const root = dialogs;
-  const subject = root.locator('input[name="subjectbox"]');
-  const body = root.locator('[aria-label="Message Body"][contenteditable=true]');
+  // Scope field operations to the original editor even if a second dialog opens.
+  const root = state.node;
+  const subject = 'input[name=subjectbox]';
+  const body = '[aria-label="Message Body"][contenteditable=true]';
   const account = await page.locator('a[aria-label*="Google Account"]').first()
     .getAttribute("aria-label",{timeout:3000});
   const email = account?.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]+/)?.[0];
   if (!email) return result("I could not verify your Gmail account.");
-  const read = () => root.evaluate(el=>({
-    // Gmail renders both an editable chip and a collapsed summary for the same address.
-    recipients:[...new Set([...el.querySelectorAll('[data-hovercard-id],[email]')]
-      .flatMap(n=>[n.getAttribute("data-hovercard-id"),n.getAttribute("email")]).filter(Boolean))],
-    from:el.querySelector('input[name=from]')?.value,
-    attachments:el.querySelectorAll('[download_url], [aria-label^="Remove attachment"]').length,
-    pending:[...el.querySelectorAll('input[role=combobox]')].some(n=>n.value),
-    subject:el.querySelector('input[name=subjectbox]').value,
-    body:el.querySelector('[aria-label="Message Body"][contenteditable=true]').innerText.trim(),
-    // Gmail wraps plain text in divs on autosave. Reject embedded content.
-    rich:!!el.querySelector('[aria-label="Message Body"][contenteditable=true] :is(a,img,video)')
-  }));
+  const snapshot = (el, commit) => {
+    const editor = el.querySelector('[aria-label="Message Body"][contenteditable=true]');
+    const fields = {
+      // An editable chip and its collapsed summary can have the same address.
+      recipients:[...new Set([...el.querySelectorAll('[data-hovercard-id],[email]')]
+        .flatMap(n=>[n.getAttribute("data-hovercard-id"),n.getAttribute("email")])
+        .filter(Boolean))],
+      from:el.querySelector('input[name=from]')?.value,
+      attachments:el.querySelectorAll('[download_url], [aria-label^="Remove attachment"]').length,
+      pending:[...el.querySelectorAll('input[role=combobox]')].some(n=>n.value),
+      subject:el.querySelector('input[name=subjectbox]').value,
+      body:editor.innerText.trim(),
+      raw:editor.textContent,
+      rich:!!editor.querySelector("a,img,video"),
+      signature:!!editor.querySelector(".gmail_signature")
+    };
+    if (!commit) return fields;
+    // Revalidate and activate synchronously after Playwright's actionability wait.
+    const {button, expected} = commit;
+    if (!document.hasFocus() || !el.isConnected || !el.contains(button) ||
+        !button.checkVisibility() || button.getAttribute("aria-disabled")==="true" ||
+        !location.href.startsWith("https://mail.google.com/mail/u/0/") ||
+        JSON.stringify(fields)!==JSON.stringify(expected)) return false;
+    button.click();
+    return true;
+  };
+  const read = () => state.node.evaluate(snapshot);
   const before = await read();
   const matches = fields => JSON.stringify(fields)===JSON.stringify(state.review);
   const self = fields => fields.recipients.length===1 && fields.recipients[0]===email;
-  const valid = fields => !fields.pending && !fields.attachments && !fields.rich &&
+  const valid = fields => !fields.pending && !fields.attachments &&
+    (!fields.rich || (fields.signature && !state.dictated)) &&
     (fields.from===email || fields.from?.endsWith("<"+email+">"));
   if (!current() || !valid(before) || (state.review && !matches(before)) ||
       (before.recipients.length && !self(before))) return changed();
   if (edit.send) {
-    if (!state.dictated || !matches(before) || !self(before) || !before.subject || !before.body)
+    if (before.rich || !state.dictated || !matches(before) || !self(before)
+        || !before.subject || !before.body)
       return result("Please set yourself as recipient, a subject and a body first.");
-    const send = root.locator('[role=button][data-tooltip^="Send "][data-tooltip*="Enter"]');
-    const sent = page.getByText("Message sent",{exact:true});
-    if (await sent.isVisible() || !await send.isVisible() ||
+    const button = await root.$('[role=button][data-tooltip^="Send "][data-tooltip*="Enter"]');
+    const sent = page.locator('[role=alert], [role=status], [aria-live]')
+      .getByText("Message sent",{exact:true}).first();
+    if (!button || await sent.isVisible() || !await button.isVisible() ||
         !await page.evaluate(()=>document.hasFocus()))
       return result("Keep the Gmail tab selected and check the Send button.");
-    const button = await send.elementHandle({timeout:1500});
-    if (!matches(await read()) || !current() ||
-        !await button.evaluate((el,node)=>node.contains(el),state.node)) return changed();
+    await button.click({trial:true, timeout:2500});
     delete page[key];
-    await button.click({timeout:2500});
+    if (!await state.node.evaluate(snapshot,{button,expected:state.review})) return changed();
     try {
       await sent.waitFor({timeout:6000});
     } catch {
@@ -123,17 +168,24 @@ OPERATION = r"""async (page, input) => {
     }
     return result("Gmail confirmed the message was sent.");
   }
+  if (edit.append && before.signature && !state.dictated)
+    return result("Please dictate the body first. This replaces the automatic signature.");
   if (edit.self && !self(before)) {
-    const to = root.locator('input[aria-label="To recipients"]');
+    const to = await root.waitForSelector('input[aria-label="To recipients"]',{timeout:3000});
     await to.fill(email,{timeout:3000});
     await to.press("Enter");
-    await root.locator('[data-hovercard-id]').first().waitFor({timeout:3000});
+    await root.waitForSelector('[data-hovercard-id]',{timeout:3000});
   }
-  if (edit.subject) await subject.fill(edit.subject);
+  if (edit.subject) await (await root.$(subject)).fill(edit.subject);
   const next = edit.append ? [before.body,edit.append].filter(Boolean).join(" ") : edit.body;
-  if (next) await body.fill(next);
+  if (next) {
+    const editor = await root.$(body);
+    if (before.signature) await editor.fill("");
+    await editor.fill(next);
+  }
   const after = await read();
-  if (!current() || !valid(after) || ((edit.self || self(before)) && !self(after)) ||
+  if (!current() || !valid(after) || (next && after.rich) ||
+      ((edit.self || self(before)) && !self(after)) ||
       after.subject !== (edit.subject ?? before.subject) || after.body !== (next ?? before.body))
     return changed();
   state.review = after;

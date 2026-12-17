@@ -66,7 +66,8 @@ class Capabilities:
     app_access: bool = False
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
-    voice_gmail: str = ""
+    # Bound by the local interface for one finalized utterance. Never delegated.
+    voice_task: Callable[..., str] | None = None
     phone_time: str = ""
     notifications: bool = False
     task_access: bool = False
@@ -88,7 +89,7 @@ class Capabilities:
             review_host=False,
             app_access=False,
             personal_access=False,
-            voice_gmail="",
+            voice_task=None,
             phone_time="",
             notifications=False,
             interface_commands=False,

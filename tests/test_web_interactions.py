@@ -4129,6 +4129,7 @@ def test_live_companion_window(chat_page: Page):
     expect(choose).to_be_visible()
 
 
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     from reflexio_agent.core.sessions import Session
 
@@ -4256,13 +4257,14 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(caption).to_have_text("Listening…")
     with page.expect_request("**/send") as opened:
         page.evaluate("blocks(4,.3);blocks(7,0)")
-    key = (opened.value.post_data_json or {})["voice_gmail"]
+    key = (opened.value.post_data_json or {})["voice_task"]
+    assert key.startswith("gmail:")
     expect(page.locator("article")).to_contain_text("Done Open Chrome")
     expect(caption).to_have_text("Gmail · Listening…")
     expect(page.locator("#liveChoose")).to_be_hidden()
     with page.expect_request("**/send", timeout=5000) as followup:
         page.evaluate("blocks(4,.3);blocks(7,0)")
-    assert (followup.value.post_data_json or {})["voice_gmail"] == key
+    assert (followup.value.post_data_json or {})["voice_task"] == key
     expect(page.locator("article")).to_contain_text("Done Compose")
     expect(caption).to_have_text("Gmail · Listening…")
     page.evaluate("blocks(4,.3);blocks(7,0)")

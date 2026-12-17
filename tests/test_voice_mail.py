@@ -18,7 +18,7 @@ def test_voice_command_boundary():
         {},
     ):
         assert not voice_mail.command("Don't send it", lambda *_, edit=edit: edit)
-    assert not Capabilities(voice_gmail="a").delegated().voice_gmail
+    assert not Capabilities(voice_task=voice_mail.bind("a")).delegated().voice_task
     assert "Connect Chrome" in voice_mail.run("", None, None)
     assert "separate" in voice_mail.run("maybe", lambda *_: {}, True)
 
@@ -88,10 +88,12 @@ def test_compose_and_send_in_browser():
                 this.value;this.value=''}">
             <span>To</span>
             <input name=subjectbox>
-            <div contenteditable=true aria-label="Message Body"></div>
+            <div contenteditable=true aria-label="Message Body"><div class="gmail_signature">
+              <a href="#">signature</a></div></div>
             <button role=button data-tooltip="Send (Ctrl+Enter)"
               onclick="notice.textContent='Message sent';window.sent++">Send</button>
-          </div></template><div id=notice></div><script>window.sent=0</script>`}));
+          </div></template>
+          <div role=status><div id=notice></div></div><script>window.sent=0</script>`}));
         await p.goto("https://mail.google.com/mail/u/0/");
         const act = async(edit,voice="one")=>(await run(p,{voice,edit})).reply;
         await act({compose:true});
@@ -101,6 +103,9 @@ def test_compose_and_send_in_browser():
         assert.equal(await body.innerText(),"Hello. More.");
         const send={send:true};
         assert.match(await act(send,"two"),/stopped/);
+        await body.evaluate(el=>el.innerHTML+="<span hidden>extra</span>");
+        assert.match(await act(send),/stopped/);
+        await body.evaluate(el=>el.querySelector("span").remove());
         await body.fill("Tampered");
         assert.match(await act(send),/stopped/);
         await body.fill("Hello. More.");
@@ -114,7 +119,38 @@ def test_compose_and_send_in_browser():
         assert.match(await act(send),/confirmed/);
         assert.match(await act(send),/stopped/);
         assert.equal(await p.evaluate(()=>window.sent),1);
+        await p.reload();
+        await act({compose:true,self:true,subject:"test",body:"hi"});
+        await p.evaluate(()=>{
+          const send=document.querySelector("[data-tooltip]");
+          send.animate([{transform:"translateX(2px)"},{transform:"translateX(50px)"}],500);
+          setTimeout(()=>document.querySelector("span").setAttribute("email","other@example.org"),200);
+        });
+        assert.match(await act(send),/stopped/);
+        assert.equal(await p.evaluate(()=>window.sent),0);
       } finally {await browser.close()}
     })()
     """.replace("OPERATION", voice_mail.OPERATION)
     subprocess.run([node, "-e", script, str(Path(cli).parent)], check=True, timeout=80)
+
+
+@pytest.mark.unit
+def test_local_voice_procedure():
+    from types import SimpleNamespace
+
+    log = []
+
+    def ask(messages, purpose):
+        assert "Standing rule" in messages[0]["content"]
+        assert "Keep the subject short" in messages[0]["content"]
+        return {"subject": "test"}
+
+    env = SimpleNamespace(
+        catalog=SimpleNamespace(entries={("skills", "voice-gmail"): "Keep the subject short"}),
+        browser=SimpleNamespace(paired=lambda args, voice: (voice, None)),
+        requests=SimpleNamespace(ask=ask),
+        event=lambda name, data: log.append(name) or {"id": 1},
+    )
+    handler = voice_mail.bind("mic")
+    assert handler(env, "subject test", "Standing rule") == "mic"
+    assert log == ["skill_used", "tool_started", "tool_result"]

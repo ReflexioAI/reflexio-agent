@@ -72,6 +72,7 @@ from reflexio_agent.tools import (
     task_progress,
     tasks,
     vault,
+    voice_mail,
 )
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
@@ -170,7 +171,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/host-decision": SESSION_ID,
     "/send": {
         **SESSION_ID,
-        "voice_gmail?": str,
+        "voice_task?": str,
         "share?": str,
         "text": str,
         "document?": str,
@@ -1036,12 +1037,16 @@ def serve(
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
             live = None
-            voice_gmail = args.get("voice_gmail", "")
-            if voice_gmail and (
-                not self.local()
+            voice_task = args.get("voice_task", "")
+            mode, _, nonce = voice_task.partition(":")
+            handlers = {"gmail": voice_mail.bind}
+            if voice_task and (
+                mode not in handlers
+                or not re.fullmatch("[0-9a-f-]{36}", nonce)
+                or text.startswith("/")
+                or not self.local()
                 or not mac_apps
                 or not self.access().administer
-                or not re.fullmatch("[0-9a-f-]{36}", voice_gmail)
                 or image
                 or document
                 or args.get("share")
@@ -1151,9 +1156,9 @@ def serve(
                 else "",
                 html_preview=True,
                 live=live,
-                voice_gmail=voice_gmail,
+                voice_task=handlers[mode](nonce) if voice_task else None,
                 steering=Steering()
-                if not voice_gmail and access.administer and self.local()
+                if not voice_task and access.administer and self.local()
                 else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,

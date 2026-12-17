@@ -118,3 +118,8 @@ chat. The model extracts edits without receiving the inbox. A fixed controller
 uses Gmail's Compose, recipient, subject, body and Send controls in paired
 Chrome. It checks the same editor, account and draft before sending. The model
 cannot choose Send. The normal email tool and draft cards are unchanged.
+
+Personal instructions and standing rules apply when interpreting speech. To
+customize dictation, create a local skill named `voice-gmail`. For example, ask
+the skill to use sentence case for subjects. The host still controls the
+recipient and the separate final send command.
