@@ -105,6 +105,11 @@ the latest image supplied to the model. A changed image requires a new
 decision. After input, show the resulting image when available. Delivery
 alone does not verify that the requested change happened.
 
+After a scroll changes a non-shared window, the next decision can compare
+the new view with the previous one from that window. Only the current
+view supplies an action token. Discard the comparison on the next operation
+and keep both images out of chat history.
+
 Outside window sharing, an approved app can also be selected by mouse
 through the Dock. Resolve its installed path before asking for access.
 Match a single application icon by file URL and check the target under

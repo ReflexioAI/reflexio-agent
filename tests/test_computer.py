@@ -177,6 +177,34 @@ def test_dock_no_click_on_unsafe_or_ambiguous_target(dock, case):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("change", ["content", "user", "unchanged"])
+def test_scroll_comparison_is_transient_and_read_only(pad, change):
+    _, _, mac, _, approve = pad
+    tool = Computer()
+
+    def act(op, **kwargs):
+        return tool.execute({"op": op, **kwargs}, approve, Mock())
+
+    def scroll(*_):
+        if change != "unchanged":
+            mac.pixels.return_value = b"after"
+        if change == "user":
+            mac.quartz.CGEventSourceCounterForEventType.return_value = 42
+
+    mac.quartz.CGEventPost.side_effect = scroll
+    (window,) = act("windows", app="TextEdit")["windows"]
+    old = act("screenshot", window=window)["frame"]
+    state = act("scroll", frame=old, x=100, y=100, dy=320)
+    assert state["delivered"] and state["frame"] != old
+    assert tool.before_scroll == (b"image" if change == "content" else None)
+    assert "before_scroll" not in state
+    with pytest.raises(ValueError, match="Window changed"):
+        act("click", frame=old, x=100, y=100)
+    assert tool.before_scroll is None
+    mac.quartz.CGEventPost.assert_called_once()
+
+
+@pytest.mark.unit
 def test_visual_pointer_follows_window_and_checks_each_result(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz

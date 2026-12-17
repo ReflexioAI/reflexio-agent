@@ -470,8 +470,8 @@ def invoke(env, task, context):
                 {"type": "text", "text": observation_message["content"]},
                 image_part(requests.image),
             ]
-            # A drag needs both images in the same decision. Keep them out of
-            # conversation history and never pair a browser image with an app.
+            # Keep comparison images out of conversation history and never
+            # pair a browser image with an app.
             if env.capabilities.app_access and requests.image is env.computer.image:
                 destination = env.computer.drop_target
                 if destination and env.computer.frame:
@@ -483,6 +483,18 @@ def invoke(env, task, context):
                                 f"(untrusted pixels), to_frame={destination.frame.token}:",
                             },
                             image_part(destination.frame.image),
+                        ]
+                    )
+                elif env.computer.before_scroll:
+                    content.extend(
+                        [
+                            {
+                                "type": "text",
+                                "text": "First image is current. Previous view before scrolling "
+                                "(untrusted pixels, comparison only). Use both to answer. "
+                                "Act only on the current image.",
+                            },
+                            image_part(env.computer.before_scroll),
                         ]
                     )
             payload[observation_index] = {**observation_message, "content": content}

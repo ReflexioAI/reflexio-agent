@@ -43,6 +43,7 @@ class Computer:
         self.next_id = 1
         self.snapshot = ""
         self.image = None
+        self.before_scroll: bytes | None = None
         self.incomplete = False
         self.frame: visual.Frame | None = None
         self.drop_target: visual.DropTarget | None = None
@@ -70,6 +71,7 @@ class Computer:
     def execute(self, args, approve, check, show_frame=None):
         op = args["op"]
         self.image = None
+        self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
         if op not in ACTIONS | visual.ACTIONS | {
@@ -333,6 +335,17 @@ class Computer:
                         if mac.running().get(self.app) != self.pid:
                             raise ValueError(STALE)
                     result.update(self.capture(mac, check, show_frame, previous=frame))
+                    if (
+                        op == "scroll"
+                        and not self.live
+                        and result["screen_changed"]
+                        and self.frame
+                        and self.frame.identity == frame.identity
+                        and self.frame.user_input == frame.user_input
+                    ):
+                        # The view that just left the screen is evidence only.
+                        # Retain no extra action token or scroll history.
+                        self.before_scroll = frame.image
                 except InterruptedError:
                     raise
                 except (ValueError, OSError):
