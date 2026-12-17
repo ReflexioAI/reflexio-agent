@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'">
+<title>Reflexio Agent Update</title>
+<style>
+  :root { color-scheme: light dark; font: 13px -apple-system, sans-serif; }
+  body { margin: 0; padding: 24px; display: flex; gap: 20px; }
+  img { width: 64px; height: 64px; border-radius: 15px; }
+  main { flex: 1; min-width: 0; }
+  h1 { margin: 2px 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+  p { margin: 0; line-height: 1.45; opacity: .8; }
+  progress { width: 100%; margin-top: 18px; }
+  footer { position: fixed; bottom: 20px; right: 24px; display: flex; gap: 10px; }
+  button { font: inherit; border-radius: 7px; border: 0; padding: 6px 14px; background: light-dark(white,#535353); box-shadow: 0 1px 3px #0003; }
+  #primary { background: #0769d7; color: white; min-width: 78px; }
+  button:active { filter: brightness(.85); }
+</style>
+<img src="assets/app-icon.png" alt="">
+<main role="status">
+  <h1>Checking for updates…</h1>
+  <p></p>
+  <progress aria-label="Update progress"></progress>
+</main>
+<footer>
+  <button id="details" hidden>Release Notes</button>
+  <button id="primary" hidden></button>
+</footer>
+</html>

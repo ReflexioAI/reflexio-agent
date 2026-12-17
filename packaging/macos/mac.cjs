@@ -4,7 +4,7 @@ const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
-let installing = false;
+let installing = false, updateDeferred;
 let child, window, tray, quitting, restarting, setup;
 function show() {
   if (!window) return;
@@ -39,8 +39,10 @@ function start() {
     createInterface({ input: child.stdout }).on("line", line => {
       const message = JSON.parse(line);
       if (message.error) {
+        const wasInstalling = installing;
         quitting = restarting = installing = false;
-        dialog.showErrorBox("Could not quit Reflexio", message.error);
+        if (wasInstalling) updateDeferred(message.error);
+        else dialog.showErrorBox("Could not quit Reflexio", message.error);
         return;
       }
       clearTimeout(timeout);
@@ -48,10 +50,11 @@ function start() {
       tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
       tray.setToolTip("Reflexio Agent");
       const {updates, addUpdateCheck} = require("./updates.cjs");
-      const {manual, checkbox, automatic} = updates(electron, () => {
+      const {manual, checkbox, automatic, deferred} = updates(electron, () => {
         installing = true;
         app.quit();
       }, () => window?.webContents.send("reflexio:updates-changed"));
+      updateDeferred = deferred;
       addUpdateCheck(electron, manual);
       const menu = Menu.buildFromTemplate([
         {label: "Open Reflexio", click: show},
