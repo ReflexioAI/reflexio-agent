@@ -184,6 +184,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/send": {
         **SESSION_ID,
         "voice_task?": str,
+        "spoken_reply?": bool,
         "share?": str,
         "text": str,
         "document?": str,
@@ -1202,6 +1203,7 @@ def serve(
                 html_preview=True,
                 live=live,
                 voice_task=handlers[mode](nonce) if voice_task else None,
+                spoken_reply=self.local() and args.get("spoken_reply", False),
                 steering=Steering()
                 if not voice_task and access.administer and self.local()
                 else None,

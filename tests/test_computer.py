@@ -10,6 +10,17 @@ from reflexio_agent.tools import mac_control
 from reflexio_agent.tools.computer import Computer
 
 
+@pytest.mark.unit
+def test_spoken_confirmation_only_for_voice_chat():
+    from reflexio_agent.context.prompt import build_system_prompt
+
+    voice = Capabilities(spoken_reply=True)
+    instruction = "Companion is reading your reply aloud"
+    assert instruction in build_system_prompt([], voice)
+    assert instruction not in build_system_prompt([], voice.delegated())
+    assert instruction not in build_system_prompt([], Capabilities())
+
+
 @pytest.fixture
 def desktop(monkeypatch):
     mac = Mock()

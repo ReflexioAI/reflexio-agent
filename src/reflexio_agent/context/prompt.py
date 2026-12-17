@@ -183,6 +183,12 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         else "Interface: text. HTML preview is unavailable."
     )
     stable = "\n\n".join((system, execution, tools, browser, connectors, interface))
+    if capabilities.spoken_reply:
+        stable += (
+            "\nCompanion is reading your reply aloud. For actions, give one short spoken "
+            "confirmation of the verified result or the blocker. Avoid reading back what "
+            "you just wrote unless asked. Keep requested document content complete."
+        )
     if capabilities.phone_time:
         stable += f"\niPhone local time {capabilities.phone_time}."
     if capabilities.notifications:

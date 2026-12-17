@@ -2435,6 +2435,7 @@
         const voiceTask = companion?.task();
         const message = await attachments.message(text);
         if (voiceTask) message.voice_task = voiceTask;
+        else if (companion?.listening()) message.spoken_reply = true;
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;

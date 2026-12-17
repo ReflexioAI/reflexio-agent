@@ -74,6 +74,7 @@ class Capabilities:
     vault_access: bool = False
     # Bound by the local interface for one finalized utterance. Never delegated.
     voice_task: Callable[..., str] | None = None
+    spoken_reply: bool = False
     phone_time: str = ""
     notifications: bool = False
     task_access: bool = False
@@ -96,6 +97,7 @@ class Capabilities:
             app_access=False,
             personal_access=False,
             voice_task=None,
+            spoken_reply=False,
             phone_time="",
             notifications=False,
             interface_commands=False,
