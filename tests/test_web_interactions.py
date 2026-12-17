@@ -3265,6 +3265,9 @@ def test_language_catalogs_and_responsive_select_rows(chat_page: Page):
         assert label_box and label_box["x"] + label_box["width"] < box["x"]
     assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
     language.select_option("fr")
+    for button in page.locator(".refresh-button").all():
+        expect(button).to_have_attribute("aria-label", re.compile("^Actualiser"))
+        expect(button).to_have_attribute("title", button.get_attribute("aria-label") or "")
     terminal = page.locator("#terminalMode")
     terminal.locator('option[value="review"]').evaluate("option => option.hidden = false")
     for field in ("interfaceLanguage", "terminalMode"):

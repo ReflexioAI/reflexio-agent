@@ -40,7 +40,7 @@
     <span id="usageFeedback" role="status"></span>
   </div>
   <div id="usagePanel" class="popup" popover aria-label="Usage details">
-    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage"></button></div>
+    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage" title="Refresh usage"></button></div>
     <div id="usageRows"></div>
     <div id="providerDetail" class="popup" popover aria-labelledby="detailName">
       <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage"></button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
@@ -300,8 +300,6 @@
     function bindRefresh(button, refresh) {
       const icon = lineIcon("M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5");
       button.classList.add("refresh-button");
-      button.title = button.getAttribute("aria-label") || localize("Refresh");
-      button.setAttribute("aria-label", button.title);
       button.replaceChildren(icon);
       button.onclick = async () => {
         if (button.ariaBusy === "true") return;
