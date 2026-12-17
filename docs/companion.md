@@ -76,6 +76,19 @@ visible and the intended field focused. The pointer can move on your Mac.
 Use **Stop** to cancel. If you take over, the window changes or an app stops
 responding, check what happened before asking Reflexio to continue.
 
+For example, ask “Right-click the card and choose Duplicate if you can see
+it,” or “Option-drag the shape around the red area.” Reflexio can hover,
+hold for up to two seconds, click up to three times, drag through waypoints,
+and scroll horizontally, vertically or diagonally. Clicks and drags can use
+the left, right or middle button. Pointer actions can include Shift, Control,
+Option and Command.
+
+A two-finger secondary click maps to right-click. Two-finger panning maps to
+pixel scrolling. Pinch, rotation, pressure, inertial flicks and system gestures
+aren’t simulated. Ask for the app’s zoom controls instead. A native context
+menu can appear outside the captured window. If Reflexio can’t see it,
+choose the item yourself.
+
 A shared window is optional. When sharing, native actions stay in that
 window. A blue guidance marker only shows a location. Asking for a click
 is a separate instruction.

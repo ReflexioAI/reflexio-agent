@@ -91,6 +91,112 @@ def test_visual_pointer_follows_window_and_checks_each_result(pad):
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "button,number,kind", [("right", "Right", "Right"), ("middle", "Center", "Other")]
+)
+def test_visual_modified_clicks_and_drag_path(pad, button, number, kind):
+    run, window, mac, _, approve = pad
+    q = mac.quartz
+    frame = run("screenshot", window=window)["frame"]
+    state = run(
+        "triple_click",
+        frame=frame,
+        x=10,
+        y=20,
+        button=button,
+        modifiers=["shift", "option", "shift"],
+    )
+    assert approve.call_args.args[1]["requires_grant"]
+    assert [c.args[-1] for c in q.CGEventSetIntegerValueField.call_args_list] == [1, 1, 2, 2, 3, 3]
+    assert all(c.args[-1] == (1 << 17 | 1 << 19) for c in q.CGEventSetFlags.call_args_list)
+    q.CGEventCreateMouseEvent.reset_mock()
+    run(
+        "drag",
+        frame=state["frame"],
+        button=button,
+        x=10,
+        y=20,
+        via=[dict(x=10, y=100), dict(x=200, y=100)],
+        to_x=200,
+        to_y=20,
+        hold_ms=150,
+    )
+    events = [c.args for c in q.CGEventCreateMouseEvent.call_args_list]
+    assert all(args[-1] == getattr(q, "kCGMouseButton" + number) for args in events)
+    assert events[0][1] == getattr(q, "kCGEvent" + kind + "MouseDown")
+    assert events[-1][1] == getattr(q, "kCGEvent" + kind + "MouseUp")
+    assert all(args[1] == getattr(q, "kCGEvent" + kind + "MouseDragged") for args in events[1:-1])
+    points = [args[2] for args in events]
+    assert (30, 110) in points and (220, 110) in points and points[-1] == (220, 30)
+    assert all(x in (30, 220) or y == 110 for x, y in points)
+
+
+@pytest.mark.unit
+def test_visual_hover_and_scroll_axes(pad):
+    run, window, mac, _, _ = pad
+    q = mac.quartz
+    state = run("screenshot", window=window)
+    state = run("move", frame=state["frame"], x=10, y=20, hold_ms=100)
+    for dy in (0, -50):
+        state = run(
+            "scroll", frame=state["frame"], x=10, y=20, dx=200, dy=dy, modifiers=["command"]
+        )
+        q.CGEventCreateScrollWheelEvent.assert_called_with(
+            None, q.kCGScrollEventUnitPixel, 2, -dy, -200
+        )
+        assert q.CGEventSetFlags.call_args.args[-1] == 1 << 20
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "option",
+    [
+        dict(button="primary"),
+        dict(hold_ms=True),
+        dict(hold_ms=2001),
+        dict(modifiers=["meta"]),
+        dict(via=[{}] * 17),
+        dict(via=[None]),
+        dict(via=[dict(x=1, y=1), dict(x=800, y=1)]),
+        dict(op="scroll", dx=True),
+        dict(op="scroll", dx=-2001),
+        dict(op="move", button="right"),
+        dict(op="triple_click", hold_ms=1),
+    ],
+)
+def test_invalid_gesture_never_starts(pad, option):
+    run, window, mac, _, _ = pad
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(ValueError):
+        run(
+            option.get("op", "drag"),
+            frame=frame,
+            x=10,
+            y=20,
+            to_x=100,
+            to_y=150,
+            **{k: v for k, v in option.items() if k != "op"},
+        )
+    mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+def test_visual_takeover_during_secondary_hold(pad):
+    run, window, mac, _, _ = pad
+    q = mac.quartz
+    q.CGEventSourceCounterForEventType.side_effect = lambda _, event: int(
+        event == q.kCGEventOtherMouseDown and q.CGEventPost.called
+    )
+    frame = run("screenshot", window=window)["frame"]
+    with pytest.raises(InterruptedError):
+        run("drag", frame=frame, x=10, y=20, to_x=100, to_y=150, button="right", hold_ms=400)
+    assert q.CGEventPost.call_count == 2
+    q.CGEventCreateMouseEvent.assert_called_with(
+        None, q.kCGEventRightMouseUp, (30, 30), q.kCGMouseButtonRight
+    )
+
+
+@pytest.mark.unit
 def test_visual_keys_and_unicode(pad):
     run, window, mac, _, _ = pad
     q = mac.quartz
