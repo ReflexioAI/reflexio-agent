@@ -1225,6 +1225,23 @@ def test_mac_access_scopes_and_revocation(chat_page, tmp_path):
 
 
 @pytest.mark.unit
+def test_only_system_finder_can_use_fndr_package(monkeypatch, tmp_path):
+    import plistlib
+    from io import BytesIO
+    from pathlib import Path
+
+    from reflexio_agent.configuration.permissions import bundle_id
+
+    info = {"CFBundlePackageType": "FNDR", "CFBundleIdentifier": "com.apple.finder"}
+    monkeypatch.setattr(Path, "open", lambda *args: BytesIO(plistlib.dumps(info)))
+    finder = Path("/System/Library/CoreServices/Finder.app")
+    assert bundle_id(finder) == "com.apple.finder"
+    assert bundle_id(tmp_path / "Finder.app") is None
+    info["CFBundleIdentifier"] = "test.other"
+    assert bundle_id(finder) is None
+
+
+@pytest.mark.unit
 def test_discovered_mac_app(desktop, monkeypatch, tmp_path):
     import plistlib
 

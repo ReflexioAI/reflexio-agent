@@ -106,7 +106,16 @@ def bundle_id(path):
     try:
         with (path / "Contents/Info.plist").open("rb") as source:
             info = plistlib.load(source)
-        if isinstance(info, dict) and info.get("CFBundlePackageType") == "APPL":
+        if not isinstance(info, dict):
+            return None
+        # Finder is the system file manager and uses its own package type.
+        if (
+            path == Path("/System/Library/CoreServices/Finder.app")
+            and info.get("CFBundlePackageType") == "FNDR"
+            and info.get("CFBundleIdentifier") == "com.apple.finder"
+        ):
+            return "com.apple.finder"
+        if info.get("CFBundlePackageType") == "APPL":
             value = info.get("CFBundleIdentifier")
             if isinstance(value, str) and value and value != "com.tencent.xinWeChat":
                 return value
