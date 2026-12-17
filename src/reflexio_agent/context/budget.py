@@ -17,21 +17,29 @@ def tokens(text):
 def cost(message):
     content = message["content"]
     if isinstance(content, str):
-        return 6 + tokens(content)
+        return 6 + tokens(content) + tokens(message.get("reasoning_content", ""))
     return 6 + sum(tokens(p["text"]) if p["type"] == "text" else 2048 for p in content)
 
 
 @dataclass(frozen=True)
 class Budget:
     window: int
+    output_limit: int = 2500
 
     @classmethod
     def resolve(cls, config):
         model = config.get("model", "")
         provider = config.get("provider", "")
         default = 32768
+        output_limit = 2500
         if official_endpoint(provider, config.get("base_url", "")):
-            if model.startswith(("gpt-4o", "gpt-4.1", "gpt-5", "gpt-6")):
+            if provider in {"glm", "kimi", "kimi-code"} or (
+                provider == "minimax" and model == "MiniMax-M3.1-Flash"
+            ):
+                # Reserve room for reasoning tokens within the same 15% window share.
+                default = 65536
+                output_limit = 8192
+            elif model.startswith(("gpt-4o", "gpt-4.1", "gpt-5", "gpt-6")):
                 default = 128000
             elif model.startswith(("claude-sonnet-4", "claude-opus-4")):
                 default = 200000
@@ -40,11 +48,11 @@ class Budget:
         window = config.get("context_window", default)
         if type(window) is not int or window < 4096:
             raise ValueError("context_window must be an integer of at least 4096 tokens")
-        return cls(window)
+        return cls(window, output_limit)
 
     @property
     def output(self):
-        return min(2500, self.window * 15 // 100)
+        return min(self.output_limit, self.window * 15 // 100)
 
     @property
     def available(self):

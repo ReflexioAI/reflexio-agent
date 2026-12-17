@@ -4,6 +4,7 @@ from pathlib import Path
 import yaml
 from dotenv import dotenv_values
 
+from .providers import PROVIDERS
 from .storage import prepare
 
 _HOST_BIN_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
@@ -42,17 +43,16 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
         or env.get("REFLEXIO_PROVIDER")
         or config.get("provider", "openai")
     )
-    if provider not in {"openai", "anthropic", "chatgpt"}:
-        raise ValueError("Expected provider openai, anthropic or chatgpt")
+    if provider not in {*OFFICIAL_ENDPOINTS, "chatgpt"}:
+        raise ValueError("Unknown provider. Run reflexio-agent setup to list connections.")
     values = {
         "model": {
             "openai": "gpt-4o-mini",
             "anthropic": "claude-sonnet-4-6",
             "chatgpt": "gpt-6.2-sol",
+            **{k: spec.models[0] for k, spec in PROVIDERS.items()},
         }[provider],
-        "base_url": "https://api.openai.com/v1"
-        if provider != "anthropic"
-        else "https://api.anthropic.com/v1",
+        "base_url": OFFICIAL_ENDPOINTS.get(provider, OFFICIAL_ENDPOINTS["openai"]),
         "calls": 12,
         "browser_origins": [],
         "otlp_endpoint": "",
@@ -65,6 +65,8 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
             continue
         name = "REFLEXIO_" + key.upper()
         values[key] = os.getenv(name, env.get(name) or values[key])
+    if provider in PROVIDERS and not official_endpoint(provider, values["base_url"]):
+        raise ValueError("Remove the base_url override for this provider.")
     if provider == "anthropic" and values["base_url"].rstrip("/") != "https://api.anthropic.com/v1":
         raise ValueError("Remove the base_url override when selecting the Claude API")
     if provider == "chatgpt" and values["base_url"] != "https://api.openai.com/v1":
@@ -76,6 +78,7 @@ def settings(config: dict | None = None, *, model_override: bool = True) -> dict
 OFFICIAL_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
+    **{k: spec.endpoint for k, spec in PROVIDERS.items()},
 }
 
 
@@ -92,6 +95,8 @@ def selected_slot(config, provider, key):
 
 def credential_slot(config, provider, key):
     slot = selected_slot(config, provider, key)
-    if slot and provider != "chatgpt":
+    if provider in PROVIDERS:
+        key = f"{provider}:{key.rstrip('/')}"
+    elif slot and provider != "chatgpt":
         key = key.rstrip("/")
     return f"{key}:{slot}" if slot else key

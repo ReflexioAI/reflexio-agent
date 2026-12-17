@@ -39,7 +39,7 @@ def test_linux_host_shows_only_the_settings_it_supports(chat_page: Page):
     # Without a Secret Service keyring, the page names the store and how to recover.
     nav.get_by_role("button", name="AI providers").click()
     providers = page.locator("#accountCards")
-    expect(providers.get_by_text("Keyring unavailable")).to_have_count(3)
+    expect(providers.get_by_text("Keyring unavailable")).to_have_count(1)
     expect(providers.get_by_text("Keychain unavailable")).to_have_count(0)
     expect(page.locator("#keyringHint")).to_contain_text("GNOME Keyring or KWallet")
     expect(page.locator("#keyringHint")).to_contain_text("--session-key")

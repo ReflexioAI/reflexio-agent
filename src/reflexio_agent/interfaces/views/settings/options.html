@@ -190,13 +190,20 @@
         <button id="modelSettingsButton">Choose model</button>
       </section>
       <div id="accountCards"></div>
+      <section id="newConnection" class="settings-card" hidden>
+        <div class="settings-choice">
+          <label for="newProvider">Add provider</label>
+          <select id="newProvider"></select>
+        </div>
+      </section>
       <p id="keyringHint" class="settings-hint" hidden></p>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
       <div id="keyField">
         <label for="key">New API key</label>
-        <input id="key" type="password" autocomplete="off" spellcheck="false" />
+        <p id="providerKeyHint" class="settings-hint" hidden></p>
+        <input id="key" aria-describedby="providerKeyHint" type="password" autocomplete="off" spellcheck="false" />
       </div>
       <div id="connectionActions" class="settings-actions">
         <button id="applyConnection" class="primary"></button>

@@ -559,9 +559,15 @@
     models.loadModels();
     let usageRequest = 0, refreshingManually = false, feedbackTimer;
     let usageProviders = [], usageRevision = "";
-    const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
+    const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude", ...window.additionalProviders};
     let detailProvider = "", usageNow = 0;
     function providerIcon(provider) {
+      if (Object.hasOwn(window.additionalProviders, provider)) {
+        const badge = node("span", {minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
+        badge.className = "provider-initial";
+        badge.setAttribute("aria-hidden", "true");
+        return badge;
+      }
       return el(provider === "anthropic" ? "#claudeIcon" : "#openaiIcon").content.cloneNode(true);
     }
     function quotaWindow(limit, now) {

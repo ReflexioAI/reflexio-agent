@@ -102,7 +102,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     });
     document.addEventListener("interface-language-change", refreshTerminalSetting);
     let state, busy = false;
-    const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key" };
+    const labels = { chatgpt: "ChatGPT subscription", openai: "OpenAI API key", anthropic: "Claude API key", ...window.additionalProviders };
     let provider = "", slot = "", adding = false, replacing = false;
     const editor = el("#accountEditor"), manageConnection = el("#manageConnection");
     const accountFeedback = el("#accountFeedback");
@@ -117,14 +117,20 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       replacing = manageConnection.open = false;
       el("#key").value = el("#accountName").value = accountFeedback.textContent = el("#feedback").textContent = "";
       const trigger = renderConnection(next, add);
-      if (closing) trigger?.focus();
+      if (closing || !provider) trigger?.focus();
       else el(add ? "#accountName" : "#editingAccount").focus();
     }
+    const newProvider = el("#newProvider");
+    newProvider.onchange = () => {
+      if (newProvider.value) chooseAccount(newProvider.value, "");
+      else chooseAccount(provider, slot, adding);
+    };
     function renderConnection(focusProvider = provider, focusAdd = adding) {
       const cards = el("#accountCards");
       cards.after(editor);
       cards.replaceChildren();
       let trigger;
+      const available = [];
       for (const [id, title] of Object.entries(labels)) {
         const providerLabel = localize(title);
         const card = node("section", ""), header = node("header", ""), heading = node("h2", providerLabel);
@@ -136,6 +142,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const accounts = Object.entries(state?.accounts?.[id] || {});
         const defaultStatus = connectionStatus(id, "");
         const editable = local && state && !state.session_key && !defaultStatus.startsWith("CLI-managed");
+        if (!accounts.length) {
+          if (!defaultStatus && id !== state?.provider) continue;
+          if (defaultStatus === "Keychain unavailable" && id !== state?.provider) continue;
+          if (defaultStatus === "Not set up" && id !== "chatgpt") {
+            if (editable) available.push(new Option(providerLabel, id));
+            continue;
+          }
+        }
         if (editable && (accounts.length || defaultStatus === "Saved")) {
           const add = node("button", localize("+ Add account"));
           add.disabled = busy;
@@ -174,6 +188,15 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         cards.append(card);
         if (id === provider) card.append(editor);
       }
+      const setup = el("#newConnection");
+      setup.hidden = !available.length;
+      newProvider.replaceChildren(new Option(localize("Choose provider"), ""), ...available);
+      newProvider.disabled = busy;
+      if (available.some(option => option.value === provider)) {
+        newProvider.value = provider;
+        setup.append(editor);
+      }
+      if (available.some(option => option.value === focusProvider)) trigger = newProvider;
       const locked = local && !state?.session_key && Object.values(state?.statuses || {})
         .some(slots => Object.values(slots).includes("Keychain unavailable"));
       el("#keyringHint").hidden = !locked;
@@ -191,6 +214,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         : state?.accounts?.[provider]?.[slot] || localize(status === "Not set up" ? "Set up connection" : "System default");
       el("#nameField").hidden = !adding;
       el("#keyField").hidden = plan || !connecting;
+      const hint = {
+        "minimax-plan": "Use your MiniMax Token Plan key (sk-cp).",
+        "kimi-code": "Use a Kimi Code key for personal interactive work only. Automatic learning is off.",
+        glm: "Use a Z.AI API key. GLM Coding Plan does not list Reflexio Agent as a supported app.",
+        kimi: "Use a Moonshot API key.",
+      }[provider];
+      el("#providerKeyHint").hidden = !hint;
+      el("#providerKeyHint").textContent = hint ? localize(hint) : "";
       el("#applyConnection").hidden = !connecting;
       el("#applyConnection").textContent = localize(plan
         ? replacing ? "Sign in again and use" : "Continue with ChatGPT" : "Save key and use");
@@ -1508,7 +1539,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
-        settingsItem("providers", "AI providers", "Connect ChatGPT, OpenAI or Claude accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic"], "#connectionNav"),
+        settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),
         settingsItem("usage", "Show provider usage bar", "AI providers", ["quota", "limit", "footer"], "#connectionNav", "#showUsageBar"),
         ...(el("#macPermissionsNav").hidden ? [] : [
           settingsItem("permissions", "Permissions", hostOS, ["privacy", "permissions", "microphone", "accessibility"], "#macPermissionsNav"),

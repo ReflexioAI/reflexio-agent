@@ -501,7 +501,10 @@ def invoke(env, task, context):
         # Each action needs enough budget for the model to receive its result.
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
-        messages.append({"role": "assistant", "content": encode(action)})
+        messages.append(
+            getattr(requests, "tool_message", None)
+            or {"role": "assistant", "content": encode(action)}
+        )
         if action["tool"] == "read_result":
             result = builder.results.read(action["args"])
             observation = {"result": result}
@@ -973,7 +976,11 @@ def run(
                     )
                     check()
                     event("assistant", output)
-                    if requests.left and learning_worker is None:
+                    if (
+                        requests.left
+                        and learning_worker is None
+                        and config["provider"] != "kimi-code"
+                    ):
                         learn()
                     if not demo and not session.has_title():
                         # Keep the opening topic when a later turn supplies the title.
@@ -994,7 +1001,12 @@ def run(
             if title_worker is not None and conversation is not None:
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)
-            if learning_worker is not None and not (tune or extract_only) and requests.left:
+            if (
+                learning_worker is not None
+                and not (tune or extract_only)
+                and requests.left
+                and config["provider"] != "kimi-code"
+            ):
                 try:
                     learning_worker.submit(learn)
                 except RuntimeError:

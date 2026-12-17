@@ -85,6 +85,10 @@ def test_capture_only_reviews_new_completed_media_and_respects_existing_note(
     notes.capture(workspace, root, 0, "", lambda: None)
     assert checked == []
     turn(workspace, attachment="transient.html")
+    with monkeypatch.context() as m:
+        m.setenv("REFLEXIO_PROVIDER", "kimi-code")
+        notes.capture(workspace, root, 0, "", lambda: None)
+        assert checked == []
     notes.capture(workspace, root, 0, "", lambda: None)
     notes.capture(workspace, root, 0, "", lambda: None)
     assert checked == ["transient.html"]
