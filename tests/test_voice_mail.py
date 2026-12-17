@@ -35,7 +35,7 @@ def test_voice_mail_stays_in_authorized_tab(tmp_path):
 
         def document(self, op, **args):
             calls.append((op, args))
-            return {"url": self.url, "reply": "Ready"}
+            return {"url": self.url, "reply": "Ready", "dictation": {"subject": "hello"}}
 
     tab = chrome.tabs["chat"] = Tab()
     grants = set()
@@ -54,6 +54,9 @@ def test_voice_mail_stays_in_authorized_tab(tmp_path):
         ("open", {"target": voice_mail.URL}),
         ("voice_mail", {"voice": "mic", "edit": ask()}),
     ]
+    assert chrome.voice_context("chat", "mic") == {"subject": "hello"}
+    assert not chrome.voice_context("chat", "another")
+    assert not chrome.voice_context("other", "mic")
     assert voice_mail.run("Send it.", None, paired) == "Ready"
     assert calls[-1][1]["edit"] == {"send": True}
     tab.url = "https://accounts.google.com/"
@@ -98,7 +101,8 @@ def test_compose_and_send_in_browser():
         const act = async(edit,voice="one")=>(await run(p,{voice,edit})).reply;
         await act({compose:true});
         assert.match(await act({self:true,subject:"test",body:"Hello."}),/Updated/);
-        await act({append:"More."});
+        const appended=await run(p,{voice:"one",edit:{append:"More."}});
+        assert.deepEqual(appended.dictation,{subject:"test",body:"Hello. More."});
         const body=p.locator("[contenteditable]");
         assert.equal(await body.innerText(),"Hello. More.");
         const send={send:true};
@@ -142,15 +146,26 @@ def test_local_voice_procedure():
 
     def ask(messages, purpose):
         assert "Standing rule" in messages[0]["content"]
+        assert "Pack a raincoat. Bring a map." in messages[1]["content"]
+        assert messages[-1]["content"] == "Replace raincoat with umbrella"
         assert "Keep the subject short" in messages[0]["content"]
-        return {"subject": "test"}
+        return {"body": "Pack an umbrella. Bring a map."}
 
+    def paired(args, voice):
+        assert args["edit"] == {"body": "Pack an umbrella. Bring a map."}
+        return voice, None
+
+    chrome = SimpleNamespace(
+        voice_context=lambda session, nonce: {"body": "Pack a raincoat. Bring a map."}
+    )
     env = SimpleNamespace(
+        session=SimpleNamespace(id="session"),
+        capabilities=SimpleNamespace(paired_chrome=chrome),
         catalog=SimpleNamespace(entries={("skills", "voice-gmail"): "Keep the subject short"}),
-        browser=SimpleNamespace(paired=lambda args, voice: (voice, None)),
+        browser=SimpleNamespace(paired=paired),
         requests=SimpleNamespace(ask=ask),
         event=lambda name, data: log.append(name) or {"id": 1},
     )
     handler = voice_mail.bind("mic")
-    assert handler(env, "subject test", "Standing rule") == "mic"
+    assert handler(env, "Replace raincoat with umbrella", "Standing rule") == "mic"
     assert log == ["skill_used", "tool_started", "tool_result"]

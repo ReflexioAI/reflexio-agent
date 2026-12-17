@@ -123,3 +123,8 @@ Personal instructions and standing rules apply when interpreting speech. To
 customize dictation, create a local skill named `voice-gmail`. For example, ask
 the skill to use sentence case for subjects. The host still controls the
 recipient and the separate final send command.
+
+For a correction such as “Replace raincoat with umbrella”, the task tab keeps
+the last verified dictated subject and body in memory. Only the matching voice
+session can supply those fields to the parser. The controller compares the
+visible draft again before applying an edit.

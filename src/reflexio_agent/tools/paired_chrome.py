@@ -380,6 +380,12 @@ class Chrome:
             elif scope == "always":
                 self.rules.set("sites", site, "allow", from_prompt=True)
 
+    def voice_context(self, session, nonce):
+        """Only verified dictation from this live task tab, never its inbox or signature."""
+        with self.lock:
+            owner, fields = getattr(self.tabs.get(session), "voice_draft", (None, {}))
+            return fields if nonce == owner else {}
+
     def check_pairing(self, pairing):
         if pairing != self.pairing:
             raise ValueError("Chrome pairing changed. Ask Reflexio to open the site again.")
@@ -463,7 +469,10 @@ class Chrome:
                     self.authorize(session, website_origin(state["url"]), granted)
                     if check:
                         check()
-                    return tab.document("voice_mail", voice=voice, edit=args["edit"])["reply"], None
+                    tab.voice_draft = (voice, {})
+                    result = tab.document("voice_mail", voice=voice, edit=args["edit"])
+                    tab.voice_draft = (voice, result.get("dictation", {}))
+                    return result["reply"], None
                 tree = self._observe(session, tab, state, granted)
                 if op in {"click", "fill", "scroll"}:
                     if state["url"] == "about:blank":
