@@ -16,7 +16,8 @@ import webrtcvad
 from huggingface_hub import hf_hub_download, snapshot_download
 from pywhispercpp.model import Model
 
-from reflexio_agent.configuration import profile_root
+from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 
 _lock = Lock()
 _edit = Lock()
@@ -42,7 +43,7 @@ def _default_model():
 
 def preferences():
     try:
-        return json.loads((profile_root() / "dictation.json").read_text())
+        return json.loads(internal(home(), "dictation.json").read_text())
     except FileNotFoundError:
         return {**DEFAULT, "model": _default_model(), "words": []}
 
@@ -69,7 +70,7 @@ def configure(changes):
         if state["model"] in QWEN and not find_spec("mlx_audio"):
             raise ValueError("Install mlx-audio on the Mac host or choose Whisper.")
         state["words"] = list(dict.fromkeys(w.strip() for w in words))
-        path = profile_root() / "dictation.json"
+        path = internal(home(), "dictation.json")
         with NamedTemporaryFile(dir=path.parent, delete=False) as f:
             f.write(json.dumps(state).encode())
 

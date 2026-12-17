@@ -104,6 +104,7 @@ command that opens the profile migrates it automatically. Use
 | `sessions/`, `memory/`, `skills/`, `tools/`, `workflows/`, `subagents/` | Conversations and reusable components |
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
+| `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
 | `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Memory revisions, learning candidates and chat working files |
 | `.internal/trash/` | Previous and removed task files |
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |

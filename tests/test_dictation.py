@@ -35,6 +35,16 @@ def test_speech_boundaries_and_preservation(isolated):
 
 
 @pytest.mark.unit
+def test_preferences_use_managed_state_without_moving_personal_files(isolated, tmp_path):
+    personal = tmp_path / "dictation.json"
+    personal.write_text('{"notes":"personal"}')
+    saved = d.configure({"model": "small", "words": ["Reflexio"]})
+    assert personal.read_text() == '{"notes":"personal"}'
+    assert (tmp_path / ".internal/state/dictation.json").is_file()
+    assert d.preferences() == saved
+
+
+@pytest.mark.unit
 def test_default_model_and_saved_choice(isolated, monkeypatch):
     monkeypatch.setattr(d.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(d.platform, "machine", lambda: "arm64")
