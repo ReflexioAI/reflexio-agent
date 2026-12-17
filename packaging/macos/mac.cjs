@@ -48,22 +48,29 @@ function start() {
       tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
       tray.setToolTip("Reflexio Agent");
       const {updates, addUpdateCheck} = require("./updates.cjs");
-      const updateItems = updates(electron, () => {
+      const {manual, checkbox, automatic} = updates(electron, () => {
         installing = true;
         app.quit();
-      });
-      addUpdateCheck(electron, updateItems[0]);
-      tray.setContextMenu(Menu.buildFromTemplate([
+      }, () => window?.webContents.send("reflexio:updates-changed"));
+      addUpdateCheck(electron, manual);
+      const menu = Menu.buildFromTemplate([
         {label: "Open Reflexio", click: show},
         {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
         {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
           click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
         {type: "separator"},
-        ...updateItems,
+        manual,
+        checkbox,
         {type: "separator"},
         {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},
-      ]));
+      ]);
+      tray.setContextMenu(menu);
+      app.reflexioLauncher.automaticUpdates = enabled => {
+        const checked = automatic(enabled);
+        menu.getMenuItemById("automatic").checked = checked;
+        return checked;
+      };
       resolve(message.url);
     });
   });

@@ -28,10 +28,11 @@ after(() => {
 
 // Load the actual CommonJS entry with a private stdin and an in-memory Electron app.
 // Keeping these boundaries local allows each test to start with a fresh main process.
-async function start(url, { platform = "linux", failWindow = false, failPicker = false, notify = true } = {}) {
+async function start(url, { platform = "linux", reflexioLauncher, failWindow = false, failPicker = false, notify = true } = {}) {
   const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
+    reflexioLauncher,
     getLocaleCountryCode: () => "US",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
@@ -602,4 +603,34 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!registeredKeys.has(key));
   win.emit("closed");
   assert.ok(!handlers.has("reflexio:companion"));
+});
+
+test("only the local packaged main frame can manage automatic updates", async () => {
+  const automaticUpdates = mock.fn(value => value ?? true);
+  const { windows: [win], handlers, load, contextBridge, ipcRenderer } = await start(launch, {
+    platform: "darwin", reflexioLauncher: { start: () => launch, attach() {}, automaticUpdates },
+  });
+  const sender = win.webContents;
+  const event = { sender, senderFrame: sender.mainFrame };
+  const channel = "reflexio:updates";
+  const preference = handlers.get(channel);
+  assert.throws(() => preference({ ...event, senderFrame: {} }, false));
+  assert.throws(() => preference(event, "false"));
+  await sender.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.throws(() => preference(event, false));
+  assert.equal(automaticUpdates.mock.callCount(), 0);
+  await sender.loadURL(target);
+  assert.equal(preference(event), true);
+  assert.equal(preference(event, false), false);
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioUpdates");
+  bridge.automatic(true);
+  assert.deepEqual(ipcRenderer.invoke.mock.calls.at(-1).arguments, [channel, true]);
+  const change = mock.fn();
+  bridge.onChange(change);
+  ipcRenderer.emit("reflexio:updates-changed");
+  assert.equal(change.mock.callCount(), 1);
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
 });

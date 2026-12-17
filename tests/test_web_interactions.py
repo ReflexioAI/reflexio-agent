@@ -3793,11 +3793,45 @@ def test_profile_native_location_retry_preserves_weather(chat_page: Page, launch
     expect(page.locator("#read-location")).to_have_value("block")
 
 
+def test_packaged_automatic_updates(chat_page):
+    page = chat_page
+    page.add_init_script("""
+      window.enabled = true;
+      window.reflexioUpdates = {
+        automatic: async value => {
+          if (window.fail) throw Error();
+          return window.enabled = value ?? window.enabled;
+        },
+        onChange: callback => { window.trayChanged = callback; }
+      };
+    """)
+    page.goto(page.url.split("?", 1)[0] + "?client=desktop")
+    page.locator("#openSearch").click()
+    page.locator("#searchQuery").fill("Automatic updates")
+    page.locator("#searchResults").get_by_text("Automatic updates", exact=True).click()
+    switch = page.get_by_role("switch", name="Automatic updates")
+    expect(switch).to_be_focused()
+    expect(switch).to_be_checked()
+    switch.uncheck()
+    expect(switch).to_be_enabled()
+    assert not page.evaluate("window.enabled")
+    page.evaluate("window.enabled = true; window.trayChanged()")
+    expect(switch).to_be_checked()
+    page.evaluate("window.fail = true")
+    switch.click()
+    expect(page.locator("#updatesStatus")).to_contain_text("Couldn’t save")
+    expect(switch).to_be_checked()
+    page.evaluate("window.trayChanged()")
+    expect(switch).to_be_disabled()
+    expect(page.locator("#updatesStatus")).to_contain_text("Couldn’t load")
+
+
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_local_mac_awake_setting(chat_page, tmp_path):
     page = chat_page
     page.locator("#sidebarSettings").click()
     page.locator("#generalNav").click()
+    expect(page.locator("#updatesRow")).to_be_hidden()
     picker = page.get_by_role("combobox", name="Keep Mac awake")
     expect(picker).to_be_enabled()
     expect(picker).to_have_value("off")
