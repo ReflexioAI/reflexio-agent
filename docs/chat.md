@@ -60,6 +60,13 @@ the service, granting access to that terminal can affect every command it
 launches. After changing Full Disk Access, reopen the terminal and restart
 the service. Microphone and notification permissions belong to the client.
 
+If **Accessibility · Reflexio Agent** shows **Denied** while the switch is on,
+macOS may have saved access for an older build. Remove the entry from the
+Accessibility list (called **Device Control and Data Access** on some Macs),
+add **Reflexio Agent** from Applications, enable it and click **Refresh**.
+If it still shows **Denied**, quit and reopen Reflexio to restart its local service.
+This removes only the permission entry. It keeps the app and your chats.
+
 ## Open the same agent on a phone or another laptop
 
 Keep the host awake and both devices on the same trusted private network.
