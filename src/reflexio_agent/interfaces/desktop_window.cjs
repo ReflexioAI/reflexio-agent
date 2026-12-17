@@ -232,7 +232,7 @@ app.whenReady().then(async () => {
   let dictationKeys = [], lastPress = -Infinity;
   // Bind to the focused control at shortcut time. Keep text out of argv and
   // the clipboard. A single-use helper rechecks the field and caret on insert.
-  let offerInsertion = false, destination, opening = false;
+  let offerInsertion = false, recording = false, destination, opening = false;
   function forgetDestination() {
     destination?.child.kill();
     destination = undefined;
@@ -266,6 +266,10 @@ app.whenReady().then(async () => {
     ipcMain.handle("reflexio:insert", async (event, action, value) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
           !isLocalChat(event.senderFrame.url) || overlay) return false;
+      if (action === "recording") {
+        recording = value === true;
+        return true;
+      }
       if (action === "enable") {
         offerInsertion = value === true;
         if (!offerInsertion) forgetDestination();
@@ -289,7 +293,8 @@ app.whenReady().then(async () => {
     lastPress = now;
     if (opening || interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
     let target;
-    if (offerInsertion && !win.isFocused()) {
+    // Stopping from a different foreground app must preserve the original AX selection.
+    if (offerInsertion && !recording && !destination && !win.isFocused()) {
       opening = true;
       try { target = await captureDestination(); }
       catch { target = ""; }
@@ -323,6 +328,8 @@ app.whenReady().then(async () => {
     return true;
   });
   function clearDictationShortcut() {
+    recording = offerInsertion = false;
+    forgetDestination();
     for (const key of dictationKeys) globalShortcut.unregister(key);
     dictationKeys = [];
   }

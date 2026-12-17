@@ -217,6 +217,7 @@ function createComposer(api, canSendDictation, canLearn) {
     const job = active;
     active = null;
     if (job) {
+      void window.reflexioInsert?.("recording", false);
       job.abort.abort();
       if (job.recorder?.state === "recording") job.recorder.stop();
       release(job);
@@ -279,6 +280,7 @@ function createComposer(api, canSendDictation, canLearn) {
         if (job.destination) void window.reflexioInsert("cancel");
         bar.hidden = true;
         active = null;
+        void window.reflexioInsert?.("recording", false);
         job.target.focus();
         send.disabled = false;
         mic.disabled = false;
@@ -305,6 +307,7 @@ function createComposer(api, canSendDictation, canLearn) {
     const job = { abort: new AbortController(), sendOnStop, target, feedback, destination };
     labelFinish(sendOnStop);
     active = job;
+    void window.reflexioInsert?.("recording", true);
     send.disabled = true;
     mic.disabled = true;
     bar.hidden = false;
