@@ -15,6 +15,39 @@ struct Home: View {
     @State private var connection: Connection?
     @State private var permissions = false
     @State private var scanning = false
+    enum Route { case wifi, relay }
+    @State private var route: Route?
+    @State private var code = ""
+    @StateObject private var relay = PhoneRelay()
+
+    private func choice(_ option: Route, _ title: LocalizedStringKey, _ icon: String, _ hint: LocalizedStringKey) -> some View {
+        Button {
+            if option != route { relay.stop(); code = ""; route = option }
+        } label: {
+            HStack {
+                Image(systemName: icon).frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).foregroundStyle(.primary)
+                    Text(hint).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if route == option { Image(systemName: "checkmark") }
+            }.padding(.vertical, 5)
+        }.accessibilityAddTraits(route == option ? .isSelected : [])
+    }
+
+    private func connectRelay(_ key: String) {
+        route = .relay
+        relay.start(key) { server, access in
+            code = ""
+            let session = Connection(server)
+            relay.disconnected = { [weak session] in
+                session?.failure = String(localized: "The relay disconnected.")
+            }
+            session.openRelay(access)
+            connection = session
+        }
+    }
 
     private func open(_ server: Server, invitation: String? = nil) {
         lastServer = server.url.absoluteString
@@ -27,51 +60,62 @@ struct Home: View {
     var body: some View {
         NavigationStack {
             if let connection {
-                Session(connection: connection) { self.connection = nil }
+                Session(connection: connection) {
+                    relay.stop()
+                    self.connection = nil
+                }
             } else {
                 Form {
-                    if DataScannerViewController.isSupported {
-                        Section {
+                    Section("Connect to a server") {
+                        if DataScannerViewController.isSupported {
                             Button { scanning = true } label: {
                                 Label("Scan QR code", systemImage: "qrcode.viewfinder")
+                            }.disabled(relay.busy)
+                        }
+                        choice(.wifi, "Local Wi-Fi", "wifi", "On the same network as your computer")
+                        choice(.relay, "Relay", "globe", "Over the internet via relay.reflexio.ai")
+                    }
+                    if route == .wifi {
+                        LocalServers(address: $address, open: open)
+                    } else if route == .relay {
+                        Section {
+                            SecureField("Relay pairing code", text: $code)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .disabled(relay.busy)
+                            if relay.busy {
+                                HStack {
+                                    ProgressView("Connecting…")
+                                    Spacer()
+                                    Button("Cancel") { relay.stop() }
+                                }
+                            } else {
+                                Button("Connect") {
+                                    connectRelay(code.trimmingCharacters(in: .whitespacesAndNewlines))
+                                }.disabled(!PhoneRelay.valid(code.trimmingCharacters(in: .whitespacesAndNewlines)))
                             }
+                            if let issue = relay.problem { Text(issue).foregroundStyle(.red) }
+                        } header: {
+                            Text("Pair over the internet")
                         } footer: {
-                            Text("On your Mac, open Settings → Devices. Scan only on trusted Wi-Fi. HTTP is unencrypted.")
+                            Text("On your computer, open Settings → Devices → Relay and choose Show QR code. Paste the private code here within five minutes.")
                         }
                     }
                     Section {
-                        TextField("192.168.1.2:8765", text: $address)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityLabel("Server address")
-                    } header: {
-                        Label("Server address", systemImage: "wifi")
-                    } footer: {
-                        Text("Join the same Wi-Fi as your computer. Enter the address from Settings → Devices, then the six-digit code. Include https:// for secure servers.")
-                    }
-                    let link = URL(string: address).flatMap(PairingLink.init)
-                    if let server = link?.server ?? Server(address) {
-                        Section {
-                            Button("Connect") { open(server, invitation: link?.invitation) }
-                        } footer: {
-                            if !server.secure {
-                                Text("HTTP exposes your code and chat to the network. Use only trusted Wi-Fi. For iPhone imports and microphone recording, use HTTPS.")
-                            }
+                        NavigationLink { PhoneAlerts(draft: PhoneAlert()) } label: { Label("Alarms & reminders", systemImage: "alarm") }
+                        Button { permissions = true } label: {
+                            Label("Permissions", systemImage: "hand.raised")
                         }
-                    } else if !address.isEmpty {
-                        Text("Use the private IPv4 address and port printed by Reflexio.").foregroundStyle(.secondary)
-                    }
-                    NavigationLink { PhoneAlerts(draft: PhoneAlert()) } label: { Label("Alarms & reminders", systemImage: "alarm") }
-                    Button { permissions = true } label: {
-                        Label("Permissions", systemImage: "hand.raised")
                     }
                 }
                 .sheet(isPresented: $permissions) { PhonePermissions(secure: nil) }
                 .sheet(isPresented: $scanning) {
                     PairingScanner { link in
                         scanning = false
-                        open(link.server, invitation: link.invitation)
+                        switch link {
+                        case .wifi(let invitation): open(invitation.server, invitation: invitation.invitation)
+                        case .relay(let key): connectRelay(key)
+                        }
                     }
                 }
                 .navigationTitle("Reflexio")
@@ -86,8 +130,8 @@ struct Session: View {
     let disconnect: () -> Void
 
     private var serverLabel: some View {
-        Label(connection.server.url.absoluteString,
-              systemImage: connection.server.secure ? "lock" : "lock.open")
+        Label(connection.server.display,
+              systemImage: connection.server.secure || connection.server.isRelay ? "lock" : "lock.open")
             .font(.footnote.monospacedDigit())
             .foregroundStyle(.secondary)
     }
@@ -100,18 +144,21 @@ struct Session: View {
                 } description: {
                     VStack(spacing: 12) {
                         Text(failure)
-                        Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.")
+                        if connection.server.isRelay { Text("Request a new relay code on your computer.") }
+                        else { Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.") }
                         serverLabel
                     }
                 } actions: {
                     VStack(spacing: 4) {
-                        Button("Retry") { connection.connect() }.buttonStyle(.borderedProminent)
-                        Button {
-                            if let settings = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(settings)
+                        if !connection.server.isRelay {
+                            Button("Retry") { connection.connect() }.buttonStyle(.borderedProminent)
+                            Button {
+                                if let settings = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(settings)
+                                }
+                            } label: {
+                                Text("Open iPhone Settings").frame(minHeight: 44)
                             }
-                        } label: {
-                            Text("Open iPhone Settings").frame(minHeight: 44)
                         }
                         Button(action: disconnect) {
                             Text("Change server").frame(minHeight: 44)
@@ -128,13 +175,13 @@ struct Session: View {
                                 Label {
                                     Text("Connecting to Reflexio…")
                                 } icon: {
-                                    Image(systemName: "wifi")
+                                    Image(systemName: connection.server.isRelay ? "globe" : "wifi")
                                         .foregroundStyle(.tint)
                                         .symbolEffect(.variableColor.iterative, options: .repeating)
                                 }
                             } description: {
                                 VStack(spacing: 12) {
-                                    Text("Make sure your iPhone and computer are on the same Wi-Fi network.")
+                                    if !connection.server.isRelay { Text("Make sure your iPhone and computer are on the same Wi-Fi network.") }
                                     serverLabel
                                 }
                             } actions: {
@@ -154,9 +201,9 @@ struct Session: View {
                 Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
-                Button { connection.notice = connection.server.url.absoluteString } label: {
-                    Label(connection.server.url.absoluteString,
-                          systemImage: connection.server.secure ? "lock" : "lock.open")
+                Button { connection.notice = connection.server.display } label: {
+                    Label(connection.server.display,
+                          systemImage: connection.server.secure || connection.server.isRelay ? "lock" : "lock.open")
                         .labelStyle(.titleAndIcon).font(.subheadline).lineLimit(1).minimumScaleFactor(0.75)
                 }
                 .accessibilityHint("Show full server address")

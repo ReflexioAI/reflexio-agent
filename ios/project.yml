@@ -29,6 +29,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSAlarmKitUsageDescription: Set wake-up alarms you confirm on this iPhone.
+        NSBonjourServices: ["_reflexio._tcp"]
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
         NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
         NSCameraUsageDescription: Scan a pairing QR code or take a photo to attach to a chat draft.

@@ -6,6 +6,13 @@ struct Server: Equatable {
     let url: URL
     var secure: Bool { url.scheme == "https" }
 
+    var isRelay: Bool { url.host == "127.0.0.1" }
+    var display: String { isRelay ? "relay.reflexio.ai" : url.absoluteString }
+
+    init(relayPort: UInt16) {
+        url = URL(string: "http://127.0.0.1:\(relayPort)")!
+    }
+
     init?(_ input: String) {
         let raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let address = raw.contains("://") ? raw : "http://" + raw
@@ -217,6 +224,15 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             settings.append(exit);
         }
         """
+
+    func openRelay(_ access: String) {
+        guard server.isRelay, let url = URL(string: server.url.absoluteString + "/#" + access),
+              let navigation = browser.load(URLRequest(url: url)) else {
+            fail(String(localized: "Couldn’t open the relay."))
+            return
+        }
+        begin(navigation)
+    }
 
     func connect(invitation: String? = nil) {
         var destination = URLComponents(url: server.url.appendingPathComponent("pair"), resolvingAgainstBaseURL: false)

@@ -297,6 +297,7 @@ def serve(
     restartable=False,
     on_ready=None,
     manage_sharing=False,
+    relay=False,
 ):
     tls = None
     if https:
@@ -456,6 +457,9 @@ def serve(
             return self.connection.getsockname()[0] == "127.0.0.1"
 
         def scheme(self):
+            return self.origin_scheme()
+
+        def origin_scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
 
         def access(self):
@@ -1576,12 +1580,30 @@ def serve(
                 )
             return self.reply(200, {"text": transcript})
 
+        def change_sharing(self, args):
+            action = args["action"]
+            try:
+                if action in {"relay-start", "relay-stop"}:
+                    if not phone:
+                        return self.reply(403, {})
+                    if action == "relay-start":
+                        phone.start()
+                    else:
+                        phone.stop()
+                elif manage_sharing or (shared and action in {"rotate", "disconnect"}):
+                    update_sharing(args)
+                else:
+                    return self.reply(403, {})
+            except OSError:
+                return self.reply(503, {})
+            return self.reply(200, sharing_status())
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
                 not self.allowed()
                 or self.headers.get("Origin")
-                != self.scheme() + "://" + str(self.headers.get("Host"))
+                != self.origin_scheme() + "://" + str(self.headers.get("Host"))
                 or self.headers.get("Content-Type")
                 != ("application/octet-stream" if self.path == "/dictation" else "application/json")
             ):
@@ -1673,13 +1695,7 @@ def serve(
                 if self.path == "/iphone-push":
                     return self.register_push(args["token"])
                 if self.path == "/sharing":
-                    if not manage_sharing:
-                        return self.reply(403, {})
-                    try:
-                        update_sharing(args)
-                    except OSError:
-                        return self.reply(503, {})
-                    return self.reply(200, sharing_status())
+                    return self.change_sharing(args)
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})
@@ -1995,13 +2011,23 @@ def serve(
                 url=url, match=invitation[:6], qr=segno.make_qr(destination).png_data_uri(scale=5)
             )
 
+        from reflexio_agent.interfaces.phone_relay import Relay
+
+        phone = (
+            Relay(root, Handler, devices) if manage_sharing or lan is not False or relay else None
+        )
+        if phone:
+            stack.callback(phone.stop)
+
         def sharing_status():
+            remote = phone.status() if phone else None
             with pairing_lock:
                 links = [f"http://{address}:{local.server_port}" for address in shared]
                 return dict(
                     managed=manage_sharing,
+                    relay=remote,
                     enabled=bool(shared) or (manage_sharing and marker.exists()),
-                    links=[sharing_link(url) for url in links] if manage_sharing else [],
+                    links=[sharing_link(url) for url in links],
                     code=pairing_code if links else "",
                 )
 
@@ -2028,7 +2054,7 @@ def serve(
                     networks = {}
                     shared.clear()
                     listeners.close()
-                    devices.disconnect()
+                    devices.disconnect(lan_only=True)
                 elif action == "disconnect":
                     devices.disconnect(args["code"])
                 elif action != "rotate":
@@ -2068,6 +2094,12 @@ def serve(
             print("Local access only. No private network listener is available.", flush=True)
         if approval_key and tls:
             print(f"Remote host command approval key: {approval_key}", flush=True)
+        if relay and phone:
+            try:
+                code = phone.start()
+            except OSError as exc:
+                raise SystemExit(str(exc)) from None
+            print(f"iPhone relay pairing code (private, expires in 5 minutes): {code}", flush=True)
         stop_notes = threading.Event()
         stack.callback(stop_notes.set)
         if not demo:

@@ -2,25 +2,36 @@
     <section class="settings-content">
       <header class="page-intro">
         <h1>Devices</h1>
-        <p id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
+        <p id="pairHint" hidden>On iPhone, open Reflexio and tap Scan QR code.</p>
       </header>
-      <p class="settings-hint" id="externalService" hidden>Network sharing is controlled by the separately started service. Stop it and reopen the Mac app to manage sharing here.</p>
+      <p class="settings-hint" id="externalService" hidden>This server only allows connections from this computer.</p>
       <section id="networkSharing" class="settings-card settings-group" hidden>
         <div class="settings-row">
-          <div><label for="shareNetwork">Allow connections on local network</label>
+          <div><label for="shareNetwork">Local Wi-Fi</label>
             <p class="settings-hint" id="networkHint">Use only on trusted networks. HTTP traffic is unencrypted. Sharing stays on after restart.</p>
           </div>
           <input id="shareNetwork" class="settings-switch" type="checkbox" role="switch" aria-describedby="networkHint">
         </div>
         <div id="shareDetails" hidden>
+          <div id="shareLinks"></div>
           <div class="settings-row">
             <div><h2>Manual pairing code</h2><output id="shareCode"></output></div>
             <button type="button" id="rotateCode" title="Regenerate pairing code" aria-label="Regenerate pairing code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
           </div>
-          <p class="settings-hint">Scan and confirm the matching number. Each QR code works once for five minutes.</p>
-          <div id="shareLinks"></div>
         </div>
         <p class="settings-status" id="networkStatus" role="status"></p>
+      </section>
+      <section id="relaySharing" class="settings-card settings-group" hidden>
+        <div class="settings-row">
+          <div><h2>Relay</h2><p class="settings-hint" id="relayHint"></p></div>
+          <button type="button" id="relayAction"></button>
+        </div>
+        <div id="relayDetails" class="settings-row" hidden>
+          <img id="relayQR" alt="Relay QR code">
+          <div><h2>Manual pairing code</h2><output id="relayCode"></output></div>
+          <button type="button" id="copyRelay">Copy</button>
+        </div>
+        <p class="settings-status" id="relayStatus" role="status"></p>
       </section>
       <section id="connectionAccess" class="settings-card" hidden>
         <div class="settings-row">
@@ -28,6 +39,7 @@
           <button type="button" id="refreshAccess">Check again</button>
         </div>
       </section>
+      <p class="settings-hint" id="deviceListHint">Match the code in Settings → Devices on the other device before granting access.</p>
       <p id="devicesStatus" class="settings-status" role="status"></p>
       <ul id="deviceList" class="settings-card" aria-label="Devices" aria-describedby="deviceListHint"></ul>
     </section>

@@ -24,7 +24,22 @@ identifier in project.yml before generating. The generated project is ignored.
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
-Use **Scan QR code** in Reflexio. The system camera opens the browser.
+On the computer, open **Settings → Devices** in the Mac app or local web app.
+Enable **Local Wi-Fi** on a trusted network or select **Show QR code** under
+**Relay** for access across networks. Tap **Scan QR code** on the first iPhone
+screen. The QR selects the route. For Wi-Fi, confirm the matching number.
+
+Without a camera, choose **Local Wi-Fi** on iPhone and select a discovered
+server or enter its address, then enter the six-digit manual code. For
+**Relay**, paste the private code and tap **Connect**. Relay requires
+an approved Mac and the [phone sidecar](../cloud/apps/phone/) deployed.
+Use the in-app scanner for Relay. The system camera can open Wi-Fi links
+in the browser. After a disconnection, request a new code on the host.
+
+Both routes open the same chat and session history. Grant workspace access
+as described below for Notes and Tasks. The relay carries encrypted traffic
+but does not enable HTTPS-only native features.
+
 For private records, camera capture or the chat microphone, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.

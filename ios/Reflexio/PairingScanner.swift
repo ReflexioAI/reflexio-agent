@@ -2,19 +2,35 @@ import AVFoundation
 import SwiftUI
 import VisionKit
 
+enum PairingTarget {
+    case wifi(PairingLink)
+    case relay(String)
+
+    @MainActor init?(_ value: String) {
+        let prefix = "reflexio-relay:"
+        if value.hasPrefix(prefix) {
+            let code = String(value.dropFirst(prefix.count))
+            guard PhoneRelay.valid(code) else { return nil }
+            self = .relay(code)
+        } else if let url = URL(string: value), let link = PairingLink(url) {
+            self = .wifi(link)
+        } else { return nil }
+    }
+}
+
 struct PairingScanner: View {
     @Environment(\.dismiss) private var dismiss
     @State private var ready = false
     @State private var failed = false
     @State private var invalid = false
-    let accept: (PairingLink) -> Void
+    let accept: (PairingTarget) -> Void
 
     var body: some View {
         NavigationStack {
             Group {
                 if failed {
                     ContentUnavailableView("Camera unavailable", systemImage: "camera",
-                        description: Text("Allow camera access in Settings or enter the server address manually."))
+                        description: Text("Allow camera access in Settings or choose Local Wi-Fi or Relay to enter a code."))
                 } else if ready {
                     ScannerView(invalid: $invalid, failed: $failed, accept: accept)
                         .safeAreaInset(edge: .bottom) {
@@ -46,7 +62,7 @@ struct PairingScanner: View {
 private struct ScannerView: UIViewControllerRepresentable {
     @Binding var invalid: Bool
     @Binding var failed: Bool
-    let accept: (PairingLink) -> Void
+    let accept: (PairingTarget) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -76,8 +92,7 @@ private struct ScannerView: UIViewControllerRepresentable {
                          allItems: [RecognizedItem]) {
             guard !finished else { return }
             for case let .barcode(item) in addedItems {
-                guard let value = item.payloadStringValue, let url = URL(string: value),
-                      let link = PairingLink(url) else {
+                guard let value = item.payloadStringValue, let link = PairingTarget(value) else {
                     parent.invalid = true
                     continue
                 }

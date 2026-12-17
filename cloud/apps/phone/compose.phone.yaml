@@ -1,0 +1,17 @@
+services:
+  phone:
+    build: ./phone
+    network_mode: service:edge
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    pids_limit: 16
+    volumes:
+      - type: bind
+        source: ${RELAY_ADMISSIONS_FILE:?Set the absolute path to the approval file}
+        target: /app/admissions
+        read_only: true
+        bind:
+          create_host_path: false
