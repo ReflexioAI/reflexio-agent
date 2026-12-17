@@ -417,13 +417,16 @@ def test_only_distant_animation_can_pass_a_plain_click(pad, monkeypatch, case):
         "user",
         "replaced",
         "stale",
+        "transient",
         "moved",
         "shared",
         "interrupted",
         "invalid",
     ],
 )
-def test_two_window_drag_rechecks_both_bindings(pad, case):
+def test_two_window_drag_rechecks_both_bindings(pad, case, monkeypatch):
+    from reflexio_agent.tools import visual
+
     run, _, mac, attrs, approve = pad
     attrs["target"] = {"Title": "Page", "FocusedUIElement": "target"}
     mac.running.return_value["Notes"] = 11
@@ -458,6 +461,9 @@ def test_two_window_drag_rechecks_both_bindings(pad, case):
         frame = run("screenshot", window=src)["frame"]
     if case == "stale":
         mac.pixels.side_effect = lambda n: b"updated" if n == 2 else b"image"
+        monkeypatch.setattr(visual.time, "monotonic", Mock(side_effect=[1, 1, 1, 3]))
+    if case == "transient":
+        mac.pixels.side_effect = [b"image", b"blinking", b"image", b"image", b"image", b"image"]
     if case == "covered":
         mac.ax.AXUIElementCopyElementAtPosition.side_effect = lambda *a: (0, "field")
     if case == "user":
@@ -471,16 +477,34 @@ def test_two_window_drag_rechecks_both_bindings(pad, case):
             side_effect=ValueError("denied") if d["app"] == "Notes" else None
         )
     if case == "interrupted":
-        q.CGEventPost.side_effect = lambda *a: attrs["target"].update(Title="moved")
+
+        def cover_after_down(_, event):
+            if event[0] == q.kCGEventLeftMouseDown:
+                attrs["target"]["Title"] = "moved"
+
+        q.CGEventPost.side_effect = cover_after_down
     params = dict(
         frame=frame, to_frame=drop, x=80, y=60, to_x=42, to_y=-3 if case == "invalid" else 100
     )
-    if case == "ok":
-        assert run("drag_between", **params)["delivered"]
+    if case == "stale":
+        refreshed = run("drag_between", **params)
+        assert not refreshed["delivered"]
+        assert refreshed["frame"] != frame and refreshed["to_frame"] != drop
+        q.CGEventPost.assert_not_called()
+    elif case in ("ok", "transient"):
+        result = run("drag_between", **params)
+        assert result["delivered"] and result["captured"] == "Page"
+        assert mac.pixels.call_args.args == (2,)
         assert approve.call_args_list[-1].args[1]["app"] == "Notes"
         assert [c.args[1] for c in q.CGEventPost.call_args_list] == [
+            (q.kCGEventMouseMoved, (100, 70)),
             (q.kCGEventLeftMouseDown, (100, 70)),
-            (q.kCGEventLeftMouseDragged, (92, 78)),
+            (q.kCGEventLeftMouseDragged, (98, 72)),
+            (q.kCGEventLeftMouseDragged, (95, 75)),
+            (q.kCGEventLeftMouseDragged, (91, 79)),
+            (q.kCGEventLeftMouseDragged, (88, 82)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
+            (q.kCGEventLeftMouseDragged, (-758, 110)),
             (q.kCGEventLeftMouseDragged, (-758, 110)),
             (q.kCGEventLeftMouseUp, (-758, 110)),
         ]

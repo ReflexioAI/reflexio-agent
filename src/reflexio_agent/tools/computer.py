@@ -275,20 +275,7 @@ class Computer:
                         )
                         self.frame = None
                     elif pair and destination and self.frame:
-                        self.drop_target = destination
-                        src = self.frame.identity[1]
-                        dest = destination.frame.identity[1]
-                        result.update(
-                            to_frame=destination.frame.token,
-                            source_in_destination=[
-                                src["X"] - dest["X"],
-                                src["Y"] - dest["Y"],
-                                src["Width"],
-                                src["Height"],
-                            ],
-                            next="Use drag_between now. The source covers this x,y,width,height "
-                            "rectangle in the destination. Listing windows invalidates the frame.",
-                        )
+                        self.pair_frames(destination, result)
                     return result
                 if app in WECHAT_APPS:
                     result = wechat.read(
@@ -319,6 +306,14 @@ class Computer:
                 try:
                     frame.perform(mac, pid, self.window, args, check, self.live, destination)
                 except visual.ChangedPixels:
+                    if op == "drag_between":
+                        assert destination
+                        destination.refresh(mac, check)
+                        result = self.capture(mac, check, show_frame, previous=frame)
+                        self.pair_frames(destination, result)
+                        return dict(
+                            result, delivered=False, reason="Window changed. Recheck both images."
+                        )
                     return {
                         "delivered": False,
                         "reason": "Screen changed. Decide again using this image.",
@@ -327,6 +322,16 @@ class Computer:
                 result = {"delivered": True, "verification": "unverified"}
                 time.sleep(0.15)
                 try:
+                    if op == "drag_between":
+                        # Check the effect in the recipient. A source selection
+                        # change does not establish whether the drop succeeded.
+                        assert destination
+                        self.windows.clear()
+                        self.app, self.pid = destination.app, destination.pid
+                        self.window, self.title = destination.window, destination.title
+                        frame = destination.frame
+                        if mac.running().get(self.app) != self.pid:
+                            raise ValueError(STALE)
                     result.update(self.capture(mac, check, show_frame, previous=frame))
                 except InterruptedError:
                     raise
@@ -390,6 +395,23 @@ class Computer:
             except ValueError:
                 result["observation_error"] = "Action sent. Inspect the outcome before retrying."
             return observed(result)
+
+    def pair_frames(self, destination, result):
+        assert self.frame
+        self.drop_target = destination
+        src = self.frame.identity[1]
+        dest = destination.frame.identity[1]
+        result.update(
+            to_frame=destination.frame.token,
+            source_in_destination=[
+                src["X"] - dest["X"],
+                src["Y"] - dest["Y"],
+                src["Width"],
+                src["Height"],
+            ],
+            next="Use drag_between now. The source covers this x,y,width,height "
+            "rectangle in the destination. Listing windows invalidates the frame.",
+        )
 
     def capture(self, mac, check, show_frame, previous=None):
         def validate():

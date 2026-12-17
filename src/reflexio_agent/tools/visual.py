@@ -455,6 +455,22 @@ class DropTarget:
     created: float
     frame: Frame
 
+    def refresh(self, mac, check):
+        def validate():
+            check()
+            if inputs(mac) != self.frame.user_input:
+                raise InterruptedError("User took control.")
+            if (
+                self.window not in mac.windows(self.pid)
+                or mac.get(self.window, "Title") != self.title
+                or mac.identify(self.pid, self.window) != self.frame.identity
+            ):
+                raise ValueError(STALE)
+
+        if mac.running().get(self.app) != self.pid:
+            raise ValueError(STALE)
+        self.frame, _ = Frame.capture(mac, self.pid, self.window, validate)
+
     def drag(self, mac, source, args, guard):
         if args.get("modifiers") or args.get("button", "left") != "left" or args.get("via"):
             raise ValueError("Only a direct primary drag between windows is supported.")
@@ -485,23 +501,47 @@ class DropTarget:
 
         if mac.running().get(self.app) != self.pid:
             raise ValueError(STALE)
-        validate()
-        if mac.pixels(self.frame.identity[0]) != self.frame.image:
-            raise ValueError("Drop target changed. Take fresh screenshots of both windows.")
+        # A brief animation in either window can settle before mouse down.
+        # Never retry a drag once input has begun.
+        deadline = time.monotonic() + 1.25
+        while True:
+            validate()
+            if (
+                mac.pixels(self.frame.identity[0]) == self.frame.image
+                and mac.pixels(source.identity[0]) == source.image
+            ):
+                break
+            if time.monotonic() >= deadline:
+                raise ChangedPixels(STALE)
+            time.sleep(0.1)
         validate()
         release = start
+        mouse(q.kCGEventMouseMoved, start)
+        time.sleep(0.08)
+        validate()
         mouse(q.kCGEventLeftMouseDown, start, 1)
         try:
-            time.sleep(0.12)
-            # Start tracking in the source. Never send motion to intervening windows.
-            step = tuple(a + max(-8, min(8, b - a)) for a, b in zip(start, end, strict=True))
-            guard(step, started=True)
-            mouse(q.kCGEventLeftMouseDragged, step)
-            time.sleep(0.14)
-            validate(started=True)
-            mouse(q.kCGEventLeftMouseDragged, end)
             time.sleep(0.18)
+            # Let the source start its native drag session before entering the
+            # destination. Never send motion to intervening windows.
+            for distance in (2, 5, 9, 12):
+                step = tuple(
+                    a + max(-distance, min(distance, b - a))
+                    for a, b in zip(start, end, strict=True)
+                )
+                guard(step, started=True)
+                mouse(q.kCGEventLeftMouseDragged, step, 1)
+                time.sleep(0.055)
+            # Drag entry and drag update are separate events in native apps.
+            for _ in range(3):
+                validate(started=True)
+                mouse(q.kCGEventLeftMouseDragged, end, 1)
+                time.sleep(0.09)
             validate(started=True)
             release = end
+        except ValueError as exc:
+            raise InterruptedError(
+                "Drag interrupted. Inspect both windows before attempting another drop."
+            ) from exc
         finally:
             mouse(q.kCGEventLeftMouseUp, release, 1)
