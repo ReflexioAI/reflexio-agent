@@ -3806,9 +3806,11 @@ def test_packaged_automatic_updates(chat_page):
       };
     """)
     page.goto(page.url.split("?", 1)[0] + "?client=desktop")
-    page.locator("#sidebarSettings").click()
-    page.locator("#generalNav").click()
+    page.locator("#openSearch").click()
+    page.locator("#searchQuery").fill("Automatic updates")
+    page.locator("#searchResults").get_by_text("Automatic updates", exact=True).click()
     switch = page.get_by_role("switch", name="Automatic updates")
+    expect(switch).to_be_focused()
     expect(switch).to_be_checked()
     switch.uncheck()
     expect(switch).to_be_enabled()

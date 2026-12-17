@@ -28,7 +28,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
 
     const updates = local && desktopClient && window.reflexioUpdates;
     const updateSwitch = el("#automaticUpdates");
-    let updateRequest = 0;
+    let updateRequest = 0, updatesPending;
     async function refreshUpdates(save = false) {
       if (!updates) return;
       const request = ++updateRequest;
@@ -1360,7 +1360,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     el("#generalNav").onclick = () => {
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
-      void refreshUpdates();
+      updatesPending = refreshUpdates();
       void refreshAwake();
       if (local) diagnosticsPending ??= refreshDiagnostics();
     };
@@ -1552,9 +1552,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       section: "settings", id: "settings:" + id, title: localize(title), detail: localize(detail), keywords: [...keywords, "settings"],
       run: () => {
         el(nav).click();
-        if (focus === "#contextDiagnostics" && diagnosticsPending) {
-          diagnosticsPending.then(() => {
-            if (document.activeElement === el(nav)) diagnostics.focus();
+        const pending = focus === "#contextDiagnostics" ? diagnosticsPending
+          : focus === "#automaticUpdates" ? updatesPending : null;
+        if (pending) {
+          pending.then(() => {
+            if (document.activeElement === el(nav)) el(focus).focus();
           });
         } else if (focus) requestAnimationFrame(() => el(focus)?.focus());
       },
@@ -1564,6 +1566,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       presence, presenceError, access, alertsUnavailable,
       items: () => [
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
+        ...(updates ? [settingsItem("updates", "Automatic updates", "General", ["desktop", "auto update", "version"], "#generalNav", "#automaticUpdates")] : []),
         ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
         ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
