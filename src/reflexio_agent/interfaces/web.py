@@ -1504,6 +1504,33 @@ def serve(
                 return self.reply(404, {})
             self.reply(200, s.id)
 
+        def transcribe_recording(self, size: int):
+            from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
+
+            if not 0 < size <= MAX_BYTES or size % 2:
+                return self.reply(413, {"error": "Record up to two minutes at a time."})
+            try:
+                pcm = self.rfile.read(size)
+                if self.local() and mac_apps and self.headers.get("X-Reflexio-Voice") == "live":
+                    transcript = transcribe(pcm, live=True)
+                elif self.headers.get("X-Reflexio-Voice") == "preview":
+                    transcript = transcribe(pcm, preview=True)
+                elif hints := self.headers.get("X-Reflexio-Terms"):
+                    transcript = transcribe(pcm, hints=hints[:160].split(",")[:6])
+                else:
+                    transcript = transcribe(pcm)
+            except BlockingIOError as exc:
+                return self.reply(409, {"error": str(exc)})
+            except Exception:
+                return self.reply(
+                    503,
+                    {
+                        "error": "Local transcription failed. "
+                        "The first recording needs a speech model download."
+                    },
+                )
+            return self.reply(200, {"text": transcript})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1561,35 +1588,7 @@ def serve(
                 if self.path in HOST_ONLY_POSTS and not self.access().administer:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
-                    from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
-
-                    if not 0 < size <= MAX_BYTES or size % 2:
-                        return self.reply(413, {"error": "Record up to two minutes at a time."})
-                    try:
-                        pcm = self.rfile.read(size)
-                        if (
-                            self.local()
-                            and mac_apps
-                            and self.headers.get("X-Reflexio-Voice") == "live"
-                        ):
-                            transcript = transcribe(pcm, live=True)
-                        elif self.headers.get("X-Reflexio-Voice") == "preview":
-                            transcript = transcribe(pcm, preview=True)
-                        elif hints := self.headers.get("X-Reflexio-Terms"):
-                            transcript = transcribe(pcm, hints=hints[:160].split(",")[:6])
-                        else:
-                            transcript = transcribe(pcm)
-                    except BlockingIOError as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(
-                            503,
-                            {
-                                "error": "Local transcription failed. "
-                                "The first recording needs a speech model download."
-                            },
-                        )
-                    return self.reply(200, {"text": transcript})
+                    return self.transcribe_recording(size)
                 args, document_size = self.read_post_body(size)
                 if self.path == "/dictation-settings":
                     from reflexio_agent.interfaces.dictation import configure as set_dictation
