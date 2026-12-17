@@ -82,46 +82,6 @@ can still contain what the model saw. Microphone audio is transcribed locally.
 Pausing ends voice and interrupts the shared run. It cannot recall a request
 already sent or undo an action. Other tools retain their usual permissions.
 
-## Design and tradeoffs
-
-[Skydive's Mac controls](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)
-make it easy to alternate between describing a goal, pointing and intervening.
-[OpenAI's engineering overview](https://openai.com/index/meet-skydive/) describes
-overlapping screen and voice input with reasoning and actions. This explains
-why copying the panel alone cannot deliver the same response time.
-
-[Freefall's client](https://github.com/walidboulanouar/freefall/blob/main/app/Sources/FreefallClient/ClientSession.swift)
-checks the age of the observed frame and whether the user has taken over.
-Its [frame gate](https://github.com/walidboulanouar/freefall/blob/main/app/Sources/FreefallClient/FrameGate.swift)
-uses a reduced luminance grid to catch small changes without uploading every
-frame. [LocalDive's loop](https://github.com/EschatiaLabs/localdive/blob/main/src/localdive/agent/loop.py)
-separates locating and showing a target from acting on it.
-
-### Implemented
-
-1. Electron registers the shortcut for the local Mac chat. It resizes the
-   existing window so session identity, approvals, draft and Stop stay together.
-2. The renderer stages a region like any other attachment. For a location
-   question the model can return a pair of integer percentages. The chat
-   validates the range and overlays the marker on the image. Computer Use
-   continues to resolve its own current targets.
-3. The host accepts corrections for a matching session and run. Only the
-   primary model loop consumes the queue. It includes corrections arriving
-   during tools in the next request. A correction received during inference
-   discards the pending decision and spends another model call. The queue
-   closes when the answer is accepted or only two calls remain, since the
-   provider can spend a second call recovering a malformed response.
-4. The local service binds a short-lived selection to a session. The panel
-   polls about twice per second and receives PNGs only when the digest changes.
-   A three-second heartbeat, window identity checks and physical input outside
-   the panel guard capture. Computer Use checks the approved accessibility
-   target and the decision image again before acting. Only the selected
-   window is available through this tool. The floating pointer ignores clicks.
-5. Voice chat runs local Whisper on growing PCM segments and commits the
-   final transcript after silence. Speech synthesis queues complete sentences
-   while the model responds. These are turn-based model requests. Continuous
-   provider audio and video streaming would require a separate adapter.
-
 ## A self-addressed draft by voice
 
 Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
@@ -139,20 +99,10 @@ Say “Exit Gmail mode” to return to regular voice chat or choose **End voice*
 Neither action discards a draft. Ending the mode releases voice control of that
 draft. Finish it in Gmail if you want to make manual changes.
 
-This mode edits a new plain-text message. Setting the body replaces the whole
-editor, including any automatic signature. It doesn't address other contacts
-or apply rich formatting. Local transcription sends the spoken instructions to
-chat. The model extracts edits without receiving the inbox. A fixed controller
-uses Gmail's Compose, recipient, subject, body and Send controls in paired
-Chrome. It checks the same editor, account and draft before sending. The model
-cannot choose Send. The normal email tool and draft cards are unchanged.
 
-Personal instructions and standing rules apply when interpreting speech. To
-customize dictation, create a local skill named `voice-gmail`. For example, ask
-the skill to use sentence case for subjects. The host still controls the
-recipient and the separate final send command.
+This mode replaces the body, including any signature, and supports plain
+text addressed to yourself. A separate spoken command is required to send.
+For other recipients, use [Gmail draft cards](gmail.md).
 
-For a correction such as “Replace raincoat with umbrella”, the task tab keeps
-the last verified dictated subject and body in memory. Only the matching voice
-session can supply those fields to the parser. The controller compares the
-visible draft again before applying an edit.
+A local `voice-gmail` skill can guide subject style or wording. The host
+verifies the account and draft before applying changes.
