@@ -131,8 +131,15 @@ def test_chat_followup_preserves_document_context_without_resending_large_prompt
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
     contexts = []
+    session.set_title("Document")
     monkeypatch.setattr(
-        engine, "invoke", lambda env, task, context: contexts.append(context) or "OK"
+        engine.Requests,
+        "ask",
+        lambda self, messages, purpose, **kwargs: (
+            {"reply": contexts.append(messages[1]["content"]) or "OK"}
+            if purpose == "chat"
+            else {"changes": []}
+        ),
     )
     section = "\n\nAttached document: report.pdf\n\n" + documents.extract_text(
         sample_report, ".pdf"
@@ -144,7 +151,12 @@ def test_chat_followup_preserves_document_context_without_resending_large_prompt
         document="report.pdf",
         document_size=len(section),
     )
-    engine.run(session, "Which page has the conclusion?", demo=True)
+    engine.run(
+        session,
+        "Which page has the conclusion?",
+        demo=True,
+        config=engine.settings({"context_window": 16384}),
+    )
     assert "Earlier attached document" in contexts[-1]
     assert "[Page 2]\nBike repairs increased by 20 percent." in contexts[-1]
     assert "x" * 12_001 not in contexts[-1]

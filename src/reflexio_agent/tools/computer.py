@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS
 from reflexio_agent.tools import mac_control, wechat
+from reflexio_agent.tools.live_window import LiveTurn
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
 _CONTROL = threading.Lock()
@@ -25,6 +26,7 @@ def missing_permission(op):
 
 class Computer:
     def __init__(self):
+        self.live: LiveTurn | None = None
         self.windows = {}
         self.window = None
         self.title = ""
@@ -80,6 +82,8 @@ class Computer:
             if not self.snapshot or args.get("snapshot") != self.snapshot:
                 raise ValueError(STALE)
             details.update(app=self.app, window=self.title)
+        if self.live and op != "apps" and details["app"] != self.live.share.app:
+            raise ValueError("Use the selected window only.")
         if op in ACTIONS:
             index = args["element"]
             if type(index) is not int or index not in self.rows:
@@ -150,12 +154,18 @@ class Computer:
             mac = mac_control.Mac()
             running = mac.running()
             if op == "apps":
-                return {"apps": list(running)}
+                return {"apps": [self.live.share.app] if self.live else list(running)}
             app = details["app"]
             if app not in running:
                 raise ValueError("App unavailable. Check running apps.")
             pid = running[app]
             windows = mac.windows(pid)
+            if self.live:
+                selected = self.live.share
+                selected.check()
+                if pid != selected.pid or selected.window not in windows:
+                    raise InterruptedError(STALE)
+                windows = [selected.window]
             if op == "windows":
                 self.windows = {
                     uuid4().hex[:10]: (app, pid, w, mac.get(w, "Title")) for w in windows
@@ -252,6 +262,9 @@ class Computer:
             else:
                 self.validate_window(mac, check)
             self.snapshot = ""
+            if self.live:
+                self.live.verify()
+                check()
             mac.act(item, op, args.get("value"))
             result = {"delivered": True, "verification": "unverified"}
             try:

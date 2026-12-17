@@ -32,6 +32,8 @@ def test_transcription_normalizes_pcm_and_caches_model(monkeypatch):
         np.testing.assert_array_equal(model.transcribe.call_args.args[0], [-0.5, 0.25])
         download.assert_called_once()
         factory.assert_called_once()
+        assert dictation.transcribe(pcm, live=True) == "A sentence."
+        assert factory.call_args.kwargs["context_params"] == {"use_gpu": False}
         with dictation._lock, pytest.raises(BlockingIOError):
             dictation.transcribe(pcm)
         for invalid in [b"", b"x", bytes(dictation.MAX_BYTES + 2)]:

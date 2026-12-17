@@ -399,7 +399,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
 
   function access() {
     for (const control of document.querySelectorAll("[data-save-note]")) control.hidden = !session.workspace;
-    open.hidden = !session.workspace;
+    open.hidden = el("[data-scope=notes]").hidden = !session.workspace;
     if (!session.workspace) {
       generation++;
       flow.close();
@@ -858,5 +858,16 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   editor.oncancel = event => { event.preventDefault(); void finish("close"); };
   // A restricted device closes the editor during this first access check.
   access();
-  return {access,addCapture};
+  async function searchNotes(query) {
+    const data = await post("/notes", {op: "list", query});
+    return data.items.map(item => ({
+      id: "note:" + item.path, section: "notes", title: item.title, detail: item.path,
+      matched: true, updated: item.modified * 1000,
+      run: async () => {
+        if (page.hidden) await open.onclick();
+        if (!page.hidden && session.workspace) void edit(item.path, "read", data.scope);
+      },
+    }));
+  }
+  return {access, addCapture, search: searchNotes};
 };

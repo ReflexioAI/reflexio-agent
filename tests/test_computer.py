@@ -417,3 +417,30 @@ def test_chat_permission_guidance(chat_page):
     message.press("Enter")
     expect(chat_page.get_by_text("Could not open Screen Recording.", exact=False)).to_be_visible()
     expect(chat_page.get_by_role("button", name="Allow once")).to_have_count(0)
+
+
+@pytest.mark.unit
+def test_live_companion_rechecks_after_approval(desktop):
+    _, mac, _, approve = desktop
+    computer = Computer()
+    turn = Mock()
+    turn.share.app, turn.share.pid, turn.share.window = "TextEdit", 10, "editor"
+    computer.live = turn
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, snapshot=computer.snapshot, **args), approve, Mock())
+
+    with pytest.raises(ValueError, match="selected window"):
+        run("windows", app="Notes")
+    approve.assert_not_called()
+    mac.windows.return_value.append("other")
+    assert run("apps") == {"apps": ["TextEdit"]}
+    (key,) = run("windows", app="TextEdit")["windows"]
+    run("inspect", app="TextEdit", window=key)
+    approve.side_effect = lambda *_: setattr(turn.verify, "side_effect", InterruptedError())
+    with pytest.raises(InterruptedError):
+        run("set_value", element=2, value="after")
+    mac.act.assert_not_called()
+    mac.windows.return_value.remove("editor")
+    with pytest.raises(InterruptedError):
+        run("windows", app="TextEdit")

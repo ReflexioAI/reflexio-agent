@@ -6,6 +6,7 @@ Run `reflexio-agent --help` for the command list. Add `--help` after a command t
 | --- | --- |
 | `chat [--session ID]` | Start or resume terminal chat. Running the executable alone starts a new chat. |
 | `ask MESSAGE [--session ID] [--json]` | Print one reply. Use `--json` for the session ID and events. |
+| `context ID` | Inspect [context and usage receipts](context-management.md) for a local session. |
 | `tool NAME [ARG ...]` | Run a [standalone executable](tools-and-memory.md#standalone-tools) in a fresh offline sandbox. |
 | `setup` | Choose a subscription or API key |
 | `desktop` | Open the desktop app |

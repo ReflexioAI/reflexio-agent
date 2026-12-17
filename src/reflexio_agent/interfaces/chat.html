@@ -10,7 +10,7 @@
   <div class="sidebar-toolbar">
     <span>Reflexio</span>
     <button id="sidebarToggle" aria-label="Toggle sidebar" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
-    <button id="openSearch" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
+    <button id="openSearch" aria-keyshortcuts="/" aria-label="Search" title="Search" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
     <button type="button" id="toolbarNewChat" aria-label="New chat" title="New chat" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg></button>
   </div>
   <aside id="sidebar">
@@ -69,13 +69,29 @@
   <!-- tasks.page -->
   <!-- notes.page -->
   <!-- settings.options -->
+    <dialog id="livePicker" aria-label="Share one window">
+      <form method="dialog">
+        <strong>Share one window</strong>
+        <p>While sharing, each model request in this chat can include the selected window. Live images stay out of chat history. Replies may describe visible information.</p>
+        <select id="liveOptions" aria-label="Window"></select>
+        <footer><button value="cancel" formnovalidate>Cancel</button><button value="share">Share</button></footer>
+      </form>
+    </dialog>
   <main id="chat">
     <div id="companionBar" hidden>
       <strong>Companion</strong>
       <small id="companionHint" role="status">Esc twice to stop</small>
+      <button id="liveVoice" hidden>Voice chat</button>
+      <button id="liveChoose" hidden>Share window</button>
       <button id="captureArea" title="Preview an area before sending it to your model and saving it in chat">Select area</button>
       <button id="expandChat" title="Return to chat" aria-label="Return to chat"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10V4h6m4 16h6v-6M4 4l16 16"/></svg></button>
     </div>
+    <div id="liveStrip" hidden>
+      <img id="liveImage" hidden alt="Shared window preview">
+      <span id="liveLabel"></span>
+      <button id="livePause">Pause</button><button id="liveEnd">Stop sharing</button>
+    </div>
+    <div id="liveCaption" role="status" hidden></div>
     <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
@@ -262,7 +278,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -276,6 +292,7 @@
   <script src="/assets/weather.js"></script>
   <script src="/assets/profile.js"></script>
   <script src="/assets/attachments.js"></script>
+  <script src="/assets/companion.js"></script>
   <script src="/assets/composer.js"></script>
   <script src="/assets/palette.js"></script>
   <script src="/assets/shortcuts.js"></script>
@@ -892,6 +909,7 @@
       previous = "";
       taskView?.access();
       notesView?.access();
+      if (!workspace && searchDialog.open) searchDialog.close();
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
       else {
@@ -1224,6 +1242,7 @@
       }
       if (sent) article.dataset.sessionId = s;
       if (s !== id) {
+        if (!sent || id) companion?.end();
         sessionNoteLink.hidden = true;
         taskView?.clear();
         followLatest = true;
@@ -1610,6 +1629,7 @@
       const inspectingActivity = !atLatest() && transcriptView.querySelector('[data-kind="activity"] details[open]');
       const approval = rows.find(e => e.kind === "host_request");
       renderHostApproval(approval, active);
+      companion?.reply(rows);
       const lastRun = rows.findLast(e => e.kind === "started" || e.kind === "finished");
       const activity = el("#runActivity");
       const working = response.headers.get("X-Reflexio-Working") === "1";
@@ -2216,6 +2236,7 @@
       list: el("#searchResults"),
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
+      searchNotes: query => notesView.search(query),
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
         const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
@@ -2261,16 +2282,25 @@
         })),
       ],
     });
-    el("#openSearch").onclick = () => palette.open();
+    function openSearch() {
+      let scope = "all";
+      if (el("#settingsSidebar:not([hidden])")) scope = "settings";
+      else if (el("#tasks:not([hidden])")) scope = "tasks";
+      else if (el("#notesPage:not([hidden])")) scope = "notes";
+      else if (el('#dashboardSidebar:not([hidden]) [data-collection=sessions][aria-current=page], #sessionNotePage:not([hidden])')) scope = "chats";
+      palette.open(scope);
+    }
+    el("#openSearch").onclick = openSearch;
     el("#closeSearch").onclick = () => searchDialog.close();
     el("#newChat").onclick = () => {
+      if (!id) companion?.end();
       select("");
       el("article").replaceChildren();
       updateJumpToLatest();
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = () => post("/stop", { id });
+    el("#stop").onclick = () => { companion?.silence(); return post("/stop", { id }); };
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
@@ -2367,6 +2397,8 @@
       }
       try {
         const message = await attachments.message(text);
+        const share = companion?.key();
+        if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
         el("#runActivity").textContent = localize("Sending…");
         el("#runActivity").hidden = false;
@@ -2429,8 +2461,11 @@
         button.disabled = false;
       }
     }
+    let companion;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
+      companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
+        canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
         if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
@@ -2441,6 +2476,7 @@
         } finally {
           resizing = false;
         }
+        if (!open) companion.end();
         bar.hidden = !open;
         document.body.classList.toggle("companion", open);
         draft.focus();
@@ -2476,7 +2512,7 @@
         if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
-          composer.toggleDictation();
+          if (!companion.listening()) composer.toggleDictation();
         }
         if (event.key === "Escape" && !el("#stop").hidden) {
           if (performance.now() - escapeAt < 600) el("#stop").click();
@@ -2492,7 +2528,7 @@
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
-        search: () => palette.open(),
+        search: openSearch,
         find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },
         focus: () => { showChat(); draft.focus(); },
@@ -2503,6 +2539,7 @@
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
       dictation: local && !el("#dictate").hidden ? () => {
+        if (companion?.listening()) return;
         showChat();
         composer.toggleDictation();
       } : null,
