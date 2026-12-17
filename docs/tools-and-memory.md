@@ -190,15 +190,26 @@ It looks in the system and user Applications folders, including Utilities, and
 recognizes regular apps already running from elsewhere. Use a unique name.
 The controls available depend on what each app exposes through Accessibility.
 
-Choose **Allow once** for a single operation. **Allow all Mac apps this turn**
-covers launching, reading, screenshots and actions across unblocked apps
-until the current request ends. The AI provider can receive the results.
-New requests need fresh approval. This option is unavailable while sharing
-one window. Terminal commands and other tools keep their own permission checks.
+Chat and Companion share the same Mac app permissions. The first time a
+request needs access, review the proposed operation and choose one option.
 
-Use **Settings → Computer Use** to block an app or restore prompts. Saved
-launch approvals are available only for apps with a predefined identity.
-A launch approval alone gives no access to window contents.
+- **Allow all Mac apps this session** covers later messages in this chat,
+  including after you reopen it. A new chat or a branch asks separately.
+- **Allow all Mac apps for all sessions** also covers other chats on this Mac,
+  including future chats. It turns on the matching switch in **Settings → Computer Use**.
+- **Decline** stops the request without saving access.
+
+Both grants let Reflexio open, read, capture and control unblocked apps.
+Your AI provider can receive results and screenshots. When you share a
+single window, Computer Use stays within that window. Terminal commands
+and paired Chrome keep their own permission checks.
+
+In **Settings → Computer Use**, turn off **Allow all Mac apps for all sessions**
+to restore prompts. When only individual sessions have access, choose
+**Clear session approvals** to revoke them together. Under **Desktop apps**,
+**Block** always wins. A per-app **Allow** only skips the launch prompt
+and is available for apps with a predefined identity. **Reset app rules**
+removes per-app exceptions, including blocks.
 
 For WeChat, name the installed copy and conversation, for example “Open
 WeChat 2 and summarize my chat with Alex over the last three days.” Reflexio
@@ -215,13 +226,12 @@ Mac. Voice call entries show duration only.
 When a local Mac action needs Accessibility, Reflexio opens that pane in
 System Settings once per turn. Some macOS versions call the pane **Device
 Control and Data Access**. Enable access for the app that started the
-service, then return to chat and choose **Allow once**. The macOS grant
-persists separately from that one action. Only screenshots require Screen
+service, then return to chat and choose a scope if prompted. The macOS
+grant is separate. Screenshots and optional window previews require Screen
 Recording. If macOS requires a restart, restart the service and retry.
-Try “Read the open TextEdit document and tell me
-its title.” By default, each operation asks for approval, including reads. The
-selected provider receives the results. Review the proposed field and text
-before replacing contents. An edited document may still need saving.
+Try “Read the open TextEdit document and tell me its title.” After you
+grant access, Reflexio can edit fields without further prompts. An edited
+document may still need saving.
 
 Reflexio uses macOS accessibility controls, so it can often work while another
 app is active. Some controls bring windows forward or open dialogs. Use Stop

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from filelock import FileLock, Timeout
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.attachments import IMAGE_TYPES, MAX_IMAGE_BYTES, image_suffix
 from reflexio_agent.tools.workspace import clear_scratch
@@ -405,6 +406,7 @@ def change_session(identity, action, title=None):
             pin_session(identity, False)
             pending = folder / "delete-pending"
             pending.touch()
+            PermissionRules(home()).forget_mac_session(identity)
             (folder / "deleted").touch()
             for item in folder.iterdir():
                 if item.name in {RUN_LOCK_FILE, "writer.lock", "deleted", "delete-pending"}:

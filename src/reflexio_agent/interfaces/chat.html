@@ -1759,16 +1759,16 @@
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = computer ? "Allow this Mac operation and share the result with your AI provider?" : personal ? (locate ? "Share your approximate location with your AI provider?"
+          const prompt = computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
             : "Run “{site}” and share its result with your AI provider?")
             : handoff ? "Complete the step in the browser on the agent host."
-            : app ? "Allow Reflexio to open {site} on this Mac?"
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
+          if (app) s.append(node("strong", localize("Open {site}").replace("{site}", () => target)));
           if (computer) {
             const labels = {
               older: "Bring chat forward, scroll up and read messages",
@@ -1805,20 +1805,25 @@
             s.append(node("strong", localize("Send this update")), node("pre", target.text));
           }
           if (e.local) {
-            if (e.data.offer_mac_task) {
-              s.append(node("small", localize("This lets Reflexio open and control unblocked apps and share results and screenshots with your AI provider for this turn.")));
+            const mac = app || computer;
+            if (mac) {
+              s.append(node("small", localize("Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.")));
             }
-            const choices = [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal || computer ? "Allow once" : "Allow", allow: true},
-              ...(e.data.offer_mac_task ? [{label: "Allow all Mac apps this turn", allow: true, scope: "mac_task"}] : []),
-              ...(computer && target.can_preview ? [{label: "Allow once with window preview", allow: true, preview: true}] : []),
-              ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
-              ...((app && e.data.can_remember) || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
+            const choices = mac ? [
+              {label: "Allow all Mac apps this session", allow: true, scope: "mac_session"},
+              {label: "Allow all Mac apps for all sessions", allow: true, scope: "mac_all"},
+              {label: "Decline", allow: false}
+            ] : [
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal ? "Allow once" : "Allow", allow: true},
+              ...(chrome ? [
+                {label: "Allow for this conversation", allow: true, scope: "conversation"},
+                {label: "Always allow this site", allow: true, remember: true}
+              ] : []),
               {label: "Decline", allow: false}
             ];
             const actions = node("div", "");
             actions.className = "host-actions";
-            for (const {label, allow, remember, scope, preview} of choices) {
+            for (const {label, allow, remember, scope} of choices) {
               const button = node("button", localize(label));
               button.onclick = async () => {
                 try {
@@ -1834,7 +1839,7 @@
                       throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
                     } finally { button.disabled = false; }
                   }
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position, preview});
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
                   await update();
                 } catch (error) { alert(error.message); }
               };

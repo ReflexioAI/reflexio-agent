@@ -282,9 +282,9 @@ ends or control passes to you.
   artifacts keep their existing retention policy.
 - Paired Chrome shows the task tab on the host only. Pages with embedded frames,
   pages changing during capture, and oversized captures can skip the preview.
-- On Mac, choose **Allow once with window preview** for a supported Computer Use
-  action, including in Notion. This requires Screen Recording permission and a
-  visible, uniquely identifiable window. **Allow once** skips this extra capture.
+- On Mac, turn on **Settings → Computer Use → Show window previews** for
+  supported actions. Previews are off by default. They require Screen
+  Recording permission and a visible, uniquely identifiable window.
   An explicit screenshot request still shares the screenshot with the model.
   Extra preview images stay in memory on the host and are discarded at turn end.
 

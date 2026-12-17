@@ -374,15 +374,25 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       el("#chromeManage summary").focus();
     };
     el("#browserNav").hidden = !local;
+    const macAll = el("#macAll"), macPreview = el("#macPreview");
+    const clearMacSessions = el("#clearMacSessions");
+    macAll.onchange = () => showAccessRules("apps", {mac_all: macAll.checked});
+    macPreview.onchange = () => showAccessRules("apps", {mac_preview: macPreview.checked});
+    clearMacSessions.onclick = () => showAccessRules("apps", {clear_sessions: true});
+
+    function disableMacSettings(disabled) {
+      macAll.disabled = macPreview.disabled = clearMacSessions.disabled = disabled;
+    }
     async function showAccessRules(group, change = {}) {
       const site = group === "sites";
       const list = el(site ? "#sitePermissions" : "#appPermissions");
-      const status = el(site ? "#sitePermissionsStatus" : "#appPermissionsStatus");
+      const status = el(site ? "#sitePermissionsStatus" : change.decision ? "#appPermissionsStatus" : "#macAccessStatus");
       const card = list.closest("section");
       if (card.inert) return false;
       card.inert = true;
+      if (!site) disableMacSettings(true);
       try {
-        const {rules, apps, rememberable = apps, browser_default} = await post("/access-rules", {group, ...change});
+        const {rules, apps, rememberable = apps, browser_default, mac_all, mac_preview, has_sessions} = await post("/access-rules", {group, ...change});
         if (site) {
           const choice = el("#browserDefault");
           choice.value = choice.dataset.saved = browser_default;
@@ -390,8 +400,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }
         list.replaceChildren();
         if (!site) {
+          macAll.checked = mac_all;
+          macPreview.checked = mac_preview;
+          el("#sessionApprovals").hidden = !has_sessions;
           renderAppRules(list, apps, rules, rememberable);
-          status.textContent = change.decision ? localize("Permission saved.") : "";
+          disableMacSettings(false);
+          el("#appPermissionsStatus").textContent = el("#macAccessStatus").textContent = "";
+          if (change.clear_sessions) status.textContent = localize("Access reset.");
+          else if (Object.keys(change).length) status.textContent = localize("Permission saved.");
           return true;
         }
         for (const target of Object.keys(rules).sort()) {
@@ -419,6 +435,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         status.textContent = change.decision || change.browser_default ? localize("Permission saved.") : "";
         return true;
       } catch (error) {
+        if (!site && Object.keys(change).length) disableMacSettings(false);
+        if ("mac_all" in change) macAll.checked = !change.mac_all;
+        if ("mac_preview" in change) macPreview.checked = !change.mac_preview;
         status.textContent = error.message;
         return false;
       } finally {
@@ -432,12 +451,13 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const row = node("div", "");
         row.className = "access-rule app-rule";
         const text = node("div", "");
-        text.append(node("span", target), node("small", localize(appMeaning[value])));
+        const meaning = macAll.checked && value !== "block" ? "Allowed in all sessions" : appMeaning[value];
+        text.append(node("span", target), node("small", localize(meaning)));
         const choices = node("div", "");
         choices.className = "segmented";
         choices.setAttribute("role", "radiogroup");
         choices.setAttribute("aria-label", target + " permission");
-        for (const [decision, label] of [["ask", "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
+        for (const [decision, label] of [["ask", macAll.checked ? "Default" : "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
           if (decision === "allow" && !rememberable.includes(target)) continue;
           const option = node("label", "");
           const input = node("input", "");
@@ -467,6 +487,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const failed = [];
         let reason = "";
         card.inert = true;
+        disableMacSettings(true);
         try {
           for (const target of changed) {
             try {

@@ -570,7 +570,8 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     attention = host.get("/" + session, headers={"X-Reflexio-Task-After": "0"}).json()
     assert attention == {"kind": "attention", "token": request["data"]["token"]}
     decision = {"id": session, "token": request["data"]["token"], "allow": True}
-    assert host.post("/browser-decision", json={**decision, "scope": "mac_task"}).status_code == 409
+    for scope in ["mac_session", "mac_all"]:
+        assert host.post("/browser-decision", json={**decision, "scope": scope}).status_code == 409
     unsaved = host.post("/browser-decision", json={**decision, "scope": "conversation"})
     assert unsaved.status_code == 409
     assert unsaved.json() == {"error": "This permission cannot be saved."}
@@ -588,17 +589,56 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     )
     assert sent.is_success
     request = pending()
+    decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    for extra in [{}, {"scope": "always"}, {"scope": "mac_all", "token": "expired"}]:
+        assert host.post("/browser-decision", json={**decision, **extra}).status_code == 409
+
     blocked = host.post(
         "/access-rules", json={"group": "apps", "target": "Notes", "decision": "block"}
     )
     assert blocked.json()["rules"] == {"Notes": "block"}
-    decision = {"id": session, "token": request["data"]["token"], "allow": True}
-    assert host.post("/browser-decision", json=decision).json() == {}
-    rows = wait_for(
-        lambda: host.get("/" + session).json(),
-        lambda rows: rows[-1]["data"] != "Approved https://store.example",
+    rejected = host.post("/browser-decision", json={**decision, "scope": "mac_all"})
+    assert rejected.status_code == 409
+    assert "blocked" in rejected.json()["error"]
+    assert host.post("/browser-decision", json={**decision, "allow": False}).is_success
+    rules = host.post("/access-rules", json={"group": "apps"}).json()
+    assert not rules["mac_all"] and not rules["has_sessions"]
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_mac_settings_and_session_lifetime(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    def settings(**change):
+        return host.post("/access-rules", json={"group": "apps", **change})
+
+    for invalid in [
+        {"mac_all": 1},
+        {"mac_preview": "false"},
+        {"clear_sessions": False},
+        {"group": "sites", "mac_all": True},
+        {"mac_all": True, "decision": "ask"},
+        {"mac_all": True, "mac_preview": False},
+    ]:
+        assert settings(**invalid).status_code == 400
+    assert not settings().json()["mac_all"]
+    session = host.post("/new", json={}).json()
+    other = host.post("/new", json={}).json()
+    saved = PermissionRules(tmp_path)
+    saved.approve_mac(session, "Calculator", all_sessions=False)
+    assert settings().json()["has_sessions"]
+    assert saved.mac_allowed(session) and not saved.mac_allowed(other)
+    assert host.post("/session-action", json={"id": session, "action": "delete"}).is_success
+    assert not settings().json()["has_sessions"]
+    assert settings(mac_all=True).json()["mac_all"]
+    assert PermissionRules(tmp_path).mac_allowed(other)
+    assert host.post("/send", json={"id": other, "text": "app Notes"}).is_success
+    wait_for(
+        lambda: host.get("/" + other).json(),
+        lambda rows: rows and rows[-1]["data"] == "Approved Notes",
     )
-    assert rows[-1]["data"] == "Notes is blocked in Computer Use settings."
+    assert not settings(mac_all=False).json()["mac_all"]
+    assert not saved.mac_allowed(other)
 
 
 def write_certificate(folder, address="127.0.0.2"):
