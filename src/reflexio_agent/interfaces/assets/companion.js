@@ -122,11 +122,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   }
   async function updateIcon(job) {
     if (job !== microphone || job.painting) return;
-    const needsPanel = active || occupied() || document.querySelector(
+    const stop = el("#stop");
+    const failed = stop.hasAttribute("data-failed") && stop.dataset.run !== job.previousFailure;
+    const needsPanel = active || failed || occupied() || document.querySelector(
       'dialog[open], #hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
       '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
     const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
-      busy() || !el("#stop").hidden || job.finishing ? "working" : "listening";
+      busy() || !stop.hidden || job.finishing ? "working" : "listening";
     if (state === job.state) return;
     job.painting = true;
     job.compact = true;
@@ -322,6 +324,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
     opening = false;
     const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0};
+    job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voice.textContent = localize("End voice");
     voice.setAttribute("aria-pressed", "true");
     caption.hidden = false;

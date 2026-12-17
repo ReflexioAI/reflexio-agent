@@ -1636,6 +1636,7 @@
         el("#companionHint").textContent = localize("Esc twice to stop");
       el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
+      el("#stop").toggleAttribute("data-failed", lastRun?.kind === "finished" && lastRun.data !== "complete");
       el("#redirect").hidden = !!lastRun?.data?.voice_task;
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;
