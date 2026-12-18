@@ -242,3 +242,19 @@ test("manual progress can be hidden, bad digest offers retry, cached ZIP avoids 
   updater.emit("update-downloaded");
   assert.ok(!calls.includes("restart"));
 });
+
+test("disabling automatic updates stops an active background transfer", async t => {
+  let active;
+  const {automatic, manual, windows, calls} = staged(t, async (_, {signal}) => {
+    active = signal;
+    return new Promise((_, reject)=>signal.addEventListener("abort",()=>reject(signal.reason)));
+  });
+  automatic(true);
+  await waitFor(()=>active);
+  await manual.click();
+  automatic(false);
+  assert.ok(active.aborted);
+  await waitFor(()=>windows[0].state.action === "Download Update");
+  assert.equal(windows[0].state.title,"Background download stopped");
+  assert.ok(!calls.includes("download"));
+});

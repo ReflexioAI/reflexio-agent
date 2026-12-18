@@ -34,10 +34,11 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
   let panel, state, tag, notified, phase = "idle";
   const dir = join(app.getPath("userData"), "update-cache");
   const log = join(app.getPath("userData"), "last-update.json");
-  let assets, controller, server, timer, legacy, started;
+  let assets, controller, server, timer, legacy, started, backgroundTransfer;
   let stages = [];
   function mark(stage, bytes) {
     stages.push({stage, bytes, elapsedMs: Date.now() - started});
+    if (stage === "checked") return; // Keep the last installation across routine checks.
     try {
       writeFileSync(log, JSON.stringify({installed, tag, started, stages}));
     } catch { /* Diagnostics must never prevent an update. */ }
@@ -106,7 +107,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
   function failed() {
     const downloadFailed = phase === "downloading";
     cleanup();
-    mark("failed");
+    if (downloadFailed) mark("failed");
     phase = "idle";
     render(downloadFailed ? "Couldn’t download or verify the update" : "Couldn’t check for updates",
       "You’re still using Reflexio " + installed + ". Check your connection and try again.", "Try Again", downloadFailed);
@@ -128,8 +129,9 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         "You can keep working. Reflexio won’t restart automatically.");
     }
   }
-  async function download() {
+  async function download(background = false) {
     phase = "downloading";
+    backgroundTransfer = background;
     const url = releases + "/download/" + tag + "/";
     const version = tag.slice(1);
     let feed = url + base + ".json";
@@ -153,7 +155,14 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
       timer.unref();
       autoUpdater.setFeedURL({url:feed, serverType:"json"});
       autoUpdater.checkForUpdates();
-    } catch { failed(); }
+    } catch {
+      if (controller?.signal.aborted) {
+        cleanup();
+        phase = "idle";
+        mark("cancelled");
+        render("Background download stopped", "You can still download this update manually.", "Download Update", true);
+      } else failed();
+    }
   }
   function install() {
     phase = "installing";
@@ -163,6 +172,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
   }
   function deferred(reason, inactive = false) {
     if (phase === "installing") mark("deferred");
+    if (reason.includes("The service is busy.")) reason = "Reflexio is still working. Restart after your current tasks finish.";
     phase = "ready";
     render("Reflexio " + tag.slice(1) + " is ready", reason, "Restart Now", true);
     if (!panel) show(inactive);
@@ -208,10 +218,11 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
       const title = "Reflexio " + tag.slice(1) + " is available";
       const detail = "You’re using version " + installed + ". ";
       legacy = !usable(assets.find(a => a.name === base + ".zip"));
-      if (!interactive && existsSync(disabled)) return;
+      if (!interactive && existsSync(disabled) && !panel) return;
+      if (!interactive && panel) interactive = true;
       if (native && !legacy) {
         if (!interactive) {
-          await download();
+          await download(true);
           return;
         }
         render(title, detail + "Download now and restart when you’re ready.", "Download Update", true);
@@ -236,7 +247,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     if (enabled) rmSync(disabled, {force:true});
     else {
       writeFileSync(disabled, "");
-      controller?.abort();
+      if (backgroundTransfer) controller?.abort();
     }
     if (enabled) void check(false);
     return enabled;
