@@ -131,6 +131,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         // Reserve the same footer slot when WebKit cannot capture audio.
         // Keep the web recorder hidden. Only a native tap can start dictation.
+        draft?.form?.querySelector('button[type=submit] svg path')?.setAttribute('d', 'M12 21V3m-8 8 8-8 8 8');
         const mic = draft?.form?.querySelector('#dictate');
         if (mic && !(location.protocol === 'https:' && window.isSecureContext &&
             typeof navigator.mediaDevices?.getUserMedia === 'function' &&

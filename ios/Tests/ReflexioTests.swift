@@ -179,6 +179,27 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testComposerControlsShareOneSize() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<main id="chat"><form>
+                <label class="phone-file"></label><button class="phone-action"></button>
+                <button id="dictate"></button><button id="stop">Stop</button>
+                <button type="submit"></button><div id="voiceBar" hidden>
+                <button id="discardRecording">×</button><button id="finishRecording">■</button>
+                </div></form></main>`;
+            \(Connection.phoneLayout)
+            return [...document.querySelectorAll('label,button')].every(item => {
+                document.querySelector('#voiceBar').hidden = !item.closest('#voiceBar');
+                const box = item.getBoundingClientRect();
+                return box.width === 44 && box.height === 44 &&
+                    getComputedStyle(item).backgroundImage.includes('radial-gradient');
+            });
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     @MainActor func testOnlyQRConfirmationAppearsOnPhone() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let states = try await browser.callAsyncJavaScript("""

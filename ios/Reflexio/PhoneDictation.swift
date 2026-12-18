@@ -261,6 +261,17 @@ struct PhoneDictation: View {
         .accessibilityLabel("Listening")
     }
 
+    private func control(_ name: LocalizedStringKey, _ symbol: String, primary: Bool = false) -> some View {
+        Label(name, systemImage: symbol)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(primary ? Color.white : Color.primary)
+            .frame(width: 36, height: 36)
+            .background(primary ? Color.blue : Color.primary.opacity(0.09), in: Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
     var body: some View {
         let box = connection.composerFrame
         let dark = connection.microphone.traitCollection.userInterfaceStyle == .dark
@@ -276,8 +287,7 @@ struct PhoneDictation: View {
                 HStack(spacing: 8) {
                     if speech.phase != .inserting {
                         Button(action: close) {
-                            Label("Cancel dictation", systemImage: "xmark")
-                                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                            control("Cancel dictation", "xmark")
                         }.tint(.primary)
                     }
                     switch speech.phase {
@@ -287,8 +297,7 @@ struct PhoneDictation: View {
                         if speech.receivingAudio { waveform }
                         else { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Starting microphone") }
                         Button(action: speech.finish) {
-                            Label("Finish dictation", systemImage: "checkmark.circle.fill")
-                                .labelStyle(.iconOnly).font(.largeTitle).frame(width: 44, height: 44)
+                            control("Finish dictation", "checkmark", primary: true)
                         }.disabled(!speech.receivingAudio)
                     case .finishing, .inserting:
                         ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Transcribing")
