@@ -468,7 +468,10 @@ def test_personal_instructions_per_turn_and_delegation(tmp_path, monkeypatch):
     assert "First personal preference" not in seen[-2][1]
     assert "Updated personal preference" not in seen[-1][1]
     engine.run(session, "", tune=True, demo=True)
-    assert seen[-1][0] == "tune" and "Updated personal preference" not in seen[-1][1]
+    assert all(
+        "Updated personal preference" not in msg for purpose, msg in seen if purpose == "tune"
+    )
+    assert seen[-1][0] == "extract"  # Demo did not rate an assignment.
 
 
 @pytest.mark.unit

@@ -84,7 +84,7 @@ and later run it with 9. The agent supplies this definition once.
 The names `bash` and `python` are reserved for new builds. Older calls to
 `shell`, `run_code`, `use_tool` and top-level `argv` still work.
 
-Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Reflexio learns reusable specialists automatically. Workflows use the component proposal flow.
+Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Reflexio learns reusable specialists automatically. See [learning and review](learning.md) for automatic replay and proposals.
 
 JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
 
@@ -104,12 +104,10 @@ For example, count the CSV files in the workspace on two different days.
 The first run alone cannot generate a tool proposal. A later successful run
 can trigger one. A match is a reason to investigate, never proof of usefulness.
 
-Use `/candidates` and `/show ID` to inspect a draft. `/apply ID` installs it
-for future chats. `/undo ID` checks the current revision before reverting.
-Review checks fit and evidence. It does not execute proposed code.
-Inspect its assumptions and test on disposable data before relying on it.
-The MVP skips conflicting tool or workflow names and leaves older versions
-alone. It never removes one kind to make room for another.
+On the host, restricted new operations can install after [isolated replay](learning.md#when-code-becomes-available).
+Other drafts stay inactive. Use `/candidates` and `/show ID` to inspect them.
+`/apply ID` installs a reviewed change. `/undo ID` checks the revision before
+restoring the prior content. Extraction compares entries of the same kind.
 
 The journal adds a fingerprint of the operation shape. It does not add a
 copy of the script or input values. User messages and existing tool results
@@ -196,7 +194,7 @@ Both interfaces accept the following commands:
 | `/candidates`, `/show ID` | Inspect proposed changes and their evidence |
 | `/apply ID`, `/undo ID` | Install a change or restore the preceding content |
 | `/extract` | Look for durable facts, behavior rules, and reusable procedures in the current conversation on demand |
-| `/tune` | Refine existing memories, skills and specialists using feedback in this chat |
+| `/tune` | Review existing revisions of all five learned kinds using feedback in this chat |
 
 Type `/` in desktop or web chat to browse commands and installed skills. Hover over a row or move through the menu with the arrow keys to see its description. Invoke an installed skill with `/skill-name` followed by an optional request. If its name matches a built-in command, the menu offers `/skill:name`. Type more to filter, then use the arrow keys and Enter to select.
 

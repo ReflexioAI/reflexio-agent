@@ -102,6 +102,10 @@ def test_skill_tuning_requires_cited_feedback_for_used_revision(local, case):
             change("skills", "garden-inventory", TUNED, *sources, quote="Set damaged packets aside")
         ]
     }
+    if case in {"new", "before", "failed", "stale"}:
+        assert not extract(session.events(), requests, Catalog.load(), offline=True)
+        requests.ask.assert_not_called()
+        return
     with pytest.raises(InvalidLearningResponse):
         extract(session.events(), requests, Catalog.load(), offline=True)
 
@@ -151,11 +155,17 @@ def provider():
             if system.startswith("Treat the input as evidence"):
                 rows = evidence(messages)
                 user = [row for row in rows if row["kind"] == "user"]
-                if "Revise an installed skill only" in system:
+                if (
+                    "Evaluate only" in system
+                    and "memory/garden-inventory" in messages[1]["content"]
+                ):
+                    answer = {
+                        "changes": [change("memory", "garden-inventory", CORRECTED, user[-1]["id"])]
+                    }
+                elif "Revise an installed skill only" in system:
                     use = next(row["id"] for row in rows if row["kind"] == "skill_used")
                     answer = {
                         "changes": [
-                            change("memory", "garden-inventory", CORRECTED, user[-1]["id"]),
                             change(
                                 "skills",
                                 "garden-inventory",
@@ -266,9 +276,12 @@ def test_running_agent_learns_tunes_and_uses_revision(local, provider):
                 )
                 used = send("/garden-inventory")
                 assert any(row["kind"] == "skill_used" for row in used)
-                send("Set damaged packets aside next time. I now use TSV for garden inventories.")
-                rows = send("/tune")
+                rows = send(
+                    "Set damaged packets aside next time. I now use TSV for garden inventories.",
+                    kind="skill_updated",
+                )
                 assert any(row["kind"] == "skill_updated" for row in rows)
+                send("/tune")
                 assert target("memory", "garden-inventory").read_text() == CORRECTED
                 assert target("skills", "garden-inventory").read_text() == TUNED
                 assert Catalog.load().retrieve("damaged packets")
@@ -387,7 +400,7 @@ def test_extraction_replaces_or_revokes_an_installed_rule_on_request(local):
         assert installed["removed"] is (body is None)
     assert not target("skills", "garden-inventory").exists()
 
-    # A removal needs an installed skill, and tuning never deletes one.
+    # A removal needs an installed skill.
     user = {"id": "u", "seq": 1, "run": "r", "kind": "user", "data": "Forget that skill."}
     requests = Mock()
     requests.ask.return_value = {
@@ -866,18 +879,20 @@ def test_candidates_skip_records_missing_fields(local):
 
 @pytest.mark.evaluation
 def test_rule_use_records_survive_transcript_trimming(local):
-    used = [{"name": f"rule-{i:02}", "revision": "a" * 64} for i in range(25)]
+    apply(propose("skills", "garden-inventory", SKILL, []))
+    used: list[dict] = [{"name": f"rule-{i:02}", "revision": "a" * 64} for i in range(25)]
+    used.append({"name": "garden-inventory", "revision": digest(SKILL)})
     events = [
         {"id": "x", "kind": "tool_result", "data": "x" * 30000, "run": "r"},
         {"id": "s", "kind": "rules_used", "data": used, "run": "r"},
         {"id": "f", "kind": "finished", "data": "complete", "run": "r"},
-        {"id": "u", "kind": "user", "data": "Make rule-12 shorter.", "run": "q"},
+        {"id": "u", "kind": "user", "data": "Make garden-inventory shorter.", "run": "q"},
     ]
     requests = Mock()
     requests.ask.return_value = {"changes": []}
     extract(events, requests, Catalog.load(), offline=True)
     sent = requests.ask.call_args.args[0][1]["content"]
-    assert '"rule-12"' in sent and '"rule-24"' in sent
+    assert digest(SKILL) in sent and "rule-24" not in sent
 
 
 @pytest.mark.evaluation

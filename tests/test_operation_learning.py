@@ -185,12 +185,13 @@ def test_retain_exact_tested_connector_once():
     assert not ops.repeated(history, rows, examples, spec)
 
 
-def test_cross_kind_conflicts_and_reviewer_failure(local):
+def test_independent_namespaces_and_reviewer_failure(local):
     apply(propose("subagents", "count-files", "Check records", []))
-    assert learn(candidate())[0] == []
+    (draft,) = learn(candidate())[0]
+    assert json.loads(show(draft["proposal"]))["kind"] == "tools"
     folder = local / ".internal/learning/candidates"
     (folder / "broken").write_text("{")
-    assert not list(ops.pending())
+    assert len(list(ops.pending())) == 1
     requests = Mock(left=1)
     requests.ask.side_effect = RuntimeError
     assert ops.review([candidate()], requests, "", {}) == []
@@ -232,7 +233,7 @@ def test_small_or_invalid_operation_budget():
         ops.extract(requests, valid, repeated, {})
 
 
-def test_joint_review_rejects_duplicate_skill_and_unverified_specialist():
+def test_executable_review_cannot_veto_a_separate_skill():
     rows, repeated = sample()
     role = dict(kind="subagents", name="auditor", body="Check totals", sources=["u"], quote=USER)
     skill = candidate(
@@ -242,11 +243,12 @@ def test_joint_review_rejects_duplicate_skill_and_unverified_specialist():
     req.ask.side_effect = [
         {"changes": [role, skill]},
         {"changes": [candidate(sources=["u1", "r1"])]},
-        {"keep": [2]},
+        {"keep": [0]},
     ]
-    (item,) = extract(rows, req, Catalog.load(), repeats=repeated)
+    saved, item = extract(rows, req, Catalog.load(), repeats=repeated)
     assert json.loads(show(item["proposal"]))["kind"] == "tools"
-    assert not target("skills", "count-files").exists()
+    assert saved["skill"] == "count-files"
+    assert target("skills", "count-files").exists()
     assert not target("subagents", "auditor").exists()
 
 
