@@ -195,7 +195,11 @@ Desktop and HTTPS web recording use host transcription. The model downloads
 on first use. Supported Apple Silicon hosts with MLX default to Qwen3-ASR 1.7B,
 others to Whisper Base. Under **Settings → Voice**, choose the model,
 language, cleanup and vocabulary. Preferred spellings are hints shared across
-the host’s clients. Choose **Verbatim** to skip cleanup. For hands-free
+the host’s clients. In chat, dictation and Companion can also use names from
+the current transcript, your draft and your last three messages, including
+matching phrases from a recent clarifying question. These temporary hints
+don't change your saved vocabulary.
+Choose **Verbatim** to skip cleanup. For hands-free
 conversation and screen sharing, see [Mac Companion](companion.md).
 
 ## Search

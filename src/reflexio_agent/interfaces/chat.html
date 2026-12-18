@@ -2529,7 +2529,8 @@
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, fetchSpeech,
-        stopReading: replyActions.stop,
+        stopReading: replyActions.stop, deviceVoice: replyActions.deviceVoice,
+        dictationHeaders: composer.dictationHeaders,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {

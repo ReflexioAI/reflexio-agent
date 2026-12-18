@@ -299,8 +299,9 @@ Center the waveform below the chat header and above the scrolling transcript
 in full and floating chat. Leave the transcript, approval controls and message
 box readable and clickable. Keep the waveform free of text. Use the theme’s
 ink color for microphone input and its gold accent for actual reply playback.
-Show a stationary neutral line during silence and work. Mark the microphone
-pause during transcription. Announce the speaker and state to screen readers. Respect
+Show a stationary neutral line during silence and work. Keep listening while
+transcribing. Show pause bars only when microphone input is suspended.
+Announce the speaker and state to screen readers. Respect
 reduced motion and keep the microphone level on device. See
 [Reflexio speaking on desktop](images/companion-desktop.png) and
 [user input at a narrow width](images/companion-narrow.png).

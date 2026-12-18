@@ -143,8 +143,12 @@ and the number of changed pixels and keep the target neighborhood unchanged.
 Keyboard input, modified clicks, drags and shared windows keep exact matching.
 
 On the local Mac, Companion keeps the chat renderer visible. It owns the
-microphone, session, waveform and speech queue. A matching local system voice
-reads new clauses. If it cannot start, the host synthesizes local audio.
+microphone, session, waveform and speech queue. A pause starts transcription
+without closing the microphone. Resumed speech invalidates the pending
+result and extends the same recording. A longer grace period follows
+unfinished phrases. Approval and teardown discard pending turns.
+Local neural speech is the default for English and Chinese. A system voice
+can take over before playback starts, or be selected in Voice settings.
 Only playback events indicate that Reflexio is speaking. Focusing the message
 box cancels input, pending transcription and playback. Hiding or minimizing
 the window also ends voice.

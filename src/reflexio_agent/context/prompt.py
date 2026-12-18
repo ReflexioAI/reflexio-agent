@@ -212,6 +212,9 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "\nCompanion is reading your reply aloud. For actions, give one short spoken "
             "confirmation of the verified result or the blocker. Avoid reading back what "
             "you just wrote unless asked. Keep requested document content complete."
+            " Voice transcripts can contain sound-alike words. Interpret corrections in "
+            "light of the last question. If a correction sounds like an unrelated task "
+            "or the target remains ambiguous, confirm the intended target before acting."
         )
     if capabilities.phone_time:
         stable += f"\niPhone local time {capabilities.phone_time}."

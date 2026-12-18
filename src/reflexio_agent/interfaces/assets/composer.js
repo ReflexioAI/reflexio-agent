@@ -236,9 +236,38 @@ function createComposer(api, canSendDictation, canLearn) {
     else status.textContent = "";
   }
 
+  // Only bias recognition with a few terms from this draft and conversation.
+  // Never take vocabulary from tool output, attachments or another app's input.
+  function dictationHeaders({target = draft, destination, interim = ""} = {}) {
+    const names = target.value.match(/\b[A-Z][a-zA-Z]{2,24}\b/g)?.slice(-6) || [];
+    if (destination === undefined && target === draft && !byId("chat").hidden) {
+      const recent = document.querySelectorAll("#chat article > section[data-kind=user] > p");
+      const answers = document.querySelectorAll("#chat article > section[data-kind=assistant] p");
+      const question = answers[answers.length - 1]?.innerText.slice(-300).trim() || "";
+      const topics = new Set();
+      const previous = Array.from(recent).slice(-3).reverse().map(p => p.innerText);
+      for (const text of [interim, ...previous]) {
+        const words = text.slice(-500);
+        for (const match of words.matchAll(/\b([a-zA-Z]{3,24})(?=\.[a-z]{2,10}\b)|(?<=\s)([A-Z][a-zA-Z]{2,24})\b/g)) {
+          if (match[2] && /[.!?]\s*$/.test(words.slice(0, match.index))) continue;
+          const name = match[1] || match[2];
+          if (topics.has(name.toLowerCase())) continue;
+          topics.add(name.toLowerCase());
+          // A clarification may supply a more useful phrase than a name alone.
+          const phrase = question.endsWith("?") &&
+            question.match(new RegExp("\\b" + name + " [a-z]{3,20}\\b", "i"))?.[0];
+          names.push(phrase || name);
+        }
+      }
+    }
+    const terms = [...new Set(names)].slice(0, 6).join(",");
+    return {"Content-Type": "application/octet-stream", ...(terms && {"X-Reflexio-Terms": terms})};
+  }
+
   async function finish(job, blob) {
     release(job);
     if (active !== job) return;
+    const headers = dictationHeaders({target: job.target, destination: job.destination, interim: preview.textContent});
     preview.textContent = "";
     delete draft.form.dataset.startingMic;
     delete draft.form.dataset.listening;
@@ -259,9 +288,8 @@ function createComposer(api, canSendDictation, canLearn) {
         for (let i = 0; i < samples.length; i++) samples[i] += channel[i] / buffer.numberOfChannels;
       }
       const pcm = Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768)));
-      const terms = job.target.value.match(/\b[A-Z][a-zA-Z]{2,24}\b/g)?.slice(-6);
       const response = await api("/dictation", { method: "POST", signal: job.abort.signal,
-        headers: { "Content-Type": "application/octet-stream", ...(terms && {"X-Reflexio-Terms": terms.join(",")}) }, body: pcm });
+        headers, body: pcm });
       const data = await response.json();
       if (active !== job) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
@@ -386,7 +414,7 @@ function createComposer(api, canSendDictation, canLearn) {
     } else if (!mic.hidden) void startRecording(destination === undefined && canSendDictation(), draft, status, destination);
   }
   return {
-    discard, toggleDictation,
+    discard, toggleDictation, dictationHeaders,
     recordWithContext() { if (!active && !mic.hidden) void startRecording(false); },
     recordingTask: () => active?.target !== undefined && active.target !== draft,
     cancelTask() { if (active && active.target !== draft) discard(); },

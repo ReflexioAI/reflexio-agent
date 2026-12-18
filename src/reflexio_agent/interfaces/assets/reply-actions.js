@@ -92,6 +92,17 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
   }
   window.addEventListener("pagehide", stop);
 
+  function deviceVoice(locale, enhancedOnly = false) {
+    const voices = synth?.getVoices?.() || [];
+    const language = locale.split("-")[0].toLowerCase();
+    const quality = voice => /premium/i.test(voice.name) ? 3 :
+      /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
+    return voices.filter(v => v.localService && (!enhancedOnly || quality(v)) &&
+      v.lang.split(/[-_]/)[0].toLowerCase() === language).sort((a, b) =>
+      quality(b) - quality(a) || Number(b.default) - Number(a.default) ||
+      Number(b.lang === locale) - Number(a.lang === locale))[0];
+  }
+
   function speak(id, text, feedback) {
     if (reading?.id === id) {
       reading.paused = !reading.paused;
@@ -160,13 +171,7 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       void nextClip();
       return;
     }
-    const voices = synth.getVoices?.() || [];
-    const language = locale.split("-")[0].toLowerCase();
-    const quality = voice => /premium/i.test(voice.name) ? 3 :
-      /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
-    const preferred = voices.filter(v => v.localService && quality(v) &&
-      v.lang.split(/[-_]/)[0].toLowerCase() === language).sort((a, b) =>
-      quality(b) - quality(a) || Number(b.lang === locale) - Number(a.lang === locale))[0];
+    const preferred = deviceVoice(locale, true);
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -256,5 +261,5 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
     section.append(row);
     updateButtons(row);
   }
-  return {add, stop, updateButtons, speak};
+  return {add, stop, updateButtons, speak, deviceVoice};
 }

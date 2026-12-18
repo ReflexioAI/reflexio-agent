@@ -117,7 +117,7 @@ def speech(pcm, audio):
     if np.max(np.abs(audio)) < 0.001:
         return False
     # WebRTC may extend a single click over several frames. Require sustained
-    # energy as well as speech classification. Leave the original audio intact.
+    # energy as well as speech classification.
     frame = 320
     if audio.size < 3 * frame:
         return False
@@ -150,6 +150,12 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
     audio /= 32768
     if not speech(pcm, audio):
         return ""
+    # Endpoint detection and manual stop add variable amounts of dead air.
+    # Keep soft onsets, final consonants and all pauses inside the utterance.
+    audible = np.abs(audio) >= 0.001
+    start = max(0, int(np.argmax(audible)) - 160 * 16)
+    tail = max(0, int(np.argmax(audible[::-1])) - 200 * 16)
+    audio = audio[start : len(audio) - tail]
     # First-use downloads can take minutes. Only speculative previews may be dropped.
     if not _lock.acquire(blocking=not preview):
         raise BlockingIOError("Another recording is being transcribed. Try again shortly.")
@@ -157,7 +163,7 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
         options = preferences()
         name = options["model"]
         model = _model(live and name in WHISPER, name)
-        words = list(dict.fromkeys([*hints, *options["words"]]))[:64]
+        words = list(dict.fromkeys([*options["words"], *hints]))[:64]
         prompt = ", ".join(words)[:420]
         language = options["language"]
         if name in QWEN:
