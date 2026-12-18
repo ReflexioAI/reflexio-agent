@@ -657,3 +657,36 @@ def test_comma_inside_capability_and_fact(session):
         ]
     }
     assert extract([row], req, Catalog.load()) == [dict(memory="home", removed=False)]
+
+
+def test_short_quote_cannot_hide_tool_request(session):
+    row = session.add("r", "user", "Create a tool to sort rows, then export CSV.")
+    req = Mock(left=1)
+    req.ask.return_value = {
+        "changes": [dict(kind="memory", name="rows", body="CSV", sources=["e1"], quote="Create a")]
+    }
+    with pytest.raises(InvalidLearningResponse):
+        extract([row], req, Catalog.load())
+
+
+def test_full_feedback_span_and_tool_name_survive_truncation(session):
+    text = (
+        "prefix: "
+        + "a" * 500
+        + " audit the empty rows. "
+        + "b" * 25000
+        + " fix the input. "
+        + "c" * 1200
+    )
+    req, _ = cycle(session, quote=text)
+    req.ask.return_value = {"changes": []}
+    assert not run(session, req)
+    content = req.ask.call_args.args[0][1]["content"]
+    assert "fix the input." in content and "audit the empty rows." in content
+
+
+@pytest.mark.parametrize("text", ["a" * 746 + " fixture " + "b" * 25000, "This is an auditorium."])
+def test_no_feedback_from_split_words(session, text):
+    req, _ = cycle(session, quote=text)
+    assert not run(session, req)
+    req.ask.assert_not_called()

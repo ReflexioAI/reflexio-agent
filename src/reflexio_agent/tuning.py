@@ -86,14 +86,24 @@ FEEDBACK = re.compile(
 
 
 def _feedback(text, excerpt, name):
-    # Preserve the trigger in the middle of a long pasted example without
-    # increasing the budget or losing either end of the message.
-    if text != excerpt:
-        match = FEEDBACK.search(text) or re.search(re.escape(name), text, re.I)
-        if match and match[0] not in excerpt:
-            start = max(400, match.start() - 200)
-            return text[:400] + " … " + text[start : start + 700] + " … " + text[-400:]
-    return excerpt
+    # Match the original text. An excerpt can split a word (e.g. fixture → fix).
+    named = re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.I)
+    correction = FEEDBACK.search(text)
+    if not named and not correction:
+        return False, excerpt
+    if text == excerpt:
+        return True, text
+    # Give both ends and each actual match a share of the same 1,500 characters.
+    points = sorted({0, len(text), *(m.start() for m in (named, correction) if m)})
+    width = 1500 // len(points)
+    ranges = []
+    for point in points:
+        start = min(max(point - width // 3, 0), len(text) - width)
+        if ranges and start <= ranges[-1][1]:
+            ranges[-1] = (ranges[-1][0], start + width)
+        else:
+            ranges.append((start, start + width))
+    return True, " … ".join(text[a:b] for a, b in ranges)
 
 
 def propose_changes(events, evidence, catalog, requests, transcript, auto_session, commit):
@@ -130,9 +140,7 @@ def propose_changes(events, evidence, catalog, requests, transcript, auto_sessio
             for e in rows
             if e["kind"] == "user"
         }
-        if automatic and not any(
-            name in text.lower() or FEEDBACK.search(text) for text in feedback.values()
-        ):
+        if automatic and not any(matched for matched, _ in feedback.values()):
             continue
         if (automatic or kind in ("tools", "workflows")) and not managed(kind, name, revision):
             continue
@@ -145,7 +153,7 @@ def propose_changes(events, evidence, catalog, requests, transcript, auto_sessio
                 data=(
                     [r for r in e["data"] if r["name"] == name]
                     if e["kind"] == "rules_used"
-                    else feedback[e["id"]]
+                    else feedback[e["id"]][1]
                     if e["kind"] == "user"
                     else e["data"]
                 ),

@@ -182,17 +182,13 @@ def _apply(
             text = row["data"]
             quote = item.get("quote")
             if isinstance(quote, str) and skills._quotes(quote, text):
-                prefix, found, _ = text.translate(skills.QUOTES).partition(
-                    quote.strip().translate(skills.QUOTES)
-                )
-                text = prefix + found
-                boundaries = re.finditer(
+                clauses = re.split(
                     r"(?<=[.!?;])\s+|[\n。！？]+|(?:,|\band)\s+(?=(?:please|create|build|save|remember|I|my)\b)",
-                    text,
-                    re.I,
+                    text.translate(skills.QUOTES),
+                    flags=re.I,
                 )
-                start = max((m.end() for m in boundaries if m.end() <= len(prefix)), default=0)
-                text = text[start:]
+                words = quote.strip().translate(skills.QUOTES)
+                text = " ".join(c for c in clauses if words in c) or text
             requested = REQUESTED_KIND.search(text)
             if requested and (kind == "memory" or requested[1].lower() != "skill"):
                 raise ValueError("The user requested a different capability")
