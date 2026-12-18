@@ -1,0 +1,22 @@
+# Run beside the existing Watch edge on 443. Keep the uplink credentials
+# separate from the Reflexio host's browser-facing TLS private key.
+services:
+  owner:
+    image: node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+    command: ["node", "/srv/owner.cjs"]
+    user: node
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    pids_limit: 128
+    environment:
+      OWNER_TLS: /run/uplink
+      OWNER_BIND: 0.0.0.0
+    volumes:
+      - ./owner.cjs:/srv/owner.cjs:ro
+      - ${UPLINK_TLS:?Set uplink certificate directory}:/run/uplink:ro
+    ports:
+      - "${OWNER_EDGE_BIND:-127.0.0.1}:9443:9443"
+      - "${OWNER_EDGE_BIND:-127.0.0.1}:9444:9444"

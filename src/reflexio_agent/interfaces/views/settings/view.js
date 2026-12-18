@@ -856,6 +856,50 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
+    let ownerMode = false;
+    function renderOwner(state) {
+      ownerMode = true;
+      el("#externalService").hidden = el("#networkSharing").hidden = true;
+      el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
+      const list = el("#ownerDevices");
+      list.hidden = false;
+      list.replaceChildren();
+      const action = (name, detail, label, perform) => {
+        const row = node("div","");
+        row.className = "settings-row";
+        const info = node("div","");
+        const hint = node("p",detail);
+        hint.className = "settings-hint";
+        info.append(node("strong",name),hint);
+        const button = node("button",localize(label));
+        button.onclick = async () => {
+          button.disabled = true;
+          try { await perform(); }
+          catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
+          finally { button.disabled = false; }
+        };
+        row.append(info,button);
+        list.append(row);
+      };
+      if (!state.registered) action("Reflexio",state.origin,"Create passkey",async () => {
+        if (desktopClient) {
+          window.open((await post("/owner/setup",{})).url, "_blank", "noopener");
+          return;
+        }
+        const tab = window.open("about:blank","_blank");
+        if (!tab) throw Error();
+        tab.opener = null;
+        try { tab.location.replace((await post("/owner/setup",{})).url); }
+        catch (error) { tab.close(); throw error; }
+      });
+      for (const device of state.devices) {
+        action(device.name,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
+          await post("/owner/remove",{id:device.id});
+          await loadSharing();
+        });
+      }
+      list.hidden = !list.childElementCount;
+    }
     let sharingBusy = false;
     let lastQR = "";
     async function loadSharing(action, code) {
@@ -864,6 +908,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       shareNetwork.disabled = el("#rotateCode").disabled = true;
       try {
         const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
+        if (state.owner) return renderOwner(state.owner);
         el("#networkSharing").hidden = !state.managed;
         el("#externalService").hidden = state.managed !== false;
         if (!state.managed) return;
@@ -976,6 +1021,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
 
     async function presence(state) {
         if (!local) {
+          if (state.owner) {
+            el("#connectionAccess").hidden = true;
+            el("#deviceListHint").textContent = location.origin;
+            return;
+          }
           el("#connectionCode").textContent = state.code || "";
           el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access")
             + (state.computer ? " · " + localize("Computer Use") : "");
@@ -986,7 +1036,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
         renderDevices(await response.json());
-        if (shareNetwork.checked) void loadSharing();
+        if (ownerMode || shareNetwork.checked) void loadSharing();
     }
     function presenceError() {
       if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");

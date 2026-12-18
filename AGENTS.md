@@ -4,6 +4,10 @@ Read README.md and docs/design.md before making changes.
 For interface changes, use [UI conventions](docs/ui-conventions.md) as the shared
 reference and update it when an improvement changes a reusable pattern.
 
+For connection, identity and relay changes, follow
+[Local ownership and remote access](docs/design.md#local-ownership-and-remote-access).
+Verify that a remote client cannot gain host administration through its transport.
+
 ## Developing the agent
 
 Reflexio is a personal agent that improves through use. Keep the shared harness

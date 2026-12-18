@@ -4,6 +4,8 @@ import WebKit
 
 struct Server: Equatable {
     let url: URL
+    static let owner = Server(ownerURL: URL(string: "https://relay.reflexio.ai:9443")!)
+    private init(ownerURL: URL) { self.url = ownerURL }
     var secure: Bool { url.scheme == "https" }
 
     init?(_ input: String) {
@@ -28,7 +30,7 @@ struct Server: Equatable {
     func permits(_ destination: URL) -> Bool {
         destination.scheme == url.scheme && destination.host == url.host &&
             matchesPort(destination.port) && destination.user == nil && destination.password == nil &&
-            ["/pair", "/", ""].contains(destination.path)
+            (self == .owner ? ["/owner", "/", ""] : ["/pair", "/", ""]).contains(destination.path)
     }
 }
 
@@ -73,7 +75,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     init(_ server: Server) {
         self.server = server
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = server == .owner ? .default() : .nonPersistent()
         // Seed the chat preference before its first render, without persisting the paired session.
         let showUsage = UserDefaults.standard.bool(forKey: "showUsageBar")
         config.userContentController.addUserScript(WKUserScript(
@@ -291,6 +293,23 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         """
 
+    func cancelOwnerConnection() {
+        guard server == .owner, loading else { return }
+        fail(String(localized: "Connection cancelled."))
+        browser.stopLoading()
+    }
+
+    func resumeOwner() {
+        guard server == .owner else { return }
+        failure = nil
+        let url = server.url.appendingPathComponent("owner")
+        guard let navigation = browser.load(URLRequest(url: url, timeoutInterval: 20)) else {
+            fail(String(localized: "Couldn’t connect to Reflexio."))
+            return
+        }
+        begin(navigation)
+    }
+
     func connect(invitation: String) {
         var destination = URLComponents(url: server.url.appendingPathComponent("pair"), resolvingAgainstBaseURL: false)
         destination?.fragment = "invite=" + invitation
@@ -384,10 +403,13 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let http = response.response as? HTTPURLResponse,
               let url = http.url, server.permits(url), (200...299).contains(http.statusCode),
               http.mimeType == "text/html" else {
-            fail(String(localized: "The server did not return a Reflexio page. Scan a fresh QR code."))
+            fail(String(localized: "The server did not return a Reflexio page."))
             decisionHandler(.cancel)
             return
         }
+        // Arm the lock before any owner page can persist a device key.
+        // An unreachable host on first launch must still allow retry.
+        if server == .owner { UserDefaults.standard.set(true, forKey: "ownerOpened") }
         decisionHandler(.allow)
     }
 
@@ -395,6 +417,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let navigation, navigation === activeNavigation else { return }
         finishLoading()
         guard let url = webView.url, server.permits(url) else { return }
+        if url.path == "/owner" { ready = true; return }
         if url.path == "/pair" {
             webView.evaluateJavaScript("document.querySelector('#code')?.readOnly === true") { [weak self] valid, _ in
                 guard let self, !self.loading, self.browser.url == url else { return }
@@ -476,7 +499,7 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let connection,
-              let url = connection.browser.url, connection.server.permits(url), url.path != "/pair" else { return }
+              let url = connection.browser.url, connection.server.permits(url), url.path != "/pair", url.path != "/owner" else { return }
         if let position = message.body as? [Double] {
             connection.positionMicrophone(position)
             return

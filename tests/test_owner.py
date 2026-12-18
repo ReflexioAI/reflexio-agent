@@ -1,0 +1,324 @@
+"""Real TLS listener and Chromium WebAuthn ceremonies with disposable credentials."""
+
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+
+@contextmanager
+def service(folder, origin):
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "from reflexio_agent.interfaces.web import serve; serve(0, True, '')",
+        ],
+        env={
+            **os.environ,
+            "REFLEXIO_HOME": str(folder / "profile"),
+            "REFLEXIO_OWNER_ORIGIN": origin,
+            "REFLEXIO_OWNER_TLS": str(folder),
+        },
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as host:
+        try:
+            assert host.stdout
+            link = host.stdout.readline().split()[-1]
+            if os.getenv("REFLEXIO_OWNER_UPLINK"):
+                time.sleep(0.6)
+            yield link
+        finally:
+            host.terminate()
+
+
+def authenticate(page, credential=None):
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    auth = cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+    if credential:
+        cdp.send("WebAuthn.addCredential", {**auth, "credential": credential})
+    return lambda: cdp.send("WebAuthn.getCredentials", auth)["credentials"][0]
+
+
+@pytest.fixture(params=["direct", "relay"])
+def route(request, tmp_path, monkeypatch, endpoint):
+    if request.param == "direct":
+        yield None
+        return
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+    monkeypatch.setenv("REFLEXIO_OWNER_UPLINK", "127.0.0.1:" + port)
+    monkeypatch.setenv("REFLEXIO_OWNER_PORT", "0")
+    for name in ["admission", "uplink-ca"]:
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-keyout",
+                name + "-key.pem",
+                "-out",
+                name + ".pem",
+                "-subj",
+                "/CN=Test",
+                "-addext",
+                "subjectAltName=IP:127.0.0.1",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            check=True,
+        )
+    edge = tmp_path / "edge"
+    edge.mkdir()
+    for src, dst in [
+        ("uplink-ca-key", "key"),
+        ("uplink-ca", "cert"),
+        ("admission", "admission-ca"),
+    ]:
+        shutil.copyfile(tmp_path / (src + ".pem"), edge / (dst + ".pem"))
+    with subprocess.Popen(
+        ["node", "cloud/apps/relay/owner.cjs"],
+        env={
+            **os.environ,
+            "OWNER_TLS": str(edge),
+            "OWNER_UPLINK": port,
+            "OWNER_PORT": endpoint.rsplit(":", 1)[1],
+        },
+    ) as proc:
+        try:
+            yield proc
+        finally:
+            proc.terminate()
+
+
+@pytest.fixture
+def endpoint(monkeypatch):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+    return "https://relay.example.test:" + port
+
+
+@pytest.mark.browser
+def test_owner_access(tmp_path, endpoint, route):
+    origin = endpoint
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-keyout",
+            "key.pem",
+            "-out",
+            "cert.pem",
+            "-subj",
+            "/CN=relay.example.test",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+    )
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
+        )
+        client = browser.new_context(
+            ignore_https_errors=True, viewport={"width": 390, "height": 844}
+        )
+        page = client.new_page()
+        with service(tmp_path, origin) as link:
+            host = browser.new_page(ignore_https_errors=True)
+            host.goto(link)
+            host.locator("#sidebarSettings").click()
+            host.locator("#devicesNav").click()
+            with host.expect_popup(timeout=5000) as popup:
+                host.get_by_text("Create passkey", exact=True).click(timeout=5000)
+            setup = popup.value
+            read = authenticate(setup)
+            setup.locator("#unlock").click()
+            expect(setup).to_have_url(origin + "/")
+            credential = read()
+            authenticate(page, credential)
+            page.goto(origin + "/owner")
+            page.get_by_text("Connect with passkey").click(timeout=5000)
+            expect(page).to_have_url(origin + "/")
+            page.wait_for_function("typeof workspace !== 'undefined' && workspace")
+            assert page.evaluate('async()=> (await api("/devices")).status') == 403
+            assert page.evaluate('async()=> (await api("/models")).status') == 200
+            for path in ["/owner/setup", "/pair", "/local-start", "/device-access", "/sharing"]:
+                assert (
+                    page.evaluate(
+                        """async path => (await api(path, {
+                    method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+                })).status""",
+                        path,
+                    )
+                    == 403
+                )
+            draft = page.get_by_label("Message", exact=True)
+            draft.fill("Hello from my phone")
+            page.get_by_role("button", name="Send", exact=True).click(timeout=8000)
+            expect(
+                page.get_by_text("Offline demo: Hello from my phone", exact=True)
+            ).to_be_visible()
+            draft.fill("Keep this unsent")
+            page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
+        with service(tmp_path, origin) as link:
+            assert page.evaluate('async()=> (await api("/models")).status') == 200
+            page.close()
+            page = client.new_page()
+            page.goto(origin + "/owner")
+            expect(page).to_have_url(origin + "/")
+            expect(page.get_by_label("Message", exact=True)).to_have_value("Keep this unsent")
+            expect(page.get_by_text("Offline demo: Hello from my phone", exact=True)).to_have_count(
+                1
+            )
+            token = page.evaluate("sessionStorage.access")
+            host.goto(link)
+            host.locator("#sidebarSettings").click()
+            host.locator("#devicesNav").click()
+            rows = host.locator("#ownerDevices button")
+            expect(rows).to_have_count(2)
+            rows.last.click()
+            expect(rows).to_have_count(1)
+            assert (
+                page.evaluate(
+                    """async token => (await fetch("/models",{
+                headers:{Authorization:"Bearer "+token}
+            })).status""",
+                    token,
+                )
+                == 401
+            )
+            page.goto(origin + "/owner")
+            expect(page.locator("#unlock")).to_have_text("Connect with passkey", timeout=12000)
+        browser.close()
+
+
+def test_owner_rejections_and_replay(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from fido2.utils import websafe_encode
+
+    from reflexio_agent.interfaces.devices import DevicePresence
+    from reflexio_agent.interfaces.owner import Owner
+
+    devices = DevicePresence()
+    with pytest.raises(ValueError):
+        Owner(tmp_path, "http://insecure.example", devices)
+    owner = Owner(tmp_path, "https://example.test", devices)
+    key = ec.generate_private_key(ec.SECP256R1()).public_key()
+    args = {"key": websafe_encode(key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))}
+    for mode in ("create", "resume", "sign", "unknown"):
+        with pytest.raises(ValueError):
+            owner.begin(dict(args, mode=mode))
+    url = owner.setup()["url"]
+    request = dict(args, mode="create", ticket=url.split("#")[1])
+    nonce = owner.begin(request)["nonce"]
+    with pytest.raises(ValueError):
+        owner.begin(request)
+    with pytest.raises(ValueError):
+        owner.finish({"nonce": nonce, "signature": ""}, "")
+    with pytest.raises(KeyError):
+        owner.finish({"nonce": nonce, "signature": ""}, "")
+    owner.save(credential="test")
+    with pytest.raises(ValueError):
+        owner.setup()
+    with pytest.raises(ValueError):
+        Owner(tmp_path, "https://other.example", devices)
+    token, connection = devices.owner_session()
+    owner.sessions[token] = ("example", 0)
+    assert not owner.active(token)
+    assert not devices.computer_grant("https", connection, token)
+    owner.pending = {str(i): (time.monotonic() + 10,) for i in range(128)}
+    with pytest.raises(ValueError):
+        owner.begin(dict(args, mode="sign"))
+
+
+def test_reset_only_removes_owner_record(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from filelock import FileLock
+
+    from reflexio_agent.configuration.storage import internal
+    from reflexio_agent.interfaces.owner import reset_access
+
+    record = internal(tmp_path, "appearance").parent / "owner.json"
+    note = tmp_path / "notes.md"
+    note.write_text("keep")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    with pytest.raises(SystemExit, match="terminal"):
+        reset_access(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    real = type(record).is_file
+    monkeypatch.setattr(type(record), "is_file", lambda p: str(p) == "/usr/bin/sudo" or real(p))
+    with pytest.raises(SystemExit, match="not configured"):
+        reset_access(tmp_path)
+    record.write_text("{}")
+    with FileLock(internal(tmp_path, "service.lock")), pytest.raises(SystemExit, match="Stop"):
+        reset_access(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt: "no")
+    with pytest.raises(SystemExit, match="Cancelled"):
+        reset_access(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt: "RESET")
+    monkeypatch.setattr(subprocess, "run", lambda args: SimpleNamespace(returncode=1))
+    with pytest.raises(SystemExit, match="authentication failed"):
+        reset_access(tmp_path)
+    assert record.exists()
+    monkeypatch.setattr(subprocess, "run", lambda args: SimpleNamespace(returncode=0))
+    reset_access(tmp_path)
+    assert not record.exists()
+    assert note.read_text() == "keep"
+
+
+def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
+    import asyncio
+
+    from reflexio_agent.interfaces import owner_bridge
+
+    waits = []
+
+    async def unavailable(*args, **kwargs):
+        raise OSError
+
+    async def pause(delay):
+        waits.append(delay)
+        if len(waits) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(asyncio, "open_connection", unavailable)
+    monkeypatch.setattr(asyncio, "sleep", pause)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(owner_bridge.slot("localhost", 0, None, None))
+    assert waits == [1, 2, 4]

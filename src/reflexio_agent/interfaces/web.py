@@ -2,6 +2,7 @@ import base64
 import html
 import json
 import logging
+import os
 import re
 import secrets
 import socket
@@ -362,6 +363,9 @@ def serve(
     themes = ("system", "light", "dark")
     root = home()
     preference = internal(root, "appearance")
+    owner_tls = None
+    owner = None
+    owner_origin = os.environ.get("REFLEXIO_OWNER_ORIGIN")
     chrome = Chrome(root)
     permissions = PermissionRules(root)
     windows = live_window.Windows(permissions)
@@ -414,6 +418,12 @@ def serve(
     }
 
     class Handler(BaseHTTPRequestHandler):
+        remote = False
+
+        @property
+        def registry(self):
+            return owner.devices if self.remote and owner else devices
+
         def log_message(self, format, *args):
             pass
 
@@ -453,6 +463,9 @@ def serve(
             self.wfile.write(body)
 
         def allowed(self):
+            if self.remote:
+                return owner is not None and self.headers.get_all("Host") == [owner.authority]
+
             address, port = self.connection.getsockname()
             host = self.headers.get("Host")
             hosts = {f"{address}:{port}"}
@@ -469,7 +482,7 @@ def serve(
             return network is not None and peer in network
 
         def local(self):
-            return self.connection.getsockname()[0] == "127.0.0.1"
+            return not self.remote and self.connection.getsockname()[0] == "127.0.0.1"
 
         def scheme(self):
             return "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
@@ -477,7 +490,7 @@ def serve(
         def access(self):
             if self.local():
                 return Access.HOST
-            return devices.access(
+            return self.registry.access(
                 self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
             )
 
@@ -486,20 +499,28 @@ def serve(
             return value[7:] if value.startswith("Bearer ") else ""
 
         def authenticated(self):
+            if self.remote:
+                return owner is not None and owner.active(self.bearer())
             if self.local():
                 return self.bearer() in (token, browser_key)
-            return devices.paired(self.scheme(), self.bearer())
+            return self.registry.paired(self.scheme(), self.bearer())
 
         def do_GET(self):
             nonlocal prompt_after
             if not self.allowed():
                 return self.reply(403, {})
             path = urlsplit(self.path).path
+            if self.remote and path in {"/owner", "/pair", "/owner.js"}:
+                if path == "/owner.js":
+                    return self.reply(200, (ui / "owner.js").read_bytes(), "text/javascript")
+                return self.reply(200, (ui / "owner.html").read_bytes(), "text/html; charset=utf-8")
             if re.fullmatch(r"/connection-proof/[a-f0-9]{32}", path):
                 key = (
                     token
                     if self.local()
-                    else devices.proof_key(self.scheme(), self.headers.get("X-Reflexio-Key-ID"))
+                    else self.registry.proof_key(
+                        self.scheme(), self.headers.get("X-Reflexio-Key-ID")
+                    )
                 )
                 if not key:
                     return self.reply(403, {})
@@ -539,6 +560,10 @@ def serve(
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
                     .replace(b"{{theme}}", theme.encode())
                     .replace(b"{{pairing}}", b"browser")
+                    .replace(
+                        b"{{owner_script}}",
+                        b'<script src="/owner.js"></script>' if self.remote else b"",
+                    )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
@@ -558,7 +583,7 @@ def serve(
                     "text/html; charset=utf-8",
                 )
             if not self.authenticated():
-                return self.reply(403, {})
+                return self.reply(401 if self.remote else 403, {})
             access = self.access()
             if path == "/keep-awake":
                 if not access.administer or not awake:
@@ -571,11 +596,15 @@ def serve(
             if path == "/sharing":
                 if not access.administer:
                     return self.reply(403, {})
-                return self.reply(200, sharing_status())
+                return self.reply(
+                    200, {**sharing_status(), **({"owner": owner.status()} if owner else {})}
+                )
             if path == "/devices":
                 if not access.administer:
                     return self.reply(403, {})
-                return self.reply(200, devices.snapshot(self.headers.get("X-Reflexio-Device")))
+                return self.reply(
+                    200, self.registry.snapshot(self.headers.get("X-Reflexio-Device"))
+                )
             if path == "/host":
                 return self.reply(
                     200,
@@ -1093,7 +1122,7 @@ def serve(
             if token and not apple_push.configured():
                 return self.reply(503, {"error": "Apple push is not configured on this server."})
             key = self.headers.get("X-Reflexio-Connection", "")
-            if devices.phone_push(key, token) != token:
+            if self.registry.phone_push(key, token) != token:
                 return self.reply(403, {"error": "Connection expired."})
             return self.reply(200, {})
 
@@ -1196,7 +1225,7 @@ def serve(
 
                     def check_pair():
                         check()
-                        if not devices.paired(scheme, viewer):
+                        if not self.registry.paired(scheme, viewer):
                             raise ValueError("Browser device disconnected.")
                         tab.check_site()
 
@@ -1288,11 +1317,11 @@ def serve(
             access = self.access()
             key = self.headers.get("X-Reflexio-Connection", "")
             scheme = self.scheme()
-            grant = devices.computer_grant(scheme, key, viewer)
+            grant = self.registry.computer_grant(scheme, key, viewer)
 
             def authorized():
                 return access.administer or (
-                    grant is not None and devices.computer_grant(scheme, key, viewer) is grant
+                    grant is not None and self.registry.computer_grant(scheme, key, viewer) is grant
                 )
 
             def report_wait(waiting):
@@ -1302,7 +1331,7 @@ def serve(
                         waiting_unlock.add(s.id)
                     else:
                         waiting_unlock.discard(s.id)
-                if waiting and push and authorized() and devices.phone_push(key) == push:
+                if waiting and push and authorized() and self.registry.phone_push(key) == push:
                     apple_push.send(push, unlock=True)
 
             desktop = DesktopWait(authorized, report_wait)
@@ -1343,7 +1372,7 @@ def serve(
             )
 
             push = (
-                devices.phone_push(key)
+                self.registry.phone_push(key)
                 if capabilities.phone_time and self.scheme() == "https"
                 else ""
             )
@@ -1372,7 +1401,7 @@ def serve(
                         steering.pop(s.id, None)
                         frames.pop(s.id, None)
                     reservation.release()
-                if push and devices.phone_push(key) == push:
+                if push and self.registry.phone_push(key) == push:
                     apple_push.send(push)
                 if not demo and capabilities.task_access and access.administer:
                     with suppress(Exception):
@@ -1576,14 +1605,14 @@ def serve(
                     origin = f"{self.scheme()}://{address}:{port}"
                     if not invites.consume(origin, args["invite"]):
                         return self.reply(410, {})
-                    return self.reply(200, {"access": devices.pair(self.scheme())})
+                    return self.reply(200, {"access": self.registry.pair(self.scheme())})
                 message = args.get("message") if isinstance(args, dict) else None
                 if message is not None:
                     failed_pairs.append(now)
                 elif not isinstance(args, dict) or args.get("code") != code:
                     failed_pairs.append(now)
                     return self.reply(403, {})
-                paired_key = devices.pair(self.scheme())
+                paired_key = self.registry.pair(self.scheme())
             if message is not None:
                 address, port = self.connection.getsockname()
                 return self.reply(
@@ -1714,6 +1743,80 @@ def serve(
                 )
             return self.reply(200, {"text": transcript})
 
+        def owner_action(self, size):
+            assert owner is not None
+            if not 0 < size <= 32768:
+                return self.reply(400, {})
+            args = json.loads(self.rfile.read(size))
+            if self.remote and self.path in {"/owner/begin", "/owner/finish"}:
+                try:
+                    result = owner.exchange(self.path, args, self.headers.get("User-Agent", ""))
+                except Exception:
+                    return self.reply(403, {})
+                return self.reply(200, result)
+            if self.local() and self.authenticated():
+                if self.path == "/owner/setup":
+                    return self.reply(200, owner.setup())
+                if self.path == "/owner/remove":
+                    owner.remove(args["id"])
+                    return self.reply(200, {})
+            return self.reply(403, {})
+
+        def local_start(self, size):
+            if not self.local():
+                return self.reply(403, {})
+            if not 0 < size <= 128:
+                return self.reply(400, {})
+            args = json.loads(self.rfile.read(size))
+            code = args.get("code") if isinstance(args, dict) else None
+            with pairing_lock:
+                now = time.monotonic()
+                failed_launches[:] = [t for t in failed_launches if now - t < 60]
+                if len(failed_launches) >= 5:
+                    return self.reply(429, {})
+                if not isinstance(code, str) or not secrets.compare_digest(
+                    code.encode(), launch_code.encode()
+                ):
+                    failed_launches.append(now)
+                    return self.reply(403, {})
+            return self.reply(200, {"access": browser_key})
+
+        def device_action(self, args):
+            if self.path == "/sharing":
+                if owner:
+                    return self.reply(403, {})
+                if not manage_sharing:
+                    return self.reply(403, {})
+                try:
+                    update_sharing(args)
+                except OSError:
+                    return self.reply(503, {})
+                return self.reply(
+                    200, {**sharing_status(), **({"owner": owner.status()} if owner else {})}
+                )
+            if self.path == "/device-computer":
+                if not mac_apps:
+                    return self.reply(403, {})
+                self.registry.set_computer(args["code"], args["enabled"])
+                return self.reply(200, {})
+            if self.path == "/device-access":
+                self.registry.approve(args["code"], args["enabled"])
+                return self.reply(200, {})
+            if self.path == "/device-presence":
+                state = self.registry.observe(
+                    args.get("id"),
+                    self.headers.get("User-Agent", ""),
+                    self.local(),
+                    ipad=args.get("ipad") is True,
+                    scheme=self.scheme(),
+                    connection=self.headers.get("X-Reflexio-Connection", ""),
+                    bearer="" if self.local() else self.bearer(),
+                )
+                if self.remote:
+                    state.pop("code", None)
+                    state["owner"] = True
+                return self.reply(200, state)
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1726,28 +1829,21 @@ def serve(
                 return self.reply(403, {})
             try:
                 size = int(self.headers["Content-Length"])
+                if owner and self.path in {
+                    "/owner/begin",
+                    "/owner/finish",
+                    "/owner/setup",
+                    "/owner/remove",
+                }:
+                    return self.owner_action(size)
                 if self.path == "/local-start":
-                    if not self.local():
-                        return self.reply(403, {})
-                    if not 0 < size <= 128:
-                        return self.reply(400, {})
-                    args = json.loads(self.rfile.read(size))
-                    code = args.get("code") if isinstance(args, dict) else None
-                    with pairing_lock:
-                        now = time.monotonic()
-                        failed_launches[:] = [t for t in failed_launches if now - t < 60]
-                        if len(failed_launches) >= 5:
-                            return self.reply(429, {})
-                        if not isinstance(code, str) or not secrets.compare_digest(
-                            code.encode(), launch_code.encode()
-                        ):
-                            failed_launches.append(now)
-                            return self.reply(403, {})
-                    return self.reply(200, {"access": browser_key})
+                    return self.local_start(size)
                 if self.path == "/pair":
+                    if self.remote:
+                        return self.reply(403, {})
                     return self.pair_device(size)
                 if not self.authenticated():
-                    return self.reply(403, {})
+                    return self.reply(401 if self.remote else 403, {})
                 if self.path in {"/service/restart", "/service/stop"}:
                     if not self.local() or self.headers.get("Authorization") != "Bearer " + token:
                         return self.reply(403, {})
@@ -1810,33 +1906,13 @@ def serve(
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
                     return self.register_push(args["token"])
-                if self.path == "/sharing":
-                    if not manage_sharing:
-                        return self.reply(403, {})
-                    try:
-                        update_sharing(args)
-                    except OSError:
-                        return self.reply(503, {})
-                    return self.reply(200, sharing_status())
-                if self.path == "/device-computer":
-                    if not mac_apps:
-                        return self.reply(403, {})
-                    devices.set_computer(args["code"], args["enabled"])
-                    return self.reply(200, {})
-                if self.path == "/device-access":
-                    devices.approve(args["code"], args["enabled"])
-                    return self.reply(200, {})
-                if self.path == "/device-presence":
-                    state = devices.observe(
-                        args.get("id"),
-                        self.headers.get("User-Agent", ""),
-                        self.local(),
-                        ipad=args.get("ipad") is True,
-                        scheme=self.scheme(),
-                        connection=self.headers.get("X-Reflexio-Connection", ""),
-                        bearer="" if self.local() else self.bearer(),
-                    )
-                    return self.reply(200, state)
+                if self.path in {
+                    "/sharing",
+                    "/device-access",
+                    "/device-computer",
+                    "/device-presence",
+                }:
+                    return self.device_action(args)
                 if self.path == "/notifications":
                     return self.reply(
                         200, notifications.handle(args, personal_host, pending_decision)
@@ -2089,6 +2165,45 @@ def serve(
         if awake:
             stack.callback(awake.close)
             awake.refresh()
+        if owner_origin:
+            from .owner import Owner, transport
+
+            owner = Owner(preference.parent, owner_origin, DevicePresence())
+            owner_tls = transport(Path(os.environ["REFLEXIO_OWNER_TLS"]))
+
+        if owner:
+
+            class OwnerHandler(Handler):
+                remote = True
+
+            class OwnerServer(LanServer):
+                def verify_request(self, request, client_address):
+                    return True
+
+                def process_request(self, request, client_address):
+                    assert owner_tls is not None
+                    wrapped = owner_tls.wrap_socket(
+                        cast(socket.socket, request),
+                        server_side=True,
+                        do_handshake_on_connect=False,
+                    )
+                    super().process_request(wrapped, client_address)
+
+            binding = os.environ.get("REFLEXIO_OWNER_BIND", "127.0.0.1")
+            listener = stack.enter_context(
+                OwnerServer(
+                    (binding, int(os.environ.get("REFLEXIO_OWNER_PORT", owner.port))), OwnerHandler
+                )
+            )
+            if uplink := os.environ.get("REFLEXIO_OWNER_UPLINK"):
+                from .owner_bridge import bridge
+
+                host, port_text = uplink.rsplit(":", 1)
+                stack.enter_context(
+                    bridge(Path(os.environ["REFLEXIO_OWNER_TLS"]), host, int(port_text), listener)
+                )
+            threading.Thread(target=listener.serve_forever, daemon=True).start()
+            stack.callback(listener.shutdown)
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
         secure_links = []
@@ -2181,12 +2296,12 @@ def serve(
                     f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
                 )
 
-        if manage_sharing and marker.exists():
+        if not owner and manage_sharing and marker.exists():
             try:
                 update_sharing({"action": "enable"})
             except OSError:
                 print("Network sharing unavailable.", flush=True)
-        else:
+        elif not owner:
             start_sharing(listeners)
         record = internal(root, "service.url")
         save_link(record, local_url)

@@ -1,0 +1,243 @@
+"""Single-owner passkey pilot. Only public credentials survive a service restart."""
+
+import hashlib
+import json
+import re
+import secrets
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from fido2.server import Fido2Server, reject_cross_origin
+from fido2.utils import websafe_decode as decode
+from fido2.utils import websafe_encode as encode
+from fido2.webauthn import (
+    AttestedCredentialData,
+    AuthenticationResponse,
+    PublicKeyCredentialRpEntity,
+    PublicKeyCredentialUserEntity,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
+
+from .devices import DevicePresence
+
+
+def reset_access(root: Path):
+    """Local recovery requires a stopped service and fresh administrator verification."""
+    from filelock import FileLock, Timeout
+
+    from reflexio_agent.configuration.storage import internal
+
+    if not sys.stdin.isatty() or not Path("/usr/bin/sudo").is_file():
+        raise SystemExit("Run reset-remote-access from the host administrator's terminal.")
+    try:
+        with FileLock(internal(root, "service.lock"), timeout=0):
+            record = internal(root, "appearance").parent / "owner.json"
+            if not record.exists():
+                raise SystemExit("Remote access is not configured.")
+            if (
+                input(
+                    "Disconnect every device and remove the owner passkey? Type RESET to confirm: "
+                )
+                != "RESET"
+            ):
+                raise SystemExit("Cancelled.")
+            # Validate only. No program or shell is launched with elevated rights.
+            if subprocess.run(["/usr/bin/sudo", "-k", "-v"]).returncode:
+                raise SystemExit("Administrator authentication failed.")
+            record.unlink()
+    except Timeout:
+        raise SystemExit("Stop the Reflexio service before resetting remote access.") from None
+
+
+class Owner:
+    def __init__(self, directory: Path, origin: str, devices: DevicePresence):
+        url = urlsplit(origin)
+        if not url.hostname or not re.fullmatch(r"https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?", origin):
+            raise ValueError("Expected an HTTPS origin with a DNS hostname")
+        self.origin = origin
+        self.authority = url.netloc
+        self.port = url.port or 443
+        self.devices = devices
+        self.lock = threading.RLock()
+        self.pending: dict[str, tuple] = {}
+        self.sessions: dict[str, tuple[str, float]] = {}
+        self.ticket = ""
+        self.deadline = 0.0
+        self.file = directory / "owner.json"
+        self.fido = Fido2Server(
+            PublicKeyCredentialRpEntity(id=url.hostname, name="Reflexio"),
+            verify_origin=lambda actual: actual == self.origin,
+            verify_top_origin=reject_cross_origin,
+        )
+        self.record = (
+            json.loads(self.file.read_text())
+            if self.file.exists()
+            else {"id": secrets.token_hex(16), "origin": origin, "devices": {}}
+        )
+        if self.record["origin"] != origin:
+            raise ValueError("The registered Reflexio origin changed")
+
+    def save(self, **changes):
+        updated = {**self.record, **changes}
+        with NamedTemporaryFile(dir=self.file.parent, delete=False) as tmp:
+            tmp.write(json.dumps(updated).encode())
+        Path(tmp.name).replace(self.file)
+        self.record = updated
+
+    def status(self):
+        with self.lock:
+            return dict(
+                origin=self.origin,
+                registered="credential" in self.record,
+                devices=[
+                    dict(id=k, name=v["name"], seen=v["seen"])
+                    for k, v in self.record["devices"].items()
+                ],
+            )
+
+    def setup(self):
+        with self.lock:
+            if "credential" in self.record:
+                raise ValueError
+            self.pending.clear()
+            self.ticket = secrets.token_urlsafe(32)
+            self.deadline = time.monotonic() + 120
+            return {"url": self.origin + "/owner#" + self.ticket}
+
+    def remove(self, identity):
+        with self.lock:
+            known = self.record["devices"].copy()
+            del known[identity]
+            self.save(devices=known)
+            for access, (device, _) in list(self.sessions.items()):
+                if device == identity:
+                    self.drop(access)
+
+    def drop(self, access):
+        self.sessions.pop(access)
+        self.devices.forget_owner(access)
+
+    def active(self, access):
+        with self.lock:
+            if access not in self.sessions:
+                return False
+            if self.sessions[access][1] <= time.monotonic():
+                self.drop(access)
+                return False
+            return self.devices.paired("https", access)
+
+    def begin(self, args):
+        now = time.monotonic()
+        self.pending = {k: v for k, v in self.pending.items() if v[0] > now}
+        if len(self.pending) >= 128:
+            raise ValueError
+        key = decode(args["key"])
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), key)
+        identity = hashlib.sha256(key).hexdigest()
+        mode = args["mode"]
+        uv = UserVerificationRequirement.REQUIRED
+        handle = bytes.fromhex(self.record["id"])
+        state = None
+        if mode == "create":
+            if (
+                not self.ticket
+                or now >= self.deadline
+                or not secrets.compare_digest(self.ticket, args["ticket"])
+            ):
+                raise ValueError
+            self.ticket = ""
+            options, state = self.fido.register_begin(
+                PublicKeyCredentialUserEntity(
+                    id=handle, name="Owner", display_name="Reflexio owner"
+                ),
+                resident_key_requirement=ResidentKeyRequirement.REQUIRED,
+                user_verification=uv,
+            )
+        elif mode == "sign":
+            if "credential" not in self.record:
+                raise ValueError
+            options, state = self.fido.authenticate_begin(user_verification=uv)
+        elif mode == "resume" and identity in self.record["devices"]:
+            options = {}
+        else:
+            raise ValueError
+        nonce = secrets.token_urlsafe(32)
+        self.pending[nonce] = (now + 120, mode, key, identity, state)
+        return {"nonce": nonce, **dict(options)}
+
+    def finish(self, args, agent):
+        expiry, mode, key, identity, state = self.pending.pop(args["nonce"])
+        if expiry <= time.monotonic():
+            raise ValueError
+        signature = decode(args["signature"])
+        if len(signature) != 64:
+            raise ValueError
+        public = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), key)
+        public.verify(
+            encode_dss_signature(
+                int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big")
+            ),
+            ("Reflexio device v1 " + self.origin + " " + args["nonce"]).encode(),
+            ec.ECDSA(hashes.SHA256()),
+        )
+        known = self.record["devices"].copy()
+        changes = {}
+        if mode == "create":
+            if "credential" in self.record:
+                raise ValueError
+            credential = self.fido.register_complete(state, args["response"]).credential_data
+            if credential is None:
+                raise ValueError
+            changes["credential"] = encode(credential)
+        elif mode == "sign":
+            response = AuthenticationResponse.from_dict(args["response"])
+            if response.response.user_handle != bytes.fromhex(self.record["id"]):
+                raise ValueError
+            self.fido.authenticate_complete(
+                state, [AttestedCredentialData(decode(self.record["credential"]))], response
+            )
+        elif identity not in known:
+            raise ValueError
+        if identity not in known and len(known) >= 32:
+            raise ValueError
+        name = next(
+            (
+                s
+                for s in ("iPhone", "iPad", "Windows", "Android", "Macintosh", "Linux")
+                if s in agent
+            ),
+            "Browser",
+        )
+        known[identity] = {"name": name, "seen": int(time.time())}
+        self.save(devices=known, **changes)
+        for token, (_, deadline) in list(self.sessions.items()):
+            if deadline <= time.monotonic():
+                self.drop(token)
+        if len(self.sessions) >= 96:
+            self.drop(next(iter(self.sessions)))
+        access, connection = self.devices.owner_session()
+        self.sessions[access] = (identity, time.monotonic() + 900)
+        return dict(access=access, connection=connection)
+
+    def exchange(self, path, args, agent):
+        with self.lock:
+            if path == "/owner/begin":
+                return self.begin(args)
+            return self.finish(args, agent)
+
+
+def transport(folder: Path):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    context.load_cert_chain(folder / "cert.pem", folder / "key.pem", password=lambda: "")
+    return context

@@ -52,6 +52,27 @@ final class ReflexioTests: XCTestCase {
         XCTAssertNotNil(PhoneAlert.proposal(["kind": "reminder", "title": "Read", "at": ""]))
     }
 
+    @MainActor func testCancelOwnerConnection() {
+        let connection = Connection(.owner)
+        connection.resumeOwner()
+        XCTAssertTrue(connection.loading)
+        connection.cancelOwnerConnection()
+        XCTAssertFalse(connection.loading)
+        XCTAssertNotNil(connection.failure)
+        connection.resumeOwner()
+        XCTAssertNil(connection.failure)
+        connection.cancelOwnerConnection()
+    }
+
+    func testOwnerOrigin() {
+        let host = Server.owner
+        XCTAssertTrue(host.permits(host.url.appendingPathComponent("owner")))
+        XCTAssertFalse(host.permits(URL(string: "https://relay.reflexio.ai/owner")!))
+        XCTAssertFalse(host.permits(URL(string: "https://other.example.com:9443/owner")!))
+        XCTAssertFalse(host.permits(host.url.appendingPathComponent("pair")))
+        XCTAssertNil(Server(host.url.absoluteString))
+    }
+
     func testPairingLink() throws {
         let token = "012345." + String(repeating: "a", count: 32)
         let target = "http://192.168.1.4:8765/pair#invite="

@@ -46,6 +46,7 @@ dependencies = [
     # Darwin 23 is macOS 14. uv leaves the kernel release empty for the macOS 14 cross-build.
     "mlx-audio==0.6.12 ; sys_platform == 'darwin' and platform_machine == 'arm64' and python_version < '3.15' and (platform_release >= '23' or platform_release == '')",
     "webrtcvad-wheels>=2.0.14",
+    "fido2>=2.3,<3",
 ]
 
 [project.scripts]
