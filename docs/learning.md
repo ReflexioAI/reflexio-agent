@@ -21,7 +21,9 @@ These are examples. The model can decline to save a one-off task or produce an i
 3. Reflexio can learn immediately. With remaining model budget, the host can also check one eligible saved revision after a reply, up to once per day per chat. The check runs when you chat. It does no work while the service is stopped or the chat is idle.
 4. Use `/tune` to request a review now. It can evaluate up to three existing entries with fresh evidence. Repeating the command without new evidence should leave them unchanged.
 
-Automatic tuning skips entries with no matching learning history. An ordinary follow-up may miss the automatic feedback filter. A direct `/tune` bypasses that filter. It still needs evidence for the selected revision. It cannot create a new capability.
+Automatic tuning skips entries with no matching learning history. An ordinary follow-up may miss the automatic feedback filter. A direct `/tune` bypasses that filter. It still needs evidence for the selected revision. It cannot create a new capability. A failed automatic attempt counts toward the daily limit. You can still use `/tune` immediately.
+
+For a specific correction, name the entry. For example, “Update the count-csv tool to skip archived files.” A general “Next time…” instruction can be interpreted as a standing rule. To forget a whole memory, use a direct request such as “Please forget my garden format.” Ambiguous deletion requests can be declined.
 
 ## Inspect or reverse a change
 

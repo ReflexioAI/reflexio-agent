@@ -194,6 +194,11 @@ def apply(identity, *, restore_activity=None, verified=None):
         item = json.loads(original)
         if verified is not None and verified != item:
             raise ValueError("Draft changed during verification")
+        if verified is not None and item["kind"] == "tools":
+            # A JSON or standalone tool may have appeared while replay was running.
+            from reflexio_agent.tools.reusable import available
+
+            available(item["name"])
         # Only executable drafts use this flag for manual application. Skills
         # and specialists reserve it for automatic revision tracking.
         mark = item["kind"] in ("tools", "workflows") and not item.get("installed")

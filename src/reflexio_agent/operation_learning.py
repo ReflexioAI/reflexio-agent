@@ -155,7 +155,8 @@ def pending():
                 and not item.get("installed")
                 and item.get("kind") in KINDS
                 and isinstance(item.get("name"), str)
-                and isinstance(item.get("body"), str)
+                and "body" in item
+                and (item["body"] is None or isinstance(item["body"], str))
             ):
                 yield item
         except (OSError, ValueError):
@@ -169,7 +170,7 @@ def context(catalog, query):
         kind = "workflows" if row["call"] == "workflow" else "tools"
         rows[kind, row["name"]] = " ".join([row["description"], *row["parameters"]])
     for item in pending():
-        rows["pending/" + item["kind"], item["name"]] = item["body"][:480]
+        rows["pending/" + item["kind"], item["name"]] = (item["body"] or "Removal")[:480]
     if len(rows) > 16:
         ranked = Catalog.rank(rows, query)
         rows = {(k, n): rows[k, n] for k, n, _ in ranked[:16]}
@@ -339,7 +340,8 @@ def stage(item, evidence, repeats, catalog):
     previous = catalog.entries.get((kind, name))
     if previous is not None:
         # Only a directly requested revision may replace an existing operation.
-        if name not in item["quote"]:
+        name_pattern = r"[ -]+".join(map(re.escape, name.split("-")))
+        if not re.search(rf"(?<![\w-]){name_pattern}(?![\w-])", item["quote"], re.I):
             return None
         return _replacement(
             kind, name, body, [*sources, *(repeats[k]["prior"] for k in cited)], digest(previous)
@@ -350,7 +352,7 @@ def stage(item, evidence, repeats, catalog):
         if target(kind, name).exists():
             return None
         if any(
-            p["kind"] == kind and (p["name"] == name or p["body"].strip() == body.strip())
+            p["kind"] == kind and (p["name"] == name or (p["body"] or "").strip() == body.strip())
             for p in pending()
         ):
             return None

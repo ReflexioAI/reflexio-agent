@@ -8,7 +8,8 @@ import yaml
 
 from reflexio_agent import memory, tuning
 from reflexio_agent import operation_learning as operations
-from reflexio_agent.components import learned_revision, undone_since
+from reflexio_agent.components import digest, learned_revision, undone_since
+from reflexio_agent.context import Catalog
 from reflexio_agent.skills import learning as skills
 from reflexio_agent.subagents import library
 
@@ -171,10 +172,12 @@ def _apply(
 
     if offline and key not in existing and kind == "memory":
         raise ValueError("Tuning requires an existing memory")
-    quote = item.get("quote")
-    if item["body"] and isinstance(quote, str) and (requested := REQUESTED_KIND.search(quote)):
-        if kind == "memory" or requested[1].lower() != "skill":
-            raise ValueError("The user requested a different capability")
+    if item["body"]:
+        for source in sources:
+            row = evidence[source]
+            if row["kind"] == "user" and (requested := REQUESTED_KIND.search(row["data"])):
+                if kind == "memory" or requested[1].lower() != "skill":
+                    raise ValueError("The user requested a different capability")
     if kind == "memory":
         return memory.save_change(name, item["body"], sources, evidence, existing)
     return skills.stage_change(
@@ -200,21 +203,19 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
     # Keep specialist context separate so it cannot evict skills or memory.
     used = {e["data"]["name"] for e in evidence if e["kind"] == "specialist_used"}
     remaining = 12000
-    roles = [
-        key
-        for key in catalog.entries
-        if key[0] == "subagents" and (key[1] in used or key[1] in query.casefold())
-    ]
-    for key in sorted(roles, key=lambda k: (k[1] not in query.casefold(), k[1] not in used)):
+    roles = {k: b for k, b in catalog.entries.items() if k[0] == "subagents"}
+    direct = [k for k in roles if k[1] in used or k[1] in query.casefold()]
+    specialist = bool(
+        used or direct or re.search(r"specialist|sub.?agent|delegate|助手|专家|代理", query, re.I)
+    )
+    related = Catalog.rank(roles, query)[:8] if specialist and roles else []
+    for key in dict.fromkeys([*direct, *((k, n) for k, n, _ in related)]):
         body = catalog.entries[key]
         size = len(body) + len(key[1]) + 10
         if size <= remaining:
             existing[key] = body
             remaining -= size
     repeats = {e["id"]: repeats[e["id"]] for e in evidence if repeats and e["id"] in repeats}
-    specialist = bool(
-        used or roles or re.search(r"specialist|sub.?agent|delegate|助手|专家|代理", query, re.I)
-    )
     inventory = operations.context(catalog, query) if repeats else {}
     extra = ""
     if specialist:
@@ -276,14 +277,14 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
             raise InvalidLearningResponse("Missing operation evidence.")
     # Executable and role changes receive an extra safety check. Do not let
     # either veto unrelated facts, skills or another kind's independent work.
-    roles = [c for c in changes if isinstance(c, dict) and c.get("kind") == "subagents"]
-    changes = [c for c in changes if c not in roles]
-    if roles and (specialist or not changes):
+    specialists = [c for c in changes if isinstance(c, dict) and c.get("kind") == "subagents"]
+    changes = [c for c in changes if c not in specialists]
+    if specialists and (specialist or not changes):
         if not specialist:
             raise InvalidLearningResponse("No specialist evidence")
         changes.extend(
             operations.review(
-                roles,
+                specialists,
                 requests,
                 transcript,
                 {n: b for (k, n), b in existing.items() if k == "subagents"},
@@ -366,6 +367,8 @@ def extract(
                 continue
             accepted = True
             if offline:
+                if item["kind"] == "memory" and candidate:
+                    item["_checked"]["after"] = digest(item["body"])
                 requests.event("tuning_checked", item["_checked"])
             if candidate is not None:
                 claimed.add((item["kind"], item["name"]))

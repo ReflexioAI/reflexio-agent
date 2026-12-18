@@ -922,9 +922,9 @@ def run(
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.
-                    evidence = previous_roles + [
-                        e for e in session.events() if e["run"] == identity
-                    ]
+                    journal = session.events()
+                    current = [e for e in journal if e["run"] == identity]
+                    evidence = previous_roles + current
                     repeats = operation_learning.repeated(
                         history, evidence, clean(env.examples), env.temporary_tools
                     )
@@ -947,7 +947,17 @@ def run(
                         ids = []
                     for change in ids:
                         if "proposal" in change and env.outcomes:
-                            saved = verified_learning.activate(change["proposal"], env, evidence)
+                            try:
+                                saved = verified_learning.activate(
+                                    change["proposal"], env, evidence
+                                )
+                            except InterruptedError:
+                                raise
+                            except (OSError, ValueError, Timeout) as exc:
+                                report_learning_error(
+                                    f"Could not install draft: {type(exc).__name__}."
+                                )
+                                continue
                             if saved:
                                 change["installed"] = saved["kind"] + "/" + saved["name"]
                     if ids:
@@ -960,8 +970,14 @@ def run(
                     ):
                         # Background jobs can run after another turn starts. Never take
                         # feedback or use receipts from beyond our own turn.
+                        # A previous job can write its cursor after this turn began.
+                        markers = [
+                            e
+                            for e in journal
+                            if e["kind"] in tuning.MARKERS and e["seq"] > history[-1]["seq"]
+                        ]
                         tuned = extract(
-                            history + evidence[len(previous_roles) :],
+                            history + current + markers,
                             requests,
                             Catalog.load(),
                             offline=True,

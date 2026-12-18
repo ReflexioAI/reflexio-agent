@@ -30,5 +30,21 @@ def save_change(name, body, sources, evidence, existing):
     previous = existing.get(key)
     if previous == body:
         return None
+    if body is None:
+        # A model can quote "forget my pets" from "do not forget my pets".
+        # Require a whole request naming this topic or its entire saved fact.
+        subjects = {name, name.replace("-", " "), previous.strip().rstrip(".").casefold()}
+        if not any(
+            (
+                match := re.fullmatch(
+                    r"(?:please )?(?:forget|delete|remove) (?:(?:the|my) )?"
+                    r"(?:memory (?:about |of )?)?(.+?)[.!]?",
+                    evidence[source]["data"].strip().casefold(),
+                )
+            )
+            and match[1] in subjects
+            for source in sources
+        ):
+            raise ValueError("Need an explicit request to forget the entire memory")
     save_memory(name, body, digest(previous))
     return {"memory": name, "removed": body is None}

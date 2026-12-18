@@ -12,6 +12,7 @@ from reflexio_agent import verified_learning as verify
 from reflexio_agent.components import (
     apply,
     digest,
+    install_learned,
     managed,
     propose,
     save_memory,
@@ -152,8 +153,11 @@ def test_bad_tuning_does_not_replace_current(session, invalid):
     assert target("tools", "audit").read_text() == SCRIPT
 
 
-def test_named_removal_is_reversible(session):
-    req, item = cycle(session, quote="Please remove audit from the library.")
+@pytest.mark.parametrize(
+    "quote", ["Please remove audit from the library.", "Please delete audit now"]
+)
+def test_named_removal_is_reversible(session, quote):
+    req, item = cycle(session, quote=quote)
     item["body"] = None
     (change,) = run(session, req)
     apply(change["proposal"])
@@ -274,7 +278,15 @@ def test_operation_request_cannot_become_text(session, kind, q):
     req = Mock(left=1)
     body = "---\nname: sort-sum\ndescription: Sort numbers\n---\nRun a workflow."
     req.ask.return_value = {
-        "changes": [dict(kind=kind, name="sort-sum", body=body, quote=q, sources=["e1"])]
+        "changes": [
+            dict(
+                kind=kind,
+                name="sort-sum",
+                body=body,
+                quote=q[-12:] if kind == "skills" else None,
+                sources=["e1"],
+            )
+        ]
     }
     with pytest.raises(InvalidLearningResponse):
         extract([row], req, Catalog.load())
@@ -302,16 +314,149 @@ def test_no_unrelated_evidence_or_inactivity_removal(session):
 
 
 def test_update_requires_name_and_keeps_old_revision(session):
-    learned()
+    apply(propose("tools", "count-files", SCRIPT, ["proof"], turn=1))
     evidence = {
         "r": {"data": {"operation": "hash"}, "kind": "tool_result"},
-        "u": {"kind": "user", "data": "Please update audit to count lines."},
+        "u": {"kind": "user", "data": "Please update Count Files to count lines."},
     }
-    item = dict(kind="tools", name="audit", sources=["u", "r"], quote="count lines", body="wc -l")
+    item = dict(
+        kind="tools", name="Count Files", sources=["u", "r"], quote="count lines", body="wc -l"
+    )
     repeats = {"r": {"prior": "old"}}
     catalog = Catalog.load()
     assert not operation_learning.stage(item, evidence, repeats, catalog)
     item["quote"] = evidence["u"]["data"]
     change = operation_learning.stage(item, evidence, repeats, catalog)
     assert change and json.loads(show(change["proposal"]))["base"] == digest(SCRIPT)
-    assert target("tools", "audit").read_text() == SCRIPT
+    assert target("tools", "count-files").read_text() == SCRIPT
+
+
+def test_memory_deletion_needs_affirmative_request(session):
+    save_memory("pets", "Two cats", None)
+    session.add("r", "memory_used", dict(name="pets", revision=digest("Two cats")))
+    session.add("r", "finished", "complete")
+    user = session.add("f", "user", "Please do not forget my pets.")
+    req = Mock(left=1)
+    req.event = lambda k, d: session.add("job", k, d)
+    item = dict(kind="memory", name="pets", body=None, sources=[user["id"]], quote="forget my pets")
+    req.ask.return_value = {"changes": [item]}
+    with pytest.raises(InvalidLearningResponse):
+        run(session, req)
+    assert target("memory", "pets").read_text() == "Two cats"
+    assert not run(session, req)
+    assert req.ask.call_count == 1
+    confirm = session.add("g", "user", "Please forget my pets.")
+    item.update(sources=[confirm["id"]], quote=confirm["data"])
+    assert run(session, req, False)[0]["removed"]
+
+
+def test_manual_memory_tuning_tracks_result_and_isolates_invalid_target(session):
+    for name in ("cats", "dogs"):
+        save_memory(name, name, None)
+    user = session.add("r", "user", "I have three cats and two dogs")
+    req = Mock(left=3)
+    req.event = lambda k, d: session.add("job", k, d)
+
+    def respond(messages, purpose):
+        if "memory/dogs" in messages[1]["content"]:
+            return {"changes": [{"wrong": True}]}
+        return {
+            "changes": [dict(kind="memory", name="cats", body="Three cats", sources=[user["id"]])]
+        }
+
+    req.ask.side_effect = respond
+    assert run(session, req, False) == [dict(memory="cats", removed=False)]
+    assert req.ask.call_count == 2
+    req.ask.side_effect = None
+    req.ask.return_value = {"changes": []}
+    assert not run(session, req, False)
+    assert req.ask.call_count == 3
+    assert "memory/dogs" in req.ask.call_args.args[0][1]["content"]
+
+
+def test_role_retrieval_and_revision_review(session):
+    body = "Verify invoice totals."
+    install_learned("subagents", "audit", body, ["use"], None, 1, None)
+    user = session.add("r", "user", "Create a specialist to verify invoice totals")
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    extract([user], req, Catalog.load())
+    assert body in req.ask.call_args.args[0][1]["content"]
+    use = session.add("r", "specialist_used", dict(name="audit", revision=digest(body)))
+    session.add("r", "finished", "complete")
+    correction = session.add("f", "user", "Next time verify rounding.")
+    item = dict(
+        kind="subagents",
+        name="audit",
+        body=body + " Verify rounding.",
+        sources=[use["id"], correction["id"]],
+        quote=correction["data"],
+    )
+    req.ask.side_effect = [{"changes": [item]}, {"keep": []}]
+    with pytest.raises(InvalidLearningResponse):
+        run(session, req)
+    assert req.ask.call_args.args[1] == "capability_review"
+    assert target("subagents", "audit").read_text() == body
+
+
+def test_cannot_override_new_json_tool_during_replay(session):
+    draft = propose("tools", "counter", SCRIPT, ["e"], turn=1)
+    operation_learning.reusable.save("counter", {"counter": {"url": "example"}})
+    with pytest.raises(ValueError, match="already exists"):
+        apply(draft, verified=json.loads(show(draft)))
+    assert not target("tools", "counter").exists()
+
+
+def test_removal_drafts_are_pending(session):
+    req, item = cycle(session, quote="Please remove audit from the library.")
+    item["body"] = None
+    run(session, req)
+    evidence = {e["id"]: e for e in session.events()}
+    assert not operation_learning.revise(item, evidence, SCRIPT)
+    assert operation_learning.context(Catalog.load(), "audit")["pending/tools/audit"] == "Removal"
+    assert len(list(operation_learning.pending())) == 1
+
+
+def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch):
+    from reflexio_agent.core import engine
+
+    cycle(session)
+    session.set_title("Test")
+    jobs = []
+    calls = []
+
+    def invoke(env, message, context):
+        env.outcomes["test"] = "output"
+        return "OK"
+
+    def ask(self, messages, purpose, **kwargs):
+        if purpose == "search_rewrite":
+            return {"query": "audit"}
+        if purpose == "tune":
+            calls.append(messages)
+        return {"changes": []}
+
+    def simulate(*args, **kwargs):
+        if kwargs.get("automatic"):
+            return extract(*args, **kwargs)
+        return [{"proposal": "draft"}, {"memory": "fruit", "removed": False}]
+
+    monkeypatch.setattr(engine, "invoke", invoke)
+    monkeypatch.setattr(engine, "extract", simulate)
+    monkeypatch.setattr(engine.Requests, "ask", ask)
+    monkeypatch.setattr(verify, "activate", Mock(side_effect=ValueError))
+    for text in ("First", "Later"):
+        engine.run(
+            session,
+            text,
+            secret="example",
+            capabilities=engine.Capabilities(manage_tools=True),
+            learning_worker=SimpleNamespace(submit=jobs.append),
+            config=engine.settings({"provider": "openai", "base_url": "http://localhost:1234/v1"}),
+        )
+    assert len(jobs) == 2
+    for job in jobs:
+        job()
+    assert len(calls) == 1 and "Later" not in str(calls)
+    for kind in ("memory_updated", "candidates", "learning_error"):
+        assert len([e for e in session.events() if e["kind"] == kind]) == 2
