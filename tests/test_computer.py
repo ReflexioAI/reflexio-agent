@@ -18,6 +18,8 @@ def test_spoken_confirmation_only_for_voice_chat():
     voice = Capabilities(spoken_reply=True)
     instruction = "Companion is reading your reply aloud"
     assert instruction in build_system_prompt([], voice)
+    assert "sound-alike" in build_system_prompt([], voice)
+    assert "sound-alike" not in build_system_prompt([], Capabilities())
     assert instruction not in build_system_prompt([], voice.delegated())
     assert instruction not in build_system_prompt([], Capabilities())
 
@@ -1578,6 +1580,7 @@ def test_companion_only_exposes_native_control(tmp_path):
 
     caps = Capabilities(companion=Mock(), app_access=True, spoken_reply=True)
     assert "Reflexio Companion" in build_system_prompt([], caps)
+    assert "sound-alike" in build_system_prompt([], caps)
     session = SimpleNamespace(path=tmp_path, id="test")
     env = Environment(
         session, Mock(), Mock(), Mock(), Mock(), capabilities=caps, workspace=tmp_path

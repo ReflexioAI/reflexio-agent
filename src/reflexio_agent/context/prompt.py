@@ -7,6 +7,12 @@ from reflexio_agent.tools.browser import display_available
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.reusable import PUBLIC_ENDPOINTS
 
+VOICE_CORRECTIONS = (
+    " Voice transcripts can contain sound-alike words. Interpret corrections in light of the "
+    "last question. If a correction sounds like an unrelated task or the target remains "
+    "ambiguous, ask one short question naming both possibilities before acting."
+)
+
 
 def build_system_prompt(browser_origins, capabilities: Capabilities):
     html_preview = capabilities.html_preview
@@ -31,6 +37,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "Respect denials, screen locks and user corrections. Never bypass app permissions. "
             "Verify visible outcomes before claiming success. Do not repeat uncertain actions. "
             "Speak concisely, without markup. Keep text written in the app complete."
+            + VOICE_CORRECTIONS
         )
     system = resources.joinpath("context", "system.md").read_text(encoding="utf-8").strip()
     tools = resources.joinpath("tools", "contracts.md").read_text(encoding="utf-8").strip()
@@ -212,9 +219,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "\nCompanion is reading your reply aloud. For actions, give one short spoken "
             "confirmation of the verified result or the blocker. Avoid reading back what "
             "you just wrote unless asked. Keep requested document content complete."
-            " Voice transcripts can contain sound-alike words. Interpret corrections in "
-            "light of the last question. If a correction sounds like an unrelated task "
-            "or the target remains ambiguous, confirm the intended target before acting."
+            + VOICE_CORRECTIONS
         )
     if capabilities.phone_time:
         stable += f"\niPhone local time {capabilities.phone_time}."
