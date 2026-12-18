@@ -341,3 +341,11 @@ In General settings, place a collapsed About section below the normal controls.
 Show the native client name, release, build and short Git revision. Use the
 installed bundle as the source, even when another machine serves the chat.
 Keep the same information accessible before pairing on the phone.
+
+### Mac updates
+
+Show transferred bytes and a determinate progress bar during network transfers.
+Use a separate indeterminate state for preparation and verification. Closing
+the panel leaves the transfer running. A background completion must not take
+focus or restart a running app. Offer **Later** and **Restart Now**, with the
+safe choice focused. Keep the prepared update available after a busy response.

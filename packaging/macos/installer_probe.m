@@ -4,7 +4,7 @@
 
 @interface NSObject (InstallerProbe)
 + (id)shipItJobDictionary;
-- (id)subscribeNext:(void (^)(id))block;
+- (id)subscribeNext:(void (^)(id))block error:(void (^)(NSError *))error;
 @end
 
 int main(int argc, char **argv) {
@@ -42,8 +42,8 @@ int main(int argc, char **argv) {
             expected[@"ProcessType"] = @"Interactive";
             [[launcher shipItJobDictionary] subscribeNext:^(NSDictionary *actual) {
                 exit([expected isEqual:actual] ? 0 : 6);
-            }];
-        }];
+            } error:^(NSError *error) { NSLog(@"%@", error); exit(10); }];
+        } error:^(NSError *error) { NSLog(@"%@", error); exit(11); }];
         [[NSRunLoop currentRunLoop] run];
     }
     return 7;
