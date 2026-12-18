@@ -75,7 +75,10 @@ if (home() / "test-prompts").exists():
     def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)
         try:
-            if action == "computer":
+            if action == "gmail":
+                capabilities.browser_prompt(action, {"account": target, "thread": "abc123456789"},
+                                            lambda: None, None)
+            elif action == "computer":
                 details = {"app": target, "operation": "click", "requires_grant": True}
                 guard = capabilities.browser_prompt(action, details, lambda: None, None)
                 guard()
@@ -614,6 +617,48 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     assert host.post("/browser-decision", json={**decision, "allow": False}).is_success
     rules = host.post("/access-rules", json={"group": "apps"}).json()
     assert not rules["mac_all"] and not rules["has_sessions"]
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_gmail_approval_bound_to_pending_account_and_scope(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    session = host.post("/new", json={}).json()
+    account = "owner@example.org"
+
+    def request(text):
+        assert host.post("/send", json={"id": session, "text": text}).is_success
+        prompt = wait_for(
+            lambda: host.get("/" + session, headers={"X-Reflexio-Render": "markdown"}).json(),
+            lambda rows: rows and rows[-1]["kind"] == "browser_request",
+        )[-1]
+        return {"id": session, "token": prompt["data"]["token"], "allow": True}
+
+    def answer(**change):
+        return host.post("/browser-decision", json={**pending, **change}).status_code
+
+    pending = request("gmail " + account)
+    assert answer(scope="gmail_session", allow=False) == 400
+    assert answer(scope="gmail_all", token="expired") == 409
+    assert answer(scope="gmail_session", remember=True) == 409
+    for scope in ["turn", "always", "conversation", "mac_all"]:
+        assert answer(scope=scope) == 409
+    rules = PermissionRules(tmp_path)
+    assert not rules.gmail_allowed(session, account)
+    assert answer(scope="gmail_session", account="forged@example.org") == 200
+    assert answer(scope="gmail_all") == 409
+    assert rules.gmail_allowed(session, account)
+    assert not rules.gmail_allowed(session, "forged@example.org")
+    assert not rules.gmail_allowed("other", account)
+    wait_for(lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant")
+    pending = request("allow https://store.example")
+    assert answer(scope="gmail_all") == 409
+    assert answer(allow=False) == 200
+    wait_for(lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant")
+    for invalid in [{"revoke_gmail": 1}, {"revoke_gmail": account, "decision": "allow"}]:
+        assert host.post("/access-rules", json={"group": "personal", **invalid}).status_code == 400
+    assert host.post("/session-action", json={"id": session, "action": "delete"}).is_success
+    assert not rules.gmail_allowed(session, account)
 
 
 @pytest.mark.parametrize("host", ["prompts"], indirect=True)

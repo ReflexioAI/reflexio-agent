@@ -753,6 +753,9 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 }
 #terminalJobs:has(+ #hostApproval:not([hidden])) { max-height: 14dvh; }
 .host-actions button:first-child { background: var(--primary); color: var(--on-primary); }
+.gmail-request { margin-block: .25rem; font-size: .875rem; }
+.gmail-request summary { width: fit-content; color: var(--subtle); }
+.gmail-request p { padding-block: .25rem; unicode-bidi: plaintext; }
 
 .segmented { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .settings-page .segmented label { position: relative; margin: 0; }

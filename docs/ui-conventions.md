@@ -132,6 +132,13 @@ the filter each time the dialog opens. Fall back to All when the page has no
 available filter. Keep the query when switching filters. Leave `/` available
 for text entry, chat commands and dialog controls.
 
+### Chat approvals
+
+For repeatable access, name the resource and what the provider receives.
+Offer the current session first, then all sessions, then **Decline**. Keep
+the exact request inspectable and provide a way to revoke saved access in
+Settings. A read approval never authorizes a send or edit.
+
 ### Device permissions
 
 Offer Computer Use separately on eligible HTTPS workspace connections.

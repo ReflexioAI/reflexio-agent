@@ -806,7 +806,8 @@ def serve(
                                 }
                             )
                         if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] not in {"personal", "computer"} or access.administer
+                            pending["action"] not in {"personal", "computer", "gmail"}
+                            or access.administer
                         ):
                             rows.append(
                                 {
@@ -847,13 +848,33 @@ def serve(
         def decide_browser(self, s, args):
             remember = args.get("remember", False)
             scope = args.get("scope", "always" if remember else "turn")
-            if scope not in {"turn", "conversation", "always", "mac_session", "mac_all"} or (
-                (remember or scope != "turn") and not args["allow"]
-            ):
+            gmail_scopes = {"gmail_session", "gmail_all"}
+            if scope not in {
+                "turn",
+                "conversation",
+                "always",
+                "mac_session",
+                "mac_all",
+                *gmail_scopes,
+            } or ((remember or scope != "turn") and not args["allow"]):
                 raise ValueError()
 
             def save_access(request):
                 action = request.get("action")
+                if action == "gmail":
+                    if (
+                        not self.local()
+                        or not personal_host
+                        or remember
+                        or scope not in gmail_scopes
+                    ):
+                        raise ValueError()
+                    permissions.approve_gmail(
+                        s.id, request["site"]["account"], all_sessions=scope == "gmail_all"
+                    )
+                    return
+                if scope in gmail_scopes:
+                    raise ValueError()
                 if action in {"computer", "app"}:
                     if (
                         not self.local()
@@ -1155,6 +1176,15 @@ def serve(
 
             def request_access(action, target, check, pump, *, pairing=None):
                 show_frame("", "", b"")
+                if action == "gmail":
+                    if not capabilities.personal_access:
+                        raise ValueError("Gmail requires a local chat.")
+                    account = target["account"]
+                    if not permissions.gmail_allowed(s.id, account):
+                        browser_requests.ask(s.id, action, target, check, pump)
+                        if not permissions.gmail_allowed(s.id, account):
+                            raise ValueError("Gmail access was revoked.")
+                    return
                 if action == "chrome":
 
                     def check_website():
@@ -1355,7 +1385,11 @@ def serve(
                 setting = mac_settings.pop()
                 permissions.configure_mac(setting, args[setting])
             if group == "personal" and personal_host:
-                if "provider" in args:
+                if "revoke_gmail" in args:
+                    if len(args) != 2 or not isinstance(args["revoke_gmail"], str):
+                        raise ValueError()
+                    permissions.revoke_gmail(args["revoke_gmail"])
+                elif "provider" in args:
                     source = args["source"]
                     options = (
                         personal.settings(mac_host)["sources"].get(source, {}).get("options", [])

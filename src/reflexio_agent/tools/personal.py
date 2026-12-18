@@ -77,7 +77,12 @@ def settings(mac):
             and (provider != "integration" or key in configured)
         ]
         rows[source] = dict(options=options, provider=provider, operations=operations)
-    return {"rules": state["personal"], "sources": rows, "folder": str(home() / "personal")}
+    return {
+        "rules": state["personal"],
+        "sources": rows,
+        "folder": str(home() / "personal"),
+        "gmail": {email: grant == "all" for email, grant in state.get("gmail_read", {}).items()},
+    }
 
 
 def enabled():

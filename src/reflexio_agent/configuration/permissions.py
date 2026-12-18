@@ -223,11 +223,41 @@ class PermissionRules:
                 raise ValueError()
             self._write(rules)
 
-    def forget_mac_session(self, session):
+    def gmail_allowed(self, session, account):
+        grant = self.read().get("gmail_read", {}).get(account)
+        return grant == "all" or (isinstance(grant, list) and session in grant)
+
+    def approve_gmail(self, session, account, *, all_sessions):
         with self.lock:
             rules = self.read()
+            grants = rules.setdefault("gmail_read", {})
+            if all_sessions:
+                grants[account] = "all"
+            elif grants.get(account) != "all" and session not in grants.setdefault(account, []):
+                grants[account].append(session)
+            self._write(rules)
+
+    def revoke_gmail(self, account):
+        with self.lock:
+            rules = self.read()
+            rules.get("gmail_read", {}).pop(account, None)
+            self._write(rules)
+
+    def forget_session(self, session):
+        with self.lock:
+            rules = self.read()
+            changed = False
             if session in rules.get("mac_sessions", []):
                 rules["mac_sessions"].remove(session)
+                changed = True
+            grants = rules.get("gmail_read", {})
+            for account, sessions in list(grants.items()):
+                if isinstance(sessions, list) and session in sessions:
+                    sessions.remove(session)
+                    if not sessions:
+                        del grants[account]
+                    changed = True
+            if changed:
                 self._write(rules)
 
     def website_decision(self, site):

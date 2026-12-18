@@ -406,7 +406,7 @@ def change_session(identity, action, title=None):
             pin_session(identity, False)
             pending = folder / "delete-pending"
             pending.touch()
-            PermissionRules(home()).forget_mac_session(identity)
+            PermissionRules(home()).forget_session(identity)
             (folder / "deleted").touch()
             for item in folder.iterdir():
                 if item.name in {RUN_LOCK_FILE, "writer.lock", "deleted", "delete-pending"}:

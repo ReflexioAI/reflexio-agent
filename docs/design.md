@@ -96,6 +96,12 @@ Branches get new IDs. Deleting a session removes its grant. Changing the
 global switch clears individual grants. App blocks take priority and window
 sharing limits control to the selected window.
 
+Local Gmail searches and thread reads share an account-specific read grant.
+The host binds the decision to the pending request and the account selected
+by gog. The session ID or all local sessions determine where it applies.
+Deleting the session removes its grant. Personal data settings can revoke
+the account's grants. Only the separate draft card can submit a message.
+
 The host can also authorize one paired HTTPS workspace connection for
 Computer Use. Bind it to both bearer and connection, never the client ID.
 Capture the grant identity per turn and recheck on each native operation.
