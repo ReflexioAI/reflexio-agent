@@ -167,9 +167,20 @@ class Builder:
         )
         return payload, report
 
-    def ask(self, requests, messages):
+    def ask(self, requests, messages, *, earlier_views=()):
         start = monotonic()
         payload, report = self.build(messages)
+        # Budget optional evidence only after fitting the task, observations
+        # and current view. A provider context retry drops these pairs first.
+        for pair in reversed(earlier_views):
+            current = payload[-1]
+            combined = dict(current, content=[*pair, *current["content"]])
+            extra = cost(combined) - cost(current)
+            if report["estimated"] + extra > self.budget.available:
+                break
+            payload[-1] = combined
+            report["estimated"] += extra
+            report["observations"] += extra
         while True:
             try:
                 result = requests.ask(payload, "chat")

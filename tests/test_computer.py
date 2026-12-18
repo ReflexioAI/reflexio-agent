@@ -955,6 +955,10 @@ def test_mac_provider(monkeypatch):
     bitmap = api.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value
     bitmap.representationUsingType_properties_.return_value = b"png"
     assert mac.capture(10, "editor") == b"png"
+    assert mac.thumbnail(b"image", 720) == b"png"
+    api.CGImageSourceCreateThumbnailAtIndex.return_value = None
+    with pytest.raises(ValueError, match="scale"):
+        mac.thumbnail(b"image", 720)
 
 
 @pytest.mark.browser
@@ -1384,3 +1388,184 @@ def test_running_app_outside_applications(monkeypatch, tmp_path):
         desktop_apps.open_app("../../External", pytest.fail, pytest.fail)
     (root / "External.app").mkdir()
     assert "External" not in permissions.discover_apps()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case",
+    [
+        "success",
+        "delayed",
+        "unchanged",
+        "source_only",
+        "stale",
+        "unrelated",
+        "pending",
+        "large",
+        "unreadable",
+        "covered",
+        "takeover",
+        "shift",
+        "invalid",
+        "extra",
+        "key",
+        "short",
+        "unshared",
+    ],
+)
+def test_shared_batch(pad, case, monkeypatch):
+    import numpy as np
+
+    from reflexio_agent.tools import visual
+
+    _, _, mac, attrs, approve = pad
+    computer = Computer()
+    turn = Mock()
+    turn.share.app, turn.share.pid, turn.share.window = "TextEdit", 10, "editor"
+    turn.revision = "seen"
+    computer.live = None if case == "unshared" else turn
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, **args), approve, Mock())
+
+    (window,) = run("windows", app="TextEdit")["windows"]
+    frame = run("screenshot", window=window)["frame"]
+    actions = [dict(op="drag", x=40, y=50, to_x=80, to_y=150), dict(op="click", x=200, y=150)]
+    if case == "invalid":
+        actions[1]["x"] = -1
+    if case == "extra":
+        actions[1]["hold_ms"] = 1
+    if case == "key":
+        actions[1]["op"] = "key"
+    if case == "short":
+        actions.pop()
+    q = mac.quartz
+    samples_after_input = 0
+
+    def sample():
+        nonlocal samples_after_input
+        if case == "stale":
+            return b"stale", "stale"
+        if not q.CGEventPost.called:
+            return b"first", "seen"
+        samples_after_input += 1
+        if case == "unchanged" or (case == "delayed" and samples_after_input <= 2):
+            return b"first", "seen"
+        if case == "takeover":
+            raise InterruptedError("user")
+        if case == "covered":
+            mac.ax.AXUIElementCopyElementAtPosition.return_value = (0, None)
+        return (
+            b"second",
+            "shift" if case == "shift" and turn.share.sample.call_count > 3 else "after",
+        )
+
+    turn.share.sample.side_effect = sample
+    a = np.zeros((600, 800), dtype=np.uint32)
+    b = a.copy()
+    b[139:154, 50:112] = 1
+    if case == "source_only":
+        b = a.copy()
+        b[50, 40] = 1
+    if case == "unrelated":
+        b[420, 20] = 1
+    if case == "pending":
+        b[149, 180] = 1
+    if case == "large":
+        b[:, :] = 1
+    monkeypatch.setattr(visual, "pixel_arrays", lambda *_: None if case == "unreadable" else [a, b])
+
+    def batch():
+        return run("batch", frame=frame, actions=actions)
+
+    if case in ("invalid", "extra", "key", "short", "unshared"):
+        with pytest.raises(ValueError):
+            batch()
+        q.CGEventPost.assert_not_called()
+    elif case == "takeover":
+        with pytest.raises(InterruptedError, match="after 1"):
+            batch()
+        assert q.CGEventPost.call_count == 12
+    elif case == "stale":
+        assert not batch()["delivered"]
+        q.CGEventPost.assert_not_called()
+    else:
+        result = batch()
+        assert result["delivered"] and result["frame"] != frame
+        success = case in ("success", "delayed")
+        assert result["completed"] == (2 if success else 1)
+        assert q.CGEventPost.call_count == (14 if success else 12)
+        if case == "delayed":
+            assert samples_after_input >= 3
+    with pytest.raises(ValueError):
+        batch()
+
+
+@pytest.mark.unit
+def test_watch_only_for_current_shared_window(pad):
+    _, _, mac, _, approve = pad
+    computer = Computer()
+    check = Mock()
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, **args), approve, check)
+
+    with pytest.raises(ValueError):
+        run("watch", watch_ms=1000)
+    turn = Mock()
+    turn.share.app, turn.share.pid, turn.share.window = "TextEdit", 10, "editor"
+    computer.live = turn
+    for invalid in [1, 5001, True, 300.0]:
+        with pytest.raises(ValueError):
+            run("watch", watch_ms=invalid)
+    (window,) = run("windows", app="TextEdit")["windows"]
+    frame = run("screenshot", window=window)["frame"]
+    assert run("watch", watch_ms=1000) == {"watched_ms": 1000}
+    turn.watch.assert_called_once_with(1000, check)
+    with pytest.raises(ValueError):
+        run("click", frame=frame, x=10, y=10)
+    mac.quartz.CGEventPost.assert_not_called()
+    frame = run("screenshot", window=window)["frame"]
+    assert run("click", frame=frame, x=10, y=10, watch_ms=500)["watched_ms"] == 500
+    assert turn.watch.call_args.args[0] == 500 and mac.quartz.CGEventPost.call_count == 2
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("case", ["background", "covered", "no_bar", "offset", "foreground"])
+def test_mouse_focus_requires_exposed_shared_window(pad, case):
+    _, _, mac, attrs, approve = pad
+    computer = Computer()
+    turn = Mock()
+    turn.share.app, turn.share.pid, turn.share.window, turn.share.title = (
+        "TextEdit",
+        10,
+        "editor",
+        "Example",
+    )
+    computer.live = turn
+    attrs["editor"].update(
+        Frontmost=case == "foreground",
+        Subrole="AXStandardWindow",
+        CloseButton=None if case == "no_bar" else "close",
+    )
+    mac.frame.return_value = SimpleNamespace(
+        origin=SimpleNamespace(y=90 if case == "offset" else 18), size=SimpleNamespace(height=16)
+    )
+    if case != "covered":
+        mac.ax.AXUIElementCopyElementAtPosition.return_value = (0, "editor")
+
+    def request():
+        return computer.execute({"op": "screenshot", "focus": "mouse"}, approve, Mock())
+
+    if case in ("covered", "no_bar", "offset"):
+        with pytest.raises(ValueError, match="forward"):
+            request()
+        mac.quartz.CGEventPost.assert_not_called()
+    else:
+        assert request()["frame"]
+        if case == "background":
+            assert mac.quartz.CGEventPost.call_count == 2
+            assert mac.quartz.CGEventCreateMouseEvent.call_args.args[2] == (420, 26)
+            turn.unchanged.assert_called_once()
+        else:
+            mac.quartz.CGEventPost.assert_not_called()

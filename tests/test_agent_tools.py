@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -837,7 +838,9 @@ def test_redirect_reserves_budget_for_invalid_response_recovery(monkeypatch):
 def test_live_companion_refreshes_each_decision():
     turn = Mock()
     turn.share.app = "TextEdit"
-    turn.observe.side_effect = [b"\x89PNG\r\n\x1a\n1", b"\x89PNG\r\n\x1a\n2"]
+    turn.tracking.return_value = nullcontext()
+    png = b"\x89PNG\r\n\x1a\n"
+    turn.views.side_effect = [[(300, png + b"0"), (0, png + b"1")], [(0, png + b"2")]]
     ask = Mock(side_effect=[{"tool": "computer", "args": {}}, {"reply": "Here", "point": [20, 30]}])
     env = SimpleNamespace(
         depth=0,
@@ -846,6 +849,7 @@ def test_live_companion_refreshes_each_decision():
         browser=SimpleNamespace(origins=set()),
         catalog=Catalog({}, {}),
         capabilities=Capabilities(html_preview=True, live=turn),
+        computer=Mock(frame=None),
         attachment=None,
         event=Mock(),
         session=Mock(),
@@ -859,6 +863,9 @@ def test_live_companion_refreshes_each_decision():
         for call in ask.call_args_list
     ]
     assert list(map(len, frames)) == [1, 1]
+    assert "300 ms ago" in frames[0][0][0]["text"]
+    assert "Current" in frames[0][0][2]["text"]
+    assert len(frames[1][0]) == 2
     assert frames[0] != frames[1]
     turn.mark.assert_called_once_with([20, 30])
     assert all(call.args[0] != "guide" for call in env.event.call_args_list)

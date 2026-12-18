@@ -4225,6 +4225,68 @@ def prepare_voice(page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""
+      window.AudioContext = class { constructor() { throw Error("blocking audio device"); } };
+      const track = {stop: () => window.stopped = true};
+      navigator.mediaDevices.getUserMedia = async () =>
+        ({getAudioTracks:()=>[track], getTracks:()=>[track]});
+      window.MediaStreamTrackProcessor = class {
+        constructor() {
+          this.readable = new ReadableStream({
+            start(controller) { window.enqueue = f => controller.enqueue(f); },
+            cancel() { window.cancelledReader = true; }
+          });
+        }
+      };
+      window.closedFrames = 0;
+    """)
+
+    def share(route):
+        action = route.request.post_data_json["action"]
+        if action == "list":
+            return route.fulfill(json=[{"title": "Example", "id": "choice"}])
+        if action == "poll":
+            return route.fulfill(json={"revision": "a"})
+        route.fulfill(json={"key": "shared"})
+
+    page.route("**/window-share", share)
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Listening"}))
+    page.locator("#openCompanion").click()
+    page.locator("#liveChoose").click()
+    expect(page.locator("#livePicker")).to_contain_text("four recent changes")
+    page.locator("#livePicker button[value=share]").click()
+    expect(page.locator("#liveLabel")).to_contain_text("Example")
+    page.locator("#liveVoice").click()
+    page.get_by_text("Start voice chat", exact=True).click()
+    expect(page.locator("#liveCaption")).to_have_text("Listening…")
+    with page.expect_request("**/dictation") as request:
+        page.evaluate("""
+          // Mono, left-only and right-only speech should produce the same PCM.
+          for (let i=0; i<154; i++) {
+            const planes = [[.25], [.5, 0], [0, .5]][i % 3];
+            enqueue({
+              numberOfFrames:441, sampleRate:44100, numberOfChannels:planes.length,
+              copyTo(a, {planeIndex}) { a.fill(planes[planeIndex]); },
+              close() { closedFrames++; }
+            });
+          }
+        """)
+    assert request.value.post_data_buffer == bytes([0, 32]) * (12 * 2048)
+    page.wait_for_function("closedFrames === 154")
+    with page.expect_request(
+        lambda r: (
+            r.url.endswith("/window-share") and (r.post_data_json or {}).get("action") == "poll"
+        )
+    ):
+        expect(page.locator("#liveLabel")).to_contain_text("Example")
+    page.locator("#livePause").click()
+    page.wait_for_function("window.stopped && window.cancelledReader")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_global_voice_conversations(chat_page: Page):
     page = chat_page
     page.add_init_script("""

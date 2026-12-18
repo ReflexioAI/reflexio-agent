@@ -217,6 +217,25 @@ class Mac:
         )
         if not image:
             raise ValueError("Window capture failed. Check screen recording access.")
+        return self.png(image)
+
+    def thumbnail(self, data, edge):
+        """Scale a copy for inference only. Keep native pixels for frame guards."""
+        q = self.quartz
+        source = q.CGImageSourceCreateWithData(data, None)
+        image = q.CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            {
+                q.kCGImageSourceCreateThumbnailFromImageAlways: True,
+                q.kCGImageSourceThumbnailMaxPixelSize: edge,
+            },
+        )
+        if not image:
+            raise ValueError("Could not scale the shared window.")
+        return self.png(image)
+
+    def png(self, image):
         bitmap = self.kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
         return bytes(
             bitmap.representationUsingType_properties_(self.kit.NSBitmapImageFileTypePNG, {})
