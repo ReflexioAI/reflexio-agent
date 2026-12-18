@@ -1641,15 +1641,16 @@ def serve(
             try:
                 pcm = self.rfile.read(size)
                 mode = self.headers.get("X-Reflexio-Voice")
-                if mode == "preview":
+                terms = self.headers.get("X-Reflexio-Terms", "")[:160]
+                hints = terms.split(",")[:6] if terms else ()
+                if mode == "live" and self.local() and mac_apps:
+                    transcript = transcribe(pcm, live=True, hints=hints)
+                elif mode == "preview":
                     transcript = transcribe(pcm, preview=True)
+                elif hints:
+                    transcript = transcribe(pcm, hints=hints)
                 else:
-                    hints = self.headers.get("X-Reflexio-Terms", "")[:160]
-                    transcript = transcribe(
-                        pcm,
-                        live=bool(mode == "live" and self.local() and mac_apps),
-                        hints=hints.split(",")[:6] if hints else (),
-                    )
+                    transcript = transcribe(pcm)
             except BlockingIOError as exc:
                 return self.reply(409, {"error": str(exc)})
             except Exception:
