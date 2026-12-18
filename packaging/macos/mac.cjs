@@ -49,6 +49,11 @@ function start() {
       setup = message.setup;
       tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
       tray.setToolTip("Reflexio Agent");
+      // Only builds with a verified Squirrel launcher include the helper.
+      if (process.versions.electron === "45.7.0") {
+        try { require("./installer.node"); }
+        catch { console.warn("Reflexio: using standard installer scheduling"); }
+      }
       const {updates, addUpdateCheck} = require("./updates.cjs");
       const {manual, checkbox, automatic, deferred} = updates(electron, () => {
         installing = true;

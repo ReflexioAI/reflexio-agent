@@ -13,6 +13,7 @@ from pathlib import Path
 
 import apple_version
 import delta
+import installer
 import release
 import signing
 from runtime import compact
@@ -64,6 +65,7 @@ def build(volume, identity=None, profile=None):
         "host.py",
     ):
         shutil.copy2(HERE / name, app)
+    installer.prepare(bundle, desktop.VERSION)
     (app / "assets").mkdir()
     for name in (
         "desktop_window.cjs",
