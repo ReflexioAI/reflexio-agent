@@ -2195,6 +2195,11 @@ def serve(
             class OwnerHandler(Handler):
                 remote = True
 
+                def handle(self):
+                    # A browser can cancel a pending request as it navigates away.
+                    with suppress(BrokenPipeError, ConnectionResetError, ssl.SSLEOFError):
+                        super().handle()
+
             class OwnerServer(LanServer):
                 def verify_request(self, request, client_address):
                     return True
@@ -2341,6 +2346,8 @@ def serve(
                     f"    HTTPS pair code: {https_pairing_code[:3]}-{https_pairing_code[3:]}",
                     flush=True,
                 )
+        elif owner:
+            print(f"Owner sign-in configured at {owner.origin}/owner", flush=True)
         elif lan is None:
             print("Local access only. No private network listener is available.", flush=True)
         if approval_key and tls:

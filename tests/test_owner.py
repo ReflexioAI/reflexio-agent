@@ -38,6 +38,10 @@ def service(folder, origin, *flags):
         try:
             assert host.stdout
             link = host.stdout.readline().split()[-1]
+            if "--local-only" not in flags:
+                assert (
+                    host.stdout.readline().strip() == f"Owner sign-in configured at {origin}/owner"
+                )
             if os.getenv("REFLEXIO_OWNER_UPLINK"):
                 time.sleep(0.6)
             yield link
