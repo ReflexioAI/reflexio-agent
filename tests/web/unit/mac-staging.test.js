@@ -82,7 +82,7 @@ test("Mac rejects a signed release packaged under another version", {skip:proces
   await assert.rejects(verifyVersion(path,"1.2.0"),/Unexpected app version/);
 });
 
-for (const supportsRange of [true,false]) {
+for (const supportsRange of [true,false,416]) {
   test("interrupted ZIP resumes or restarts when Range support is "+supportsRange,async t=>{
     const dir = mkdtempSync(join(tmpdir(),"mac-resume-"));
     t.after(()=>rmSync(dir,{recursive:true,force:true}));
@@ -91,7 +91,12 @@ for (const supportsRange of [true,false]) {
       assets:[{name:"App.zip",size:7,digest:"sha256:"+createHash("sha256").update("archive").digest("hex")}],
       signal:new AbortController().signal,report:()=>{},request:async (_,options)=>{
         if (!attempt++) return new Response("arc");
+        if (attempt === 3) {
+          assert.equal(options.headers.Range,undefined);
+          return new Response("archive");
+        }
         assert.equal(options.headers.Range,"bytes=3-");
+        if (supportsRange === 416) return new Response(null,{status:416});
         return supportsRange ? new Response("hive",{status:206,headers:{"Content-Range":"bytes 3-6/7"}})
           : new Response("archive");
       }});
@@ -99,3 +104,14 @@ for (const supportsRange of [true,false]) {
     assert.equal(readFileSync(await run(),"utf8"),"archive");
   });
 }
+
+test("patch and cache hits discard superseded partial downloads",async t=>{
+  const {dir,run,zip,data} = archivePair(t);
+  const digest = createHash("sha256").update(data[zip]).digest("hex");
+  const partial = join(dir,"Reflexio-Agent-arm64-1.1.0.zip."+digest+".part");
+  for (let i=0;i<2;i++) {
+    writeFileSync(partial,"arc");
+    await run();
+    assert.throws(()=>readFileSync(partial),{code:"ENOENT"});
+  }
+});

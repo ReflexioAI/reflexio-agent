@@ -280,3 +280,15 @@ test("administrator authorization is deferred until deliberate confirmation", as
   assert.equal(restartPrepared(),true);
   assert.equal(calls.at(-1),"restart");
 });
+
+test("a scheduled check can replace a dismissed authorization prompt",async t=>{
+  const {automatic, windows, release} = staged(t,undefined,()=>false);
+  automatic(true);
+  await waitFor(()=>windows[0]?.state?.action === "Continue");
+  windows[0].close();
+  release.tag_name = "v1.2.0";
+  const future = Date.now()+7*3600000;
+  t.mock.method(Date,"now",()=>future);
+  automatic(true);
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+});

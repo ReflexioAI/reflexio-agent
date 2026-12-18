@@ -29,10 +29,17 @@ async function download(asset, path, url, request, progress, signal, report) {
     // returns 200, in which case start over. Always hash the complete ZIP.
     let bytes = (await stat(path).catch(() => null))?.size || 0;
     if (bytes >= asset.size) bytes = 0;
-    const response = await request(url + asset.name, {
+    const fetchAsset = () => request(url + asset.name, {
       signal: AbortSignal.any([signal, stalled.signal]),
       headers: bytes ? {Range:"bytes=" + bytes + "-"} : {},
     });
+    let response = await fetchAsset();
+    if (bytes && response.status === 416) {
+      await response.body?.cancel();
+      await rm(path, {force:true});
+      bytes = 0;
+      response = await fetchAsset();
+    }
     if (!response.ok || !response.body) throw Error("Download failed");
     if (response.status === 206) {
       const range = "bytes " + bytes + "-" + (asset.size - 1) + "/" + asset.size;
@@ -110,6 +117,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
   }
   try {
     await verify(next, full);
+    await rm(partial, {force:true});
     report("cached");
     return next;
   } catch { /* Uncached or damaged. */ }
@@ -123,6 +131,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
         await reconstruct(current, delta, part, full.size, signal);
         await verify(part, full);
         await rename(part, next);
+        await rm(partial, {force:true});
         return next;
       } catch {
         signal.throwIfAborted();

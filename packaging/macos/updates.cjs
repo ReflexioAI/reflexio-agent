@@ -172,7 +172,8 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
           cleanup();
           phase = "authorization";
           render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
-          if (!panel) show(true);
+          if (!panel && notified !== tag) show(true);
+          notified = tag;
           return;
         }
         server = await serveArchive(path, version, assets.find(a => a.name === base + ".zip"));
@@ -224,7 +225,12 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     else deferred("Restart when you’re ready. You can also quit normally to apply the update.", true);
   });
 
+  const checkInterval = 6 * 3600000;
   async function check(interactive) {
+    // Reopen a recent pending confirmation offline. Refresh older releases
+    // on the next check, without interrupting an open dialog.
+    if (phase === "authorization" && !panel && Date.now() - started >= checkInterval &&
+        (interactive || !existsSync(disabled))) phase = "idle";
     if (phase !== "idle") {
       if (interactive) show();
       return;
@@ -275,7 +281,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     return check(true);
   }
   setTimeout(() => void check(false), 15000).unref();
-  setInterval(() => void check(false), 6 * 3600000).unref();
+  setInterval(() => void check(false), checkInterval).unref();
   function automatic(enabled) {
     if (enabled === undefined) return !existsSync(disabled);
     if (enabled) rmSync(disabled, {force:true});
