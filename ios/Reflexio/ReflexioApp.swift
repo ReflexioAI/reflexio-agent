@@ -1,5 +1,4 @@
 import SwiftUI
-import VisionKit
 
 @main
 struct ReflexioApp: App {
@@ -10,75 +9,52 @@ struct ReflexioApp: App {
 }
 
 struct Home: View {
-    @AppStorage("lastServer") private var lastServer = ""
-    @State private var address = ""
     @State private var connection: Connection?
     @State private var permissions = false
     @State private var scanning = false
-
-    private func open(_ server: Server, invitation: String? = nil) {
-        lastServer = server.url.absoluteString
-        address = lastServer
-        let session = Connection(server)
-        session.connect(invitation: invitation)
-        connection = session
-    }
 
     var body: some View {
         NavigationStack {
             if let connection {
                 Session(connection: connection) { self.connection = nil }
             } else {
-                Form {
-                    if DataScannerViewController.isSupported {
-                        Section {
-                            Button { scanning = true } label: {
-                                Label("Scan QR code", systemImage: "qrcode.viewfinder")
+                VStack(spacing: 20) {
+                    Spacer()
+                    Image(systemName: "qrcode.viewfinder")
+                        .font(.system(size: 64, weight: .light)).accessibilityHidden(true)
+                    Text("Connect to Reflexio").font(.title.bold())
+                    Text("On your Mac, click the QR icon beside Dashboard or open Settings → Devices.")
+                        .foregroundStyle(.secondary)
+                    Button("Scan QR code") { scanning = true }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                    Text("Use the same trusted Wi-Fi. HTTP connections are unencrypted.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            NavigationLink { PhoneAlerts(draft: PhoneAlert()) } label: {
+                                Label("Alarms & reminders", systemImage: "alarm")
                             }
-                        } footer: {
-                            Text("On your Mac, open Settings → Devices. Scan only on trusted Wi-Fi. HTTP is unencrypted.")
-                        }
-                    }
-                    Section {
-                        TextField("192.168.1.2:8765", text: $address)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityLabel("Server address")
-                    } header: {
-                        Label("Server address", systemImage: "wifi")
-                    } footer: {
-                        Text("Join the same Wi-Fi as your computer. Enter the address from Settings → Devices, then the six-digit code. Include https:// for secure servers.")
-                    }
-                    let link = URL(string: address).flatMap(PairingLink.init)
-                    if let server = link?.server ?? Server(address) {
-                        Section {
-                            Button("Connect") { open(server, invitation: link?.invitation) }
-                        } footer: {
-                            if !server.secure {
-                                Text("HTTP exposes your code and chat to the network. Use only trusted Wi-Fi. Use HTTPS for iPhone imports and Mac transcription.")
+                            Button { permissions = true } label: {
+                                Label("Permissions", systemImage: "hand.raised")
                             }
-                        }
-                    } else if !address.isEmpty {
-                        Text("Use the private IPv4 address and port printed by Reflexio.").foregroundStyle(.secondary)
-                    }
-                    NavigationLink { PhoneAlerts(draft: PhoneAlert()) } label: { Label("Alarms & reminders", systemImage: "alarm") }
-                    Button { permissions = true } label: {
-                        Label("Permissions", systemImage: "hand.raised")
-                    }
-                    Section("About Reflexio for iPhone") {
-                        Text(verbatim: Connection.buildDescription).font(.footnote).textSelection(.enabled)
+                            Text(verbatim: Connection.buildDescription)
+                        } label: { Label("More", systemImage: "ellipsis.circle") }
                     }
                 }
                 .sheet(isPresented: $permissions) { PhonePermissions(secure: nil) }
                 .sheet(isPresented: $scanning) {
                     PairingScanner { link in
                         scanning = false
-                        open(link.server, invitation: link.invitation)
+                        let session = Connection(link.server)
+                        session.connect(invitation: link.invitation)
+                        connection = session
                     }
                 }
-                .navigationTitle("Reflexio")
-                .onAppear { address = lastServer }
             }
         }
     }
@@ -108,16 +84,13 @@ struct Session: View {
                     }
                 } actions: {
                     VStack(spacing: 4) {
-                        Button("Retry") { connection.connect() }.buttonStyle(.borderedProminent)
+                        Button("Back to QR setup", action: disconnect).buttonStyle(.borderedProminent)
                         Button {
                             if let settings = URL(string: UIApplication.openSettingsURLString) {
                                 UIApplication.shared.open(settings)
                             }
                         } label: {
                             Text("Open iPhone Settings").frame(minHeight: 44)
-                        }
-                        Button(action: disconnect) {
-                            Text("Change server").frame(minHeight: 44)
                         }
                     }
                     .controlSize(.large)
@@ -157,7 +130,7 @@ struct Session: View {
         .toolbar(connection.ready || connection.loading || connection.failure != nil ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { connection.confirmDisconnect = true } label: { Label("Disconnect", systemImage: "xmark") }
+                Button(action: disconnect) { Label("Back to QR setup", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
                 Button { connection.notice = connection.server.url.absoluteString } label: {

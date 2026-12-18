@@ -12,9 +12,19 @@ struct PairingScanner: View {
     var body: some View {
         NavigationStack {
             Group {
-                if failed {
-                    ContentUnavailableView("Camera unavailable", systemImage: "camera",
-                        description: Text("Allow camera access in Settings or enter the server address manually."))
+                if !DataScannerViewController.isSupported {
+                    ContentUnavailableView("QR scanning unavailable", systemImage: "qrcode.viewfinder",
+                        description: Text("This device doesn’t support scanning in Reflexio."))
+                } else if failed {
+                    ContentUnavailableView {
+                        Label("Camera unavailable", systemImage: "camera")
+                    } description: {
+                        Text("Allow camera access in Settings, then scan again.")
+                    } actions: {
+                        Button("Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    }
                 } else if ready {
                     ScannerView(invalid: $invalid, failed: $failed, accept: accept)
                         .safeAreaInset(edge: .bottom) {
@@ -36,6 +46,7 @@ struct PairingScanner: View {
             }
         }
         .task {
+            guard DataScannerViewController.isSupported else { return }
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
             ready = allowed && DataScannerViewController.isAvailable
             failed = !ready

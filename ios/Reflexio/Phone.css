@@ -1,8 +1,11 @@
+/* QR invitations still require comparing the displayed number on the Mac. */
+form:has(#url[readonly]) > button:not(.primary),
+form:has(#url[readonly]):has(#code:not([readonly])),
 [data-code="download"], #address:has(#url[readonly]), .sidebar-toolbar span { display: none !important; }
 :root { --toolbar-left: 12px; --brand-width: 0px; --toolbar-button-width: 44px; }
 body { font-family: system-ui, sans-serif; }
 #shortcuts { display: flex; align-items: center; }
-.phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 28px; }
+.phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
 #phoneMicSlot { flex: none; width: 44px; height: 44px; }
 #chat form:has(#stop:not([hidden]), #voiceBar:not([hidden])) #phoneMicSlot,
 #chat:has(#liveCaption:not([hidden])) #phoneMicSlot,
@@ -10,8 +13,8 @@ body { font-family: system-ui, sans-serif; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }
-#chat form:has(.phone-action) .attach-tool, #chat .phone-file svg { display: none; }
-#chat label.phone-file { font: 28px system-ui; cursor: pointer; }
+#chat form:has(.phone-action) .attach-tool, #chat .phone-file svg:not(.phone-plus) { display: none; }
+#chat label.phone-file { cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
 #chat .attach-tool input { min-width: 0; max-width: 100%; }
 #chat #attachment { min-height: 46px; padding-right: 52px; }
 #chat #attachment #removeAttachment { width: 44px; height: 44px; min-height: 44px; top: 0; right: 0; font-size: 20px; }
@@ -90,7 +93,6 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #chat footer { gap: 2px; margin: 0; }
   #chat .attach-tool { border: none; }
   #chat .compose-actions { gap: 2px; }
-  #chat button[type=submit]:enabled { color: white; background: var(--phone-blue); }
   #modelPicker .picker-panel button { min-height: 44px; align-items: center; font-size: 15px; }
 
 
@@ -123,3 +125,25 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   }
   #chat textarea, #modelPicker .picker-panel button { min-height: 44px; }
 }
+
+/* Match the native recorder. Keep the full 44pt hit area around a 36pt disc. */
+#chat form :is(.phone-file, .phone-action, #phoneMicSlot, #dictate, #stop, button[type=submit],
+                #discardRecording, #finishRecording:not([data-send])) {
+  --disc: light-dark(#e4e4e9, #363639);
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px; flex: none;
+  border: 0; padding: 0; border-radius: 50%; color: var(--ink);
+  background: radial-gradient(circle, var(--disc) 17.5px, transparent 18.5px);
+}
+#chat form :is(button[type=submit], #stop, #finishRecording:not([data-send])) {
+  --disc: var(--phone-blue); color: white;
+}
+#chat form :is(.phone-plus, #dictate .icon, button[type=submit] .icon) {
+  width: 24px; height: 24px; stroke-width: 2;
+}
+#chat #voiceBar :is(#discardRecording, #finishRecording:not([data-send])),
+#chat form #stop { font-size: 0; }
+#chat form #stop::before {
+  content: ""; width: 18px; height: 18px; border-radius: 4px; background: currentColor;
+}
+#chat #voiceBar #discardRecording::before { content: "×"; font: 26px/1 system-ui; }
+#chat #voiceBar #finishRecording:not([data-send])::before { content: "✓"; font: 22px/1 system-ui; }

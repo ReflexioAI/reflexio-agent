@@ -90,8 +90,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         browser.uiDelegate = self
     }
 
-    // Keep the browser layout unchanged outside the app. The address is
-    // already shown by the native pairing screen and is needed by the form.
+    // Keep the browser layout unchanged outside the app.
     static let phoneStyles: String = {
         guard let url = Bundle.main.url(forResource: "Phone", withExtension: "css") else { return "" }
         return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
@@ -132,6 +131,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         // Reserve the same footer slot when WebKit cannot capture audio.
         // Keep the web recorder hidden. Only a native tap can start dictation.
+        draft?.form?.querySelector('button[type=submit] svg path')?.setAttribute('d', 'M12 21V3m-8 8 8-8 8 8');
         const mic = draft?.form?.querySelector('#dictate');
         if (mic && !(location.protocol === 'https:' && window.isSecureContext &&
             typeof navigator.mediaDevices?.getUserMedia === 'function' &&
@@ -230,12 +230,25 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             }, {passive: true});
         }
         const shortcuts = document.querySelector('#chat > header #shortcuts');
-        function action(label, symbol, onTap) {
+        function plusIcon() {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.classList.add('phone-plus');
+            const path = document.createElementNS(svg.namespaceURI, 'path');
+            path.setAttribute('d', 'M12 3v18M3 12h18');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '2');
+            path.setAttribute('stroke-linecap', 'round');
+            svg.append(path);
+            return svg;
+        }
+        function action(label, onTap) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'phone-action';
             button.setAttribute('aria-label', label);
-            button.textContent = symbol;
+            button.append(plusIcon());
             button.onclick = event => { if (event.isTrusted) onTap(); };
             const footer = document.querySelector('#chat form footer');
             if (footer) footer.prepend(button);
@@ -244,7 +257,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         if (shortcuts) {
             if (location.protocol === 'https:') {
-                const add = action('From iPhone', '+', () => window.webkit.messageHandlers.phoneActions.postMessage('import'));
+                const add = action('From iPhone', () => window.webkit.messageHandlers.phoneActions.postMessage('import'));
                 const blockers = document.querySelectorAll('#runActivity, #attachment, #voiceBar');
                 const update = () => { add.disabled = Array.from(blockers).some(item => !item.hidden); };
                 const observer = new MutationObserver(update);
@@ -255,10 +268,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 const label = document.querySelector('#attach').closest('label');
                 if (label) {
                     label.classList.add('phone-file');
-                    label.prepend('+');
+                    label.prepend(plusIcon());
                 }
             } else {
-                action('iPhone access requires HTTPS', '+', permissions);
+                action('iPhone access requires HTTPS', permissions);
             }
         }
         const settings = document.querySelector('#generalPage .settings-content') || document.querySelector('#hostDetails');
@@ -278,9 +291,9 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         """
 
-    func connect(invitation: String? = nil) {
+    func connect(invitation: String) {
         var destination = URLComponents(url: server.url.appendingPathComponent("pair"), resolvingAgainstBaseURL: false)
-        destination?.fragment = invitation.map { "invite=" + $0 }
+        destination?.fragment = "invite=" + invitation
         guard let url = destination?.url,
               let navigation = browser.load(URLRequest(url: url, timeoutInterval: 20)) else {
             fail(String(localized: "Couldn’t open the pairing page."))
@@ -371,7 +384,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let http = response.response as? HTTPURLResponse,
               let url = http.url, server.permits(url), (200...299).contains(http.statusCode),
               http.mimeType == "text/html" else {
-            fail(String(localized: "The server did not return a Reflexio page. Check the address."))
+            fail(String(localized: "The server did not return a Reflexio page. Scan a fresh QR code."))
             decisionHandler(.cancel)
             return
         }
@@ -382,7 +395,13 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let navigation, navigation === activeNavigation else { return }
         finishLoading()
         guard let url = webView.url, server.permits(url) else { return }
-        guard url.path != "/pair" else { return }
+        if url.path == "/pair" {
+            webView.evaluateJavaScript("document.querySelector('#code')?.readOnly === true") { [weak self] valid, _ in
+                guard let self, !self.loading, self.browser.url == url else { return }
+                if valid as? Bool != true { self.fail("Scan a fresh QR code from Devices on your Mac.") }
+            }
+            return
+        }
         // Keep the native exit available if the service returned an unfamiliar page.
         webView.evaluateJavaScript("!!document.querySelector('#chat textarea') && !!document.querySelector('#phoneDisconnect')") { [weak self] found, _ in
             guard let self, !self.loading, self.browser.url == url else { return }

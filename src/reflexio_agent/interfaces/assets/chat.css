@@ -191,6 +191,10 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 .sidebar-footer button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--subtle); }
 .sidebar-footer button:not(:disabled):hover { color: var(--ink); }
 .sidebar-footer .sidebar-account { flex: 1; min-width: 0; width: auto; height: 40px; display: flex; justify-content: flex-start; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 10px; color: var(--ink); }
+.sidebar-footer:has(#sidebarDevices:not([hidden])) .sidebar-account {
+  flex: none; width: 40px; padding: 0; justify-content: center; margin-right: auto;
+}
+.sidebar-footer:has(#sidebarDevices:not([hidden])) .account-name { display: none; }
 .sidebar-footer .sidebar-account:hover { background: var(--accent); }
 .sidebar-account .avatar { width: 30px; height: 30px; font-size: .78rem; }
 .account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
