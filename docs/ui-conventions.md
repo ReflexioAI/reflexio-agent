@@ -283,16 +283,19 @@ Draw guidance relative to the displayed image so it stays aligned on resize.
 The sidebar Companion action starts voice control directly in the current
 chat. Keep the optional typing and screen-sharing panel in Search as
 **Floating chat**. A draft or attachment must survive a blocked launch.
-Make the entire icon the return target. On hover or keyboard focus, swap
-the mark for a return arrow and label it “Return to chat”. Restore the same
-chat and stop both audio directions on exit.
+Use the same foreground waveform above the message box in full and floating
+chat. Leave the transcript, approval controls and message box readable and
+clickable. Pair color with a localized state label. Use teal for the user,
+violet for actual reply playback and neutral colors while waiting. Respect
+reduced motion and keep the microphone level on device. See
+[Reflexio speaking on desktop](images/companion-desktop.png) and
+[user input at a narrow width](images/companion-narrow.png).
 
-Start microphone or window sharing only after an explicit choice. Keep a
-visible status and an accessible stop control for each active input. During
-voice-only use, let a single floating icon show the current state and stop
-listening. Give it an accessible name, a keyboard exit and reduced-motion
-styling. Pause microphone input to show an app approval by itself, then
-resume. Return to chat on errors. Keep an explicit window share in its panel.
+Start microphone or window sharing only after an explicit choice. Give the
+waveform an accessible stop action and keyboard exit. Focusing the message
+box switches to typing in the same chat. Stop both directions of audio and
+discard unfinished speech. Keep an explicit window share in its panel.
+Pause microphone input during an approval. Show playback errors in chat.
 Keep model screenshots in the background during voice control so the
 panel cannot take focus from the app receiving input. Move the floating
 panel aside when a new target fits next to it. Respect subsequent manual

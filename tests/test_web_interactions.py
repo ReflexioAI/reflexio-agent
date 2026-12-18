@@ -4206,10 +4206,11 @@ def test_live_companion_window(chat_page: Page):
 def prepare_voice(page):
     page.add_init_script("""
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
-        request: async (action,state) => {
-          if(action==="voice") (window.iconCalls ??= []).push(window.iconState=state);
-          return true;
-        }};
+        request: async () => true};
+      Object.defineProperty(window, 'voiceState', {get: () => {
+        const stage = document.querySelector("#voiceStage");
+        return stage.hidden ? 'off' : stage.dataset.state;
+      }});
       window.AudioContext = class {
         createScriptProcessor() {return window.proc = {connect(){}, disconnect(){}}}
         createMediaStreamSource(){return {connect(){}}}
@@ -4220,7 +4221,9 @@ def prepare_voice(page):
         ({getTracks:()=>[{stop:()=>window.stopped=true}]});
       window.spoken = [];
       Object.defineProperty(window, 'speechSynthesis', {value:{
-        getVoices:()=>[{lang:"en-US",localService:true}],speak:u=>spoken.push(u.text),
+        getVoices:()=>[{lang:"en-US",localService:true}],
+        speak(u) { spoken.push(u.text); window.utterance = u; u.onstart(); },
+        addEventListener(){},
         cancel:()=>window.cancelled=true
       }});
       window.SpeechSynthesisUtterance = class {constructor(text){this.text=text}};
@@ -4231,7 +4234,7 @@ def prepare_voice(page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
-def test_companion_voice_only_and_return_to_chat(chat_page: Page):
+def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     page = chat_page
     prepare_voice(page)
     start = page.locator("#openCompanion")
@@ -4252,47 +4255,47 @@ def test_companion_voice_only_and_return_to_chat(chat_page: Page):
         }
       };
       navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[track]});
-      const original = reflexioCompanion.request;
-      reflexioCompanion.request = async (action, state) => {
-        if (action === "voice" && state === "listening" && window.delayIcon) {
-          window.delayIcon = false;
-          await new Promise(resolve => window.releaseIcon = resolve);
-        }
-        return original(action, state);
-      };
     }""")
     words = iter(["Open Gmail.", "Return to chat."])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     start.click()
-    page.wait_for_function("window.iconState === 'listening'")
+    page.wait_for_function("window.voiceState === 'listening'")
     expect(page.locator("#companionBar")).to_be_hidden()
-    assert page.evaluate("window.iconCalls") == ["starting", "listening"]
-    # A second approval arrives before the native window has finished returning.
+    stage = page.locator("#voiceStage")
+    expect(stage).to_be_visible()
+    expect(draft).to_be_visible()
+    expect(page.locator("#voiceSpeaker")).to_have_text("Listening…")
     page.evaluate("document.querySelector('#hostApproval').hidden=false")
-    page.wait_for_function("iconState === 'off' && !mic.enabled")
-    page.evaluate("window.delayIcon=true; document.querySelector('#hostApproval').hidden=true")
-    page.wait_for_function("!!window.releaseIcon")
+    page.wait_for_function("voiceState === 'paused' && !mic.enabled")
     page.evaluate("""() => {
+      document.querySelector('#hostApproval').hidden=true;
       document.querySelector('#hostApproval').hidden=false;
-      releaseIcon();
     }""")
-    page.wait_for_function("iconCalls.filter(x=>x==='off').length === 2")
     assert not page.evaluate("mic.enabled || mic.earlyResume")
     page.evaluate("blocks(4,.05); blocks(7,0); document.querySelector('#hostApproval').hidden=true")
-    page.wait_for_function("iconState === 'listening' && mic.enabled")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    page.evaluate("blocks(4,.05)")
+    expect(page.locator("#voiceSpeaker")).to_have_text("You")
+    color = page.locator("#voiceBars").evaluate("el => getComputedStyle(el).color")
     with page.expect_request("**/send") as request:
-        page.evaluate("blocks(4,.05); blocks(7,0)")
+        page.evaluate("blocks(7,0)")
     sent = request.value.post_data_json
     assert sent and sent["companion"] and sent["spoken_reply"] and "voice_task" not in sent
     expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
-    page.wait_for_function("spoken.length > 0")
+    page.wait_for_function("voiceState === 'speaking'")
+    expect(page.locator("#voiceSpeaker")).to_have_text("Reflexio")
+    expect(page.locator("section[data-kind=assistant]")).to_be_visible()
+    assert page.locator("#voiceBars").evaluate("el => getComputedStyle(el).color") != color
+    assert "Open Gmail" in page.evaluate("spoken.join('')")
+    page.evaluate("utterance.onend()")
+    page.wait_for_function("voiceState === 'listening'")
     session = page.evaluate("localStorage.session")
     page.evaluate("blocks(4,.05); blocks(7,0)")
-    page.wait_for_function("window.iconState === 'off' && window.stopped")
+    page.wait_for_function("window.voiceState === 'off' && window.stopped")
     assert session and page.evaluate("localStorage.session") == session
     expect(page.locator("section[data-kind=user]")).to_have_count(1)
     expect(draft).to_have_value("")
-    # Closing the icon while macOS is still opening the mic must stop a late stream.
+    # Clicking the composer while macOS is still opening the mic must stop a late stream.
     page.evaluate("""() => {
       window.stopped = false;
       navigator.mediaDevices.getUserMedia = () => new Promise(resolve =>
@@ -4300,9 +4303,71 @@ def test_companion_voice_only_and_return_to_chat(chat_page: Page):
     }""")
     start.click()
     page.wait_for_function("!!window.grant")
-    page.evaluate("hidePanel(); grant()")
-    page.wait_for_function("window.iconState === 'off' && window.stopped")
+    draft.click()
+    page.evaluate("grant()")
+    page.wait_for_function("window.voiceState === 'off' && window.stopped")
     expect(page.locator("#liveCaption")).to_be_hidden()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read this."}))
+    page.route("**/speech", lambda route: route.fulfill(body=b"audio", content_type="audio/wav"))
+    page.evaluate("""() => {
+      speechSynthesis.getVoices = () => [];
+      window.Audio = class {
+        constructor(url) {window.clip = this; this.url = url}
+        play() { this.onplaying() }
+        pause() { this.paused = true }
+      }
+    }""")
+    page.locator("#openCompanion").click()
+    stage = page.locator("#voiceStage")
+    expect(stage).to_have_attribute("data-state", "listening")
+    with page.expect_request("**/speech") as fallback:
+        page.evaluate("blocks(4,.05); blocks(7,0)")
+    speech = fallback.value.post_data_json
+    assert speech and speech["engine"] == "local" and "Read this." in speech["text"]
+    expect(stage).to_have_attribute("data-state", "speaking")
+    draft = page.locator("#chat textarea")
+    draft.click()
+    draft.press_sequentially("Typed instead")
+    expect(stage).to_be_hidden()
+    assert page.evaluate("clip.paused && window.stopped")
+    with page.expect_request("**/send") as sent:
+        draft.press("Enter")
+    payload = sent.value.post_data_json
+    assert payload and payload["text"] == "Typed instead"
+    assert "companion" not in payload and "spoken_reply" not in payload
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(2)
+    page.locator("#openCompanion").click()
+    expect(stage).to_have_attribute("data-state", "listening")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    expect(stage).to_have_attribute("data-state", "speaking")
+    page.evaluate("clip.onended()")
+    expect(stage).to_have_attribute("data-state", "listening")
+    page.locator("#endVoice").click()
+    expect(stage).to_be_hidden()
+    expect(draft).to_be_focused()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_voice_failure_is_visible(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Hello there."}))
+    page.route("**/speech", lambda route: route.fulfill(status=503, json={"error": "No model"}))
+    page.evaluate("() => {speechSynthesis.speak = u => u.onerror()}")
+    page.locator("#openCompanion").click()
+    expect(page.locator("#voiceStage")).to_have_attribute("data-state", "listening")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    expect(page.get_by_text("Audio playback failed", exact=True)).to_be_visible()
+    expect(page.locator("#voiceStage")).to_be_hidden()
+    assert page.evaluate("window.stopped")
+    page.keyboard.press("Escape")
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Hello there.")
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
@@ -4447,16 +4512,12 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     voice.click(timeout=3000)
     page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
-    page.wait_for_function("window.iconState === 'listening'")
-    page.evaluate("speechSynthesis.speaking=true")
-    page.wait_for_function("window.iconState === 'speaking'")
-    page.evaluate(
-        "speechSynthesis.speaking=false;document.querySelector('#hostApproval').hidden=false"
-    )
-    page.wait_for_function("window.iconState === 'off'")
+    page.wait_for_function("window.voiceState === 'listening'")
+    page.evaluate("document.querySelector('#hostApproval').hidden=false")
+    page.wait_for_function("window.voiceState === 'paused'")
     page.evaluate("document.querySelector('#hostApproval').hidden=true")
-    page.wait_for_function("window.iconState === 'listening'")
-    words = iter(["Tentative", "Final message", "Change course", "Too late", "Keep both"])
+    page.wait_for_function("window.voiceState === 'listening'")
+    words = iter(["Tentative", "Final message", "Change course", "Too late"])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     page.evaluate("blocks(1,.3);blocks(8,0);blocks(12,.3)")
     expect(caption).to_have_text("Tentative")
@@ -4468,7 +4529,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.wait_for_function("spoken.join('').includes('Final message')", timeout=4000)
 
     session = Session(page.evaluate("localStorage.session"))
-    # An approved task preview can arrive while only the voice icon is visible.
+    # An approved task preview can arrive during voice chat.
     page.route(
         "**/preview/demo", lambda route: route.fulfill(body=b"frame", content_type="image/png")
     )
@@ -4489,17 +4550,17 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
         )
 
     page.route("**/" + session.id, with_preview)
-    # The voice icon must stay compact while a model is targeting a window.
+    # A control screenshot should not interrupt voice chat.
     for _ in range(2):
         with page.expect_response("**/" + session.id):
             pass
     expect(page.locator("#previewDock")).to_be_hidden()
-    assert page.evaluate("window.iconState") != "off"
+    assert page.evaluate("window.voiceState") != "off"
     operation = "inspect"
-    page.wait_for_function("window.iconState === 'off'", timeout=4000)
+    page.wait_for_function("window.voiceState === 'paused'", timeout=4000)
     expect(page.locator("#previewDock")).to_be_visible()
     page.unroute("**/" + session.id, with_preview)
-    page.wait_for_function("window.iconState === 'listening'", timeout=4000)
+    page.wait_for_function("window.voiceState === 'speaking'", timeout=4000)
     expect(page.locator("#previewDock")).to_be_hidden()
     session.add("next", "started", {})
     session.add("next", "user", "Original")
@@ -4523,12 +4584,12 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("failed", "started", {})
     session.add("failed", "user", "Try a task")
     session.add("failed", "finished", "LimitsExceeded")
-    page.wait_for_function("window.iconState === 'off'", timeout=4000)
+    page.wait_for_function("window.voiceState === 'paused'", timeout=4000)
     expect(page.get_by_text("Task stopped", exact=True)).to_be_visible()
     voice.click()
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
-    page.wait_for_function("window.iconState === 'listening'", timeout=4000)
+    page.wait_for_function("window.voiceState === 'listening'", timeout=4000)
     session.add("later", "started", {})
     session.add("later", "user", "Another request")
     expect(page.locator("#stop")).to_be_visible()
@@ -4551,8 +4612,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     draft = page.locator("#chat textarea")
     draft.fill("Typed while recording")
     page.evaluate("blocks(4,.3);blocks(7,0)")
-    expect(page.get_by_text("Keep both", exact=True)).to_be_visible()
-    page.locator("dialog[open] button").last.click()
+    expect(page.locator("#voiceStage")).to_be_hidden()
+    expect(page.locator("dialog[open]:visible")).to_have_count(0)
     expect(draft).to_have_value("Typed while recording")
     draft.fill("")
     voice.click()
@@ -4612,11 +4673,12 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.wait_for_function("!!window.voicesReady", timeout=4000)
     page.evaluate("voicesReady()")
     assert "Done Open Chrome" in page.evaluate("spoken.at(-1)")
+    page.evaluate("utterance.onend()")
     session.add("pending", "started", {"voice_task": True})
     expect(page.locator("#stop")).to_be_visible()
     page.evaluate("blocks(3,.3)")
     expect(caption).to_have_text("Gmail · Working…")
-    page.wait_for_function("window.iconState === 'working'")
+    page.wait_for_function("window.voiceState === 'working'")
     session.add("pending", "finished", "complete")
     expect(page.locator("#stop")).to_be_hidden()
     page.evaluate("blocks(3,.3);blocks(8,0)")
@@ -4633,14 +4695,14 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(caption).to_have_text("Listening…")
     page.evaluate("blocks(4,.3);blocks(7,0)")
     expect(caption).to_be_hidden()
-    assert page.evaluate("window.iconState") == "off"
+    assert page.evaluate("window.voiceState") == "off"
     page.unroute("**/send")
     page.evaluate("""() => {navigator.mediaDevices.getUserMedia = () =>
         new Promise(resolve => window.ready = () =>
           resolve({getTracks:()=>[{stop:()=>window.released=true}]}))}""")
     voice.click()
     page.get_by_text("Start voice chat", exact=True).click()
-    expect(caption).to_have_text("Starting microphone…")
+    expect(page.locator("#voiceSpeaker")).to_have_text("Starting microphone…")
     page.evaluate("document.querySelector('#chat').hidden=true")
     expect(caption).to_be_hidden()
     page.evaluate("ready();document.querySelector('#chat').hidden=false")

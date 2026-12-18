@@ -1,5 +1,110 @@
 /* exported createLiveCompanion */
-function createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, canShare, busy}) {
+// Keep automatic replies on the device. A missing or stalled system voice
+// falls back to the host's local reader, never to a cloud playback service.
+function createVoicePlayback(fetchSpeech, failed) {
+  const synth = window.speechSynthesis;
+  const queue = [];
+  let current;
+  function clear() {
+    const clip = current;
+    current = null;
+    if (!clip) return;
+    clearTimeout(clip.timer);
+    clip.abort.abort();
+    if (clip.utterance) synth.cancel();
+    if (clip.audio) {
+      clip.audio.pause();
+      URL.revokeObjectURL(clip.url);
+    }
+  }
+  function stop() {
+    queue.length = 0;
+    clear();
+  }
+  function next() {
+    if (!queue.length || current) return;
+    const text = queue.shift();
+    const clip = current = {abort: new AbortController()};
+    const signal = clip.abort.signal;
+    const finish = () => {
+      if (current !== clip) return;
+      clear();
+      next();
+    };
+    const error = () => {
+      if (current !== clip) return;
+      stop();
+      failed();
+    };
+    const started = () => {
+      clearTimeout(clip.timer);
+      clip.playing = true;
+      clip.timer = setTimeout(error, 90000);
+    };
+    async function local() {
+      if (current !== clip || clip.fallback) return;
+      if (clip.playing) return error(); // Never repeat a partially spoken passage.
+      clip.fallback = true;
+      clearTimeout(clip.timer);
+      if (clip.utterance) {
+        clip.utterance = null;
+        synth.cancel();
+      }
+      try {
+        clip.timer = setTimeout(error, 90000);
+        const wav = await fetchSpeech("local", text, signal);
+        if (current !== clip) return;
+        clip.url = URL.createObjectURL(wav);
+        const audio = clip.audio = new Audio(clip.url);
+        audio.onplaying = started;
+        audio.onwaiting = () => { clip.playing = false; };
+        audio.onended = finish;
+        audio.onerror = error;
+        clearTimeout(clip.timer);
+        clip.timer = setTimeout(error, 6000);
+        await audio.play();
+      } catch { error(); }
+    }
+    function device() {
+      if (current !== clip || clip.fallback || clip.utterance) return;
+      clearTimeout(clip.timer);
+      const language = (document.documentElement.lang || navigator.language).split("-")[0].toLowerCase();
+      const voice = synth?.getVoices().find(v => v.localService &&
+        v.lang.split(/[-_]/)[0].toLowerCase() === language);
+      if (!voice || !window.SpeechSynthesisUtterance) return void local();
+      const utterance = clip.utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = voice;
+      utterance.onstart = () => { if (!clip.fallback) started(); };
+      utterance.onend = () => {
+        if (clip.fallback) return;
+        clip.utterance = null;
+        finish();
+      };
+      utterance.onerror = local;
+      clip.timer = setTimeout(local, 2500);
+      try { synth.speak(utterance); } catch { void local(); }
+    }
+    if (synth && !synth.getVoices().length) {
+      synth.addEventListener("voiceschanged", device, {once: true, signal});
+      clip.timer = setTimeout(device, 500);
+    } else device();
+  }
+  return {
+    stop,
+    state: () => current?.playing ? "speaking" : current ? "preparing" : "",
+    say(text) {
+      const plain = text.replace(/\*\*([^*\n]+)\*\*/gu, "$1").replace(/`([^`\n]+)`/gu, "$1").trim();
+      // Bound device utterances and stay below the local speech endpoint limit.
+      for (const part of plain.match(/[\s\S]{1,240}(?:\s|$)|[\s\S]{1,240}/gu) || []) {
+        if (part.trim()) queue.push(part.trim());
+      }
+      next();
+    }
+  };
+}
+
+function createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, canShare, busy,
+  fetchSpeech, stopReading}) {
   const choose = el("#liveChoose"), picker = el("#livePicker"), options = el("#liveOptions");
   const strip = el("#liveStrip"), label = el("#liveLabel"), image = el("#liveImage");
   const pause = el("#livePause"), voice = el("#liveVoice"), caption = el("#liveCaption");
@@ -8,12 +113,12 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     start: /^(?:(?:can|could|would) you )?(?:please[, ]+)?(?:open|launch|go to|navigate to|bring up) (?:(?:the |my )?(?:google chrome|chrome|browser)[,. ]+(?:and |then )*(?:open |go to |navigate to )?)?(?:my )?g[ -]?mail\b/i,
     exit: /^(?:exit|leave|stop) g[ -]?mail mode[.!]?$/i,
   }];
-  let selection, active, microphone, reading, speaking = false, opening = false;
+  let selection, active, microphone, reading, opening = false;
   const request = (action, params = {}) => post("/window-share", {action, ...params});
   // An inline editor on a hidden page may still have the open attribute.
   const dialogOpen = () => [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.getClientRects().length);
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
-  const offscreen = () => (document.hidden && !microphone?.compact) || el("#chat").hidden ||
+  const offscreen = () => document.hidden || el("#chat").hidden ||
     (!microphone?.standalone && el("#companionBar").hidden);
 
   function suspend(reason = "") {
@@ -119,74 +224,69 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   pause.onclick = () => active ? suspend() : start(selection);
   el("#liveEnd").onclick = unshare;
 
+  const stage = el("#voiceStage"), speaker = el("#voiceSpeaker"), bars = el("#voiceBars");
+  const playback = createVoicePlayback(fetchSpeech, () => {
+    stopVoice();
+    void showMessagePopup(localize("Audio playback failed"));
+  });
+  for (let i = 0; i < 31; i++) {
+    const bar = document.createElement("i");
+    bar.style.setProperty("--peak", (0.35 + 0.65 * Math.sin(Math.PI * i / 30)) *
+      (0.45 + 0.55 * Math.cos(i * 0.78) ** 2));
+    bar.style.animationDelay = -i * 0.115 + "s";
+    bars.append(bar);
+  }
   function silence() {
-    if (speaking) window.speechSynthesis.cancel();
-    speaking = false;
+    playback.stop();
     reading = null;
   }
-  function iconState(job) {
+  function voiceState(job) {
     const stop = el("#stop");
     const failed = stop.hasAttribute("data-failed") && stop.dataset.run !== job.previousFailure;
-    if (failed || occupied() || dialogOpen()) return job.standalone ? "stop" : "off";
-    if (active || document.querySelector(
+    if (!job.stream) return "starting";
+    if (failed || occupied() || dialogOpen()) return job.standalone ? "stop" : "paused";
+    if (document.querySelector(
       '#hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
-      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])')) return "off";
-    return window.speechSynthesis?.speaking ? "speaking" :
-      busy() || !stop.hidden || job.finishing ? "working" : "listening";
+      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])')) return "paused";
+    if (job.finishing) return "transcribing";
+    if (job.voiced >= 3 && job.quiet < 3) return "user";
+    return playback.state() || (busy() || !stop.hidden ? "working" : "listening");
   }
-
-  function pauseMicrophone(job) {
-    if (job.paused) return;
-    job.paused = true;
-    for (const track of job.stream.getTracks()) track.enabled = false;
-    // An utterance straddling a permission decision must never become a command.
-    job.blocks = [];
-    job.quiet = job.voiced = 0;
-    job.finishing = false;
-  }
-
-  async function updateIcon(job) {
+  function updateStage(job) {
     if (job !== microphone) return;
-    const state = iconState(job);
+    const state = voiceState(job);
     if (state === "stop") return stopVoice();
-    if (job.standalone && state === "off") pauseMicrophone(job);
-    if (job.painting || (state === job.state && (!job.paused || state === "off"))) return;
-    job.painting = true;
-    job.compact = true;
-    try {
-      const shown = await bridge.request("voice", state);
-      if (microphone !== job) return;
-      if (!shown) return stopVoice();
-      job.state = state;
-      job.compact = state !== "off";
-      if (job.standalone && job.compact) {
-        // A second approval can arrive while the native window is being created.
-        const current = iconState(job);
-        if (current === "stop") return stopVoice();
-        if (current === "off") return pauseMicrophone(job);
-        if (job.paused) {
-          job.paused = false;
-          for (const track of job.stream.getTracks()) track.enabled = true;
-          caption.textContent = listeningLabel(job);
-        }
-      }
-    } catch {
-      if (job === microphone) stopVoice();
-    } finally {
-      job.painting = false;
+    if (state === job.state && job.displayedMode === job.mode) return;
+    job.displayedMode = job.mode;
+    job.state = stage.dataset.state = state;
+    if (state === "paused" || job.paused) {
+      job.paused = state === "paused";
+      // Discard speech straddling an approval, including pending transcripts.
+      job.blocks = [];
+      job.quiet = job.voiced = 0;
+      job.finishing = false;
+      for (const track of job.stream.getTracks()) track.enabled = !job.paused;
+      caption.removeAttribute("data-interim");
+      caption.textContent = listeningLabel(job);
+      if (job.paused && job.standalone) void bridge.request("present");
     }
+    const labels = {starting: "Starting microphone…", listening: "Listening…", user: "You",
+      transcribing: "Transcribing…", working: "Working…", paused: "Paused",
+      preparing: "Preparing voice…", speaking: "Reflexio"};
+    speaker.textContent = (job.mode ? job.mode.label + " · " : "") + localize(labels[state]);
   }
   function stopVoice() {
     opening = false;
     silence();
     const job = microphone;
     microphone = null;
-    document.body.classList.remove("voice-companion");
+    stage.hidden = true;
+    el("#openCompanion").setAttribute("aria-pressed", "false");
     choose.hidden = !canShare || !!active;
     if (job) {
-      clearInterval(job.icon);
+      clearInterval(job.refresh);
+      clearTimeout(job.startup);
       job.approvals?.disconnect();
-      if (job.compact) void bridge.request("voice", "off");
       job.abort.abort();
       void job.reader?.cancel().catch(() => {});
       job.stream?.getTracks().forEach(track => track.stop());
@@ -221,27 +321,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (!text || !text.startsWith(reading.said)) return;
     const tail = text.slice(reading.said.length);
     const clause = final ? tail : tail.match(/^[\s\S]*[.!?。！？](?:\s|$)/u)?.[0];
-    if (clause && window.speechSynthesis) {
-      const localVoice = window.speechSynthesis.getVoices().find(v => v.localService &&
-        v.lang.startsWith(document.documentElement.lang.split("-")[0]));
-      if (!localVoice && final && !window.speechSynthesis.getVoices().length) {
-        if (reading.waiting) return;
-        const pending = reading;
-        pending.waiting = true;
-        window.speechSynthesis.addEventListener?.("voiceschanged", () => {
-          if (reading === pending) reply(rows);
-        }, {once: true});
-        return;
-      }
-      if (localVoice) {
-        // Keep offsets in the original reply, but don't read formatting aloud.
-        const spoken = clause.replace(/\*\*([^*\n]+)\*\*/gu, "$1").replace(/`([^`\n]+)`/gu, "$1");
-        const utterance = new SpeechSynthesisUtterance(spoken);
-        utterance.voice = localVoice;
-        speaking = true;
-        window.speechSynthesis.speak(utterance);
-        reading.said += clause;
-      }
+    if (clause) {
+      reading.said += clause;
+      playback.say(clause);
     }
     if (final) reading = null;
   }
@@ -262,7 +344,10 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       if (microphone !== job || job.blocks !== blocks) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       const text = data.text.trim();
-      if (!job.finishing) caption.textContent = text || listeningLabel(job);
+      if (!job.finishing) {
+        caption.toggleAttribute("data-interim", !!text);
+        caption.textContent = text || listeningLabel(job);
+      }
       if (final && text) {
         if (/^((stop|end|exit) (voice|companion)( chat| mode)?|(return|go back) to (the )?(main )?chat)[.!]?$/i.test(text))
           return stopVoice();
@@ -300,6 +385,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     } finally {
       job.pending = false;
       if (final && job.blocks === blocks) {
+        if (microphone === job) caption.removeAttribute("data-interim");
         job.blocks = [];
         job.quiet = job.voiced = 0;
         job.finishing = false;
@@ -315,7 +401,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   function audio(job, samples) {
     if (job.finishing || microphone !== job) return;
     if (job.paused) return;
-    const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
+    const level = Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
+    const loud = level > 0.01;
+    if (loud) bars.style.setProperty("--level", Math.min(1, level * 11));
     if (job.mode && !job.blocks.length) {
       // Never steer an in-flight action or queue a send before the draft is visible.
       if (busy() || !el("#stop").hidden || job.discard) {
@@ -400,7 +488,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (shortcut && localStorage.voiceShortcutConsent === "yes") return true;
     const message = shortcut
       ? localize("This shortcut starts listening in a new chat. Pausing sends your words or redirects a running task. Replies play aloud. Press the shortcut again or say “End voice” to stop.")
-      : localize("Speak in short turns. A floating icon replaces the panel. Click it or say “End voice” to stop. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself.");
+      : localize("Speak in short turns. Click the waveform or the message box, or say “End voice” to stop. After a pause, your words are sent to chat or redirect the current task. Replies play aloud on supported devices. Use headphones to prevent feedback. Saying “Open Gmail” starts Gmail mode in connected Chrome. A separate send command can send a draft to yourself.");
     const accepted = await showMessagePopup(message, localize("Start voice chat"));
     if (accepted && shortcut) localStorage.voiceShortcutConsent = "yes";
     return accepted;
@@ -419,22 +507,28 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
     opening = false;
     const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0,
-      standalone, companion: source === "companion", compact: standalone};
-    document.body.classList.toggle("voice-companion", job.companion);
+      standalone, companion: source === "companion"};
+    stopReading();
+    stage.hidden = false;
+    el("#openCompanion").setAttribute("aria-pressed", String(job.companion));
     job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voice.textContent = localize("End voice");
     voice.setAttribute("aria-pressed", "true");
     caption.hidden = false;
-    caption.textContent = localize("Starting microphone…");
+    caption.removeAttribute("data-interim");
+    updateStage(job);
     try {
       if (standalone) {
-        const shown = await bridge.request("voice", "starting");
+        // A global shortcut can start while the main window is minimized.
+        const shown = await bridge.request("present");
         if (microphone !== job) return;
-        if (!shown) {
-          stopVoice();
-          return showMessagePopup(localize("Leave full screen to use Companion."));
-        }
+        if (!shown && document.hidden) return stopVoice();
       }
+      job.startup = setTimeout(() => {
+        if (microphone !== job) return;
+        stopVoice();
+        void showMessagePopup(localize("Microphone unavailable. Check your audio input and try again."));
+      }, 20000);
       const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true,
         noiseSuppression: true, ...(localStorage.microphone && {deviceId: {ideal: localStorage.microphone}})}});
       if (microphone !== job) return stream.getTracks().forEach(track => track.stop());
@@ -454,16 +548,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         await context.resume();
       }
       if (microphone === job) {
+        clearTimeout(job.startup);
         caption.textContent = listeningLabel(job);
-        if (!active) {
-          if (standalone) {
-            job.approvals = new MutationObserver(() => void updateIcon(job));
-            job.approvals.observe(el("#chat"), {childList: true, subtree: true,
-              attributeFilter: ["hidden", "open", "disabled", "data-pending-frame"]});
-          }
-          job.icon = setInterval(() => void updateIcon(job), 150);
-          void updateIcon(job);
-        }
+        job.approvals = new MutationObserver(() => updateStage(job));
+        job.approvals.observe(el("#chat"), {childList: true, subtree: true,
+          attributeFilter: ["hidden", "open", "disabled", "data-pending-frame"]});
+        job.refresh = setInterval(() => updateStage(job), 100);
+        updateStage(job);
       }
     } catch {
       if (microphone === job) {
@@ -473,8 +564,22 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
   }
   voice.onclick = () => startVoice();
+  el("#endVoice").onclick = () => { stopVoice(); draft.focus(); };
+  function useKeyboard() {
+    if (microphone) stopVoice();
+  }
+  // A focused composer can receive a pointer or a keystroke without a new focus event.
+  draft.addEventListener("pointerdown", useKeyboard);
+  draft.addEventListener("focus", useKeyboard);
+  draft.addEventListener("beforeinput", useKeyboard);
+  document.addEventListener("keydown", event => {
+    if (microphone && event.key === "Escape" && !event.defaultPrevented && !dialogOpen()) {
+      event.preventDefault();
+      stopVoice();
+    }
+  });
   new MutationObserver(() => { if (offscreen()) end(); }).observe(el("#chat"), {attributes:true, attributeFilter:["hidden"]});
-  document.addEventListener("visibilitychange", () => { if (document.hidden && !microphone?.compact) end(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
   return {end, silence, dialogOpen, confirmShortcut: () => confirmVoice(true),

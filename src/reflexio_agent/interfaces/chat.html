@@ -89,7 +89,6 @@
       <span id="liveLabel"></span>
       <button id="livePause">Pause</button><button id="liveEnd">Stop sharing</button>
     </div>
-    <div id="liveCaption" role="status" hidden></div>
     <header><h1 id="chatTitle"></h1><button id="agentHost" popovertarget="hostDetails" title="Agent details" aria-label="Agent details">
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M4 16 2 20h20l-2-4"/></svg>
       </button>
@@ -129,6 +128,14 @@
     <div id="runActivity" role="status" hidden>Working…</div>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
+    <div id="voiceStage" hidden>
+      <button id="endVoice" type="button" aria-label="End voice" aria-describedby="voiceSpeaker" title="End voice">
+        <span id="voiceBars" aria-hidden="true"></span>
+        <span id="voiceSpeaker" role="status"></span>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <div id="liveCaption" hidden></div>
+    </div>
     <form>
       <div id="attachment" hidden>
         <img id="attachmentPreview" alt="Attached image preview" hidden />
@@ -1113,12 +1120,13 @@
         if (sendingView === view) sendingView = null;
       }
     }
-    const replyActions = createReplyActions(retryTurn, speechEngine, async (engine, text, signal) => {
+    async function fetchSpeech(engine, text, signal) {
       const response = await api("/speech", {method: "POST", signal,
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
       if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
       return response.blob();
-    }, (text, section) => {
+    }
+    const replyActions = createReplyActions(retryTurn, speechEngine, fetchSpeech, (text, section) => {
       if (section.parentElement?.dataset.sessionId !== id) return;
       const quote = text.split(/\r?\n/).map(line => "> " + line).join("\n");
       draft.value = quote + "\n\n" + draft.value;
@@ -1631,14 +1639,11 @@
       latestTranscript = request;
       const live = rows.find(e => e.kind === "live_frame");
       const bounds = live?.data?.bounds;
-      if (bounds && bounds.join() !== targetBounds && companion && (companion.listening() || !el("#companionBar").hidden)) {
+      if (bounds && bounds.join() !== targetBounds && !el("#companionBar").hidden) {
         targetBounds = bounds.join();
         void window.reflexioCompanion.request("avoid", bounds);
       }
-      // Request the panel before renderFrame checks document visibility. The next
-      // poll can load the image once the native window is back on screen.
-      // A screenshot used to select the next input must not reopen the voice
-      // panel and take keyboard focus away from the target window.
+      // Keep computer control frames out of the voice conversation.
       const preview = companion?.computerOnly() ||
         (live?.data?.operation === "screenshot" && companion?.listening()) ? null : live?.data;
       previewDock.toggleAttribute("data-pending-frame", !!preview);
@@ -2517,7 +2522,8 @@
     let companion, captureForVoice, voiceChat, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
-      companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
+      companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, fetchSpeech,
+        stopReading: replyActions.stop,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
@@ -2529,7 +2535,7 @@
         } finally {
           resizing = false;
         }
-        if (!open) companion.end();
+        companion.end();
         targetBounds = "";
         bar.hidden = !open;
         document.body.classList.toggle("companion", open);

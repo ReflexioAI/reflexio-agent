@@ -5,38 +5,44 @@
 Keep Reflexio Desktop running and connected to your local agent. Press **⌘⇧K**
 (Command–Shift–K) from any app. Confirm **Start voice chat** the first time
 and allow microphone access. Future presses start listening immediately.
-Wait for the gold ring, then speak. Pause for about a second to send.
-Replies play aloud when a matching local system voice is available.
+Wait for **Listening…**, then speak. Pause for about a second to send.
+You can read the conversation while Reflexio replies aloud.
 
-Follow-ups stay in this conversation. Press **⌘⇧K** again, click the floating
-icon, or say “End voice” to stop. Your next launch starts a fresh conversation.
+Follow-ups stay in this conversation. Press **⌘⇧K** again, click the
+waveform, or say “End voice” to stop. Your next launch starts a fresh conversation.
 Previous conversations stay in Sessions. Stopping ends listening and playback.
 It leaves work already in progress running.
 
 Change or remove **New voice chat** in **Settings → Keyboard shortcuts → Voice**.
 If the shortcut is unavailable, choose a different combination. Finish any
 unsent new-chat draft, recording, attachment or screen share before starting.
-Text drafts in existing sessions stay with those sessions. Leave full screen
-in Reflexio first.
+Text drafts in existing sessions stay with those sessions.
 
 ## Control Mac apps by voice in the current chat
 
-Choose **Companion** in a local chat or press **⌘⇧J**. Leave full screen,
-finish any draft or recording and let the current task finish first.
-Allow microphone access if prompted. The chat gives way to one icon.
-Wait for gold and say something like “Open Calculator and multiply
-19 by 42. Read me the result.” Pause for about a second to send.
+Choose **Companion** in a local chat or press **⌘⇧J**. Finish any draft,
+recording or task first. Allow microphone access if prompted. When the
+waveform above the message box says **Listening…**, try “Open Calculator
+and multiply 19 by 42. Read me the result.”
 
-- A gray ring means starting, gold means listening, violet means working
-  and mint means speaking. With reduced motion the colors stay still.
-- Speak again to interrupt playback or correct a running task. You can
-  ask questions. Actions use native Mac controls, including inside browsers.
-  The microphone pauses for app approval. macOS can also require Accessibility
-  and Screen Recording. Your app blocks and permission choices still apply.
-- **Click anywhere on the icon to return to chat.** Hover to see the return
-  arrow. You can also say “Return to chat” or “End voice”, or press **⌘⇧J**.
-  The microphone and speech stop. The same chat returns with your conversation.
-  If a task is still running, choose **Stop** there to cancel it.
+- **Teal · You** follows your microphone level. **Violet · Reflexio** means
+  a reply is playing. Neutral labels show when the microphone is ready,
+  the agent is working or voice is paused. Reduced motion keeps the labels
+  and colors without animation.
+- Speak again to interrupt playback or correct a running task. Actions use
+  native Mac controls, including inside browsers. The microphone pauses for
+  app approval. macOS can also require Accessibility and Screen Recording.
+  Your app blocks and permission choices still apply.
+- **Click the message box to type.** The microphone and speech stop and
+  the conversation stays in place. You can also click the waveform, press
+  Escape or **⌘⇧J**, or say “Return to chat” or “End voice”. Hiding or
+  minimizing the window ends voice. Choose **Stop** to cancel a running task.
+
+Automatic replies use a matching local system voice when available. If it
+cannot start, Reflexio tries the host's local English–Mandarin voice.
+First use can download the [voice pack](chat.md#read-replies-aloud).
+If playback fails, the reply remains in chat. Use the speaker beneath it
+to try again with your **Settings → Voice** choice.
 
 ## Floating chat and window sharing
 
@@ -52,16 +58,11 @@ text tasks can continue. Use **⌘⇧Space** for ordinary dictation.
   Use **Pause** to keep the selection or **Stop sharing** to discard it.
   After a move, resize or title change, stop and select the window again.
 - **Voice chat.** Start with an empty draft, confirm and speak in short turns.
-  A floating Reflexio icon replaces the chat while you speak. A slowly pulsing
-  gold ring means listening, a rotating violet ring means working, and a mint
-  pulse means speaking. Reduced motion keeps the colors without animation.
-  Pause for about a second to submit a turn. Wait for gold before speaking again.
-  Say “End voice”, click the icon, or use **⌘⇧J** to end voice chat. Stopping
-  voice input does not cancel work already underway. Approvals and dialogs
-  bring the panel back. If you started with a shared window, the preview stays
-  visible in the panel.
-  With a matching local system voice, replies play aloud. Speaking again
-  interrupts playback. During a task the next utterance redirects it.
+  The waveform and transcript stay in the panel. Pause for about a second
+  to submit a turn. Say “End voice”, click the waveform, or use **⌘⇧J** to end
+  voice chat. Stopping voice input leaves work already underway running. If
+  you started with a shared window, the preview stays visible in the panel.
+  Speaking again interrupts playback. During a task the next utterance redirects it.
   Use headphones to avoid feedback. **End voice** discards unfinished audio.
   To review text before sending, use ordinary dictation instead.
 - **Dictate or type.** Click the microphone to dictate for review. In the
@@ -169,7 +170,7 @@ Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
 account in the first account slot. Allow mail.google.com for this task if
 prompted. Use **⌘⇧K** or start **Voice chat** in **Floating chat** without
 sharing a window. Keep the Chrome task
-tab selected. Wait for the gold ring between instructions.
+tab selected. Wait for **Listening…** between instructions.
 
 1. “Open Chrome and go to Gmail. Compose a new email.”
 2. “Address it to myself. The subject is Trip checklist. The body is Pack a raincoat.”

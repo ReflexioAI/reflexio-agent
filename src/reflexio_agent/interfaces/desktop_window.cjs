@@ -136,89 +136,14 @@ app.whenReady().then(async () => {
       timeout = setTimeout(clearPointer, 1200);
       return true;
     }
-    // A separate, sandboxed surface keeps the chat and its controls out of the way
-    // without resizing the document or interrupting microphone capture.
-    let orb, paint;
-    function unfold(show = true) {
-      const old = orb;
-      orb = paint = null;
-      if (!old) return;
-      if (!old.isDestroyed()) old.destroy();
-      if (show && !win.isDestroyed()) win.show();
-    }
-    async function showVoice(state) {
-      if (!["starting", "listening", "working", "speaking"].includes(state)) return false;
-      if (!orb) {
-        if (win.isFullScreen()) return false;
-        if (win.isMinimized()) win.restore();
-        if (!win.isVisible()) win.show();
-        const { screen } = require("electron");
-        const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-        const mark = require("node:fs").readFileSync(join(__dirname, "assets", "logo-dark.svg"), "utf8");
-        const bubble = orb = new BrowserWindow({
-          width: 144, height: 144, x: Math.round(area.x + area.width / 2 - 72),
-          y: area.y + area.height - 164, transparent: true, frame: false, resizable: false,
-          show: false, hasShadow: false, skipTaskbar: true, title: "Reflexio Voice",
-          webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-        });
-        bubble.setAlwaysOnTop(true, "floating");
-        function endVoice() {
-          if (orb !== bubble) return;
-          unfold();
-          interrupt(true);
-        }
-        bubble.on("closed", endVoice);
-        bubble.on("hide", endVoice);
-        bubble.webContents.on("render-process-gone", endVoice);
-        bubble.webContents.on("will-navigate", event => { event.preventDefault(); endVoice(); });
-        bubble.webContents.setWindowOpenHandler(() => ({action: "deny"}));
-        const html = `<!doctype html><meta charset="utf-8"><title>Reflexio Voice</title>
-          <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><style>
-          body{margin:0;display:grid;place-items:center;height:100vh;-webkit-app-region:drag}
-          button{padding:0;border:none;cursor:pointer;display:grid;place-items:center;width:102px;height:102px;border-radius:50%;
-            -webkit-app-region:no-drag;position:relative;background:radial-gradient(at 42% 8%,#393835,#151412 78%);
-            box-shadow:0 5px 14px #0005,inset 0 0 0 1px #ffffff30}
-          svg{width:62px;pointer-events:none}
-          .back, button:is(:hover,:focus-visible) .mark{display:none}
-          button:is(:hover,:focus-visible) .back{display:block;width:46px;color:#fff}
-          button::before{content:"";position:absolute;inset:-5px;border-radius:50%;
-            border:3px solid var(--ring,#d7be96);border-top-color:var(--tip,#fff0cf);
-            animation:var(--motion,breathe 2s ease-in-out infinite)}
-          @keyframes breathe{50%{transform:scale(1.055);opacity:.65}}
-          @keyframes turn{to{transform:rotate(360deg)}}
-          @media(prefers-reduced-motion:reduce){button::before{animation:none}}
-        </style><button onclick="window.close()" aria-label="Return to chat" title="Return to chat">
-          <span class="mark" aria-hidden="true">${mark}</span>
-          <svg class="back" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M13 6 4 15l9 9M4 15h16a7 7 0 0 1 7 7v4"/>
-          </svg></button>
-        <script>addEventListener("keydown",e=>{if(e.key==="Escape")window.close()})</script>`;
-        await bubble.loadURL("data:text/html," + encodeURIComponent(html));
-        if (bubble !== orb) return false;
-        bubble.showInactive();
-        win.hide();
-      }
-      const current = orb;
-      const css = {
-        starting: "--ring:#aaa9a544;--tip:#faf8f4;--motion:turn 1s linear infinite",
-        listening: "",
-        working: "--ring:#aaa9ff44;--tip:#aaa9ff;--motion:turn 1s linear infinite",
-        speaking: "--ring:#85d9bc;--tip:#85d9bc;--motion:breathe .52s ease-in-out infinite",
-      };
-      if (paint) await current.webContents.removeInsertedCSS(paint);
-      paint = await current.webContents.insertCSS("body{" + css[state] + "}");
-      return current === orb;
-    }
-    function interrupt(voice = false) {
+    // Voice stays in the chat renderer. Losing its visible controls ends capture.
+    function interrupt() {
       clearPointer();
-      if ((original || voice) && !win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
+      if (!win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
     }
-    win.on("hide", () => { if (!orb) interrupt(); });
-    win.on("show", () => { if (orb) { unfold(false); interrupt(true); } });
-    win.webContents.on("render-process-gone", () => unfold());
+    win.on("hide", interrupt);
     win.on("minimize", interrupt);
     function restore() {
-      unfold();
       clearPointer();
       if (!original) return;
       win.setAlwaysOnTop(false);
@@ -231,15 +156,15 @@ app.whenReady().then(async () => {
     }
     ipcMain.handle("reflexio:companion", async (event, action, x, y) => {
       if (!trusted(event) || selecting) return false;
-      if (action === "voice") {
-        if (x === "off") { unfold(); return true; }
-        try { return await showVoice(x); } catch { unfold(); return false; }
+      if (action === "present") {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        return true;
       }
       if (action === "clear") { clearPointer(); return true; }
       if (action === "avoid") {
-        if ((!original && !orb) || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
-        const panel = orb || win;
-        const box = panel.getBounds();
+        if (!original || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
+        const box = win.getBounds();
         const [left, top, width, height] = x;
         const clear = (a, b) => a + box.width <= left || a >= left + width ||
           b + box.height <= top || b >= top + height;
@@ -251,7 +176,7 @@ app.whenReady().then(async () => {
         if (area.x > right || area.y > bottom) return false;
         for (const [a, b] of [[right, box.y], [area.x, box.y], [box.x, bottom], [box.x, area.y]]) {
           if (a >= area.x && a <= right && b >= area.y && b <= bottom && clear(a, b)) {
-            panel.setBounds({...box, x:a, y:b});
+            win.setBounds({...box, x:a, y:b});
             return true;
           }
         }
@@ -314,7 +239,7 @@ app.whenReady().then(async () => {
       registered = false;
     }
     win.webContents.on("did-navigate", () => { release(); restore(); });
-    win.once("closed", () => { unfold(false); clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
+    win.once("closed", () => { clearPointer(); release(); ipcMain.removeHandler("reflexio:companion"); });
   }
   // A recorded accelerator: distinct modifiers, at least one besides Shift, then one key.
   const dictationAccelerator = /^(?:(?:CommandOrControl|Control|Super|Alt|Shift)\+){1,4}(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Enter|Tab|Backspace|Delete|Home|End|PageUp|PageDown|Up|Down|Left|Right|[-=[\];',./`\\])$/;

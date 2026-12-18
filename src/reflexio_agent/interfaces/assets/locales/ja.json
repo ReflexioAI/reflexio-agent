@@ -1,6 +1,9 @@
 {
   "label": "日本語",
   "messages": {
+    "Listening…": "聞き取り中…",
+    "End voice": "音声モードを終了",
+    "Microphone unavailable. Check your audio input and try again.": "マイクを利用できません。音声入力を確認してからもう一度お試しください。",
     "Floating chat": "フローティングチャット",
     "Start voice control": "音声操作を開始",
     "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "Reflexio Agent がすでにオンの場合は、システム設定のリストから削除し、「アプリケーション」から再度追加してください。オンにしてから Reflexio を終了し、開き直してください。",
