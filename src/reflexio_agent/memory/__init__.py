@@ -21,10 +21,30 @@ def prompt(offline: bool) -> str:
 def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
+    if isinstance(body, str) and re.search(
+        r"(?im)^\s*(?:(?:next time|from now on)\b|下次|以后请)", body
+    ):
+        raise ValueError("Behavior instructions belong in skills")
     name = re.sub(r"[ _-]+", "-", name.strip().lower())
     key = ("memory", name)
     previous = existing.get(key)
     if previous == body:
         return None
+    if body is None:
+        # A model can quote "forget my pets" from "do not forget my pets".
+        # Require a whole request naming this topic or its entire saved fact.
+        subjects = {name, name.replace("-", " "), previous.strip().rstrip(".").casefold()}
+        if not any(
+            (
+                match := re.fullmatch(
+                    r"(?:please )?(?:forget|delete|remove) (?:(?:the|my) )?"
+                    r"(?:memory (?:about |of )?)?(.+?)[.!]?",
+                    evidence[source]["data"].strip().casefold(),
+                )
+            )
+            and match[1] in subjects
+            for source in sources
+        ):
+            raise ValueError("Need an explicit request to forget the entire memory")
     save_memory(name, body, digest(previous))
     return {"memory": name, "removed": body is None}

@@ -75,19 +75,11 @@ folder, new permissions or exclusive membership for a session.
 
 ### Learning and consolidation
 
-| Stage | Rule |
-| --- | --- |
-| Gate | Match up to six successful operations against one earlier completed turn in order. Use role evidence or a specialist request for subagents. |
-| Extract | Share the existing memory and skill request with role extraction. Reserve two remaining calls before starting operation extraction. Resolve short citations back to actual events. |
-| Consolidate | Compare all proposed kinds together against the memory and skill snapshot, related components and pending operation drafts. Distinguish shared subject matter from duplicate behavior. Prefer an existing owner. |
-| Review | Spend at most one shared review call. The reviewer can only select submitted changes. Validate evidence, role revisions, syntax, state and conflicts locally before writing. |
-
-No independent reviewer budget means no new operation drafts or role changes.
-A tool or workflow draft requires a human decision before activation.
-Existing specialist revisions retain their normal edit, retirement and undo
-rules. [Learning from operations](tools-and-memory.md#learning-from-operations)
-describes the interaction and data boundaries. Keep test cases in
-`tests/test_operation_learning.py` reproducible without provider credentials.
+Extraction compares new experience with existing entries of the same kind.
+Tuning evaluates an existing revision against later feedback. Keep related
+capabilities when they serve different responsibilities. Reuse the existing
+writers and permission checks. See the [learning design](learning-design.md)
+and [feature guide](learning.md) for evidence, replay and recovery rules.
 
 ## Ownership and recovery
 

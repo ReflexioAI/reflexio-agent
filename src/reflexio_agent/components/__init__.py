@@ -40,7 +40,15 @@ def digest(value):
 
 
 def propose(
-    kind, name, body, evidence, *, expected: str | None = "current", installed=False, turn=None
+    kind,
+    name,
+    body,
+    evidence,
+    *,
+    expected: str | None = "current",
+    installed=False,
+    turn=None,
+    learned=False,
 ):
     path = target(kind, name)
     if body is not None:
@@ -69,17 +77,13 @@ def propose(
             record["previous_activity"] = json.loads(activity.read_text())
     if turn is not None:
         record["turn"] = turn
+    if learned:
+        record["learned"] = True
     _replace_text(folder / identity, json.dumps(record))
     return identity
 
 
-def learned_revision(name, revision, before=None):
-    """Whether the latest change to a skill was an automatic install that left `revision`.
-
-    A later /undo or manual edit is not a learned revision, so queued learning cannot
-    overwrite it. Deletions count: a learned revocation leaves the revision None. The
-    install must come from a turn that started `before` the turn now learning.
-    """
+def _latest(kind, name):
     folder = internal(home(), "learning") / "candidates"
     latest = None
     for path in folder.iterdir() if folder.is_dir() else ():
@@ -92,11 +96,38 @@ def learned_revision(name, revision, before=None):
         if (
             isinstance(record, dict)
             and record.get("installed")
-            and record.get("kind") == "skills"
+            and record.get("kind") == kind
             and record.get("name") == name
             and (latest is None or stamp > latest[0])
         ):
             latest = (stamp, record)
+    return latest
+
+
+def managed(kind, name, revision):
+    """Only a learning receipt for the live content permits automatic maintenance."""
+    if kind == "memory":
+        path = _history_file(name, "latest.json")
+        if not path.exists():
+            return False
+        record = json.loads(path.read_text())
+        return record.get("learned") is True and record.get("after") == revision
+    latest = _latest(kind, name)
+    if not latest:
+        return False
+    item = latest[1]
+    learned = "turn" in item or item.get("learned") is True
+    return learned and isinstance(item["body"], str) and digest(item["body"]) == revision
+
+
+def learned_revision(name, revision, before=None):
+    """Whether the latest change to a skill was an automatic install that left `revision`.
+
+    A later /undo or manual edit is not a learned revision, so queued learning cannot
+    overwrite it. Deletions count: a learned revocation leaves the revision None. The
+    install must come from a turn that started `before` the turn now learning.
+    """
+    latest = _latest("skills", name)
     if latest is None:
         return False
     record = latest[1]
@@ -157,7 +188,9 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
             raise ValueError("Component changed during learning")
         if old == body:
             return None
-        identity = propose(kind, name, body, evidence, expected=expected, installed=True, turn=turn)
+        identity = propose(
+            kind, name, body, evidence, expected=expected, installed=True, turn=turn, learned=True
+        )
         try:
             _write(kind, name, body, expected)
         except Exception:
@@ -167,11 +200,18 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
         return identity
 
 
-def apply(identity, *, restore_activity=None):
+def apply(identity, *, restore_activity=None, verified=None):
     with FileLock(internal(home(), "changes.lock")):
         path = internal(home(), "learning") / "candidates" / str(UUID(identity))
         original = path.read_text()
         item = json.loads(original)
+        if verified is not None and verified != item:
+            raise ValueError("Draft changed during verification")
+        if verified is not None and item["kind"] == "tools":
+            # A JSON or standalone tool may have appeared while replay was running.
+            from reflexio_agent.tools.reusable import available
+
+            available(item["name"])
         # Only executable drafts use this flag for manual application. Skills
         # and specialists reserve it for automatic revision tracking.
         mark = item["kind"] in ("tools", "workflows") and not item.get("installed")
@@ -242,7 +282,7 @@ def undo(identity):
         raise
 
 
-def _write(kind, name, body, expected, *, backup=False, restore_activity=None):
+def _write(kind, name, body, expected, *, backup=False, restore_activity=None, learned=False):
     path = target(kind, name)
     old = path.read_text() if path.exists() else None
     if digest(old) != expected:
@@ -255,7 +295,7 @@ def _write(kind, name, body, expected, *, backup=False, restore_activity=None):
             _replace_text(_history_file(name, expected + ".md"), old)
         _replace_text(
             _history_file(name, "pending.json"),
-            json.dumps({"before": expected, "after": digest(body)}),
+            json.dumps({"before": expected, "after": digest(body), "learned": learned}),
         )
     if kind == "subagents" and old is None:
         # A reused name can have orphaned state after a manual deletion.
@@ -304,4 +344,4 @@ def save_memory(name, body, expected):
     if body is not None and (not isinstance(body, str) or not 0 < len(body) <= 50000):
         raise ValueError("Invalid memory text")
     with FileLock(internal(home(), "changes.lock")):
-        _write("memory", name, body, expected, backup=True)
+        _write("memory", name, body, expected, backup=True, learned=True)

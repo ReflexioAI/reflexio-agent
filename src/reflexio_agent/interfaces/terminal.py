@@ -271,6 +271,11 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                 "learning_error",
                 "skill_used",
                 "rules_used",
+                "tool_used",
+                "workflow_used",
+                "memory_used",
+                "tuning_attempted",
+                "tuning_checked",
             }:
                 data = e["data"]
                 console.print(

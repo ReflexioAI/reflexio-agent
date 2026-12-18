@@ -1903,7 +1903,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["context", "cache_read", "usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
+          ["context", "cache_read", "usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "memory_used", "tool_used", "workflow_used", "tuning_attempted", "tuning_checked", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
           e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")

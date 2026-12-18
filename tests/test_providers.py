@@ -614,12 +614,13 @@ def test_chatgpt_food_preference_becomes_reviewable_memory(tmp_path, monkeypatch
         payload = kwargs["json"]
         if "Extract durable" in payload["instructions"]:
             user = next(e for e in session.events() if e["kind"] == "user")
-            assert user["id"] in payload["input"][-1]["content"]
+            rows = json.loads(payload["input"][-1]["content"].split("\nCurrent catalog:")[0])
+            assert rows[0] == dict(id="e1", kind="user", data=user["data"])
             valid = {
                 "kind": "memory",
                 "name": "Food Preferences",
                 "body": preference,
-                "sources": [user["id"]],
+                "sources": [rows[0]["id"]],
             }
             changes = [None, {**valid, "name": "../invalid"}, {**valid, "sources": ["bad"]}, valid]
             content = "```json\n" + json.dumps({"changes": changes}) + "\n```"

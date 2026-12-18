@@ -31,7 +31,7 @@ def stage_change(
     previous = existing.get(("skills", name))
     # Tuning revises an installed skill. Extraction creates one, or replaces or
     # removes an installed one when the user explicitly changes or revokes it.
-    if (offline and (previous is None or body is None)) or (body is None and previous is None):
+    if previous is None and (offline or body is None):
         raise ValueError("Unexpected skill operation")
     cited = [evidence[source] for source in sources]
     feedback = [event for event in cited if event["kind"] == "user"]

@@ -48,6 +48,11 @@ Keep user-authored content and portable records visible in the profile. Route
 app-owned state through `configuration/storage.py`. Create folders on demand.
 Test upgrades against existing data and keep the profile storage guide current.
 
+For learning changes, follow the [learning design](docs/learning-design.md).
+Consolidate within a kind during extraction. Tune only an existing revision
+with new evidence. Reuse component validation and revision checks. Keep
+controlled lifecycle tests separate from live provider quality observations.
+
 ## Live testing
 
 For every feature or fix that changes Reflexio Agent behavior, draft test

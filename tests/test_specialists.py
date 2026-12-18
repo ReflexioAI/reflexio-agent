@@ -171,8 +171,7 @@ def test_automatic_lifecycle(env, monkeypatch):
         learn(turn_versions={})
     (updated,) = learn(offline=True)
     assert path.read_text().endswith("Check rounding.")
-    with pytest.raises(InvalidLearningResponse):
-        learn(offline=True)
+    assert not learn(offline=True)  # No use of the new revision yet.
     undo(updated["change"])
     assert path.read_text() == body
     with pytest.raises(InvalidLearningResponse):

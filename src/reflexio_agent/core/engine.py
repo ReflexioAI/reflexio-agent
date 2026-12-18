@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from filelock import Timeout
 
-from reflexio_agent import operation_learning
+from reflexio_agent import operation_learning, tuning, verified_learning
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
@@ -32,7 +32,7 @@ from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.sessions import conversation_role
-from reflexio_agent.models import Requests
+from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
@@ -87,6 +87,7 @@ class Environment:
     ):
         self.parallel = False
         self.examples = {}
+        self.outcomes = {}
         self.mail_sources = {}
         self.computer = computer.Computer(capabilities.companion)
         self.computer.live = capabilities.live
@@ -153,6 +154,14 @@ class Environment:
             operation_learning.observe(
                 tool, args, value, detail, self.examples, self.temporary_tools
             )
+            if (
+                isinstance(value, dict)
+                and "operation" in detail
+                and not value.get("truncated")
+                and self.capabilities.manage_tools
+                and "tested" not in self.examples[record["id"]]
+            ):
+                self.outcomes[record["id"]] = verified_learning.fingerprint(value["output"])
         self.event("tool_result", detail)
         observation = {"result": value}
         if tool in {"shell", "host_command", "terminal"} or (
@@ -290,9 +299,12 @@ class Environment:
                 raise ValueError("Stop window sharing before opening another app.")
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
         if tool == "run_tool":
+            name = args["name"]
             tool, args = reusable.resolve(args, self.catalog.entries, self.temporary_tools)
             if self.parallel and tool not in {"shell", "standalone"}:
                 raise ValueError("Unavailable in parallel assignments.")
+            if tool == "shell" and name != "bash" and not self.depth:
+                self.event("tool_used", dict(name=name, revision=digest(args["script"])))
             if tool == "standalone":
                 name, argv = args["name"], args["argv"]
                 spec = self.temporary_tools.get(name)
@@ -351,6 +363,8 @@ class Environment:
             body = self.catalog.entries[args["kind"], args["name"]]
             if args["kind"] == "skills":
                 self.event("skill_used", {"name": args["name"], "revision": digest(body)})
+            if args["kind"] == "memory":
+                self.event("memory_used", dict(name=args["name"], revision=digest(body)))
             return body[:50000]
         if tool == "propose":
             if args["kind"] == "subagents":
@@ -387,6 +401,14 @@ class Environment:
                 if isinstance(steps[0], dict):
                     if inline or type(args.get("resume", False)) is not bool:
                         raise ValueError("Use a saved program workflow and a boolean resume flag.")
+                    if not args.get("resume"):
+                        self.event(
+                            "workflow_used",
+                            dict(
+                                name=args["name"],
+                                revision=digest(self.catalog.entries["workflows", args["name"]]),
+                            ),
+                        )
                     return programs.execute(self, args["name"], steps, args.get("resume", False))
                 if "resume" in args:
                     raise ValueError("Only saved program workflows support resume.")
@@ -858,6 +880,9 @@ def run(
                             f"Ask me to save {change['retain']} for other chats.",
                         )
                         continue
+                    if "installed" in change:
+                        event("notice", f"Saved {change['installed']} · /undo {change['proposal']}")
+                        continue
                     if "proposal" in change:
                         event("candidates", [change["proposal"]])
                         continue
@@ -898,37 +923,67 @@ def run(
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.
-                    evidence = previous_roles + [
-                        e for e in session.events() if e["run"] == identity
-                    ]
+                    journal = session.events()
+                    current = [e for e in journal if e["run"] == identity]
+                    evidence = previous_roles + current
                     repeats = operation_learning.repeated(
                         history, evidence, clean(env.examples), env.temporary_tools
                     )
-                    if learning_worker is None:
+                    commit = session.learning_commit if learning_worker else nullcontext
+                    try:
                         ids = extract(
                             evidence,
                             requests,
-                            catalog,
+                            Catalog.load() if learning_worker else catalog,
+                            commit=commit,
                             prior_turns=learning_context,
                             repeats=repeats,
                             on_write_error=report_learning_error,
                             turn_versions=started["components"],
                             turn_started=turn_started,
                         )
-                    else:
-                        ids = extract(
-                            evidence,
-                            requests,
-                            Catalog.load(),
-                            commit=session.learning_commit,
-                            prior_turns=learning_context,
-                            repeats=repeats,
-                            on_write_error=report_learning_error,
-                            turn_versions=started["components"],
-                            turn_started=turn_started,
-                        )
+                    except (InvalidLearningResponse, InvalidProviderReply) as exc:
+                        # A malformed extraction must not swallow valid tuning feedback.
+                        report_learning_error(str(exc))
+                        ids = []
+                    for change in ids:
+                        if "proposal" in change and env.outcomes:
+                            try:
+                                saved = verified_learning.activate(
+                                    change["proposal"], env, evidence
+                                )
+                            except InterruptedError:
+                                raise
+                            except (OSError, ValueError, Timeout) as exc:
+                                report_learning_error(
+                                    f"Could not install draft: {type(exc).__name__}."
+                                )
+                                continue
+                            if saved:
+                                change["installed"] = saved["kind"] + "/" + saved["name"]
                     if ids:
                         record_learning(ids)
+                    if (
+                        capabilities.manage_tools
+                        and requests.left
+                        and not demo
+                        and any(e["kind"] in tuning.USES for e in history[-160:])
+                    ):
+                        # Background jobs can run after another turn starts. Never take
+                        # feedback or use receipts from beyond our own turn.
+                        tuned = extract(
+                            history + current,
+                            requests,
+                            Catalog.load(),
+                            offline=True,
+                            auto_session=session,
+                            commit=commit,
+                            turn_started=turn_started,
+                            turn_versions=started["components"],
+                            on_write_error=report_learning_error,
+                        )
+                        if tuned:
+                            record_learning(tuned)
                 except InterruptedError:
                     if learning_worker is None:
                         raise
@@ -996,6 +1051,7 @@ def run(
                             requests,
                             catalog,
                             offline=tune,
+                            commit=session.learning_commit,
                             # A manual command shows a failed write next to its other results.
                             on_write_error=lambda reason: event("learning_warning", reason),
                         )
