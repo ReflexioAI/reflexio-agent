@@ -52,6 +52,8 @@ stop listening. **⌘⇧K** starts a new voice chat.
 > [pairing guide](docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop)
 > to enable sharing and manage access.
 
+Open Reflexio on your registered Apple Watch and pilot Mac. If the numbers match, tap **Pair** on the Watch. The Watch icon in chat reopens the pop-up. [Watch and iPhone voice setup](docs/remote-voice.md)
+
 ## Guides
 
 | I want to… | Start here |

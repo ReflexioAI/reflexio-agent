@@ -1,8 +1,90 @@
+import AVFoundation
 import XCTest
 import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testFaceTapRequiresOneFreshRequestAndActiveRestoredChat() {
+        let now = Date()
+        var tap = WatchTalk()
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url, at: now)
+        XCTAssertFalse(tap.consume(active: false, restored: true, ready: true))
+        XCTAssertFalse(tap.consume(active: true, restored: false, ready: true))
+        XCTAssertTrue(tap.consume(active: true, restored: true, ready: true))
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: false))
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+        tap.request(WatchTalk.url, at: now)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true, at: now.addingTimeInterval(11)))
+        tap.request(URL(string: "reflexio-watch://other")!)
+        XCTAssertFalse(tap.consume(active: true, restored: true, ready: true))
+    }
+
+    func testReplyOutputAuthorization() {
+        let manual = ReplyOutput.once("watch")
+        XCTAssertTrue(manual.accepts("watch", saved: ""))
+        XCTAssertTrue(manual.accepts("watch", saved: "buds"))
+        XCTAssertFalse(manual.accepts("buds", saved: "buds"))
+        XCTAssertFalse(ReplyOutput.once(nil).accepts("watch", saved: ""))
+        let idle = ReplyOutput.once("local:watch")
+        XCTAssertTrue(idle.accepts("buds", saved: "buds"))
+        XCTAssertFalse(idle.accepts("other", saved: "buds"))
+        XCTAssertFalse(ReplyOutput.once("buds").accepts("local:watch", saved: "local:watch"))
+        XCTAssertFalse(ReplyOutput.automatic("buds").accepts("local:watch", saved: "buds"))
+        let automatic = ReplyOutput.automatic("buds")
+        XCTAssertFalse(automatic.accepts("watch", saved: "buds"))
+        XCTAssertFalse(automatic.accepts("buds", saved: ""))
+        XCTAssertFalse(automatic.accepts("buds", saved: "watch"))
+        XCTAssertTrue(automatic.accepts("buds", saved: "buds"))
+    }
+
+    @MainActor func testSpeechCompletionAndReplay() async throws {
+        final class Speech: AVSpeechSynthesizer {
+            var last: AVSpeechUtterance?
+            override var isSpeaking: Bool { true }
+            override func speak(_ utterance: AVSpeechUtterance) { last = utterance }
+            override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool { true }
+        }
+        let synth = Speech()
+        let reader = VoiceReader(synth: synth)
+        reader.read("Sample")
+        let first = try XCTUnwrap(synth.last)
+        XCTAssertTrue(reader.reading)
+        reader.speechSynthesizer(synth, didFinish: first)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertFalse(reader.reading)
+
+        reader.read("Sample")
+        let second = try XCTUnwrap(synth.last)
+        reader.speechSynthesizer(synth, didCancel: first)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertTrue(reader.reading)
+        reader.speechSynthesizer(synth, didCancel: second)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        XCTAssertFalse(reader.reading)
+        reader.read("Replay")
+        reader.stop()
+        XCTAssertFalse(reader.reading)
+    }
+
+    func testVoicePacketAndRetryBounds() throws {
+        let link = try VoiceLink("https://example.invalid#rx1-" + String(repeating: "4", count: 64))
+        let recording = Data(repeating: 1, count: 960000)
+        let turn = try link.recording(recording)
+        XCTAssertEqual(turn.packet.count, recording.count + 40)
+        XCTAssertEqual(turn.voice, true)
+        XCTAssertNil(link.draft(for: turn))
+        let retry = try JSONDecoder().decode(VoiceLink.Turn.self, from: JSONEncoder().encode(turn))
+        XCTAssertEqual(turn.packet, retry.packet)
+        XCTAssertEqual(retry.voice, true)
+        XCTAssertThrowsError(try link.recording(Data()))
+        XCTAssertThrowsError(try link.recording(recording.dropLast()))
+        XCTAssertThrowsError(try link.recording(recording + Data([0, 0])))
+        XCTAssertNil(try link.request("Hello").voice)
+    }
+
     @MainActor func testIndependentAlarmLabels() {
         let first = UUID().uuidString
         let second = UUID().uuidString

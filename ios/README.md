@@ -35,6 +35,11 @@ build number for this bundle ID. From the repository root run
 Use 0 for a first install. This reserves the build once on this Mac. A duplicate, older build, outdated release or different
 Git revision fails the check. Regenerate and rebuild if the check fails.
 
+The pilot Watch app and its face complication use the same generated configuration.
+In the paired Watch app, open the gear and scroll to **About Reflexio**.
+Verify the Watch plist separately before sharing it. The embedded complication
+must have the same version, build and revision as its containing app.
+
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
@@ -144,3 +149,5 @@ and confirm the draft preserves typed text. A second import should leave the
 first in place. Remove it, take a photo and check its preview. Dictate a
 sentence, verify the transcript and play a reply on the speaker. Repeat in
 light and dark appearances.
+
+For the standalone watchOS app and remote iPhone voice chat, see the [remote voice developer preview](../docs/remote-voice.md).

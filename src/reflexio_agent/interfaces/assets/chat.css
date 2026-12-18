@@ -810,7 +810,18 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 .account-toggle, .account-card, .theme-row, .avatar-editor { display: flex; align-items: center; gap: 8px; }
 .account-toggle, .account-card, .theme-row button { border: 0; background: transparent; }
 #chatTitle:empty { display: none; }
-#shortcuts { flex: none; margin-left: auto; }
+#shortcuts { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+#watchOpen { -webkit-app-region: no-drag; background: transparent; border: 0; color: var(--subtle); padding: 7px; }
+#watchOpen:hover { color: var(--ink); background: var(--accent); }
+#watchDialog { width: 21rem; padding: 24px; text-align: center; }
+#watchTitle { margin: 0; font-size: 1.15rem; }
+#watchHint { color: var(--subtle); margin: 10px 0 18px; text-wrap: balance; }
+#watchHint:empty, #watchMatch:empty { display: none; }
+#watchMatch { display: block; margin: 18px 0 8px; font-size: 2.1rem; font-weight: 600; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+#watchCancel { min-width: 6rem; }
+#watchManage { margin-bottom: 16px; }
+#watchManage summary { cursor: pointer; color: var(--subtle); }
+#watchDisconnect { margin-top: 8px; }
 .account-toggle { border-radius: 50%; padding: 4px; -webkit-app-region: no-drag; }
 .avatar { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; overflow: hidden; border-radius: 50%; background: var(--accent); color: var(--ink); font-size: .85rem; font-weight: 600; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }

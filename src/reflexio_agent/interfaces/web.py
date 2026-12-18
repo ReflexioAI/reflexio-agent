@@ -70,6 +70,7 @@ from reflexio_agent.interfaces.locales import locale_script
 from reflexio_agent.interfaces.pairing import Invitations, seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
+from reflexio_agent.interfaces.watch import Watch
 from reflexio_agent.interfaces.weather import CONDITIONS, connector_card
 from reflexio_agent.models.choices import choices, options, resolve, save_default
 from reflexio_agent.secrets import credential
@@ -101,6 +102,7 @@ HOST_ONLY_POSTS = frozenset(
         "/interfaces",
         "/specialist",
         "/sharing",
+        "/watch",
         "/device-access",
         "/device-computer",
         "/terminal",
@@ -132,6 +134,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
+    "/watch": {"action": str},
     "/device-computer": {"code": str, "enabled": bool},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
@@ -354,6 +357,7 @@ def serve(
     themes = ("system", "light", "dark")
     root = home()
     preference = internal(root, "appearance")
+    watch = Watch(root, demo)
     chrome = Chrome(root)
     permissions = PermissionRules(root)
     windows = live_window.Windows(permissions)
@@ -531,6 +535,10 @@ def serve(
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
                     .replace(b"{{theme}}", theme.encode())
                     .replace(b"{{pairing}}", b"browser")
+                    .replace(
+                        b"{{watch_ready}}",
+                        str(self.local() and watch.pilot.exists()).lower().encode(),
+                    )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
                     .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
@@ -1561,6 +1569,25 @@ def serve(
                 )
             return self.reply(200, {"access": paired_key})
 
+        def local_start(self, size):
+            if not self.local():
+                return self.reply(403, {})
+            if not 0 < size <= 128:
+                return self.reply(400, {})
+            args = json.loads(self.rfile.read(size))
+            code = args.get("code") if isinstance(args, dict) else None
+            with pairing_lock:
+                now = time.monotonic()
+                failed_launches[:] = [t for t in failed_launches if now - t < 60]
+                if len(failed_launches) >= 5:
+                    return self.reply(429, {})
+                if not isinstance(code, str) or not secrets.compare_digest(
+                    code.encode(), launch_code.encode()
+                ):
+                    failed_launches.append(now)
+                    return self.reply(403, {})
+            return self.reply(200, {"access": browser_key})
+
         def delete_dashboard_items(self, args):
             if not pages.enabled("dashboard"):
                 return self.reply(404, {})
@@ -1672,23 +1699,7 @@ def serve(
             try:
                 size = int(self.headers["Content-Length"])
                 if self.path == "/local-start":
-                    if not self.local():
-                        return self.reply(403, {})
-                    if not 0 < size <= 128:
-                        return self.reply(400, {})
-                    args = json.loads(self.rfile.read(size))
-                    code = args.get("code") if isinstance(args, dict) else None
-                    with pairing_lock:
-                        now = time.monotonic()
-                        failed_launches[:] = [t for t in failed_launches if now - t < 60]
-                        if len(failed_launches) >= 5:
-                            return self.reply(429, {})
-                        if not isinstance(code, str) or not secrets.compare_digest(
-                            code.encode(), launch_code.encode()
-                        ):
-                            failed_launches.append(now)
-                            return self.reply(403, {})
-                    return self.reply(200, {"access": browser_key})
+                    return self.local_start(size)
                 if self.path == "/pair":
                     return self.pair_device(size)
                 if not self.authenticated():
@@ -1763,6 +1774,8 @@ def serve(
                     except OSError:
                         return self.reply(503, {})
                     return self.reply(200, sharing_status())
+                if self.path == "/watch":
+                    return self.reply(200, watch.handle(args["action"]))
                 if self.path == "/device-computer":
                     if not mac_apps:
                         return self.reply(403, {})
@@ -2199,5 +2212,9 @@ def serve(
         with terminals.managed():
             if on_ready:
                 on_ready(local_url)
-            local.serve_forever()
+            watch.start()
+            try:
+                local.serve_forever()
+            finally:
+                watch.stop.set()
     return shutdown_action == "restart"

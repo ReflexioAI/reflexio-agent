@@ -1,4 +1,6 @@
 Reflexio.xcodeproj/
 Reflexio/Info.plist
+WatchWidget/Info.plist
 DerivedData/
+Watch/Info.plist
 Version.xcconfig

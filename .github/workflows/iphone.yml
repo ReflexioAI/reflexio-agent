@@ -22,3 +22,15 @@ jobs:
           xcodebuild test -derivedDataPath "$RUNNER_TEMP/phone" -scheme Reflexio -destination "platform=iOS Simulator,id=$device" CODE_SIGNING_ALLOWED=NO
           plist="$RUNNER_TEMP/phone/Build/Products/Debug-iphonesimulator/Reflexio.app/Info.plist"
           uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py "$plist" "$previous"
+      - working-directory: ios
+        run: |
+          xcodebuild build -scheme ReflexioWatch -configuration Debug -destination 'generic/platform=watchOS Simulator' -derivedDataPath "$RUNNER_TEMP/watch" CODE_SIGNING_ALLOWED=NO
+          phone="$RUNNER_TEMP/phone/Build/Products/Debug-iphonesimulator/Reflexio.app/Info.plist"
+          watch="$RUNNER_TEMP/watch/Build/Products/Debug-watchsimulator/ReflexioWatch.app"
+          for key in CFBundleShortVersionString CFBundleVersion ReflexioRevision; do
+            expected=$(plutil -extract "$key" raw "$phone")
+            test -n "$expected"
+            for plist in "$watch/Info.plist" "$watch/PlugIns/ReflexioTalk.appex/Info.plist"; do
+              test "$(plutil -extract "$key" raw "$plist")" = "$expected"
+            done
+          done

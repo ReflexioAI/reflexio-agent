@@ -5,7 +5,15 @@ import VisionKit
 struct ReflexioApp: App {
     @UIApplicationDelegateAdaptor(PhonePush.self) var push
     var body: some Scene {
-        WindowGroup { Home() }
+        WindowGroup {
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["RX_SIM_PROMPT"] != nil {
+                NavigationStack { VoiceChat() }
+            } else { Home() }
+            #else
+            Home()
+            #endif
+        }
     }
 }
 
@@ -30,6 +38,13 @@ struct Home: View {
                 Session(connection: connection) { self.connection = nil }
             } else {
                 Form {
+                    Section {
+                        NavigationLink {
+                            VoiceChat()
+                        } label: {
+                            Label("Remote voice chat", systemImage: "waveform")
+                        }
+                    }
                     if DataScannerViewController.isSupported {
                         Section {
                             Button { scanning = true } label: {

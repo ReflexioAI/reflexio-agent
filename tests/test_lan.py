@@ -73,7 +73,7 @@ def check_workspace(browser, local_link, page, client, lan, headers):
     assert client.get(lan + "/vault", headers=trusted).status_code == 200
     assert client.post(lan + "/notes", headers=trusted, json={"op": "list"}).status_code == 200
     assert client.get(lan + "/vault", headers=headers).status_code == 403
-    for route in ("/device-access", "/settings", "/vault", "/access-rules"):
+    for route in ("/watch", "/device-access", "/settings", "/vault", "/access-rules"):
         assert client.post(lan + route, headers=trusted, json={}).status_code == 403
     for action in ("sharing", "folder"):
         assert (

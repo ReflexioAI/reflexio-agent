@@ -100,6 +100,9 @@
         <span id="machineStatus" role="status"></span><button id="switchAgent">Switch agent…</button>
       </div>
       <div id="shortcuts">
+        <button id="watchOpen" type="button" aria-label="Connect Apple Watch" title="Connect Apple Watch" aria-haspopup="dialog" hidden>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M8 5l1-4h6l1 4M8 19l1 4h6l1-4M12 9v3l2 1M21 10v3"/></svg>
+        </button>
         <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
       </div>
     </header>
@@ -212,6 +215,16 @@
   <dialog id="webSwitch" class="popup" aria-label="Switch agent" closedby="any">
     <form method="dialog"><label>Agent URL<input inputmode="url" required autofocus placeholder="192.168.1.10:8765"></label>
       <div><button value="connect">Open agent</button><button value="cancel" formnovalidate>Cancel</button></div></form>
+  </dialog>
+  <dialog id="watchDialog" class="popup" aria-labelledby="watchTitle" aria-describedby="watchHint">
+    <h2 id="watchTitle">Pair Apple Watch</h2>
+    <output id="watchMatch"></output>
+    <p id="watchHint" role="status"></p>
+    <details id="watchManage" hidden>
+      <summary>Manage Watch</summary>
+      <button type="button" id="watchDisconnect">Unpair Watch</button>
+    </details>
+    <button type="button" id="watchCancel">Cancel</button>
   </dialog>
   <dialog id="renameChat" class="popup" aria-label="Rename chat">
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
@@ -2811,8 +2824,127 @@
     };
     const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
+    const watchDialog = el("#watchDialog"), watchOpen = el("#watchOpen");
+    const watchHint = el("#watchHint"), watchCancel = el("#watchCancel"), watchMatch = el("#watchMatch");
+    const watchManage = el("#watchManage");
+    let watchTimer, watchPresentPending = false, watchClosing = false, watchDisconnecting = false;
+    let watchBusy = false, watchState = "";
+    function renderWatch({state, match, online, failure, error}) {
+      const paired = state === "paired";
+      watchState = state;
+      watchOpen.hidden = state === "unavailable";
+      watchOpen.title = watchOpen.ariaLabel = localize(paired ? "Manage Apple Watch" : "Connect Apple Watch");
+      el("#watchTitle").textContent = localize(paired ? "Apple Watch paired" : "Pair Apple Watch");
+      watchManage.hidden = !paired;
+      watchMatch.textContent = match ? match.slice(0, 3) + " " + match.slice(3) : "";
+      watchCancel.textContent = localize(paired || error ? "Close" : "Cancel");
+      watchHint.textContent = localize(error || failure || (paired
+        ? (online ? "Connected to relay" : "Connecting to relay…")
+        : match ? "If the numbers match, tap Pair on your Watch." : "Open Reflexio on your Watch."));
+    }
+    function showWatch() {
+      if (!watchDialog.open) {
+        watchDialog.showModal();
+        if (watchState === "idle") void post("/watch", {action: "shown"}).catch(() => {});
+      }
+      if (!watchBusy) void updateWatch(watchState === "paired" ? "status" : "scan");
+    }
+    function canPromptWatch() {
+      return !document.hidden && !document.querySelector("dialog[open]") && !draft.value;
+    }
+    async function updateWatch(action) {
+      if (!local) return;
+      if (watchBusy) {
+        if (action === "disconnect") watchDisconnecting = true;
+        if (action === "present") watchPresentPending = true;
+        return;
+      }
+      if (action !== "probe") clearTimeout(watchTimer);
+      watchBusy = true;
+      let failed = false, completed = false;
+      try {
+        let data = await post("/watch", {action});
+        if (action === "probe") {
+          if (watchDialog.open && !data.prompt) {
+            data = await post("/watch", {action: "status"});
+          } else if (!watchDialog.open && (!data.prompt || !canPromptWatch())) {
+            return;
+          }
+          clearTimeout(watchTimer);
+        }
+        failed = Boolean(data.error);
+        completed = action === "scan" && data.state === "paired";
+        if (data.state) renderWatch(data);
+        else if (failed) watchHint.textContent = localize(data.error);
+        if (data.prompt && canPromptWatch()) {
+          showWatch();
+        } else if (data.retry || (data.prompt && !watchDialog.open)) {
+          watchTimer = setTimeout(() => {
+            if (canPromptWatch()) void updateWatch("present");
+          }, Math.ceil((data.retry || 10) * 1000));
+        }
+        if (action === "disconnect" && !failed) watchDialog.close();
+      } catch {
+        failed = true;
+        if (watchDialog.open) watchHint.textContent = localize("Couldn’t reach the Mac. Close and try again.");
+      } finally {
+        if (action === "cancel") watchDialog.close();
+        if (action === "disconnect") watchDisconnect.disabled = false;
+        watchBusy = false;
+        const present = watchPresentPending && canPromptWatch();
+        watchPresentPending = false;
+        if (watchDisconnecting) { watchDisconnecting = false; void updateWatch("disconnect"); }
+        else if (watchClosing) { watchClosing = false; closeWatch(); }
+        else if (present) void updateWatch("present");
+        else if (completed) {
+          watchManage.hidden = true;
+          watchHint.textContent = watchCancel.textContent = "";
+          watchCancel.hidden = true;
+          watchTimer = setTimeout(() => watchDialog.close(), 1200);
+        } else if (watchDialog.open && (!failed || action === "probe" || action === "status")) {
+          const paired = watchState === "paired";
+          watchTimer = setTimeout(() => updateWatch(!paired ? "scan" : document.hidden ? "status" : "probe"),
+            paired ? 5000 : action === "present" ? 0 : 2000);
+        }
+      }
+    }
+    watchOpen.onclick = showWatch;
+    function closeWatch() {
+      if (watchBusy) { watchClosing = true; return; }
+      if (watchState !== "paired") void updateWatch("cancel");
+      else watchDialog.close();
+    }
+    watchCancel.onclick = closeWatch;
+    watchDialog.oncancel = event => { event.preventDefault(); closeWatch(); };
+    watchDialog.onclose = () => {
+      if (watchDialog.open) return;
+      clearTimeout(watchTimer);
+      watchCancel.hidden = false;
+      watchManage.open = false;
+      if (watchState === "paired") renderWatch({state: "paired"});
+    };
+    const watchDisconnect = el("#watchDisconnect");
+    watchDisconnect.onclick = () => {
+      watchDisconnect.disabled = true;
+      void updateWatch("disconnect");
+    };
+    const watchReady = local && "{{watch_ready}}" === "true";
+    if (watchReady) {
+      const checkWatch = () => updateWatch(canPromptWatch() ? "present" : "status");
+      void checkWatch();
+      // Invitations can arrive after first setup, even with a saved link.
+      setInterval(() => {
+        if (!watchBusy && canPromptWatch()) {
+          void updateWatch("probe");
+        }
+      }, 5000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && !watchDialog.open) void checkWatch();
+      });
+    }
+
     const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ watchReady, showWatch, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
