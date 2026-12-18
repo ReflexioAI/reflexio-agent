@@ -51,7 +51,7 @@ function fixture(t, signed, transfer, writable = () => true) {
     if (transfer && !url.endsWith("/latest")) return transfer(url, options);
     calls.push("request");
     return {ok:true, json:async () => release};
-  }, writable);
+  }, writable, async () => {});
   return {calls, updater, menu, release, base, windows, dir};
 }
 
@@ -263,12 +263,20 @@ test("disabling automatic updates stops an active background transfer", async t 
 });
 
 test("administrator authorization is deferred until deliberate confirmation", async t=>{
-  const {automatic, windows, calls, updater} = staged(t,undefined,()=>false);
+  const {automatic, windows, calls, updater, manual, restartPrepared} = staged(t,undefined,()=>false);
   automatic(true);
   await waitFor(()=>windows[0]?.state?.action === "Continue");
   assert.ok(!calls.includes("download"));
-  windows[0].click();
+  windows[0].close();
+  automatic(true);
+  await manual.click();
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+  assert.equal(calls.filter(x=>x==="request").length,1);
+  windows[1].click();
   await waitFor(()=>calls.includes("download"));
   updater.emit("update-downloaded");
   assert.ok(!calls.includes("restart"));
+  windows[1].close();
+  assert.equal(restartPrepared(),true);
+  assert.equal(calls.at(-1),"restart");
 });

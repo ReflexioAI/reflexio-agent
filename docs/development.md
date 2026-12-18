@@ -234,8 +234,10 @@ versions and older clients. Do not include stale assets from earlier builds.
 
 The patch contains RXD1 followed by big-endian offset and length pairs.
 Offset 0xffffffff introduces literal bytes, otherwise copy from the base ZIP.
-Only the requested release's SHA-256 verified archive is served to Squirrel on
-a random loopback path. Native signature verification still applies. The cache
+Interrupted full downloads resume by byte range when supported. The partial
+file is keyed by the target SHA-256. Check both the complete digest and the
+embedded bundle version before serving the ZIP to Squirrel on a random
+loopback path. Native signature verification still applies. The cache
 keeps the installed ZIP and the target ZIP until the next preparation.
 A fresh installation needs a full transfer before incremental updates can work.
 If a patch is missing, corrupt or cannot be applied, the client uses the full ZIP.

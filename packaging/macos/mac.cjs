@@ -55,7 +55,7 @@ function start() {
         catch { console.warn("Reflexio: using standard installer scheduling"); }
       }
       const {updates, addUpdateCheck} = require("./updates.cjs");
-      const {manual, checkbox, automatic, deferred} = updates(electron, () => {
+      const {manual, checkbox, automatic, deferred, restartPrepared} = updates(electron, () => {
         installing = true;
         app.quit();
       }, () => window?.webContents.send("reflexio:updates-changed"));
@@ -70,7 +70,7 @@ function start() {
         manual,
         checkbox,
         {type: "separator"},
-        {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
+        {label: "Restart Reflexio", click: () => { if (restartPrepared()) return; restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},
       ]);
       tray.setContextMenu(menu);

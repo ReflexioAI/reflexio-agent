@@ -1,7 +1,7 @@
 // Cache only ZIPs verified against GitHub release metadata. Squirrel still
 // validates the signed application and owns the final swap and relaunch.
 const {createHash, randomBytes} = require("node:crypto");
-const {createReadStream} = require("node:fs");
+const {constants, createReadStream} = require("node:fs");
 const {mkdir, open, readdir, rename, rm, stat} = require("node:fs/promises");
 const {createServer} = require("node:http");
 const {join} = require("node:path");
@@ -25,10 +25,27 @@ async function download(asset, path, url, request, progress, signal, report) {
   timer.unref();
   let file;
   try {
-    const response = await request(url + asset.name, {signal: AbortSignal.any([signal, stalled.signal])});
+    // A partial is keyed by the release digest. A server ignoring Range
+    // returns 200, in which case start over. Always hash the complete ZIP.
+    let bytes = (await stat(path).catch(() => null))?.size || 0;
+    if (bytes >= asset.size) bytes = 0;
+    const response = await request(url + asset.name, {
+      signal: AbortSignal.any([signal, stalled.signal]),
+      headers: bytes ? {Range:"bytes=" + bytes + "-"} : {},
+    });
     if (!response.ok || !response.body) throw Error("Download failed");
-    let bytes = 0, last = 0;
-    file = await open(path, "wx", 0o600);
+    if (response.status === 206) {
+      const range = "bytes " + bytes + "-" + (asset.size - 1) + "/" + asset.size;
+      if (!bytes || response.headers.get("content-range") !== range) {
+        await rm(path, {force:true});
+        throw Error("Invalid partial download");
+      }
+    } else {
+      bytes = 0;
+      await rm(path, {force:true});
+    }
+    let last = 0;
+    file = await open(path, bytes ? constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW : "wx", 0o600);
     for await (const chunk of response.body) {
       timer.refresh();
       bytes += chunk.length;
@@ -84,11 +101,12 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
   const path = version => join(dir, base + "-" + version + ".zip");
   const current = path(installed), next = path(tag.slice(1));
   await mkdir(dir, {recursive:true, mode:0o700});
+  const partial = next + "." + full.digest.slice(7) + ".part";
   const part = next + ".part", delta = next + ".delta";
   for (const name of await readdir(dir)) {
     const file = join(dir, name);
-    if (name.startsWith(base + "-") && file !== current && file !== next &&
-        /\.zip(\.part|\.delta)?$/.test(name)) await rm(file, {force:true});
+    if (name.startsWith(base + "-") && file !== current && file !== next && file !== partial &&
+        /\.zip(\.[a-f0-9]{64})?(\.part|\.delta)?$/.test(name)) await rm(file, {force:true});
   }
   try {
     await verify(next, full);
@@ -113,8 +131,8 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
       }
     }
     report("full", 0, full.size);
-    await download(full, part, url, request, progress, signal, report);
-    await rename(part, next);
+    await download(full, partial, url, request, progress, signal, report);
+    await rename(partial, next);
     return next;
   } finally {
     await Promise.all([part,delta].map(file => rm(file, {force:true})));

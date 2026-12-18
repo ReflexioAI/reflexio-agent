@@ -128,6 +128,7 @@ def build(volume, identity=None, profile=None):
     data.update(
         CFBundleExecutable="Reflexio Agent",
         **metadata,
+        ElectronSquirrelPreventDowngrades=True,
         NSLocalNetworkUsageDescription="Connect your paired devices to Reflexio on this Mac.",
         NSMicrophoneUsageDescription="Dictate messages and tasks in Reflexio.",
     )

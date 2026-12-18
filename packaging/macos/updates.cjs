@@ -27,6 +27,16 @@ async function signed() {
   }
 }
 
+async function verifyVersion(path, version) {
+  const {stdout} = await execFile("/usr/bin/unzip",
+    ["-p", path, "Reflexio Agent.app/Contents/Info.plist"], {encoding:"buffer", timeout:15000});
+  const parsed = execFile("/usr/bin/plutil",
+    ["-extract", "CFBundleShortVersionString", "raw", "-"], {timeout:5000});
+  parsed.child.stdin.on("error", () => {}); // plutil reports invalid input on exit.
+  parsed.child.stdin.end(stdout);
+  if ((await parsed).stdout.trim() !== version) throw Error("Unexpected app version");
+}
+
 function writableInstall() {
   try {
     const bundle = join(process.resourcesPath, "../..");
@@ -36,7 +46,7 @@ function writableInstall() {
   } catch { return false; }
 }
 
-function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch, writable = writableInstall) {
+function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch, writable = writableInstall, checkVersion = verifyVersion) {
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
   const installed = app.getVersion();
   const base = "Reflexio-Agent-" + (process.arch === "x64" ? "x86_64" : process.arch);
@@ -154,11 +164,13 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         const signal = controller.signal;
         const path = await prepare({dir, base, installed, tag, assets, url, request, signal, report});
         signal.throwIfAborted();
+        await checkVersion(path, version);
+        signal.throwIfAborted();
         mark("verified");
         render("Verifying update…", "Checking the app signature. You can keep working.");
         if (!authorized && !writable()) {
           cleanup();
-          phase = "idle";
+          phase = "authorization";
           render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
           if (!panel) show(true);
           return;
@@ -286,7 +298,12 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
       changed();
     },
   };
-  return {checkbox, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
+  function restartPrepared() {
+    if (phase === "ready") install();
+    else if (phase !== "installing") return false;
+    return true;
+  }
+  return {checkbox, restartPrepared, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
 }
 
 // Preserve Electron's standard menus, shortcuts and native macOS roles.
@@ -299,4 +316,4 @@ function addUpdateCheck({Menu, MenuItem}, manual) {
   Menu.setApplicationMenu(menu);
 }
 
-module.exports = {updates, newer, addUpdateCheck};
+module.exports = {verifyVersion, updates, newer, addUpdateCheck};

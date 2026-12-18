@@ -612,7 +612,7 @@
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "새 요청의 예상 토큰 수, 출처 ID 및 소요 시간을 각 채팅의 로컬 기록에 저장합니다. 꺼도 기존 기록은 유지됩니다.",
     "Couldn’t load this preference. Reopen General to retry.": "설정을 불러오지 못했습니다. 일반을 다시 열어 주세요.",
     "Automatic updates": "자동 업데이트",
-    "Download and verify updates in the background. Restart when you\u2019re ready.": "백그라운드에서 업데이트를 다운로드하고 확인합니다. 준비되면 재시작하세요.",
+    "Check for updates automatically. Signed builds also download and verify updates in the background.": "업데이트를 자동으로 확인합니다. 서명된 버전에서는 백그라운드에서 업데이트를 다운로드하고 검증합니다.",
     "Keep Mac awake": "Mac 잠자기 방지",
     "While working": "작업 중",
     "While service runs": "서비스 실행 중",

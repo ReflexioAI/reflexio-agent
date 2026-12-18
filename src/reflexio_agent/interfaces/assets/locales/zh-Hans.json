@@ -612,7 +612,7 @@
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "在每个对话的本地历史记录中保存新请求的预估令牌数、来源 ID 和耗时。关闭后会保留已有记录。",
     "Couldn’t load this preference. Reopen General to retry.": "无法加载此设置。请重新打开“通用”重试。",
     "Automatic updates": "自动更新",
-    "Download and verify updates in the background. Restart when you\u2019re ready.": "在后台下载并验证更新。准备好后再重启。",
+    "Check for updates automatically. Signed builds also download and verify updates in the background.": "自动检查更新。签名版本还会在后台下载并验证更新。",
     "Keep Mac awake": "保持 Mac 唤醒",
     "While working": "工作时",
     "While service runs": "服务运行时",

@@ -74,3 +74,28 @@ test("native feed refuses changed bytes after cache verification", async t=>{
   writeFileSync(path,data[zip]);
   await assert.rejects(async ()=>(await fetch(url)).arrayBuffer());
 });
+
+test("Mac rejects a signed release packaged under another version", {skip:process.platform !== "darwin"}, async t=>{
+  const {verifyVersion} = await import("../../../packaging/macos/updates.cjs");
+  const path = await archivePair(t).run();
+  await verifyVersion(path,"1.1.0");
+  await assert.rejects(verifyVersion(path,"1.2.0"),/Unexpected app version/);
+});
+
+for (const supportsRange of [true,false]) {
+  test("interrupted ZIP resumes or restarts when Range support is "+supportsRange,async t=>{
+    const dir = mkdtempSync(join(tmpdir(),"mac-resume-"));
+    t.after(()=>rmSync(dir,{recursive:true,force:true}));
+    let attempt = 0;
+    const run = ()=>prepare({dir, base:"App", installed:"1.0.0",tag:"v1.1.0",url:"",
+      assets:[{name:"App.zip",size:7,digest:"sha256:"+createHash("sha256").update("archive").digest("hex")}],
+      signal:new AbortController().signal,report:()=>{},request:async (_,options)=>{
+        if (!attempt++) return new Response("arc");
+        assert.equal(options.headers.Range,"bytes=3-");
+        return supportsRange ? new Response("hive",{status:206,headers:{"Content-Range":"bytes 3-6/7"}})
+          : new Response("archive");
+      }});
+    await assert.rejects(run(),/Incomplete/);
+    assert.equal(readFileSync(await run(),"utf8"),"archive");
+  });
+}
