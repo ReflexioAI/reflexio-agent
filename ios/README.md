@@ -38,7 +38,10 @@ Git revision fails the check. Regenerate and rebuild if the check fails.
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
-Use **Scan QR code** in Reflexio. The system camera opens the browser.
+Click the QR icon beside Dashboard on the Mac. Enable local network sharing
+on trusted Wi-Fi. In Reflexio for iPhone, tap **Scan QR code**, check that
+the numbers match, then confirm. The system camera opens the browser.
+Manual pairing is available in a browser for hosts without a QR code.
 For private records, camera capture or transcription on the Mac, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.
@@ -49,19 +52,17 @@ with its separate code.
    **Send** adds it to history and can share it with the provider.
 3. Tap the chat microphone or use keyboard dictation. Choose
    **Settings → Voice → Device voice** for iOS playback.
-4. **Settings → General → Disconnect from server** retains the address.
-   Pair again after disconnecting or relaunching.
+4. **Settings → General → Disconnect from server** returns to QR setup.
+   Scan a fresh invitation after disconnecting or relaunching.
 
 For Notes, Tasks and delegated work, open **Settings → Devices** on iPhone.
 Match its code in **Settings → Devices** on the host and choose **Grant access**.
 Tap **Check again** on iPhone. A new pairing needs a new approval.
 
-During connection, check the displayed address and Wi-Fi network. Tap **Cancel**
-to edit the address. If the page doesn’t load within 20 seconds, tap **Retry**. If
-it still fails, check that the Mac is awake and the service is running.
-Tap **Open iPhone Settings** and check Local Network access. Use **Change
-server** if the computer’s address changed.
-See the [connecting screen](../docs/images/iphone-connecting.png) and [retry options](../docs/images/iphone-retry.png).
+If the connection times out, check that your Mac is awake and running
+Reflexio. Tap **Open iPhone Settings** and check Local Network access.
+Return to QR setup and scan a fresh code from Devices. On the setup screen,
+the More menu contains permissions, alarms and the app version.
 
 ## Permissions
 
@@ -139,10 +140,9 @@ Chat text is excluded. This does not relay every desktop notification.
 
 ## Device checks before merge
 
-Use a disposable server and test data. Verify a wrong code stays on the
-pairing screen and the matching code opens chat. Confirm a conversation
-appears on the computer too. Disconnect and reconnect. Try an unreachable
-address and retry. Check that **+** on HTTP opens the system upload picker. Cancel and verify the draft is unchanged.
+Use a disposable server and test data. Verify an unrelated QR code stays in the scanner
+and confirming a matching code opens chat. Confirm a conversation
+appears on the computer too. Disconnect and reconnect. Scan an expired invitation and retry with a new QR code. Check that **+** on HTTP opens the system upload picker. Cancel and verify the draft is unchanged.
 
 On HTTPS, deny Calendar access and expect a permissions message. Enable it
 in Settings, preview a test event, cancel and check that the draft is unchanged.

@@ -1,8 +1,11 @@
+/* QR invitations still require comparing the displayed number on the Mac. */
+form:has(#url[readonly]) > button:not(.primary),
+form:has(#url[readonly]):has(#code:not([readonly])),
 [data-code="download"], #address:has(#url[readonly]), .sidebar-toolbar span { display: none !important; }
 :root { --toolbar-left: 12px; --brand-width: 0px; --toolbar-button-width: 44px; }
 body { font-family: system-ui, sans-serif; }
 #shortcuts { display: flex; align-items: center; }
-.phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 28px; }
+.phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; }
 #phoneMicSlot { flex: none; width: 44px; height: 44px; }
 #chat form:has(#stop:not([hidden]), #voiceBar:not([hidden])) #phoneMicSlot,
 #chat:has(#liveCaption:not([hidden])) #phoneMicSlot,
@@ -10,8 +13,9 @@ body { font-family: system-ui, sans-serif; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }
-#chat form:has(.phone-action) .attach-tool, #chat .phone-file svg { display: none; }
-#chat label.phone-file { font: 28px system-ui; cursor: pointer; }
+#chat .phone-plus, #chat #dictate .icon { width: 24px; height: 24px; }
+#chat form:has(.phone-action) .attach-tool, #chat .phone-file svg:not(.phone-plus) { display: none; }
+#chat label.phone-file { cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
 #chat .attach-tool input { min-width: 0; max-width: 100%; }
 #chat #attachment { min-height: 46px; padding-right: 52px; }
 #chat #attachment #removeAttachment { width: 44px; height: 44px; min-height: 44px; top: 0; right: 0; font-size: 20px; }

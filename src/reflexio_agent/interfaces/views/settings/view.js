@@ -1490,6 +1490,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     };
     // Return focus to whichever control opened Settings.
     let settingsOpener = null;
+    if (local) {
+      const devices = el("#sidebarDevices");
+      devices.hidden = false;
+      devices.onclick = () => {
+        settingsOpener = devices;
+        el("#devicesNav").click();
+      };
+    }
     el("#sidebarSettings").onclick = () => {
       el("#connectionNav").click();
       settingsOpener = el("#sidebarSettings");

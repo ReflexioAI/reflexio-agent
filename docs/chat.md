@@ -81,11 +81,11 @@ from private sources.
 
 **Installed Mac app**
 
-1. In **Settings → Devices**, enable **Allow connections on local network**.
+1. Click the QR icon beside Dashboard or open **Settings → Devices**. Enable **Allow connections on local network**.
    This persists across restarts. Turn it off before joining an untrusted network.
-2. Scan the QR code with the iPhone app or phone camera. Confirm the matching
+2. In the iPhone app, tap **Scan QR code**. For browser access, use the phone camera. Confirm the matching
    number. Keep the single-use invitation private. It expires after five minutes.
-3. For manual pairing, enter the host address and **Manual pairing code**.
+3. For manual pairing in a browser, enter the host address and **Manual pairing code**.
    A bare address uses HTTP. Regenerating the code invalidates unused
    invitations. **Disconnect** ends a pairing. Disabling sharing ends them all.
 

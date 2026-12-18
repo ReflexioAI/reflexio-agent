@@ -221,6 +221,12 @@ and touch alternative for every drag action.
 
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
+On the host, keep the avatar and place the QR shortcut immediately before
+Dashboard in the sidebar footer. Open Devices without enabling sharing.
+On iPhone, offer one setup action, **Scan QR code**. Keep the matching number
+read-only and require confirmation. Return to scanning for a new invitation.
+Use a 24-point icon area and 44-point touch target for composer controls.
+
 In Settings → Devices, show the [current connection](images/workspace-phone.png)
 on paired clients and [approval controls](images/workspace-host.png) on the host.
 Identify connections by matching codes, even for clients with identical names.

@@ -179,6 +179,21 @@ final class ReflexioTests: XCTestCase {
         }
     }
 
+    @MainActor func testOnlyQRConfirmationAppearsOnPhone() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let states = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = `<form><div id="address"><input id="url" readonly></div>
+                <input id="code" readonly><button class="primary">Confirm</button>
+                <button type="button">Enter manually</button></form>`;
+            \(Connection.phoneLayout)
+            const visible = selector => !!document.querySelector(selector).getClientRects().length;
+            const qr = ['#address', '#code', '.primary', 'button[type=button]'].map(visible);
+            document.querySelector('#code').readOnly = false;
+            return [...qr, visible('form')];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(states as? [Bool], [false, true, true, false, false])
+    }
+
     @MainActor func testPhoneLayout() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 375, height: 812))
         XCTAssertNotNil(Connection.buildDescription.range(
@@ -188,13 +203,15 @@ final class ReflexioTests: XCTestCase {
             let result = try await browser.callAsyncJavaScript("""
                 document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
                     <button id="generalNav">General</button><main id="generalPage"><div class="settings-content"></div></main>
-                    <input id="code"><label><input type="file" id="attach"></label><div id="attachment" hidden></div><main id="chat"><header><div id="shortcuts"></div></header></main>`;
+                    <input id="code"><main id="chat"><header><div id="shortcuts"></div></header><form><footer><label><input type="file" id="attach"></label></footer><div id="attachment" hidden></div></form></main>`;
                 const location = {protocol: scheme};
                 \(Connection.phoneLayout)
                 const address = document.querySelector('#address');
                 const hidden = !address.getClientRects().length;
                 document.querySelector('#url').readOnly = false;
                 const add = document.querySelector('[aria-label="From iPhone"]');
+                const plus = document.querySelector('.phone-plus').getBoundingClientRect();
+                if (plus.width !== 24 || plus.height !== 24) return [];
                 const enabled = add?.disabled === false;
                 document.querySelector('#attachment').hidden = false;
                 await Promise.resolve();

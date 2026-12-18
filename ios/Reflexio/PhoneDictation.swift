@@ -8,7 +8,8 @@ import WebKit
 extension Connection {
     func installMicrophone() {
         microphone.isHidden = true
-        microphone.setImage(UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21)), for: .normal)
+        let symbol = UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium))
+        microphone.setImage(symbol, for: .normal)
         microphone.tintColor = .label
         microphone.accessibilityLabel = "Dictate"
         microphone.addAction(UIAction { [weak self] _ in
