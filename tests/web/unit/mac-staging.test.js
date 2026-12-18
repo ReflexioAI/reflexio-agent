@@ -117,3 +117,10 @@ test("patch and cache hits discard superseded partial downloads",async t=>{
   mkdirSync(partial); // Simulate a stale path that cannot be unlinked as a file.
   assert.deepEqual(readFileSync(await run()),data[zip]);
 });
+
+test("blocked patch scratch paths still allow full ZIP fallback",async t=>{
+  const {dir,run,zip,data,requests} = archivePair(t);
+  for (const ext of ["part","delta"]) mkdirSync(join(dir,"Reflexio-Agent-arm64-1.1.0.zip."+ext));
+  assert.deepEqual(readFileSync(await run()),data[zip]);
+  assert.equal(requests.at(-1),zip);
+});

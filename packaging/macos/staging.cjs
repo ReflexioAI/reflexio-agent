@@ -138,7 +138,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
       } catch {
         signal.throwIfAborted();
         report("fallback");
-        await rm(part, {force:true});
+        await discard(part);
       }
     }
     report("full", 0, full.size);
@@ -146,7 +146,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
     await rename(partial, next);
     return next;
   } finally {
-    await Promise.all([part,delta].map(file => rm(file, {force:true})));
+    await Promise.all([part,delta].map(discard));
   }
 }
 
