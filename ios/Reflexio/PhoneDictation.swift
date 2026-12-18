@@ -243,12 +243,15 @@ struct PhoneDictation: View {
     var body: some View {
         VStack(spacing: 10) {
             if !speech.text.isEmpty {
-                ScrollView {
-                    Text(verbatim: speech.text).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                let transcript = Text(verbatim: speech.text).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ViewThatFits(in: .vertical) {
+                    transcript.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { transcript }.defaultScrollAnchor(.bottom)
                 }
-                .defaultScrollAnchor(.bottom)
-                .frame(height: 80)
+                .frame(maxHeight: 100)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
             }
             HStack(spacing: 10) {
                 if speech.phase != .inserting {
@@ -295,6 +298,7 @@ struct PhoneDictation: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background(Color.black.opacity(0.15))
+        .environment(\.colorScheme, connection.microphone.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
         .accessibilityAddTraits(.isModal)
         .task { await speech.start() }
         .onChange(of: speech.phase) { _, phase in
