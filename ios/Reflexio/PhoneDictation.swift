@@ -56,14 +56,31 @@ extension Connection {
     }
 }
 
+// Count captured audio, not wall time. Never end on silence before words arrive.
+struct DictationPause {
+    private var quiet: TimeInterval?
+    private var floor: Float = 0.002
+
+    mutating func wordsChanged() { quiet = 0 }
+
+    mutating func consume(rms: Float, duration: TimeInterval) -> Bool {
+        // Adapt to steady room noise, following decreases faster than increases.
+        floor += (rms - floor) * (rms < floor ? 0.3 : 0.03)
+        guard let elapsed = quiet else { return false }
+        quiet = rms > max(0.002, floor * 2.5) ? 0 : elapsed + duration
+        return (quiet ?? 0) >= 1.5
+    }
+}
+
 @MainActor
 private final class PhoneSpeech: ObservableObject {
-    enum Phase { case preparing, listening, finishing, review, denied, failed }
+    enum Phase { case preparing, listening, finishing, inserting, denied, failed }
     @Published var phase = Phase.preparing
     @Published var text = ""
     @Published var message = ""
     @Published var level: Float = 0
     @Published var receivingAudio = false
+    private var pause = DictationPause()
     private var heardSound = false
     private var recognizer: SFSpeechRecognizer?
     private var engine: AVAudioEngine?
@@ -113,14 +130,16 @@ private final class PhoneSpeech: ObservableObject {
             input.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable [weak self] sample, _ in
                 buffer.append(sample)
                 guard let samples = sample.floatChannelData?[0], sample.frameLength > 0 else { return }
-                var peak: Float = 0
-                for i in 0..<Int(sample.frameLength) { peak = max(peak, abs(samples[i])) }
-                let amplitude = peak
+                var energy: Float = 0
+                for i in 0..<Int(sample.frameLength) { energy += samples[i] * samples[i] }
+                let amplitude = sqrt(energy / Float(sample.frameLength))
+                let duration = Double(sample.frameLength) / sample.format.sampleRate
                 Task { @MainActor in
                     guard let self, self.phase == .listening else { return }
                     self.receivingAudio = true
                     self.heardSound = self.heardSound || amplitude > 0.001
-                    self.level = min(1, sqrt(amplitude) * 2)
+                    self.level = min(1, sqrt(amplitude) * 5)
+                    if self.pause.consume(rms: amplitude, duration: duration) { self.finish() }
                 }
             }
             task = recognizer.recognitionTask(with: buffer) { @Sendable [weak self] result, error in
@@ -129,8 +148,11 @@ private final class PhoneSpeech: ObservableObject {
                 let problem = error?.localizedDescription
                 Task { @MainActor in
                     guard let self, self.phase == .listening || self.phase == .finishing else { return }
-                    if let transcript, !transcript.isEmpty { self.text = transcript }
-                    if done { self.review(problem) }
+                    if let transcript, !transcript.isEmpty, transcript != self.text {
+                        self.text = transcript
+                        self.pause.wordsChanged()
+                    }
+                    if done { self.complete(problem) }
                 }
             }
             audio.prepare()
@@ -158,14 +180,14 @@ private final class PhoneSpeech: ObservableObject {
         timer?.cancel()
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
-            if !Task.isCancelled { self?.review("Transcription timed out. Try again.") }
+            if !Task.isCancelled { self?.complete("Transcription timed out. Try again.") }
         }
     }
 
-    private func review(_ problem: String?) {
+    private func complete(_ problem: String?) {
         cancel()
         if !text.isEmpty {
-            phase = .review
+            phase = .inserting
         } else if !receivingAudio {
             message = "The microphone stopped before audio arrived. Try again."
         } else if !heardSound {
@@ -213,61 +235,83 @@ struct PhoneDictation: View {
     @ObservedObject var connection: Connection
     @StateObject private var speech = PhoneSpeech()
     @Environment(\.scenePhase) private var scene
-    @Environment(\.dismiss) private var dismiss
-    @State private var inserting = false
+    private func close() {
+        speech.cancel()
+        connection.dictating = false
+    }
 
     var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Button("Cancel") { speech.cancel(); dismiss() }
-                Spacer()
-                switch speech.phase {
-                case .preparing, .finishing: ProgressView()
-                case .listening:
-                    Button { speech.finish() } label: {
-                        Label("Stop and transcribe", systemImage: "stop.circle.fill")
-                            .labelStyle(.iconOnly).font(.largeTitle)
+        VStack(spacing: 10) {
+            if !speech.text.isEmpty {
+                ScrollView {
+                    Text(verbatim: speech.text).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .defaultScrollAnchor(.bottom)
+                .frame(height: 80)
+            }
+            HStack(spacing: 10) {
+                if speech.phase != .inserting {
+                    Button(action: close) {
+                        Label("Cancel dictation", systemImage: "xmark")
+                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
                     }
-                case .review:
-                    Button("Insert") {
-                        inserting = true
-                        Task {
-                            if connection.ready, await Connection.updateDraft(in: connection.browser, text: speech.text) {
-                                dismiss()
-                            } else {
-                                speech.message = "The draft changed. Copy your text to keep it."
-                                speech.phase = .failed
-                            }
-                        }
-                    }.buttonStyle(.borderedProminent)
+                }
+                Spacer(minLength: 0)
+                switch speech.phase {
+                case .preparing:
+                    ProgressView()
+                    Text("Starting microphone…")
+                case .listening:
+                    if speech.receivingAudio {
+                        Label("Listening…", systemImage: "waveform")
+                        ProgressView(value: speech.level).frame(maxWidth: 80).accessibilityLabel("Microphone level")
+                    } else {
+                        ProgressView()
+                        Text("Starting microphone…")
+                    }
+                    Spacer(minLength: 0)
+                    Button(action: speech.finish) {
+                        Label("Finish dictation", systemImage: "checkmark.circle.fill")
+                            .labelStyle(.iconOnly).font(.largeTitle).frame(width: 44, height: 44)
+                    }.disabled(!speech.receivingAudio)
+                case .finishing, .inserting:
+                    ProgressView()
+                    Text("Transcribing…")
                 case .denied:
-                    Button("Open Settings") {
+                    Text("Allow Microphone and Speech Recognition.")
+                    Button("Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
-                case .failed: EmptyView()
+                case .failed:
+                    Text(speech.message)
                 }
-            }.disabled(inserting && speech.phase == .review)
-            if speech.phase == .preparing || (speech.phase == .listening && !speech.receivingAudio) {
-                Text("Starting microphone…")
+                if speech.phase != .listening { Spacer(minLength: 0) }
             }
-            if speech.phase == .finishing { Text("Transcribing…") }
-            if speech.phase == .listening && speech.receivingAudio {
-                HStack {
-                    Label("Listening…", systemImage: "waveform")
-                    ProgressView(value: speech.level).frame(maxWidth: 110).accessibilityLabel("Microphone level")
-                }
-            }
-            if speech.phase == .denied { Text("Allow Microphone and Speech Recognition in iPhone Settings.") }
-            if !speech.message.isEmpty { Text(speech.message) }
-            ScrollView { Text(verbatim: speech.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-            Text("Audio stays on this iPhone. Insert adds the text to your draft.").font(.footnote).foregroundStyle(.secondary)
         }
-        .padding().presentationDetents([.height(220), .medium, .large])
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .background(Color.black.opacity(0.15))
+        .accessibilityAddTraits(.isModal)
         .task { await speech.start() }
+        .onChange(of: speech.phase) { _, phase in
+            guard phase == .inserting else { return }
+            Task { @MainActor in
+                guard connection.dictating, speech.phase == .inserting else { return }
+                if connection.ready, await Connection.updateDraft(in: connection.browser, text: speech.text) {
+                    close()
+                } else {
+                    speech.message = "The draft changed. Copy your text to keep it."
+                    speech.phase = .failed
+                }
+            }
+        }
         .onDisappear { speech.cancel() }
         .onChange(of: scene) { _, value in
-            if value == .background { speech.cancel(); dismiss() }
-            else if value == .inactive { speech.finish() }
+            if value == .background { close() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {

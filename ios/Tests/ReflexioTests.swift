@@ -3,6 +3,26 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testPauseNeedsWordsAndContinuousQuiet() {
+        var pause = DictationPause()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 5))
+        pause.wordsChanged()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1))
+        XCTAssertFalse(pause.consume(rms: 0.1, duration: 0.1))
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1))
+        pause.wordsChanged()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1.4))
+        XCTAssertTrue(pause.consume(rms: 0, duration: 0.1))
+    }
+
+    func testPauseWithSteadyBackgroundNoise() {
+        var pause = DictationPause()
+        for _ in 0..<50 { XCTAssertFalse(pause.consume(rms: 0.01, duration: 0.1)) }
+        pause.wordsChanged()
+        for _ in 0..<14 { XCTAssertFalse(pause.consume(rms: 0.01, duration: 0.1)) }
+        XCTAssertTrue(pause.consume(rms: 0.01, duration: 0.1))
+    }
+
     @MainActor func testIndependentAlarmLabels() {
         let first = UUID().uuidString
         let second = UUID().uuidString
