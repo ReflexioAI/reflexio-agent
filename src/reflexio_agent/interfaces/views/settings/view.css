@@ -17,6 +17,8 @@
 .settings-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
 .settings-row > div:first-child { min-width: 0; }
+#personalPermissions .settings-row > div { overflow-wrap: anywhere; }
+#personalPermissions .settings-row .settings-hint { margin: 0; }
 .settings-row :is(label, h2) { margin: 0; }
 .settings-action-row > button { flex: none; max-width: 100%; }
 .settings-page .settings-action-row > :is(select, input) { width: auto; max-width: 100%; }

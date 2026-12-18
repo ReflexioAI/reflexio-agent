@@ -250,8 +250,11 @@ def test_gmail_grants_follow_account_and_session(tmp_path):
 @pytest.mark.browser
 @pytest.mark.integration
 @pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
-def test_gmail_read_choices_and_revocation(chat_page):
+def test_gmail_read_choices_and_revocation(chat_page, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
     page = chat_page
+    account = "research.and.development.team.with.a.long.address@example.org"
     prompt = page.locator('[data-kind="browser_request"]')
 
     def click(label):
@@ -271,7 +274,7 @@ def test_gmail_read_choices_and_revocation(chat_page):
         return page.get_by_role("region", name="Gmail read access")
 
     ask("from:pat")
-    expect(prompt).to_contain_text("research.and.development.team.with.a.long.address@example.org")
+    expect(prompt).to_contain_text(account)
     expect(prompt.get_by_role("button")).to_have_text(
         ["Allow for this session", "Allow for all sessions", "Decline"]
     )
@@ -293,6 +296,7 @@ def test_gmail_read_choices_and_revocation(chat_page):
     click("New chat")
     ask("from:lee")
     reply("Approved from:lee")
+    PermissionRules(tmp_path).approve_gmail("other", ADDRESS, all_sessions=False)
     card = settings()
     expect(card).to_contain_text("All sessions")
     for width in (764, 390):
@@ -305,7 +309,9 @@ def test_gmail_read_choices_and_revocation(chat_page):
                 (label.right <= button.left || label.bottom <= button.top);
         }""")
     page.set_viewport_size({"width": 1280, "height": 800})
-    card.get_by_role("button", name="Revoke access").click()
+    card.get_by_role("button", name="Revoke access · " + account, exact=True).click()
+    expect(card).not_to_contain_text(account)
+    card.get_by_role("button", name="Revoke access · " + ADDRESS, exact=True).click()
     expect(card).to_have_count(0)
     click("Back to chat")
     ask("from:lee")

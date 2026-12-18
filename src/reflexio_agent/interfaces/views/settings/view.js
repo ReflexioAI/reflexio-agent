@@ -557,6 +557,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           hint.className = "settings-hint";
           label.append(node("strong", account), hint);
           const revoke = node("button", localize("Revoke access"));
+          revoke.setAttribute("aria-label", revoke.textContent + " · " + account);
           revoke.onclick = () => void personalRules({revoke_gmail: account}, "personalStatus");
           row.append(label, revoke);
           card.append(row);
