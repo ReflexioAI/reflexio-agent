@@ -270,13 +270,16 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (job !== microphone) return;
     const state = voiceState(job);
     if (state === "stop") return stopVoice();
-    if (state === job.state && job.displayedMode === job.mode) return;
+    // An approval pauses capture independently of a reply still playing.
+    const paused = state === "paused";
+    const display = paused && playback.state() === "speaking" ? "speaking" : state;
+    if (paused === job.paused && display === stage.dataset.state && job.displayedMode === job.mode) return;
     job.displayedMode = job.mode;
     if (job.mode) stage.dataset.mode = job.mode.label;
     else delete stage.dataset.mode;
-    job.state = stage.dataset.state = state;
-    if (state === "paused" || job.paused) {
-      job.paused = state === "paused";
+    stage.dataset.state = display;
+    if (paused !== job.paused) {
+      job.paused = paused;
       // Discard speech straddling an approval, including pending transcripts.
       job.blocks = [];
       job.quiet = job.voiced = 0;
@@ -289,7 +292,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     const labels = {starting: "Starting microphone…", listening: "Listening…", user: "You",
       transcribing: "Transcribing…", working: "Working…", paused: "Paused",
       preparing: "Preparing voice…", speaking: "Reflexio"};
-    speaker.textContent = (job.mode ? job.mode.label + " · " : "") + localize(labels[state]);
+    speaker.textContent = (job.mode ? job.mode.label + " · " : "") + localize(labels[display]);
   }
   function stopVoice() {
     opening = false;
@@ -523,7 +526,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     }
     opening = false;
     const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0,
-      standalone, companion: source === "companion"};
+      standalone, paused: false, companion: source === "companion"};
     stopReading();
     stage.hidden = false;
     // Bringing a background window forward refocuses its last text field.

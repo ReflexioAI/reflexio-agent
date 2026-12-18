@@ -4293,8 +4293,15 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     expect(page.locator("section[data-kind=assistant]")).to_be_visible()
     assert page.locator("#voiceBars").evaluate("el => getComputedStyle(el).color") != color
     assert "Open Gmail" in page.evaluate("spoken.join('')")
+    # An approval mutes the microphone, but the current clip can still finish.
+    page.evaluate("document.querySelector('#hostApproval').hidden=false")
+    page.wait_for_function("!mic.enabled")
+    expect(stage).to_have_attribute("data-state", "speaking")
+    expect(wave).to_have_accessible_description("Reflexio")
     page.evaluate("utterance.onend()")
-    page.wait_for_function("voiceState === 'listening'")
+    page.wait_for_function("voiceState === 'paused' && !mic.enabled")
+    page.evaluate("document.querySelector('#hostApproval').hidden=true")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
     session = page.evaluate("localStorage.session")
     page.evaluate("blocks(4,.05); blocks(7,0)")
     page.wait_for_function("window.voiceState === 'off' && window.stopped")
@@ -4313,6 +4320,30 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     page.evaluate("grant()")
     page.wait_for_function("window.voiceState === 'off' && window.stopped")
     expect(page.locator("#liveCaption")).to_be_hidden()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_retry_silences_playback_before_the_new_chat_opens(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    # Only ordinary turns offer Retry. It can be used while a later reply plays.
+    draft = page.locator("#chat form textarea")
+    draft.fill("First question")
+    draft.press("Enter")
+    retry = page.get_by_role("button", name="Retry in a new chat")
+    expect(retry).to_be_visible()
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read this."}))
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    page.wait_for_function("voiceState === 'speaking'")
+    pending = []
+    page.route("**/retry", pending.append)
+    retry.click()
+    expect(page.get_by_text("Regenerating…")).to_be_visible()
+    assert page.evaluate("window.cancelled && voiceState !== 'off'")
+    pending[0].continue_()
+    page.wait_for_function("voiceState === 'off'")
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)

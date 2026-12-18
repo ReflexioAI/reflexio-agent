@@ -1098,6 +1098,7 @@
       const section = prompt.nextElementSibling;
       sendingView = view;
       retryingView = view;
+      companion?.silence();
       replyActions.stop();
       section.dataset.retrying = "";
       const activity = el("#runActivity");
