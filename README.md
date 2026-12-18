@@ -44,8 +44,8 @@ terminal. To try the interface offline, add `--demo` to the service command.
 3. Use `/model` to change the model for one message or the conversation.
 
 On Mac, choose **Companion** or press **⌘⇧J** to control Mac apps by voice
-in the current chat. The waveform above the message box turns teal when
-you speak and violet when Reflexio replies aloud. Click the message box
+in the current chat. The waveform at the top uses the text color when
+you speak and the gold accent when Reflexio replies aloud. Click the message box
 to switch to typing. **⌘⇧K** starts a new voice chat.
 
 > **Sharing** gives another device access to chat history. Use a trusted private

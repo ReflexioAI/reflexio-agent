@@ -517,7 +517,7 @@ test("only local Mac chat can request a profile position", async () => {
 });
 
 test("Mac Companion scopes selection to the local floating chat and restores bounds", async () => {
-  const { windows, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
+  const { windows, views, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
     await start(launch, { platform: "darwin" });
   const [win] = windows;
   const invoke = handlers.get("reflexio:companion");
@@ -577,6 +577,11 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(windows.length, count);
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(win.setBounds.mock.callCount(), sizes);
+  assert.ok(navigate(sender, picker + "/?theme=dark"));
+  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
+  assert.equal(await invoke(event, "present"), false);
+  await nextTick();
+  assert.ok(navigate(views[0].webContents, picker + "/dismiss"));
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();

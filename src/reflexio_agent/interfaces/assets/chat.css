@@ -957,18 +957,19 @@ article .location-guide img { display: block; margin: 0; }
 /* One foreground control, outside the scrolling transcript and the editable draft. */
 #voiceStage {
   display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px;
-  margin: 8px var(--page-gutter); --wave: var(--subtle);
+  margin: 4px var(--page-gutter) 10px; --wave: var(--subtle);
 }
-#voiceStage[data-state=user] { --wave: light-dark(#00756a, #5ce1c6); }
-#voiceStage[data-state=speaking] { --wave: light-dark(#7044bf, #c6a1ff); }
+#voiceStage[data-state=user] { --wave: var(--ink); }
+#voiceStage[data-state=speaking] { --wave: var(--ring); }
 #endVoice {
   display: flex; align-items: center; gap: 14px; max-width: 100%;
-  min-height: 64px; padding: 9px 17px 9px 22px; border-radius: 36px;
-  color: var(--wave); border: 1px solid color-mix(in srgb, var(--wave) 26%, var(--surface-elevated));
-  background: color-mix(in srgb, var(--wave) 5%, var(--surface-elevated));
-  box-shadow: 0 6px 22px -8px light-dark(#38291838, #000c);
+  min-height: 56px; padding: 7px 16px 7px 20px; border-radius: 30px;
+  color: var(--wave); border: 1px solid var(--border-default);
+  background: var(--surface-elevated); box-shadow: var(--shadow-overlay);
+  -webkit-app-region: no-drag;
 }
 #endVoice:hover, #endVoice:focus-visible { border-color: var(--wave); }
+.companion #endVoice { min-height: 44px; padding-block: 1px; }
 #endVoice .icon { flex: none; width: 18px; color: var(--subtle); }
 /* Keep speech changes available to assistive technology without moving the control. */
 #voiceSpeaker { font-size: .8125rem; color: var(--subtle); }
@@ -984,6 +985,9 @@ article .location-guide img { display: block; margin: 0; }
   width: 2.2%; height: 4px; border-radius: 6px;
   background: currentColor; transition: height .12s, background .16s;
 }
+/* A pause mark distinguishes a disabled microphone from quiet listening. */
+[data-state=transcribing] #voiceBars i:is(:nth-child(15), :nth-child(17)) { height: 18px; }
+[data-state=transcribing] #voiceBars i:nth-child(16) { visibility: hidden; }
 [data-state=user] #voiceBars i { height: calc(5px + 35px * var(--peak) * var(--level)); }
 [data-state=speaking] #voiceBars i { height: calc(8px + 32px * var(--peak)); }
 @media (prefers-reduced-motion: no-preference) {

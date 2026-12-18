@@ -4316,6 +4316,54 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_voice_requires_visible_controls_and_keeps_the_wave_above_chat(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    draft = page.locator("#chat textarea")
+    draft.focus()
+    # A global shortcut can run while the native picker is covering the chat.
+    page.evaluate("""() => {
+      const request = reflexioCompanion.request;
+      reflexioCompanion.request = (action, ...args) => {
+        if (action !== 'present') return request(action, ...args);
+        window.presentFocus = document.activeElement.id;
+        document.activeElement.dispatchEvent(new FocusEvent('focus'));
+        return !!window.canPresent;
+      };
+      document.querySelector('#openCompanion').click();
+    }""")
+    page.wait_for_function("window.presentFocus === 'endVoice'")
+    expect(page.locator("#voiceStage")).to_be_hidden()
+    assert not page.evaluate("!!window.proc")
+    draft.focus()
+    page.evaluate("window.canPresent = true; document.querySelector('#openCompanion').click()")
+    stage = page.locator("#voiceStage")
+    expect(stage).to_have_attribute("data-state", "listening")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "A long chat. " * 90}))
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    expect(stage).to_have_attribute("data-state", "speaking")
+    for width, theme in [(1100, "dark"), (390, "light")]:
+        page.set_viewport_size({"width": width, "height": 640})
+        page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+        assert page.evaluate("""() => {
+          const stage = document.querySelector('#voiceStage');
+          const chat = document.querySelector('article');
+          const wave = stage.getBoundingClientRect();
+          const box = chat.getBoundingClientRect();
+          chat.scrollTop = 0;
+          chat.scrollTop = chat.scrollHeight;
+          return chat.scrollTop > 0 && wave.bottom <= box.top &&
+            wave.top === stage.getBoundingClientRect().top &&
+            Math.abs(wave.left + wave.width / 2 - box.left - box.width / 2) < 1 &&
+            getComputedStyle(stage).getPropertyValue('--wave').trim() ===
+              getComputedStyle(stage).getPropertyValue('--ring').trim();
+        }""")
+    page.evaluate("hidePanel()")
+    expect(stage).to_be_hidden()
+    assert page.evaluate("window.stopped && window.cancelled")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
 def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     page = chat_page
     prepare_voice(page)

@@ -22,13 +22,14 @@ Text drafts in existing sessions stay with those sessions.
 
 Choose **Companion** in a local chat or press **⌘⇧J**. Finish any draft,
 recording or task first. Allow microphone access if prompted. When you
-see the line of dots above the message box, try “Open Calculator
+see the line of dots at the top of chat, try “Open Calculator
 and multiply 19 by 42. Read me the result.”
 
-- The waveform turns **teal** when you speak and **violet** when Reflexio
-  replies aloud. It rests between voices, including while the agent works.
-  Screen readers announce who is speaking. Reduced motion keeps the colors
-  without animation.
+- The waveform uses the chat text color when you speak and the gold accent
+  when Reflexio replies aloud. Both colors follow your theme. The dots stay
+  still between voices. Two pause bars mean the microphone is off while
+  Reflexio transcribes your words. Screen readers announce who is speaking.
+  Reduced motion keeps the colors without animation.
 - Speak again to interrupt playback or correct a running task. Actions use
   native Mac controls, including inside browsers. The microphone pauses for
   app approval. macOS can also require Accessibility and Screen Recording.

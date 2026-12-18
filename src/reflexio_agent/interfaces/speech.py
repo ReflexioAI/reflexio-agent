@@ -87,17 +87,23 @@ def _spoken_numbers(text: str) -> str:
         return cardinal(head) + " " + name + (" " + cardinal(tail) if tail else "")
 
     def expand(match: re.Match[str]) -> str:
-        value = match[0].replace(",", "")
+        sign = match["sign"]
+        value = match["number"].replace(",", "")
         whole, _, fraction = value.partition(".")
+        whole = whole or "0"
         if len(whole) > 12 or whole.startswith("0"):
             words = " ".join(small[int(d)] for d in whole)
         else:
             words = cardinal(int(whole))
         if fraction:
             words += " point " + " ".join(small[int(d)] for d in fraction)
-        return words
+        return ("minus " if sign in ("-", "−") else "plus " if sign else "") + words
 
-    return re.sub(r"[0-9]+(?:,[0-9]{3}\b)*(?:\.[0-9]+)?", expand, text)
+    return re.sub(
+        r"(?P<sign>(?<!\w)[+−-])?(?P<number>[0-9]+(?:,[0-9]{3}\b)*(?:\.[0-9]+)?|\.[0-9]+)",
+        expand,
+        text,
+    )
 
 
 def synthesize(engine, text):

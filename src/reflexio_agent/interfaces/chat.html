@@ -102,6 +102,14 @@
         <button class="account-toggle header-account" popovertarget="accountMenu" aria-label="Account menu" data-menu-from="header"><span class="avatar"></span></button>
       </div>
     </header>
+    <div id="voiceStage" hidden>
+      <button id="endVoice" type="button" aria-label="End voice" aria-describedby="voiceSpeaker" title="End voice">
+        <span id="voiceBars" aria-hidden="true"></span>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+      <span id="voiceSpeaker" role="status"></span>
+      <div id="liveCaption" hidden></div>
+    </div>
     <div id="chatFind" role="search" aria-label="Find in this chat" hidden>
       <input type="search" aria-label="Find in this chat" placeholder="Find in this chat" maxlength="256">
       <span role="status"></span>
@@ -128,14 +136,6 @@
     <div id="runActivity" role="status" hidden>Working…</div>
     <div id="terminalJobs" hidden></div>
     <section id="hostApproval" aria-label="Terminal approval" hidden></section>
-    <div id="voiceStage" hidden>
-      <button id="endVoice" type="button" aria-label="End voice" aria-describedby="voiceSpeaker" title="End voice">
-        <span id="voiceBars" aria-hidden="true"></span>
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
-      </button>
-      <span id="voiceSpeaker" role="status"></span>
-      <div id="liveCaption" hidden></div>
-    </div>
     <form>
       <div id="attachment" hidden>
         <img id="attachmentPreview" alt="Attached image preview" hidden />

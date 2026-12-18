@@ -77,7 +77,7 @@ app.whenReady().then(async () => {
   const pickerPort = initial.searchParams.get("picker");
   const picker = pickerPort ? "http://127.0.0.1:" + pickerPort : initial.origin;
   const pickerKey = initial.hash.slice(1).split(".").at(-1);
-  let overlay;
+  let overlay, selecting = false;
   function sizeOverlay() {
     if (!overlay) return;
     const [width, height] = win.getContentSize();
@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
   if (mac) {
     // Only the verified main chat may resize the window or start the native selection UI.
     const key = "CommandOrControl+Shift+J";
-    let original, registered = false, selecting = false;
+    let original, registered = false;
     const trusted = event => event.sender === win.webContents &&
       event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url) && !overlay;
     // The pointer is a non-interactive native surface. No web or model content is loaded.
@@ -256,7 +256,7 @@ app.whenReady().then(async () => {
   function toggleVoiceChat() {
     const now = performance.now(), interval = now - lastVoice;
     lastVoice = now;
-    if (interval < 600 || overlay || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
+    if (interval < 600 || overlay || selecting || win.isDestroyed() || !isLocalChat(win.webContents.getURL())) return;
     win.webContents.send("reflexio:voice-chat");
   }
   // Bind to the focused control at shortcut time. Keep text out of argv and
@@ -489,6 +489,7 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
     });
     const chat = win.webContents;
+    if (mac && isLocalChat(chat.getURL())) chat.send("reflexio:companion-hidden");
     const blur = chat.insertCSS("html { filter: var(--popup-blur, blur(3px)); }");
     view.webContents.once("destroyed", () => {
       void blur.then(key => {

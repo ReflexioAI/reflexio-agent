@@ -23,12 +23,13 @@ function createVoicePlayback(fetchSpeech, failed) {
   }
   async function localClip(text, signal) {
     // Aborting a previous request does not stop synthesis already running on the host.
-    for (let delay = 200; ; delay *= 2) {
+    // The preparation timer aborts this signal if the host stays busy.
+    for (let delay = 200; ; delay = Math.min(3200, delay * 2)) {
       signal.throwIfAborted();
       try {
         return await fetchSpeech("local", text, signal);
       } catch (error) {
-        if (error.status !== 409 || delay > 3200) throw error;
+        if (error.status !== 409) throw error;
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
@@ -525,6 +526,9 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       standalone, companion: source === "companion"};
     stopReading();
     stage.hidden = false;
+    // Bringing a background window forward refocuses its last text field.
+    // Keep that focus event distinct from a user switching to typing.
+    if (standalone) el("#endVoice").focus({preventScroll: true});
     el("#openCompanion").setAttribute("aria-pressed", String(job.companion));
     job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voice.textContent = localize("End voice");
@@ -537,7 +541,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         // A global shortcut can start while the main window is minimized.
         const shown = await bridge.request("present");
         if (microphone !== job) return;
-        if (!shown && document.hidden) return stopVoice();
+        if (!shown) return stopVoice();
       }
       job.startup = setTimeout(() => {
         if (microphone !== job) return;
