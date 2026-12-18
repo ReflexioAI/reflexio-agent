@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {prepare} from "../../../packaging/macos/staging.cjs";
+import {prepare, serveArchive} from "../../../packaging/macos/staging.cjs";
 
 function archivePair(t) {
   const dir = mkdtempSync(join(tmpdir(), "mac-delta-"));
@@ -62,3 +62,15 @@ for (const reason of ["missing", "damaged", "oversized", "wrong target", "trunca
     assert.deepEqual(requests,reason==="missing"?[zip]:[delta,zip]);
   });
 }
+
+test("native feed refuses changed bytes after cache verification", async t=>{
+  const {run,data,zip} = archivePair(t);
+  const path = await run();
+  const feed = await serveArchive(path,"1.1.0",{size:data[zip].length,
+    digest:"sha256:"+createHash("sha256").update(data[zip]).digest("hex")});
+  t.after(()=>feed.close());
+  const url = (await (await fetch(feed.url)).json()).releases[0].updateTo.url;
+  data[zip][0]^=1;
+  writeFileSync(path,data[zip]);
+  await assert.rejects(async ()=>(await fetch(url)).arrayBuffer());
+});

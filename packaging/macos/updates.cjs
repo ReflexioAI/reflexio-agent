@@ -1,4 +1,4 @@
-const { existsSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
+const { accessSync, constants, existsSync, readFileSync, writeFileSync, rmSync } = require("node:fs");
 const {usable, prepare, serveArchive} = require("./staging.cjs");
 const { join } = require("node:path");
 const execFile = require("node:util").promisify(require("node:child_process").execFile);
@@ -27,7 +27,16 @@ async function signed() {
   }
 }
 
-function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch) {
+function writableInstall() {
+  try {
+    const bundle = join(process.resourcesPath, "../..");
+    accessSync(bundle, constants.W_OK);
+    accessSync(join(bundle, ".."), constants.W_OK);
+    return true;
+  } catch { return false; }
+}
+
+function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch, writable = writableInstall) {
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
   const installed = app.getVersion();
   const base = "Reflexio-Agent-" + (process.arch === "x64" ? "x86_64" : process.arch);
@@ -83,6 +92,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         if (action === "details" && state.notes) return openRelease();
         if (!state.action || action !== state.action) return;
         if (action === "Download Update" || action === "Update and Restart") void download();
+        else if (action === "Continue") void download(false, true);
         else if (action === "Restart Now") install();
         else if (action === "Try Again") void check(true);
         else if (action === "View Release") openRelease();
@@ -111,6 +121,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
     phase = "idle";
     render(downloadFailed ? "Couldn’t download or verify the update" : "Couldn’t check for updates",
       "You’re still using Reflexio " + installed + ". Check your connection and try again.", "Try Again", downloadFailed);
+    if (downloadFailed && !backgroundTransfer && !panel) show(true);
   }
   function current() {
     cleanup();
@@ -129,7 +140,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         "You can keep working. Reflexio won’t restart automatically.");
     }
   }
-  async function download(background = false) {
+  async function download(background = false, authorized = false) {
     phase = "downloading";
     backgroundTransfer = background;
     const url = releases + "/download/" + tag + "/";
@@ -145,13 +156,24 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
         signal.throwIfAborted();
         mark("verified");
         render("Verifying update…", "Checking the app signature. You can keep working.");
-        server = await serveArchive(path, version);
+        if (!authorized && !writable()) {
+          cleanup();
+          phase = "idle";
+          render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
+          if (!panel) show(true);
+          return;
+        }
+        server = await serveArchive(path, version, assets.find(a => a.name === base + ".zip"));
         signal.throwIfAborted();
         feed = server.url;
         controller = null;
       }
       mark("native");
-      timer = setTimeout(failed, 30 * 60 * 1000);
+      // Native work cannot be cancelled or identified by attempt. Keep sole
+      // ownership until Squirrel reports a terminal event, even on a slow disk.
+      timer = setTimeout(() => {
+        render("Still preparing the update…", "You can keep working. If this persists, quit and reopen Reflexio.");
+      }, 30 * 60 * 1000);
       timer.unref();
       autoUpdater.setFeedURL({url:feed, serverType:"json"});
       autoUpdater.checkForUpdates();

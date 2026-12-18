@@ -14,7 +14,7 @@ test("only strictly newer stable versions qualify", () => {
   }
 });
 
-function fixture(t, signed, transfer) {
+function fixture(t, signed, transfer, writable = () => true) {
   const dir = mkdtempSync(join(tmpdir(), "reflexio-update-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   const calls = [];
@@ -51,7 +51,7 @@ function fixture(t, signed, transfer) {
     if (transfer && !url.endsWith("/latest")) return transfer(url, options);
     calls.push("request");
     return {ok:true, json:async () => release};
-  });
+  }, writable);
   return {calls, updater, menu, release, base, windows, dir};
 }
 
@@ -165,8 +165,8 @@ test("tray and settings share the preference across launches", t => {
   assert.equal(calls.at(-1), "request");
 });
 
-function staged(t, request = async () => new Response("archive")) {
-  const f = fixture(t, true, request);
+function staged(t, request = async () => new Response("archive"), writable) {
+  const f = fixture(t, true, request, writable);
   Object.assign(f.release.assets[1], {
     size:7, digest:"sha256:" + createHash("sha256").update("archive").digest("hex")
   });
@@ -235,7 +235,10 @@ test("manual progress can be hidden, bad digest offers retry, cached ZIP avoids 
   win.close();
   await waitFor(()=>calls.includes("download"));
   updater.emit("error", Error("native failed"));
-  await manual.click();
+  await waitFor(()=>windows.at(-1).state?.action === "Try Again");
+  assert.ok(windows.at(-1).inactive);
+  windows.at(-1).click();
+  await waitFor(()=>windows.at(-1).state.action === "Download Update");
   windows.at(-1).click();
   await waitFor(()=>calls.filter(c=>c==="download").length===2);
   assert.equal(attempt,2);
@@ -257,4 +260,15 @@ test("disabling automatic updates stops an active background transfer", async t 
   await waitFor(()=>windows[0].state.action === "Download Update");
   assert.equal(windows[0].state.title,"Background download stopped");
   assert.ok(!calls.includes("download"));
+});
+
+test("administrator authorization is deferred until deliberate confirmation", async t=>{
+  const {automatic, windows, calls, updater} = staged(t,undefined,()=>false);
+  automatic(true);
+  await waitFor(()=>windows[0]?.state?.action === "Continue");
+  assert.ok(!calls.includes("download"));
+  windows[0].click();
+  await waitFor(()=>calls.includes("download"));
+  updater.emit("update-downloaded");
+  assert.ok(!calls.includes("restart"));
 });

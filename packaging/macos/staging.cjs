@@ -19,14 +19,18 @@ async function verify(path, asset) {
   if ("sha256:" + hash.digest("hex") !== asset.digest) throw Error("Incorrect digest");
 }
 
-async function download(asset, path, url, request, progress, signal) {
-  const timeout = AbortSignal.timeout(30 * 60 * 1000);
-  const response = await request(url + asset.name, {signal: AbortSignal.any([signal, timeout])});
-  if (!response.ok || !response.body) throw Error("Download failed");
-  let bytes = 0, last = 0;
-  const file = await open(path, "wx", 0o600);
+async function download(asset, path, url, request, progress, signal, report) {
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(), 90000);
+  timer.unref();
+  let file;
   try {
+    const response = await request(url + asset.name, {signal: AbortSignal.any([signal, stalled.signal])});
+    if (!response.ok || !response.body) throw Error("Download failed");
+    let bytes = 0, last = 0;
+    file = await open(path, "wx", 0o600);
     for await (const chunk of response.body) {
+      timer.refresh();
       bytes += chunk.length;
       if (bytes > asset.size) throw Error("Oversized download");
       await file.writeFile(chunk);
@@ -35,7 +39,11 @@ async function download(asset, path, url, request, progress, signal) {
         last = Date.now();
       }
     }
-  } finally { await file.close(); }
+  } finally {
+    clearTimeout(timer);
+    await file?.close();
+  }
+  report("hash");
   await verify(path, asset);
 }
 
@@ -92,7 +100,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
     if (usable(patch) && patch.size < full.size && await stat(current).catch(() => null)) {
       try {
         report("patch", 0, patch.size);
-        await download(patch, delta, url, request, progress, signal);
+        await download(patch, delta, url, request, progress, signal, report);
         report("rebuild");
         await reconstruct(current, delta, part, full.size, signal);
         await verify(part, full);
@@ -105,7 +113,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
       }
     }
     report("full", 0, full.size);
-    await download(full, part, url, request, progress, signal);
+    await download(full, part, url, request, progress, signal, report);
     await rename(part, next);
     return next;
   } finally {
@@ -115,9 +123,27 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
 
 // Squirrel.Mac accepts HTTP feeds. Restrict its temporary origin to one
 // random path on loopback and never serve arbitrary filesystem paths.
-async function serveArchive(path, version) {
+// Withhold the last chunk until the bytes going to Squirrel match the release.
+// This also protects against mutation or replacement of a previously checked ZIP.
+async function* authenticated(file, asset) {
+  const hash = createHash("sha256");
+  let bytes = 0, last;
+  for await (const chunk of file) {
+    bytes += chunk.length;
+    if (bytes > asset.size) throw Error("Unexpected ZIP size");
+    hash.update(chunk);
+    if (last) yield last;
+    last = chunk;
+  }
+  if (bytes !== asset.size || "sha256:" + hash.digest("hex") !== asset.digest) {
+    throw Error("ZIP changed");
+  }
+  yield last;
+}
+
+async function serveArchive(path, version, asset) {
   const key = "/" + randomBytes(24).toString("hex");
-  const size = (await stat(path)).size;
+  const size = asset.size;
   let origin;
   const server = createServer((req, res) => {
     if (req.method === "GET" && req.url === key + ".json") {
@@ -127,7 +153,7 @@ async function serveArchive(path, version) {
       res.end(JSON.stringify({currentRelease:version, releases:[{version, updateTo}]}));
     } else if (req.method === "GET" && req.url === key + ".zip") {
       res.writeHead(200, {"Content-Type":"application/zip","Content-Length":size});
-      void pipeline(createReadStream(path), res).catch(() => res.destroy());
+      void pipeline(authenticated(createReadStream(path), asset), res).catch(() => res.destroy());
     } else res.writeHead(404).end();
   });
   await new Promise((resolve, reject) => {
