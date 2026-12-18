@@ -147,15 +147,17 @@ app.whenReady().then(async () => {
       if (show && !win.isDestroyed()) win.show();
     }
     async function showVoice(state) {
-      if (!original || !["listening", "working", "speaking"].includes(state)) return false;
+      if (!["starting", "listening", "working", "speaking"].includes(state)) return false;
       if (!orb) {
-        if (!win.isVisible() || win.isMinimized()) return false;
+        if (win.isFullScreen()) return false;
+        if (win.isMinimized()) win.restore();
+        if (!win.isVisible()) win.show();
         const { screen } = require("electron");
         const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
         const mark = require("node:fs").readFileSync(join(__dirname, "assets", "logo-dark.svg"), "utf8");
         const bubble = orb = new BrowserWindow({
-          width: 108, height: 108, x: Math.round(area.x + area.width / 2 - 54),
-          y: area.y + area.height - 124, transparent: true, frame: false, resizable: false,
+          width: 144, height: 144, x: Math.round(area.x + area.width / 2 - 72),
+          y: area.y + area.height - 164, transparent: true, frame: false, resizable: false,
           show: false, hasShadow: false, skipTaskbar: true, title: "Reflexio Voice",
           webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
         });
@@ -163,7 +165,7 @@ app.whenReady().then(async () => {
         function endVoice() {
           if (orb !== bubble) return;
           unfold();
-          interrupt();
+          interrupt(true);
         }
         bubble.on("closed", endVoice);
         bubble.on("hide", endVoice);
@@ -173,17 +175,24 @@ app.whenReady().then(async () => {
         const html = `<!doctype html><meta charset="utf-8"><title>Reflexio Voice</title>
           <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'"><style>
           body{margin:0;display:grid;place-items:center;height:100vh;-webkit-app-region:drag}
-          button{padding:0;border:none;cursor:pointer;display:grid;place-items:center;width:76px;height:76px;border-radius:50%;
-            -webkit-app-region:no-drag;position:relative;background:radial-gradient(at 45% 12%,#353533,#101010);
-            box-shadow:0 4px 12px #0004,inset 0 0 0 1px #ffffff30}
-          svg{width:44px;pointer-events:none}
-          button::before{content:"";position:absolute;inset:-4px;border-radius:50%;
+          button{padding:0;border:none;cursor:pointer;display:grid;place-items:center;width:102px;height:102px;border-radius:50%;
+            -webkit-app-region:no-drag;position:relative;background:radial-gradient(at 42% 8%,#393835,#151412 78%);
+            box-shadow:0 5px 14px #0005,inset 0 0 0 1px #ffffff30}
+          svg{width:62px;pointer-events:none}
+          .back, button:is(:hover,:focus-visible) .mark{display:none}
+          button:is(:hover,:focus-visible) .back{display:block;width:46px;color:#fff}
+          button::before{content:"";position:absolute;inset:-5px;border-radius:50%;
             border:3px solid var(--ring,#d7be96);border-top-color:var(--tip,#fff0cf);
             animation:var(--motion,breathe 2s ease-in-out infinite)}
           @keyframes breathe{50%{transform:scale(1.055);opacity:.65}}
           @keyframes turn{to{transform:rotate(360deg)}}
           @media(prefers-reduced-motion:reduce){button::before{animation:none}}
-        </style><button onclick="window.close()" aria-label="End voice chat" title="End voice chat">${mark}</button>`;
+        </style><button onclick="window.close()" aria-label="Return to chat" title="Return to chat">
+          <span class="mark" aria-hidden="true">${mark}</span>
+          <svg class="back" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 6 4 15l9 9M4 15h16a7 7 0 0 1 7 7v4"/>
+          </svg></button>
+        <script>addEventListener("keydown",e=>{if(e.key==="Escape")window.close()})</script>`;
         await bubble.loadURL("data:text/html," + encodeURIComponent(html));
         if (bubble !== orb) return false;
         bubble.showInactive();
@@ -191,6 +200,7 @@ app.whenReady().then(async () => {
       }
       const current = orb;
       const css = {
+        starting: "--ring:#aaa9a544;--tip:#faf8f4;--motion:turn 1s linear infinite",
         listening: "",
         working: "--ring:#aaa9ff44;--tip:#aaa9ff;--motion:turn 1s linear infinite",
         speaking: "--ring:#85d9bc;--tip:#85d9bc;--motion:breathe .52s ease-in-out infinite",
@@ -199,12 +209,12 @@ app.whenReady().then(async () => {
       paint = await current.webContents.insertCSS("body{" + css[state] + "}");
       return current === orb;
     }
-    function interrupt() {
+    function interrupt(voice = false) {
       clearPointer();
-      if (original && !win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
+      if ((original || voice) && !win.webContents.isDestroyed()) win.webContents.send("reflexio:companion-hidden");
     }
     win.on("hide", () => { if (!orb) interrupt(); });
-    win.on("show", () => { if (orb) { unfold(false); interrupt(); } });
+    win.on("show", () => { if (orb) { unfold(false); interrupt(true); } });
     win.webContents.on("render-process-gone", () => unfold());
     win.on("minimize", interrupt);
     function restore() {
@@ -227,7 +237,7 @@ app.whenReady().then(async () => {
       }
       if (action === "clear") { clearPointer(); return true; }
       if (action === "avoid") {
-        if (!original || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
+        if ((!original && !orb) || !Array.isArray(x) || x.length !== 4 || !x.every(Number.isFinite)) return false;
         const panel = orb || win;
         const box = panel.getBounds();
         const [left, top, width, height] = x;

@@ -4026,6 +4026,12 @@ def test_model_scopes_and_provider_confirmation(chat_page: Page):
     expect(page.locator("#defaultModelName")).to_contain_text("GPT-5 mini")
 
 
+def open_floating_chat(page):
+    page.locator("#openSearch").click()
+    page.locator("#searchQuery").fill("Floating chat")
+    page.locator("#searchResults").get_by_text("Floating chat", exact=True).click()
+
+
 def test_companion_stages_selection_and_restores_chat(chat_page: Page):
     page = chat_page
     expect(page.locator("#openCompanion")).to_be_hidden()
@@ -4043,7 +4049,7 @@ def test_companion_stages_selection_and_restores_chat(chat_page: Page):
     page.reload()
     draft = page.locator("#chat textarea")
     draft.fill("Where is Apply?")
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     expect(page.locator("#sidebar")).to_be_hidden()
     page.locator("#captureArea").click()
     expect(page.locator("#attachment")).to_be_visible()
@@ -4068,7 +4074,7 @@ def test_companion_guidance_and_redirects(chat_page: Page, tmp_path, monkeypatch
       window.reflexioCompanion = {onToggle() {}, request: async () => true};
     """)
     page.reload()
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     draft = page.locator("#chat textarea")
     draft.fill("Show me the button")
     draft.press("Enter")
@@ -4119,7 +4125,7 @@ def test_live_companion_window(chat_page: Page):
       }};
     """)
     page.reload()
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     requests = []
     fail = False
 
@@ -4178,7 +4184,7 @@ def test_live_companion_window(chat_page: Page):
     ):
         page.locator("#expandChat").click()
     expect(page.locator("#liveStrip")).to_be_hidden()
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     page.route("**/window-share", lambda route: route.fulfill(status=409, json={"error": "Denied"}))
     choose.click()
     expect(page.get_by_text("Denied", exact=True).filter(visible=True)).to_be_visible()
@@ -4201,7 +4207,7 @@ def prepare_voice(page):
     page.add_init_script("""
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
         request: async (action,state) => {
-          if(action==="voice") window.iconState=state;
+          if(action==="voice") (window.iconCalls ??= []).push(window.iconState=state);
           return true;
         }};
       window.AudioContext = class {
@@ -4222,6 +4228,49 @@ def prepare_voice(page):
         {inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(v)}})};
     """)
     page.reload()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_voice_only_and_return_to_chat(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    start = page.locator("#openCompanion")
+    draft = page.locator("#chat form textarea")
+    draft.fill("Unsent")
+    start.click()
+    expect(page.locator("dialog[open]:visible")).to_contain_text("Finish your draft")
+    page.keyboard.press("Escape")
+    expect(draft).to_have_value("Unsent")
+    draft.fill("")
+    words = iter(["Open Gmail.", "Return to chat."])
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+    start.click()
+    page.wait_for_function("window.iconState === 'listening'")
+    expect(page.locator("#companionBar")).to_be_hidden()
+    assert page.evaluate("window.iconCalls") == ["starting", "listening"]
+    with page.expect_request("**/send") as request:
+        page.evaluate("blocks(4,.05); blocks(7,0)")
+    sent = request.value.post_data_json
+    assert sent and sent["companion"] and sent["spoken_reply"] and "voice_task" not in sent
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+    page.wait_for_function("spoken.length > 0")
+    session = page.evaluate("localStorage.session")
+    page.evaluate("blocks(4,.05); blocks(7,0)")
+    page.wait_for_function("window.iconState === 'off' && window.stopped")
+    assert session and page.evaluate("localStorage.session") == session
+    expect(page.locator("section[data-kind=user]")).to_have_count(1)
+    expect(draft).to_have_value("")
+    # Closing the icon while macOS is still opening the mic must stop a late stream.
+    page.evaluate("""() => {
+      window.stopped = false;
+      navigator.mediaDevices.getUserMedia = () => new Promise(resolve =>
+        window.grant = () => resolve({getTracks:()=>[{stop:()=>window.stopped=true}]}));
+    }""")
+    start.click()
+    page.wait_for_function("!!window.grant")
+    page.evaluate("hidePanel(); grant()")
+    page.wait_for_function("window.iconState === 'off' && window.stopped")
+    expect(page.locator("#liveCaption")).to_be_hidden()
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
@@ -4254,7 +4303,7 @@ def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
 
     page.route("**/window-share", share)
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Listening"}))
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     page.locator("#liveChoose").click()
     expect(page.locator("#livePicker")).to_contain_text("four recent changes")
     page.locator("#livePicker button[value=share]").click()
@@ -4360,7 +4409,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     prepare_voice(page)
-    page.locator("#openCompanion").click()
+    open_floating_chat(page)
     voice = page.locator("#liveVoice")
     caption = page.locator("#liveCaption")
     voice.click(timeout=3000)

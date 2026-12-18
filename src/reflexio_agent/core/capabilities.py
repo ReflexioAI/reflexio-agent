@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
+    from reflexio_agent.configuration.permissions import PermissionRules
     from reflexio_agent.tools.live_window import LiveTurn
     from reflexio_agent.tools.paired_chrome import Chrome
     from reflexio_agent.tools.terminal import Terminals
@@ -76,6 +77,8 @@ class Capabilities:
     # Bound by the local interface for one finalized utterance. Never delegated.
     voice_task: Callable[..., str] | None = None
     spoken_reply: bool = False
+    # A local, voice-only turn. Restricts tools without granting any Mac access.
+    companion: "PermissionRules | None" = None
     phone_time: str = ""
     notifications: bool = False
     task_access: bool = False

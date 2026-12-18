@@ -1,6 +1,8 @@
 {
   "label": "Español",
   "messages": {
+    "Floating chat": "Chat flotante",
+    "Start voice control": "Iniciar control por voz",
     "If Reflexio Agent is already on, remove its entry in System Settings and add it again from Applications. Enable it, then quit and reopen Reflexio.": "Si Reflexio Agent ya está activado, elimina su entrada en Ajustes del Sistema y vuelve a añadirlo desde Aplicaciones. Actívalo, sal de Reflexio y vuelve a abrirlo.",
     "New voice chat": "Nuevo chat de voz",
     "From any Mac app, start a new chat and speak. Pause to send. Replies play aloud. Press again to end.": "Inicia un chat desde cualquier app del Mac. Haz una pausa para enviar. Las respuestas se leen en voz alta. Pulsa de nuevo para terminar.",

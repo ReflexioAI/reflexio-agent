@@ -272,11 +272,19 @@ Draw guidance relative to the displayed image so it stays aligned on resize.
 
 ### Live input in Companion
 
+The sidebar Companion action starts voice control directly in the current
+chat. Keep the optional typing and screen-sharing panel in Search as
+**Floating chat**. A draft or attachment must survive a blocked launch.
+Make the entire icon the return target. On hover or keyboard focus, swap
+the mark for a return arrow and label it “Return to chat”. Restore the same
+chat and stop both audio directions on exit.
+
 Start microphone or window sharing only after an explicit choice. Keep a
 visible status and an accessible stop control for each active input. During
 voice-only use, let a single floating icon show the current state and stop
 listening. Give it an accessible name, a keyboard exit and reduced-motion
-styling. Restore the panel for decisions, errors or a shared preview.
+styling. Pause microphone input to show an app approval by itself, then
+resume. Return to chat on errors. Keep an explicit window share in its panel.
 Keep model screenshots in the background during voice control so the
 panel cannot take focus from the app receiving input. Move the floating
 panel aside when a new target fits next to it. Respect subsequent manual

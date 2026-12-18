@@ -13,7 +13,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   // An inline editor on a hidden page may still have the open attribute.
   const dialogOpen = () => [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.getClientRects().length);
   const occupied = () => !el("#attachment").hidden || !el("#voiceBar").hidden;
-  const offscreen = () => (document.hidden && !microphone?.compact) || el("#chat").hidden || el("#companionBar").hidden;
+  const offscreen = () => (document.hidden && !microphone?.compact) || el("#chat").hidden ||
+    (!microphone?.standalone && el("#companionBar").hidden);
 
   function suspend(reason = "") {
     const previous = active;
@@ -130,13 +131,25 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     const needsPanel = active || failed || occupied() || dialogOpen() || document.querySelector(
       '#hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
       '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
+    if (job.standalone && (failed || occupied() || dialogOpen())) return stopVoice();
     const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
       busy() || !stop.hidden || job.finishing ? "working" : "listening";
     if (state === job.state) return;
     job.painting = true;
     job.compact = true;
     try {
-      if (!await bridge.request("voice", state)) return stopVoice();
+      job.paused = job.standalone && !!needsPanel;
+      if (job.paused) {
+        job.stream.getTracks().forEach(track => { track.enabled = false; });
+        job.blocks = [];
+        job.quiet = job.voiced = 0;
+      }
+      const shown = await bridge.request("voice", state);
+      if (microphone !== job) return;
+      if (!shown) return stopVoice();
+      if (job.standalone && !job.paused && !job.finishing) {
+        for (const track of job.stream.getTracks()) track.enabled = true;
+      }
       job.state = state;
       job.compact = state !== "off";
     } catch {
@@ -150,6 +163,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     silence();
     const job = microphone;
     microphone = null;
+    document.body.classList.remove("voice-companion");
     choose.hidden = !canShare || !!active;
     if (job) {
       clearInterval(job.icon);
@@ -225,18 +239,19 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       const response = await api("/dictation", {method: "POST", signal: job.abort.signal,
         headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}, body: pcm});
       const data = await response.json();
-      if (microphone !== job) return;
+      if (microphone !== job || job.paused) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       const text = data.text.trim();
       if (!job.finishing) caption.textContent = text || listeningLabel(job);
       if (final && text) {
+        if (/^((stop|end|exit) (voice|companion)( chat| mode)?|(return|go back) to (the )?(main )?chat)[.!]?$/i.test(text))
+          return stopVoice();
         const stop = el("#stop");
         if (job.run !== stop.dataset.run || job.redirect === stop.hidden ||
             offscreen() || draft.value || occupied() || busy() || dialogOpen()) {
           stopVoice();
           return showMessagePopup(text);
         }
-        if (/^(?:stop|end|exit) voice(?: chat| mode)?[.!]?$/i.test(text)) return stopVoice();
         if (job.mode?.exit.test(text)) {
           job.mode = null;
           choose.hidden = !canShare;
@@ -247,7 +262,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         if (text.startsWith("/")) return stopVoice();
         reading = {before: stop.hidden ? stop.dataset.run : "", said: "", prompt: text,
           redirect: !stop.hidden, run: stop.hidden ? null : stop.dataset.run};
-        if (!active && !job.mode && stop.hidden && canShare) {
+        if (!job.companion && !active && !job.mode && stop.hidden && canShare) {
           const mode = modes.find(item => item.start.test(text));
           if (mode) {
             job.mode = {...mode, key: mode.name + ":" + crypto.randomUUID()};
@@ -268,7 +283,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         job.blocks = [];
         job.quiet = job.voiced = 0;
         job.finishing = false;
-        if (microphone === job) {
+        if (microphone === job && !job.paused) {
           for (const track of job.stream.getTracks()) track.enabled = true;
           caption.textContent = listeningLabel(job);
         }
@@ -279,6 +294,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   // 128 ms blocks. Interim transcripts are display-only. A silence boundary commits speech.
   function audio(job, samples) {
     if (job.finishing || microphone !== job) return;
+    if (job.paused) return;
     const loud = samples.reduce((sum, v) => sum + v * v, 0) > samples.length * 0.0001;
     if (job.mode && !job.blocks.length) {
       // Never steer an in-flight action or queue a send before the draft is visible.
@@ -369,30 +385,41 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (accepted && shortcut) localStorage.voiceShortcutConsent = "yes";
     return accepted;
   }
-  async function startVoice(shortcut = false) {
+  async function startVoice(source = "panel") {
     if (microphone || opening) return stopVoice();
-    if (occupied() || draft.value || (selection && !active)) return showMessagePopup(
+    const standalone = source !== "panel";
+    if (occupied() || draft.value || (selection && (standalone || !active))) return showMessagePopup(
       localize("Finish your draft or resume sharing first."));
     window.speechSynthesis?.getVoices();
     opening = true;
-    const accepted = shortcut || await confirmVoice();
-    if (!accepted || !opening || offscreen()) {
+    const accepted = standalone || await confirmVoice();
+    if (!accepted || !opening || el("#chat").hidden || (!standalone && offscreen())) {
       opening = false;
       return;
     }
     opening = false;
-    const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0};
+    const job = microphone = {abort: new AbortController(), blocks: [], quiet: 0, voiced: 0,
+      standalone, companion: source === "companion", compact: standalone};
+    document.body.classList.toggle("voice-companion", job.companion);
     job.previousFailure = document.querySelector("#stop[data-failed]")?.dataset.run;
     voice.textContent = localize("End voice");
     voice.setAttribute("aria-pressed", "true");
     caption.hidden = false;
     caption.textContent = localize("Starting microphone…");
     try {
+      if (standalone) {
+        const shown = await bridge.request("voice", "starting");
+        if (microphone !== job) return;
+        if (!shown) {
+          stopVoice();
+          return showMessagePopup(localize("Leave full screen to use Companion."));
+        }
+      }
       const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true,
         noiseSuppression: true, ...(localStorage.microphone && {deviceId: {ideal: localStorage.microphone}})}});
       if (microphone !== job) return stream.getTracks().forEach(track => track.stop());
       job.stream = stream;
-      const track = active && stream.getAudioTracks?.()[0];
+      const track = stream.getAudioTracks?.()[0];
       if (track && window.MediaStreamTrackProcessor) {
         job.reader = new window.MediaStreamTrackProcessor({track}).readable.getReader();
         void readTrack(job).catch(() => {
@@ -425,5 +452,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
   document.addEventListener("visibilitychange", () => { if (document.hidden && !microphone?.compact) end(); });
   bridge.onHidden?.(end);
   window.addEventListener("pagehide", end);
-  return {end, silence, dialogOpen, confirmShortcut: () => confirmVoice(true), startShortcut: () => startVoice(true), task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
+  return {end, silence, dialogOpen, confirmShortcut: () => confirmVoice(true),
+    startShortcut: () => startVoice("shortcut"), startCompanion: () => startVoice("companion"),
+    computerOnly: () => !!microphone?.companion,
+    task: () => microphone?.submitting && microphone.mode?.key, listening: () => !!microphone, reply, key: () => active?.key};
 }

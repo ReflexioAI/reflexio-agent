@@ -43,8 +43,9 @@ terminal. To try the interface offline, add `--demo` to the service command.
    dinner and make a shopping list.”
 3. Use `/model` to change the model for one message or the conversation.
 
-On Mac, press **⌘⇧K** for a new voice chat or **⌘⇧J** to open Companion for
-the current conversation.
+On Mac, choose **Companion** or press **⌘⇧J** to control Mac apps by voice
+in the current chat. Click the floating icon or say “Return to chat” to
+stop listening. **⌘⇧K** starts a new voice chat.
 
 > **Sharing** gives another device access to chat history. Use a trusted private
 > network. The default LAN connection uses unencrypted HTTP. Follow the

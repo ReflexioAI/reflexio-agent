@@ -1029,11 +1029,24 @@ def test_local_voice_task_requires_separate_valid_session(host):
     for invalid in (
         {"voice_task": "unknown:" + str(uuid4())},
         {"voice_task": "gmail:short"},
+        {"companion": True},
         {"text": "/tune"},
         {"share": "selected"},
         {"image": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()},
     ):
         assert host.post("/send", json=message | invalid).status_code == 403
+    for invalid in ({"text": "/tune"}, {"share": "selected"}):
+        data = {"text": "Hello", "companion": True} | invalid
+        assert host.post("/send", json=data).status_code == 403
+    direct = host.post("/send", json={"text": "Open Calculator", "companion": True})
+    assert direct.status_code == 200
+    turns = wait_for(
+        lambda: host.get("/" + direct.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "started" and e["data"]["companion"] for e in turns)
+    answer = next(e["id"] for e in turns if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": direct.json(), "reply": answer}).status_code == 400
     response = host.post("/send", json=message)
     assert response.status_code == 200
     rows = wait_for(

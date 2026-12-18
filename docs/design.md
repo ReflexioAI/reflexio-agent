@@ -136,7 +136,15 @@ away from the pointer. Compare three distinct frames, limit both the area
 and the number of changed pixels and keep the target neighborhood unchanged.
 Keyboard input, modified clicks, drags and shared windows keep exact matching.
 
-During a shared Companion turn, sample the chosen window locally while the
+On the local Mac, Companion hides the original window behind a sandboxed
+voice icon. The original renderer owns the microphone, session and speech.
+A final utterance uses the chat endpoint with a per-turn restriction to
+`computer` and `open_app`. No connected browser or mail workflow handles
+those turns. Returning to chat tears down audio independently of the task.
+A watched click or drag or a batch can use the shared capture checks for the
+approved target for that operation only. It has no share key or heartbeat.
+
+During an explicitly shared window turn, sample the chosen window locally while the
 model is busy. Only panel heartbeats extend consent. Reuse a recent sample
 for the preview and always recapture before input. During a watch, keep
 at most eight changed frames (12 MB) in memory. Send up to four recent
