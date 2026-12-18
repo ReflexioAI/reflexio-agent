@@ -626,8 +626,16 @@ def test_gmail_approval_bound_to_pending_account_and_scope(host, tmp_path):
     session = host.post("/new", json={}).json()
     account = "owner@example.org"
 
+    def post_when_idle(path, **data):
+        # The previous assistant row can be visible before the worker drops the run lock.
+        response = wait_for(
+            lambda: host.post(path, json={"id": session, **data}),
+            lambda result: result.status_code != 409,
+        )
+        assert response.is_success
+
     def request(text):
-        assert host.post("/send", json={"id": session, "text": text}).is_success
+        post_when_idle("/send", text=text)
         prompt = wait_for(
             lambda: host.get("/" + session, headers={"X-Reflexio-Render": "markdown"}).json(),
             lambda rows: rows and rows[-1]["kind"] == "browser_request",
@@ -650,14 +658,12 @@ def test_gmail_approval_bound_to_pending_account_and_scope(host, tmp_path):
     assert rules.gmail_allowed(session, account)
     assert not rules.gmail_allowed(session, "forged@example.org")
     assert not rules.gmail_allowed("other", account)
-    wait_for(lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant")
     pending = request("allow https://store.example")
     assert answer(scope="gmail_all") == 409
     assert answer(allow=False) == 200
-    wait_for(lambda: host.get("/" + session).json(), lambda rows: rows[-1]["kind"] == "assistant")
     for invalid in [{"revoke_gmail": 1}, {"revoke_gmail": account, "decision": "allow"}]:
         assert host.post("/access-rules", json={"group": "personal", **invalid}).status_code == 400
-    assert host.post("/session-action", json={"id": session, "action": "delete"}).is_success
+    post_when_idle("/session-action", action="delete")
     assert not rules.gmail_allowed(session, account)
 
 
