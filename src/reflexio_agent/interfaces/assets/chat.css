@@ -1025,3 +1025,44 @@ article .location-guide img { display: block; margin: 0; }
 #chat:has(#liveStrip:not([hidden])) :is(#captureArea, .attach-tool),
 #chat:has(#voiceStage:not([hidden])) :is(#dictate, #captureArea, [data-speech]),
 #chat:has(#stop:not([hidden])) #liveChoose { display: none; }
+
+dialog.verification::backdrop { background: rgb(0 0 0 / 48%); }
+dialog.verification {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-sizing: border-box;
+  width: min(96vw, 80rem);
+  max-width: 96vw;
+  max-height: 92dvh;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.verification > div:first-of-type {
+  overflow: auto;
+  max-height: 60dvh;
+  margin: 12px 0;
+}
+.verification img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.verification .zoom img { width: min(300%, 1280px); }
+.verification .pan img { touch-action: pan-x pan-y; }
+.verification > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.verification button { min-height: 44px; }
+.verification button:last-child {
+  background: var(--primary);
+  color: var(--on-primary);
+  flex: 1 0 100%;
+}

@@ -67,6 +67,7 @@ from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
 from reflexio_agent.interfaces.locales import locale_script
+from reflexio_agent.interfaces.manual_tab import ManualTab
 from reflexio_agent.interfaces.pairing import Invitations, seal_access
 from reflexio_agent.interfaces.rich_reply import render_reply, render_tool_source
 from reflexio_agent.interfaces.shared import send, sessions, stop
@@ -176,6 +177,13 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/keep-awake": {"mode": str},
     "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
+    "/browser-handoff": {
+        "id": str,
+        "token": str,
+        "action": str,
+        "x?": (float, int),
+        "y?": (float, int),
+    },
     "/browser-decision": {
         **SESSION_ID,
         "allow": bool,
@@ -812,6 +820,13 @@ def serve(
                             rows.append(
                                 {
                                     "kind": "browser_request",
+                                    **(
+                                        {"remote": True}
+                                        if browser_requests.control(
+                                            s.id, pending["token"], self.bearer()
+                                        )
+                                        else {}
+                                    ),
                                     "data": pending,
                                     "local": access.administer,
                                 }
@@ -1174,8 +1189,27 @@ def serve(
                             bounds,
                         )
 
-            def request_access(action, target, check, pump, *, pairing=None):
+            def request_access(action, target, check, pump, *, pairing=None, page=None):
                 show_frame("", "", b"")
+                if action == "verify" and viewer and page is not None:
+                    tab = ManualTab(viewer, target, page)
+
+                    def check_pair():
+                        check()
+                        if not devices.paired(scheme, viewer):
+                            raise ValueError("Browser device disconnected.")
+                        tab.check_site()
+
+                    try:
+                        return browser_requests.request(
+                            s.id,
+                            {"action": "verify", "site": target},
+                            check_pair,
+                            tab.pump,
+                            control=tab,
+                        )
+                    finally:
+                        tab.release()
                 if action == "gmail":
                     if not capabilities.personal_access:
                         raise ValueError("Gmail requires a local chat.")
@@ -1288,6 +1322,7 @@ def serve(
                 else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
+                remote_browser=bool(viewer),
                 paired_chrome=chrome,
                 host_prompt=request_host
                 if host_commands and terminal_mode != "workspace"
@@ -1623,6 +1658,22 @@ def serve(
                 return self.reply(200, {})
             if self.path == "/host-decision":
                 return self.decide_host(s.id, args)
+            if self.path == "/browser-handoff":
+                token = args["token"]
+                tab = browser_requests.control(s.id, token, self.bearer())
+                if not tab:
+                    return self.reply(403, {})
+                action = args["action"]
+                if action in {"resume", "decline"}:
+                    accepted = browser_requests.answer(s.id, token, action == "resume")
+                    return self.reply(200 if accepted else 409, {})
+                try:
+                    result = tab.submit(args)
+                except ValueError:
+                    return self.reply(409, {})
+                return self.reply(
+                    200, result, "image/jpeg" if action == "frame" else "application/json"
+                )
             if self.path == "/browser-decision":
                 return self.decide_browser(s, args)
             if self.path == "/stop":

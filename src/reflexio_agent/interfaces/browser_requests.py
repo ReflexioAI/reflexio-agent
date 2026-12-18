@@ -15,6 +15,15 @@ class BrowserRequests:
             item = self.pending.get(session)
             return item["request"] if item and item["answer"] is None else None
 
+    def control(self, session, token, viewer):
+        with self.lock:
+            item = self.pending.get(session)
+            if item and item["answer"] is None and item["request"]["token"] == token:
+                control = item["control"]
+                if control and control.viewer == viewer:
+                    return control
+            return None
+
     def answer(self, session, token, allow, *, persist=None):
         with self.lock:
             item = self.pending.get(session)
@@ -29,10 +38,10 @@ class BrowserRequests:
     def ask(self, session, action, site, check, pump):
         return self.request(session, {"action": action, "site": site}, check, pump)
 
-    def request(self, session, details, check, pump=None):
+    def request(self, session, details, check, pump=None, *, control=None):
         request = {**details, "token": str(uuid4())}
         signal = threading.Event()
-        item = {"request": request, "signal": signal, "answer": None}
+        item = {"control": control, "request": request, "signal": signal, "answer": None}
         with self.lock:
             self.pending[session] = item
         kind = {
@@ -43,7 +52,7 @@ class BrowserRequests:
         }.get(details.get("action"), "Browser" if "site" in details else "Command")
         try:
             deadline = time.monotonic() + 300
-            while not signal.wait(0.2):
+            while not signal.wait(0.01 if control else 0.2):
                 check()
                 if time.monotonic() >= deadline:
                     raise ValueError(f"{kind} request expired.")

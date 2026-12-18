@@ -76,11 +76,12 @@ def launch_browser(chromium, *, visible=False):
 
 
 class Browser:
-    def __init__(self, origins, *, prompt=None, state_file=None):
+    def __init__(self, origins, *, prompt=None, state_file=None, remote=False):
         self.transport = ThreadPoolExecutor(max_workers=1)
         self.origins = set(origins)
         self.allowed = set(origins)
         self.paired: Callable | None = None
+        self.remote = remote
         self.prompt = prompt
         self.state_file = state_file
         self.visible = bool(prompt and display_available())
@@ -156,6 +157,11 @@ class Browser:
             )
         elif op == "scroll":
             page.mouse.wheel(0, int(args["pixels"]))
+        elif op == "verify":
+            site = origin(page.url)
+            if not self.remote or not self.prompt or site not in self.allowed:
+                raise ValueError("Verification needs a paired chat and an approved site.")
+            self.prompt("verify", site, None, page=page)
         elif op == "handoff":
             if not self.visible or not self.prompt:
                 raise ValueError(

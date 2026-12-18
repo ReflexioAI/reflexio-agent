@@ -272,3 +272,6 @@ def test_handoff_is_offered_only_when_the_host_can_show_a_window(
     assert ("op=handoff" in prompt) is available
     assert ("no graphical display" in prompt) is not available
     assert "handoff" not in build_system_prompt(["https://example.org"], Capabilities())
+    assert "op=verify" not in prompt
+    remote = Capabilities(browser_prompt=lambda *args: None, remote_browser=True)
+    assert "op=verify" in build_system_prompt([], remote)

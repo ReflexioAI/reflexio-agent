@@ -60,6 +60,7 @@ class Capabilities:
     interface_commands: bool = False
     manage_tools: bool = False
     # Asks the user to approve browser origins, private handoffs and apps.
+    remote_browser: bool = False
     browser_prompt: Callable[..., Any] | None = None
     # The host's paired Chrome profile; used only while pairing is enabled.
     paired_chrome: "Chrome | None" = None

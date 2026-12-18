@@ -1622,6 +1622,131 @@
         for (const control of row.querySelectorAll("button,input")) control.hidden = control.classList.contains("dismiss-job") === (job.status === "running");
       }
     }
+    function openVerification(source, active, {site, token}) {
+      const dialog = node("dialog", "");
+      dialog.className = "verification";
+      dialog.setAttribute("aria-label", localize("Browser verification"));
+      const viewport = node("div", "");
+      const image = node("img", "");
+      image.draggable = false;
+      image.alt = localize("Connecting to the browser…");
+      const actions = node("div", "");
+      const status = node("small", localize("Tap, hold or drag to verify. Don’t enter passwords."));
+      viewport.append(image);
+      dialog.append(node("strong", site), viewport, status, actions);
+      document.body.append(dialog);
+      dialog.showModal();
+
+      let url, pointer, timer, move, moving = false;
+      let queue = Promise.resolve();
+      const request = (action, point) => {
+        const body = {id: active, token, action, ...point};
+        queue = queue.then(async () => {
+          if (!dialog.open && action !== "release") return;
+          const response = await api("/browser-handoff", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(body)
+          });
+          if (!response.ok) throw Error();
+          if (action !== "frame") return;
+          const blob = await response.blob();
+          if (!dialog.open) return;
+          if (url) URL.revokeObjectURL(url);
+          image.src = url = URL.createObjectURL(blob);
+          image.alt = site;
+          resume.disabled = false;
+        }).catch(() => {
+          if (!dialog.open) return;
+          dialog.close();
+          alert(localize("Browser control ended. Check the chat before trying again."));
+        });
+        return queue;
+      };
+      function button(label, handler) {
+        const control = node("button", localize(label));
+        control.onclick = handler;
+        actions.append(control);
+        return control;
+      }
+      button("Close", () => dialog.close());
+      button("Zoom", event => {
+        const zoom = viewport.classList.toggle("zoom");
+        event.currentTarget.textContent = localize(zoom ? "Fit" : "Zoom");
+        pan.hidden = !zoom;
+        viewport.classList.remove("pan");
+        pan.textContent = localize("Pan");
+        viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2;
+        viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
+      });
+      const pan = button("Pan", () => {
+        const panning = viewport.classList.toggle("pan");
+        pan.textContent = localize(panning ? "Interact" : "Pan");
+      });
+      pan.hidden = true;
+      for (const [label, action] of [["Scroll up", "scroll-up"], ["Scroll down", "scroll-down"]]) {
+        button(label, () => request(action));
+      }
+      const resume = button("Resume", async () => {
+        resume.disabled = true;
+        await request("resume");
+        dialog.close();
+        await update();
+      });
+      resume.disabled = true;
+      function point(event) {
+        const rect = image.getBoundingClientRect();
+        const clamp = value => Math.max(0, Math.min(1, value));
+        return {x: clamp((event.clientX - rect.left) / rect.width),
+          y: clamp((event.clientY - rect.top) / rect.height)};
+      }
+      image.oncontextmenu = event => event.preventDefault();
+      image.onpointerdown = event => {
+        if (!url || pointer != null || event.button !== 0 || viewport.classList.contains("pan")) return;
+        image.setPointerCapture(pointer = event.pointerId);
+        void request("down", point(event));
+      };
+      async function drag() {
+        moving = true;
+        while (move && dialog.open) {
+          const target = move;
+          move = null;
+          await request("move", target);
+        }
+        moving = false;
+      }
+      image.onpointermove = event => {
+        if (pointer !== event.pointerId) return;
+        move = point(event);
+        if (!moving) void drag();
+      };
+      image.onpointercancel = image.onlostpointercapture = event => {
+        if (pointer !== event.pointerId) return;
+        pointer = move = null;
+        void request("release");
+      };
+      image.onpointerup = event => {
+        if (pointer !== event.pointerId) return;
+        pointer = move = null;
+        void request("up", point(event));
+      };
+      function hide() { if (document.hidden) dialog.close(); }
+      document.addEventListener("visibilitychange", hide);
+      dialog.onclose = () => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", hide);
+        if (pointer != null) void request("release");
+        if (url) URL.revokeObjectURL(url);
+        dialog.remove();
+      };
+      async function refresh() {
+        if (!dialog.open) return;
+        if (!source.isConnected || active !== id) return dialog.close();
+        await request("frame");
+        if (dialog.open) timer = setTimeout(refresh, 300);
+      }
+      void refresh();
+    }
+
     async function update() {
       const active = id, view = chatView;
       if (!active) return;
@@ -1788,7 +1913,8 @@
         s.dataset.kind = e.kind;
         if (e.id && (e.kind === "user" || e.kind === "assistant")) s.dataset.eventId = e.id;
         if (e.kind === "browser_request") {
-          const handoff = e.data.action === "handoff";
+          const verify = e.data.action === "verify";
+          const handoff = verify || e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const computer = e.data.action === "computer";
           const gmail = e.data.action === "gmail";
@@ -1801,6 +1927,7 @@
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
             : "Run “{site}” and share its result with your AI provider?")
+            : verify ? (e.remote ? "Complete verification on {site}." : "Waiting for verification on the requesting device.")
             : handoff ? "Complete the step in the browser on the agent host."
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
@@ -1848,7 +1975,21 @@
           if (personal && target.text) {
             s.append(node("strong", localize("Send this update")), node("pre", target.text));
           }
-          if (e.local) {
+          if (verify && e.remote) {
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            const open = node("button", localize("Take control"));
+            open.onclick = () => openVerification(open, active, e.data);
+            const decline = node("button", localize("Decline"));
+            decline.onclick = async () => {
+              try {
+                await post("/browser-handoff", {id: active, token: e.data.token, action: "decline"});
+                await update();
+              } catch (error) { alert(error.message); }
+            };
+            actions.append(open, decline);
+            s.append(actions);
+          } else if (e.local) {
             const mac = app || computer;
             if (mac) {
               s.append(node("small", localize("Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.")));
@@ -1890,7 +2031,7 @@
               actions.append(button);
             }
             s.append(actions);
-          } else s.append(node("small", localize("Respond in chat on the agent host.")));
+          } else if (!verify) s.append(node("small", localize("Respond in chat on the agent host.")));
         } else if (forecast) {
           s.setAttribute("aria-label", localize("Weather forecast"));
           s.append(await renderForecast(forecast));

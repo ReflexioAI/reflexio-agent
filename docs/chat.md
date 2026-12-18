@@ -282,6 +282,10 @@ For Gmail searches and draft cards, see [Gmail in chat](gmail.md).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
+**Complete a website check from your phone.** When the agent pauses for verification in the isolated browser, select **Take control** in the paired chat that started the turn. Tap, hold or drag directly on the live tab. Use **Zoom** and **Pan** to reposition the view, then **Interact** to send gestures again. Select **Resume** when the site accepts the check. **Close** hides the view while the turn waits, and **Decline** ends the request. The request expires after five minutes.
+
+This works with a background tab even while the Mac is locked. It does not grant access to other sites, the desktop or signed-in Chrome. New sites still require host approval. Use a trusted network (HTTP sends images and gestures unencrypted). Keep passwords and sign-in on the host. Live frames stay out of chat history, but the agent sees the normal screenshot and page text after Resume. Some third-party challenges may not load under the network restrictions.
+
 In isolated browsing mode on a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
 
 ### Watch a task in chat

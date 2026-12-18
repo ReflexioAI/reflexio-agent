@@ -192,6 +192,14 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             else "The agent host has no graphical display, so the user cannot take over "
             "the browser for sign-in or other private steps."
         )
+        if capabilities.remote_browser:
+            browser += (
+                " For human verification (CAPTCHA, checkbox, press and hold), pause immediately "
+                "with browser(op=verify) so the requesting device can control this tab. "
+                "Only use verify for pointer-based verification, never sign-in or secrets. "
+                "After Resume inspect the returned page and continue if the check passed."
+            )
+    browser += " Never solve or bypass human verification yourself."
     connectors = "JSON connectors allow configured HTTPS origins and public endpoints: " + (
         ", ".join(sorted(PUBLIC_ENDPOINTS))
     )
