@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 import apple_version
+import delta
 import release
 import signing
 
@@ -53,7 +54,14 @@ def build(volume, identity=None, profile=None):
             )
         )
     )
-    for name in ("mac.cjs", "updates.cjs", "update-preload.cjs", "update.html", "host.py"):
+    for name in (
+        "mac.cjs",
+        "updates.cjs",
+        "staging.cjs",
+        "update-preload.cjs",
+        "update.html",
+        "host.py",
+    ):
         shutil.copy2(HERE / name, app)
     (app / "assets").mkdir()
     for name in (
@@ -155,7 +163,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--identity", help="Developer ID Application identity or SHA-1")
     parser.add_argument("--profile", help="notarytool Keychain profile")
+    parser.add_argument(
+        "--previous-zip",
+        type=Path,
+        action="append",
+        default=[],
+        help="Prior signed update ZIP for the same architecture (repeatable)",
+    )
     args = parser.parse_args()
+    if args.previous_zip and not args.identity:
+        parser.error("Patches require a signed release")
+    archive = ROOT / f"dist/Reflexio-Agent-{platform.machine()}.zip"
+    if any(path.resolve() == archive.resolve() for path in args.previous_zip):
+        parser.error("Store prior ZIPs outside the output path")
     if bool(args.identity) != bool(args.profile):
         parser.error("Supply both --identity and --profile for a signed build")
     (ROOT / "dist").mkdir(exist_ok=True)
@@ -164,3 +184,5 @@ if __name__ == "__main__":
             # Start with a clean runtime cache so Electron's pinned digest is checked.
             os.environ["REFLEXIO_HOME"] = str(Path(folder) / "runtime-cache")
         build(Path(folder) / "volume", args.identity, args.profile)
+    for previous in args.previous_zip:
+        print("Update patch", delta.generate(previous, archive) or "skipped (no size benefit)")
