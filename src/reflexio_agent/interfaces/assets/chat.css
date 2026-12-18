@@ -729,6 +729,8 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 #personalPermissions:empty { display: none; }
 #personalPermissions .settings-group-heading { margin: 0; }
 #personalPermissions .settings-hint { margin: 0 0 10px; }
+#personalPermissions .settings-row > div { overflow-wrap: anywhere; }
+#personalPermissions .settings-row .settings-hint { margin: 0; }
 .personal-shortcuts { margin-top: 12px; overflow-wrap: anywhere; }
 #hostApproval {
   display: grid; flex: none; gap: .5rem; grid-auto-rows: max-content;

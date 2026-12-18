@@ -271,7 +271,7 @@ def test_gmail_read_choices_and_revocation(chat_page):
         return page.get_by_role("region", name="Gmail read access")
 
     ask("from:pat")
-    expect(prompt).to_contain_text(ADDRESS)
+    expect(prompt).to_contain_text("research.and.development.team.with.a.long.address@example.org")
     expect(prompt.get_by_role("button")).to_have_text(
         ["Allow for this session", "Allow for all sessions", "Decline"]
     )
@@ -295,6 +295,16 @@ def test_gmail_read_choices_and_revocation(chat_page):
     reply("Approved from:lee")
     card = settings()
     expect(card).to_contain_text("All sessions")
+    for width in (764, 390):
+        page.set_viewport_size({"width": width, "height": 800})
+        expect(card).to_be_visible()
+        assert card.evaluate("""el => {
+            const label = el.querySelector('strong').getBoundingClientRect();
+            const button = el.querySelector('button').getBoundingClientRect();
+            return el.scrollWidth <= el.clientWidth &&
+                (label.right <= button.left || label.bottom <= button.top);
+        }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
     card.get_by_role("button", name="Revoke access").click()
     expect(card).to_have_count(0)
     click("Back to chat")

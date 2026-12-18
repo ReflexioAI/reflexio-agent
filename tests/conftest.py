@@ -51,7 +51,7 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     try:
         if action == "gmail":
             from reflexio_agent.tools import gmail
-            gmail.account = lambda: "me@example.org"
+            gmail.account = lambda: "research.and.development.team.with.a.long.address@example.org"
             gmail._run = lambda *_: {"messages": []}
             gmail.execute(
                 {"op": "search", "query": target},
