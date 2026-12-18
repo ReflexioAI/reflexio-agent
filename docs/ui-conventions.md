@@ -226,7 +226,9 @@ Dashboard in the sidebar footer. Open Devices without enabling sharing.
 On iPhone, offer one setup action, **Scan QR code**. Keep the matching number
 read-only and require confirmation. Return to scanning for a new invitation.
 Keep Add, Dictate, Send, Stop and recording controls centered on 36-point
-circles with 44-point touch targets. Reserve blue for the primary action.
+circles with 44-point touch targets. Use soft neutral circles for Add and
+Dictate. Keep Send blue and switch to a high-contrast neutral circle with
+a square for Stop so the change is visible in the same position.
 
 In Settings → Devices, show the [current connection](images/workspace-phone.png)
 on paired clients and [approval controls](images/workspace-host.png) on the host.
