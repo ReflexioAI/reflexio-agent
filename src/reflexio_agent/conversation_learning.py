@@ -94,15 +94,16 @@ def _snapshot(events, offline):
 
 def _catalog_snapshot(catalog, query):
     entries = catalog.searchable()
-    ranked = catalog.select(entries, query)
+    ranked = catalog.select(entries, query, rules=catalog.rule_names)
     keys = [row[:2] for row in ranked]
     matches = catalog.excerpts(ranked)
     existing = {}
     remaining = 18000
     for key in dict.fromkeys([*keys, *entries]):
-        size = len(json.dumps(entries[key])) + sum(map(len, key)) + 8
+        body = catalog.entries[key]
+        size = len(json.dumps(body)) + sum(map(len, key)) + 8
         if size <= remaining:
-            existing[key] = entries[key]
+            existing[key] = body
             remaining -= size
     return matches, existing
 

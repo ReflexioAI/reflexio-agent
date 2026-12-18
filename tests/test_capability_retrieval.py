@@ -40,6 +40,10 @@ def test_instruction_workflow_competes_with_many_tools():
     assert "workflows/month-end-close" in operation_learning.context(
         Catalog(entries, {}), "invoice"
     )
+    entries["workflows", "late-step"] = json.dumps(["Details " * 70 + "Check disbursements."])
+    late = reusable.discover(entries, {}, "disbursements")
+    assert [item["name"] for item in late] == ["late-step"]
+    assert "disbursements" not in str(late)
 
 
 def test_exact_name_beats_shorter_matches_in_same_kind():
@@ -151,6 +155,26 @@ def test_large_skill_library_abstains_and_late_semantic_hit_survives():
     assert not catalog.retrieve("how are you", semantic=[("tools", "unexpected", "SECRET")])
 
 
+def test_standing_rules_cannot_displace_procedures_in_chat_or_search():
+    from unittest.mock import Mock
+
+    from reflexio_agent.context.search import match_catalog, search_catalog
+    from reflexio_agent.core.engine import installed_skills
+
+    entries = {
+        ("skills", f"rule-{i}"): "---\nmetadata:\n  type: rule\n---\nInvoice" for i in range(25)
+    }
+    entries.update({("skills", f"other-{i}"): "Proofread. " * 30 for i in range(30)})
+    entries["skills", "billing"] = "Invoice reconciliation. " + "Check payments. " * 80
+    c = Catalog(entries, {k: v[:300] for k, v in entries.items()})
+    requests = Mock(demo=True)
+    hits = match_catalog(c, requests, "invoice")
+    assert "skills/billing:" in installed_skills(c, matches=hits)
+    assert all(not name.startswith("rule-") for _, name, _ in hits)
+    search = search_catalog(c, requests, "invoice")
+    assert "skills/billing:" in search and "skills/rule-" in search
+
+
 def test_pending_and_installed_match_only_in_extraction(monkeypatch):
     entries = {("tools", f"t-{i}"): "# Check totals\ntrue" for i in range(50)}
     pending = dict(kind="workflows", name="month-end", body='["Verify totals"]')
@@ -162,19 +186,70 @@ def test_pending_and_installed_match_only_in_extraction(monkeypatch):
 
 
 def test_incidental_numbers_cannot_retrieve_numbered_files():
-    entries = {("memory", "note-11"): "Private invoice", ("memory", "train"): "Platform 23"}
+    entries = {
+        ("memory", "note-11"): "Private invoice",
+        ("memory", "11"): "Private estimate",
+        ("memory", "train"): "Platform 23",
+    }
     catalog = Catalog(entries, {})
     assert catalog.retrieve("What is 11 plus 17?") == ""
+    assert catalog.retrieve("计算 11 + 17") == ""
+    assert not catalog.retrieve("22/11")
+    assert not catalog.retrieve("tools/11")
+    assert "Private estimate" in catalog.retrieve("memory/11")
     assert "Private invoice" in catalog.retrieve("note-11")
     assert "Platform 23" in catalog.retrieve("23")
     assert Catalog._keyword_matches(entries, ["11"]) == []
+    tools = {("installed/tools", "11"): "Seal validation"}
+    assert not Catalog.select(tools, "What is 11 plus 17?")
+    assert Catalog.select(tools, "open tools/11")
+
+
+def test_skill_names_are_not_counted_as_instruction_text():
+    key = ("skills", "extra-11")
+    body = "---\nname: extra-11\ndescription: Organize lessons.\n---\nTeach skiing."
+    c = Catalog({key: body}, {key: "Organize lessons."})
+    assert not c.retrieve("What is 11 plus 17?")
+    for query in ["extra-11", "lessons", "skiing"]:
+        assert "skills/extra-11" in c.retrieve(query)
+    assert _catalog_snapshot(c, "skiing")[1][key] == body
 
 
 def test_duplicate_memory_previews_do_not_drown_out_instructions():
+    from unittest.mock import Mock
+
+    from reflexio_agent.context.search import match_catalog, search_catalog
+
     entries = {("memory", f"bill-{i}"): "Invoice paid." for i in range(25)}
     c = Catalog(entries, {})
-    hits = c.select(entries, "invoice")
-    assert c.facts(hits, "invoice").count("Invoice paid.") == 1
+    requests = Mock(demo=True)
+    hits = match_catalog(c, requests, "invoice")
+    assert c.facts(hits).count("Invoice paid.") == 1
     q = "compare bill-18 and bill-23"
-    assert c.facts(c.select(entries, q), q).count("Invoice paid.") == 2
+    assert c.facts(match_catalog(c, requests, q)).count("Invoice paid.") == 2
+    assert search_catalog(c, requests, "invoice").count("Invoice paid.") == 20
     assert len(_catalog_snapshot(c, "invoice")[1]) == 25
+
+
+def test_distinct_facts_survive_duplicates_before_the_search_cutoff():
+    from unittest.mock import Mock
+
+    from reflexio_agent.context.search import match_catalog
+
+    entries = {("memory", f"bill-{i}"): "Invoice paid." for i in range(25)}
+    entries["memory", "supplier"] = "Check invoice totals against the signed purchase order."
+    c = Catalog(entries, {})
+    hits = match_catalog(c, Mock(demo=True), "invoice", [])
+    assert "signed purchase order" in c.facts(hits)
+    assert c.facts(hits).count("Invoice paid.") == 1
+
+
+def test_multiline_facts_cannot_be_split_or_supply_another_diagnostic_id():
+    from reflexio_agent.context.builder import lines_that_fit
+
+    entries = {("memory", "supplier"): "Invoice approval\nmemory/unknown: only after signing."}
+    c = Catalog(entries, {})
+    facts = c.facts(c.select(entries, "invoice"))
+    assert "only after signing" in facts
+    assert len(facts.splitlines()) == 1
+    assert lines_that_fit(facts, 15) == ""

@@ -3,12 +3,13 @@ import sqlite3
 from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import zip_longest
 
 from reflexio_agent.components import FILES, digest, target
 from reflexio_agent.configuration import home
 from reflexio_agent.context.lexical import fuse, unicode_matches
-from reflexio_agent.skills import metadata
+from reflexio_agent.skills import instructions, is_rule, metadata
 from reflexio_agent.subagents import library
 
 
@@ -91,31 +92,37 @@ class Catalog:
         return cls(entries, descriptions)
 
     def searchable(self):
-        return {key: body for key, body in self.entries.items() if key[0] in {"memory", "skills"}}
+        """Index the name once, separately from the description and instructions."""
+        entries = {}
+        for key, body in self.entries.items():
+            if key[0] == "memory":
+                entries[key] = body
+            elif key[0] == "skills":
+                entries[key] = (self.descriptions.get(key, "") + "\n" + instructions(body)).strip()
+        return entries
+
+    @cached_property
+    def rule_names(self):
+        return tuple(n for (k, n), body in self.entries.items() if k == "skills" and is_rule(body))
 
     def retrieve(self, query, *, expansion="", semantic=()):
-        matches = self.select(self.searchable(), query, expansion=expansion, semantic=semantic)
+        matches = self.select(
+            self.searchable(), query, expansion=expansion, semantic=semantic, rules=self.rule_names
+        )
         return self.excerpts(matches)
 
-    def facts(self, matches, query):
-        """Repeated copies of the same fact are not independent evidence."""
-        names = named(query)
-        seen = set()
-        facts = []
-        for kind, name, excerpt in matches:
-            if kind == "memory":
-                body = self.entries[kind, name]
-                if body not in seen or name in names:
-                    facts.append((kind, name, excerpt))
-                    seen.add(body)
-        return self.excerpts(facts)
+    def facts(self, matches):
+        """Keep each fact with its identifier when the prompt is fitted line by line."""
+        return self.excerpts(
+            (k, n, " ".join(text.split())) for k, n, text in matches if k == "memory"
+        )
 
     @staticmethod
     def excerpts(matches):
         return fit((f"{k}/{n}: {snippet}" for k, n, snippet in matches), 6000)
 
     @staticmethod
-    def select(entries, query, *, expansion="", semantic=(), limit=20):
+    def select(entries, query, *, expansion="", semantic=(), limit=20, rules=()):
         """Rank within each kind, then lend unused places to the other kinds.
 
         Source prefixes distinguish e.g. saved and temporary tools. Explicit names
@@ -124,13 +131,23 @@ class Catalog:
         if not isinstance(query, str):
             raise ValueError("Expected a text query")
         names = named(query)
+        qualified = set(re.findall(r"\b[a-z]+/[a-z0-9-]+", query.casefold()))
+
+        def public_name(key):
+            return key[0].rsplit("/", 1)[-1] + "/" + key[1]
+
         groups = defaultdict(dict)
         direct = {}
         for key, body in entries.items():
             kind, name = key
-            groups[kind.rsplit("/", 1)[-1]][key] = body
+            group = kind.rsplit("/", 1)[-1]
+            if kind == "skills" and name in rules:
+                group = "rules"
+            groups[group][key] = body
             if name in names and (
-                name not in _FILLER or query.strip() == name or f"/{name}" in query
+                (name not in _FILLER and not name.isdecimal())
+                or query.strip().casefold() == name
+                or public_name(key) in qualified
             ):
                 direct[key] = body[:600]
         rankings = []
@@ -141,7 +158,7 @@ class Catalog:
                 if (kind, name) in direct:
                     direct[kind, name] = snippet
             rankings.append([row for row in hits if row[:2] not in direct])
-        first = sorted(direct, key=lambda key: f"{key[0]}/{key[1]}" not in query.casefold())
+        first = sorted(direct, key=lambda key: public_name(key) not in qualified)
         pinned = [(k, n, direct[k, n]) for k, n in first]
         return (pinned + interleave(*rankings))[:limit]
 

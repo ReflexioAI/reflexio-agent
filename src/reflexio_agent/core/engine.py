@@ -35,7 +35,7 @@ from reflexio_agent.core.sessions import conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
-from reflexio_agent.skills import is_rule, resource
+from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
@@ -664,14 +664,6 @@ def _invoke(env, task, context):
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
 
 
-def _rules(catalog):
-    return [
-        name
-        for kind, name in catalog.entries
-        if kind == "skills" and is_rule(catalog.entries[kind, name])
-    ]
-
-
 def select_rules(catalog, budget=12000):
     """Rule skills that fit the shared budget, as (name, entry text) pairs.
 
@@ -679,10 +671,8 @@ def select_rules(catalog, budget=12000):
     room remains, so one long rule cannot keep later rules out of the prompt.
     """
     rules = []
-    for name in _rules(catalog):
-        body = re.sub(
-            r"\A---\r?\n.*?\r?\n---\r?\n?", "", catalog.entries["skills", name], flags=re.S
-        )
+    for name in catalog.rule_names:
+        body = instructions(catalog.entries["skills", name])
         description = " ".join(catalog.descriptions["skills", name].split())
         rules.append((name, f"skills/{name}: {description}", body.strip()))
     selected, used = [], 0
@@ -702,14 +692,14 @@ def standing_rules(catalog, budget=12000):
     """Rule skills with their instruction bodies; the model receives exactly these."""
     selected = select_rules(catalog, budget)
     lines = [entry for _, entry in selected]
-    if omitted := len(_rules(catalog)) - len(selected):
+    if omitted := len(catalog.rule_names) - len(selected):
         lines.append(f"{omitted} more standing rules; use search to find them.")
     return "\n".join(lines)
 
 
 def installed_skills(catalog, budget=8000, *, matches=None):
     """Offer procedures by intent. Standing rules have their own instruction budget."""
-    rules = set(_rules(catalog))
+    rules = set(catalog.rule_names)
     descriptions = {
         key: " ".join(catalog.descriptions[key].split())
         for key in catalog.entries
@@ -924,7 +914,7 @@ def run(
                     # Tell the user when the rule budget leaves an installed rule unsent.
                     current = Catalog.load(("skills",))
                     sent = {name for name, _ in select_rules(current)}
-                    if left := [name for name in _rules(current) if name not in sent]:
+                    if left := [name for name in current.rule_names if name not in sent]:
                         event(
                             "learning_warning",
                             "These standing rules no longer fit the prompt and will not apply: "
@@ -1164,7 +1154,7 @@ def run(
                         message,
                         Background(
                             history=History(prior, message, document_run, prior_question),
-                            knowledge=catalog.facts(matches, message),
+                            knowledge=catalog.facts(matches),
                             resources=resources(catalog, env.temporary_tools, message, matches),
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document

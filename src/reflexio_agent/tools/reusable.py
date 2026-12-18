@@ -222,7 +222,7 @@ def workflow_metadata(body):
         return "", ""
     if isinstance(sequence[0], str):
         first = sequence[0]
-        terms = " ".join(step[:400] for step in sequence)
+        terms = " ".join(sequence)
     else:
         first = sequence[0]["code"]
         terms = " ".join(field for step in sequence for field in step["expect"])
