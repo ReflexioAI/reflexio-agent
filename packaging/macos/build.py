@@ -15,6 +15,7 @@ import apple_version
 import delta
 import release
 import signing
+from runtime import compact
 
 from reflexio_agent.interfaces import desktop, mac_location
 
@@ -115,7 +116,9 @@ def build(volume, identity=None, profile=None):
     )
     if (site / "bin").exists():
         shutil.rmtree(site / "bin")
-    shutil.copytree(ROOT / "src/reflexio_agent", site / "reflexio_agent", ignore=ignore)
+    agent = resources / "agent"
+    compact(site, agent)
+    shutil.copytree(ROOT / "src/reflexio_agent", agent / "reflexio_agent", ignore=ignore)
     info = bundle / "Contents/Info.plist"
     data = plistlib.loads(info.read_bytes())
     binary = bundle / "Contents/MacOS/Electron"
