@@ -12,16 +12,24 @@ logger = logging.getLogger(__name__)
 
 
 def search_catalog(catalog: Catalog, requests: Requests, query: object, conversation=()) -> str:
+    matches = match_catalog(catalog, requests, query, conversation)
+    return catalog.excerpts(
+        (k, n, catalog.descriptions.get((k, n), snippet) if k == "skills" else snippet)
+        for k, n, snippet in matches
+    )
+
+
+def match_catalog(catalog: Catalog, requests: Requests, query: object, conversation=()):
     """Reformulate for local retrieval while retaining the original terms."""
     if not isinstance(query, str):
         raise ValueError("Expected a text query")
     entries = catalog.searchable()
     key = re.sub(r"[^\w]+", "-", query.casefold()).strip("-")
     if requests.demo or not key or any(key in {name, f"{kind}-{name}"} for kind, name in entries):
-        return catalog.retrieve(query)
+        return catalog.select(entries, query)
     expansion = _rewrite(requests, query, conversation) if entries and requests.left > 3 else ""
     matches = semantic_matches(entries, query, requests, expansion=expansion)
-    return catalog.retrieve(query, expansion=expansion, semantic=matches)
+    return catalog.select(entries, query, expansion=expansion, semantic=matches)
 
 
 def _rewrite(requests, query, conversation):

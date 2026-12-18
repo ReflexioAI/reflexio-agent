@@ -16,12 +16,12 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.context import Catalog
+from reflexio_agent.context import Catalog, fit, interleave, named
 from reflexio_agent.context.builder import Background, Builder
 from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
-from reflexio_agent.context.search import search_catalog
+from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
     extract,
@@ -355,6 +355,8 @@ class Environment:
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
             return related(self.session, args["query"], args.get("scope", "all"))
         if tool == "search":
+            if args.get("kind") == "subagents":
+                return self.catalog.roles(args["query"], search=True)
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
@@ -705,23 +707,45 @@ def standing_rules(catalog, budget=12000):
     return "\n".join(lines)
 
 
-def installed_skills(catalog, budget=8000):
-    """List procedure skills on whole lines within the budget; rules come via invoke()."""
+def installed_skills(catalog, budget=8000, *, matches=None):
+    """Offer procedures by intent. Standing rules have their own instruction budget."""
     rules = set(_rules(catalog))
-    lines = [
-        f"skills/{name}: {' '.join(catalog.descriptions[kind, name].split())[:300]}"
-        for kind, name in catalog.entries
-        if kind == "skills" and name not in rules
+    descriptions = {
+        key: " ".join(catalog.descriptions[key].split())
+        for key in catalog.entries
+        if key[0] == "skills" and key[1] not in rules
+    }
+    lines = {key: f"skills/{key[1]}: {desc[:300]}" for key, desc in descriptions.items()}
+    # Reuse the single hybrid search. Do not send the matching instruction body until read.
+    keys = [row[:2] for row in matches or () if row[:2] in lines]
+    if matches is None or sum(len(line) + 1 for line in lines.values()) <= budget + 1:
+        keys = list(dict.fromkeys([*keys, *lines]))
+    text = fit((lines[key] for key in keys), budget)
+    if omitted := len(lines) - len(text.splitlines()):
+        return (text + f"\n{omitted} more installed skills; use search to find them.").strip()
+    return text
+
+
+def resources(catalog, temporary, query, matches):
+    """Give every kind a chance before a smaller model's final token cutoff."""
+    groups = [
+        installed_skills(catalog, matches=matches).splitlines(),
+        reusable.context(catalog.entries, temporary, query).splitlines(),
+        catalog.roles(query).splitlines(),
     ]
-    listed = []
-    for line in lines:
-        if sum(len(entry) + 1 for entry in listed) + len(line) > budget:
-            listed.append(
-                f"{len(lines) - len(listed)} more installed skills; use search to find them."
-            )
-            break
-        listed.append(line)
-    return "\n".join(listed)
+    lines = interleave(*groups)
+    if not lines:
+        return ""
+    names = named(query)
+    lines.sort(
+        key=lambda line: re.split(r"[:( ]", line.partition("/")[2], maxsplit=1)[0] not in names
+    )
+    return "\n".join(
+        [
+            "Available resources (skills via read, tools via run_tool, workflows via workflow):",
+            *lines,
+        ]
+    )
 
 
 def run(
@@ -1129,28 +1153,19 @@ def run(
                         attachment=attachment,
                         vault_root=vault_root,
                     )
+                    matches = match_catalog(
+                        catalog,
+                        requests,
+                        message,
+                        [(conversation_role(e), e["data"]) for e in recent],
+                    )
                     output = invoke(
                         env,
                         message,
                         Background(
                             history=History(prior, message, document_run, prior_question),
-                            knowledge=search_catalog(
-                                catalog,
-                                requests,
-                                message,
-                                [(conversation_role(e), e["data"]) for e in recent],
-                            ),
-                            resources="\nInstalled skills (read one before following its steps):\n"
-                            + installed_skills(catalog)
-                            + "\nAvailable tools and workflows (search more with list_tools):\n"
-                            + reusable.context(catalog.entries, env.temporary_tools, message)
-                            + "\nInstalled specialists:\n"
-                            + "\n".join(
-                                f"subagents/{n} — "
-                                + body.split("## Specialist memory")[0].strip()[:120]
-                                for (k, n), body in sorted(catalog.entries.items())
-                                if k == "subagents"
-                            )[:3000],
+                            knowledge=catalog.facts(matches, message),
+                            resources=resources(catalog, env.temporary_tools, message, matches),
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document
                             if prior_document

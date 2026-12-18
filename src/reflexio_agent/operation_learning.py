@@ -125,7 +125,9 @@ Do not hardcode the sample, invent inputs, access the host or require positional
 For workflows only when multiple distinct operations repeat in order, return body as
 a list of two or more offline Python steps with code assigning result and expect
 (nonempty JSON fields to check). Later code must use previous. Check meaningful
-invariants, never a constant success flag. No prose steps. No removals.
+invariants, never a constant success flag. Start the first code block with a short
+"# Description: " comment naming the reusable outcome without private details.
+No prose steps. No removals.
 Return a JSON object with changes, an array of zero or one change. Each change needs
 kind, name (lowercase hyphenated), body (actual Bash script, retain or program steps),
 sources (array of u and r labels), and quote (exact substring of cited user message).
@@ -165,15 +167,18 @@ def pending():
 
 def context(catalog, query):
     """Bounded operation retrieval independent of the memory and skill budget."""
+    metadata, index = reusable.operations(catalog.entries, {})
     rows = {}
-    for row in reusable.descriptions(catalog.entries, {}):
-        kind = "workflows" if row["call"] == "workflow" else "tools"
-        rows[kind, row["name"]] = " ".join([row["description"], *row["parameters"]])
+    search = {}
+    for (source, name), row in metadata.items():
+        key = source.split("/")[1], name
+        rows[key] = " ".join([row["description"], *row["parameters"]])
+        search[key] = index[source, name]
     for item in pending():
-        rows["pending/" + item["kind"], item["name"]] = (item["body"] or "Removal")[:480]
+        key = "pending/" + item["kind"], item["name"]
+        search[key] = rows[key] = (item["body"] or "Removal")[:480]
     if len(rows) > 16:
-        ranked = Catalog.rank(rows, query)
-        rows = {(k, n): rows[k, n] for k, n, _ in ranked[:16]}
+        rows = {(k, n): rows[k, n] for k, n, _ in Catalog.select(search, query, limit=16)}
     return {f"{k}/{n}": v for (k, n), v in rows.items()}
 
 

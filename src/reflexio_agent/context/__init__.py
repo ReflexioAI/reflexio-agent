@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass
 from itertools import zip_longest
@@ -9,6 +10,33 @@ from reflexio_agent.configuration import home
 from reflexio_agent.context.lexical import fuse, unicode_matches
 from reflexio_agent.skills import metadata
 from reflexio_agent.subagents import library
+
+
+def interleave(*groups):
+    return [item for row in zip_longest(*groups) for item in row if item is not None]
+
+
+def named(query):
+    """Match whole component names, including ones beyond the lexical query limit."""
+    return set(re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", query.casefold()))
+
+
+def fit(lines, budget):
+    """Keep complete records. An oversized record must not hide a later small one."""
+    selected = []
+    for line in lines:
+        cost = len(line) + bool(selected)
+        if cost <= budget:
+            selected.append(line)
+            budget -= cost
+    return "\n".join(selected)
+
+
+# Common question words alone are weak evidence for disclosing personal context.
+_FILLER = frozenset(
+    "a an and are at be can do for how i in is it "
+    "me my of on or please the to what which with you".split()
+)
 
 
 def _memory_excerpt(body: str) -> str:
@@ -66,8 +94,80 @@ class Catalog:
         return {key: body for key, body in self.entries.items() if key[0] in {"memory", "skills"}}
 
     def retrieve(self, query, *, expansion="", semantic=()):
-        ranked = self.rank(self.searchable(), query, expansion=expansion, semantic=semantic)
-        return "\n".join(f"{kind}/{name}: {snippet}" for kind, name, snippet in ranked)[:6000]
+        matches = self.select(self.searchable(), query, expansion=expansion, semantic=semantic)
+        return self.excerpts(matches)
+
+    def facts(self, matches, query):
+        """Repeated copies of the same fact are not independent evidence."""
+        names = named(query)
+        seen = set()
+        facts = []
+        for kind, name, excerpt in matches:
+            if kind == "memory":
+                body = self.entries[kind, name]
+                if body not in seen or name in names:
+                    facts.append((kind, name, excerpt))
+                    seen.add(body)
+        return self.excerpts(facts)
+
+    @staticmethod
+    def excerpts(matches):
+        return fit((f"{k}/{n}: {snippet}" for k, n, snippet in matches), 6000)
+
+    @staticmethod
+    def select(entries, query, *, expansion="", semantic=(), limit=20):
+        """Rank within each kind, then lend unused places to the other kinds.
+
+        Source prefixes distinguish e.g. saved and temporary tools. Explicit names
+        take precedence even when a long body would fall below the BM25 cutoff.
+        """
+        if not isinstance(query, str):
+            raise ValueError("Expected a text query")
+        names = named(query)
+        groups = defaultdict(dict)
+        direct = {}
+        for key, body in entries.items():
+            kind, name = key
+            groups[kind.rsplit("/", 1)[-1]][key] = body
+            if name in names and (
+                name not in _FILLER or query.strip() == name or f"/{name}" in query
+            ):
+                direct[key] = body[:600]
+        rankings = []
+        for group in groups.values():
+            related = [row for row in semantic if row[:2] in group]
+            hits = Catalog.rank(group, query, expansion=expansion, semantic=related)
+            for kind, name, snippet in hits:
+                if (kind, name) in direct:
+                    direct[kind, name] = snippet
+            rankings.append([row for row in hits if row[:2] not in direct])
+        first = sorted(direct, key=lambda key: f"{key[0]}/{key[1]}" not in query.casefold())
+        pinned = [(k, n, direct[k, n]) for k, n in first]
+        return (pinned + interleave(*rankings))[:limit]
+
+    @staticmethod
+    def listing(lines, index, query, budget):
+        """Offer a small inventory in full. Search a larger one on demand."""
+        if not query or sum(len(line) + 1 for line in lines.values()) <= budget + 1:
+            names = named(query)
+            keys = sorted(lines, key=lambda key: key[1] not in names)
+        else:
+            keys = [row[:2] for row in Catalog.select(index, query)]
+        return fit((lines[key] for key in keys), budget)
+
+    def specialists(self):
+        return {
+            key: " ".join(body.split("## Specialist memory", 1)[0].split())
+            for key, body in self.entries.items()
+            if key[0] == "subagents"
+        }
+
+    def roles(self, query, *, search=False, budget=3000):
+        index = self.specialists()
+        lines = {key: f"subagents/{key[1]} — {role[:120]}" for key, role in index.items()}
+        if search:
+            return fit((lines[row[:2]] for row in self.select(index, query)), budget)
+        return self.listing(lines, index, query, budget)
 
     @staticmethod
     def rank(entries, query, *, expansion="", semantic=()):
@@ -76,10 +176,16 @@ class Catalog:
         queries = [
             terms
             for text in (expansion, query)
-            if (terms := list(dict.fromkeys(re.findall(r"[^\W_]+", text.lower())))[:64])
+            if (
+                terms := list(
+                    dict.fromkeys(
+                        w for w in re.findall(r"[^\W_]+", text.lower()) if w not in _FILLER
+                    )
+                )[:64]
+            )
         ]
         if not queries:
-            return []
+            return list(semantic)[:20]
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
@@ -101,7 +207,13 @@ class Catalog:
                     db.execute(
                         "SELECT kind, name, snippet(docs, 2, char(1), char(2), ' … ', 48) "
                         "FROM docs WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
-                        (" OR ".join(f'"{term}"' for term in terms),),
+                        # Bare numbers in a question must not select arbitrary numbered files.
+                        (
+                            " OR ".join(
+                                f'body : "{term}"' if term.isdecimal() else f'"{term}"'
+                                for term in terms
+                            ),
+                        ),
                     ).fetchall()
                     for terms in queries
                 ]
@@ -129,7 +241,11 @@ class Catalog:
         matches = []
         for (kind, name), body in entries.items():
             text = (name + " " + body).lower()
-            positions = [text.find(term) for term in terms if term in text]
+            positions = [
+                text.find(term)
+                for term in terms
+                if term in text and (not term.isdecimal() or term in body)
+            ]
             if positions:
                 start = max(0, min(positions) - len(name) - 81)
                 matches.append((-len(positions), kind, name, body[start : start + 600]))

@@ -19,6 +19,7 @@ from reflexio_agent.tools import executable
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
 from reflexio_agent.tools.workspace import disposable_workspace
+from reflexio_agent.workflows import steps
 
 PUBLIC_ENDPOINTS = {
     "https://geocoding-api.open-meteo.com/v1/search",
@@ -213,8 +214,27 @@ def parameters(spec):
     return names
 
 
-def descriptions(entries, temporary):
-    """One index for discovery and context. Never expose program source."""
+def workflow_metadata(body):
+    """Only an intentional description leaves local search. Never display program text."""
+    try:
+        sequence = steps(body)
+    except (ValueError, RecursionError):
+        return "", ""
+    if isinstance(sequence[0], str):
+        first = sequence[0]
+        terms = " ".join(step[:400] for step in sequence)
+    else:
+        first = sequence[0]["code"]
+        terms = " ".join(field for step in sequence for field in step["expect"])
+    heading = first.splitlines()[0]
+    prefix = "# Description: "
+    description = heading[len(prefix) :][:160] if heading.startswith(prefix) else ""
+    return description, terms
+
+
+def operations(entries, temporary):
+    """Keep private search terms separate from the public operation descriptions."""
+    index = {}
     rows: list[dict] = [
         dict(name=name, source="executable", call="run_tool", parameters=["argv"], description="")
         for name in executable.names()
@@ -225,8 +245,16 @@ def descriptions(entries, temporary):
     )
     for (kind, name), body in entries.items():
         if kind == "workflows":
+            description, terms = workflow_metadata(body)
+            index["installed/workflows", name] = terms
             rows.append(
-                dict(name=name, source="installed", call="workflow", parameters=[], description="")
+                dict(
+                    name=name,
+                    source="installed",
+                    call="workflow",
+                    parameters=[],
+                    description=description,
+                )
             )
         if kind == "tools":
             description = next(
@@ -273,43 +301,36 @@ def descriptions(entries, temporary):
                 description=spec.get("description", ""),
             )
         )
-    return rows
-
-
-def ranked(rows, query):
-    indexed = {(row["source"] + "/" + row["call"], row["name"]): row for row in rows}
-    descriptions = {
-        key: " ".join([row["description"], *row["parameters"]]) for key, row in indexed.items()
-    }
-    return [indexed[k, n] for k, n, _ in Catalog.rank(descriptions, query)]
+    metadata = {}
+    for row in rows:
+        kind = "workflows" if row["call"] == "workflow" else "tools"
+        key = row["source"] + "/" + kind, row["name"]
+        metadata[key] = row
+        index[key] = " ".join([row["description"], *row["parameters"], index.get(key, "")]).strip()
+    return metadata, index
 
 
 def discover(entries, temporary, query):
     if not isinstance(query, str):
         raise ValueError("Expected a text query")
-    rows = descriptions(entries, temporary)
-    return ranked(rows, query) if query.strip() else rows[:20]
+    rows, index = operations(entries, temporary)
+    if not query.strip():
+        return list(rows.values())[:20]
+    return [rows[k, n] for k, n, _ in Catalog.select(index, query)]
 
 
 def context(entries, temporary, query, budget=3000):
-    rows = [row for row in descriptions(entries, temporary) if row["source"] != "builtin"]
-
-    def line(row):
-        key = "workflows" if row["call"] == "workflow" else "tools"
+    rows, index = operations(entries, temporary)
+    lines = {}
+    for key, row in rows.items():
+        if row["source"] == "builtin":
+            continue
+        kind = key[0].split("/")[1]
         params = ", ".join(row["parameters"])
         label = " (tested in chat)" if row["source"] == "temporary" else ""
-        return f"{key}/{row['name']}({params}){label} {row['description']}".strip()
-
-    text = "\n".join(map(line, rows))
-    if len(text) <= budget:
-        return text
-    lines = []
-    for row in ranked(rows, query):
-        item = line(row)
-        if len(item) <= budget:
-            lines.append(item)
-            budget -= len(item) + 1
-    return "\n".join(lines)
+        description = " ".join(row["description"].split())
+        lines[key] = f"{kind}/{row['name']}({params}){label} {description}".strip()
+    return Catalog.listing(lines, {key: index[key] for key in lines}, query, budget)
 
 
 def invoke(args, browser, workspace, *, build, temporary, scratch_root=None, check=None):

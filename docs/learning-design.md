@@ -1,6 +1,6 @@
 # Reflexio Agent learning design
 
-**Decision.** Keep two learning responsibilities for each kind. Extraction asks what a new interaction teaches us. Tuning asks how well a particular saved revision served its purpose. Both use the same journal, model budget and component writers.
+**Decision.** Each capability owns retrieval, extraction and tuning. Retrieval selects existing candidates for the current use. Extraction asks what a new interaction teaches us. Tuning asks how well a particular saved revision served its purpose. Both use the same journal, model budget and component writers.
 
 ## Engineering principles
 
@@ -10,6 +10,40 @@
 4. **Separate judgment from enforcement.** The extractor or tuner judges fit against evidence. Reuse integrity checks in the capability implementation. Require runtime permissions on every invocation. Learning conveys no additional authority.
 5. **Prefer fewer changes.** A successful command can still give a wrong answer. Inactivity alone cannot justify removal. Preserve an earlier version for undo. Add another review or maintenance pass only for a demonstrated failure mode.
 6. **Measure the outcome.** Track useful reuse, unsupported changes, regressions, reversals and calls per useful change. More files alone do not demonstrate improvement.
+
+## Retrieval
+
+Share ranking and budgets. Each kind determines which fields can match and what
+the agent can see before use. A match never counts as a use or an authorization.
+
+| Kind | Match on | Offer in chat |
+| --- | --- | --- |
+| Memory | Name, fact and surrounding context | Matching passages only |
+| Skill | Name, description and procedure text | Description, then instructions on selection or read. Standing rules keep their own budget. |
+| Tool | Operation name, public description and parameter names | Signature and description |
+| Workflow | Name, declared purpose, instruction text or expected field names | Name and declared purpose |
+| Subagent | Name and responsibility before the specialist memory section | Short role preview |
+
+The catalog ranks each kind separately with the same local keyword and Unicode
+search. Put explicit names first and interleave matches before applying a shared
+cutoff. An empty group contributes nothing. Retain small inventories of procedures,
+operations and roles so an agent can recognize an implicit need. Keep large ones
+searchable on demand. Give knowledge and resources room under context pressure
+and reuse spare capacity. No per-kind provider calls or persistent indexes are
+required. The existing optional query rewrite and embedding request cover
+memories and skills together.
+
+**Three consumers have different evidence needs.**
+
+- Chat receives bounded previews and can ask for more through `search`,
+  `search(kind="subagents", query=...)` and `list_tools`. Context diagnostics
+  report the memory and resource identifiers that survived final prompt fitting.
+- Extraction prioritizes matching full records for consolidation. Keep pending
+  operations visible to extraction alone. Use structured identifiers directly,
+  since a matching excerpt can itself contain a string like `memory/other:`.
+- Tuning follows the use receipt to its exact kind, name and current digest.
+  A similar result cannot stand in for an old revision. Manual memory correction
+  retains its existing search exception.
 
 ## Data flow
 
@@ -35,6 +69,7 @@ flowchart TD
 | Responsibility | Implementation |
 | --- | --- |
 | Orchestration | `core/engine.py` uses the existing after-reply worker or the synchronous CLI and shares the remaining request budget. |
+| Retrieval | `context/` ranks candidates and fits context. `tools/reusable.py` supplies operation metadata. |
 | Extraction | `conversation_learning.py` batches memory, skill and eligible role policies. `operation_learning.py` handles repeated sandbox operations and temporary tool retention. |
 | Tuning | `tuning.py` selects revisions, narrows evidence, requests one decision per target and records how far each review got. |
 | Evidence | Short labels such as `e1` resolve to journal IDs. Typed corrections count. Tagged attachment content is excluded. Tool results cannot authorize a personal fact. |
@@ -68,6 +103,6 @@ Use means the recorded operation was selected or invoked. A completed chat turn 
 
 Use disposable profiles, test the real CLI and inspect the journal and saved files. Test the original successful case again after each revision. Include a stale revision, a failed turn, a wrong citation, an unrelated capability with the same name, a bad workflow checkpoint, an edit during review and a repeated run with no new evidence. Keep controlled execution tests separate from live model quality observations.
 
-Source paths are relative to `src/reflexio_agent/`. See `tests/test_tuning.py`, `tests/test_learning_pipelines.py`, `tests/test_operation_learning.py` and `tests/test_specialists.py` for reproducible examples. See [the feature guide](https://github.com/ReflexioAI/reflexio-agent/blob/main/docs/learning.md) for commands and examples.
+Source paths are relative to `src/reflexio_agent/`. See `tests/test_capability_retrieval.py`, `tests/test_tuning.py`, `tests/test_learning_pipelines.py`, `tests/test_operation_learning.py` and `tests/test_specialists.py` for reproducible examples. See [the feature guide](https://github.com/ReflexioAI/reflexio-agent/blob/main/docs/learning.md) for commands and examples.
 
 **Observed limitations.** In local trials a small model treated “Next time count JSON files instead” as a standing rule and omitted the tool use citation for a proposed revision. Reflexio kept the command unchanged. Explicitly naming the capability and correction reduces ambiguity. A reviewer also approved invented workflow checks. Replay caught the mismatch and kept that draft inactive. Keep these as separate classification, evidence and execution tests.

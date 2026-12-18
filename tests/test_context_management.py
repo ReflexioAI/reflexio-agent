@@ -171,6 +171,9 @@ def test_overflow_retry_once_only_for_smaller_prompt():
         b.ask(requests, m)
     assert requests.ask.call_count == 4
     b, m = build()
+    # An installed resource now fits even when it is the only optional line.
+    assert b.build(m)[1]["discovery"] == ["skills/travel"]
+    b.source.resources = ""  # A genuinely minimal request has nothing left to drop.
     with pytest.raises(ValueError, match="context_window"):
         b.ask(requests, m)
     requests.left = 0

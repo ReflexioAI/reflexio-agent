@@ -163,7 +163,7 @@ def semantic_matches(entries, query, requests, *, expansion=""):
                     best[kind, name] = (score, text)
         return [
             (kind, name, text)
-            for (kind, name), (_, text) in sorted(best.items(), key=lambda item: -item[1][0])[:20]
+            for (kind, name), (_, text) in sorted(best.items(), key=lambda item: -item[1][0])
         ]
     except InterruptedError:
         raise
