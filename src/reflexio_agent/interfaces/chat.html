@@ -17,7 +17,7 @@
     <button type="button" id="dismissSidebar" aria-label="Close sidebar" tabindex="-1"></button>
     <nav class="chat-actions" aria-label="Chat actions">
       <button id="newChat"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M11 14l1-4 7-7 3 3-7 7z"/></svg> New chat</button>
-      <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="2" y="4" width="20" height="16" rx="3"/><rect x="10" y="10" width="9" height="7" rx="1.5"/></svg> Companion</button>
+      <button id="openCompanion" hidden><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><path d="M6 11v2m3-5v8m3-10v12m3-9v6m3-4v2"/></svg> Companion</button>
   <!-- tasks.button -->
   <!-- notes.button -->
     </nav>
@@ -36,16 +36,14 @@
   </aside>
   <div id="providerUsage" role="region" aria-label="Provider usage">
     <button id="openUsage" popovertarget="usagePanel" aria-label="Show provider usage"><span id="usageValues">…</span></button>
-    <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 8a7 7 0 0 1 11.6-2L20 9M4 15l2.9 3A7 7 0 0 0 18.5 16"/></svg>
-    </button>
+    <button id="refreshUsage" type="button" title="Refresh usage" aria-label="Refresh usage"></button>
     <span id="usageFeedback" role="status"></span>
   </div>
   <div id="usagePanel" class="popup" popover aria-label="Usage details">
-    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage">↻</button></div>
+    <div class="usage-heading"><strong>Usage</strong><button id="panelRefresh" aria-label="Refresh usage" title="Refresh usage"></button></div>
     <div id="usageRows"></div>
     <div id="providerDetail" class="popup" popover aria-labelledby="detailName">
-      <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage">⟳</button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
+      <div class="usage-heading"><strong id="detailName"></strong><button id="detailRefresh" aria-label="Refresh provider usage" title="Refresh provider usage"></button><button popovertarget="providerDetail" popovertargetaction="hide" aria-label="Close provider details">×</button></div>
       <div id="detailBody"></div>
       <a id="planUsage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer" hidden>View plan usage ↗</a>
     </div>
@@ -72,14 +70,14 @@
     <dialog id="livePicker" aria-label="Share one window">
       <form method="dialog">
         <strong>Share one window</strong>
-        <p>While sharing, each model request in this chat can include the selected window. Live images stay out of chat history. Replies may describe visible information.</p>
+        <p>Reflexio watches this window locally. Your model can receive the current view and up to four recent changes per request. Images stay out of chat history. Replies may describe what was visible.</p>
         <select id="liveOptions" aria-label="Window"></select>
         <footer><button value="cancel" formnovalidate>Cancel</button><button value="share">Share</button></footer>
       </form>
     </dialog>
   <main id="chat">
     <div id="companionBar" hidden>
-      <strong>Companion</strong>
+      <strong>Floating chat</strong>
       <small id="companionHint" role="status">Esc twice to stop</small>
       <button id="liveVoice" hidden>Voice chat</button>
       <button id="liveChoose" hidden>Share window</button>
@@ -152,6 +150,9 @@
       <div id="commandMenu" role="listbox" aria-label="Chat commands" hidden></div>
       <div id="commandDescription" role="tooltip" hidden></div>
       <p id="commandPending" role="status" hidden></p>
+      <div id="dictationPreview" aria-live="polite"></div>
+      <button id="insertSpeech" hidden type="button"></button>
+      <button id="learnWord" hidden type="button"></button>
       <p id="composerStatus" role="status"></p>
       <footer>
         <div id="voiceBar" hidden role="group" aria-label="Voice recording">
@@ -308,6 +309,20 @@
       path.setAttribute("d", d);
       svg.append(path);
       return svg;
+    }
+    function bindRefresh(button, refresh) {
+      const icon = lineIcon("M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5");
+      button.classList.add("refresh-button");
+      button.replaceChildren(icon);
+      button.onclick = async () => {
+        if (button.ariaBusy === "true") return;
+        button.ariaBusy = "true";
+        try {
+          await refresh();
+        } finally {
+          button.removeAttribute("aria-busy");
+        }
+      };
     }
     const features = {
       task_host: "{{task_host}}" === "true", personal_access: "{{personal_access}}" === "true",
@@ -566,15 +581,22 @@
       return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
     };
     const composer = createComposer(api, () =>
-      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView
+      !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
+      local ? word => post("/dictation-settings", {learn: word}) : null
     );
     const models = setupModels(api, post, () => id, local, () => settingsView.reload());
     models.loadModels();
     let usageRequest = 0, refreshingManually = false, feedbackTimer;
     let usageProviders = [], usageRevision = "";
-    const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude"};
+    const providerNames = {codex: "Codex", chatgpt: "ChatGPT", openai: "OpenAI", anthropic: "Claude", ...window.additionalProviders};
     let detailProvider = "", usageNow = 0;
     function providerIcon(provider) {
+      if (Object.hasOwn(window.additionalProviders, provider)) {
+        const badge = node("span", {minimax:"M", "minimax-plan":"M+", glm:"G", deepseek:"D", kimi:"K", "kimi-code":"K+"}[provider]);
+        badge.className = "provider-initial";
+        badge.setAttribute("aria-hidden", "true");
+        return badge;
+      }
       return el(provider === "anthropic" ? "#claudeIcon" : "#openaiIcon").content.cloneNode(true);
     }
     function quotaWindow(limit, now) {
@@ -743,7 +765,7 @@
           const plan = usageProviders.find(entry => entry.provider === "chatgpt");
           el("#usageFeedback").textContent = plan?.refresh_status === "failed" ? localize("ChatGPT refresh failed")
             : plan?.refresh_status === "no_quota" ? localize("Plan quota available in ChatGPT settings")
-            : "Checked";
+            : "";
           clearTimeout(feedbackTimer);
           feedbackTimer = setTimeout(() => { el("#usageFeedback").textContent = ""; }, 2500);
         }
@@ -758,7 +780,9 @@
     }
     el("#manageAccounts").hidden = !window.mountSettings;
     el("#manageAccounts").onclick = () => { el("#usagePanel").hidePopover(); el("#connectionNav")?.click(); };
-    el("#detailRefresh").onclick = el("#panelRefresh").onclick = el("#refreshUsage").onclick = () => refreshUsage(false, true);
+    for (const id of ["#detailRefresh", "#panelRefresh", "#refreshUsage"]) {
+      bindRefresh(el(id), () => refreshUsage(false, true));
+    }
     refreshUsage();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshUsage(); });
     const navToggle = el("#sidebarToggle");
@@ -1232,7 +1256,7 @@
       }
     }
     document.addEventListener("visibilitychange", () => { if (document.hidden) clearFrame(); });
-    let chatView = 0, retryPrompt = null, pendingPrompt = null;
+    let chatView = 0, retryPrompt = null, pendingPrompt = null, targetBounds = "";
     async function select(s, {reveal = false, retry = null, sent = null, preserveDraft = false, draftText, stay = false} = {}) {
       const article = el("article");
       if (pendingPrompt !== sent) pendingPrompt?.section.remove();
@@ -1619,7 +1643,19 @@
       if (view !== chatView || retryingView === view || request < latestTranscript) return;
       latestTranscript = request;
       const live = rows.find(e => e.kind === "live_frame");
-      void renderFrame(active, live?.data);
+      const bounds = live?.data?.bounds;
+      if (bounds && bounds.join() !== targetBounds && companion && (companion.listening() || !el("#companionBar").hidden)) {
+        targetBounds = bounds.join();
+        void window.reflexioCompanion.request("avoid", bounds);
+      }
+      // Request the panel before renderFrame checks document visibility. The next
+      // poll can load the image once the native window is back on screen.
+      // A screenshot used to select the next input must not reopen the voice
+      // panel and take keyboard focus away from the target window.
+      const preview = companion?.computerOnly() ||
+        (live?.data?.operation === "screenshot" && companion?.listening()) ? null : live?.data;
+      previewDock.toggleAttribute("data-pending-frame", !!preview);
+      void renderFrame(active, preview);
       if (live) rows.splice(rows.indexOf(live), 1);
       const jobs = rows.find(e => e.kind === "terminal_jobs");
       renderJobs(active, jobs?.data || []);
@@ -1646,6 +1682,8 @@
         el("#companionHint").textContent = localize("Esc twice to stop");
       el("#stop").dataset.run = lastRun?.run || "";
       el("#stop").hidden = lastRun?.kind !== "started";
+      el("#stop").toggleAttribute("data-failed", lastRun?.kind === "finished" && lastRun.data !== "complete");
+      el("#redirect").hidden = !!lastRun?.data?.voice_task && !lastRun.data.companion;
       // Until the send returns its journal cursor, a poll could already include the local prompt.
       if (sendingView === view) return;
       if (pendingPrompt) {
@@ -1669,14 +1707,15 @@
         return;
       }
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
-      const key = JSON.stringify([document.documentElement.lang, active, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
+      const unlocking = response.headers.get("X-Reflexio-Waiting") === "unlock";
+      const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
       const turns = sameTranscript ? null : collectActivity(rows);
       if (!sameTranscript) {
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
-        activity.dataset.progress = localize(approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
+        activity.dataset.progress = localize(unlocking ? "Unlock your Mac to continue Computer Use." : approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
           current && Object.hasOwn(toolActivityLabels, current.tool) ?
                 toolActivityLabels[current.tool][0] : "Working…");
       }
@@ -1695,6 +1734,8 @@
       const transcript = document.createDocumentFragment();
       const userTurns = new Map();
       const runStarts = new Map();
+      const retryId = run => rows[runStarts.get(run)]?.data?.voice_task
+        ? undefined : userTurns.get(run)?.dataset.eventId;
       const shownActivity = new Set();
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
@@ -1739,7 +1780,7 @@
           (e.data?.tool === "forecast" && e.data.result?.type === "weather.forecast.v1" && e.data.result));
         if (
           (activityKinds.has(e.kind) && !forecast) ||
-          ["usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
+          ["context", "cache_read", "usage", "request", "learning_error", "title_error", "specialist_used", "skill_used", "rules_used", "host_grant", "host_request", "host_review_approval", "workflow_checkpoint"].includes(e.kind) ||
           e.kind === "title_updated" || e.kind === "skill_undone" ||
           (e.kind === "started" && !e.data?.command) ||
           (e.kind === "finished" && e.data === "complete")
@@ -1752,25 +1793,34 @@
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const computer = e.data.action === "computer";
+          const gmail = e.data.action === "gmail";
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = computer ? "Allow this Mac operation and share the result with your AI provider?" : personal ? (locate ? "Share your approximate location with your AI provider?"
+          const prompt = gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+            : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
             : "Run “{site}” and share its result with your AI provider?")
             : handoff ? "Complete the step in the browser on the agent host."
-            : app ? "Allow Reflexio to open {site} on this Mac?"
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
-          s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
+          s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
+          if (gmail) {
+            const details = node("details", "");
+            details.className = "gmail-request";
+            details.append(node("summary", localize(target.query ? "View search" : "View thread ID")),
+              node("p", target.query || target.thread));
+            s.append(node("small", localize("Your AI provider receives message excerpts. Sending still requires your confirmation.")), details);
+          }
+          if (app) s.append(node("strong", localize("Open {site}").replace("{site}", () => target)));
           if (computer) {
             const labels = {
               older: "Bring chat forward, scroll up and read messages",
               newer: "Bring chat forward, scroll down and read messages",
               conversation: "Find and open chat and read visible messages",
-              apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
+              dock_click: "Open app", apps: "List running apps", windows: "List window titles", inspect: "Read window contents",
               screenshot: "Capture window", raise: "Bring window forward", wait: "Wait for text",
               set_value: "Replace field contents", insert_text: "Insert text at selection",
               press: "Activate control", scroll_up: "Scroll up", scroll_down: "Scroll down"
@@ -1801,16 +1851,25 @@
             s.append(node("strong", localize("Send this update")), node("pre", target.text));
           }
           if (e.local) {
-            const choices = [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : app || personal || computer ? "Allow once" : "Allow", allow: true},
-              ...(computer && target.can_preview ? [{label: "Allow once with window preview", allow: true, preview: true}] : []),
-              ...(chrome ? [{label: "Allow for this conversation", allow: true, scope: "conversation"}] : []),
-              ...(app || chrome ? [{label: chrome ? "Always allow this site" : "Always allow this app", allow: true, remember: true}] : []),
+            const mac = app || computer;
+            if (mac) {
+              s.append(node("small", localize("Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.")));
+            }
+            const choices = mac || gmail ? [
+              {label: gmail ? "Allow for this session" : "Allow all Mac apps this session", allow: true, scope: gmail ? "gmail_session" : "mac_session"},
+              {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
+              {label: "Decline", allow: false}
+            ] : [
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal ? "Allow once" : "Allow", allow: true},
+              ...(chrome ? [
+                {label: "Allow for this conversation", allow: true, scope: "conversation"},
+                {label: "Always allow this site", allow: true, remember: true}
+              ] : []),
               {label: "Decline", allow: false}
             ];
             const actions = node("div", "");
             actions.className = "host-actions";
-            for (const {label, allow, remember, scope, preview} of choices) {
+            for (const {label, allow, remember, scope} of choices) {
               const button = node("button", localize(label));
               button.onclick = async () => {
                 try {
@@ -1826,7 +1885,7 @@
                       throw Error(localize("Location unavailable. Check browser permissions or share a city in chat."));
                     } finally { button.disabled = false; }
                   }
-                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position, preview});
+                  await post("/browser-decision", {id: active, token: e.data.token, allow, remember, scope, position});
                   await update();
                 } catch (error) { alert(error.message); }
               };
@@ -1901,7 +1960,7 @@
           s.append(node("small", "Task stopped"), node("p", reason === "Docker could not confirm sandbox cleanup"
             ? "Docker couldn’t confirm the task sandbox was removed. Check Docker on the agent host before retrying."
             : budgetReached ? "This turn reached its model request limit. Some actions may have already taken effect. Verify their outcome before retrying." : reason));
-          const promptId = userTurns.get(e.run)?.dataset.eventId;
+          const promptId = retryId(e.run);
           if (e.id && promptId && !repliedRuns.has(e.run)) {
             replyActions.add(s, e, promptId, runStarts.get(e.run));
           }
@@ -1970,7 +2029,7 @@
             s.append(apply);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
-          replyActions.add(s, e, userTurns.get(e.run)?.dataset.eventId, runStarts.get(e.run));
+          replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
           notesView?.addCapture(s, e);
         }
         if (e.kind === "assistant" && guide && guide.run === e.run) guide.section.before(s);
@@ -2239,7 +2298,7 @@
       searchNotes: query => notesView.search(query),
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
-        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands()]);
+        const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
         if (!response.ok) throw Error(localize("Could not search chats."));
         return response.json();
       },
@@ -2263,6 +2322,8 @@
           section: "actions", id: "action:theme-" + theme, title: localize("Use " + theme + " theme"), detail: localize("Appearance"),
           keywords: ["theme", "appearance", "mode", "color"], run: () => el('.theme-row button[data-theme="' + theme + '"]').click(),
         })),
+        ...(floatingChat ? [{section: "actions", id: "action:floating", title: localize("Floating chat"), keywords: ["share window", "select area", "panel"], run: () => { showChat(); void floatingChat(); }}] : []),
+        ...(local && window.reflexioCompanion && !el("#dictate").hidden ? [{section: "actions", id: "action:dictate-area", title: localize("Select area and dictate"), keywords: ["screenshot", "voice"], run: () => { showChat(); void captureForVoice(); }}] : []),
         ...(!el("#dictate").hidden ? [{section: "actions", id: "action:dictate", title: localize("Start recording"), keywords: ["dictation"], run: () => { showChat(); composer.toggleDictation(); }}] : []),
         {section: "actions", id: "action:attach", title: localize("Attach a file"), keywords: ["upload", "image", "document"], run: () => { showChat(); el("#attach").click(); }},
         {section: "actions", id: "action:switch", title: localize("Switch agent…"), detail: localize("Open another reflexio agent"), keywords: ["host", "machine", "connect"], run: () => el("#switchAgent").click()},
@@ -2365,7 +2426,7 @@
     el("#chat form").onsubmit = async (e) => {
       e.preventDefault();
       if (el("#chat button[type=submit]").disabled) return;
-      if (document.body.classList.contains("companion") && !el("#stop").hidden) return redirectTurn();
+      if ((companion?.listening() || document.body.classList.contains("companion")) && !el("#stop").hidden) return redirectTurn();
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       const command = el("#chat form textarea").value.trim();
@@ -2396,7 +2457,12 @@
         scrollToLatest();
       }
       try {
+        const voiceTask = companion?.task();
+        const computerOnly = companion?.computerOnly();
         const message = await attachments.message(text);
+        if (computerOnly) message.companion = true;
+        if (voiceTask) message.voice_task = voiceTask;
+        else if (companion?.listening()) message.spoken_reply = true;
         const share = companion?.key();
         if (share) message.share = share;
         if (!message.text.trim() || view !== chatView) return;
@@ -2445,7 +2511,7 @@
     const draft = el("#chat form textarea"), commandMenu = el("#commandMenu");
     async function redirectTurn() {
       const button = el("#redirect"), text = draft.value, view = chatView;
-      if (button.disabled || !text.trim() || el("#stop").hidden) return;
+      if (button.hidden || button.disabled || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
       button.disabled = true;
       try {
@@ -2461,14 +2527,14 @@
         button.disabled = false;
       }
     }
-    let companion;
+    let companion, captureForVoice, voiceChat, floatingChat;
     if (local && window.reflexioCompanion) {
-      const bridge = window.reflexioCompanion, bar = el("#companionBar"), select = el("#captureArea");
+      const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
       companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
-        if (resizing || el("#chat").hidden || document.querySelector("dialog[open]")) return;
+        if (resizing || el("#chat").hidden || companion.dialogOpen()) return;
         const open = bar.hidden;
         resizing = true;
         try {
@@ -2477,39 +2543,81 @@
           resizing = false;
         }
         if (!open) companion.end();
+        targetBounds = "";
         bar.hidden = !open;
         document.body.classList.toggle("companion", open);
         draft.focus();
       }
+      let launching = false;
+      floatingChat = togglePanel;
+      function toggleCompanion() {
+        if (companion.listening()) return companion.end();
+        if (launching || resizing || companion.dialogOpen()) return;
+        if (!bar.hidden) return togglePanel();
+        if (el("#openCompanion").hidden) return;
+        showChat();
+        if (!el("#stop").hidden || pendingPrompt || sendingView === chatView) {
+          return showMessagePopup(localize("Finish the current task, recording or attachment first."));
+        }
+        targetBounds = "";
+        return companion.startCompanion();
+      }
+      if (!el("#liveVoice").hidden) voiceChat = async () => {
+        if (companion.listening()) return companion.end();
+        if (launching || resizing || companion.dialogOpen()) return;
+        launching = true;
+        try {
+          const view = chatView;
+          showChat();
+          const blocked = () => savedDraft("") || (!id && draft.value) || !el("#attachment").hidden ||
+            !el("#voiceBar").hidden || !el("#liveStrip").hidden || pendingPrompt || sendingDrafts.has("");
+          if (blocked()) return showMessagePopup(localize("Finish your draft, recording or screen share before starting a new voice chat."));
+          if (!await companion.confirmShortcut() || blocked() || chatView !== view ||
+              el("#chat").hidden) return;
+          if (!bar.hidden) await togglePanel();
+          if (!bar.hidden || chatView !== view || blocked()) return;
+          await select("");
+          if (chatView !== view + 1 || id || companion.dialogOpen()) return;
+          await companion.startShortcut();
+        } finally {
+          launching = false;
+        }
+      };
       el("#redirect").onclick = redirectTurn;
-      el("#openCompanion").hidden = false;
-      el("#openCompanion").onclick = el("#expandChat").onclick = togglePanel;
-      bridge.onToggle(togglePanel);
+      el("#openCompanion").hidden = !features.computer_use || el("#liveVoice").hidden;
+      el("#openCompanion").onclick = toggleCompanion;
+      el("#expandChat").onclick = togglePanel;
+      bridge.onToggle(toggleCompanion);
+      const label = localize("Start voice control");
+      el("#openCompanion").title = label;
       bridge.request("register").then(ok => {
-        if (ok) el("#openCompanion").title = "Companion (⌘⇧J)";
+        if (ok) el("#openCompanion").title = label + " (⌘⇧J)";
       });
-      select.onclick = async () => {
+      capture.onclick = () => captureArea(false);
+      captureForVoice = () => captureArea(true);
+      async function captureArea(record) {
         if (!el("#attachment").hidden || !el("#voiceBar").hidden || !el("#stop").hidden)
           return showMessagePopup("Finish the current task, recording or attachment first.");
         const view = chatView;
-        select.disabled = true;
+        capture.disabled = true;
         try {
-          const bytes = await bridge.request("capture");
+          const bytes = await bridge.request(record ? "dictate-area" : "capture");
           if (bytes && chatView === view && el("#attachment").hidden && el("#voiceBar").hidden) {
             await attachments.stage([new File([bytes], "Selection.png", {type: "image/png"})]);
             if (!el("#attachmentPreview").hidden)
               el("#attachmentInfo").textContent = localize("Sending shares this image with your model and saves it in chat.");
             draft.focus();
+            if (record && !el("#attachmentPreview").hidden && chatView === view) composer.recordWithContext();
           }
         } catch {
           await showMessagePopup("Couldn’t capture the area. Check Screen Recording in Permissions.");
         } finally {
-          select.disabled = false;
+          capture.disabled = false;
         }
-      };
+      }
       let escapeAt = -Infinity;
       window.addEventListener("keydown", event => {
-        if (bar.hidden || event.repeat || document.querySelector("dialog[open]")) return;
+        if (bar.hidden || event.repeat || companion.dialogOpen()) return;
         if (event.metaKey && event.key === "d") {
           event.preventDefault();
           if (!companion.listening()) composer.toggleDictation();
@@ -2525,9 +2633,13 @@
     draft.addEventListener("input", event => {
       if (!event.detail?.restored) saveDraft(id, draft.value);
     });
+    // Restore the destination policy before registering shortcuts, even without Settings.
+    if (local && window.reflexioInsert)
+      void window.reflexioInsert("enable", localStorage.insertDictation === "on");
     const shortcuts = setupShortcuts({
       el, node,
       actions: {
+        voiceChat,
         search: openSearch,
         find: openChatFind,
         newChat: () => { showChat(); el("#newChat").click(); },
@@ -2538,10 +2650,13 @@
         settings: window.mountSettings ? () => el("#connectionNav").click() : null,
         tasks: window.mountTasks && features.task_host ? () => el("#openTasks").click() : null,
       },
-      dictation: local && !el("#dictate").hidden ? () => {
-        if (companion?.listening()) return;
+      dictation: local && !el("#dictate").hidden ? target => {
+        if (companion?.listening()) {
+          if (target) void window.reflexioInsert("cancel");
+          return;
+        }
         showChat();
-        composer.toggleDictation();
+        composer.toggleDictation(target);
       } : null,
     });
     const commands = [
@@ -2643,11 +2758,14 @@
       const session = ++menuSession;
       if (await loadSkillCommands() && session === menuSession) renderCommands();
     }
-    async function loadSkillCommands() {
+    let skillRequest = 0;
+    async function loadSkillCommands(signal) {
+      const request = ++skillRequest;
       try {
-        const response = await api("/skills");
+        const response = await api("/skills", {signal});
         if (!response.ok) return false;
         const skills = await response.json();
+        if (signal?.aborted || request !== skillRequest) return false;
         skillCommands = skills.map(({name, description}) => {
           const collision = commands.some(([label]) => label.split(" ")[0] === "/" + name);
           return [(collision ? "/skill:" : "/") + name, description, "skill"];

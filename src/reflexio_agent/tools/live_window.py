@@ -1,9 +1,12 @@
 """One short-lived local window share. No journal, filesystem or remote frame cache."""
 
 import base64
+import importlib
+import sys
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 from uuid import uuid4
 
@@ -23,7 +26,11 @@ def inputs(mac):
             q.kCGEventMouseMoved,
             q.kCGEventLeftMouseDown,
             q.kCGEventRightMouseDown,
+            q.kCGEventOtherMouseDown,
             q.kCGEventLeftMouseDragged,
+            q.kCGEventRightMouseDragged,
+            q.kCGEventOtherMouseDragged,
+            q.kCGEventFlagsChanged,
             q.kCGEventScrollWheel,
             q.kCGEventKeyDown,
         )
@@ -36,8 +43,9 @@ def takeover(mac, previous, current, panel):
     if not panel or not panel[4]:
         return True
     # A focus change between polls (e.g. Command-Tab) invalidates the exemption.
-    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    if not front or front.processIdentifier() != panel[4]:
+    if not 0 < panel[4] < 2**31 or not mac.get(
+        mac.ax.AXUIElementCreateApplication(panel[4]), "Frontmost"
+    ):
         return True
     if previous[:-1] == current[:-1]:
         return False
@@ -64,20 +72,22 @@ class Share:
         self.digest = ""
         self.changed = 0.0
         self.session = ""
+        self.latest = None
 
     def close(self):
         self.closed = True
         self.point = None
+        self.latest = None
 
     def check(self):
         if self.closed or time.monotonic() >= self.expiry:
+            self.close()
             raise InterruptedError(EXPIRED)
 
     def validate(self):
         self.check()
         mac = self.mac
         state = mac.quartz.CGSessionCopyCurrentDictionary()
-        current = inputs(mac)
         access = mac_control.access()
         if (
             not state
@@ -90,16 +100,25 @@ class Share:
             or mac.running().get(self.app) != self.pid
             or self.window not in mac.windows(self.pid)
             or mac.identify(self.pid, self.window) != self.identity
-            or takeover(mac, self.last_input, current, self.panel)
         ):
+            self.close()
+            raise InterruptedError(EXPIRED)
+        self.check_input()
+
+    def check_input(self):
+        self.check()
+        current = inputs(self.mac)
+        if takeover(self.mac, self.last_input, current, self.panel):
             self.close()
             raise InterruptedError(EXPIRED)
         self.last_input = current
 
-    def sample(self):
+    def sample(self, *, preview=False):
         with self.lock:
             try:
                 self.validate()
+                if preview and self.latest and time.monotonic() - self.latest[0] < 0.3:
+                    return self.latest[1], self.digest
                 image = self.mac.pixels(self.identity[0])
                 if len(image) > 4_000_000:
                     raise ValueError("Choose a smaller window.")
@@ -109,6 +128,9 @@ class Share:
                     self.digest = digest
                     self.changed = time.monotonic()
                     self.point = None
+                if not preview:
+                    self.latest = time.monotonic(), image
+                self.check()
                 return image, digest
             except Exception:
                 self.close()
@@ -141,7 +163,7 @@ class Share:
             if len(panel) not in (0, 5) or not all(type(v) is int for v in panel):
                 raise ValueError(EXPIRED)
             self.panel = panel
-            image, digest = self.sample()
+            image, digest = self.sample(preview=True)
             self.check()
             self.expiry = time.monotonic() + 3
             bounds = self.identity[1]
@@ -168,20 +190,113 @@ class LiveTurn:
     def __init__(self, share):
         self.share = share
         self.revision = ""
+        self.history = deque(maxlen=8)
+        self.watching = False
+        self.due = 0.0
+        self.settle_until = 0.0
+
+    def tick(self):
+        self.share.check_input()
+        if time.monotonic() < self.due:
+            return
+        image, digest = self.share.sample()
+        if self.watching and (not self.history or self.history[-1][1] != digest):
+            self.history.append((time.monotonic(), digest, image))
+            while sum(len(f[2]) for f in self.history) > 12_000_000:
+                self.history.popleft()
+        self.due = time.monotonic() + (0.12 if self.watching else 0.28)
+
+    @contextmanager
+    def tracking(self):
+        """Observe locally even while waiting for a model. Only the UI renews consent."""
+        stop = threading.Event()
+
+        def capture():
+            try:
+                pool = (
+                    importlib.import_module("objc").autorelease_pool
+                    if sys.platform == "darwin"
+                    else nullcontext
+                )
+                while not stop.wait(0.025):
+                    with pool(), self.share.lock:
+                        if stop.is_set():
+                            return
+                        self.tick()
+            except Exception:
+                self.share.close()
+
+        worker = threading.Thread(target=capture, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            worker.join()
+            self.share.latest = None
+            self.history.clear()
+
+    def watch(self, ms, check):
+        with self.share.lock:
+            self.history.clear()
+            self.watching = True
+            self.due = 0.0
+        end = time.monotonic() + ms / 1000
+        while (remaining := end - time.monotonic()) > 0:
+            check()
+            self.share.check()
+            time.sleep(min(0.05, remaining))
+        # The last animation may have restarted the window border fade.
+        self.settle_until = max(self.settle_until, self.share.changed + 1.05)
+
+    def views(self, actionable, limit):
+        """Only the final image is actionable. Discard older samples after one decision."""
+        with self.share.lock:
+            self.watching = False
+            frames = list(self.history)
+            self.history.clear()
+        image = self.observe()
+        bounds = self.share.identity[1]
+        edge = max(bounds["Width"], bounds["Height"])
+        scale = self.share.mac.thumbnail
+        now = time.monotonic()
+        if frames and frames[-1][1] == self.revision:
+            frames.pop()
+        recent = []
+        for index, (at, _, pixels) in enumerate(frames):
+            until = frames[index + 1][0] if index + 1 < len(frames) else self.share.changed
+            if until - at >= 0.1 and now - at <= 7:
+                recent.append((round((now - at) * 1000), pixels))
+        recent = recent[-limit:] if limit else []
+        size = 720 if len(recent) > 2 else 960
+        views = [(age, scale(data, size) if edge > size else data) for age, data in recent]
+        if not actionable and edge > 1440:
+            image = scale(image, 1440)
+        self.share.check()
+        return [*views, (0, image)]
+
+    def pointer_changed(self):
+        # AX hit tests and foreground changes can redraw the macOS window
+        # borders for one second. This overlaps the post-action capture.
+        self.settle_until = time.monotonic() + 1.15
 
     def observe(self):
-        # AX inspection can briefly redraw the titlebar. Let transient changes
-        # settle before inference, but never weaken the pre-action comparison.
-        deadline = time.monotonic() + 1.6
+        while self.settle_until > time.monotonic():
+            self.share.check()
+            time.sleep(0.05)
+        deadline = time.monotonic() + 0.55
         while True:
             image, self.revision = self.share.sample()
             now = time.monotonic()
-            if now >= deadline or now - self.share.changed >= 1:
+            if now >= deadline or now - self.share.changed >= 0.16:
                 return image
-            time.sleep(0.2)
+            time.sleep(0.08)
+
+    def unchanged(self):
+        return self.share.sample()[1] == self.revision
 
     def verify(self):
-        if self.share.sample()[1] != self.revision:
+        if not self.unchanged():
             raise InterruptedError(CHANGED)
 
     def mark(self, point):

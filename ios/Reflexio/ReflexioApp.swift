@@ -81,6 +81,9 @@ struct Home: View {
                     Button { permissions = true } label: {
                         Label("Permissions", systemImage: "hand.raised")
                     }
+                    Section("About Reflexio for iPhone") {
+                        Text(verbatim: Connection.buildDescription).font(.footnote).textSelection(.enabled)
+                    }
                 }
                 .sheet(isPresented: $permissions) { PhonePermissions(secure: nil) }
                 .sheet(isPresented: $scanning) {

@@ -12,7 +12,9 @@ from reflexio_agent.interfaces import dictation, discovery, web
 pytestmark = pytest.mark.unit
 
 
-def test_transcription_normalizes_pcm_and_caches_model(monkeypatch):
+def test_transcription_normalizes_pcm_and_caches_model(monkeypatch, tmp_path):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    dictation.configure({"model": "base"})
     download = Mock(return_value="model.bin")
     model = Mock()
     model.transcribe.return_value = [
@@ -27,6 +29,7 @@ def test_transcription_normalizes_pcm_and_caches_model(monkeypatch):
         assert dictation.transcribe(bytes(8)) == ""
         download.assert_not_called()
         pcm = np.array([-16384, 8192], dtype="<i2").tobytes()
+        monkeypatch.setattr(dictation, "speech", lambda *_: True)
         for _ in range(2):
             assert dictation.transcribe(pcm) == "A sentence."
         np.testing.assert_array_equal(model.transcribe.call_args.args[0], [-0.5, 0.25])
@@ -35,7 +38,7 @@ def test_transcription_normalizes_pcm_and_caches_model(monkeypatch):
         assert dictation.transcribe(pcm, live=True) == "A sentence."
         assert factory.call_args.kwargs["context_params"] == {"use_gpu": False}
         with dictation._lock, pytest.raises(BlockingIOError):
-            dictation.transcribe(pcm)
+            dictation.transcribe(pcm, preview=True)
         for invalid in [b"", b"x", bytes(dictation.MAX_BYTES + 2)]:
             with pytest.raises(ValueError, match="Invalid audio"):
                 dictation.transcribe(invalid)

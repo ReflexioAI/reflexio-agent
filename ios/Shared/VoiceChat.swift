@@ -356,6 +356,17 @@ private struct WatchAudioSettings: View {
             }
             Toggle("Send after pause", isOn: $sendAfterPause)
             Text("After you tap to talk, two quiet seconds send your message.").font(.footnote)
+            Section("About Reflexio") {
+                if let info = Bundle.main.infoDictionary,
+                   let version = info["CFBundleShortVersionString"] as? String,
+                   let build = info["CFBundleVersion"] as? String,
+                   let revision = info["ReflexioRevision"] as? String {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: "\(version) (\(build))")
+                        Text(verbatim: String(revision.prefix(12))).foregroundStyle(.secondary)
+                    }.font(.footnote)
+                }
+            }
             Button("Forget this Mac", role: .destructive) { confirmForget = true }
                 .confirmationDialog("Forget this Mac?", isPresented: $confirmForget) {
                     Button("Forget", role: .destructive) { forget() }

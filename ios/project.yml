@@ -1,8 +1,12 @@
 name: Reflexio
 options:
+  preGenCommand: uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py generate
   xcodeVersion: "27.2"
   deploymentTarget:
     iOS: "18.0"
+configFiles:
+  Debug: Version.xcconfig
+  Release: Version.xcconfig
 settings:
   SWIFT_VERSION: "5.0"
   ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
@@ -21,6 +25,9 @@ targets:
     info:
       path: Reflexio/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -53,6 +60,9 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
         UIBackgroundModes: [audio]
     dependencies:
       - target: ReflexioTalk
@@ -63,8 +73,6 @@ targets:
       ASSETCATALOG_COMPILER_APPICON_NAME: WatchAppIcon
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_CFBundleDisplayName: Reflexio
-      CURRENT_PROJECT_VERSION: &watchBuild 3
-      MARKETING_VERSION: "1.0"
       INFOPLIST_KEY_WKApplication: YES
       INFOPLIST_KEY_WKWatchOnly: YES
       INFOPLIST_KEY_NSMicrophoneUsageDescription: "Record your question and send it encrypted to your Mac for transcription."
@@ -75,13 +83,14 @@ targets:
     sources: [WatchWidget, Shared/WatchTalk.swift]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ai.reflexio.watch.talk
-      CURRENT_PROJECT_VERSION: *watchBuild
       SKIP_INSTALL: YES
     info:
       path: WatchWidget/Info.plist
       properties:
         CFBundleDisplayName: Talk to Reflexio
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   ReflexioTests:

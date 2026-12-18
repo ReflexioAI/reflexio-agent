@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+import yaml
 
 from reflexio_agent.interfaces import web
 
@@ -21,10 +22,16 @@ def host(tmp_path, request):
         (tmp_path / f"test-{request.param}").touch()
     # Keep provider, speech and credential boundaries deterministic while exercising real HTTP.
     program = """
+import time
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
-def speech(pcm, *, live=False):
+def prepare():
+    if (home() / "offline-model").exists(): raise OSError()
+dictation.prepare = prepare
+def speech(pcm, *, live=False, preview=False, hints=()):
+    if preview: return "partial"
+    if hints: return ", ".join(hints)
     if live: return "live speech"
     if pcm == b"xx": raise BlockingIOError("busy")
     if pcm == b"yy": raise RuntimeError()
@@ -51,7 +58,6 @@ web.credential = credential
 web.STAR_INVITATION_ENABLED = True
 web.star_prompt_after = lambda _: 1
 if (home() / "test-workers").exists():
-    import time
     start = web.threading.Thread.start
     def start_worker(thread):
         if (home() / "fail-start").exists() and "(work)" in thread.name:
@@ -69,7 +75,21 @@ if (home() / "test-prompts").exists():
     def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)
         try:
-            capabilities.browser_prompt(action, target, lambda: None, None)
+            if action == "gmail":
+                capabilities.browser_prompt(action, {"account": target, "thread": "abc123456789"},
+                                            lambda: None, None)
+            elif action == "computer":
+                details = {"app": target, "operation": "click", "requires_grant": True}
+                guard = capabilities.browser_prompt(action, details, lambda: None, None)
+                guard()
+                (home() / "ready-for-click").touch()
+                for _ in range(500):
+                    if (home() / "resume-click").exists():
+                        break
+                    time.sleep(.01)
+                guard()
+            else:
+                capabilities.browser_prompt(action, target, lambda: None, None)
         except ValueError as exc:
             session.add("fixture", "assistant", str(exc))
         else:
@@ -136,6 +156,23 @@ def test_local_launch_limits_incorrect_codes(host):
     assert host.get("/sessions").status_code == 200
 
 
+def test_context_diagnostics_preference(host, tmp_path):
+    path = tmp_path / "config.yaml"
+    url = "/context-diagnostics"
+    assert host.post(url, json={}).json() == {"enabled": False}
+    assert not path.exists()
+    path.write_text("model: my-model\n")
+    assert host.post(url, json={"enabled": "false"}).status_code == 400
+    assert host.post(url, json={"enabled": True}).json() == {"enabled": True}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model", "context_diagnostics": True}
+    assert host.post(url, json={}).json() == {"enabled": True}
+    assert host.post(url, json={"enabled": False}).json() == {"enabled": False}
+    assert yaml.safe_load(path.read_text()) == {"model": "my-model"}
+    path.write_text("invalid: [")
+    assert host.post(url, json={"enabled": True}).status_code == 409
+    assert path.read_text() == "invalid: ["
+
+
 def test_service_preferences_credentials_and_usage(host, tmp_path):
     assert host.get("/local-start").status_code == 200
     assert host.get("/", headers={"User-Agent": "Electron/45"}).status_code == 200
@@ -197,6 +234,24 @@ def test_transcript_preserves_review_event_offsets_without_private_data(
     response = host.get("/" + session.id, headers=headers)
     assert response.status_code == 200
     assert response.json() == [{**e, "data": None} for e in (stored, checkpoint, context)]
+
+
+def test_dictation_preferences_and_preview(host, tmp_path):
+    settings = "/dictation-settings"
+    assert host.get(settings).json()["language"] == "auto"
+    assert host.post(settings, json={"model": "unknown"}).status_code == 400
+    assert host.post(settings, json={"language": "zh"}).json()["language"] == "zh"
+    assert host.post(settings, json={"learn": "Reflexio"}).json()["words"] == ["Reflexio"]
+    assert host.get(settings).json()["language"] == "zh"
+    assert host.post("/dictation-prepare", json={}).status_code == 200
+    (tmp_path / "offline-model").touch()
+    assert host.post("/dictation-prepare", json={}).status_code == 503
+    headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Terms": "A,B,C,D,E,F,G"}
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == (
+        "A, B, C, D, E, F"
+    )
+    headers["X-Reflexio-Voice"] = "preview"
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "partial"
 
 
 def test_dictation_http_outcomes(host):
@@ -529,6 +584,8 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     attention = host.get("/" + session, headers={"X-Reflexio-Task-After": "0"}).json()
     assert attention == {"kind": "attention", "token": request["data"]["token"]}
     decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    for scope in ["mac_session", "mac_all"]:
+        assert host.post("/browser-decision", json={**decision, "scope": scope}).status_code == 409
     unsaved = host.post("/browser-decision", json={**decision, "scope": "conversation"})
     assert unsaved.status_code == 409
     assert unsaved.json() == {"error": "This permission cannot be saved."}
@@ -546,17 +603,127 @@ def test_browser_permission_prompts_round_trip_through_http(host):
     )
     assert sent.is_success
     request = pending()
+    decision = {"id": session, "token": request["data"]["token"], "allow": True}
+    for extra in [{}, {"scope": "always"}, {"scope": "mac_all", "token": "expired"}]:
+        assert host.post("/browser-decision", json={**decision, **extra}).status_code == 409
+
     blocked = host.post(
         "/access-rules", json={"group": "apps", "target": "Notes", "decision": "block"}
     )
     assert blocked.json()["rules"] == {"Notes": "block"}
-    decision = {"id": session, "token": request["data"]["token"], "allow": True}
-    assert host.post("/browser-decision", json=decision).json() == {}
-    rows = wait_for(
-        lambda: host.get("/" + session).json(),
-        lambda rows: rows[-1]["data"] != "Approved https://store.example",
+    rejected = host.post("/browser-decision", json={**decision, "scope": "mac_all"})
+    assert rejected.status_code == 409
+    assert "blocked" in rejected.json()["error"]
+    assert host.post("/browser-decision", json={**decision, "allow": False}).is_success
+    rules = host.post("/access-rules", json={"group": "apps"}).json()
+    assert not rules["mac_all"] and not rules["has_sessions"]
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_gmail_approval_bound_to_pending_account_and_scope(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    session = host.post("/new", json={}).json()
+    account = "owner@example.org"
+
+    def post_when_idle(path, **data):
+        # The previous assistant row can be visible before the worker drops the run lock.
+        response = wait_for(
+            lambda: host.post(path, json={"id": session, **data}),
+            lambda result: result.status_code != 409,
+        )
+        assert response.is_success
+
+    def request(text):
+        post_when_idle("/send", text=text)
+        prompt = wait_for(
+            lambda: host.get("/" + session, headers={"X-Reflexio-Render": "markdown"}).json(),
+            lambda rows: rows and rows[-1]["kind"] == "browser_request",
+        )[-1]
+        return {"id": session, "token": prompt["data"]["token"], "allow": True}
+
+    def answer(**change):
+        return host.post("/browser-decision", json={**pending, **change}).status_code
+
+    pending = request("gmail " + account)
+    assert answer(scope="gmail_session", allow=False) == 400
+    assert answer(scope="gmail_all", token="expired") == 409
+    assert answer(scope="gmail_session", remember=True) == 409
+    for scope in ["turn", "always", "conversation", "mac_all"]:
+        assert answer(scope=scope) == 409
+    rules = PermissionRules(tmp_path)
+    assert not rules.gmail_allowed(session, account)
+    assert answer(scope="gmail_session", account="forged@example.org") == 200
+    assert answer(scope="gmail_all") == 409
+    assert rules.gmail_allowed(session, account)
+    assert not rules.gmail_allowed(session, "forged@example.org")
+    assert not rules.gmail_allowed("other", account)
+    pending = request("allow https://store.example")
+    assert answer(scope="gmail_all") == 409
+    assert answer(allow=False) == 200
+    for invalid in [{"revoke_gmail": 1}, {"revoke_gmail": account, "decision": "allow"}]:
+        assert host.post("/access-rules", json={"group": "personal", **invalid}).status_code == 400
+    post_when_idle("/session-action", action="delete")
+    assert not rules.gmail_allowed(session, account)
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_visual_action_rechecks_grant_without_prompting_again(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    first, second = (host.post("/new", json={}).json() for _ in range(2))
+    PermissionRules(tmp_path).approve_mac(first, "TextEdit", all_sessions=False)
+    for session in (first, second):
+        assert host.post("/send", json={"id": session, "text": "computer TextEdit"}).is_success
+        if session == first:
+            # Revoke after the initial check but before delivery. The second
+            # session starts without a grant and must never prompt for a click.
+            wait_for(lambda: (tmp_path / "ready-for-click").exists(), bool)
+            assert host.post(
+                "/access-rules", json={"group": "apps", "clear_sessions": True}
+            ).is_success
+            (tmp_path / "resume-click").touch()
+        wait_for(
+            lambda session=session: host.get("/" + session).json(),
+            lambda rows: rows and rows[-1]["data"] == "Mac app access was revoked.",
+        )
+    assert host.post("/window-share", json={"action": "poll", "key": "expired"}).status_code == 409
+
+
+@pytest.mark.parametrize("host", ["prompts"], indirect=True)
+def test_mac_settings_and_session_lifetime(host, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    def settings(**change):
+        return host.post("/access-rules", json={"group": "apps", **change})
+
+    for invalid in [
+        {"mac_all": 1},
+        {"mac_preview": "false"},
+        {"clear_sessions": False},
+        {"group": "sites", "mac_all": True},
+        {"mac_all": True, "decision": "ask"},
+        {"mac_all": True, "mac_preview": False},
+    ]:
+        assert settings(**invalid).status_code == 400
+    assert not settings().json()["mac_all"]
+    session = host.post("/new", json={}).json()
+    other = host.post("/new", json={}).json()
+    saved = PermissionRules(tmp_path)
+    saved.approve_mac(session, "Calculator", all_sessions=False)
+    assert settings().json()["has_sessions"]
+    assert saved.mac_allowed(session) and not saved.mac_allowed(other)
+    assert host.post("/session-action", json={"id": session, "action": "delete"}).is_success
+    assert not settings().json()["has_sessions"]
+    assert settings(mac_all=True).json()["mac_all"]
+    assert PermissionRules(tmp_path).mac_allowed(other)
+    assert host.post("/send", json={"id": other, "text": "app Notes"}).is_success
+    wait_for(
+        lambda: host.get("/" + other).json(),
+        lambda rows: rows and rows[-1]["data"] == "Approved Notes",
     )
-    assert rows[-1]["data"] == "Notes is blocked in Computer Use settings."
+    assert not settings(mac_all=False).json()["mac_all"]
+    assert not saved.mac_allowed(other)
 
 
 def write_certificate(folder, address="127.0.0.2"):
@@ -677,6 +844,8 @@ def test_shared_service_keeps_host_settings_on_the_host(shared_host):
             client.post("/undo-skill", json={"id": str(uuid4()), "event": "unknown"}).status_code
             == 403
         )
+        assert client.post("/context-diagnostics", json={}).status_code == 403
+        assert client.post("/context-diagnostics", json={"enabled": True}).status_code == 403
         assert client.get("/keep-awake").status_code == 403
         assert client.post("/keep-awake", json={"mode": "always"}).status_code == 403
         response = client.post("/settings", json={"provider": "openai", "action": "activate"})
@@ -911,3 +1080,38 @@ def test_live_companion_rejects_attachment_before_binding(host):
     assert response.status_code == 400 and "Stop sharing" in response.json()["error"]
     assert host.post("/send", json=message).status_code == 200
     assert host.post("/send", json=message).status_code == 409
+
+
+@pytest.mark.parametrize("host", ["privacy"], indirect=True)
+def test_local_voice_task_requires_separate_valid_session(host):
+    message = {"voice_task": f"gmail:{uuid4()}", "text": "Open Gmail"}
+    for invalid in (
+        {"voice_task": "unknown:" + str(uuid4())},
+        {"voice_task": "gmail:short"},
+        {"companion": True},
+        {"text": "/tune"},
+        {"share": "selected"},
+        {"image": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()},
+    ):
+        assert host.post("/send", json=message | invalid).status_code == 403
+    for invalid in ({"text": "/tune"}, {"share": "selected"}):
+        data = {"text": "Hello", "companion": True} | invalid
+        assert host.post("/send", json=data).status_code == 403
+    direct = host.post("/send", json={"text": "Open Calculator", "companion": True})
+    assert direct.status_code == 200
+    turns = wait_for(
+        lambda: host.get("/" + direct.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "started" and e["data"]["companion"] for e in turns)
+    answer = next(e["id"] for e in turns if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": direct.json(), "reply": answer}).status_code == 400
+    response = host.post("/send", json=message)
+    assert response.status_code == 200
+    rows = wait_for(
+        lambda: host.get("/" + response.json()).json(),
+        lambda events: any(e["kind"] == "finished" for e in events),
+    )
+    assert any(e["kind"] == "assistant" and "Connect Chrome" in e["data"] for e in rows)
+    reply = next(e["id"] for e in rows if e["kind"] == "assistant")
+    assert host.post("/retry", json={"id": response.json(), "reply": reply}).status_code == 400

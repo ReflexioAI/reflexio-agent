@@ -4,7 +4,7 @@ const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
-let installing = false;
+let installing = false, updateDeferred;
 let child, window, tray, quitting, restarting, setup;
 function show() {
   if (!window) return;
@@ -39,8 +39,10 @@ function start() {
     createInterface({ input: child.stdout }).on("line", line => {
       const message = JSON.parse(line);
       if (message.error) {
+        const wasInstalling = installing;
         quitting = restarting = installing = false;
-        dialog.showErrorBox("Could not quit Reflexio", message.error);
+        if (wasInstalling) updateDeferred(message.error);
+        else dialog.showErrorBox("Could not quit Reflexio", message.error);
         return;
       }
       clearTimeout(timeout);
@@ -48,26 +50,36 @@ function start() {
       tray = new Tray(nativeImage.createFromPath(join(__dirname, "assets/app-icon.png")).resize({width: 18}));
       tray.setToolTip("Reflexio Agent");
       const {updates, addUpdateCheck} = require("./updates.cjs");
-      const updateItems = updates(electron, () => {
+      const {manual, checkbox, automatic, deferred} = updates(electron, () => {
         installing = true;
         app.quit();
-      });
-      addUpdateCheck(electron, updateItems[0]);
-      tray.setContextMenu(Menu.buildFromTemplate([
+      }, () => window?.webContents.send("reflexio:updates-changed"));
+      updateDeferred = deferred;
+      addUpdateCheck(electron, manual);
+      const menu = Menu.buildFromTemplate([
         {label: "Open Reflexio", click: show},
         {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
         {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
           click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
         {type: "separator"},
-        ...updateItems,
+        manual,
+        checkbox,
         {type: "separator"},
         {label: "Restart Reflexio", click: () => { restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},
-      ]));
+      ]);
+      tray.setContextMenu(menu);
+      app.reflexioLauncher.automaticUpdates = enabled => {
+        const checked = automatic(enabled);
+        menu.getMenuItemById("automatic").checked = checked;
+        return checked;
+      };
       resolve(message.url);
     });
   });
 }
+
+const { build, revision } = require("./package.json");
 
 function attach(win) {
   window = win;
@@ -76,6 +88,17 @@ function attach(win) {
       event.preventDefault();
       win.hide();
     }
+  });
+  win.webContents.on("did-finish-load", () => {
+    const identity = app.getVersion() + " (" + build + ") · " + revision.slice(0, 12);
+    void win.webContents.executeJavaScript(`{
+      const about = document.createElement("details");
+      about.className = "settings-card";
+      const summary = document.createElement("summary");
+      summary.textContent = "About Reflexio for Mac";
+      about.append(summary, ${JSON.stringify(identity)});
+      document.querySelector("#generalPage .settings-content")?.append(about);
+    }`);
   });
   if (setup) win.webContents.once("did-finish-load", () => {
     void win.webContents.executeJavaScript('document.getElementById("connectionNav")?.click()');
@@ -93,6 +116,9 @@ if (!app.requestSingleInstanceLock()) {
     if (!quitting) child.stdin.write("q");
     quitting = true;
   });
+  app.whenReady().then(() => app.setAboutPanelOptions({
+    applicationVersion: app.getVersion(), version: build, credits: "Git " + revision.slice(0, 12),
+  }));
   app.reflexioLauncher = { start, attach };
   require("./desktop_window.cjs");
 }

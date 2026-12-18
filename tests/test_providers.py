@@ -839,3 +839,124 @@ def test_chatgpt_forgets_local_credentials_if_revocation_fails(tmp_path, monkeyp
     assert "revocation unconfirmed" in (chatgpt.logout(account, forget=True) or "")
     assert not credentials
     assert chatgpt.logout(account, forget=True) is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("provider", "endpoint", "model"),
+    [
+        ("minimax", "https://api.minimax.io/v1", "MiniMax-M3"),
+        ("minimax-plan", "https://api.minimax.io/v1", "MiniMax-M3"),
+        ("glm", "https://api.z.ai/api/paas/v4", "glm-5.3-flash"),
+        ("deepseek", "https://api.deepseek.com", "deepseek-flash"),
+        ("kimi", "https://api.moonshot.ai/v1", "kimi-k3"),
+        ("kimi-code", "https://api.kimi.ai/coding/v1", "kimi-for-coding"),
+    ],
+)
+def test_provider_routes(tmp_path, monkeypatch, provider, endpoint, model):
+    from reflexio_agent.models.choices import choices, for_turn
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    config = settings({"provider": provider})
+    assert config["model"] == model
+    menu = choices(config)
+    key = "sk-cp-fixture" if provider == "minimax-plan" else "fixture"
+    with pytest.raises(ValueError, match="base_url"):
+        settings({"provider": provider, "base_url": "https://example.invalid"})
+    sent = []
+    action = '{"tool": "example", "args": {}}'
+
+    @contextmanager
+    def stream(method, url, headers, timeout, json):
+        assert url == endpoint + "/chat/completions" and method == "POST"
+        assert headers == {"Authorization": "Bearer " + key, "User-Agent": "Reflexio-Agent"}
+        sent.append(json)
+        events = [
+            {"choices": [{"delta": {"reasoning_content": "internal"}}]},
+            {
+                "choices": [
+                    {
+                        "delta": {"content": '{"reply":"OK","title":"Hello world"}'},
+                        "finish_reason": "stop",
+                    }
+                ]
+            },
+            {"choices": [], "usage": {"total_tokens": 12}},
+        ]
+        if json["messages"][-1]["content"] == "Tool":
+            events[1] = {
+                "choices": [
+                    {"delta": {"content": "```json\n" + action + "\n```"}, "finish_reason": "stop"}
+                ]
+            }
+        yield httpx.Response(200, request=httpx.Request(method, url), text=sse(events))
+
+    monkeypatch.setattr(httpx, "stream", stream)
+    for name, levels in menu["models"].items():
+        turn = for_turn(config, {**menu, "model": name, "effort": "low" if levels else "default"})
+        req = Requests(turn, lambda *_: None, lambda: None, secret=key)
+        assert req.ask([{"role": "user", "content": "Tool"}], "chat") == {
+            "tool": "example",
+            "args": {},
+        }
+        if provider.startswith("kimi"):
+            assert req.tool_message == {
+                "role": "assistant",
+                "content": action,
+                "reasoning_content": "internal",
+            }
+        else:
+            assert req.tool_message is None
+        assert req.ask([{"role": "user", "content": "Hello"}], "chat")["reply"] == "OK"
+        assert sent[-1]["model"] == name
+        reasoning = provider in {"glm", "kimi", "kimi-code"} or name == "MiniMax-M3.1-Flash"
+        assert sent[-1]["max_tokens"] == (8192 if reasoning else 2500)
+        assert sent[-1].get("reasoning_effort") == ("low" if levels else None)
+        assert sent[-1]["stream"] and "response_format" not in sent[-1]
+        if name == "MiniMax-M3.1-Flash":
+            base = {**config, "model": name}
+            for selected in (base, for_turn(base, choices(base))):
+                direct = Requests(selected, lambda *_: None, lambda: None, secret=key)
+                direct.ask([{"role": "user", "content": "Hello"}], "chat")
+                assert sent[-1]["reasoning_effort"] == "medium"
+        title = req.conversation_title([("user", "Hello world")])
+        if provider.startswith("kimi"):
+            assert title is None
+        else:
+            assert title == "Hello world" and sent[-1]["model"] == model
+
+
+@pytest.mark.integration
+def test_minimax_account_isolation(tmp_path, monkeypatch):
+    from reflexio_agent.configuration import setup
+    from reflexio_agent.models.choices import options
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    keys = {}
+
+    def credential(action, account, value=""):
+        if action == "set":
+            keys[account] = value
+        if action == "delete":
+            del keys[account]
+        return keys.get(account, "")
+
+    monkeypatch.setattr(setup, "credential", credential)
+    monkeypatch.setattr(setup, "host_reading", lambda _: ({}, {}))
+    with pytest.raises(ValueError, match="Token Plan"):
+        setup.configure("minimax-plan", "connect", "regular")
+    with pytest.raises(ValueError, match="Token Plan"):
+        setup.configure("minimax", "connect", "sk-cp-plan")
+    assert not keys
+    setup.configure("minimax", "connect", "regular")
+    assert set(options()) == {"minimax"}
+    setup.configure("minimax-plan", "connect", "sk-cp-plan")
+    assert set(options()) == {"minimax", "minimax-plan"}
+    assert keys[setup.account("minimax")] == "regular"
+    assert keys[setup.account("minimax-plan")] == "sk-cp-plan"
+    setup.configure("minimax-plan", "add", "sk-cp-second", name="Work")
+    assert setup.usage_report(settings())["account_name"] == "Work"
+    setup.configure("minimax-plan", "remove")
+    setup.configure("minimax-plan", "remove")
+    assert list(keys.values()) == ["regular"]
+    assert "sk-cp-" not in (tmp_path / "config.yaml").read_text()

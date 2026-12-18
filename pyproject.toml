@@ -1,6 +1,6 @@
 [project]
 name = "reflexio-agent"
-version = "0.1.4"
+version = "0.1.8"
 description = "Local personal agent"
 readme = "README.md"
 authors = [
@@ -42,7 +42,10 @@ dependencies = [
     "geonamescache>=3",
     "segno>=1.6.6",
     "safetensors>=0.5,<1",
-    "tokenizers>=0.21,<0.23",
+    "tokenizers>=0.21,<0.24",
+    # Darwin 23 is macOS 14. uv leaves the kernel release empty for the macOS 14 cross-build.
+    "mlx-audio==0.6.12 ; sys_platform == 'darwin' and platform_machine == 'arm64' and python_version < '3.15' and (platform_release >= '23' or platform_release == '')",
+    "webrtcvad-wheels>=2.0.14",
 ]
 
 [project.scripts]

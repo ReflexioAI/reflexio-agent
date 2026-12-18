@@ -93,6 +93,14 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }()
 
+    static let buildDescription: String = {
+        let info = Bundle.main.infoDictionary
+        guard let version = info?["CFBundleShortVersionString"] as? String,
+              let build = info?["CFBundleVersion"] as? String,
+              let revision = info?["ReflexioRevision"] as? String else { return "" }
+        return "\(version) (\(build)) · \(revision.prefix(12))"
+    }()
+
     static let phoneLayout = """
         const style = document.createElement("style");
         style.textContent = `\(phoneStyles)`;
@@ -215,6 +223,12 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             exit.textContent = 'Disconnect from server';
             exit.onclick = event => { if (event.isTrusted) disconnect(); };
             settings.append(exit);
+            const about = document.createElement('details');
+            about.className = 'settings-card';
+            const summary = document.createElement('summary');
+            summary.textContent = 'About Reflexio for iPhone';
+            about.append(summary, "\(buildDescription)");
+            settings.append(about);
         }
         """
 

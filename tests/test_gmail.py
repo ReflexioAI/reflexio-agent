@@ -35,7 +35,7 @@ def test_gmail_read_and_propose(monkeypatch):
         {"messages": [{"threadId": THREAD, "id": "1", "body": "a" * 2000}, {"labels": ["DRAFT"]}]}
     ]
     result = call("search", query="from:pat")
-    assert approvals[0][0] == "personal" and "from:pat" in approvals[0][1]["name"]
+    assert approvals == [("gmail", {"account": ADDRESS, "query": "from:pat"}, None)]
     assert result["matches"][0]["truncated"] and len(result["matches"][0]["body"]) == 1800
     assert calls[-1][-2:] == ["--", "from:pat"]
 
@@ -56,6 +56,7 @@ def test_gmail_read_and_propose(monkeypatch):
     }
     answers.append({"thread": {"messages": [msg]}})
     assert call("read", thread=THREAD)["messages"][0]["body"] == "Hi"
+    assert approvals[-1] == ("gmail", {"account": ADDRESS, "thread": THREAD}, None)
     assert gmail._text(html) == "Hello"
     assert gmail._text({"mimeType": "text/plain", "body": {"data": "SGk"}}) == "Hi"
     assert not gmail._text({**html, "filename": "attachment"})
@@ -221,6 +222,101 @@ def test_gmail_tool_requires_permission_and_omits_reads_from_journal(tmp_path, m
     env.capabilities = env.capabilities.delegated()
     assert "error" in env.execute(action)["result"]
     assert search.call_count == 1
+
+
+@pytest.mark.unit
+def test_gmail_grants_follow_account_and_session(tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    rules = PermissionRules(tmp_path)
+    other = "second@example.org"
+    rules.approve_gmail("one", ADDRESS, all_sessions=False)
+    rules.approve_gmail("two", ADDRESS, all_sessions=False)
+    rules.approve_gmail("one", other, all_sessions=True)
+    saved = PermissionRules(tmp_path)
+    assert saved.gmail_allowed("one", ADDRESS)
+    assert not saved.gmail_allowed("branch", ADDRESS)
+    assert saved.gmail_allowed("branch", other)
+    assert not saved.gmail_allowed("one", "different@example.org")
+    saved.forget_session("one")
+    assert not rules.gmail_allowed("one", ADDRESS)
+    assert rules.gmail_allowed("two", ADDRESS)
+    saved.forget_session("two")
+    assert rules.read()["gmail_read"] == {other: "all"}
+    saved.revoke_gmail(other)
+    assert not rules.gmail_allowed("two", other)
+
+
+@pytest.mark.browser
+@pytest.mark.integration
+@pytest.mark.parametrize("launch_link", ["permissions"], indirect=True)
+def test_gmail_read_choices_and_revocation(chat_page, tmp_path):
+    from reflexio_agent.configuration.permissions import PermissionRules
+
+    page = chat_page
+    account = "research.and.development.team.with.a.long.address@example.org"
+    prompt = page.locator('[data-kind="browser_request"]')
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    def ask(query):
+        box = page.get_by_role("textbox", name="Message")
+        box.fill("gmail " + query)
+        box.press("Enter")
+
+    def reply(text):
+        expect(page.locator("article").get_by_text(text, exact=True)).to_be_visible()
+
+    def settings():
+        click("Open settings")
+        click("Personal data")
+        return page.get_by_role("region", name="Gmail read access")
+
+    ask("from:pat")
+    expect(prompt).to_contain_text(account)
+    expect(prompt.get_by_role("button")).to_have_text(
+        ["Allow for this session", "Allow for all sessions", "Decline"]
+    )
+    prompt.get_by_text("View search").click()
+    expect(prompt.get_by_text("from:pat", exact=True)).to_be_visible()
+    click("Decline")
+    reply("Gmail request declined.")
+    ask("from:sam")
+    click("Allow for this session")
+    reply("Approved from:sam")
+    ask("from:kim")
+    reply("Approved from:kim")
+    expect(settings()).to_contain_text("Selected sessions")
+    click("Back to chat")
+    click("New chat")
+    ask("from:rob")
+    click("Allow for all sessions")
+    reply("Approved from:rob")
+    click("New chat")
+    ask("from:lee")
+    reply("Approved from:lee")
+    PermissionRules(tmp_path).approve_gmail("other", ADDRESS, all_sessions=False)
+    card = settings()
+    expect(card).to_contain_text("All sessions")
+    for width in (764, 390):
+        page.set_viewport_size({"width": width, "height": 800})
+        expect(card).to_be_visible()
+        assert card.evaluate("""el => {
+            const label = el.querySelector('strong').getBoundingClientRect();
+            const button = el.querySelector('button').getBoundingClientRect();
+            return el.scrollWidth <= el.clientWidth &&
+                (label.right <= button.left || label.bottom <= button.top);
+        }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    card.get_by_role("button", name="Revoke access · " + account, exact=True).click()
+    expect(card).not_to_contain_text(account)
+    card.get_by_role("button", name="Revoke access · " + ADDRESS, exact=True).click()
+    expect(card).to_have_count(0)
+    click("Back to chat")
+    ask("from:lee")
+    click("Decline")
+    reply("Gmail request declined.")
 
 
 @pytest.mark.unit

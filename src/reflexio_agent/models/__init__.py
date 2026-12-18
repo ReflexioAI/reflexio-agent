@@ -7,6 +7,7 @@ import httpx
 from pydantic_core import from_json
 
 from reflexio_agent.configuration import official_endpoint
+from reflexio_agent.configuration.providers import PROVIDERS, check_key
 from reflexio_agent.models import anthropic, chatgpt
 from reflexio_agent.models import usage as provider_usage
 from reflexio_agent.models.choices import MODELS
@@ -40,11 +41,14 @@ class Requests:
         self.secret = secret
         self.refresh = refresh
         self.preview = preview
+        self.tool_message: dict | None = None
         self.image: bytes | None = None
 
     def conversation_title(self, conversation):
         provider = self.config["provider"]
-        if provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
+        if provider in PROVIDERS:
+            model = PROVIDERS[provider].title
+        elif provider == "openai" and not official_endpoint(provider, self.config["base_url"]):
             model = self.config.get("title_model")
         else:
             model = "claude-haiku-5-5" if provider == "anthropic" else "gpt-6-luna"
@@ -163,10 +167,29 @@ class Requests:
         responses_api = plan or (purpose == "title" and official_endpoint("openai", endpoint))
         headers = {"Authorization": "Bearer " + self.secret}
         path = "/chat/completions"
-        effort = "low" if purpose == "title" else self.config.get("effort", "default")
+        effort = (
+            "low"
+            if purpose == "title"
+            else self.config.get(
+                "effort", "medium" if self.config["provider"] in PROVIDERS else "default"
+            )
+        )
         if purpose == "search_rewrite" and "low" in MODELS[self.config["provider"]].get(model, ()):
             effort = "low"
-        if claude:
+        provider = self.config["provider"]
+        if provider in PROVIDERS:
+            check_key(provider, self.secret)
+            headers["User-Agent"] = "Reflexio-Agent"
+            # JSON mode isn't portable. The agent prompts for and validates one JSON object.
+            payload.pop("response_format")
+            if model == "MiniMax-M3" or provider == "deepseek":
+                payload["thinking"] = {"type": "disabled"}
+            else:
+                # Reasoning models count internal tokens against the output limit.
+                payload["max_tokens"] = 4096 if purpose == "title" else 8192
+                if effort in MODELS[provider].get(model, ()):
+                    payload["reasoning_effort"] = effort
+        elif claude:
             payload = anthropic.payload(model, messages, effort)
             if purpose == "title":
                 payload.update(thinking={"type": "disabled"}, max_tokens=64)
@@ -211,6 +234,7 @@ class Requests:
                     response.read()
                 response.raise_for_status()
                 counts = {}
+                reasoning = ""
                 content = ""
                 last_update = 0
                 completed = False
@@ -228,6 +252,10 @@ class Requests:
                         raise ValueError(
                             f"Invalid provider event for {purpose}. Action was not dispatched."
                         ) from exc
+                    if provider in PROVIDERS and data.get("error"):
+                        raise ValueError(
+                            "The provider interrupted the response. Check your key and quota."
+                        )
                     if plan and data.get("type") == "codex.rate_limits":
                         provider_usage.record(
                             self.usage_connection, time.time(), provider_usage.stream_limits(data)
@@ -249,6 +277,8 @@ class Requests:
                     else:
                         usage = data.get("usage")
                         for choice in data.get("choices", [])[:1]:
+                            if provider in {"kimi", "kimi-code"} and purpose == "chat":
+                                reasoning += choice["delta"].get("reasoning_content") or ""
                             content += choice["delta"].get("content") or ""
                             if choice.get("finish_reason") is not None:
                                 completed = choice["finish_reason"] == "stop"
@@ -273,7 +303,7 @@ class Requests:
                         if tokens is None and any(k in counts for k in token_fields):
                             tokens = sum(counts.get(k, 0) for k in token_fields)
                         provider_usage.record(self.usage_connection, observed, [], tokens)
-                    if len(content) > 100000:
+                    if len(content) + len(reasoning) > 100000:
                         raise ValueError("Provider response too long")
                     if purpose == "chat" and self.preview and time.monotonic() - last_update > 0.12:
                         try:
@@ -286,6 +316,7 @@ class Requests:
                 if (
                     claude
                     or responses_api
+                    or provider in PROVIDERS
                     or purpose in {"host_review", "search_rewrite", "session_note", "task_parse"}
                 ) and not completed:
                     raise ValueError("Incomplete provider response")
@@ -326,4 +357,13 @@ class Requests:
                         raise InvalidProviderReply(
                             "The model reply must include text or a tool name with an args object."
                         )
+                    # Replay the full wire message only inside this tool loop.
+                    # Keep provider metadata out of tool arguments and the journal.
+                    self.tool_message = None
+                    if reasoning:
+                        self.tool_message = {
+                            "role": "assistant",
+                            "content": content,
+                            "reasoning_content": reasoning,
+                        }
                 return result

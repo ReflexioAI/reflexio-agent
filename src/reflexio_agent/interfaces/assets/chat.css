@@ -334,7 +334,7 @@ article img { max-width: 100%; }
 #sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
 #sessionLinks button:hover { color: var(--ink); text-decoration: underline; }
 #sessionNoteBody { margin-block: 1.5rem; }
-#chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
+#chat form { max-width: 656px; margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
 #chat textarea { display: block; min-height: 0; field-sizing: content; caret-color: var(--ink); }
 #chat textarea:focus { outline: none; }
@@ -388,7 +388,11 @@ footer { position: relative; }
 #attachmentInfo:empty { display: none; }
 #attachment #removeAttachment { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; min-height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); }
 #composerStatus { color: var(--subtle); font-size: .8125rem; }
-#composerStatus:empty { display: none; }
+#speechPreferences { border: 0; padding: 0; margin: 0; min-width: 0; }
+#speechWords { width: 100%; resize: vertical; box-sizing: border-box; }
+#insertSpeech, #learnWord, #dictationPreview { grid-column: 1 / -1; grid-row: 5; justify-self: start; max-width: 100%; overflow-wrap: anywhere; }
+#dictationPreview { max-height: 5em; overflow-y: auto; color: var(--subtle); }
+#dictationPreview:empty, #composerStatus:empty { display: none; }
 .repository { color: var(--ink); text-underline-offset: 3px; }
 #starPrompt {
   position: relative; align-self: flex-end; flex: none; margin: 0 16px 16px;
@@ -498,6 +502,7 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 #usageValues, .usage-provider, .quota-window { display: inline-flex; align-items: center; gap: 5px; }
 #usageValues { gap: 14px; }
 .usage-provider { gap: 8px; }
+.provider-initial { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; border-radius: 5px; background: var(--accent); font-size: 11px; font-weight: 600; }
 #usageValues svg, #usageRows svg { width: 16px; height: 16px; flex: none; }
 .quota-window { font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .quota-window meter { width: 36px; height: 8px; }
@@ -505,6 +510,21 @@ body { --usage-height: 32px; padding-bottom: var(--usage-height); }
 @media (pointer: coarse) { body { --usage-height: 46px; } #refreshUsage { width: 44px; } }
 #planUsage { color: inherit; }
 #usageFeedback:empty { display: none; }
+button.refresh-button {
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px;
+  padding: 0; background: transparent; border: 0; color: var(--subtle);
+}
+button.refresh-button:hover { color: var(--ink); background: var(--accent); }
+.refresh-button svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.refresh-button[aria-busy="true"] { cursor: progress; opacity: .55; }
+@keyframes refresh-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: no-preference) {
+  .refresh-button[aria-busy="true"] svg { animation: refresh-spin .85s linear infinite; }
+}
+@media (pointer: coarse) { button.refresh-button { width: 44px; height: 44px; } }
 #refreshUsage svg { width: 15px; height: 15px; }
 #refreshUsage:disabled { opacity: .5; }
 #voiceBar { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
@@ -733,6 +753,9 @@ article section[data-retrying], article section[data-retrying] ~ section { displ
 }
 #terminalJobs:has(+ #hostApproval:not([hidden])) { max-height: 14dvh; }
 .host-actions button:first-child { background: var(--primary); color: var(--on-primary); }
+.gmail-request { margin-block: .25rem; font-size: .875rem; }
+.gmail-request summary { width: fit-content; color: var(--subtle); }
+.gmail-request p { padding-block: .25rem; unicode-bidi: plaintext; }
 
 .segmented { display: inline-flex; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .settings-page .segmented label { position: relative; margin: 0; }
@@ -863,8 +886,7 @@ textarea::placeholder { color: var(--subtle); opacity: 1; }
 #chat form:has(#voiceBar:not([hidden])) footer { grid-column: 1 / -1; }
 #chat form:has(#voiceBar:not([hidden])) .compose-actions,
 #chat form:has(#stop:not([hidden])) :is(#dictate,button[type=submit]),
-#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit],
-#chat form:has(textarea:not(:placeholder-shown), #attachment:not([hidden])) #dictate { display: none; }
+#chat form:has(textarea:placeholder-shown):has(#attachment[hidden]) button[type=submit] { display: none; }
 #chat form > #attachment { grid-row: 1; }
 #chat form > #composerStatus { grid-row: 3; }
 #chat form > #commandPending { grid-row: 4; }
@@ -941,6 +963,13 @@ article .location-guide img { display: block; margin: 0; }
 .location-guide span {
   position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px;
   border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
+}
+
+/* During voice control only the authorization itself needs the foreground. */
+.voice-companion:has(article [data-kind=browser_request]) {
+  :is(.sidebar-toolbar, #sidebar, #providerUsage), #chat > :not(article),
+  article > :not([data-kind=browser_request]) { display: none; }
+  article { margin-block: auto; flex: none; max-height: 100%; }
 }
 
 /* Live sharing and speech have independent, always visible stop controls. */

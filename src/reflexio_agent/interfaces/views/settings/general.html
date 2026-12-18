@@ -37,6 +37,22 @@
             <option value="always">While service runs</option>
           </select>
         </div>
+        <div id="updatesRow" class="settings-row" hidden>
+          <div>
+            <label for="automaticUpdates">Automatic updates</label>
+            <p id="updatesHint" class="settings-hint">Check for desktop app updates in the background. You can still check manually from the app menu.</p>
+            <p id="updatesStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="automaticUpdates" class="settings-switch" type="checkbox" role="switch" aria-describedby="updatesHint updatesStatus" disabled>
+        </div>
+        <div id="diagnosticsRow" class="settings-row" hidden>
+          <div>
+            <label for="contextDiagnostics">Context diagnostics</label>
+            <p id="diagnosticsHint" class="settings-hint">Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.</p>
+            <p id="diagnosticsStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="contextDiagnostics" class="settings-switch" type="checkbox" role="switch" aria-describedby="diagnosticsHint diagnosticsStatus" disabled>
+        </div>
       </section>
     </div>
   </main>

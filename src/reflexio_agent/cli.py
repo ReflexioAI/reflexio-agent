@@ -11,6 +11,7 @@ from filelock import FileLock
 
 from reflexio_agent.components import apply, digest, propose, target, undo
 from reflexio_agent.configuration import credential_slot, home, read_config, selected_slot, settings
+from reflexio_agent.configuration.providers import check_key
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session, reap_scratch, run_failed
@@ -231,6 +232,8 @@ def dispatch(p, a):
         slot = selected_slot(config, provider, endpoint)
         name = config.get("accounts", {}).get(provider, {}).get(slot, "System default")
         value = getpass.getpass(f"API key for {name} ({endpoint}): ") if a.action == "set" else ""
+        if a.action == "set":
+            check_key(provider, value)
         with FileLock(internal(home(), "accounts.lock")):
             if slot and slot not in read_config().get("accounts", {}).get(provider, {}):
                 p.error("The selected account was removed.")

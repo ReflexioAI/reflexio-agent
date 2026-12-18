@@ -1,8 +1,14 @@
+import importlib
 import json
+import os
+import plistlib
 import re
+import sys
+from collections.abc import Iterator
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Any
 from urllib.parse import urlsplit
 
 from filelock import FileLock
@@ -20,8 +26,107 @@ def app_path(name):
     return Path(directory) / f"{name}.app"
 
 
+APP_ROOTS = (
+    (
+        Path("/Applications"),
+        Path("/System/Applications"),
+        Path("/System/Library/CoreServices/Applications"),
+        Path.home() / "Applications",
+    )
+    if sys.platform == "darwin"
+    else ()
+)
+
+
+def running_bundles() -> Iterator[tuple[Path, Any]]:
+    """Regular Mac applications, including those started outside Applications."""
+    if not APP_ROOTS or sys.platform != "darwin":
+        return
+    workspace = importlib.import_module("AppKit").NSWorkspace.sharedWorkspace()
+    for app in workspace.runningApplications():
+        if app.activationPolicy() == 0 and (url := app.bundleURL()):
+            yield Path(url.path()).resolve(), app
+
+
+def installed_paths():
+    for root in APP_ROOTS:
+        if root.is_symlink():
+            continue
+        for folder, dirs, _ in os.walk(root):
+            for entry in list(dirs):
+                if entry.startswith("."):
+                    dirs.remove(entry)
+                elif entry.endswith(".app"):
+                    dirs.remove(entry)
+                    path = Path(folder) / entry
+                    if not path.is_symlink():
+                        yield path
+                    elif path == Path("/Applications/Safari.app"):
+                        # macOS installs Safari as a link into the system cryptex.
+                        resolved = path.resolve()
+                        if resolved.is_relative_to("/System"):
+                            yield resolved
+
+
+def discover_apps():
+    """Index unique app names, never construct a launch path from tool input."""
+    paths = set(installed_paths())
+    paths.update(path for path, _ in running_bundles())
+    apps = {}
+    ambiguous = set()
+    for path in paths:
+        name = path.stem
+        if (
+            path.suffix != ".app"
+            or name in SUPPORTED_APPS
+            or not name.isprintable()
+            or name != name.strip()
+        ):
+            continue
+        if name in apps:
+            ambiguous.add(name)
+        apps[name] = path
+    return {name: path for name, path in apps.items() if name not in ambiguous}
+
+
+def resolve_app(name, installed):
+    """Speech can join words in app names. Always authorize the canonical app."""
+    if name in SUPPORTED_APPS or name in installed:
+        return name
+    spoken = name.lower().replace(" ", "")
+    matches = [
+        app for app in (*SUPPORTED_APPS, *installed) if app.lower().replace(" ", "") == spoken
+    ]
+    if len(matches) != 1:
+        raise ValueError("Choose a supported Mac app.")
+    return matches[0]
+
+
+def bundle_id(path):
+    try:
+        with (path / "Contents/Info.plist").open("rb") as source:
+            info = plistlib.load(source)
+        if not isinstance(info, dict):
+            return None
+        # Finder is the system file manager and uses its own package type.
+        if (
+            path == Path("/System/Library/CoreServices/Finder.app")
+            and info.get("CFBundlePackageType") == "FNDR"
+            and info.get("CFBundleIdentifier") == "com.apple.finder"
+        ):
+            return "com.apple.finder"
+        if info.get("CFBundlePackageType") == "APPL":
+            value = info.get("CFBundleIdentifier")
+            if isinstance(value, str) and value and value != "com.tencent.xinWeChat":
+                return value
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        pass
+    return None
+
+
 def installed_apps():
-    return SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
+    known = SYSTEM_APPS + tuple(name for name in OPTIONAL_APPS if app_path(name).is_dir())
+    return known + tuple(sorted(discover_apps(), key=str.casefold))
 
 
 SHORTCUTS = {
@@ -89,6 +194,72 @@ class PermissionRules:
         except FileNotFoundError:
             return {"sites": {}, "apps": {}, "personal": {}, "browser_default": "ask"}
 
+    def mac_allowed(self, session):
+        rules = self.read()
+        return rules.get("mac_all") is True or session in rules.get("mac_sessions", [])
+
+    def approve_mac(self, session, app, *, all_sessions):
+        with self.lock:
+            rules = self.read()
+            if rules["apps"].get(app) == "block":
+                raise ValueError("App blocked in Computer Use settings.")
+            if all_sessions:
+                rules["mac_all"] = True
+                rules.pop("mac_sessions", None)
+            elif not rules.get("mac_all") and session not in rules.setdefault("mac_sessions", []):
+                rules["mac_sessions"].append(session)
+            self._write(rules)
+
+    def configure_mac(self, setting, enabled):
+        with self.lock:
+            rules = self.read()
+            if setting == "clear_sessions" and enabled is True:
+                rules.pop("mac_sessions", None)
+            elif setting in {"mac_all", "mac_preview"} and isinstance(enabled, bool):
+                rules[setting] = enabled
+                if setting == "mac_all":
+                    rules.pop("mac_sessions", None)
+            else:
+                raise ValueError()
+            self._write(rules)
+
+    def gmail_allowed(self, session, account):
+        grant = self.read().get("gmail_read", {}).get(account)
+        return grant == "all" or (isinstance(grant, list) and session in grant)
+
+    def approve_gmail(self, session, account, *, all_sessions):
+        with self.lock:
+            rules = self.read()
+            grants = rules.setdefault("gmail_read", {})
+            if all_sessions:
+                grants[account] = "all"
+            elif grants.get(account) != "all" and session not in grants.setdefault(account, []):
+                grants[account].append(session)
+            self._write(rules)
+
+    def revoke_gmail(self, account):
+        with self.lock:
+            rules = self.read()
+            rules.get("gmail_read", {}).pop(account, None)
+            self._write(rules)
+
+    def forget_session(self, session):
+        with self.lock:
+            rules = self.read()
+            changed = False
+            if session in rules.get("mac_sessions", []):
+                rules["mac_sessions"].remove(session)
+                changed = True
+            grants = rules.get("gmail_read", {})
+            for account, sessions in list(grants.items()):
+                if isinstance(sessions, list) and session in sessions:
+                    sessions.remove(session)
+                    if not sessions:
+                        del grants[account]
+                    changed = True
+            if changed:
+                self._write(rules)
+
     def website_decision(self, site):
         rules = self.read()
         return rules["sites"].get(site, rules["browser_default"])
@@ -128,7 +299,9 @@ class PermissionRules:
                 and target not in {"read:region", "read:calendar", "read:contacts", "read:tasks"}
             ):
                 raise ValueError("Choose an available personal permission.")
-        elif target not in SUPPORTED_APPS:
+        elif target not in SUPPORTED_APPS and (
+            decision == "allow" or target not in discover_apps()
+        ):
             raise ValueError("Choose a supported desktop app.")
         with self.lock:
             rules = self.read()

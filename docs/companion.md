@@ -1,9 +1,50 @@
 # Companion on Mac
 
-In the Mac desktop app, open a local chat and choose **Companion** in the sidebar.
-**⌘⇧J** toggles the panel from another app when the shortcut is available.
-Leave full screen first. Drag the top bar to reposition the panel. The diagonal
-arrow restores the full chat and keeps your draft. Leaving the panel ends voice and window sharing. Ordinary text tasks can continue.
+## Start a voice chat from another app
+
+Keep Reflexio Desktop running and connected to your local agent. Press **⌘⇧K**
+(Command–Shift–K) from any app. Confirm **Start voice chat** the first time
+and allow microphone access. Future presses start listening immediately.
+Wait for the gold ring, then speak. Pause for about a second to send.
+Replies play aloud when a matching local system voice is available.
+
+Follow-ups stay in this conversation. Press **⌘⇧K** again, click the floating
+icon, or say “End voice” to stop. Your next launch starts a fresh conversation.
+Previous conversations stay in Sessions. Stopping ends listening and playback.
+It leaves work already in progress running.
+
+Change or remove **New voice chat** in **Settings → Keyboard shortcuts → Voice**.
+If the shortcut is unavailable, choose a different combination. Finish any
+unsent new-chat draft, recording, attachment or screen share before starting.
+Text drafts in existing sessions stay with those sessions. Leave full screen
+in Reflexio first.
+
+## Control Mac apps by voice in the current chat
+
+Choose **Companion** in a local chat or press **⌘⇧J**. Leave full screen,
+finish any draft or recording and let the current task finish first.
+Allow microphone access if prompted. The chat gives way to one icon.
+Wait for gold and say something like “Open Calculator and multiply
+19 by 42. Read me the result.” Pause for about a second to send.
+
+- A gray ring means starting, gold means listening, violet means working
+  and mint means speaking. With reduced motion the colors stay still.
+- Speak again to interrupt playback or correct a running task. You can
+  ask questions. Actions use native Mac controls, including inside browsers.
+  The microphone pauses for app approval. macOS can also require Accessibility
+  and Screen Recording. Your app blocks and permission choices still apply.
+- **Click anywhere on the icon to return to chat.** Hover to see the return
+  arrow. You can also say “Return to chat” or “End voice”, or press **⌘⇧J**.
+  The microphone and speech stop. The same chat returns with your conversation.
+  If a task is still running, choose **Stop** there to cancel it.
+
+## Floating chat and window sharing
+
+Choose **Search → Floating chat** to type in a compact panel, share a window
+or point to a screenshot. Opening this panel leaves the microphone off.
+Drag the top bar to move it. The diagonal arrow restores the full chat and
+keeps your draft. Leaving the panel ends voice and window sharing. Ordinary
+text tasks can continue. Use **⌘⇧Space** for ordinary dictation.
 
 - **Share window.** Pick one supported Mac window, check the title and choose
   **Share**. Ask “Where is the search field? Point to it.” A blue pointer can
@@ -11,9 +52,14 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
   Use **Pause** to keep the selection or **Stop sharing** to discard it.
   After a move, resize or title change, stop and select the window again.
 - **Voice chat.** Start with an empty draft, confirm and speak in short turns.
-  Pause for about a second to send. Watch the transcript as you speak.
-  The mic pauses during final transcription. Wait for **Listening** before
-  starting the next request.
+  A floating Reflexio icon replaces the chat while you speak. A slowly pulsing
+  gold ring means listening, a rotating violet ring means working, and a mint
+  pulse means speaking. Reduced motion keeps the colors without animation.
+  Pause for about a second to submit a turn. Wait for gold before speaking again.
+  Say “End voice”, click the icon, or use **⌘⇧J** to end voice chat. Stopping
+  voice input does not cancel work already underway. Approvals and dialogs
+  bring the panel back. If you started with a shared window, the preview stays
+  visible in the panel.
   With a matching local system voice, replies play aloud. Speaking again
   interrupts playback. During a task the next utterance redirects it.
   Use headphones to avoid feedback. **End voice** discards unfinished audio.
@@ -35,9 +81,71 @@ arrow restores the full chat and keeps your draft. Leaving the panel ends voice 
   or press **Escape twice** in the focused panel to cancel the run.
   Check what happened before repeating a request.
 
+## Use the mouse and keyboard
+
+Ask for the app and the result you want. For example, “Bring TextEdit
+forward, click in my scratch document, select all with Command+A and type
+Café. Check the text without saving.” In a drawing app, try “Drag the
+orange square to the center of the blue box and check where it landed.”
+
+For mouse-only navigation, start voice chat without sharing a window and
+say “Click TextEdit in the Dock and check that it opened.” The app needs
+a unique icon in the Dock. Reflexio can try to reveal a hidden Dock.
+
+To drag a file between windows, keep the file and the destination visible
+at the same time. For example, say “Drag Mouse checks.png from Finder
+to the bottom of my open test page and check that the image appears.”
+This uses a direct left-button drag. If the windows overlap at either
+point or the view changes, the agent may need new screenshots. Check
+the destination before repeating a drop.
+
+Reflexio can use accessibility controls or work from a screenshot. Visual
+input needs Accessibility and Screen Recording. Keep the target window
+visible and the intended field focused. The pointer can move on your Mac.
+Use **Stop** to cancel. If you take over, the window changes or an app stops
+responding, check what happened before asking Reflexio to continue.
+
+For example, ask “Right-click the card and choose Duplicate if you can see
+it,” or “Option-drag the shape around the red area.” Reflexio can hover,
+hold for up to two seconds, click up to three times, drag through waypoints,
+and scroll horizontally, vertically or diagonally. Clicks and drags can use
+the left, right or middle button. Pointer actions can include Shift, Control,
+Option and Command.
+
+A two-finger secondary click maps to right-click. Two-finger panning maps to
+pixel scrolling. Pinch, rotation, pressure, inertial flicks and system gestures
+aren’t simulated. Ask for the app’s zoom controls instead. A native context
+menu can appear outside the captured window. If Reflexio can’t see it,
+choose the item yourself.
+
+In Floating chat, a shared window is optional. When sharing, native actions stay in that
+window. A blue guidance marker only shows a location. Asking for a click
+is a separate instruction.
+
+### Following changes in a shared window
+
+Try “Click Save once, watch for four seconds and read me the receipt.”
+Reflexio can watch for up to five seconds at a time. It samples the window
+locally and compares changed views in one model request. Very brief changes
+or a busy animation can hide a result. Ask it to check the saved item if
+the confirmation was unclear.
+
+For a task like “Drag these three cards to the numbered slots,” Reflexio
+can group up to four independent clicks or drags. It waits for a visible
+response at each target before moving on. It can stop partway through if
+the app does not respond or another control moves or becomes covered.
+Take over with your mouse or keyboard outside the panel to
+interrupt. Check what already happened before asking it to continue.
+
 ## What gets shared
 
-Opening the panel starts no recording. macOS writes the selected region to a
+Companion starts the microphone on entry. Audio is transcribed locally and
+the transcript goes to your configured AI provider. When controlling an app,
+the model can receive window contents and screenshots. After a click or drag
+it can watch the target for up to five seconds and receive up to four earlier
+changed views. This does not start an ongoing window share.
+
+Opening **Floating chat** starts no recording. macOS writes the selected region to a
 temporary directory. The desktop app removes that directory after reading the
 file. Sending a selection uses the normal attachment path. Your configured
 provider receives the image and the chat retains it. Recent images can be
@@ -47,49 +155,36 @@ an approved task.
 
 Live sharing requires Accessibility and Screen Recording on the local Mac.
 It includes supported Computer Use windows with unambiguous titles and bounds,
-excluding blocked apps and WeChat. Each main chat decision can send a fresh
-image to your configured model, including after tool use. The live images
+excluding blocked apps and WeChat. Each main chat decision can send the
+current view to your configured model. After watching for changes, it can
+also send up to four recent views from that interval. The live images
 are not saved as chat attachments. Replies, transcripts and tool results
 can still contain what the model saw. Microphone audio is transcribed locally.
 Pausing ends voice and interrupts the shared run. It cannot recall a request
 already sent or undo an action. Other tools retain their usual permissions.
 
-## Design and tradeoffs
+## A self-addressed draft by voice
 
-[Skydive's Mac controls](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac)
-make it easy to alternate between describing a goal, pointing and intervening.
-[OpenAI's engineering overview](https://openai.com/index/meet-skydive/) describes
-overlapping screen and voice input with reasoning and actions. This explains
-why copying the panel alone cannot deliver the same response time.
+Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
+account in the first account slot. Allow mail.google.com for this task if
+prompted. Use **⌘⇧K** or start **Voice chat** in **Floating chat** without
+sharing a window. Keep the Chrome task
+tab selected. Wait for the gold ring between instructions.
 
-[Freefall's client](https://github.com/walidboulanouar/freefall/blob/main/app/Sources/FreefallClient/ClientSession.swift)
-checks the age of the observed frame and whether the user has taken over.
-Its [frame gate](https://github.com/walidboulanouar/freefall/blob/main/app/Sources/FreefallClient/FrameGate.swift)
-uses a reduced luminance grid to catch small changes without uploading every
-frame. [LocalDive's loop](https://github.com/EschatiaLabs/localdive/blob/main/src/localdive/agent/loop.py)
-separates locating and showing a target from acting on it.
+1. “Open Chrome and go to Gmail. Compose a new email.”
+2. “Address it to myself. The subject is Trip checklist. The body is Pack a raincoat.”
+3. “Add two more sentences. Bring a map. Charge the camera.”
+4. Review the recipient, subject and text on screen. To send, say “Send the email.”
+   as a separate command. Check Sent if Gmail doesn't confirm.
 
-### Implemented
+Say “Exit Gmail mode” to return to regular voice chat or choose **End voice**.
+Neither action discards a draft. Ending the mode releases voice control of that
+draft. Finish it in Gmail if you want to make manual changes.
 
-1. Electron registers the shortcut for the local Mac chat. It resizes the
-   existing window so session identity, approvals, draft and Stop stay together.
-2. The renderer stages a region like any other attachment. For a location
-   question the model can return a pair of integer percentages. The chat
-   validates the range and overlays the marker on the image. Computer Use
-   continues to resolve its own current targets.
-3. The host accepts corrections for a matching session and run. Only the
-   primary model loop consumes the queue. It includes corrections arriving
-   during tools in the next request. A correction received during inference
-   discards the pending decision and spends another model call. The queue
-   closes when the answer is accepted or only two calls remain, since the
-   provider can spend a second call recovering a malformed response.
-4. The local service binds a short-lived selection to a session. The panel
-   polls about twice per second and receives PNGs only when the digest changes.
-   A three-second heartbeat, window identity checks and physical input outside
-   the panel guard capture. Computer Use checks the approved accessibility
-   target and the decision image again before acting. Only the selected
-   window is available through this tool. The floating pointer ignores clicks.
-5. Voice chat runs local Whisper on growing PCM segments and commits the
-   final transcript after silence. Speech synthesis queues complete sentences
-   while the model responds. These are turn-based model requests. Continuous
-   provider audio and video streaming would require a separate adapter.
+
+This mode replaces the body, including any signature, and supports plain
+text addressed to yourself. A separate spoken command is required to send.
+For other recipients, use [Gmail draft cards](gmail.md).
+
+A local `voice-gmail` skill can guide subject style or wording. The host
+verifies the account and draft before applying changes.

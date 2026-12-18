@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -733,7 +734,8 @@ def test_turn_corrections_replace_stale_actions_and_validate_location():
 
 
 @pytest.mark.unit
-def test_corrected_decision_keeps_tool_frame_until_accepted():
+@pytest.mark.parametrize("view", ["browser", "drag", "scroll"])
+def test_corrected_decision_keeps_tool_frame_until_accepted(view):
     from reflexio_agent.core.capabilities import Steering
 
     steering = Steering()
@@ -746,11 +748,15 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
             assert steering.offer("run", "Describe the right side instead")
         if len(frames) == 3:
             assert messages[-1]["content"] == "Describe the right side instead"
-        return {"reply": "Done"} if len(frames) == 4 else {"tool": "browser", "args": {}}
+        return (
+            {"reply": "Done"}
+            if len(frames) == 4
+            else {"tool": "browser" if view == "browser" else "computer", "args": {}}
+        )
 
     def execute(action):
         if len(frames) == 1:
-            env.requests.image = b"\x89PNG\r\n\x1a\n"
+            env.requests.image = b"\x89PNG\r\n\x1a\n" if view == "browser" else env.computer.image
         return "window"
 
     env = SimpleNamespace(
@@ -759,7 +765,19 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
         requests=SimpleNamespace(ask=ask, image=None, left=6),
         browser=SimpleNamespace(origins=set()),
         catalog=Catalog({}, {}),
-        capabilities=Capabilities(steering=steering),
+        capabilities=Capabilities(steering=steering, app_access=True),
+        computer=SimpleNamespace(
+            image=b"\x89PNG\r\n\x1a\nsource",
+            frame=Mock(),
+            drop_target=(
+                SimpleNamespace(
+                    frame=SimpleNamespace(token="dest", image=b"\x89PNG\r\n\x1a\ndestination")
+                )
+                if view == "drag"
+                else None
+            ),
+            before_scroll=b"\x89PNG\r\n\x1a\nprevious",
+        ),
         attachment=None,
         event=Mock(),
         session=Mock(),
@@ -770,6 +788,14 @@ def test_corrected_decision_keeps_tool_frame_until_accepted():
     assert frames[1] == frames[2]
     assert frames[2][0][0]["text"].startswith("Tool observation:")
     assert frames[2][0][1]["type"] == "image_url"
+    assert len(frames[2][0]) == (2 if view == "browser" else 4)
+    if view == "drag":
+        assert "to_frame=dest" in frames[2][0][2]["text"]
+        assert frames[2][0][3] == engine.image_part(env.computer.drop_target.frame.image)
+    if view == "scroll":
+        assert "comparison only" in frames[2][0][2]["text"]
+        assert frames[2][0][1] == engine.image_part(env.computer.image)
+        assert frames[2][0][3] == engine.image_part(env.computer.before_scroll)
     assert not frames[3]
 
 
@@ -812,7 +838,9 @@ def test_redirect_reserves_budget_for_invalid_response_recovery(monkeypatch):
 def test_live_companion_refreshes_each_decision():
     turn = Mock()
     turn.share.app = "TextEdit"
-    turn.observe.side_effect = [b"\x89PNG\r\n\x1a\n1", b"\x89PNG\r\n\x1a\n2"]
+    turn.tracking.return_value = nullcontext()
+    png = b"\x89PNG\r\n\x1a\n"
+    turn.views.side_effect = [[(300, png + b"0"), (0, png + b"1")], [(0, png + b"2")]]
     ask = Mock(side_effect=[{"tool": "computer", "args": {}}, {"reply": "Here", "point": [20, 30]}])
     env = SimpleNamespace(
         depth=0,
@@ -821,6 +849,7 @@ def test_live_companion_refreshes_each_decision():
         browser=SimpleNamespace(origins=set()),
         catalog=Catalog({}, {}),
         capabilities=Capabilities(html_preview=True, live=turn),
+        computer=Mock(frame=None),
         attachment=None,
         event=Mock(),
         session=Mock(),
@@ -834,6 +863,9 @@ def test_live_companion_refreshes_each_decision():
         for call in ask.call_args_list
     ]
     assert list(map(len, frames)) == [1, 1]
+    assert "300 ms ago" in frames[0][0][0]["text"]
+    assert "Current" in frames[0][0][2]["text"]
+    assert len(frames[1][0]) == 2
     assert frames[0] != frames[1]
     turn.mark.assert_called_once_with([20, 30])
     assert all(call.args[0] != "guide" for call in env.event.call_args_list)

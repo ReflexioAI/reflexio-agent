@@ -309,3 +309,31 @@ def test_image_and_large_document_keep_both_sources():
     assert parts[0]["text"].startswith("Read\n\n[Attached file ref=file0-6")
     assert "CEDAR" in b.results.read({"ref": "file0-6", "offset": 8400})["text"]
     assert 2048 < report["estimated"] <= b.budget.available
+
+
+@pytest.mark.parametrize(("used", "count"), [(10079, 1), (13200, 0), (3000, 4)])
+def test_shared_views_fit_after_current_image_and_task(used, count):
+    builder, messages = build(window=16384)
+    observe(builder, messages, "Click delivered. Inspect the result.")
+
+    def view(name):
+        return [
+            {"type": "text", "text": name},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}},
+        ]
+
+    messages.append({"role": "user", "content": view("current")})
+    _, initial = builder.build(messages)
+    messages[0]["content"] += "a" * 3 * (used - initial["estimated"])
+    requests = Mock(config={"context_diagnostics": True})
+    previous = [view(str(i)) for i in range(4)]
+    builder.ask(requests, messages, earlier_views=previous)
+    payload = requests.ask.call_args.args[0]
+    expected = [str(i) for i in range(4 - count, 4)] + ["current"]
+    assert [item["text"] for item in payload[-1]["content"][::2]] == expected
+    assert (
+        sum(map(cost, payload))
+        == requests.event.call_args.args[1]["estimated"]
+        <= builder.budget.available
+    )
+    assert messages[-1]["content"] == view("current")

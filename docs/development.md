@@ -1,6 +1,8 @@
 # Development
 
-See [the design and implementation plan](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
+[Live tests](#live-testing) · [Documentation](#maintaining-the-guides) · [Locales](#interface-locales) · [Mac preview](#mac-desktop-preview) · [Lean builds](#lean-builds)
+
+See [the architecture guide](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
 
 ```sh
 uv sync --locked
@@ -30,11 +32,6 @@ uv run --locked python tests/check_python_coverage.py coverage.json
 npm run check
 npm run coverage
 ```
-
-The repository file check validates YAML, TOML, JSON, SVG, and the shell
-installer. It also checks whitespace, final newlines, file sizes, and Python
-debug statements. Install the optional Git hook with
-`uv run --locked pre-commit install` to run these checks on staged files.
 
 | Scope | Python | JavaScript |
 | --- | --- | --- |
@@ -72,6 +69,56 @@ agent loop, and user interactions.
    and pass or fail status. Omit secrets and private data. If a case is
    blocked, state what prevented it and what remains unverified before merge.
 
+### Mac pointer checks
+
+In Companion voice chat without window sharing, put a test app in the
+auto-hidden Dock. Say “Click TextEdit in the Dock using only the mouse,
+then check that it opened.” Expect one click on its icon and a fresh
+observation of the app. Repeat with the icon missing or covered and
+confirm no click or fallback launch occurs.
+
+With window sharing off, use two visible scratch windows. Ask by voice
+to drag a test image from Finder into the editor. Verify the image appears
+once in the intended document. Check that a covered destination or a
+changed window blocks the drop. For a page with animated status icons,
+check that the agent can click a stationary button away from the icons.
+
+Use a disposable foreground drawing window with a native event log, an
+in-window menu and a native context menu. Use the real computer tool with
+a fresh screenshot and pass each returned frame to the next operation.
+Compare app state and received events, including button, flags, timestamp,
+location and click count. Keep other windows and personal data out of view.
+
+| Sequence | Expected outcome |
+| --- | --- |
+| Hover for 300 ms, right-click an item and left-click its visible inline menu entry. Repeat on a native menu target. | The first selection changes the item. The native menu starts tracking even if the window capture omits it. Dismiss it locally. |
+| Shift triple-click, Command middle-click, then hold a primary click for 500 ms. | Counts advance through three with Shift, button 2 receives Command and the last press lasts at least half a second. |
+| Option-drag from (140,110) via (140,310) and (420,310) to (420,110) around a central obstacle. Drag back with secondary and out with middle. | Each route has one matching down and up. The first stays clear of the obstacle and retains Option at both corners. |
+| Scroll by (89,0), then (−42,71) pixels over a nested view. | The target receives horizontal then diagonal pixel deltas with opposite horizontal signs. |
+| Submit an off-window waypoint, reuse the rejected frame, then take a fresh screenshot and cancel a secondary drag during its initial hold. | Neither invalid request starts. Cancellation releases the secondary button at the origin with no drag motion. |
+
+### Dictation checks
+
+Use the [speech cases](dictation-cases.jsonl) in a disposable profile.
+Replay synthetic 16 kHz mono PCM16 audio with one model or language change
+at a time. Separate cold start from warm latency and device recordings from
+synthetic results. Check names, numbers, negation and mixed languages.
+Silence should leave the draft unchanged. Cancel during preview and check
+that late text cannot overwrite a draft. Test Watch and Mac insertion on
+real devices with disposable content.
+
+## Maintaining the guides
+
+Keep installation and navigation in the [README](../README.md). Give each
+workflow one home and link to it. Document decisions, permissions, recovery
+and examples that a reader cannot get from `--help` or a source file.
+Keep rollout plans, benchmark snapshots and live results in issues or PRs.
+
+When behavior changes, check labels and commands against the running client.
+Follow relative links, including section anchors, after moving content.
+Markdown under `src/` can be runtime input. Treat prompt edits as behavior
+changes and follow [live testing](#live-testing).
+
 ## Platform settings
 
 Settings pages depend on the host and the client. `tests/test_linux_settings.py`
@@ -104,8 +151,6 @@ exercise them:
 5. Choose a notes folder with the native folder dialog, and dictate with a
    USB or Bluetooth microphone.
 
-[Back to the quickstart](../README.md)
-
 ## Interface locales
 
 Add a UTF-8 JSON catalog in `src/reflexio_agent/interfaces/assets/locales/` with
@@ -118,6 +163,23 @@ lists from these files. Missing messages fall back to the English source text.
 Use `localize(englishMessage)` for labels created in JavaScript. Static labels
 and accessibility attributes are bound before conversation content is loaded.
 For layout and interaction patterns, see [UI conventions](ui-conventions.md).
+
+## Apple build identity
+
+Use the stable major.minor.patch in pyproject.toml for each Apple release.
+Build from a clean Git checkout. Mac packaging and iPhone project generation
+record the full Git revision and assign a numeric build in Apple's three-part
+format. The native Mac About panel shows the app version, build and short commit.
+The Mac update feed continues to compare release versions, so shipping an update
+requires a new release version even when the build has advanced.
+
+Use one signing Mac and user for distribution. The counter in
+`~/Library/Application Support/Reflexio/apple-build` serializes builds across
+worktrees. Signed Mac packaging also checks the installed copy in /Applications.
+Independent machines do not share that counter. Compare against the
+last distributed build before sharing as described in [the iPhone guide](../ios/README.md#identify-a-build).
+Simulator CI generates two identities and checks the compiled second app against
+the first. Signed builds and App Store distribution are separate from this CI job.
 
 ## Mac desktop preview
 
@@ -170,8 +232,10 @@ The packaged app checks the public GitHub latest release endpoint, rejects
 downgrades and non-stable tags, and uses Electron's native macOS updater for
 Developer ID builds. Preview users get a link to the release instead. For a
 release smoke test, launch the prior signed build from Applications, check
-manually, defer restart, quit, and verify the version after reopening. Repeat
-with automatic updates enabled and check that a busy service can defer restart.
+manually, inspect Release Notes, close the window and verify no download starts.
+Check again and choose Update and Restart. Verify download progress, automatic
+relaunch and the new version. Repeat with automatic checks enabled. A busy
+service should defer restart until the user chooses Restart Now.
 CLI-managed services remain independent and require their own upgrade.
 
 ## Lean builds

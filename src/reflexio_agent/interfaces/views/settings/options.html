@@ -105,10 +105,7 @@
       </header>
       <div class="permission-toolbar">
         <p id="macPermissionsStatus" class="settings-status" role="status"></p>
-        <button type="button" id="refreshMacPermissions">
-          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 0 1 15-5.7L21 8m0-5v5h-5m5 5a9 9 0 0 1-15 5.7L3 16m0 5v-5h5"/></svg>
-          <span>Refresh</span>
-        </button>
+        <button type="button" id="refreshMacPermissions" aria-label="Refresh" title="Refresh"></button>
       </div>
       <ul id="macPermissionList" class="settings-card" aria-label="Permissions"></ul>
     </div>
@@ -121,7 +118,7 @@
       <section class="settings-card">
         <h2>Access from local chats</h2>
         <p id="personalHint" class="settings-hint">Your AI provider receives the results. Reflexio asks before changes. Switching sources turns access off.</p>
-        <p id="personalStatus" class="settings-status" role="status"></p>
+        <p id="personalStatus" class="settings-status" role="status" tabindex="-1"></p>
       </section>
       <div id="personalPermissions"></div>
       <div id="profileCityRow" class="settings-choice" hidden>
@@ -162,18 +159,32 @@
         <h1>Computer Use</h1>
         <p>Manage which apps Reflexio can open on this Mac.</p>
       </header>
-      <section class="settings-card status-card" aria-labelledby="computerStatusHeading">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 3 8.4 7 10 4-1.6 7-5.6 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
-        <div>
-          <h2 id="computerStatusHeading"><span>App control</span></h2>
-          <p class="settings-hint">Each operation needs your approval. Only screenshots require Screen Recording.</p>
+      <section class="settings-card" aria-labelledby="computerStatusHeading">
+        <h2 id="computerStatusHeading">App control</h2>
+        <div class="settings-row">
+          <div>
+            <label for="macAll">Allow all Mac apps for all sessions</label>
+            <p id="macAllHint" class="settings-hint">Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.</p>
+          </div>
+          <input id="macAll" class="settings-switch" type="checkbox" role="switch" aria-describedby="macAllHint" disabled>
         </div>
+        <div class="settings-row">
+          <div>
+            <label for="macPreview">Show window previews</label>
+            <p id="macPreviewHint" class="settings-hint">Preview supported actions in chat. Requires Screen Recording.</p>
+          </div>
+          <input id="macPreview" class="settings-switch" type="checkbox" role="switch" aria-describedby="macPreviewHint" disabled>
+        </div>
+        <div class="settings-actions" id="sessionApprovals" hidden>
+          <button type="button" id="clearMacSessions" class="text-button">Clear session approvals</button>
+        </div>
+        <p id="macAccessStatus" class="settings-status" role="status"></p>
       </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
         <h2 id="appPermissionsHeading">Desktop apps</h2>
-        <p class="settings-hint">Approvals cover launching an app, not what happens inside it.</p>
+        <p class="settings-hint">Block always takes priority. Allow only skips the prompt to open an app.</p>
         <div id="appPermissions"></div>
-        <div class="settings-actions"><button type="button" id="resetAppAccess" class="text-button" hidden>Reset access</button></div>
+        <div class="settings-actions"><button type="button" id="resetAppAccess" class="text-button" hidden>Reset app rules</button></div>
         <p id="appPermissionsStatus" class="settings-status" role="status"></p>
       </section>
     </div>
@@ -190,13 +201,20 @@
         <button id="modelSettingsButton">Choose model</button>
       </section>
       <div id="accountCards"></div>
+      <section id="newConnection" class="settings-card" hidden>
+        <div class="settings-choice">
+          <label for="newProvider">Add provider</label>
+          <select id="newProvider"></select>
+        </div>
+      </section>
       <p id="keyringHint" class="settings-hint" hidden></p>
       <div id="accountEditor" hidden>
       <h3 id="editingAccount" tabindex="-1"></h3>
       <div id="nameField" hidden><label for="accountName">Account name</label><input id="accountName" maxlength="80" placeholder="Work or personal"></div>
       <div id="keyField">
         <label for="key">New API key</label>
-        <input id="key" type="password" autocomplete="off" spellcheck="false" />
+        <p id="providerKeyHint" class="settings-hint" hidden></p>
+        <input id="key" aria-describedby="providerKeyHint" type="password" autocomplete="off" spellcheck="false" />
       </div>
       <div id="connectionActions" class="settings-actions">
         <button id="applyConnection" class="primary"></button>
@@ -230,8 +248,36 @@
         <div class="settings-group-heading">
           <h2 id="dictationHeading">Dictation</h2>
           <p id="dictationUsage" class="settings-hint"></p>
-          <p class="settings-hint">Audio stays on the agent host for transcription. Whisper downloads on first use.</p>
+          <p class="settings-hint">Speech is transcribed on the agent host. Models download on first use.</p>
         </div>
+        <div class="settings-row">
+          <label for="showDictation">Live transcription</label>
+          <input class="settings-switch" type="checkbox" id="showDictation" role="switch">
+        </div>
+        <div class="settings-row" id="insertRow" hidden>
+          <div><label for="insertMode">Dictate into other apps</label>
+            <p class="settings-hint">Use the desktop shortcut in an editable field. Review in Reflexio before inserting. Requires Mac Accessibility.</p></div>
+          <input class="settings-switch" id="insertMode" type="checkbox" role="switch">
+        </div>
+        <fieldset class="settings-group settings-choices" id="speechPreferences" hidden disabled>
+          <div class="settings-choice">
+            <label for="recognitionLanguage">Spoken language</label>
+            <select id="recognitionLanguage"><option value="auto">Automatic</option><option value="en">English</option><option value="zh">Chinese</option></select>
+          </div>
+          <div class="settings-choice">
+            <label for="recognizer">Local speech model</label>
+            <select id="recognizer"><option value="base">Whisper Base</option><option value="small">Whisper Small</option><option value="turbo">Whisper Turbo</option><option value="0.6">Qwen3-ASR 0.6B · MLX</option><option value="1.7">Qwen3-ASR 1.7B · MLX</option></select>
+          </div>
+          <div class="settings-choice">
+            <label for="cleanSpeech">Text cleanup</label>
+            <select id="cleanSpeech"><option value="clean">Clean</option><option value="verbatim">Verbatim</option></select>
+          </div>
+          <div class="settings-group-heading"><label for="speechWords">Personal vocabulary</label>
+          <p class="settings-hint">One term per line, up to 64. Hints apply to all devices using this host.</p></div>
+          <textarea id="speechWords" rows="3" placeholder="Reflexio"></textarea>
+          <button type="button" id="saveWords" disabled>Save vocabulary</button>
+        </fieldset>
+        <p id="dictationNotice" class="settings-hint" role="status"></p>
         <div class="settings-choice">
           <div>
             <label for="microphoneInput">Microphone</label>

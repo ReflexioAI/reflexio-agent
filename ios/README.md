@@ -10,7 +10,7 @@ Install Xcode with the iOS SDK, sign in to your developer team, and run
 these commands from the checkout.
 
 ```sh
-brew install xcodegen
+brew install xcodegen uv
 cd ios
 xcodegen generate
 open Reflexio.xcodeproj
@@ -21,37 +21,41 @@ under Signing & Capabilities, and check that the provisioning profile supports
 HealthKit. Select your iPhone and press Run. For repeat builds set the bundle
 identifier in project.yml before generating. The generated project is ignored.
 
-For local Wi-Fi, enable sharing in **Settings → Devices** on the Mac. Tap
-**Scan QR code** in Reflexio on iPhone and point the camera at the Mac. Check
-the number beside the QR code and tap **Confirm**. The system Camera opens
-the browser instead. You can also paste the scanned link, or enter a bare
-address like `192.168.1.10:8765` and use the manual code. Only the server
-address is remembered. Local HTTP is unencrypted. Use trusted networks only.
+## Identify a build
 
-For HTTPS and imports, follow these steps.
+Run `xcodegen generate` from `ios` on the signing Mac for **each build you share**
+and after changing commits. The generated project and Version.xcconfig are local.
+An ordinary rebuild in Xcode reuses that identity. In the app, see **About Reflexio
+for iPhone** on the connection screen or under **Settings → General** when paired.
+The build identifies the phone app. The connected Mac serves chat separately.
 
-1. Start the service on the computer. Follow [iPhone HTTPS setup](../docs/chat.md#iphone-dictation-over-wi-fi)
-   to use a certificate trusted by the phone.
-2. Join the same Wi-Fi. Enter the **Phone dictation** URL, tap **Connect**,
-   allow Local Network access and tap the title to verify the full address.
-   Enter the **HTTPS pair code**. Only connect
-   to your own service. HTTP **Same network** links use a separate code and
-   expose chat and pairing to the network. Avoid sensitive content over HTTP.
-3. Open a conversation. The **+** beside the message box on HTTPS opens **From iPhone**.
-   Choose **Camera**, **Photos**, or **Files**. Tap **More from iPhone** for
-   records such as calendar events. Grant access when prompted and review the copy. Edit text
-   to remove anything private. **Attach to draft** gives the server-provided
-   page the copy. **Send** stores it in chat and can share it with the AI
-   provider. Use **Cancel** before attaching to keep the copy on the phone.
-4. Use iOS keyboard dictation in the composer or use the HTTPS chat microphone
-   to send audio to the service for transcription. Tap the speaker below a
-   reply for playback. Choose **Settings → Voice → Device voice** for iOS voices.
-   Tap the message field to expand the composer and choose a model.
-5. Swipe right from the left edge of chat to open the sidebar, or tap the sidebar button.
-   **Settings → AI providers → Show provider usage bar** is off by default on
-   iPhone. Your choice persists on this phone across connections.
-6. Choose **Settings → General → Disconnect from server**. The last address is saved. The embedded browser uses
-   temporary storage, so pair again after disconnecting or relaunching.
+Before installation or distribution, compare the compiled plist against the prior
+build number for this bundle ID. From the repository root run
+`uv run --no-project --python 3.12 python packaging/macos/apple_version.py /path/to/Reflexio.app/Info.plist PREVIOUS_BUILD`.
+Use 0 for a first install. This reserves the build once on this Mac. A duplicate, older build, outdated release or different
+Git revision fails the check. Regenerate and rebuild if the check fails.
+
+The pilot Watch app and its face complication use the same generated configuration.
+In the paired Watch app, open the gear and scroll to **About Reflexio**.
+Verify the Watch plist separately before sharing it. The embedded complication
+must have the same version, build and revision as its containing app.
+
+## Pair and import
+
+Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
+Use **Scan QR code** in Reflexio. The system camera opens the browser.
+For private records, camera capture or the chat microphone, connect to the
+[trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
+with its separate code.
+
+1. Open **+ → From iPhone**. Pick a file, photo or record. Review the copy
+   and remove private details. **Cancel** keeps the copy on the phone.
+2. **Attach to draft** shares the copy with the server-provided page.
+   **Send** adds it to history and can share it with the provider.
+3. Use keyboard dictation or the HTTPS microphone. Choose
+   **Settings → Voice → Device voice** for iOS playback.
+4. **Settings → General → Disconnect from server** retains the address.
+   Pair again after disconnecting or relaunching.
 
 For Notes, Tasks and delegated work, open **Settings → Devices** on iPhone.
 Match its code in **Settings → Devices** on the host and choose **Grant access**.

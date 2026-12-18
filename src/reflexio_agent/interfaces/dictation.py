@@ -1,21 +1,97 @@
-"""Transcribe short, mono 16 kHz PCM recordings on this machine."""
+"""Local dictation for 16 kHz mono signed PCM16 recordings."""
 
-from functools import cache
+import json
+import platform
+import re
+from functools import lru_cache
+from importlib import import_module
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Lock
+from typing import Any
 
 import numpy as np
-from huggingface_hub import hf_hub_download
+import webrtcvad
+from huggingface_hub import hf_hub_download, snapshot_download
 from pywhispercpp.model import Model
 
+from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
+
 _lock = Lock()
+_edit = Lock()
 MAX_BYTES = 120 * 16000 * 2
+WHISPER = {"base": "base-q5_1", "small": "small-q5_1", "turbo": "large-v3-turbo-q5_0"}
+QWEN = {
+    "0.6": "313d850181767edf09f00a9c289becca70e58cd0",
+    "1.7": "78a389c776a5483b2d0d4ea5494e11012e0d6159",
+}
+DEFAULT = {"language": "auto", "model": "base", "cleanup": "clean", "words": []}
 
 
-@cache
-def _model(live=False):
+def _default_model():
+    if (
+        platform.system() == "Darwin"
+        and platform.machine() == "arm64"
+        and int(platform.mac_ver()[0].split(".")[0] or 0) >= 14
+        and find_spec("mlx_audio")
+    ):
+        return "1.7"
+    return "base"
+
+
+def preferences():
+    try:
+        return json.loads(internal(home(), "dictation.json").read_text())
+    except FileNotFoundError:
+        return {**DEFAULT, "model": _default_model(), "words": []}
+
+
+def configure(changes):
+    with _edit:
+        state = preferences()
+        if changes.keys() == {"learn"}:
+            changes = {"words": [*state["words"], changes["learn"]]}
+        state.update(changes)
+        words = state["words"]
+        if (
+            state.keys() != DEFAULT.keys()
+            or state["language"] not in ("auto", "en", "zh")
+            or state["model"] not in (*WHISPER, *QWEN)
+            or state["cleanup"] not in ("clean", "verbatim")
+            or not isinstance(words, list)
+            or len(words) > 64
+            or not all(
+                isinstance(w, str) and w.isprintable() and 0 < len(w.strip()) <= 48 for w in words
+            )
+        ):
+            raise ValueError("Use up to 64 terms, each up to 48 characters.")
+        if state["model"] in QWEN and not find_spec("mlx_audio"):
+            raise ValueError("Install mlx-audio on the Mac host or choose Whisper.")
+        state["words"] = list(dict.fromkeys(w.strip() for w in words))
+        path = internal(home(), "dictation.json")
+        with NamedTemporaryFile(dir=path.parent, delete=False) as f:
+            f.write(json.dumps(state).encode())
+
+        Path(f.name).replace(path)
+        return state
+
+
+@lru_cache(maxsize=2)
+def _model(live=False, name="base") -> Any:
+    if name in QWEN:
+        stt = import_module("mlx_audio.stt")
+        path = snapshot_download(
+            f"mlx-community/Qwen3-ASR-{name}B-4bit",
+            revision=QWEN[name],
+            token=False,
+            allow_patterns=["*.json", "*.safetensors", "*.txt", "*.jinja"],
+        )
+        return stt.load(path)
     path = hf_hub_download(
         "ggerganov/whisper.cpp",
-        "ggml-base-q5_1.bin",
+        f"ggml-{WHISPER[name]}.bin",
         revision="5359861c739e955e79d9a303bcbc70fb988958b1",
         token=False,
     )
@@ -29,16 +105,68 @@ def _model(live=False):
     )
 
 
-def transcribe(pcm, *, live=False):
+def prepare():
+    if _lock.acquire(blocking=False):
+        try:
+            _model(False, preferences()["model"])
+        finally:
+            _lock.release()
+
+
+def speech(pcm, audio):
+    if np.max(np.abs(audio)) < 0.001:
+        return False
+    # WebRTC may extend a single click over several frames. Require sustained
+    # energy as well as speech classification. Leave the original audio intact.
+    frame = 320
+    if audio.size < 3 * frame:
+        return False
+    vad = webrtcvad.Vad(1)
+    voiced = 0
+    for start in range(0, audio.size - frame + 1, frame):
+        if (
+            vad.is_speech(pcm[start * 2 : (start + frame) * 2], 16000)
+            and np.mean(audio[start : start + frame] ** 2) > 1e-7
+        ):
+            voiced += 1
+            if voiced == 3:
+                return True
+    return False
+
+
+def clean(text):
+    # Only discard standalone leading hesitation and repeated function words.
+    # Never guess which date, amount or action the speaker meant.
+    value = re.sub(r"^(?:u[mh]+[, ]+)+", "", text, flags=re.I)
+    value = re.sub(r"^(I|we|please|can you)[, ]+\1\b", r"\1", value, flags=re.I)
+    # Strip only an exact restart. Never delete either side of a correction.
+    return value if value and value[0].isalpha() else text
+
+
+def transcribe(pcm, *, live=False, preview=False, hints=()):
     if not pcm or len(pcm) % 2 or len(pcm) > MAX_BYTES:
         raise ValueError("Invalid audio recording.")
-    if not _lock.acquire(blocking=False):
+    audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
+    audio /= 32768
+    if not speech(pcm, audio):
+        return ""
+    # First-use downloads can take minutes. Only speculative previews may be dropped.
+    if not _lock.acquire(blocking=not preview):
         raise BlockingIOError("Another recording is being transcribed. Try again shortly.")
     try:
-        audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32)
-        audio /= 32768
-        if np.max(np.abs(audio)) < 0.001:
-            return ""
-        return " ".join(s.text.strip() for s in _model(live).transcribe(audio)).strip()
+        options = preferences()
+        name = options["model"]
+        model = _model(live and name in WHISPER, name)
+        words = list(dict.fromkeys([*hints, *options["words"]]))[:64]
+        prompt = ", ".join(words)[:420]
+        language = options["language"]
+        if name in QWEN:
+            text = model.generate(
+                audio, language=None if language == "auto" else language, hotwords=words or None
+            ).text.strip()
+        else:
+            segments = model.transcribe(audio, language=language, initial_prompt=prompt)
+            text = " ".join(s.text.strip() for s in segments).strip()
+        return clean(text) if options["cleanup"] == "clean" and not preview else text
     finally:
         _lock.release()

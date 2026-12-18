@@ -11,8 +11,6 @@ pytestmark = pytest.mark.unit
 @pytest.fixture
 def windows(monkeypatch):
     mac = Mock()
-    front = mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    front.processIdentifier.return_value = 1234
     mac.running.return_value = {"TextEdit": 1, "Notes": 2}
     mac.windows.return_value = ["editor"]
     mac.get.return_value = "Example"
@@ -127,8 +125,8 @@ def test_focus_and_panel_occlusion(windows):
     panel = [0, 0, 20, 20, 1234]
     before = (0, 0)
     assert not live.takeover(share.mac, before, (0, 1), panel)
-    front = share.mac.kit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    front.processIdentifier.return_value = 9999
+    share.mac.ax.AXUIElementCreateApplication.assert_called_with(1234)
+    share.mac.get.return_value = False
     assert live.takeover(share.mac, before, (0, 1), panel)
 
 
@@ -139,3 +137,56 @@ def test_same_titles(windows):
     mac.identify.side_effect = [(n, dict(X=n, Y=20, Width=300, Height=400)) for n in [20, 50]]
     a, b = windows.request("list")
     assert a["title"] != b["title"]
+
+
+def test_changed_frames_only_in_next_decision(windows):
+    share = windows.current(start(windows))
+    turn = share.bind("chat")
+    mac = share.mac
+    share.identity[1]["Width"] = 1800
+    mac.thumbnail.side_effect = lambda data, edge: data + str(edge).encode()
+    with turn.tracking():
+        assert turn.views(False, 4) == [(0, b"blue1440")]
+        turn.watch(420, share.check)
+        assert len(turn.history) == 1
+        mac.pixels.return_value = b"green"
+        views = turn.views(True, 4)
+        assert [pixels for _, pixels in views] == [b"blue960", b"green"]
+        assert views[0][0] > 0 and turn.unchanged()
+        assert turn.views(True, 4) == [(0, b"green")]
+        turn.watch(320, share.check)
+        assert turn.views(True, 4) == [(0, b"green")]
+    assert not turn.history
+
+
+def test_watch_bounded_and_revoked(windows):
+    share = windows.current(start(windows))
+    turn = share.bind("chat")
+    mac = share.mac
+    share.identity[1]["Width"] = 1200
+    mac.thumbnail.side_effect = lambda data, edge: data + str(edge).encode()
+    turn.observe()
+    now = live.time.monotonic()
+    for i in range(7):
+        turn.history.append((now - 7 + i, str(i), str(i).encode()))
+    mac.pixels.return_value = b"final"
+    views = turn.views(False, 3)
+    assert [data for _, data in views] == [b"4720", b"5720", b"6720", b"final"]
+    with pytest.raises(InterruptedError), turn.tracking():
+        mac.quartz.CGEventSourceCounterForEventType.return_value = 1
+        turn.watch(1000, share.check)
+    assert share.closed and not turn.history
+
+
+def test_preview_can_reuse_capture_but_never_for_actions(windows):
+    share = windows.current(start(windows))
+    turn = share.bind("chat")
+    turn.observe()
+    mac = share.mac
+    mac.pixels.reset_mock()
+    mac.pixels.return_value = b"new"
+    share.poll([], turn.revision)
+    mac.pixels.assert_not_called()
+    assert not turn.unchanged()
+    share.close()
+    assert share.latest is None

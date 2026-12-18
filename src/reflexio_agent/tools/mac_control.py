@@ -3,7 +3,13 @@
 import importlib
 import sys
 
-from reflexio_agent.configuration.permissions import SUPPORTED_APPS, WECHAT_APPS, app_path
+from reflexio_agent.configuration.permissions import (
+    SUPPORTED_APPS,
+    WECHAT_APPS,
+    app_path,
+    discover_apps,
+    running_bundles,
+)
 
 BUNDLES = {
     **dict.fromkeys(WECHAT_APPS, "com.tencent.xinWeChat"),
@@ -30,6 +36,17 @@ def validate_bundle(name):
             raise ValueError("Check the installed app and try again.")
 
 
+def desktop_locked():
+    if sys.platform != "darwin":
+        return False
+    state = importlib.import_module("Quartz").CGSessionCopyCurrentDictionary()
+    return (
+        not state
+        or bool(state.get("CGSSessionScreenIsLocked"))
+        or not state.get("kCGSSessionOnConsoleKey", False)
+    )
+
+
 def access():
     if sys.platform != "darwin":
         return {}
@@ -53,6 +70,11 @@ class Mac:
             ):
                 if app.bundleURL().path() == str(app_path(name)):
                     apps[name] = app.processIdentifier()
+        extra = discover_apps()
+        for path, app in running_bundles():
+            name = path.stem
+            if extra.get(name) == path and app.bundleIdentifier() not in BUNDLES.values():
+                apps[name] = app.processIdentifier()
         return apps
 
     def get(self, item, key):
@@ -206,6 +228,25 @@ class Mac:
         )
         if not image:
             raise ValueError("Window capture failed. Check screen recording access.")
+        return self.png(image)
+
+    def thumbnail(self, data, edge):
+        """Scale a copy for inference only. Keep native pixels for frame guards."""
+        q = self.quartz
+        source = q.CGImageSourceCreateWithData(data, None)
+        image = q.CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            {
+                q.kCGImageSourceCreateThumbnailFromImageAlways: True,
+                q.kCGImageSourceThumbnailMaxPixelSize: edge,
+            },
+        )
+        if not image:
+            raise ValueError("Could not scale the shared window.")
+        return self.png(image)
+
+    def png(self, image):
         bitmap = self.kit.NSBitmapImageRep.alloc().initWithCGImage_(image)
         return bytes(
             bitmap.representationUsingType_properties_(self.kit.NSBitmapImageFileTypePNG, {})

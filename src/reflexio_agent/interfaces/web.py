@@ -24,9 +24,19 @@ from keyring.errors import KeyringError
 
 from reflexio_agent.components import FILES, digest, undo
 from reflexio_agent.configuration import credential_slot, home, settings
-from reflexio_agent.configuration.permissions import RULE_GROUPS, PermissionRules, installed_apps
+from reflexio_agent.configuration.permissions import (
+    RULE_GROUPS,
+    SUPPORTED_APPS,
+    PermissionRules,
+    installed_apps,
+)
 from reflexio_agent.configuration.profile import read_profile, update_profile
-from reflexio_agent.configuration.setup import configure, overview, usage_report
+from reflexio_agent.configuration.setup import (
+    configure,
+    context_diagnostics,
+    overview,
+    usage_report,
+)
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.core import session_notes
@@ -52,6 +62,7 @@ from reflexio_agent.core.sessions import (
 from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
+from reflexio_agent.interfaces.desktop_wait import DesktopWait
 from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
@@ -73,6 +84,7 @@ from reflexio_agent.tools import (
     task_progress,
     tasks,
     vault,
+    voice_mail,
 )
 from reflexio_agent.tools.host import operating_system
 from reflexio_agent.tools.paired_chrome import Chrome
@@ -92,8 +104,10 @@ HOST_ONLY_POSTS = frozenset(
         "/sharing",
         "/watch",
         "/device-access",
+        "/device-computer",
         "/terminal",
         "/model-default",
+        "/dictation-settings",
         "/settings",
         "/credential",
         "/star-prompt",
@@ -105,6 +119,7 @@ HOST_ONLY_POSTS = frozenset(
         "/calendars",
         "/mac-permissions",
         "/keep-awake",
+        "/context-diagnostics",
     }
 )
 
@@ -120,6 +135,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
     "/watch": {"action": str},
+    "/device-computer": {"code": str, "enabled": bool},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
@@ -161,9 +177,9 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/dashboard-delete": {"kind": str, "ids?": list, "filters?": dict, "expected?": int},
     "/appearance": {"theme": str},
     "/keep-awake": {"mode": str},
+    "/context-diagnostics": {"enabled?": bool},
     "/credential": {"action": str, "value?": str},
     "/browser-decision": {
-        "preview?": bool,
         **SESSION_ID,
         "allow": bool,
         "remember?": bool,
@@ -171,7 +187,16 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     },
     "/terminal": {"id": str, "job": str, "action": str, "text?": str, "revision?": int},
     "/host-decision": SESSION_ID,
-    "/send": {**SESSION_ID, "share?": str, "text": str, "document?": str, "document_data?": str},
+    "/send": {
+        **SESSION_ID,
+        "voice_task?": str,
+        "spoken_reply?": bool,
+        "companion?": bool,
+        "share?": str,
+        "text": str,
+        "document?": str,
+        "document_data?": str,
+    },
     "/retry": {**SESSION_ID, "reply": str},
     "/undo-skill": {"id": str, "event": str},
     "/stop": SESSION_ID,
@@ -264,6 +289,7 @@ class LiveFrame(NamedTuple):
     operation: str
     image: bytes
     viewer: str
+    bounds: list[float] | None
 
 
 def serve(
@@ -304,6 +330,7 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: set[str] = set()
+    waiting_unlock: set[str] = set()
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
@@ -394,12 +421,15 @@ def serve(
             *,
             encoding=None,
             working=None,
+            unlocking=False,
             task_after=None,
             title_revision=None,
             linked_note=False,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
+            if unlocking:
+                self.send_header("X-Reflexio-Waiting", "unlock")
             if working is not None:
                 self.send_header("X-Reflexio-Working", "1" if working else "0")
             if task_after is not None:
@@ -663,6 +693,10 @@ def serve(
                 return self.reply(200, options())
             if path == "/models":
                 return self.reply(200, choices(settings()))
+            if path == "/dictation-settings" and access.administer:
+                from reflexio_agent.interfaces.dictation import preferences
+
+                return self.reply(200, preferences())
             if path == "/settings":
                 if not access.administer:
                     return self.reply(403, {})
@@ -703,6 +737,7 @@ def serve(
                 s = Session(parts[0])
                 with activity_lock:
                     working = s.id in active_chats
+                    unlocking = s.id in waiting_unlock
                     frame = frames.get(s.id)
                 if (
                     frame
@@ -779,7 +814,8 @@ def serve(
                                 }
                             )
                         if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] not in {"personal", "computer"} or access.administer
+                            pending["action"] not in {"personal", "computer", "gmail"}
+                            or access.administer
                         ):
                             rows.append(
                                 {
@@ -796,6 +832,7 @@ def serve(
                                         "key": frame.key,
                                         "app": frame.app,
                                         "operation": frame.operation,
+                                        **({"bounds": frame.bounds} if frame.bounds else {}),
                                     },
                                 }
                             )
@@ -805,7 +842,9 @@ def serve(
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
                                 linked_note = session_notes.linked_note(s, selected) is not None
-                        return self.reply(200, rows, working=working, linked_note=linked_note)
+                        return self.reply(
+                            200, rows, working=working, unlocking=unlocking, linked_note=linked_note
+                        )
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
@@ -817,14 +856,47 @@ def serve(
         def decide_browser(self, s, args):
             remember = args.get("remember", False)
             scope = args.get("scope", "always" if remember else "turn")
-            if scope not in {"turn", "conversation", "always"} or (
-                (remember or scope != "turn") and not args["allow"]
-            ):
+            gmail_scopes = {"gmail_session", "gmail_all"}
+            if scope not in {
+                "turn",
+                "conversation",
+                "always",
+                "mac_session",
+                "mac_all",
+                *gmail_scopes,
+            } or ((remember or scope != "turn") and not args["allow"]):
                 raise ValueError()
 
             def save_access(request):
                 action = request.get("action")
-                if action == "personal" and request["site"]["name"] == "browser":
+                if action == "gmail":
+                    if (
+                        not self.local()
+                        or not personal_host
+                        or remember
+                        or scope not in gmail_scopes
+                    ):
+                        raise ValueError()
+                    permissions.approve_gmail(
+                        s.id, request["site"]["account"], all_sessions=scope == "gmail_all"
+                    )
+                    return
+                if scope in gmail_scopes:
+                    raise ValueError()
+                if action in {"computer", "app"}:
+                    if (
+                        not self.local()
+                        or not mac_apps
+                        or remember
+                        or scope not in {"mac_session", "mac_all"}
+                    ):
+                        raise ValueError()
+                    site = request["site"]
+                    app = site if action == "app" else site.get("app")
+                    permissions.approve_mac(s.id, app, all_sessions=scope == "mac_all")
+                elif scope in {"mac_session", "mac_all"}:
+                    raise ValueError()
+                elif action == "personal" and request["site"]["name"] == "browser":
                     position = args.get("position")
                     if (
                         scope != "turn"
@@ -839,14 +911,8 @@ def serve(
                     request["site"]["position"] = {
                         k: round(position[k], 2) for k in ("latitude", "longitude")
                     }
-                elif action == "computer" and args.get("preview") and scope == "turn":
-                    if not request["site"].get("can_preview"):
-                        raise ValueError()
-                    request["site"]["preview"] = True
                 elif action == "chrome":
                     chrome.approve_website(s.id, request["site"], request["pairing"], scope)
-                elif scope == "always" and action == "app":
-                    permissions.set("apps", request["site"], "allow", from_prompt=True)
                 elif scope != "turn":
                     raise ValueError()
 
@@ -1037,6 +1103,33 @@ def serve(
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
             live = None
+            voice_task = args.get("voice_task", "")
+            companion = args.get("companion", False)
+            if companion and (
+                not self.local()
+                or not self.access().administer
+                or not mac_apps
+                or voice_task
+                or args.get("share")
+                or image
+                or document
+                or text.lstrip().startswith("/")
+            ):
+                return self.reply(403, {})
+            mode, _, nonce = voice_task.partition(":")
+            handlers = {"gmail": voice_mail.bind}
+            if voice_task and (
+                mode not in handlers
+                or not re.fullmatch("[0-9a-f-]{36}", nonce)
+                or text.startswith("/")
+                or not self.local()
+                or not mac_apps
+                or not self.access().administer
+                or image
+                or document
+                or args.get("share")
+            ):
+                return self.reply(403, {})
             if share_key := args.get("share"):
                 if (
                     not self.local()
@@ -1066,9 +1159,16 @@ def serve(
                 queue.request(s.id, details, check)
 
             opened_panes = set()
+
+            def approve_mac(action, target, check, pump):
+                if not permissions.mac_allowed(s.id):
+                    if action == "computer" and target.get("requires_grant"):
+                        raise ValueError("Mac app access was revoked.")
+                    browser_requests.ask(s.id, action, target, check, pump)
+
             viewer = "" if self.local() else self.bearer()
 
-            def show_frame(app, operation, image):
+            def show_frame(app, operation, image, bounds=None):
                 with activity_lock:
                     if not image or len(image) > 12 * 1024 * 1024:
                         frames.pop(s.id, None)
@@ -1079,10 +1179,20 @@ def serve(
                             operation,
                             image,
                             viewer if app == "Browser" else "",
+                            bounds,
                         )
 
             def request_access(action, target, check, pump, *, pairing=None):
                 show_frame("", "", b"")
+                if action == "gmail":
+                    if not capabilities.personal_access:
+                        raise ValueError("Gmail requires a local chat.")
+                    account = target["account"]
+                    if not permissions.gmail_allowed(s.id, account):
+                        browser_requests.ask(s.id, action, target, check, pump)
+                        if not permissions.gmail_allowed(s.id, account):
+                            raise ValueError("Gmail access was revoked.")
+                    return
                 if action == "chrome":
 
                     def check_website():
@@ -1095,17 +1205,20 @@ def serve(
                         check_website,
                         pump,
                     )
+                if action in {"computer", "app"} and not capabilities.app_access:
+                    raise ValueError("Computer Use requires permission from the Mac.")
+                if action in {"computer", "app"}:
+                    desktop.guard()
                 if action == "computer":
 
                     def check_control():
                         check()
+                        desktop.guard()
                         if permissions.read()["apps"].get(target.get("app")) == "block":
                             raise ValueError("App blocked in Computer Use settings.")
 
                     check_control()
                     if kind := target.get("permission"):
-                        if not capabilities.app_access:
-                            raise ValueError("Use local Mac chat for computer access.")
                         target["responsible"] = mac_privacy.responsible_app()
                         if kind not in opened_panes:
                             try:
@@ -1121,19 +1234,53 @@ def serve(
                                     f"→ Privacy & Security → {label}, then retry."
                                 ) from None
                             opened_panes.add(kind)
-                    browser_requests.ask(s.id, action, target, check_control, pump)
-                    return check_control
+                    approve_mac(action, target, check_control, pump)
+                    if target.get("can_preview") and permissions.read().get("mac_preview"):
+                        target["preview"] = True
+
+                    def check_approved():
+                        check_control()
+                        if not permissions.mac_allowed(s.id):
+                            raise ValueError("Mac app access was revoked.")
+
+                    return check_approved
                 if action == "app":
                     decision = permissions.read()["apps"].get(target)
                     if decision == "block":
                         raise ValueError(f"{target} is blocked in Computer Use settings.")
                     if decision == "allow":
                         return
+                    approve_mac(action, target, check, pump)
+                    desktop.guard()
+                    if not permissions.mac_allowed(s.id):
+                        raise ValueError("Mac app access was revoked.")
+                    if permissions.read()["apps"].get(target) == "block":
+                        raise ValueError(f"{target} is blocked in Computer Use settings.")
+                    return
                 browser_requests.ask(s.id, action, target, check, pump)
-                if action == "app" and permissions.read()["apps"].get(target) == "block":
-                    raise ValueError(f"{target} is blocked in Computer Use settings.")
 
             access = self.access()
+            key = self.headers.get("X-Reflexio-Connection", "")
+            scheme = self.scheme()
+            grant = devices.computer_grant(scheme, key, viewer)
+
+            def authorized():
+                return access.administer or (
+                    grant is not None and devices.computer_grant(scheme, key, viewer) is grant
+                )
+
+            def report_wait(waiting):
+                with activity_lock:
+                    if waiting:
+                        frames.pop(s.id, None)
+                        waiting_unlock.add(s.id)
+                    else:
+                        waiting_unlock.discard(s.id)
+                if waiting and push and authorized() and devices.phone_push(key) == push:
+                    apple_push.send(push, unlock=True)
+
+            desktop = DesktopWait(authorized, report_wait)
+            apps = mac_apps and authorized()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
             capabilities = Capabilities(
                 phone_time=phone_time
@@ -1141,7 +1288,12 @@ def serve(
                 else "",
                 html_preview=True,
                 live=live,
-                steering=Steering() if access.administer and self.local() else None,
+                voice_task=handlers[mode](nonce) if voice_task else None,
+                spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
+                companion=permissions if companion else None,
+                steering=Steering()
+                if not voice_task and access.administer and self.local()
+                else None,
                 show_frame=show_frame,
                 browser_prompt=request_access,
                 paired_chrome=chrome,
@@ -1152,7 +1304,8 @@ def serve(
                 if access.administer and host_commands and terminal_mode != "workspace"
                 else None,
                 review_host=access.administer and terminal_mode == "review",
-                app_access=access.administer and mac_apps,
+                app_access=apps,
+                before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
                 interface_commands=access.administer,
                 notifications=access.administer and alert_host,
@@ -1161,7 +1314,6 @@ def serve(
                 chat_recall=access.workspace,
             )
 
-            key = self.headers.get("X-Reflexio-Connection", "")
             push = (
                 devices.phone_push(key)
                 if capabilities.phone_time and self.scheme() == "https"
@@ -1234,8 +1386,18 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
+            mac_settings = {"mac_all", "mac_preview", "clear_sessions"}.intersection(args)
+            if mac_settings:
+                if group != "apps" or not mac_apps or len(args) != 2:
+                    raise ValueError()
+                setting = mac_settings.pop()
+                permissions.configure_mac(setting, args[setting])
             if group == "personal" and personal_host:
-                if "provider" in args:
+                if "revoke_gmail" in args:
+                    if len(args) != 2 or not isinstance(args["revoke_gmail"], str):
+                        raise ValueError()
+                    permissions.revoke_gmail(args["revoke_gmail"])
+                elif "provider" in args:
                     source = args["source"]
                     options = (
                         personal.settings(mac_host)["sources"].get(source, {}).get("options", [])
@@ -1260,6 +1422,10 @@ def serve(
                 {
                     "rules": rules[group],
                     "apps": list(installed_apps()) if group == "apps" else [],
+                    "rememberable": SUPPORTED_APPS if group == "apps" else [],
+                    "mac_all": rules.get("mac_all", False),
+                    "mac_preview": rules.get("mac_preview", False),
+                    "has_sessions": bool(rules.get("mac_sessions")),
                     "browser_default": rules["browser_default"],
                 },
             )
@@ -1493,6 +1659,33 @@ def serve(
                 return self.reply(404, {})
             self.reply(200, s.id)
 
+        def transcribe_recording(self, size: int):
+            from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
+
+            if not 0 < size <= MAX_BYTES or size % 2:
+                return self.reply(413, {"error": "Record up to two minutes at a time."})
+            try:
+                pcm = self.rfile.read(size)
+                if self.local() and mac_apps and self.headers.get("X-Reflexio-Voice") == "live":
+                    transcript = transcribe(pcm, live=True)
+                elif self.headers.get("X-Reflexio-Voice") == "preview":
+                    transcript = transcribe(pcm, preview=True)
+                elif hints := self.headers.get("X-Reflexio-Terms"):
+                    transcript = transcribe(pcm, hints=hints[:160].split(",")[:6])
+                else:
+                    transcript = transcribe(pcm)
+            except BlockingIOError as exc:
+                return self.reply(409, {"error": str(exc)})
+            except Exception:
+                return self.reply(
+                    503,
+                    {
+                        "error": "Local transcription failed. "
+                        "The first recording needs a speech model download."
+                    },
+                )
+            return self.reply(200, {"text": transcript})
+
         def do_POST(self):
             nonlocal shutdown_action
             if (
@@ -1534,32 +1727,23 @@ def serve(
                 if self.path in HOST_ONLY_POSTS and not self.access().administer:
                     return self.reply(403, {"error": "Manage these settings on the host laptop."})
                 if self.path == "/dictation":
-                    from reflexio_agent.interfaces.dictation import MAX_BYTES, transcribe
-
-                    if not 0 < size <= MAX_BYTES or size % 2:
-                        return self.reply(413, {"error": "Record up to two minutes at a time."})
-                    try:
-                        pcm = self.rfile.read(size)
-                        if (
-                            self.local()
-                            and mac_apps
-                            and self.headers.get("X-Reflexio-Voice") == "live"
-                        ):
-                            transcript = transcribe(pcm, live=True)
-                        else:
-                            transcript = transcribe(pcm)
-                    except BlockingIOError as exc:
-                        return self.reply(409, {"error": str(exc)})
-                    except Exception:
-                        return self.reply(
-                            503,
-                            {
-                                "error": "Local transcription failed. "
-                                "The first recording needs a speech model download."
-                            },
-                        )
-                    return self.reply(200, {"text": transcript})
+                    return self.transcribe_recording(size)
                 args, document_size = self.read_post_body(size)
+                if self.path == "/dictation-settings":
+                    from reflexio_agent.interfaces.dictation import configure as set_dictation
+
+                    try:
+                        return self.reply(200, set_dictation(args))
+                    except ValueError as exc:
+                        return self.reply(400, {"error": str(exc)})
+                if self.path == "/dictation-prepare":
+                    from reflexio_agent.interfaces.dictation import prepare
+
+                    try:
+                        prepare()
+                    except Exception:
+                        return self.reply(503, {"error": "Check your local speech model in Voice."})
+                    return self.reply(200, {})
                 if self.path == "/window-share":
                     if not self.local() or not mac_apps:
                         return self.reply(403, {})
@@ -1572,6 +1756,12 @@ def serve(
                     return self.reply(200, result)
                 if self.path == "/interfaces":
                     return self.manage_interface(args)
+                if self.path == "/context-diagnostics":
+                    try:
+                        enabled = context_diagnostics(args.get("enabled"))
+                    except Exception:
+                        return self.reply(409, {})
+                    return self.reply(200, {"enabled": enabled})
                 if self.path == "/keep-awake":
                     return self.set_awake(args["mode"])
                 if self.path == "/iphone-push":
@@ -1586,6 +1776,11 @@ def serve(
                     return self.reply(200, sharing_status())
                 if self.path == "/watch":
                     return self.reply(200, watch.handle(args["action"]))
+                if self.path == "/device-computer":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    devices.set_computer(args["code"], args["enabled"])
+                    return self.reply(200, {})
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})

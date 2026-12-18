@@ -28,10 +28,11 @@ after(() => {
 
 // Load the actual CommonJS entry with a private stdin and an in-memory Electron app.
 // Keeping these boundaries local allows each test to start with a fresh main process.
-async function start(url, { platform = "linux", failWindow = false, failPicker = false, notify = true } = {}) {
+async function start(url, { platform = "linux", reflexioLauncher, failWindow = false, failPicker = false, notify = true } = {}) {
   const windows = [], views = [], notifications = [];
   let startup;
   const app = Object.assign(new EventEmitter(), {
+    reflexioLauncher,
     getLocaleCountryCode: () => "US",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
@@ -541,6 +542,13 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
   win.isVisible = win.isFocused = () => true;
   assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
+  win.getBounds = () => ({x:200, y:10, width:400, height:420});
+  assert.equal(await invoke(event, "avoid", [0, 0, 500, 600]), true);
+  assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments[0], {x:500, y:10, width:400, height:420});
+  assert.equal(await invoke(event, "avoid", [0, 0, 900, 800]), false);
+  assert.equal(await invoke(event, "avoid", [0, 0, 180, 120]), true);
+  assert.equal(await invoke(event, "avoid", []), false);
+  win.getBounds = () => bounds;
   assert.equal(await invoke(event, "point", -100, 60), true);
   const tip = windows.at(-1);
   assert.equal(tip.options.focusable, false);
@@ -548,6 +556,22 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(tip.setPosition.mock.calls[0].arguments, [-129, 31]);
   await invoke(event, "clear");
   assert.equal(tip.destroy.mock.calls.length, 1);
+  assert.equal(await invoke(event, "voice", "bad"), false);
+  assert.equal(await invoke(event, "voice", "listening"), true);
+  const bubble = windows.at(-1);
+  assert.equal(bubble.options.transparent, true);
+  assert.equal(bubble.options.frame, false);
+  assert.equal(bubble.options.webPreferences.sandbox, true);
+  assert.equal(bubble.showInactive.mock.callCount(), 1);
+  assert.equal(await invoke(event, "voice", "working"), true);
+  assert.equal(await invoke(event, "voice", "speaking"), true);
+  assert.equal(bubble.webContents.insertCSS.mock.callCount(), 3);
+  assert.equal(navigate(bubble.webContents, "about:blank"), true);
+  assert.equal(bubble.destroy.mock.callCount(), 1);
+  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
+  await invoke(event, "voice", "listening");
+  await invoke(event, "voice", "off");
+  assert.equal(windows.at(-1).destroy.mock.callCount(), 1);
   let file;
   execFile.mock.mockImplementation((cmd, args, options, done) => {
     assert.equal(cmd, "/usr/sbin/screencapture");
@@ -562,6 +586,19 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "capture"), null);
   assert.equal(await invoke(event, "close"), true);
   assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
+  const sizes = win.setBounds.mock.callCount();
+  assert.equal(await invoke(event, "voice", "starting"), true);
+  const direct = windows.at(-1);
+  assert.equal(direct.options.width, 144);
+  assert.equal(direct.options.transparent, true);
+  assert.match(decodeURIComponent(direct.webContents.getURL()), /aria-label="Return to chat"/);
+  assert.equal(await invoke(event, "voice", "listening"), true);
+  const shows = win.show.mock.callCount();
+  const messages = sender.send.mock.callCount();
+  direct.emit("closed");
+  assert.deepEqual(sender.send.mock.calls[messages].arguments, ["reflexio:companion-hidden"]);
+  assert.equal(win.show.mock.callCount(), shows + 1);
+  assert.equal(win.setBounds.mock.callCount(), sizes);
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();
@@ -586,4 +623,114 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.ok(!registeredKeys.has(key));
   win.emit("closed");
   assert.ok(!handlers.has("reflexio:companion"));
+});
+
+test("Mac insertion requires an opted-in shortcut, an editable target and native confirmation", async () => {
+  const {windows:[win], handlers, registeredKeys, execFile, dialog} = await start(launch, {platform:"darwin"});
+  const frame = win.webContents.mainFrame;
+  const event = {sender:win.webContents, senderFrame:frame};
+  const insert = handlers.get("reflexio:insert");
+  assert.equal(await insert({...event, senderFrame:{}}, "enable", true), false);
+  assert.equal(await insert(event, "insert", "unbound"), false);
+  win.isFocused = () => false;
+  const key = "Alt+Shift+R";
+  assert.equal(handlers.get("reflexio:dictation-shortcut")(event, key), true);
+  const child = {stdout:new EventEmitter(),stdin:new EventEmitter(),kill:mock.fn()};
+  const press = registeredKeys.get(key);
+  let inserted;
+  execFile.mock.mockImplementation((file, args, options, done) => {
+    assert.equal(file, "/usr/bin/osascript");
+    assert.ok(options.timeout);
+    child.stdin.end = text => { inserted = text; done(null); };
+    setImmediate(() => child.stdout.emit("data", '"TextEdit"\n'));
+    return child;
+  });
+  await insert(event, "enable", true);
+  await press();
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
+  await insert(event, "recording", true);
+  const captures = execFile.mock.callCount();
+  await new Promise(resolve => setTimeout(resolve, 610));
+  await press();
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation",undefined]);
+  assert.equal(execFile.mock.callCount(), captures);
+  assert.equal(child.kill.mock.callCount(), 0);
+  await insert(event, "recording", false);
+  dialog.showMessageBox = async () => ({response:1});
+  assert.equal(await insert(event, "insert", "hold"), false);
+  assert.equal(inserted, undefined);
+  assert.equal(child.kill.mock.callCount(), 1);
+  assert.equal(await insert(event, "insert", "stale"), false);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  await press();
+  assert.equal(execFile.mock.callCount(), captures + 1);
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:toggle-dictation","TextEdit"]);
+  dialog.showMessageBox = async () => ({response:0});
+  assert.equal(await insert(event, "insert", "reviewed"), true);
+  assert.equal(inserted, "reviewed");
+  assert.equal(await insert(event, "insert", "duplicate"), false);
+  assert.equal(await insert(event, "cancel"), true);
+  await new Promise(resolve => setTimeout(resolve, 610));
+  const pending = press();
+  await insert(event,"enable",false);
+  await pending;
+  assert.equal(await insert(event, "insert", "late"), false);
+  assert.equal(inserted, "reviewed");
+  win.emit("closed");
+  assert.ok(!handlers.has("reflexio:insert"));
+});
+test("only the local packaged main frame can manage automatic updates", async () => {
+  const automaticUpdates = mock.fn(value => value ?? true);
+  const { windows: [win], handlers, load, contextBridge, ipcRenderer } = await start(launch, {
+    platform: "darwin", reflexioLauncher: { start: () => launch, attach() {}, automaticUpdates },
+  });
+  const sender = win.webContents;
+  const event = { sender, senderFrame: sender.mainFrame };
+  const channel = "reflexio:updates";
+  const preference = handlers.get(channel);
+  assert.throws(() => preference({ ...event, senderFrame: {} }, false));
+  assert.throws(() => preference(event, "false"));
+  await sender.loadURL("http://192.168.1.2:8765/?client=desktop#" + chatKey);
+  assert.throws(() => preference(event, false));
+  assert.equal(automaticUpdates.mock.callCount(), 0);
+  await sender.loadURL(target);
+  assert.equal(preference(event), true);
+  assert.equal(preference(event, false), false);
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioUpdates");
+  bridge.automatic(true);
+  assert.deepEqual(ipcRenderer.invoke.mock.calls.at(-1).arguments, [channel, true]);
+  const change = mock.fn();
+  bridge.onChange(change);
+  ipcRenderer.emit("reflexio:updates-changed");
+  assert.equal(change.mock.callCount(), 1);
+  win.emit("closed");
+  assert.equal(handlers.has(channel), false);
+});
+
+test("global voice chat is independent of dictation and never captures another app", async () => {
+  const {windows:[win], handlers, registeredKeys, execFile, contextBridge, ipcRenderer, load} =
+    await start(launch, {platform:"darwin"});
+  const event = {sender:win.webContents, senderFrame:win.webContents.mainFrame};
+  load(win.options.webPreferences.preload);
+  const [, bridge] = contextBridge.exposeInMainWorld.mock.calls.map(call => call.arguments)
+    .find(([name]) => name === "reflexioShortcuts");
+  ipcRenderer.invoke.mock.mockImplementation((channel, ...args) => handlers.get(channel)(event, ...args));
+  const key = "CommandOrControl+Shift+K";
+  assert.equal(await bridge.setDictation("Alt+Shift+D"), true);
+  assert.equal(await bridge.setVoiceChat(key), true);
+  await handlers.get("reflexio:insert")(event, "enable", true);
+  win.isFocused = () => false;
+  const before = execFile.mock.callCount();
+  registeredKeys.get(key)();
+  const calls = win.webContents.send.mock.calls.length;
+  assert.deepEqual(win.webContents.send.mock.calls.at(-1).arguments, ["reflexio:voice-chat"]);
+  registeredKeys.get(key)();
+  assert.equal(win.webContents.send.mock.calls.length, calls);
+  assert.equal(execFile.mock.callCount(), before);
+  assert.equal(await bridge.setVoiceChat(""), true);
+  assert.deepEqual([...registeredKeys.keys()], ["Alt+Shift+D"]);
+  win.emit("closed");
+  assert.equal(registeredKeys.size, 0);
 });

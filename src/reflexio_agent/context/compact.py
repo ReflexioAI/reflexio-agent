@@ -3,7 +3,7 @@
 import json
 from itertools import groupby
 
-from reflexio_agent.context.budget import tokens
+from reflexio_agent.context.budget import cost, tokens
 from reflexio_agent.context.related import terms
 from reflexio_agent.conversation_learning import ATTACHED
 from reflexio_agent.core.sessions import conversation_role
@@ -160,7 +160,7 @@ class Results:
             tool = json.loads(action["content"])["tool"]
             duplicate = pressure >= 60 and raw in seen
             ref = seen.setdefault(raw, f"r{index}")
-            size = tokens(text) + tokens(action["content"]) + 12
+            size = tokens(text) + cost(action) + 6
             if (
                 not duplicate
                 and size <= space
@@ -187,5 +187,5 @@ class Results:
                 observation,
                 content=brief if isinstance(body, str) else [dict(body[0], text=brief), *body[1:]],
             )
-            space -= tokens(brief) + 40
+            space -= tokens(brief) + 40 + tokens(action.get("reasoning_content", ""))
         return list(filter(None, messages)), offloaded, receipts[::-1]

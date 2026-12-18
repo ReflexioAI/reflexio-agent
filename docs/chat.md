@@ -1,47 +1,31 @@
 # Using chat
 
-[Search Gmail and edit an email draft in chat](gmail.md)
+[Pair a device](#open-the-same-agent-on-a-phone-or-another-laptop) · [Voice and models](#model-effort-and-dictation) · [Search](#search) · [Files](#attach-files) · [Browser](#use-a-website) · [Personal data](#personal-data)
 
 ## Desktop app
 
-Start the service on the machine where you want the agent to work:
-
-```sh
-reflexio-agent service start
-```
-
-Then open `reflexio-agent desktop` in another terminal. The desktop client connects to the local service automatically. If it cannot find a live local service, **Connect to an agent** lets you find nearby agents or enter the host address and six-digit pairing code. Click the computer icon beside the chat title to see the host and connection status, then choose **Switch agent** to connect elsewhere. The host owns conversations, tools and ongoing tasks. Closing the desktop client leaves the service running. Press Ctrl+C in the service terminal to stop it. Use `reflexio-agent service start --demo` to try offline chat.
-
-On macOS and Linux, the desktop client downloads and verifies Electron on first launch. On Linux it can also open in the system browser.
+Follow the [quickstart](../README.md) to start a local service. The CLI
+desktop launcher downloads and verifies Electron on first use. On Linux
+it can also open the browser. Use the computer icon beside the chat title
+to verify the host or **Switch agent**. Conversations and running work stay
+on the original host.
 
 ### Desktop notifications
 
-On macOS, allow notifications in **System Settings → Notifications → Reflexio Agent**.
-On Linux, the desktop's notification service shows them, as in GNOME or KDE
-Plasma. Keep Reflexio Desktop open or minimized and connected to the service.
-On the host computer, use **Settings → Notifications** to test delivery, change
-sound and previews, and review the last 30 alerts. Previews are off by default.
-Enabling them can show task results and reminders on the lock screen.
+Keep the desktop client running and connected. Test alerts under **Settings →
+Notifications**. On Mac, allow Reflexio Agent in System Settings. Linux uses
+the desktop notification service. Enabling previews can expose content on
+the lock screen.
 
-- **Morning brief** summarizes due and overdue items from your
-  local Tasks folder when quiet hours end. Empty days stay silent.
-- **Check-ins** group newly due tasks into one alert per scan, with no daily
-  maximum. The desktop checks the list every 30 minutes and sooner for known
-  deadlines. A morning brief covers tasks already due. Tasks due later can
-  still alert at their scheduled time. An unchanged deadline does not trigger
-  another check-in. Both features skip completed tasks and Reflexio assignments.
-- **Your tasks** alerts you when a desktop chat finishes, stops or needs approval.
-  By default these stay silent while you are viewing that conversation.
-- **Reminders and watches** lets you ask in local chat, “Remind me to stretch
-  every day at 3 PM” or “Watch public pull requests in owner/repo hourly.”
-  Enable the proposed watch in Settings to start contacting GitHub. The first
-  successful read sets a baseline. Subsequent checks compare the 30 most
-  recently updated open PRs. Pause or remove schedules here.
+| Alert | When it appears |
+| --- | --- |
+| Morning brief | Due and overdue personal tasks at the end of quiet hours. Empty days stay silent. |
+| Check-ins | Newly due tasks, grouped per check. Completed tasks and delegated work are excluded. |
+| Your tasks | Chat finishes, stops or needs approval. Normally silent while viewing that conversation. |
+| Reminders and watches | Scheduled reminders bypass quiet hours. Enable proposed GitHub watches in Settings. The first successful check establishes a baseline. |
 
-Quiet hours run from 10 PM to 8 AM in the host's local time by default. Scheduled
-reminders bypass quiet hours. Other alerts wait and multiple updates are grouped.
-Missed repeats collapse to one when you reopen the app. Paired desktops retain
-generic task alerts. Closing the app pauses checks and delivery.
+Quiet hours default to 10 PM–8 AM on the host. Deferred notifications are
+grouped. Missed repeats collapse to one when the app reopens.
 
 ### Keep Mac awake
 
@@ -67,57 +51,56 @@ A separate terminal CLI session does not trigger **While working**.
 
 ### Permissions
 
-Open **Settings → Permissions** on the host. Each permission has one action.
-**Request access** shows a prompt or opens the system pane for a manual grant.
-Once access is granted, **Open settings** lets you manage it.
+Use **Settings → Permissions** on the host to request or review access.
+On Linux, testing the microphone briefly opens it. Check browser and
+system sound permissions if recording fails.
 
-On Linux, microphone access is checked through the client. Requesting access
-briefly opens the microphone and immediately releases it. **Open settings**
-takes you to Voice for input selection or Notifications for desktop alerts.
-Browser and Linux sound settings can also block access.
+On Mac, check the app named in the permission row. When a terminal starts
+the service, granting access to that terminal can affect every command it
+launches. After changing Full Disk Access, reopen the terminal and restart
+the service. Microphone and notification permissions belong to the client.
 
-#### macOS permissions
+For **Local network**, choose **Open settings** and check **Privacy & Security →
+Local Network**. The **Managed by macOS** badge stays the same with the switch
+on or off. If the listed app is missing, try connecting to a local device
+from Reflexio so macOS can ask for access.
 
-macOS grants privacy access to the app that started a process, not to Reflexio itself. When you run `reflexio-agent service start` in Terminal, Wave or another terminal app, the service and its host commands use that app’s access. The desktop app uses the access of the terminal that ran `reflexio-agent desktop`. Reflexio asks only when a feature needs access.
+If **Accessibility · Reflexio Agent** shows **Denied** while the switch is on,
+macOS may have saved access for an older build. Remove the entry from the
+Accessibility list (called **Device Control and Data Access** on some Macs),
+add **Reflexio Agent** from Applications, enable it and click **Refresh**.
+If it still shows **Denied**, quit and reopen Reflexio to restart its local service.
+This removes only the permission entry. It keeps the app and your chats.
 
-Each service permission shows the responsible app beside its name. For example, **Full Disk Access · Wave** reports whether a service started from Wave can read protected files. Enabling Reflexio Agent.app separately does not change that check. Only grant access if you need it, as it applies to other commands launched from that app too. Microphone and notification rows refer to the desktop client.
+## Open the same agent on a phone or another laptop
 
-| Access | Used for | Status | Action |
-| --- | --- | --- | --- |
-| Microphone (desktop app only) | Dictation | Reported by macOS | **Request access** or **Open settings** |
-| Automation for Reminders | Optional Apple automation, independent of Tasks | Reported while Reminders is open | **Request access** shows the prompt. After a denial it opens System Settings |
-| Local network | LAN sharing from the service and local devices such as a home hub | Not reported by macOS | **Request access** sends one multicast DNS packet so macOS can ask, then switches to **Open settings** |
-| Full Disk Access | Host commands and notes folders in protected locations | Reported by macOS | **Request access** opens the system pane |
-| Notifications (desktop app only) | Task alerts | Not reported | **Open settings** |
+Keep the host awake and both devices on the same trusted private network.
+HTTP exposes messages and credentials on the network. Prefer HTTPS for
+sensitive work. Pairing shares history, including content previously quoted
+from private sources.
 
-Status updates when you return to the window or choose **Refresh**. After you grant Full Disk Access, quit and reopen the terminal app, then restart the service. Agent discovery in the desktop app uses the access of the terminal that ran `reflexio-agent desktop`. The page is hidden on paired devices.
+**Installed Mac app**
 
-### Open the same agent on a phone or another laptop
+1. In **Settings → Devices**, enable **Allow connections on local network**.
+   This persists across restarts. Turn it off before joining an untrusted network.
+2. Scan the QR code with the iPhone app or phone camera. Confirm the matching
+   number. Keep the single-use invitation private. It expires after five minutes.
+3. For manual pairing, enter the host address and **Manual pairing code**.
+   A bare address uses HTTP. Regenerating the code invalidates unused
+   invitations. **Disconnect** ends a pairing. Disabling sharing ends them all.
 
-Connect both devices to the same trusted Wi-Fi. Keep your Mac awake and the app running.
+**Terminal service**
 
-**Installed Mac app** — Open **Settings → Devices** on the Mac. Turn on **Allow connections on local network**. Allow local network access if macOS asks. This shares over unencrypted HTTP and stays enabled across app restarts, including on other private networks. Turn it off before joining a network you don't trust.
+Stop a local-only service first. Run `reflexio-agent service start` and open
+the **Same network** address on the other device. Enter the six-digit
+**Pair code**. Use `--lan` to require sharing. If the address is missing,
+check the host firewall, Wi-Fi address and guest network isolation.
 
-1. For the app, tap **Scan QR code** in Reflexio on iPhone. For the browser, use the phone camera. Both work on the same local Wi-Fi without a public website. Allow camera and local network access when prompted.
-2. Check the **QR confirmation** number beside the QR image and tap **Confirm** on the phone. Each QR contains a private single-use invitation valid for five minutes. Keep the image private. Reopen Devices to refresh it immediately after use or expiry.
-   For manual pairing, type an address such as `192.168.1.10:8765` in the app or Switch agent, then enter the separate **Manual pairing code**. A bare address uses HTTP. For a trusted HTTPS server, include `https://` in the iPhone app or browser. Regenerating the code invalidates outstanding QR invitations and the previous manual code. Already paired clients stay connected.
-3. **Revoke access** removes workspace privileges. **Disconnect** ends that pairing and rotates the code. Turning sharing off closes the listeners and ends all pairings. After a restart, check the current address and pair again.
+![Host address and manual pairing code](images/pair-device.webp)
 
-**Separately started service** — The service controls sharing when the Mac app attaches to it. To use the app switch, stop that service and reopen the app. To share from the command line, run
-
-```sh
-reflexio-agent service start
-```
-
-Both addresses open the same agent. Use **Open on this computer** in a browser on the host laptop. On your phone or another laptop, open the **Same network** URL and enter the six digits shown beside **Pair code**. In the desktop app, open the **Agent URL** dropdown to see agents on the local network. Select one or enter its address manually if multicast is unavailable. If several links appear, choose the one matching the host’s Wi-Fi IPv4 address. Both devices can open the same conversations from Sessions. If sharing is unavailable, the service continues locally. Use `--lan` to require network sharing at startup. Keep the host awake and the app running. Stopping the service ends sharing and the next launch generates a new code.
-
-Pairing grants access to your conversations, agent tools, and the usage bar for configured providers. Local desktop and terminal sessions require no pairing code. For local web chat, open the printed link with its eight-character launch code. The code changes when the service restarts. LAN chat uses unencrypted HTTP, so use it only on a trusted private network. Manage provider credentials on the host. For microphone dictation on your phone, use the HTTPS setup below. If the link will not open, allow incoming connections in the host firewall and check whether guest Wi-Fi isolates devices. Launch with `--local-only` for laptop-only access.
-
-On the computer running Reflexio, open **Settings → Devices** to see recently
-active desktop and browser clients. Each row shows the app or browser,
-operating system when available, whether the client is local or paired, and
-when it was last seen. Separate browsers can appear as separate entries on the
-same physical device. The list resets when the service restarts.
+A separately started service controls its own sharing, even when the Mac
+app connects to it. Stop that service and reopen the app to use the app’s
+switch. After a restart, use the new links and codes.
 
 ### Workspace access
 
@@ -132,6 +115,27 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | Paired | Shared chat and dashboard. Optional limited Tasks access when the host enables sharing in Settings → Tasks. |
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
 | Host | Also manage devices, AI credentials, the Notes folder, automation and server permissions. |
+
+### Control Mac apps from a trusted device
+
+Connect over trusted HTTPS. On the Mac, match the device code in **Settings →
+Devices**, grant workspace access, then choose **Allow Computer Use** and
+confirm the code. On the phone choose **Check again**. The role now includes
+**Computer Use**. Only grant this to devices you trust to read and operate
+your apps. Model results may appear in shared chat history. Approve any new
+Mac app access on the host. The phone cannot change those permissions.
+
+Choose **Revoke Computer Use** to remove just this grant. Disconnecting,
+revoking workspace access or restarting the service also clears it. Plain
+HTTP and the separate Watch voice pilot do not grant Mac app control.
+
+When the Mac is locked, a new isolated browser can run without a window.
+Manual sign-in still requires a visible browser. Approved commands and files
+retain their own access rules. Native work waits up to 30 minutes in the
+current turn. Keep the service awake and unlock the Mac to continue, or use
+**Stop** to cancel. The chat shows the wait. Configured iPhone push alerts
+follow notification preferences and quiet hours. Shared windows must be
+selected again after a lock. A restart ends any waiting turn.
 
 Use **Revoke access** on the host to remove full workspace access for future
 requests. The client stays paired. Work already started or scheduled continues.
@@ -163,48 +167,47 @@ open "$(mkcert -CAROOT)"
 
 The HTTPS listener uses port 8766 by default. Use `--https-port` to change it. If the Wi-Fi IP changes, issue a new `wifi.pem` and key for the new address with the same mkcert root and restart the service. The ordinary HTTP link still works with its own pairing code.
 
-### Model, effort and dictation
+## Model, effort and dictation
 
-Type `/model`, search for **Choose model**, or open **Agent details** beside the chat title. On desktop, hover over the header or use Tab to reveal the details button. Select a model and, when available, a reasoning effort. For a custom OpenAI-compatible endpoint, enter its model ID.
+Type `/model` or open **Agent details**. Select a model and supported effort.
+For custom OpenAI-compatible endpoints, supply the model ID. Switching
+accounts can send history to another provider. Only the host can switch providers.
 
 - **Next message** applies once, including a retry. A failed submission keeps your choice. Reloading clears it.
 - **This chat** remembers your choice in this browser. Select **Use default** to clear it.
 - **Default for all chats** saves the host preference. You can also set it in **Settings → AI providers**. Explicit chat choices take precedence.
 
-Standalone requests such as “Use high reasoning effort for this analysis” and “Switch to Claude for this conversation” open the same dialog. Check the destination and choose **Save**. Switching providers can send chat history to the chosen provider. Only the host can switch between saved providers. **Undo** reverses the change before you send.
+### Voice input
 
-Click the microphone icon in an empty message box or find **Start recording** in Search with an existing draft, allow microphone access, and speak. The voice bar shows the microphone level. Choose **Stop and transcribe** to review the text, or **Cancel dictation** to keep your original draft. reflexio agent adds the transcript to the draft for editing before you send. Recordings stop automatically after two minutes. Transcription runs locally with Whisper. First use downloads the multilingual speech model and caches it for offline use.
+| Method | What happens |
+| --- | --- |
+| Composer microphone | **Stop and transcribe** adds the final transcript for review. Cancel preserves the existing draft. Live previews may change. |
+| Desktop shortcut | Set **Dictate to Reflexio** under **Keyboard shortcuts**. Press again to send. Existing drafts, attachments, active replies and the two-minute limit stop for review. |
+| Mac insertion | Enable **Dictate into other apps** under **Voice**. Confirm the destination. If Accessibility is unavailable or focus changes, recover the text in the draft. |
+| Phone | Use keyboard dictation or [trusted HTTPS](#iphone-dictation-over-wi-fi) for the chat microphone. |
 
-When Reflexio Desktop is connected to the agent on this computer, open **Settings → Keyboard shortcuts** and choose a key combination for **Dictate to Reflexio**. Press it while the app is open to bring the current chat forward and start recording, even from another app. Press it again or choose **Stop and send** to send the transcription. On Linux the recorder names the Windows logo key **Super**, and a Wayland desktop may ask you to allow the shortcut. If you have an existing draft, an attachment, or an active reply, the transcript stays in the composer for review. If a recording reaches the two-minute limit, review and send the transcript from the composer.
+Audio from the chat microphone is transcribed on the host. The model downloads
+on first use. Supported Apple Silicon hosts with MLX default to Qwen3-ASR 1.7B,
+others to Whisper Base. Under **Settings → Voice**, choose the model,
+language, cleanup and vocabulary. Preferred spellings are hints shared across
+the host’s clients. Choose **Verbatim** to skip cleanup. For hands-free
+conversation and screen sharing, see [Mac Companion](companion.md).
 
 ## Search
 
-**Continuing a subject across chats.** Mention a Japan hotel preference in
-a work chat and later ask “Which hotels would fit my Japan trip?” Reflexio
-can use saved knowledge first and choose to search other chats for missing
-details. You can change subjects freely. The model decides when to search
-and can miss a match. Ask it to check earlier chats if needed.
+Use Cmd/Ctrl+K to search across the app and Cmd/Ctrl+F to find text in a chat.
+Search starts in the current section on Settings, Tasks or Notes.
 
-The agent can search earlier messages in the current chat, other active chats,
-or both (the default). It checks up to 50 other recent chats, reading the last
-256 KiB of each journal. It matches keywords in short passages from completed
-user messages. It skips archived and deleted chats, attachment turns, tool
-outputs and assistant replies. Up to four matching passages and their source
-IDs and times go to the current AI provider, which may differ from the one
-used in the original chat. The tool log records source IDs. The reply may
-quote what it found.
+**Automatic recall** can send matching passages from earlier user messages
+to the current provider. This can include other active chats originally
+held with another provider. Archived chats, attachment turns, tool output
+and assistant replies are excluded from this search.
 
 Available in local and full workspace chats. Set `chat_recall: false` in
 the host's `config.yaml` to disable the tool. This leaves saved memory and
 manual chat search available. The current conversation still provides
-[working context](context-management.md). Forgetting a memory leaves the original chat
+[working context](configuration.md#working-context). Forgetting a memory leaves the original chat
 intact. Archive that chat to exclude it from future searches by the agent.
-
-Press `/` outside a text field, use Cmd+K (Ctrl+K on Windows and Linux), or select the magnifying glass beside the sidebar toggle. In the message box, `/` still starts a chat command.
-
-Search opens with **Settings**, **Tasks** or **Notes** selected on those pages. **Sessions** opens **Chats**. Other pages start on **All**. Choose **All** to broaden a search without retyping. Notes results require workspace access and the Notes page. A chat matches when every word appears in its title or messages. Press Tab to show one section at a time, Up and Down to move, Enter to open, and Cmd+1 to Cmd+9 (Ctrl on Windows and Linux) to open a numbered row.
-
-Use **Cmd+F** (**Ctrl+F** on Windows and Linux) to find text in the current chat. On touchscreens, open the sidebar, tap the magnifying glass and choose **Find in this chat**. Press Enter or Shift+Enter to move through matches and Escape to return to the message box.
 
 ### Desktop keyboard shortcuts
 
@@ -227,7 +230,13 @@ In **Settings → Keyboard shortcuts**, search by action or key, or filter by Ch
 
 ## Attach files
 
-In desktop and web chat, paste one file into the composer, drop it onto the conversation, or find **Attach a file** in Search. Desktop also supports Cmd/Ctrl+Shift+U. On touch devices, tap the paperclip. Review the attachment, optionally add a message, then send. In terminal chat, drop a local file and look for **Attached**. If your terminal inserts a path as plain text, press Enter on the path alone to stage it. You can also use `/attach PATH`. Add an optional message and press Enter to send. Use `/detach` to remove it. Desktop and web chat accept PNG, JPEG and WebP images up to 20 MB and automatically resize larger files of up to 32 megapixels to fit the 1 MB sending limit. Terminal chat accepts images up to 1 MB. All three accept UTF-8 text files up to 16 KB and PDF or Word (.docx) files up to 10 MB. Copy an image in Chrome and paste it into desktop or web chat to attach it directly when the clipboard contains image data.
+
+| Client | How to attach one file | Image limit |
+| --- | --- | --- |
+| Desktop or web | Paste, drop or search for **Attach a file**. On touch devices use the paperclip. | PNG, JPEG or WebP up to 20 MB and 32 megapixels, resized to fit 1 MB |
+| Terminal | Use `/attach PATH` or drop a path. Check for **Attached**. Remove with `/detach`. | 1 MB |
+
+All clients accept UTF-8 text up to 16 KB and PDF or DOCX up to 10 MB.
 
 Reflexio extracts document text on the agent host and sends the extracted text to the selected AI provider. PDF extracts include page labels, and long files may return a marked excerpt. Image-only scans need a text layer. Stop or Ctrl-C requests cancellation at the next execution boundary.
 
@@ -255,15 +264,20 @@ On the host or a connection with full workspace access, select **Undo** beside *
 
 ## Chat titles
 
-Automatic chat titles summarize a short excerpt of the conversation using a lightweight model. The OpenAI API and ChatGPT sign-in use GPT-6 Luna at low effort, and Anthropic uses Claude Haiku 5.5. After a reply in an untitled chat, the agent can make one title request outside the configured budget for replies and memory extraction. In desktop and web chat, you can continue chatting while the title is generated. If naming fails, a later reply can supply the title. Custom OpenAI-compatible endpoints can set `title_model` in config.yaml to a low-cost model they serve. Until a title is available, the sidebar uses a local excerpt. Renaming a chat keeps your chosen title in the sidebar and chat header.
 
-[Back to the quickstart](../README.md)
+Reflexio displays a local excerpt until a title is available. Where supported,
+a separate provider request summarizes a short conversation excerpt. Kimi
+connections skip this step. Set `title_model` for a compatible custom endpoint.
+Renaming the conversation keeps your choice.
 
-### Use a website
+## Use a website
+
+For signed-in tabs, see [Connect Chrome](tools-and-memory.md#browser-access).
+For Gmail searches and draft cards, see [Gmail in chat](gmail.md).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
-On a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
+In isolated browsing mode on a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
 
 ### Watch a task in chat
 
@@ -276,15 +290,11 @@ ends or control passes to you.
   artifacts keep their existing retention policy.
 - Paired Chrome shows the task tab on the host only. Pages with embedded frames,
   pages changing during capture, and oversized captures can skip the preview.
-- On Mac, choose **Allow once with window preview** for a supported Computer Use
-  action, including in Notion. This requires Screen Recording permission and a
-  visible, uniquely identifiable window. **Allow once** skips this extra capture.
+- On Mac, turn on **Settings → Computer Use → Show window previews** for
+  supported actions. Previews are off by default. They require Screen
+  Recording permission and a visible, uniquely identifiable window.
   An explicit screenshot request still shares the screenshot with the model.
   Extra preview images stay in memory on the host and are discarded at turn end.
-
-## Change the interface language
-
-Open **Settings → General → Language** in desktop or web chat. **Follow system language** is the default. It uses Spanish when the app or browser reports Spanish and English for other languages. Choose **English** or **Español** to override that choice for this client.
 
 ## Personal data
 

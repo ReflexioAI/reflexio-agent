@@ -26,86 +26,150 @@ async function signed() {
   }
 }
 
-function updates({app, autoUpdater, dialog, shell}, restart, verify = signed, request = fetch) {
+function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, changed, verify = signed, request = fetch) {
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
   const installed = app.getVersion();
-  const arch = process.arch === "x64" ? "x86_64" : process.arch;
-  let busy = false, manual = false, ready = "", notified = "";
+  const base = "Reflexio-Agent-" + (process.arch === "x64" ? "x86_64" : process.arch);
+  let panel, state, tag, notified, phase = "idle";
   const notify = message => dialog.showMessageBox({message, buttons: ["OK"]});
+
+  function render(title, detail, action, notes = false) {
+    state = {title, detail, action, notes};
+    panel?.webContents.send("update-state", state);
+  }
+
+  function show() {
+    if (!panel) {
+      const win = panel = new BrowserWindow({
+        width: 480, height: 228, resizable: false, fullscreenable: false,
+        title: "Reflexio Agent Update", show: false,
+        webPreferences: {preload: join(__dirname, "update-preload.cjs"), sandbox: true, contextIsolation: true},
+      });
+      win.on("closed", () => { panel = null; });
+      win.webContents.setWindowOpenHandler(() => ({action: "deny"}));
+      win.webContents.on("will-navigate", event => event.preventDefault());
+      win.webContents.ipc.on("update-action", (_, action) => {
+        if (panel !== win) return;
+        if (action === "details" && state.notes) return openRelease();
+        if (!state.action || action !== state.action) return;
+        if (action === "Update and Restart") download();
+        else if (action === "Restart Now") install();
+        else if (action === "Try Again") void check(true);
+        else if (action === "View Release") openRelease();
+        else win.close();
+      });
+      win.webContents.once("did-finish-load", () => {
+        win.webContents.send("update-state", state);
+        win.show();
+      });
+      void win.loadFile(join(__dirname, "update.html"));
+    } else {
+      if (panel.isMinimized()) panel.restore();
+      panel.show();
+      panel.focus();
+    }
+  }
+
+  function openRelease() {
+    void shell.openExternal(releases + "/tag/" + tag).catch(() => notify("Could not open GitHub. Check your default browser."));
+  }
   function failed() {
-    busy = false;
-    if (manual) void notify("Could not update Reflexio. Check your connection and try again later.");
+    const downloadFailed = phase === "downloading";
+    phase = "idle";
+    render(downloadFailed ? "Couldn’t download or verify the update" : "Couldn’t check for updates",
+      "You’re still using Reflexio " + installed + ". Check your connection and try again.", "Try Again", downloadFailed);
+    if (downloadFailed && !panel) show();
   }
-  function offer() {
-    if (dialog.showMessageBoxSync({
-      message: "Reflexio " + ready + " is ready",
-      detail: "Restart now or install when you next quit Reflexio.",
-      buttons: ["Restart and Update", "Later"], cancelId: 1,
-    }) === 0) restart();
+  function current() {
+    phase = "idle";
+    render("You’re up to date", "You’re using Reflexio " + installed + ". No newer stable version was found.", "Done");
   }
-  autoUpdater.on("error", failed);
-  autoUpdater.on("update-not-available", () => {
-    busy = false;
-    if (manual) void notify("Reflexio " + installed + " is up to date.");
+  function download() {
+    phase = "downloading";
+    render("Preparing update…", "Reflexio will restart automatically after updating to " + tag.slice(1) + ".");
+    try {
+      autoUpdater.setFeedURL({url: releases + "/download/" + tag + "/" + base + ".json", serverType: "json"});
+      autoUpdater.checkForUpdates();
+    } catch { failed(); }
+  }
+  function install() {
+    render("Restarting Reflexio…", "Applying version " + tag.slice(1) + ". Reflexio will reopen automatically. This may take a minute.");
+    restart();
+  }
+  function deferred(reason) {
+    render("Reflexio " + tag.slice(1) + " is ready", reason, "Restart Now", true);
+    if (!panel) show();
+  }
+  autoUpdater.on("error", () => { if (phase === "downloading") failed(); });
+  autoUpdater.on("update-not-available", () => { if (phase === "downloading") current(); });
+  autoUpdater.on("update-available", () => {
+    if (phase === "downloading") render("Downloading Reflexio " + tag.slice(1) + "…", "Reflexio will verify the update and restart automatically. Reopening may take a minute.");
   });
-  autoUpdater.on("update-downloaded", (_event, _notes, name) => {
-    busy = false;
-    ready = name || "update";
-    if (manual || !existsSync(disabled)) offer();
+  autoUpdater.on("update-downloaded", () => {
+    if (phase !== "downloading") return;
+    phase = "ready";
+    install();
   });
 
   async function check(interactive) {
-    if (!interactive && existsSync(disabled)) return;
-    if (ready) return interactive && offer();
-    if (busy) return interactive && notify("An update check or download is already in progress.");
-    busy = true;
-    manual = interactive;
+    if (phase !== "idle") {
+      if (interactive) show();
+      return;
+    }
+    if (!interactive && (panel || existsSync(disabled))) return;
+    phase = "checking";
+    render("Checking for updates…", "Currently installed: Reflexio " + installed);
+    if (interactive) show();
     try {
       const response = await request("https://api.github.com/repos/" + repo + "/releases/latest",
         {signal: AbortSignal.timeout(15000)});
       if (!response.ok && response.status !== 404) throw new Error();
       const release = response.ok ? await response.json() : null;
-      const tag = release?.tag_name || "";
+      tag = release?.tag_name || "";
       if (!tag.startsWith("v") || release.prerelease || release.draft || !newer(tag.slice(1), installed)) {
-        busy = false;
-        if (manual) await notify("Reflexio " + installed + " · No newer stable release found.");
+        current();
         return;
       }
       const has = name => release.assets.some(asset => asset.name === name);
-      const base = "Reflexio-Agent-" + arch;
-      const feed = base + ".json";
-      const native = has(feed) && has(base + ".zip") && await verify();
-      if (!manual && existsSync(disabled)) { busy = false; return; }
+      const native = has(base + ".json") && has(base + ".zip") && await verify();
+      const title = "Reflexio " + tag.slice(1) + " is available";
+      const detail = "You’re using version " + installed + ". ";
       if (native) {
-        autoUpdater.setFeedURL({url: releases + "/download/" + tag + "/" + feed, serverType: "json"});
-        autoUpdater.checkForUpdates();
-        return;
+        render(title, detail + "Reflexio will download the update and restart automatically.", "Update and Restart", true);
+      } else {
+        render(title, detail + "This build requires a manual update. Download the installer from GitHub, quit Reflexio and replace it in Applications.", "View Release");
       }
-      if (!manual && notified === tag) { busy = false; return; }
+      if (!interactive && !panel && notified !== tag && !existsSync(disabled)) show();
       notified = tag;
-      if (dialog.showMessageBoxSync({
-        message: "Reflexio " + tag.slice(1) + " is available",
-        detail: "This build requires a manual update. Download the Mac installer and replace Reflexio in Applications after quitting.",
-        buttons: ["View Release", "Later"], cancelId: 1,
-      }) === 0) await shell.openExternal(releases + "/tag/" + tag);
-      busy = false;
     } catch { failed(); }
+    finally { phase = "idle"; }
+  }
+  function manualCheck() {
+    if (panel) return show();
+    return check(true);
   }
   setTimeout(() => void check(false), 15000).unref();
   setInterval(() => void check(false), 6 * 3600000).unref();
-  return [
-    {label: "Check for Updates…", click: () => check(true)},
-    {label: "Automatic Updates", type: "checkbox", checked: !existsSync(disabled), click: item => {
+  function automatic(enabled) {
+    if (enabled === undefined) return !existsSync(disabled);
+    if (enabled) rmSync(disabled, {force:true});
+    else writeFileSync(disabled, "");
+    if (enabled) void check(false);
+    return enabled;
+  }
+  const checkbox = {
+    id: "automatic", label: "Automatic Updates", type: "checkbox", checked: automatic(),
+    click: item => {
       try {
-        if (item.checked) rmSync(disabled, {force:true});
-        else writeFileSync(disabled, "");
+        automatic(item.checked);
       } catch {
-        item.checked = !existsSync(disabled);
+        item.checked = automatic();
         return notify("Could not save the update preference.");
       }
-      if (item.checked) return check(false);
-    }},
-  ];
+      changed();
+    },
+  };
+  return {checkbox, manual: {label: "Check for Updates…", click: manualCheck}, automatic, deferred};
 }
 
 // Preserve Electron's standard menus, shortcuts and native macOS roles.

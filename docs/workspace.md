@@ -1,0 +1,124 @@
+# Tasks, notes and optional pages
+
+[Tasks](#tasks) · [Notes](#notes) · [Remove or restore pages](#optional-pages)
+
+The host owns the files. Pairing shares conversations. Grant
+[full workspace access](chat.md#workspace-access) only to devices you trust
+to change files and delegate work.
+
+## Tasks
+
+Enable host commands on the Mac or Linux host to use Tasks. Open **Tasks → Add task**. The provider extracts fields from typed or dictated
+text. Check the dates and priority, especially if parsing fails. You choose the
+owner. A deadline can trigger a reminder. Assigning the task to **Reflexio**
+authorizes a separate run.
+
+| View | Use it to | Watch for |
+| --- | --- | --- |
+| List | Filter, sort and group tasks. Use **Status → Completed** to reopen work. | **All** includes undated and overdue tasks. |
+| Calendar | Switch between month, week and day. Drag an open personal task to change its deadline. | Dates use the host clock. **No date** lists unscheduled deadlines. |
+| Board | Move personal cards between To do, In progress and Completed. | Other groupings are read-only for dragging. Delegated status follows the run. |
+
+Each client remembers its layout. Filters carry over. Completing a recurring
+task advances the due date and resets its checklist. Archiving pauses reminders
+and queued work.
+
+### Capture and plan
+
+- **Suggested → Capture tasks** sends selected material and existing task
+  titles to your provider. Start from text, a screenshot, a document, a chat
+  selection or a note. The optional automatic mode sends the latest exchange
+  after host chat turns. Review each proposal. Accepted tasks belong to you.
+- **Ask Reflexio** proposes a next action, estimate or checklist. You decide
+  what to keep. A checklist item can become a separately assigned child task.
+- **Plan my day** fits work around fixed blocks and
+  [calendar availability](configuration.md#calendar-availability).
+  Applying a plan stores work times privately. Deadlines and external events
+  stay unchanged. Refresh before applying if another app edited the calendar.
+
+### Delegate and recover
+
+Give the task complete instructions. Set a start time to delay execution.
+Keep the service running and the host awake. Missed starts run when available.
+Workers have an isolated workspace without host terminal access.
+
+Use **Task activity** to answer questions, redirect or pause work, review
+evidence and approve individual steps. Approval grants no extra permissions.
+Enable **Review before completion** to require acceptance. Inspect partial
+results before retrying an interrupted run. Follow-ups reuse the workspace.
+
+A monitor checks a condition at intervals of at least 15 minutes. **After**
+can defer checks until another task finishes. A verified match stops polling.
+[Desktop notifications](chat.md#desktop-notifications) control alerts.
+
+### Share or import tasks
+
+**Settings → Tasks → Allow paired devices to access tasks** lets every paired
+client view the list and create, edit, complete or reopen personal tasks.
+Full workspace grants also permit deletion, archiving and delegation. Revoke
+those grants separately under **Settings → Devices**.
+
+Share only the `tasks/` folder. Each UTF-8 `.ics` file holds one VTODO with a
+unique UID. Keep the UID when editing. Invalid files and conflicting UIDs are
+skipped. Reload to pick up external edits. Importing a copy creates no sync.
+Imported work defaults to **Me**. Assignments, start times, checklists and
+chat links live in [private profile state](configuration.md#profile-storage).
+
+[Paired task list](images/paired-tasks.png) · [Access disabled](images/paired-tasks-off.png)
+
+## Notes
+
+On the host, open **Settings → Notes → Choose folder**. Select an existing
+Markdown folder or **Use default folder** for `notes/` in the profile.
+Obsidian can open the same folder as a vault. Disconnecting leaves files intact.
+
+| Goal | Action |
+| --- | --- |
+| Write | Create `Projects/Launch.md`. Edit in place or choose **⋯ → Markdown** for source. Edits save automatically. |
+| Capture | Use **Save to Notes** on a reply or selection. Review suggested tags and links before saving. |
+| Link a chat | Run `/summarize`. Repeating it appends to the linked file in `Reflexio Sessions`. Keep it there to preserve navigation. |
+| Recover | Copy unsaved text before reopening an externally changed file. Look in the vault’s hidden `.trash` for deleted notes and earlier versions. |
+
+Link notes with `[[name]]` and images with `![[photo.png]]` or relative
+Markdown paths. The reader skips remote images. **Review** finds duplicates,
+broken links and stale material. Check the destination before repairing links
+or archiving a project. Use **Undo** immediately to reverse a change.
+
+### Search and verify answers
+
+**Search notes** matches phrases and headings. Optional **Semantic search**
+downloads an English model once and ranks results locally. **Suggest related
+notes in chat** sends up to 500 characters of the unsent draft to the host
+for local search. Choose **Include** to share an excerpt in the draft.
+
+**Ask Notes** sends your question, paths and excerpts from up to eight selected
+notes to the provider. Reflexio checks quoted passages against the sources
+and asks the provider to verify the claims in a second request. A failed check
+withholds the draft. Open numbered citations to confirm names, dates and
+attribution before relying on an answer. Saving a topic again appends a dated
+update in `Topics/`.
+
+Under **Settings → Notes**, automatic capture lets the provider review useful
+attachments after completed turns. Automatic updates also send the linked note
+and new turns. Updates append to preserve edits. Kimi Code skips both.
+
+[Ask Notes on desktop](images/notes-answer.png) · [Review on mobile](images/notes-review.png)
+
+## Optional pages
+
+On the host, type `/interface remove tasks` or `/interface restore settings`
+and confirm. Reopen other clients. Removing a built-in leaves its data,
+permissions, scheduled work and automatic suggestions in place. Restore the
+page to change its preferences. Standard installs keep factory copies for
+offline recovery. [Lean builds](development.md#lean-builds) can omit them.
+
+Save a static preview with `/interface save my-board`. Custom pages are
+host-only and scripts are disabled. Removing one deletes its saved copy.
+The original conversation remains.
+
+Recover from the terminal even without Settings or a working model account.
+
+```sh
+reflexio-agent interface list
+reflexio-agent interface restore settings
+```

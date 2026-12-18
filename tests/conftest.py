@@ -49,7 +49,16 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     browser_prompt, paired_chrome = capabilities.browser_prompt, capabilities.paired_chrome
     action, target = text.split(" ", 1)
     try:
-        if action == "chrome":
+        if action == "gmail":
+            from reflexio_agent.tools import gmail
+            gmail.account = lambda: "research.and.development.team.with.a.long.address@example.org"
+            gmail._run = lambda *_: {"messages": []}
+            gmail.execute(
+                {"op": "search", "query": target},
+                lambda action, site, pump: browser_prompt(action, site, lambda: None, pump),
+                lambda: None, {},
+            )
+        elif action == "chrome":
             paired_chrome.enabled.touch()
             paired_chrome.act(
                 session.id, {"op": "open", "url": target},
@@ -65,6 +74,9 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
                 target = ({"name": "browser"} if target == "location" else
                           {"name": "Reflexio Update Health", "text": target})
             browser_prompt(action, target, lambda: None, None)
+            if action == "app" and target == "Safari":
+                browser_prompt("computer", {"operation":"windows","app":"Safari"},lambda:None,None)
+                browser_prompt("app", "Notes",lambda:None,None)
             if action == "computer" and target.get("preview"):
                 import base64
                 image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC"

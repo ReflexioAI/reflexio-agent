@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+if (process.argv.includes("--reflexio-updates")) {
+  contextBridge.exposeInMainWorld("reflexioUpdates", {
+    automatic: enabled => ipcRenderer.invoke("reflexio:updates", enabled),
+    onChange: callback => { ipcRenderer.on("reflexio:updates-changed", () => callback()); },
+  });
+}
+
 if (process.argv.includes("--reflexio-notifications")) {
   contextBridge.exposeInMainWorld("reflexioNotifications", {
     show: (session, kind, options) => ipcRenderer.send("reflexio:notify", session, kind, options),
@@ -13,8 +20,10 @@ if (process.argv.includes("--reflexio-notifications")) {
 }
 
 contextBridge.exposeInMainWorld("reflexioShortcuts", {
+  setVoiceChat: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key, true),
+  onVoiceChat: callback => { ipcRenderer.on("reflexio:voice-chat", () => callback()); },
   setDictation: key => ipcRenderer.invoke("reflexio:dictation-shortcut", key),
-  onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", () => callback()); },
+  onDictation: callback => { ipcRenderer.on("reflexio:toggle-dictation", (_, target) => callback(target)); },
 });
 
 contextBridge.exposeInMainWorld("reflexioNotes", {
@@ -24,6 +33,7 @@ contextBridge.exposeInMainWorld("reflexioNotes", {
 contextBridge.exposeInMainWorld("reflexioRegion", () => ipcRenderer.invoke("reflexio:region"));
 
 if (process.argv.includes("--reflexio-privacy")) {
+  contextBridge.exposeInMainWorld("reflexioInsert", (action, value) => ipcRenderer.invoke("reflexio:insert", action, value));
   contextBridge.exposeInMainWorld("reflexioCompanion", {
     request: (action, ...args) => ipcRenderer.invoke("reflexio:companion", action, ...args),
     onHidden: callback => { ipcRenderer.on("reflexio:companion-hidden", () => callback()); },
