@@ -66,6 +66,11 @@ class Catalog:
         return {key: body for key, body in self.entries.items() if key[0] in {"memory", "skills"}}
 
     def retrieve(self, query, *, expansion="", semantic=()):
+        ranked = self.rank(self.searchable(), query, expansion=expansion, semantic=semantic)
+        return "\n".join(f"{kind}/{name}: {snippet}" for kind, name, snippet in ranked)[:6000]
+
+    @staticmethod
+    def rank(entries, query, *, expansion="", semantic=()):
         if not isinstance(query, str):
             raise ValueError("Expected a text query")
         queries = [
@@ -74,8 +79,7 @@ class Catalog:
             if (terms := list(dict.fromkeys(re.findall(r"[^\W_]+", text.lower())))[:64])
         ]
         if not queries:
-            return ""
-        entries = self.searchable()
+            return []
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
@@ -87,7 +91,7 @@ class Catalog:
             except sqlite3.OperationalError as exc:
                 if "no such module: fts5" not in str(exc):
                     raise
-                ranked = [self._keyword_matches(terms) for terms in queries]
+                ranked = [Catalog._keyword_matches(entries, terms) for terms in queries]
             else:
                 db.executemany(
                     "INSERT INTO docs VALUES (?, ?, ?)",
@@ -117,14 +121,13 @@ class Catalog:
             ranked = fuse(ranked, unicode_rank)
         if semantic:
             ranked = fuse(ranked, semantic)
-        return "\n".join(f"{kind}/{name}: {snippet}" for kind, name, snippet in ranked[:20])[:6000]
+        return ranked[:20]
 
-    def _keyword_matches(self, terms):
+    @staticmethod
+    def _keyword_matches(entries, terms):
         # Some system Python builds omit the optional SQLite FTS5 extension.
         matches = []
-        for (kind, name), body in self.entries.items():
-            if kind not in {"memory", "skills"}:
-                continue
+        for (kind, name), body in entries.items():
             text = (name + " " + body).lower()
             positions = [text.find(term) for term in terms if term in text]
             if positions:

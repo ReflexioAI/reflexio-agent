@@ -36,6 +36,8 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
         identity = propose(kind, name, body, [])
         shared.send(session, "/show " + identity)
         assert json.loads(session.events()[-1]["data"])["body"] == body
+        shared.send(session, "/candidates")
+        assert f"{kind}/{name}" in session.events()[-1]["data"]
         shared.send(session, "/apply " + identity)
         assert target(kind, name).read_text() == body
     (tmp_path / "tools" / "generated.json").write_text('{"script":"pwd","parameters":[]}')
@@ -43,7 +45,8 @@ def test_component_library_and_agent_tools(tmp_path, monkeypatch):
     assert "skills/glossary" in session.events()[-1]["data"]
     assert "tools/generated.json" in session.events()[-1]["data"]
     shared.send(session, "/candidates")
-    assert "tools/count" in session.events()[-1]["data"]
+    assert "tools/count" not in session.events()[-1]["data"]
+    assert "workflows/weekly" not in session.events()[-1]["data"]
     target("skills", "glossary").with_name("terms.txt").write_text("Term definitions")
     catalog = Catalog.load()
     assert "Project terminology" in catalog.retrieve("glossary")

@@ -308,6 +308,9 @@ def dispatch(p, a):
                             f"{action} {kind} {data.get(kind)} · /undo {data.get('change')}",
                             file=sys.stderr,
                         )
+                    elif item["kind"] == "candidates":
+                        for candidate in item["data"]:
+                            print(f"Review proposal with /show {candidate}", file=sys.stderr)
                     elif item["kind"] == "learning_warning":
                         print(item["data"], file=sys.stderr)
                     elif item["kind"] == "memory_updated":

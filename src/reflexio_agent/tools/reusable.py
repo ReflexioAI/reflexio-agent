@@ -14,6 +14,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
+from reflexio_agent.context import Catalog
 from reflexio_agent.tools import executable
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
@@ -212,11 +213,8 @@ def parameters(spec):
     return names
 
 
-def discover(entries, temporary, query):
-    """Describe the existing execution paths without returning implementation code."""
-    if not isinstance(query, str):
-        raise ValueError("Expected a text query")
-    words = re.findall(r"\w+", query.casefold())
+def descriptions(entries, temporary):
+    """One index for discovery and context. Never expose program source."""
     rows: list[dict] = [
         dict(name=name, source="executable", call="run_tool", parameters=["argv"], description="")
         for name in executable.names()
@@ -226,6 +224,10 @@ def discover(entries, temporary, query):
         for name, key in BUILTINS.items()
     )
     for (kind, name), body in entries.items():
+        if kind == "workflows":
+            rows.append(
+                dict(name=name, source="installed", call="workflow", parameters=[], description="")
+            )
         if kind == "tools":
             description = next(
                 (line[2:162] for line in body.splitlines()[:2] if line.startswith("# ")), ""
@@ -271,14 +273,43 @@ def discover(entries, temporary, query):
                 description=spec.get("description", ""),
             )
         )
-    return [
-        row
-        for row in rows
-        if all(
-            word in " ".join([row["name"], row["description"], *row["parameters"]]).casefold()
-            for word in words
-        )
-    ][:20]
+    return rows
+
+
+def ranked(rows, query):
+    indexed = {(row["source"] + "/" + row["call"], row["name"]): row for row in rows}
+    descriptions = {
+        key: " ".join([row["description"], *row["parameters"]]) for key, row in indexed.items()
+    }
+    return [indexed[k, n] for k, n, _ in Catalog.rank(descriptions, query)]
+
+
+def discover(entries, temporary, query):
+    if not isinstance(query, str):
+        raise ValueError("Expected a text query")
+    rows = descriptions(entries, temporary)
+    return ranked(rows, query) if query.strip() else rows[:20]
+
+
+def context(entries, temporary, query, budget=3000):
+    rows = [row for row in descriptions(entries, temporary) if row["source"] != "builtin"]
+
+    def line(row):
+        key = "workflows" if row["call"] == "workflow" else "tools"
+        params = ", ".join(row["parameters"])
+        label = " (tested in chat)" if row["source"] == "temporary" else ""
+        return f"{key}/{row['name']}({params}){label} {row['description']}".strip()
+
+    text = "\n".join(map(line, rows))
+    if len(text) <= budget:
+        return text
+    lines = []
+    for row in ranked(rows, query):
+        item = line(row)
+        if len(item) <= budget:
+            lines.append(item)
+            budget -= len(item) + 1
+    return "\n".join(lines)
 
 
 def invoke(args, browser, workspace, *, build, temporary, scratch_root=None, check=None):

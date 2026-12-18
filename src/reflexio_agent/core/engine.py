@@ -10,6 +10,7 @@ from uuid import uuid4
 import httpx
 from filelock import Timeout
 
+from reflexio_agent import operation_learning
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
@@ -85,6 +86,7 @@ class Environment:
         temporary_tools=None,
     ):
         self.parallel = False
+        self.examples = {}
         self.mail_sources = {}
         self.computer = computer.Computer(capabilities.companion)
         self.computer.live = capabilities.live
@@ -146,7 +148,12 @@ class Environment:
             }
         if tool == "tasks" and isinstance(value, dict) and "items" in value:
             journal = {"count": len(value["items"])}
-        self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
+        detail = {"tool": tool, "call": record["id"], "result": journal}
+        if not self.depth:
+            operation_learning.observe(
+                tool, args, value, detail, self.examples, self.temporary_tools
+            )
+        self.event("tool_result", detail)
         observation = {"result": value}
         if tool in {"shell", "host_command", "terminal"} or (
             tool == "run_tool" and isinstance(value, dict) and "returncode" in value
@@ -844,6 +851,16 @@ def run(
 
             def record_learning(changes):
                 for change in changes:
+                    if "retain" in change:
+                        event("retention_suggested", change["retain"])
+                        event(
+                            "notice",
+                            f"Ask me to save {change['retain']} for other chats.",
+                        )
+                        continue
+                    if "proposal" in change:
+                        event("candidates", [change["proposal"]])
+                        continue
                     event(
                         "subagent_updated"
                         if "subagent" in change
@@ -884,12 +901,16 @@ def run(
                     evidence = previous_roles + [
                         e for e in session.events() if e["run"] == identity
                     ]
+                    repeats = operation_learning.repeated(
+                        history, evidence, clean(env.examples), env.temporary_tools
+                    )
                     if learning_worker is None:
                         ids = extract(
                             evidence,
                             requests,
                             catalog,
                             prior_turns=learning_context,
+                            repeats=repeats,
                             on_write_error=report_learning_error,
                             turn_versions=started["components"],
                             turn_started=turn_started,
@@ -901,6 +922,7 @@ def run(
                             Catalog.load(),
                             commit=session.learning_commit,
                             prior_turns=learning_context,
+                            repeats=repeats,
                             on_write_error=report_learning_error,
                             turn_versions=started["components"],
                             turn_started=turn_started,
@@ -1064,26 +1086,15 @@ def run(
                             ),
                             resources="\nInstalled skills (read one before following its steps):\n"
                             + installed_skills(catalog)
-                            + "\nInstalled tools, workflows and subagents:\n"
+                            + "\nAvailable tools and workflows (search more with list_tools):\n"
+                            + reusable.context(catalog.entries, env.temporary_tools, message)
+                            + "\nInstalled specialists:\n"
                             + "\n".join(
-                                f"{k}/{n}"
-                                + (
-                                    " — "
-                                    + catalog.entries[k, n]
-                                    .split("## Specialist memory")[0]
-                                    .strip()[:120]
-                                    if k == "subagents"
-                                    else ""
-                                )
-                                for k, n in sorted(catalog.entries)
-                                if k in {"tools", "workflows", "subagents"}
-                            )[:3000]
-                            + "\nStandalone tools (inputs.argv): "
-                            + ", ".join(executable.names())[:2000]
-                            + "\nTested session tools (run or save by name): "
-                            + ", ".join(sorted(env.temporary_tools))[:2000]
-                            + "\nSaved tool names: "
-                            + ", ".join(reusable.inventory())[:3000],
+                                f"subagents/{n} — "
+                                + body.split("## Specialist memory")[0].strip()[:120]
+                                for (k, n), body in sorted(catalog.entries.items())
+                                if k == "subagents"
+                            )[:3000],
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document
                             if prior_document

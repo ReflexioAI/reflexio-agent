@@ -169,17 +169,28 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
 
 def apply(identity, *, restore_activity=None):
     with FileLock(internal(home(), "changes.lock")):
-        item = json.loads(
-            (internal(home(), "learning") / "candidates" / str(UUID(identity))).read_text()
-        )
-        _write(
-            item["kind"],
-            item["name"],
-            item["body"],
-            item["base"],
-            backup=item["kind"] == "memory",
-            restore_activity=restore_activity,
-        )
+        path = internal(home(), "learning") / "candidates" / str(UUID(identity))
+        original = path.read_text()
+        item = json.loads(original)
+        # Only executable drafts use this flag for manual application. Skills
+        # and specialists reserve it for automatic revision tracking.
+        mark = item["kind"] in ("tools", "workflows") and not item.get("installed")
+        if mark:
+            item["installed"] = True
+            _replace_text(path, json.dumps(item))
+        try:
+            _write(
+                item["kind"],
+                item["name"],
+                item["body"],
+                item["base"],
+                backup=item["kind"] == "memory",
+                restore_activity=restore_activity,
+            )
+        except Exception:
+            if mark:
+                _replace_text(path, original)
+            raise
         return item
 
 
