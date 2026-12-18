@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {EventEmitter} from "node:events";
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -13,7 +14,7 @@ test("only strictly newer stable versions qualify", () => {
   }
 });
 
-function fixture(t, signed) {
+function fixture(t, signed, transfer, writable = () => true) {
   const dir = mkdtempSync(join(tmpdir(), "reflexio-update-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   const calls = [];
@@ -35,6 +36,7 @@ function fixture(t, signed) {
     loadFile() { queueMicrotask(() => this.webContents.emit("did-finish-load")); }
     isMinimized() { return false; }
     show() {}
+    showInactive() { this.inactive = true; }
     focus() { this.focused = true; }
     close() { this.emit("closed"); }
     click(action = this.state.action) { this.webContents.ipc.emit("update-action", {}, action); }
@@ -45,11 +47,12 @@ function fixture(t, signed) {
     shell: {openExternal: async url => calls.push(url)},
   };
   const release = {tag_name:"v1.1.0", assets:[{name:base+".json"}, {name:base+".zip"}]};
-  const menu = () => updates(electron, () => calls.push("restart"), () => calls.push("changed"), () => signed, async () => {
+  const menu = () => updates(electron, () => calls.push("restart"), () => calls.push("changed"), () => signed, async (url, options) => {
+    if (transfer && !url.endsWith("/latest")) return transfer(url, options);
     calls.push("request");
     return {ok:true, json:async () => release};
-  });
-  return {calls, updater, menu, release, base, windows};
+  }, writable, async () => {});
+  return {calls, updater, menu, release, base, windows, dir};
 }
 
 test("automatic checks offer release notes and require confirmation before downloading", async t => {
@@ -160,4 +163,141 @@ test("tray and settings share the preference across launches", t => {
   automatic(true);
   assert.equal(menu().checkbox.checked, true);
   assert.equal(calls.at(-1), "request");
+});
+
+function staged(t, request = async () => new Response("archive"), writable) {
+  const f = fixture(t, true, request, writable);
+  Object.assign(f.release.assets[1], {
+    size:7, digest:"sha256:" + createHash("sha256").update("archive").digest("hex")
+  });
+  const menu = f.menu();
+  t.after(() => f.updater.emit("error", Error("cleanup")));
+  return {...f,...menu};
+}
+
+async function waitFor(test) {
+  for (let i=0; i<500; i++) {
+    if (test()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail("Timed out");
+}
+
+test("background stages a private feed, waits for restart, and retries after busy service", async t => {
+  const {automatic, manual, calls, updater, windows} = staged(t);
+  automatic(true);
+  await waitFor(() => calls.includes("download"));
+  assert.equal(windows.length,0);
+  const feed = calls.find(c=>c.url);
+  const origin = new URL(feed.url).origin;
+  assert.equal(new URL(origin).hostname, "127.0.0.1");
+  assert.equal((await fetch(origin+"/file")).status, 404);
+  const update = (await (await fetch(feed.url)).json()).releases[0].updateTo;
+  assert.equal(update.version,"1.1.0");
+  assert.equal(await (await fetch(update.url)).text(),"archive");
+  updater.emit("update-downloaded");
+  await Promise.resolve();
+  const win = windows.at(-1);
+  assert.equal(win.inactive,true);
+  assert.equal(win.state.secondary,"Later");
+  assert.ok(!calls.includes("restart"));
+  win.close();
+  await manual.click();
+  await Promise.resolve();
+  assert.equal(windows.at(-1).state.action, "Restart Now");
+  windows.at(-1).click();
+  assert.equal(calls.at(-1),"restart");
+  await assert.rejects(fetch(feed.url));
+});
+
+test("manual progress can be hidden, bad digest offers retry, cached ZIP avoids retransfer", async t => {
+  let attempt = 0;
+  const {automatic, manual, calls, updater, windows} = staged(t, async () => {
+    attempt++;
+    if (attempt === 1) return new Response("damaged");
+    return new Response(new ReadableStream({start(stream) {
+      stream.enqueue(Buffer.from("arc"));
+      setTimeout(()=>{ stream.enqueue(Buffer.from("hive")); stream.close(); },150);
+    }}));
+  });
+  automatic(false);
+  await manual.click();
+  const [win] = windows;
+  assert.equal(win.state.action,"Download Update");
+  win.click();
+  await waitFor(()=>win.state.action === "Try Again");
+  assert.ok(!calls.includes("download"));
+  win.click();
+  await waitFor(()=>win.state.action === "Download Update");
+  win.click();
+  await waitFor(()=>win.state.progress === 3/7);
+  assert.equal(win.state.secondary,"Continue in Background");
+  win.close();
+  await waitFor(()=>calls.includes("download"));
+  updater.emit("error", Error("native failed"));
+  await waitFor(()=>windows.at(-1).state?.action === "Try Again");
+  assert.ok(windows.at(-1).inactive);
+  windows.at(-1).click();
+  await waitFor(()=>windows.at(-1).state.action === "Download Update");
+  windows.at(-1).click();
+  await waitFor(()=>calls.filter(c=>c==="download").length===2);
+  assert.equal(attempt,2);
+  updater.emit("update-downloaded");
+  assert.ok(!calls.includes("restart"));
+});
+
+test("disabling automatic updates stops an active background transfer", async t => {
+  let active;
+  const {automatic, manual, windows, calls} = staged(t, async (_, {signal}) => {
+    active = signal;
+    return new Promise((_, reject)=>signal.addEventListener("abort",()=>reject(signal.reason)));
+  });
+  automatic(true);
+  await waitFor(()=>active);
+  await manual.click();
+  automatic(false);
+  assert.ok(active.aborted);
+  await waitFor(()=>windows[0].state.action === "Download Update");
+  assert.equal(windows[0].state.title,"Background download stopped");
+  assert.ok(!calls.includes("download"));
+});
+
+test("administrator authorization is deferred until deliberate confirmation", async t=>{
+  const {automatic, windows, calls, updater, manual, restartPrepared} = staged(t,undefined,()=>false);
+  automatic(true);
+  await waitFor(()=>windows[0]?.state?.action === "Continue");
+  assert.ok(!calls.includes("download"));
+  windows[0].close();
+  automatic(true);
+  await manual.click();
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+  assert.equal(calls.filter(x=>x==="request").length,1);
+  windows[1].click();
+  await waitFor(()=>calls.includes("download"));
+  updater.emit("update-downloaded");
+  assert.ok(!calls.includes("restart"));
+  windows[1].close();
+  assert.equal(restartPrepared(),true);
+  assert.equal(calls.at(-1),"restart");
+});
+
+test("a scheduled check can replace a dismissed authorization prompt",async t=>{
+  const {automatic, windows, release} = staged(t,undefined,()=>false);
+  automatic(true);
+  await waitFor(()=>windows[0]?.state?.action === "Continue");
+  windows[0].close();
+  release.tag_name = "v1.2.0";
+  const future = Date.now()+7*3600000;
+  t.mock.method(Date,"now",()=>future);
+  automatic(true);
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+});
+
+test("hiding a manual download still shows the required authorization step",async t=>{
+  const {manual, windows} = staged(t,undefined,()=>false);
+  await manual.click();
+  windows[0].click("Download Update");
+  windows[0].close();
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+  assert.equal(windows[1].inactive,true);
 });

@@ -223,6 +223,25 @@ Omit both flags for a local preview. To regenerate the feed from an already
 signed and stapled app use
 `uv run --locked python packaging/macos/release.py "/path/to/Reflexio Agent.app"`.
 
+For incremental releases, add one or more
+`--previous-zip /path/to/older/Reflexio-Agent-arm64.zip` flags to the signed
+build command. Save the exact published ZIP outside the output directory
+and verify its GitHub SHA-256 first. Use the same architecture and a distinct
+version for each base. Upload the resulting `Reflexio-Agent-<arch>.from-<version>.rxd`
+files alongside the normal files, verifying that the release asset digests match
+the local files. Keep the full ZIP and JSON feed for first updates, skipped
+versions and older clients. Do not include stale assets from earlier builds.
+
+The patch contains RXD1 followed by big-endian offset and length pairs.
+Offset 0xffffffff introduces literal bytes, otherwise copy from the base ZIP.
+Interrupted full downloads resume by byte range when supported. The partial
+file is keyed by the target SHA-256. Check both the complete digest and the
+embedded bundle version before serving the ZIP to Squirrel on a random
+loopback path. Native signature verification still applies. The cache
+keeps the installed ZIP and the target ZIP until the next preparation.
+A fresh installation needs a full transfer before incremental updates can work.
+If a patch is missing, corrupt or cannot be applied, the client uses the full ZIP.
+
 Upload the DMG, `Reflexio-Agent-<arch>.json` and `Reflexio-Agent-<arch>.zip`
 for each supported architecture (arm64 or x86_64) to a draft GitHub Release
 tagged `v<version>`. Publish it as latest only once the assets are ready. Never
@@ -233,9 +252,22 @@ downgrades and non-stable tags, and uses Electron's native macOS updater for
 Developer ID builds. Preview users get a link to the release instead. For a
 release smoke test, launch the prior signed build from Applications, check
 manually, inspect Release Notes, close the window and verify no download starts.
-Check again and choose Update and Restart. Verify download progress, automatic
-relaunch and the new version. Repeat with automatic checks enabled. A busy
-service should defer restart until the user chooses Restart Now.
+Check again and choose Download Update. Hide and reopen progress. Verify
+a truncated download offers retry and an invalid patch falls back to a full ZIP.
+Repeat with automatic updates enabled. Confirm preparation finishes without
+quitting. Choose Later, reopen the panel, and try Restart Now during a turn.
+Expect a busy message, then a successful relaunch once the turn ends. Compare
+the installed build, profile marker and a fresh chat with the original.
+
+For timing, compare `last-update.json` under the Electron user data directory
+with the matching ShipIt log. The former contains local timestamps, version,
+bytes and stage offsets in milliseconds. Exclude time spent waiting for user
+confirmation or task completion. The automated staging tests require a single
+small patch on a shifted runtime fixture, byte identity and no repeat download.
+The packaged app keeps dependencies in the signed Python runtime and agent
+sources in Resources/agent. The optional installer adapter targets only the
+pinned Electron version. Revalidate the native probe on both Mac architectures
+before changing that pin. An incompatible probe retains standard scheduling.
 CLI-managed services remain independent and require their own upgrade.
 
 ## Lean builds

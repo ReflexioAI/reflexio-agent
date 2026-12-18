@@ -612,7 +612,7 @@
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "新しいリクエストの推定トークン数、ソース ID、所要時間を各チャットのローカル履歴に記録します。オフにしても過去の記録は残ります。",
     "Couldn’t load this preference. Reopen General to retry.": "設定を読み込めませんでした。「一般」を開き直してください。",
     "Automatic updates": "自動アップデート",
-    "Check for desktop app updates in the background. You can still check manually from the app menu.": "デスクトップアプリのアップデートをバックグラウンドで確認します。アプリのメニューから手動でも確認できます。",
+    "Check for updates automatically. Signed builds also download and verify updates in the background.": "アップデートを自動で確認します。署名済みのバージョンではバックグラウンドでダウンロードと検証も行います。",
     "Keep Mac awake": "Macのスリープを防ぐ",
     "While working": "作業中のみ",
     "While service runs": "サービス実行中",

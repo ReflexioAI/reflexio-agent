@@ -1,5 +1,6 @@
 import hashlib
 import plistlib
+import runpy
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,12 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     if not bundle.is_relative_to(tmp_path):
         bundle = shutil.copytree(bundle, tmp_path / bundle.name, symlinks=True)
         executable = bundle / "Contents/MacOS/Electron"
+    installer = runpy.run_path(str(Path(__file__).parents[1] / "packaging/macos/installer.py"))
+    addon = bundle / "Contents/Resources/app/installer.node"
+    addon.parent.mkdir(exist_ok=True)
+    assert not installer["prepare"](bundle, "unknown")
+    assert not addon.exists()
+    assert installer["prepare"](bundle, desktop.VERSION)
     info = bundle / "Contents/Info.plist"
     metadata = plistlib.loads(info.read_bytes())
     metadata.update(
@@ -47,6 +54,7 @@ def test_signed_mac_bundle_starts_notification_renderer(tmp_path, monkeypatch):
     smoke.write_text("""
 const {app, BrowserWindow, Notification} = require("electron");
 app.whenReady().then(async () => {
+  require(process.argv[3]);
   const win = new BrowserWindow({
     show: false,
     webPreferences: {sandbox: true, contextIsolation: true, preload: process.argv[2],
@@ -63,7 +71,10 @@ app.whenReady().then(async () => {
 }).catch(error => { console.error(error); app.exit(1); });
 """)
     preload = Path(desktop.__file__).with_name("desktop_preload.cjs")
-    subprocess.run([executable, smoke, preload], check=True, timeout=45)
+    result = subprocess.run(
+        [executable, smoke, preload, addon], check=True, timeout=45, stderr=subprocess.PIPE
+    )
+    assert b"using standard installer scheduling" not in result.stderr
 
 
 @pytest.mark.unit

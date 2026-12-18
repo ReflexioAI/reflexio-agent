@@ -612,7 +612,7 @@
     "Log token estimates, source IDs and timing for new requests in each chat’s local history. Turning this off keeps existing records.": "Guarda estimaciones de tokens, identificadores de fuentes y tiempos de las nuevas solicitudes en el historial local de cada chat. Al desactivarlo se conservan los registros anteriores.",
     "Couldn’t load this preference. Reopen General to retry.": "No se pudo cargar esta preferencia. Vuelve a abrir General para intentarlo de nuevo.",
     "Automatic updates": "Actualizaciones automáticas",
-    "Check for desktop app updates in the background. You can still check manually from the app menu.": "Busca actualizaciones de la aplicación de escritorio en segundo plano. También puedes buscarlas manualmente desde el menú de la aplicación.",
+    "Check for updates automatically. Signed builds also download and verify updates in the background.": "Busca actualizaciones automáticamente. Las versiones firmadas también las descargan y verifican en segundo plano.",
     "Keep Mac awake": "Mantener el Mac activo",
     "While working": "Mientras trabaja",
     "While service runs": "Con el servicio activo",

@@ -27,8 +27,12 @@ original terminal for fresh links and codes. With a temporary key, use
 ## Update an installation
 
 **Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
-Use **Update and Restart** to install a verified update. Manage background
-checks under **Settings → General → Automatic updates**. Local previews
+Choose **Download Update** and keep working. When verification finishes,
+choose **Restart Now** or **Later**. Quitting normally can also install a
+prepared update. If a task is running, let it finish and retry the restart.
+**Settings → General → Automatic updates** controls background downloading
+and verification. Turn it off to download manually. Older builds may still
+offer **Update and Restart**. Local previews
 offer a manual download. Updating the app leaves a separate CLI installation
 unchanged.
 
