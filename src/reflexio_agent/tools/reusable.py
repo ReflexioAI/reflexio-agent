@@ -1,4 +1,4 @@
-"""Build parameterized workspace tools and read-only JSON connectors during a turn."""
+"""Build parameterized workspace tools and read-only JSON connectors for a chat."""
 
 import asyncio
 import json
@@ -7,10 +7,13 @@ import re
 import shlex
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 import httpx
+from filelock import FileLock
 
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.tools import executable
 from reflexio_agent.tools.browser import fetch_resource, origin
 from reflexio_agent.tools.shell import shell
@@ -59,17 +62,67 @@ def inventory():
     )
 
 
-def save(name, temporary):
-    path = tool_path(name)
-    if name not in temporary:
-        raise ValueError("Build and test this tool in the current turn before saving it.")
-    spec = temporary[name]
-    standalone = "executable" in spec
-    if standalone:
-        path = path.with_suffix("")
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+BUILTINS = {"bash": "script", "python": "code"}
+
+
+def resolve(args, entries, temporary):
+    """Map a public name and named inputs to a private execution path."""
+    name = args["name"]
+    # Old programs select an isolated executable explicitly. Never fall
+    # through to a workspace, network connector or nested program.
+    if "argv" in args:
+        return "standalone", args
+    inputs = args.get("inputs", {})
+    if not isinstance(inputs, dict):
+        raise ValueError("Expected named inputs")
+    if name in BUILTINS and "inputs" in args:
+        if set(inputs) != {BUILTINS[name]}:
+            raise ValueError(f"Expected input: {BUILTINS[name]}")
+        return ("shell" if name == "bash" else "run_code"), inputs
+    if ("tools", name) in entries and not inputs and name not in temporary:
+        return "shell", {"script": entries["tools", name]}
+    if name in temporary or tool_path(name, existing=True).is_file():
+        return "use_tool", args
+    if set(inputs) - {"argv"}:
+        raise ValueError("Unknown tool or invalid arguments. Check list_tools.")
+    return "standalone", {"name": name, "argv": inputs.get("argv", [])}
+
+
+class SessionTools(dict):
+    """Successful definitions live with the session, outside its sandbox and scratch."""
+
+    def __init__(self, session):
+        super().__init__()
+        self.root = session / "tools"
+        if self.root.resolve() != self.root:
+            raise ValueError("Invalid session tools directory")
+        for path in self.root.glob("*.json"):
+            try:
+                tool_path(path.stem)
+                if path.is_symlink() or not path.is_file() or path.stat().st_size > 200000:
+                    continue
+                spec = json.loads(path.read_bytes())
+                if isinstance(spec, dict) and set(spec) == {"executable"}:
+                    executable_code(spec)
+                else:
+                    parameters(spec)
+                super().__setitem__(path.stem, spec)
+            except (ValueError, OSError, RecursionError):
+                continue
+
+    def __setitem__(self, name, spec):
+        self.root.mkdir(mode=0o700, exist_ok=True)
+        publish(self.root / tool_path(name).name, json.dumps(spec).encode())
+        super().__setitem__(name, spec)
+
+    def __delitem__(self, name):
+        (self.root / tool_path(name).name).unlink(missing_ok=True)
+        super().__delitem__(name)
+
+
+def publish(path, data, standalone=False):
     with NamedTemporaryFile(dir=path.parent) as temp:
-        temp.write((spec["executable"] if standalone else json.dumps(spec)).encode())
+        temp.write(data)
         if standalone:
             os.fchmod(temp.fileno(), 0o700)
         temp.flush()
@@ -77,16 +130,72 @@ def save(name, temporary):
             os.link(temp.name, path)
         except FileExistsError:
             raise ValueError("A saved tool with this name already exists.") from None
+
+
+def available(name):
+    path = tool_path(name, existing=True)
+    if name in BUILTINS or path.exists() or path.with_suffix("").exists():
+        raise ValueError("Tool already exists. Use run_tool to run it.")
+
+
+def remove(name, scope, temporary):
+    path = tool_path(name)
+    if scope == "session":
+        if name not in temporary:
+            raise ValueError("Unknown session tool")
+        del temporary[name]
+    elif scope == "saved":
+        with FileLock(internal(home(), "changes.lock")):
+            if name in BUILTINS or path.with_suffix("").is_dir():
+                raise ValueError("Built-in and installed component tools are protected")
+            if not path.is_file():
+                path = executable.executable(name)
+            trash = internal(home(), ".trash") / "tools" / str(uuid4())
+            if trash.resolve() != trash:
+                raise ValueError("Invalid tool trash directory")
+            trash.mkdir(mode=0o700, parents=True)
+            path.rename(trash / path.name)
+            return {"removed": name, "recovery": str((trash / path.name).relative_to(home()))}
+    else:
+        raise ValueError("Choose session or saved scope")
+    return {"removed": name}
+
+
+def save(name, temporary):
+    home().mkdir(mode=0o700, parents=True, exist_ok=True)
+    with FileLock(internal(home(), "changes.lock")):
+        return _save(name, temporary)
+
+
+def _save(name, temporary):
+    path = tool_path(name)
+    if name not in temporary:
+        raise ValueError("Build and test this tool in the current chat before saving it.")
+    spec = temporary[name]
+    available(name)
+    standalone = set(spec) == {"executable"}
+    if standalone:
+        path = path.with_suffix("")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    publish(path, (spec["executable"] if standalone else json.dumps(spec)).encode(), standalone)
     del temporary[name]
     return {"saved": name}
+
+
+def executable_code(spec):
+    code = spec["executable"]
+    if not isinstance(code, str) or not code.startswith("#!") or len(code) > 16000:
+        raise ValueError("Supply a short script with a shebang")
+    return code.encode()
 
 
 def parameters(spec):
     if not isinstance(spec, dict) or set(spec) - {"description"} not in (
         {"script", "parameters"},
+        {"executable", "parameters"},
         {"endpoint", "parameters"},
     ):
-        raise ValueError("Supply parameters and one script or endpoint")
+        raise ValueError("Supply parameters and one script or endpoint or executable")
     names = spec["parameters"]
     if (
         not isinstance(names, list)
@@ -112,6 +221,10 @@ def discover(entries, temporary, query):
         dict(name=name, source="executable", call="run_tool", parameters=["argv"], description="")
         for name in executable.names()
     ]
+    rows.extend(
+        dict(name=name, source="builtin", call="run_tool", parameters=[key], description="")
+        for name, key in BUILTINS.items()
+    )
     for (kind, name), body in entries.items():
         if kind == "tools":
             description = next(
@@ -130,7 +243,7 @@ def discover(entries, temporary, query):
         try:
             if name in temporary:
                 spec = temporary[name]
-                if "executable" in spec:
+                if set(spec) == {"executable"}:
                     rows.append(
                         dict(
                             name=name,
@@ -153,7 +266,7 @@ def discover(entries, temporary, query):
             dict(
                 name=name,
                 source="temporary" if name in temporary else "saved",
-                call="use_tool",
+                call="run_tool",
                 parameters=names,
                 description=spec.get("description", ""),
             )
@@ -168,42 +281,39 @@ def discover(entries, temporary, query):
     ][:20]
 
 
-def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
+def invoke(args, browser, workspace, *, build, temporary, scratch_root=None, check=None):
     name = args["name"]
     path = tool_path(name, existing=True)
     disposable = build or name in temporary
     if build:
-        if path.exists() or name in temporary:
-            raise ValueError("Tool already exists. Use use_tool to run it.")
+        available(name)
+        if name in temporary:
+            raise ValueError("Tool already exists. Use run_tool to run it.")
         spec = args["definition"]
-        if isinstance(spec, dict) and set(spec) == {"executable"}:
-            if path.with_suffix("").exists():
-                raise ValueError("An installed tool already has this name")
-            code = spec["executable"]
-            if (
-                not isinstance(code, str)
-                or not code.startswith("#!")
-                or len(code) > 16000
-                or args.get("inputs")
-            ):
-                raise ValueError("Supply a short script with a shebang and use argv for arguments")
-            result = executable.execute(code.encode(), args.get("argv", []))
-            if not result["returncode"]:
-                temporary[name] = spec
-            return result
     elif disposable:
         spec = temporary[name]
     else:
         if not path.is_file():
             raise ValueError("Unknown saved tool")
         spec = json.loads(path.read_bytes())
-    names = parameters(spec)
     inputs = args.get("inputs", {})
-    if not isinstance(inputs, dict) or set(inputs) != set(names):
-        raise ValueError(f"Expected inputs: {', '.join(names)}")
-    if any(type(v) not in (int, float, str) or len(str(v)) > 2000 for v in inputs.values()):
-        raise ValueError("Inputs must be short strings or numbers")
-    if "endpoint" in spec:
+    standalone = isinstance(spec, dict) and set(spec) == {"executable"}
+    if standalone:
+        if not isinstance(inputs, dict) or set(inputs) - {"argv"}:
+            raise ValueError("Use argv for arguments")
+        argv = inputs.get("argv", args.get("argv", []))
+    else:
+        names = parameters(spec)
+        if not isinstance(inputs, dict) or set(inputs) != set(names):
+            raise ValueError(f"Expected inputs: {', '.join(names)}")
+        if any(type(v) not in (int, float, str) or len(str(v)) > 2000 for v in inputs.values()):
+            raise ValueError("Inputs must be short strings or numbers")
+        argv = [str(inputs[n]) for n in names]
+    if "executable" in spec:
+        result = executable.execute(executable_code(spec), argv, check)
+        if result["returncode"]:
+            return result
+    elif "endpoint" in spec:
         label = args.get("label", "")
         if "label" in args:
             if not isinstance(label, str) or not 0 < len(label.strip()) <= 160:
@@ -215,7 +325,7 @@ def invoke(args, browser, workspace, *, build, temporary, scratch_root=None):
         script = spec["script"]
         if not isinstance(script, str) or not 0 < len(script) <= 16000:
             raise ValueError("Expected a shell script of up to 16000 characters")
-        command = ["bash", "-c", script, path.stem, *(str(inputs[n]) for n in names)]
+        command = ["bash", "-c", script, path.stem, *argv]
         if disposable:
             with disposable_workspace(workspace, scratch_root) as scratch:
                 result = shell(scratch, shlex.join(command))

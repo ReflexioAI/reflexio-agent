@@ -29,7 +29,7 @@ owner's record and permission checks wherever the user encounters it.
 | Task | Tracks an objective, owner, status and completion criteria. | The task owns its deadline. A checklist in a note becomes tracked work only when chosen. |
 | Subagent | Takes a bounded assignment with its own context and allowed operations. | Give it the relevant inputs and return its findings to the caller. Delegation grants no extra authority. |
 | Skill | Teaches an agent a reusable procedure it can interpret and adapt. | Use judgment for tradeoffs. Put mandatory checks in code. |
-| Tool | Exposes an independently callable operation with inputs and an observable result. | Keep a private helper with its caller. One service can expose several tools. |
+| Tool | Exposes an independently callable operation with inputs and an observable result. | Keep a private helper with its caller. Keep the name, inputs and result stable across implementations. [Run by name](tools-and-memory.md#reusable-tools-and-connectors) and enforce restrictions on the resolved implementation. |
 | Workflow | Controls execution through code, including conditions, ordering and optional recovery. | Enforce required checks even when an agent skips an instruction. A schedule only determines when to start. |
 
 ### How they work together
@@ -81,7 +81,7 @@ folder, new permissions or exclusive membership for a session.
 | Pages | Removal of a built-in leaves a marker so updates respect the choice. Keep factory recovery, permissions and chat independent of optional pages. A saved HTML preview cannot register privileged scripts. |
 | Devices | A connection credential carries access. Display codes identify clients. Only the host can grant workspace access. Check the grant on each protected request and new turn. Revocation leaves existing work in progress. |
 | Planning | Reserve fixed blocks before flexible work. Apply rechecks revisions and calendar inputs under the task lock. Undo checks membership and revisions. External calendar writers can still cause later conflicts. |
-| Workspace | The journal and workspace have separate lifetimes. Inline assignments and temporary shell tools use disposable copies. Deleting a conversation removes its regular workspace. |
+| Workspace | The journal and workspace have separate lifetimes. Inline assignments and temporary shell tools use disposable copies. Tested tool definitions stay outside the sandbox with their conversation. Deleting it removes its workspace and unsaved tools. |
 
 ## Computer access
 

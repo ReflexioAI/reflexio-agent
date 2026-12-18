@@ -229,3 +229,25 @@ def test_workflow_runs_standalone_tool_without_workspace(env):
     assert (
         "only read" in act(env, "run_code", code="result=call('run_tool', name='upper')")["error"]
     )
+
+
+@pytest.mark.integration
+@pytest.mark.docker
+def test_unified_program_is_restricted_and_redacted(env):
+    def run(code):
+        return act(env, "run_tool", name="python", inputs={"code": code})
+
+    assert run("result=7*6") == {"output": 42}
+    assert json.loads(env.session.log.read_text().splitlines()[-1])["data"]["result"] == {
+        "status": "completed"
+    }
+    assert (
+        "only read" in run('result=call("run_tool",name="bash",inputs={"script":"pwd"})')["error"]
+    )
+    path = target("tools", "upper").parent
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("#!/bin/sh\necho $1")
+    path.chmod(0o700)
+    assert run('result=call("run_tool",name="upper",inputs={"argv":["yes"]})["output"]') == {
+        "output": "yes\n"
+    }

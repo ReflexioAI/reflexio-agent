@@ -99,7 +99,11 @@ class Environment:
             workspace if workspace is not None else internal(home(), "workspaces") / session.id
         )
         self.scratch_root = session.path / "scratch"
-        self.temporary_tools = {} if temporary_tools is None else temporary_tools
+        self.temporary_tools = (
+            temporary_tools
+            if temporary_tools is not None
+            else ({} if depth else reusable.SessionTools(session.path))
+        )
         self.session, self.event, self.requests, self.browser, self.depth = (
             session,
             event,
@@ -124,7 +128,11 @@ class Environment:
             if tool == "vault" and isinstance(value, dict)
             else value
         )
-        if tool == "run_code" or (tool == "workflow" and isinstance(value, dict)):
+        if (
+            tool == "run_code"
+            or (tool == "run_tool" and args.get("name") == "python")
+            or (tool == "workflow" and isinstance(value, dict))
+        ):
             journal = {"error": True} if "error" in value else {"status": "completed"}
         if tool == "terminal" and isinstance(value, dict):
             journal = {k: v for k, v in value.items() if k != "output"}
@@ -140,7 +148,9 @@ class Environment:
             journal = {"count": len(value["items"])}
         self.event("tool_result", {"tool": tool, "call": record["id"], "result": journal})
         observation = {"result": value}
-        if tool in {"shell", "run_tool", "host_command", "terminal"}:
+        if tool in {"shell", "host_command", "terminal"} or (
+            tool == "run_tool" and isinstance(value, dict) and "returncode" in value
+        ):
             observation["target"] = (
                 "service computer" if tool in {"host_command", "terminal"} else "isolated workspace"
             )
@@ -272,21 +282,27 @@ class Environment:
             if self.capabilities.live:
                 raise ValueError("Stop window sharing before opening another app.")
             return desktop_apps.open_app(args["name"], self.browser.prompt, self.requests.check)
-        if tool == "run_tool" and (
-            "argv" in args or ("tools", args["name"]) not in self.catalog.entries
-        ):
-            name, argv = args["name"], args.get("argv", [])
-            if code := self.temporary_tools.get(name, {}).get("executable"):
-                return executable.execute(code.encode(), argv, self.requests.check)
-            return executable.run(name, argv, self.requests.check)
-        if tool in {"shell", "run_tool"}:
+        if tool == "run_tool":
+            tool, args = reusable.resolve(args, self.catalog.entries, self.temporary_tools)
+            if self.parallel and tool not in {"shell", "standalone"}:
+                raise ValueError("Unavailable in parallel assignments.")
+            if tool == "standalone":
+                name, argv = args["name"], args["argv"]
+                spec = self.temporary_tools.get(name)
+                if spec and set(spec) == {"executable"}:
+                    return executable.execute(
+                        spec["executable"].encode(), argv, self.requests.check
+                    )
+                return executable.run(name, argv, self.requests.check)
+        if tool == "shell":
             self.workspace.parent.mkdir(exist_ok=True)
-            return shell(
-                self.workspace,
-                args["script"] if tool == "shell" else self.catalog.entries["tools", args["name"]],
-            )
+            return shell(self.workspace, args["script"])
         if tool == "run_code":
             return {"output": program.run(args["code"], None, self.requests.check, self.execute)}
+        if tool == "remove_tool" and not self.depth:
+            if args["scope"] == "saved" and not self.capabilities.manage_tools:
+                raise ValueError("Saved tool removal requires host access.")
+            return reusable.remove(args["name"], args["scope"], self.temporary_tools)
         if tool == "list_tools":
             if args.get("details") or "query" in args:
                 return reusable.discover(
@@ -303,6 +319,7 @@ class Environment:
                 build=tool == "build_tool",
                 temporary=self.temporary_tools,
                 scratch_root=self.scratch_root,
+                check=self.requests.check,
             )
         if tool == "browser":
             try:
@@ -431,7 +448,8 @@ def _invoke(env, task, context):
     instructions = build_system_prompt(env.browser.origins, env.capabilities)
     if getattr(env, "parallel", False):
         instructions += (
-            "\nParallel worker. Only search, read, shell, run_tool and read_result are available."
+            "\nParallel worker. Only search, read, run_tool "
+            "(bash, installed shell and standalone only) and read_result are available."
         )
     task_content: str | list[dict] = task
     if env.attachment:
@@ -1059,8 +1077,10 @@ def run(
                                 for k, n in sorted(catalog.entries)
                                 if k in {"tools", "workflows", "subagents"}
                             )[:3000]
-                            + "\nStandalone tools (run_tool with argv): "
+                            + "\nStandalone tools (inputs.argv): "
                             + ", ".join(executable.names())[:2000]
+                            + "\nTested session tools (run or save by name): "
+                            + ", ".join(sorted(env.temporary_tools))[:2000]
                             + "\nSaved tool names: "
                             + ", ".join(reusable.inventory())[:3000],
                             selected=skill_context,

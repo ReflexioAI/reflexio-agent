@@ -45,6 +45,11 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
             "authorization. Never invent what the user said. Respect live records and requests "
             "not to search. Skip unrelated searches."
         )
+    if capabilities.manage_tools:
+        tools += (
+            "\nOnly on explicit user request, "
+            "remove_tool(name,scope='saved') moves a saved tool to trash."
+        )
     if capabilities.interface_commands:
         tools += (
             "\nFor an explicit request to change host pages or preferences, propose one command "
@@ -132,7 +137,7 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         tools += (
             "\n\nThe vault tool accesses the Markdown notes folder selected in Settings → Notes. "
             'Read a note with {"tool":"vault","args":{"op":"read","path":"name.md"}}. '
-            'In run_code use call("vault", op="list", path="")["entries"] for name/type '
+            'In the python tool use call("vault", op="list", path="")["entries"] for name/type '
             'pairs (note or folder) or call("vault", op="read", path="...")["content"]. '
             'call("vault", op="search", query="...")["content"] returns matching passages. '
             "Use vault(op=search, query) to find relevant passages. Cite paths and headings. "
