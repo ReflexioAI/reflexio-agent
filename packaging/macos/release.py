@@ -9,6 +9,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import apple_version
+
 
 def prepare(bundle: Path, output: Path):
     info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
@@ -35,6 +37,7 @@ def prepare(bundle: Path, output: Path):
         check=True,
     )
     subprocess.run(["xcrun", "stapler", "validate", bundle], check=True)
+    apple_version.reserve(bundle / "Contents/Info.plist", "0")
     output.mkdir(exist_ok=True)
     base = f"Reflexio-Agent-{arch}"
     archive = output / f"{base}.zip"

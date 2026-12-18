@@ -100,6 +100,9 @@ final class ReflexioTests: XCTestCase {
 
     @MainActor func testPhoneLayout() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 375, height: 812))
+        XCTAssertNotNil(Connection.buildDescription.range(
+            of: #"^[0-9]+\.[0-9]+\.[0-9]+ \([0-9]+\.[0-9]+\.[0-9]+\) · [0-9a-f]{12}$"#,
+            options: .regularExpression))
         for secure in [false, true] {
             let result = try await browser.callAsyncJavaScript("""
                 document.body.innerHTML = `<div id="address"><input id="url" readonly></div>
@@ -115,10 +118,11 @@ final class ReflexioTests: XCTestCase {
                 document.querySelector('#attachment').hidden = false;
                 await Promise.resolve();
                 return [hidden, !!address.getClientRects().length, !!document.querySelector('#code').getClientRects().length,
+                        document.querySelector('#generalPage details')?.textContent.endsWith(expected),
                         !!document.querySelector('#generalPage #phoneDisconnect'), !document.querySelector('#shortcuts #phoneDisconnect'),
                         !!document.querySelector('#phonePermissions'), !!document.querySelector('.phone-file #attach'), enabled, add?.disabled === true];
-                """, arguments: ["scheme": secure ? "https:" : "http:"], in: nil, contentWorld: .defaultClient)
-            XCTAssertEqual(result as? [Bool], [true, true, true, true, true, true, !secure, secure, secure])
+                """, arguments: ["scheme": secure ? "https:" : "http:", "expected": Connection.buildDescription], in: nil, contentWorld: .defaultClient)
+            XCTAssertEqual(result as? [Bool], [true, true, true, true, true, true, true, !secure, secure, secure])
         }
     }
 

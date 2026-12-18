@@ -304,3 +304,10 @@ transcript can update it. Cancelling leaves earlier input and attachments
 intact. A shortcut with an existing draft, screenshot or other app as its
 destination always stops for review. Learning a preferred spelling requires
 an explicit choice. Keep the microphone available next to an existing draft.
+
+### Apple app identity
+
+In General settings, place a collapsed About section below the normal controls.
+Show the native client name, release, build and short Git revision. Use the
+installed bundle as the source, even when another machine serves the chat.
+Keep the same information accessible before pairing on the phone.

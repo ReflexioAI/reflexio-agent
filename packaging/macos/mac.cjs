@@ -79,6 +79,8 @@ function start() {
   });
 }
 
+const { build, revision } = require("./package.json");
+
 function attach(win) {
   window = win;
   win.on("close", event => {
@@ -86,6 +88,17 @@ function attach(win) {
       event.preventDefault();
       win.hide();
     }
+  });
+  win.webContents.on("did-finish-load", () => {
+    const identity = app.getVersion() + " (" + build + ") · " + revision.slice(0, 12);
+    void win.webContents.executeJavaScript(`{
+      const about = document.createElement("details");
+      about.className = "settings-card";
+      const summary = document.createElement("summary");
+      summary.textContent = "About Reflexio for Mac";
+      about.append(summary, ${JSON.stringify(identity)});
+      document.querySelector("#generalPage .settings-content")?.append(about);
+    }`);
   });
   if (setup) win.webContents.once("did-finish-load", () => {
     void win.webContents.executeJavaScript('document.getElementById("connectionNav")?.click()');
@@ -103,6 +116,9 @@ if (!app.requestSingleInstanceLock()) {
     if (!quitting) child.stdin.write("q");
     quitting = true;
   });
+  app.whenReady().then(() => app.setAboutPanelOptions({
+    applicationVersion: app.getVersion(), version: build, credits: "Git " + revision.slice(0, 12),
+  }));
   app.reflexioLauncher = { start, attach };
   require("./desktop_window.cjs");
 }

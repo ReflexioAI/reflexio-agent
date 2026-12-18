@@ -10,7 +10,7 @@ Install Xcode with the iOS SDK, sign in to your developer team, and run
 these commands from the checkout.
 
 ```sh
-brew install xcodegen
+brew install xcodegen uv
 cd ios
 xcodegen generate
 open Reflexio.xcodeproj
@@ -20,6 +20,20 @@ Select the Reflexio target, choose your team and a unique bundle identifier
 under Signing & Capabilities, and check that the provisioning profile supports
 HealthKit. Select your iPhone and press Run. For repeat builds set the bundle
 identifier in project.yml before generating. The generated project is ignored.
+
+## Identify a build
+
+Run `xcodegen generate` from `ios` on the signing Mac for **each build you share**
+and after changing commits. The generated project and Version.xcconfig are local.
+An ordinary rebuild in Xcode reuses that identity. In the app, see **About Reflexio
+for iPhone** on the connection screen or under **Settings → General** when paired.
+The build identifies the phone app. The connected Mac serves chat separately.
+
+Before installation or distribution, compare the compiled plist against the prior
+build number for this bundle ID. From the repository root run
+`uv run --no-project --python 3.12 python packaging/macos/apple_version.py /path/to/Reflexio.app/Info.plist PREVIOUS_BUILD`.
+Use 0 for a first install. This reserves the build once on this Mac. A duplicate, older build, outdated release or different
+Git revision fails the check. Regenerate and rebuild if the check fails.
 
 ## Pair and import
 

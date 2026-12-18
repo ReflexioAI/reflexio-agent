@@ -1,8 +1,12 @@
 name: Reflexio
 options:
+  preGenCommand: uv run --no-project --python 3.12 python ../packaging/macos/apple_version.py generate
   xcodeVersion: "27.2"
   deploymentTarget:
     iOS: "18.0"
+configFiles:
+  Debug: Version.xcconfig
+  Release: Version.xcconfig
 settings:
   SWIFT_VERSION: "5.0"
   ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
@@ -21,6 +25,9 @@ targets:
     info:
       path: Reflexio/Info.plist
       properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ReflexioRevision: "$(REFLEXIO_REVISION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
