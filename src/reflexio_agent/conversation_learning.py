@@ -182,12 +182,17 @@ def _apply(
             text = row["data"]
             quote = item.get("quote")
             if isinstance(quote, str) and skills._quotes(quote, text):
-                clauses = re.split(
-                    r"(?<=[.!?;,])\s+|[\n。！？]+|\s+and\s+(?=(?:please|create|build|save|remember|I|my)\b)",
-                    text,
-                    flags=re.I,
+                prefix, found, _ = text.translate(skills.QUOTES).partition(
+                    quote.strip().translate(skills.QUOTES)
                 )
-                text = " ".join(c for c in clauses if quote.strip() in c) or text
+                text = prefix + found
+                boundaries = re.finditer(
+                    r"(?<=[.!?;])\s+|[\n。！？]+|(?:,|\band)\s+(?=(?:please|create|build|save|remember|I|my)\b)",
+                    text,
+                    re.I,
+                )
+                start = max((m.end() for m in boundaries if m.end() <= len(prefix)), default=0)
+                text = text[start:]
             requested = REQUESTED_KIND.search(text)
             if requested and (kind == "memory" or requested[1].lower() != "skill"):
                 raise ValueError("The user requested a different capability")
@@ -217,7 +222,7 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
     used = {e["data"]["name"] for e in evidence if e["kind"] == "specialist_used"}
     remaining = 12000
     roles = {k: b for k, b in catalog.entries.items() if k[0] == "subagents"}
-    direct = [k for k in roles if k[1] in query.casefold()]
+    direct = [k for k in roles if library.names_role(query, k[1])]
     direct.extend(k for k in roles if k[1] in used)
     specialist = bool(
         used or direct or re.search(r"specialist|sub.?agent|delegate|助手|专家|代理", query, re.I)
@@ -338,7 +343,7 @@ def extract(
     if offline:
         try:
             changes, existing = tuning.propose_changes(
-                events, evidence, catalog, requests, json.loads(transcript), auto_session
+                events, evidence, catalog, requests, json.loads(transcript), auto_session, commit
             )
         except ValueError as exc:
             raise InvalidLearningResponse("Invalid tuning decision.") from exc
@@ -357,14 +362,7 @@ def extract(
                 checked = item["_checked"]
                 # A manual review can complete while a queued request is in flight.
                 # Never apply its older result or move the evidence boundary back.
-                if (
-                    auto_session
-                    and tuning.cursor(auto_session.events(), checked) >= checked["through"]
-                ):
-                    accepted = True
-                    continue
-                if item["_unchanged"]:
-                    requests.event("tuning_checked", checked)
+                if tuning.superseded(auto_session, checked):
                     accepted = True
                     continue
             try:

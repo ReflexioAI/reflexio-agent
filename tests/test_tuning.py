@@ -606,3 +606,54 @@ def test_explicit_skill_and_tool_in_one_sentence(session):
         "changes": [dict(kind="skills", name="totals", quote=quote, sources=["e1"], body=body)]
     }
     assert extract([user], req, Catalog.load())[0]["skill"] == "totals"
+
+
+def test_manual_noop_published_before_second_target(session):
+    for name in ("apples", "oranges"):
+        save_memory(name, name, None)
+    session.add("t", "user", "I like apples and oranges")
+    req = Mock(left=3)
+    req.event = lambda k, d: session.add("manual", k, d)
+    seen = []
+
+    def ask(*args):
+        seen.append(sum(e["kind"] == "tuning_checked" for e in session.events()))
+        return {"changes": []}
+
+    req.ask.side_effect = ask
+    assert not run(session, req, False)
+    assert seen == [0, 1]
+
+
+def test_substring_is_not_a_named_role(session):
+    from reflexio_agent.subagents.library import names_role
+
+    assert not names_role("You missed the creditor balances.", "editor")
+    assert names_role("Ask the editor.", "editor")
+
+
+def test_preserve_middle_feedback(session):
+    req, _ = cycle(session, quote="a" * 25000 + " Wrong, the input is empty. " + "b" * 1200)
+    req.ask.return_value = {"changes": []}
+    assert not run(session, req)
+    assert "Wrong, the input is empty." in req.ask.call_args.args[0][1]["content"]
+
+
+def test_comma_inside_capability_and_fact(session):
+    row = session.add(
+        "r", "user", "Create a tool to sort rows, then export CSV. I live in Paris, France."
+    )
+    req = Mock(left=1)
+    req.ask.return_value = {
+        "changes": [
+            dict(kind="memory", name="format", body="CSV", sources=["e1"], quote="then export CSV"),
+            dict(
+                kind="memory",
+                name="home",
+                body="Paris",
+                sources=["e1"],
+                quote="I live in Paris, France.",
+            ),
+        ]
+    }
+    assert extract([row], req, Catalog.load()) == [dict(memory="home", removed=False)]

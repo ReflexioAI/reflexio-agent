@@ -75,7 +75,28 @@ def cursor(events, marker):
     )
 
 
-def propose_changes(events, evidence, catalog, requests, transcript, auto_session=None):
+def superseded(auto_session, checked):
+    return auto_session is not None and cursor(auto_session.events(), checked) >= checked["through"]
+
+
+FEEDBACK = re.compile(
+    r"\b(wrong|incorrect|instead|next time|fix|should|missed|forget|remove)\b|下次|改为|错误",
+    re.I,
+)
+
+
+def _feedback(text, excerpt, name):
+    # Preserve the trigger in the middle of a long pasted example without
+    # increasing the budget or losing either end of the message.
+    if text != excerpt:
+        match = FEEDBACK.search(text) or re.search(re.escape(name), text, re.I)
+        if match and match[0] not in excerpt:
+            start = max(400, match.start() - 200)
+            return text[:400] + " … " + text[start : start + 700] + " … " + text[-400:]
+    return excerpt
+
+
+def propose_changes(events, evidence, catalog, requests, transcript, auto_session, commit):
     """Only the chosen target enters each request. A no-op also consumes its evidence."""
     automatic = auto_session is not None
     prior = [e for e in events if e["kind"] in MARKERS]
@@ -104,18 +125,13 @@ def propose_changes(events, evidence, catalog, requests, transcript, auto_sessio
         ]
         if not any(e["kind"] == "user" for e in rows) or len(body) > 16000:
             continue
-        if automatic and not any(
-            e["kind"] == "user"
-            and (
-                name in e["data"].lower()
-                or re.search(
-                    r"\b(wrong|incorrect|instead|next time|fix|should|missed|forget|remove)\b"
-                    r"|下次|改为|错误",
-                    e["data"],
-                    re.I,
-                )
-            )
+        feedback = {
+            e["id"]: _feedback(e["data"], excerpts[e["id"]], name)
             for e in rows
+            if e["kind"] == "user"
+        }
+        if automatic and not any(
+            name in text.lower() or FEEDBACK.search(text) for text in feedback.values()
         ):
             continue
         if (automatic or kind in ("tools", "workflows")) and not managed(kind, name, revision):
@@ -129,7 +145,7 @@ def propose_changes(events, evidence, catalog, requests, transcript, auto_sessio
                 data=(
                     [r for r in e["data"] if r["name"] == name]
                     if e["kind"] == "rules_used"
-                    else excerpts[e["id"]]
+                    else feedback[e["id"]]
                     if e["kind"] == "user"
                     else e["data"]
                 ),
@@ -154,7 +170,13 @@ def propose_changes(events, evidence, catalog, requests, transcript, auto_sessio
             invalid = True
             continue
         checked = dict(**marker, through=max(e.get("seq", 1) for e in rows))
-        changes.append({**(change or {}), "_checked": checked, "_unchanged": change is None})
+        if change is None:
+            # Publish this decision before waiting for the next target's model call.
+            with commit():
+                if not superseded(auto_session, checked):
+                    requests.event("tuning_checked", checked)
+        else:
+            changes.append({**change, "_checked": checked})
     if invalid and not changes:
         raise ValueError("Invalid tuning decision")
     return changes, existing
