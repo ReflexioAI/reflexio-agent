@@ -168,11 +168,12 @@ final class ReflexioTests: XCTestCase {
         let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
         connection.browser.frame = CGRect(x: 0, y: 0, width: 390, height: 790)
         XCTAssertTrue(connection.microphone.isHidden)
-        connection.positionMicrophone([348, 730, 2])
+        connection.positionMicrophone([348, 730, 2, 10, 700, 370, 58])
+        XCTAssertEqual(connection.composerFrame, CGRect(x: 10, y: 700, width: 370, height: 58))
         XCTAssertEqual(connection.microphone.overrideUserInterfaceStyle, .dark)
         XCTAssertEqual(connection.microphone.frame, CGRect(x: 326, y: 708, width: 44, height: 44))
         XCTAssertFalse(connection.microphone.isHidden)
-        for point: [Double] in [[], [10], [500, 700, 0], [Double.nan, 15, 0]] {
+        for point: [Double] in [[], [10], [500, 700, 0, 10, 700, 370, 58], [Double.nan, 15, 0, 10, 700, 370, 58], [348, 730, 2, 10, 70, 370, 58]] {
             connection.positionMicrophone(point)
             XCTAssertTrue(connection.microphone.isHidden)
         }

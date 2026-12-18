@@ -72,7 +72,8 @@ Apple keeps Health read access private. Review step access in Health.
 To dictate with the keyboard, enable **Settings → General → Keyboard → Enable
 Dictation** on iPhone. The chat mic uses the Mac over trusted HTTPS. When WebKit
 cannot record, it uses on-device recognition for the iPhone’s language.
-Allow Microphone and Speech Recognition. Tap the mic and speak. Pause for
+Allow Microphone and Speech Recognition. Tap the mic and speak.
+The waveform replaces the message field as you talk. Pause for
 about 1.5 seconds or tap the checkmark to add text to the draft. Tap × to
 cancel. Edit the draft before sending. Audio stays on the phone in this mode.
 On HTTP the page can read inserted text and sent messages are unencrypted.

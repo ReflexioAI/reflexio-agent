@@ -124,7 +124,10 @@ struct Session: View {
                 }
             } else {
                 ChatBrowser(connection: connection)
-                    .accessibilityHidden(connection.loading)
+                    .accessibilityHidden(connection.loading || connection.dictating)
+                    .overlay {
+                        if connection.dictating { PhoneDictation(connection: connection) }
+                    }
                     .overlay {
                         if connection.loading {
                             ContentUnavailableView {
@@ -172,10 +175,6 @@ struct Session: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(connection.notice ?? "")
-        }
-        .accessibilityHidden(connection.dictating)
-        .overlay {
-            if connection.dictating { PhoneDictation(connection: connection) }
         }
         .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure, connection: connection) }
         .sheet(item: $connection.phoneAlert) { draft in

@@ -52,6 +52,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     let server: Server
     let browser: WKWebView
     let microphone = UIButton(type: .system)
+    @Published var composerFrame = CGRect.zero
     @Published var dictating = false
     @Published var confirmDisconnect = false
     @Published var notice: String?
@@ -143,12 +144,15 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             const position = () => {
                 pending = false;
                 const box = slot.getBoundingClientRect();
+                const form = draft.form.getBoundingClientRect();
                 const x = box.left + box.width / 2, y = box.top + box.height / 2;
                 const view = window.visualViewport;
                 const theme = document.documentElement.dataset.theme;
                 const style = theme === 'dark' ? 2 : theme === 'light' ? 1 : 0;
                 const point = box.width && box.height && document.elementFromPoint(x, y) === slot
-                    ? [(x - view.offsetLeft) * view.scale, (y - view.offsetTop) * view.scale, style] : [];
+                    ? [(x - view.offsetLeft) * view.scale, (y - view.offsetTop) * view.scale, style,
+                       (form.left - view.offsetLeft) * view.scale, (form.top - view.offsetTop) * view.scale,
+                       form.width * view.scale, form.height * view.scale] : [];
                 if (previous === JSON.stringify(point)) return;
                 previous = JSON.stringify(point);
                 window.webkit.messageHandlers.phoneActions.postMessage(point);

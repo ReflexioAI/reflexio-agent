@@ -24,9 +24,13 @@ extension Connection {
 
     func positionMicrophone(_ point: [Double]) {
         microphone.isHidden = true
-        guard point.count == 3, point.allSatisfy(\.isFinite) else { return }
+        guard point.count == 7, point.allSatisfy(\.isFinite) else { return }
         let frame = CGRect(x: point[0]-22, y: point[1]-22, width: 44, height: 44)
-        guard browser.bounds.insetBy(dx: -1, dy: -1).contains(frame) else { return }
+        let form = CGRect(x: point[3], y: point[4], width: point[5], height: point[6])
+        guard browser.bounds.insetBy(dx: -1, dy: -1).contains(frame),
+              point[5] >= 144, point[6] >= 44, form.contains(CGPoint(x: frame.midX, y: frame.midY)),
+              browser.bounds.insetBy(dx: -1, dy: -1).contains(form) else { return }
+        composerFrame = form
         microphone.overrideUserInterfaceStyle = point[2] == 2 ? .dark : point[2] == 1 ? .light : .unspecified
         microphone.frame = frame
         browser.bringSubviewToFront(microphone)
@@ -78,7 +82,7 @@ private final class PhoneSpeech: ObservableObject {
     @Published var phase = Phase.preparing
     @Published var text = ""
     @Published var message = ""
-    @Published var level: Float = 0
+    @Published var levels: [Float] = []
     @Published var receivingAudio = false
     private var pause = DictationPause()
     private var heardSound = false
@@ -138,7 +142,8 @@ private final class PhoneSpeech: ObservableObject {
                     guard let self, self.phase == .listening else { return }
                     self.receivingAudio = true
                     self.heardSound = self.heardSound || amplitude > 0.001
-                    self.level = min(1, sqrt(amplitude) * 5)
+                    self.levels.append(min(1, sqrt(amplitude) * 5))
+                    if self.levels.count > 160 { self.levels.removeFirst() }
                     if self.pause.consume(rms: amplitude, duration: duration) { self.finish() }
                 }
             }
@@ -240,65 +245,72 @@ struct PhoneDictation: View {
         connection.dictating = false
     }
 
-    var body: some View {
-        VStack(spacing: 10) {
-            if !speech.text.isEmpty {
-                let transcript = Text(verbatim: speech.text).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                ViewThatFits(in: .vertical) {
-                    transcript.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { transcript }.defaultScrollAnchor(.bottom)
-                }
-                .frame(maxHeight: 100)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-            }
-            HStack(spacing: 10) {
-                if speech.phase != .inserting {
-                    Button(action: close) {
-                        Label("Cancel dictation", systemImage: "xmark")
-                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                    }
-                }
-                Spacer(minLength: 0)
-                switch speech.phase {
-                case .preparing:
-                    ProgressView()
-                    Text("Starting microphone…")
-                case .listening:
-                    if speech.receivingAudio {
-                        Label("Listening…", systemImage: "waveform")
-                        ProgressView(value: speech.level).frame(maxWidth: 80).accessibilityLabel("Microphone level")
-                    } else {
-                        ProgressView()
-                        Text("Starting microphone…")
-                    }
-                    Spacer(minLength: 0)
-                    Button(action: speech.finish) {
-                        Label("Finish dictation", systemImage: "checkmark.circle.fill")
-                            .labelStyle(.iconOnly).font(.largeTitle).frame(width: 44, height: 44)
-                    }.disabled(!speech.receivingAudio)
-                case .finishing, .inserting:
-                    ProgressView()
-                    Text("Transcribing…")
-                case .denied:
-                    Text("Allow Microphone and Speech Recognition.")
-                    Button("Settings") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                    }
-                case .failed:
-                    Text(speech.message)
-                }
-                if speech.phase != .listening { Spacer(minLength: 0) }
+    private var waveform: some View {
+        Canvas { context, size in
+            let count = Int(size.width / 4)
+            for index in 0..<count {
+                let sample = speech.levels.count - count + index
+                let height = sample < 0 ? 2 : max(2, CGFloat(speech.levels[sample]) * size.height)
+                let bar = CGRect(x: CGFloat(index) * 4, y: (size.height - height) / 2,
+                                 width: 2.5, height: height)
+                context.fill(Path(roundedRect: bar, cornerRadius: 1.25), with: .foreground)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26))
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .background(Color.black.opacity(0.15))
-        .environment(\.colorScheme, connection.microphone.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+        .frame(height: 32)
+        .accessibilityLabel("Listening")
+    }
+
+    var body: some View {
+        let box = connection.composerFrame
+        let dark = connection.microphone.traitCollection.userInterfaceStyle == .dark
+        let error = speech.phase == .failed || speech.phase == .denied
+        ZStack(alignment: .topLeading) {
+            // Block edits behind the recorder until the draft has been restored.
+            Color.clear.contentShape(Rectangle()).onTapGesture { }.accessibilityHidden(true)
+            VStack(spacing: 6) {
+                if error && !speech.text.isEmpty {
+                    ScrollView { Text(verbatim: speech.text).textSelection(.enabled) }
+                        .frame(height: 80).padding(.horizontal)
+                }
+                HStack(spacing: 8) {
+                    if speech.phase != .inserting {
+                        Button(action: close) {
+                            Label("Cancel dictation", systemImage: "xmark")
+                                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                        }.tint(.primary)
+                    }
+                    switch speech.phase {
+                    case .preparing:
+                        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Starting microphone")
+                    case .listening:
+                        if speech.receivingAudio { waveform }
+                        else { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Starting microphone") }
+                        Button(action: speech.finish) {
+                            Label("Finish dictation", systemImage: "checkmark.circle.fill")
+                                .labelStyle(.iconOnly).font(.largeTitle).frame(width: 44, height: 44)
+                        }.disabled(!speech.receivingAudio)
+                    case .finishing, .inserting:
+                        ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Transcribing")
+                    case .denied:
+                        Text("Allow Microphone and Speech Recognition.")
+                        Button("Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    case .failed:
+                        Text(speech.message).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .padding(.horizontal, 7)
+            .frame(width: box.width, height: error ? nil : box.height)
+            .padding(.vertical, error ? 12 : 0)
+            .background(dark ? Color(red: 0.125, green: 0.125, blue: 0.133) : Color(white: 0.955),
+                        in: RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.primary.opacity(0.12)))
+            .frame(height: box.maxY, alignment: .bottom)
+            .offset(x: box.minX)
+        }
+        .environment(\.colorScheme, dark ? .dark : .light)
         .accessibilityAddTraits(.isModal)
         .task { await speech.start() }
         .onChange(of: speech.phase) { _, phase in
