@@ -4217,8 +4217,17 @@ def prepare_voice(page):
         async resume(){}
         async close(){}
       };
-      navigator.mediaDevices.getUserMedia = async () =>
-        ({getTracks:()=>[{stop:()=>window.stopped=true}]});
+      navigator.mediaDevices.getUserMedia = async () => {
+        const track = window.mic = {
+          active:true, stop:()=>window.stopped=true,
+          get enabled() {return this.active},
+          set enabled(value) {
+            if (value && !document.querySelector('#hostApproval').hidden) this.earlyResume = true;
+            this.active = value;
+          }
+        };
+        return {getTracks:()=>[track]};
+      };
       window.spoken = [];
       Object.defineProperty(window, 'speechSynthesis', {value:{
         getVoices:()=>[{lang:"en-US",localService:true}],
@@ -4245,17 +4254,6 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Unsent")
     draft.fill("")
-    page.evaluate("""() => {
-      const track = window.mic = {
-        active:true, stop:()=>window.stopped=true,
-        get enabled() {return this.active},
-        set enabled(value) {
-          if (value && !document.querySelector('#hostApproval').hidden) this.earlyResume = true;
-          this.active = value;
-        }
-      };
-      navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[track]});
-    }""")
     words = iter(["Open Gmail.", "Return to chat."])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     start.click()
@@ -4661,10 +4659,10 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     expect(page.locator("#previewDock")).to_be_hidden()
     assert page.evaluate("window.voiceState") != "off"
     operation = "inspect"
-    page.wait_for_function("window.voiceState === 'paused'", timeout=4000)
+    page.wait_for_function("!mic.enabled && voiceState === 'speaking'", timeout=4000)
     expect(page.locator("#previewDock")).to_be_visible()
     page.unroute("**/" + session.id, with_preview)
-    page.wait_for_function("window.voiceState === 'speaking'", timeout=4000)
+    page.wait_for_function("mic.enabled && voiceState === 'speaking'", timeout=4000)
     expect(page.locator("#previewDock")).to_be_hidden()
     session.add("next", "started", {})
     session.add("next", "user", "Original")
@@ -4685,6 +4683,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("next", "assistant", "**New** `answer`.")
     session.add("next", "finished", "complete")
     page.wait_for_function("spoken.join('').includes('New answer.')", timeout=4000)
+    page.evaluate("utterance.onend()")
     session.add("failed", "started", {})
     session.add("failed", "user", "Try a task")
     session.add("failed", "finished", "LimitsExceeded")
