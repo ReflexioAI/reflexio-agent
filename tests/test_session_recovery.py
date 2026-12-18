@@ -144,7 +144,8 @@ def test_learning_command_reports_progress_before_reviewing_history(
     session = Session(str(uuid4()))
     user = session.add("prior", "user", "I prefer spicy tofu soup.")
 
-    def review(history, requests, catalog, *, offline, on_write_error):
+    def review(history, requests, catalog, *, offline, commit, on_write_error):
+        assert commit == session.learning_commit
         assert session.events()[-1]["data"]["command"] == command
         assert user in history
         assert offline is (command == "/tune")
