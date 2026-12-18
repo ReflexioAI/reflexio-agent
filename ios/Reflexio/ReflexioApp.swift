@@ -173,6 +173,7 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
+        .sheet(isPresented: $connection.dictating) { PhoneDictation(connection: connection) }
         .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure, connection: connection) }
         .sheet(item: $connection.phoneAlert) { draft in
             NavigationStack {

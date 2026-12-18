@@ -39,7 +39,7 @@ Git revision fails the check. Regenerate and rebuild if the check fails.
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
 Use **Scan QR code** in Reflexio. The system camera opens the browser.
-For private records, camera capture or the chat microphone, connect to the
+For private records, camera capture or transcription on the Mac, connect to the
 [trusted HTTPS listener](../docs/chat.md#iphone-dictation-over-wi-fi)
 with its separate code.
 
@@ -47,7 +47,7 @@ with its separate code.
    and remove private details. **Cancel** keeps the copy on the phone.
 2. **Attach to draft** shares the copy with the server-provided page.
    **Send** adds it to history and can share it with the provider.
-3. Use keyboard dictation or the HTTPS microphone. Choose
+3. Tap the chat microphone or use keyboard dictation. Choose
    **Settings → Voice → Device voice** for iOS playback.
 4. **Settings → General → Disconnect from server** retains the address.
    Pair again after disconnecting or relaunching.
@@ -70,7 +70,12 @@ in chat. Request individual permissions or use **Open iPhone Settings** to
 change previous choices. Returning to the app refreshes the status.
 Apple keeps Health read access private. Review step access in Health.
 To dictate with the keyboard, enable **Settings → General → Keyboard → Enable
-Dictation** on iPhone. Web microphone recording and native imports need HTTPS.
+Dictation** on iPhone. The chat mic uses the Mac over trusted HTTPS. When WebKit
+cannot record, it uses on-device recognition for the iPhone’s language.
+Allow Microphone and Speech Recognition, speak, stop and choose **Insert**
+to add the reviewed text to the draft. Audio stays on the phone in this mode.
+On HTTP the page can read inserted text and sent messages are unencrypted.
+If on-device recognition is unavailable, use keyboard dictation or HTTPS.
 On HTTP, **+** opens the ordinary WebKit upload picker. Selecting a file
 shares it immediately with the page over an unencrypted connection. Use HTTPS
 for the native review step and access to personal records.

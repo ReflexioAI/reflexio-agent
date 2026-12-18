@@ -83,7 +83,9 @@ See the [desktop sidebar](images/sidebar-headings.png) and the
 
 Start with a single growing text field. Show the microphone while idle, Send
 with a draft or attachment, and Stop during a reply. Recording has its own
-cancel and finish actions. Keep file selection in Search and visible on touch
+cancel and finish actions. In the iPhone app, reserve the same 44-point mic
+slot for on-device dictation when web recording is unavailable. Let the user
+review the transcript before inserting it into the original draft. Keep file selection in Search and visible on touch
 devices. Reveal local agent details and reply actions on hover and keyboard
 focus. Keep remote host identity and active playback controls visible.
 

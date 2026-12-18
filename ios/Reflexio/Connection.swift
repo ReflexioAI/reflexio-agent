@@ -51,6 +51,8 @@ struct PairingLink {
 final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let server: Server
     let browser: WKWebView
+    let microphone = UIButton(type: .system)
+    @Published var dictating = false
     @Published var confirmDisconnect = false
     @Published var notice: String?
     @Published var pushEnabled = false
@@ -81,6 +83,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             forMainFrameOnly: true, in: .defaultClient))
         browser = WKWebView(frame: .zero, configuration: config)
         super.init()
+        installMicrophone()
         config.userContentController.add(PhoneActions(self), contentWorld: .defaultClient, name: "phoneActions")
         browser.navigationDelegate = self
         browser.uiDelegate = self
@@ -125,6 +128,45 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             };
             document.addEventListener('click', leave, true);
             document.addEventListener('focusin', leave);
+        }
+        // Reserve the same footer slot when WebKit cannot capture audio.
+        // Keep the web recorder hidden. Only a native tap can start dictation.
+        const mic = draft?.form?.querySelector('#dictate');
+        if (mic && !(location.protocol === 'https:' && window.isSecureContext &&
+            typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+            typeof window.MediaRecorder === 'function' && typeof window.OfflineAudioContext === 'function')) {
+            const slot = document.createElement('span');
+            slot.id = 'phoneMicSlot';
+            slot.setAttribute('aria-hidden', 'true');
+            mic.after(slot);
+            let previous = '', pending = false;
+            const position = () => {
+                pending = false;
+                const box = slot.getBoundingClientRect();
+                const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                const view = window.visualViewport;
+                const theme = document.documentElement.dataset.theme;
+                const style = theme === 'dark' ? 2 : theme === 'light' ? 1 : 0;
+                const point = box.width && box.height && document.elementFromPoint(x, y) === slot
+                    ? [(x - view.offsetLeft) * view.scale, (y - view.offsetTop) * view.scale, style] : [];
+                if (previous === JSON.stringify(point)) return;
+                previous = JSON.stringify(point);
+                window.webkit.messageHandlers.phoneActions.postMessage(point);
+            };
+            const schedule = () => {
+                if (!pending) requestAnimationFrame(position);
+                pending = true;
+            };
+            new MutationObserver(schedule).observe(document.body, {subtree: true, attributes: true, childList: true});
+            new MutationObserver(schedule).observe(document.documentElement, {attributeFilter: ['data-theme']});
+            new ResizeObserver(schedule).observe(draft.form);
+            for (const target of [window, window.visualViewport]) {
+                target.addEventListener('resize', schedule);
+                target.addEventListener('scroll', schedule);
+            }
+            draft.addEventListener('input', schedule);
+            document.addEventListener('transitionend', schedule);
+            schedule();
         }
         const disconnect = () => { location.href = 'reflexio-client://switch'; };
         document.querySelector('#switchAgent')?.addEventListener('click', event => {
@@ -250,6 +292,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         failure = nil
         loading = true
         ready = false
+        dictating = false
+        microphone.isHidden = true
         // URLRequest's timeout alone doesn't cover a stalled page or missing delegate callback.
         deadline = Task { [weak self] in
             do { try await Task.sleep(for: timeout) } catch { return }
@@ -269,6 +313,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private func fail(_ message: String) {
         finishLoading()
         ready = false
+        dictating = false
+        microphone.isHidden = true
         failure = message
     }
 
@@ -408,7 +454,11 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let connection,
               let url = connection.browser.url, connection.server.permits(url), url.path != "/pair" else { return }
-        guard connection.phoneAlert == nil else { return }
+        if let position = message.body as? [Double] {
+            connection.positionMicrophone(position)
+            return
+        }
+        guard connection.phoneAlert == nil, !connection.dictating else { return }
         if let data = message.body as? [String: String], connection.ready, !connection.importing, !connection.permissions {
             if let proposal = PhoneAlert.proposal(data) {
                 connection.phoneAlert = proposal

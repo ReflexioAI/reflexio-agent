@@ -184,7 +184,7 @@ accounts can send history to another provider. Only the host can switch provider
 | Composer microphone | **Stop and transcribe** adds the final transcript for review. Cancel preserves the existing draft. Live previews may change. |
 | Desktop shortcut | Set **Dictate to Reflexio** under **Keyboard shortcuts**. Press again to send. Existing drafts, attachments, active replies and the two-minute limit stop for review. |
 | Mac insertion | Enable **Dictate into other apps** under **Voice**. Confirm the destination. If Accessibility is unavailable or focus changes, recover the text in the draft. |
-| Phone | Use keyboard dictation or [trusted HTTPS](#iphone-dictation-over-wi-fi) for the chat microphone. |
+| Phone | Tap the iPhone app microphone for on-device dictation or use [trusted HTTPS](#iphone-dictation-over-wi-fi) for Mac transcription. |
 
 Audio from the chat microphone is transcribed on the host. The model downloads
 on first use. Supported Apple Silicon hosts with MLX default to Qwen3-ASR 1.7B,

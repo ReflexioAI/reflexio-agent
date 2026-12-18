@@ -39,7 +39,8 @@ targets:
         NSLocalNetworkUsageDescription: Connect to the Reflexio service you choose on your Wi-Fi network.
         NSLocationWhenInUseUsageDescription: Preview your approximate location before attaching it to a chat.
         NSCameraUsageDescription: Scan a pairing QR code or take a photo to attach to a chat draft.
-        NSMicrophoneUsageDescription: Record dictation for transcription on your Reflexio server.
+        NSMicrophoneUsageDescription: Record dictation on this iPhone or send audio to your paired computer over HTTPS.
+        NSSpeechRecognitionUsageDescription: Transcribe dictation on this iPhone when web recording is unavailable.
         NSHealthShareUsageDescription: Preview today's step count before choosing whether to share it in chat.
         NSCalendarsFullAccessUsageDescription: Preview today's event times and titles to attach to chat.
         NSRemindersFullAccessUsageDescription: Preview open reminder titles to attach to chat.
