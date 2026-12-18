@@ -538,10 +538,32 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     const personalLabels = {region: "Region and units", location: "Current location", calendar: "Calendar", contacts: "Contacts", tasks: "Tasks", health: "Health", finance: "Finance"};
     const sourceLabels = {system: "System", browser: "Browser", files: "Local files", shortcuts: "Apple Shortcuts", integration: "Custom integration"};
     const profileCityRow = el("#profileCityRow");
-    function renderPersonal({rules, sources, folder}) {
+    function renderPersonal({rules, sources, folder, gmail = {}}) {
       el("#personalFolder").textContent = folder;
       const list = el("#personalPermissions");
       list.replaceChildren();
+      if (Object.keys(gmail).length) {
+        const card = node("section", "");
+        card.className = "settings-card settings-group";
+        const heading = node("h2", localize("Gmail read access"));
+        heading.className = "settings-group-heading";
+        card.setAttribute("aria-label", heading.textContent);
+        card.append(heading);
+        for (const [account, all] of Object.entries(gmail)) {
+          const row = node("div", "");
+          row.className = "settings-row settings-action-row";
+          const label = node("div", "");
+          const hint = node("p", localize(all ? "All sessions" : "Selected sessions"));
+          hint.className = "settings-hint";
+          label.append(node("strong", account), hint);
+          const revoke = node("button", localize("Revoke access"));
+          revoke.setAttribute("aria-label", revoke.textContent + " · " + account);
+          revoke.onclick = () => void personalRules({revoke_gmail: account}, "personalStatus");
+          row.append(label, revoke);
+          card.append(row);
+        }
+        list.append(card);
+      }
       for (const [source, {options, provider, operations}] of Object.entries(sources)) {
         const card = node("section", "");
         card.className = "settings-card settings-group settings-choices";
@@ -1651,7 +1673,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),
-          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region"], "#personalNav"),
+          settingsItem("personal", "Personal data", "Location, contacts and calendar", ["health", "finance", "tasks", "region", "gmail"], "#personalNav"),
         ]),
         settingsItem("profile", "Profile", "Name, email, addresses, photo and About you", ["account", "avatar", "personal", "home address", "work address"], "#profileNav"),
         settingsItem("providers", "AI providers", "Connect model accounts", ["api key", "model", "account", "login", "chatgpt", "openai", "claude", "anthropic", "minimax", "glm", "z.ai", "deepseek", "kimi", "moonshot", "subscription"], "#connectionNav"),

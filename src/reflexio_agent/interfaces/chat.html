@@ -1780,10 +1780,12 @@
           const handoff = e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const computer = e.data.action === "computer";
+          const gmail = e.data.action === "gmail";
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
+          const prompt = gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+            : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
@@ -1791,7 +1793,14 @@
             : handoff ? "Complete the step in the browser on the agent host."
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
-          s.append(node("p", localize(prompt).replace("{site}", () => personal ? target.name : target)));
+          s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
+          if (gmail) {
+            const details = node("details", "");
+            details.className = "gmail-request";
+            details.append(node("summary", localize(target.query ? "View search" : "View thread ID")),
+              node("p", target.query || target.thread));
+            s.append(node("small", localize("Your AI provider receives message excerpts. Sending still requires your confirmation.")), details);
+          }
           if (app) s.append(node("strong", localize("Open {site}").replace("{site}", () => target)));
           if (computer) {
             const labels = {
@@ -1833,9 +1842,9 @@
             if (mac) {
               s.append(node("small", localize("Chat and Companion can open and control unblocked apps and share results and screenshots with your AI provider.")));
             }
-            const choices = mac ? [
-              {label: "Allow all Mac apps this session", allow: true, scope: "mac_session"},
-              {label: "Allow all Mac apps for all sessions", allow: true, scope: "mac_all"},
+            const choices = mac || gmail ? [
+              {label: gmail ? "Allow for this session" : "Allow all Mac apps this session", allow: true, scope: gmail ? "gmail_session" : "mac_session"},
+              {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
               {label: "Decline", allow: false}
             ] : [
               {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal ? "Allow once" : "Allow", allow: true},
