@@ -990,8 +990,8 @@ article .location-guide img { display: block; margin: 0; }
   background: currentColor; transition: height .12s, background .16s;
 }
 /* A pause mark distinguishes a disabled microphone from quiet listening. */
-[data-state=transcribing] #voiceBars i:is(:nth-child(15), :nth-child(17)) { height: 18px; }
-[data-state=transcribing] #voiceBars i:nth-child(16) { visibility: hidden; }
+[data-state=paused] #voiceBars i:is(:nth-child(15), :nth-child(17)) { height: 18px; }
+[data-state=paused] #voiceBars i:nth-child(16) { visibility: hidden; }
 [data-state=user] #voiceBars i { height: calc(5px + 35px * var(--peak) * var(--level)); }
 [data-state=speaking] #voiceBars i { height: calc(8px + 32px * var(--peak)); }
 @media (prefers-reduced-motion: no-preference) {

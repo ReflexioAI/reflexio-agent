@@ -1691,12 +1691,15 @@ def serve(
                 return self.reply(413, {"error": "Record up to two minutes at a time."})
             try:
                 pcm = self.rfile.read(size)
-                if self.local() and mac_apps and self.headers.get("X-Reflexio-Voice") == "live":
-                    transcript = transcribe(pcm, live=True)
-                elif self.headers.get("X-Reflexio-Voice") == "preview":
+                mode = self.headers.get("X-Reflexio-Voice")
+                terms = self.headers.get("X-Reflexio-Terms", "")[:160]
+                hints = terms.split(",")[:6] if terms else ()
+                if mode == "live" and self.local() and mac_apps:
+                    transcript = transcribe(pcm, live=True, hints=hints)
+                elif mode == "preview":
                     transcript = transcribe(pcm, preview=True)
-                elif hints := self.headers.get("X-Reflexio-Terms"):
-                    transcript = transcribe(pcm, hints=hints[:160].split(",")[:6])
+                elif hints:
+                    transcript = transcribe(pcm, hints=hints)
                 else:
                     transcript = transcribe(pcm)
             except BlockingIOError as exc:

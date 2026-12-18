@@ -27,9 +27,13 @@ and multiply 19 by 42. Read me the result.”
 
 - The waveform uses the chat text color when you speak and the gold accent
   when Reflexio replies aloud. Both colors follow your theme. The dots stay
-  still between voices. Two pause bars mean the microphone is off while
-  Reflexio transcribes your words. Screen readers announce who is speaking.
+  still between voices. Two pause bars mean the microphone is temporarily
+  off, for example during an approval. Screen readers announce who is speaking.
   Reduced motion keeps the colors without animation.
+- You can pause to think. Companion starts transcribing during a pause and
+  keeps listening. It normally waits about 1.6 seconds of silence, or about
+  3.2 seconds after words like “and” or “because”. Resume within that time
+  to continue the same message. A lone “um” or “and” won't send a message.
 - Speak again to interrupt playback or correct a running task. Actions use
   native Mac controls, including inside browsers. The microphone pauses for
   app approval. macOS can also require Accessibility and Screen Recording.
@@ -39,9 +43,12 @@ and multiply 19 by 42. Read me the result.”
   Escape or **⌘⇧J**, or say “Return to chat” or “End voice”. Hiding or
   minimizing the window ends voice. Choose **Stop** to cancel a running task.
 
-Automatic replies use a matching local system voice when available. If it
-cannot start, Reflexio tries the host's local English–Mandarin voice.
-First use can download the [voice pack](chat.md#read-replies-aloud).
+With an English or Chinese interface, automatic replies default to Kokoro,
+the host's local English–Mandarin neural voice. First use can download the
+[voice pack](chat.md#read-replies-aloud). Choose **Device voice** in
+**Settings → Voice** to prefer the system voice. Other interface languages
+prefer a matching system voice. If the preferred voice can't start, Companion
+tries the other local option. Automatic replies never use ElevenLabs.
 If playback fails, the reply remains in chat. Use the speaker beneath it
 to try again with your **Settings → Voice** choice.
 

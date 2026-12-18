@@ -76,8 +76,13 @@ def test_local_options_and_cache(isolated, monkeypatch):
     d.prepare()
     with d._lock:
         d.prepare()
-    assert d.transcribe(b"xx", hints=["Bob"]) == "call Ana"
-    assert model.transcribe.call_args.kwargs == {"language": "auto", "initial_prompt": "Bob, Ana"}
+    audio = np.zeros(32000, dtype="<i2")
+    audio[8000:9000] = 512
+    audio[23000:24000] = -512
+    assert d.transcribe(audio.tobytes(), hints=["Bob"]) == "call Ana"
+    decoded = model.transcribe.call_args.args[0]
+    np.testing.assert_array_equal(decoded, audio[8000 - 2560 : 24000 + 3200] / 32768)
+    assert model.transcribe.call_args.kwargs == {"language": "auto", "initial_prompt": "Ana, Bob"}
     factory.assert_called_once()
     assert d.configure({"learn": "Reflexio"})["words"] == ["Ana", "Reflexio"]
     d.configure({"words": [], "cleanup": "verbatim", "language": "zh"})

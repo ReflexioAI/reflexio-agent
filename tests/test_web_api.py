@@ -1066,6 +1066,10 @@ def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
 def test_live_companion_rejects_attachment_before_binding(host):
     headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}
     assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "live speech"
+    headers["X-Reflexio-Terms"] = "Central Station,Transit"
+    assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == (
+        "Central Station, Transit"
+    )
     message = {"share": "selected", "text": "Hello"}
     image = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
     response = host.post("/send", json=dict(message, image=image))

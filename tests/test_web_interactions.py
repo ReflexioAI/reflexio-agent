@@ -4205,6 +4205,7 @@ def test_live_companion_window(chat_page: Page):
 
 def prepare_voice(page):
     page.add_init_script("""
+      localStorage.speechEngine = "system";
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
         request: async () => true};
       Object.defineProperty(window, 'voiceState', {get: () => {
@@ -4240,6 +4241,120 @@ def prepare_voice(page):
         {inputBuffer:{getChannelData:()=>new Float32Array(2048).fill(v)}})};
     """)
     page.reload()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    pending = []
+    words = iter(
+        ["Open shop.example and.", "Open shop.example and show my cart.", "And.", "Do this."]
+    )
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
+    page.route("**/dictation", pending.append, times=1)
+    sent = []
+    page.on(
+        "request",
+        lambda r: (
+            sent.append((r.post_data_json or {})["text"]) if r.url.endswith("/send") else None
+        ),
+    )
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    # Soft onset, then a thinking pause. Keep capturing while recognition is in flight.
+    with page.expect_request("**/dictation") as first:
+        page.evaluate("blocks(2,.002); blocks(4,.007); blocks(7,0)")
+    size = len(first.value.post_data_buffer or b"")
+    assert size == 13 * 2048 * 2
+    page.wait_for_function("voiceState === 'transcribing' && mic.enabled")
+    page.evaluate("blocks(4,.04); blocks(7,0)")
+    with page.expect_request("**/dictation") as resumed:
+        pending.pop().fulfill(json={"text": "Open the store."})
+    assert len(resumed.value.post_data_buffer or b"") > size
+    expect(page.locator("#liveCaption")).to_have_text("Open shop.example and.")
+    # A trailing conjunction gives more time than a complete sentence.
+    page.wait_for_timeout(950)
+    assert not sent and page.evaluate("mic.enabled")
+    with page.expect_request("**/dictation") as combined:
+        page.evaluate("blocks(4,.04); blocks(7,0)")
+    assert combined.value.headers["x-reflexio-terms"] == "shop"
+    expect(page.locator("section[data-kind=user]")).to_have_count(1)
+    assert sent == ["Open shop.example and show my cart."]
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+    expect(page.locator("#stop")).to_be_hidden()
+    with page.expect_request("**/dictation"):
+        page.evaluate("blocks(4,.04); blocks(7,0)")
+    expect(page.locator("#liveCaption")).to_have_text("And.")
+    expect(page.locator("#liveCaption")).to_have_text("Listening…")
+    assert len(sent) == 1
+    # Switching to typing while a final is queued must not submit it later.
+    with page.expect_request("**/dictation"):
+        page.evaluate("blocks(4,.04); blocks(7,0)")
+    expect(page.locator("#liveCaption")).to_have_text("Do this.")
+    page.locator("#chat textarea").click()
+    page.wait_for_timeout(850)
+    assert len(sent) == 1 and page.evaluate("window.stopped")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_uses_recent_topic_in_clarification(chat_page: Page, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Open transit.example? And show my pass.")
+    session.add(run, "assistant", "Do you mean a Transit pass or your Transit account?")
+    session.add(run, "finished", "complete")
+    page = chat_page
+    page.evaluate("(id) => localStorage.session = id", session.id)
+    prepare_voice(page)
+    expect(page.locator("section[data-kind=assistant]")).to_contain_text("Transit pass")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": ""}))
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    with page.expect_request("**/dictation") as request:
+        page.evaluate("blocks(15,.004); blocks(2,.014); blocks(7,.004)")
+    assert request.value.headers["x-reflexio-terms"] == "Transit pass"
+    page.locator("#voiceStage").click()
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_neural_default_and_fallback(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    page.evaluate("""() => {
+      localStorage.removeItem('speechEngine');
+      window.Audio = class {
+        constructor(url) {window.clip=this}
+        play() {this.onplaying()}
+        pause() {this.paused=true}
+      };
+      speechSynthesis.getVoices=()=>[
+        {name:'Basic',lang:'en-US',localService:true},
+        {name:'English Premium',lang:'en-US',localService:true}
+      ];
+    }""")
+    page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read aloud."}))
+    page.route("**/speech", lambda route: route.fulfill(body=b"audio", content_type="audio/wav"))
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    with page.expect_request("**/speech") as neural:
+        page.evaluate("blocks(4,.04); blocks(7,0)")
+    assert (neural.value.post_data_json or {})["engine"] == "local"
+    page.wait_for_function("voiceState === 'speaking' && !spoken.length")
+    expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
+    expect(page.locator("#stop")).to_be_hidden()
+    page.evaluate("clip.onended(); localStorage.speechEngine = 'elevenlabs'")
+    page.route("**/speech", lambda route: route.fulfill(status=503, json={"error": "Unavailable"}))
+    with page.expect_request("**/speech") as offline:
+        page.evaluate("blocks(4,.04); blocks(7,0)")
+    assert (offline.value.post_data_json or {})["engine"] == "local"
+    page.wait_for_function("voiceState === 'speaking' && spoken.length === 1")
+    assert page.evaluate("utterance.voice.name") == "English Premium"
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
@@ -4800,8 +4915,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(4,.3);blocks(7,0)")
     expect(caption).to_have_text("Listening…")
     page.evaluate("blocks(4,.3);blocks(7,0)")
+    page.wait_for_function("voiceState === 'off'")
     expect(caption).to_be_hidden()
-    assert page.evaluate("window.voiceState") == "off"
     page.unroute("**/send")
     page.evaluate("""() => {navigator.mediaDevices.getUserMedia = () =>
         new Promise(resolve => window.ready = () =>
