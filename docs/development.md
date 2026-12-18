@@ -175,7 +175,8 @@ requires a new release version even when the build has advanced.
 
 Use one signing Mac and user for distribution. The counter in
 `~/Library/Application Support/Reflexio/apple-build` serializes builds across
-worktrees. Independent machines do not share that counter. Compare against the
+worktrees. Signed Mac packaging also checks the installed copy in /Applications.
+Independent machines do not share that counter. Compare against the
 last distributed build before sharing as described in [the iPhone guide](../ios/README.md#identify-a-build).
 Simulator CI generates two identities and checks the compiled second app against
 the first. Signed builds and App Store distribution are separate from this CI job.

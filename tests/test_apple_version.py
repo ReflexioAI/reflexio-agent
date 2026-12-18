@@ -41,3 +41,23 @@ def test_apple_distribution_rejects_stale_metadata(tmp_path, monkeypatch):
         path.write_bytes(plistlib.dumps({**info, key: "old"}))
         with pytest.raises(ValueError):
             verify(path, "1")
+
+
+@pytest.mark.unit
+def test_mac_distribution_checks_installed_version_before_first_reservation(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setitem(VERSION["identity"].__globals__, "revision", lambda: "c" * 40)
+    installed = VERSION["installed_mac_build"]
+    assert installed(tmp_path) == "0"
+    plist = tmp_path / "Reflexio Agent.app/Contents/Info.plist"
+    plist.parent.mkdir(parents=True)
+    info = VERSION["identity"]()
+    info["CFBundleIdentifier"] = "ai.reflexio.agent"
+    candidate = tmp_path / "candidate.plist"
+    for prior in ["618", "618.0", "618.0.0", "618.1"]:
+        plist.write_bytes(plistlib.dumps({**info, "CFBundleVersion": prior}))
+        candidate.write_bytes(plistlib.dumps({**info, "CFBundleVersion": "618.0.0"}))
+        with pytest.raises(ValueError, match="Duplicate"):
+            VERSION["reserve"](candidate, installed(tmp_path))
+    candidate.write_bytes(plistlib.dumps({**info, "CFBundleVersion": "618.1.1"}))
+    assert VERSION["reserve"](candidate, installed(tmp_path)) == "618.1.1"

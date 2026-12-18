@@ -123,7 +123,7 @@ def build(volume, identity=None, profile=None):
         signing.sign_app(bundle, identity)
         signing.notarize(bundle, profile)
         # Regenerating update assets from this signed app reuses its identity.
-        apple_version.reserve(info, "0")
+        apple_version.reserve(info, apple_version.installed_mac_build())
         release.prepare(bundle, ROOT / "dist")
     else:
         run("codesign", "--force", "--sign", "-", bundle)

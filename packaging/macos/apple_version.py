@@ -64,9 +64,20 @@ def verify(plist: Path, previous: str):
         raise ValueError("Invalid Apple build")
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", previous):
         raise ValueError("Invalid previous build")
-    if tuple(map(int, build.split("."))) <= tuple(map(int, previous.split("."))):
+    baseline = (previous.split(".") + ["0", "0"])[:3]
+    if tuple(map(int, build.split("."))) <= tuple(map(int, baseline)):
         raise ValueError("Duplicate or older Apple build")
     return build
+
+
+def installed_mac_build(apps: Path = Path("/Applications")) -> str:
+    installed = apps / "Reflexio Agent.app/Contents/Info.plist"
+    if not installed.exists():
+        return "0"
+    info = plistlib.loads(installed.read_bytes())
+    if info["CFBundleIdentifier"] != "ai.reflexio.agent":
+        raise ValueError("Unexpected installed Mac app identifier")
+    return info["CFBundleVersion"]
 
 
 def reserve(plist: Path, previous: str):
