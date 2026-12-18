@@ -970,22 +970,26 @@ article .location-guide img { display: block; margin: 0; }
 }
 #endVoice:hover, #endVoice:focus-visible { border-color: var(--wave); }
 #endVoice .icon { flex: none; width: 18px; color: var(--subtle); }
-#voiceSpeaker { font-weight: 500; overflow-wrap: anywhere; }
+/* Keep speech changes available to assistive technology without moving the control. */
+#voiceSpeaker { font-size: .8125rem; color: var(--subtle); }
+#voiceStage:not([data-state=starting], [data-state=paused]) #voiceSpeaker {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+#voiceStage[data-mode]::before { content: attr(data-mode); font-size: .8125rem; color: var(--subtle); }
 #voiceBars {
   display: flex; align-items: center; justify-content: space-between;
   width: clamp(110px, 26vw, 206px); height: 40px; min-width: 64px;
 }
 #voiceBars i {
-  width: 2.2%; height: calc(4px + 14px * var(--peak)); border-radius: 6px;
+  width: 2.2%; height: 4px; border-radius: 6px;
   background: currentColor; transition: height .12s, background .16s;
 }
 [data-state=user] #voiceBars i { height: calc(5px + 35px * var(--peak) * var(--level)); }
 [data-state=speaking] #voiceBars i { height: calc(8px + 32px * var(--peak)); }
 @media (prefers-reduced-motion: no-preference) {
-  [data-state=speaking] #voiceBars i, [data-state=listening] #voiceBars i {
+  [data-state=speaking] #voiceBars i {
     animation: voice-pulse .38s ease-in-out infinite alternate;
   }
-  [data-state=listening] #voiceBars i { animation-duration: 1.6s; }
 }
 @keyframes voice-pulse { to { transform: scaleY(.35); } }
 @media (prefers-reduced-motion: reduce) {

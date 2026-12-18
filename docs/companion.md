@@ -5,7 +5,7 @@
 Keep Reflexio Desktop running and connected to your local agent. Press **⌘⇧K**
 (Command–Shift–K) from any app. Confirm **Start voice chat** the first time
 and allow microphone access. Future presses start listening immediately.
-Wait for **Listening…**, then speak. Pause for about a second to send.
+Wait for the quiet line of dots, then speak. Pause for about a second to send.
 You can read the conversation while Reflexio replies aloud.
 
 Follow-ups stay in this conversation. Press **⌘⇧K** again, click the
@@ -21,14 +21,14 @@ Text drafts in existing sessions stay with those sessions.
 ## Control Mac apps by voice in the current chat
 
 Choose **Companion** in a local chat or press **⌘⇧J**. Finish any draft,
-recording or task first. Allow microphone access if prompted. When the
-waveform above the message box says **Listening…**, try “Open Calculator
+recording or task first. Allow microphone access if prompted. When you
+see the line of dots above the message box, try “Open Calculator
 and multiply 19 by 42. Read me the result.”
 
-- **Teal · You** follows your microphone level. **Violet · Reflexio** means
-  a reply is playing. Neutral labels show when the microphone is ready,
-  the agent is working or voice is paused. Reduced motion keeps the labels
-  and colors without animation.
+- The waveform turns **teal** when you speak and **violet** when Reflexio
+  replies aloud. It rests between voices, including while the agent works.
+  Screen readers announce who is speaking. Reduced motion keeps the colors
+  without animation.
 - Speak again to interrupt playback or correct a running task. Actions use
   native Mac controls, including inside browsers. The microphone pauses for
   app approval. macOS can also require Accessibility and Screen Recording.
@@ -170,7 +170,7 @@ Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
 account in the first account slot. Allow mail.google.com for this task if
 prompted. Use **⌘⇧K** or start **Voice chat** in **Floating chat** without
 sharing a window. Keep the Chrome task
-tab selected. Wait for **Listening…** between instructions.
+tab selected. Wait for each action to finish before speaking again.
 
 1. “Open Chrome and go to Gmail. Compose a new email.”
 2. “Address it to myself. The subject is Trip checklist. The body is Pack a raincoat.”

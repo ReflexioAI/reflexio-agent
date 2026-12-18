@@ -131,9 +131,9 @@
     <div id="voiceStage" hidden>
       <button id="endVoice" type="button" aria-label="End voice" aria-describedby="voiceSpeaker" title="End voice">
         <span id="voiceBars" aria-hidden="true"></span>
-        <span id="voiceSpeaker" role="status"></span>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
+      <span id="voiceSpeaker" role="status"></span>
       <div id="liveCaption" hidden></div>
     </div>
     <form>
@@ -1123,7 +1123,11 @@
     async function fetchSpeech(engine, text, signal) {
       const response = await api("/speech", {method: "POST", signal,
         headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
-      if (!response.ok) throw Error((await response.json()).error || "Speech unavailable");
+      if (!response.ok) {
+        const error = Error((await response.json()).error || "Speech unavailable");
+        error.status = response.status;
+        throw error;
+      }
       return response.blob();
     }
     const replyActions = createReplyActions(retryTurn, speechEngine, fetchSpeech, (text, section) => {

@@ -4263,6 +4263,10 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     expect(page.locator("#companionBar")).to_be_hidden()
     stage = page.locator("#voiceStage")
     expect(stage).to_be_visible()
+    wave = page.locator("#endVoice")
+    expect(wave).to_have_accessible_name("End voice")
+    expect(wave).to_have_text("")
+    expect(page.locator("#voiceBars i").first).to_have_css("animation-name", "none")
     expect(draft).to_be_visible()
     expect(page.locator("#voiceSpeaker")).to_have_text("Listening…")
     page.evaluate("document.querySelector('#hostApproval').hidden=false")
@@ -4275,7 +4279,8 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     page.evaluate("blocks(4,.05); blocks(7,0); document.querySelector('#hostApproval').hidden=true")
     page.wait_for_function("voiceState === 'listening' && mic.enabled")
     page.evaluate("blocks(4,.05)")
-    expect(page.locator("#voiceSpeaker")).to_have_text("You")
+    expect(wave).to_have_accessible_description("You")
+    expect(wave).to_have_text("")
     color = page.locator("#voiceBars").evaluate("el => getComputedStyle(el).color")
     with page.expect_request("**/send") as request:
         page.evaluate("blocks(7,0)")
@@ -4283,7 +4288,8 @@ def test_companion_spoken_replies_and_return_to_chat(chat_page: Page):
     assert sent and sent["companion"] and sent["spoken_reply"] and "voice_task" not in sent
     expect(page.locator("section[data-kind=assistant]")).to_have_count(1)
     page.wait_for_function("voiceState === 'speaking'")
-    expect(page.locator("#voiceSpeaker")).to_have_text("Reflexio")
+    expect(wave).to_have_accessible_description("Reflexio")
+    expect(wave).to_have_text("")
     expect(page.locator("section[data-kind=assistant]")).to_be_visible()
     assert page.locator("#voiceBars").evaluate("el => getComputedStyle(el).color") != color
     assert "Open Gmail" in page.evaluate("spoken.join('')")
@@ -4315,6 +4321,10 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     prepare_voice(page)
     page.route("**/dictation", lambda route: route.fulfill(json={"text": "Read this."}))
     page.route("**/speech", lambda route: route.fulfill(body=b"audio", content_type="audio/wav"))
+    # The previous canceled synthesis may still hold the host's speech lock.
+    page.route(
+        "**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}), times=1
+    )
     page.evaluate("""() => {
       speechSynthesis.getVoices = () => [];
       window.Audio = class {
@@ -4351,6 +4361,21 @@ def test_companion_falls_back_locally_and_hands_off_to_typing(chat_page: Page):
     page.locator("#endVoice").click()
     expect(stage).to_be_hidden()
     expect(draft).to_be_focused()
+    # No late clip may play after an exit while waiting on the host.
+    page.locator("#openCompanion").click()
+    expect(stage).to_have_attribute("data-state", "listening")
+    page.route(
+        "**/speech", lambda route: route.fulfill(status=409, json={"error": "Busy"}), times=1
+    )
+    with page.expect_response("**/speech") as pending:
+        page.evaluate("blocks(4,.05); blocks(7,0)")
+    assert pending.value.status == 409
+    page.evaluate("window.clip = null")
+    page.keyboard.press("Escape")
+    expect(stage).to_be_hidden()
+    with page.expect_response("**/" + page.evaluate("localStorage.session")):
+        pass
+    assert page.evaluate("clip === null")
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
@@ -4679,6 +4704,9 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(3,.3)")
     expect(caption).to_have_text("Gmail · Working…")
     page.wait_for_function("window.voiceState === 'working'")
+    expect(page.locator("#endVoice")).to_have_text("")
+    expect(page.locator("#voiceBars i").first).to_have_css("height", "4px")
+    expect(page.locator("#voiceBars i").first).to_have_css("animation-name", "none")
     session.add("pending", "finished", "complete")
     expect(page.locator("#stop")).to_be_hidden()
     page.evaluate("blocks(3,.3);blocks(8,0)")

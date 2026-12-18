@@ -21,6 +21,18 @@ function createVoicePlayback(fetchSpeech, failed) {
     queue.length = 0;
     clear();
   }
+  async function localClip(text, signal) {
+    // Aborting a previous request does not stop synthesis already running on the host.
+    for (let delay = 200; ; delay *= 2) {
+      signal.throwIfAborted();
+      try {
+        return await fetchSpeech("local", text, signal);
+      } catch (error) {
+        if (error.status !== 409 || delay > 3200) throw error;
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  }
   function next() {
     if (!queue.length || current) return;
     const text = queue.shift();
@@ -52,7 +64,7 @@ function createVoicePlayback(fetchSpeech, failed) {
       }
       try {
         clip.timer = setTimeout(error, 90000);
-        const wav = await fetchSpeech("local", text, signal);
+        const wav = await localClip(text, signal);
         if (current !== clip) return;
         clip.url = URL.createObjectURL(wav);
         const audio = clip.audio = new Audio(clip.url);
@@ -78,6 +90,7 @@ function createVoicePlayback(fetchSpeech, failed) {
       utterance.onend = () => {
         if (clip.fallback) return;
         clip.utterance = null;
+        if (!clip.playing) return void local();
         finish();
       };
       utterance.onerror = local;
@@ -258,6 +271,8 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     if (state === "stop") return stopVoice();
     if (state === job.state && job.displayedMode === job.mode) return;
     job.displayedMode = job.mode;
+    if (job.mode) stage.dataset.mode = job.mode.label;
+    else delete stage.dataset.mode;
     job.state = stage.dataset.state = state;
     if (state === "paused" || job.paused) {
       job.paused = state === "paused";

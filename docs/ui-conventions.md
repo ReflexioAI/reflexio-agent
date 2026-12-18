@@ -285,8 +285,9 @@ chat. Keep the optional typing and screen-sharing panel in Search as
 **Floating chat**. A draft or attachment must survive a blocked launch.
 Use the same foreground waveform above the message box in full and floating
 chat. Leave the transcript, approval controls and message box readable and
-clickable. Pair color with a localized state label. Use teal for the user,
-violet for actual reply playback and neutral colors while waiting. Respect
+clickable. Keep the waveform free of text. Use teal for microphone input and
+violet for actual reply playback. Use a stationary neutral line during silence
+and work. Announce the speaker and state to screen readers. Respect
 reduced motion and keep the microphone level on device. See
 [Reflexio speaking on desktop](images/companion-desktop.png) and
 [user input at a narrow width](images/companion-narrow.png).
