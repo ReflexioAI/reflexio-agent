@@ -190,6 +190,16 @@ final class ReflexioTests: XCTestCase {
                 <button id="discardRecording">×</button><button id="finishRecording">■</button>
                 </div></form></main>`;
             \(Connection.phoneLayout)
+            const disc = selector => getComputedStyle(document.querySelector(selector)).backgroundImage;
+            for (const theme of ['light', 'dark']) {
+                document.documentElement.style.colorScheme = theme;
+                const add = disc('.phone-file'), send = disc('button[type=submit]'), stop = disc('#stop');
+                const square = getComputedStyle(document.querySelector('#stop'), '::before').backgroundColor;
+                if (add !== disc('#dictate') || add !== disc('.phone-action') ||
+                    new Set([add, send, stop]).size !== 3 || stop.includes(square)) {
+                    return [theme, add, disc('#dictate'), disc('.phone-action'), send, stop, square];
+                }
+            }
             return [...document.querySelectorAll('label,button')].every(item => {
                 document.querySelector('#voiceBar').hidden = !item.closest('#voiceBar');
                 const box = item.getBoundingClientRect();
@@ -197,7 +207,7 @@ final class ReflexioTests: XCTestCase {
                     getComputedStyle(item).backgroundImage.includes('radial-gradient');
             });
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? Bool, true)
+        XCTAssertEqual(result as? Bool, true, String(describing: result))
     }
 
     @MainActor func testOnlyQRConfirmationAppearsOnPhone() async throws {

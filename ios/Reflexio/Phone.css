@@ -129,19 +129,22 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
 /* Match the native recorder. Keep the full 44pt hit area around a 36pt disc. */
 #chat form :is(.phone-file, .phone-action, #phoneMicSlot, #dictate, #stop, button[type=submit],
                 #discardRecording, #finishRecording:not([data-send])) {
-  --disc: light-dark(#e4e4e9, #363639);
   width: 44px; min-width: 44px; height: 44px; min-height: 44px; flex: none;
-  border: 0; padding: 0; border-radius: 50%; color: var(--ink);
-  background: radial-gradient(circle, var(--disc) 17.5px, transparent 18.5px);
+  border: 0; padding: 0; border-radius: 50%;
+  background: radial-gradient(circle, var(--phone-disc) 17.5px, transparent 18.5px);
 }
-#chat form :is(button[type=submit], #stop, #finishRecording:not([data-send])) {
-  --disc: var(--phone-blue); color: white;
+#chat form :is(.phone-file, .phone-action, #phoneMicSlot, #dictate) {
+  --phone-disc: light-dark(#ebebef, #2b2b2e); color: var(--ink);
+}
+#chat #discardRecording { --phone-disc: light-dark(#e4e4e9, #363639); color: var(--ink); }
+#chat form #stop { --phone-disc: var(--ink); color: var(--card); font-size: 0; }
+#chat form :is(button[type=submit], #finishRecording:not([data-send])) {
+  --phone-disc: var(--phone-blue); color: white;
 }
 #chat form :is(.phone-plus, #dictate .icon, button[type=submit] .icon) {
   width: 24px; height: 24px; stroke-width: 2;
 }
-#chat #voiceBar :is(#discardRecording, #finishRecording:not([data-send])),
-#chat form #stop { font-size: 0; }
+#chat #voiceBar :is(#discardRecording, #finishRecording:not([data-send])) { font-size: 0; }
 #chat form #stop::before {
   content: ""; width: 18px; height: 18px; border-radius: 4px; background: currentColor;
 }
