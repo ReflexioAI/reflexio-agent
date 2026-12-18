@@ -249,6 +249,10 @@ Show automatic specialist changes in the same compact notice as learned skills. 
 Use one compact thumbnail above the composer. Label it with the app and latest
 action, and pair the status dot with text. Enlarge in a keyboard-dismissible
 read-only dialog that follows the same image. Keep approvals in the chat flow.
+For an isolated browser verification request, offer **Take control** only in
+the initiating paired client. Show the site and require an explicit **Resume**
+before returning control. Closing the view leaves the request pending.
+Keep ordinary previews read-only and site approvals on the host.
 Clear the viewer on handoff, session change, backgrounding or turn end.
 Never add a preview for each step to the conversation history.
 

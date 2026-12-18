@@ -775,6 +775,7 @@ def run(
             )
             if browser_prompt
             else None,
+            remote=capabilities.remote_browser,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
         paired_chrome = capabilities.paired_chrome
