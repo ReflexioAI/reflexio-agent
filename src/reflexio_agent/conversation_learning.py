@@ -17,6 +17,14 @@ MAX_CHANGES = 3
 ATTACHED = re.compile(
     r"\[Attached file ([0-9a-f]{16}): [^\n]*\]\n.*?\n\[End of attached file \1\]", re.S
 )
+# A request to save an operation can look like a reusable procedure to the
+# text extractor. Match the requested object, not tools mentioned in its steps.
+REQUESTED_KIND = re.compile(
+    r"\b(?:save|create|remember|build|want)\s+(?:(?:this|it|that) as )?"
+    r"(?:(?:a|an|the|new|reusable|checked|bash|python|workspace)\s+)*"
+    r"(tool|workflow|skill|subagent|specialist)\b",
+    re.I,
+)
 
 
 def prior_context(events):
@@ -163,10 +171,12 @@ def _apply(
 
     if offline and key not in existing and kind == "memory":
         raise ValueError("Tuning requires an existing memory")
+    quote = item.get("quote")
+    if item["body"] and isinstance(quote, str) and (requested := REQUESTED_KIND.search(quote)):
+        if kind == "memory" or requested[1].lower() != "skill":
+            raise ValueError("The user requested a different capability")
     if kind == "memory":
-        return memory.save_change(
-            name, item["body"], sources, evidence, existing, item.get("quote")
-        )
+        return memory.save_change(name, item["body"], sources, evidence, existing)
     return skills.stage_change(
         name,
         item["body"],
@@ -234,6 +244,8 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
         + (library.TUNING if specialist else "")
         + "\n"
         + operations.BOUNDARIES
+        + "\nTool and workflow requests are handled separately. Never turn one into a "
+        "skill or memory, even when the user asks to save it."
         + '\nA request like "Next time check the labels" gives no user fact. Never save it '
         "in memory. For skills put YAML before the procedure, starting with "
         '---\\nname: <name>\\ndescription: "<when to use this>"\\n---\\n. '

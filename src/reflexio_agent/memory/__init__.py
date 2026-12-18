@@ -18,23 +18,13 @@ def prompt(offline: bool) -> str:
     )
 
 
-def save_change(name, body, sources, evidence, existing, quote=None):
+def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
     if isinstance(body, str) and re.search(
         r"(?im)^\s*(?:(?:next time|from now on)\b|下次|以后请)", body
     ):
         raise ValueError("Behavior instructions belong in skills")
-    if (
-        body
-        and isinstance(quote, str)
-        and re.search(
-            r"\b(save|create|remember|build)\b[^.!?]*\b(tool|workflow|skill|subagent|specialist)\b",
-            quote,
-            re.I,
-        )
-    ):
-        raise ValueError("A request to create a capability is not a user fact")
     name = re.sub(r"[ _-]+", "-", name.strip().lower())
     key = ("memory", name)
     previous = existing.get(key)

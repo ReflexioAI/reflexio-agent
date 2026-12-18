@@ -199,7 +199,7 @@ def extract(requests, evidence, repeats, inventory):
         "Use real Python and actual field names. Check only invariant fields. "
         "Never return step1/step2 keys. Only previous survives between steps."
         if workflow
-        else ""
+        else ' Include both the user and the repeated call, e.g. "sources":["u1","r1"].'
     )
     try:
         result = requests.ask(

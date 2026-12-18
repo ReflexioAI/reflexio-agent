@@ -261,18 +261,36 @@ def test_reviewer_cannot_override_failed_checkpoint(session, monkeypatch):
     assert not verify.replay(dict(kind="workflows", body=json.dumps(bad)), env, ["a", "b"])
 
 
-def test_workflow_instruction_cannot_become_memory(session):
-    q = "Remember this as a checked workflow called sort-sum."
+@pytest.mark.parametrize("kind", ["skills", "memory"])
+@pytest.mark.parametrize(
+    "q",
+    [
+        "Remember this as a checked workflow called sort-sum.",
+        "I want a reusable Bash tool named sort-sum.",
+    ],
+)
+def test_operation_request_cannot_become_text(session, kind, q):
     row = session.add("r", "user", q)
     req = Mock(left=1)
+    body = "---\nname: sort-sum\ndescription: Sort numbers\n---\nRun a workflow."
     req.ask.return_value = {
-        "changes": [
-            dict(kind="memory", name="sort-sum", body="Run a workflow", quote=q, sources=["e1"])
-        ]
+        "changes": [dict(kind=kind, name="sort-sum", body=body, quote=q, sources=["e1"])]
     }
     with pytest.raises(InvalidLearningResponse):
         extract([row], req, Catalog.load())
-    assert not target("memory", "sort-sum").exists()
+    assert not target(kind, "sort-sum").exists()
+
+
+def test_skill_can_reference_a_tool(session):
+    q = "Create a skill that uses the count-csv tool to check the inventory."
+    row = session.add("r", "user", q)
+    req = Mock(left=1)
+    body = "---\nname: audit\ndescription: Check inventory\n---\nUse the count-csv tool."
+    req.ask.return_value = {
+        "changes": [dict(kind="skills", name="audit", body=body, quote=q, sources=["e1"])]
+    }
+    (result,) = extract([row], req, Catalog.load())
+    assert result["skill"] == "audit"
 
 
 def test_no_unrelated_evidence_or_inactivity_removal(session):
