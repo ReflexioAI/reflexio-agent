@@ -1,5 +1,8 @@
 include:
   - project.yml
+options:
+  deploymentTarget:
+    iOS: "18.4"
 targets:
   Reflexio:
     settings:

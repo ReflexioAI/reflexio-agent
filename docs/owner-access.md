@@ -58,12 +58,16 @@ test certificates. For an integration environment use the following layout.
   The browser-facing key stays on the host. Use separate trust roots for
   admission and uplink server authentication. Start the service with a
   disposable profile and open Devices locally to create the owner passkey.
+  The CLI flag `--local-only` disables both listener and uplink. On a Mac,
+  setting REFLEXIO_OWNER_COMPUTER_USE to 1 before starting the host allows
+  verified owner devices to use Computer Use within existing app permissions.
+  Leave it unset to disable remote Computer Use. Command approvals stay local.
 - For direct LAN testing, set REFLEXIO_OWNER_BIND to the private interface
   and resolve the same hostname to it on the client network. Omit the uplink
   for direct-only use. Public DNS alone routes via the relay. Automatic
   selection independent of DNS is still outstanding.
 - Open the origin in a passkey-capable browser on the other computer.
-  For iPhone generate the project with `cd ios && xcodegen generate --spec owner.yml`
+  For the iOS 18.4 or newer owner build, generate the project with `cd ios && xcodegen generate --spec owner.yml`
   and sign with Associated Domains. Regenerate from project.yml to return to
   the standard build. Test first sign-in, background lock, retry, cancellation
   and removal with a disposable profile.

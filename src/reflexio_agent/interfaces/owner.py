@@ -60,7 +60,9 @@ def reset_access(root: Path):
 
 
 class Owner:
-    def __init__(self, directory: Path, origin: str, devices: DevicePresence):
+    def __init__(self, directory: Path, origin: str, devices: DevicePresence, *, computer=False):
+        self.computer = computer
+        origin = origin.removesuffix(":443")
         url = urlsplit(origin)
         if not url.hostname or not re.fullmatch(r"https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?", origin):
             raise ValueError("Expected an HTTPS origin with a DNS hostname")
@@ -71,6 +73,9 @@ class Owner:
         self.lock = threading.RLock()
         self.pending: dict[str, tuple] = {}
         self.sessions: dict[str, tuple[str, float]] = {}
+        # Each live device has one internal viewer and connection. Only short-lived
+        # access tokens cross the wire as bearers. Renewal keeps pending handoffs.
+        self.viewers: dict[str, tuple[str, str]] = {}
         self.ticket = ""
         self.deadline = 0.0
         self.file = directory / "owner.json"
@@ -100,7 +105,7 @@ class Owner:
                 origin=self.origin,
                 registered="credential" in self.record,
                 devices=[
-                    dict(id=k, name=v["name"], seen=v["seen"])
+                    dict(id=k, label=k[:10].upper(), name=v["name"], seen=v["seen"])
                     for k, v in self.record["devices"].items()
                 ],
             )
@@ -119,22 +124,24 @@ class Owner:
             known = self.record["devices"].copy()
             del known[identity]
             self.save(devices=known)
+            if viewer := self.viewers.pop(identity, None):
+                self.devices.forget_owner(viewer[0])
             for access, (device, _) in list(self.sessions.items()):
                 if device == identity:
                     self.drop(access)
 
     def drop(self, access):
         self.sessions.pop(access)
-        self.devices.forget_owner(access)
 
     def active(self, access):
         with self.lock:
             if access not in self.sessions:
-                return False
+                return None
             if self.sessions[access][1] <= time.monotonic():
                 self.drop(access)
-                return False
-            return self.devices.paired("https", access)
+                return None
+            identity = self.sessions[access][0]
+            return self.viewers[identity][0], identity[:10].upper()
 
     def begin(self, args):
         now = time.monotonic()
@@ -225,7 +232,10 @@ class Owner:
                 self.drop(token)
         if len(self.sessions) >= 96:
             self.drop(next(iter(self.sessions)))
-        access, connection = self.devices.owner_session()
+        if identity not in self.viewers:
+            self.viewers[identity] = self.devices.owner_session(computer=self.computer)
+        _, connection = self.viewers[identity]
+        access = secrets.token_urlsafe(32)
         self.sessions[access] = (identity, time.monotonic() + 900)
         return dict(access=access, connection=connection)
 

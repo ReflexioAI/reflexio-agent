@@ -893,7 +893,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         catch (error) { tab.close(); throw error; }
       });
       for (const device of state.devices) {
-        action(device.name,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
+        action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
           await loadSharing();
         });
@@ -1023,7 +1023,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         if (!local) {
           if (state.owner) {
             el("#connectionAccess").hidden = true;
-            el("#deviceListHint").textContent = location.origin;
+            el("#deviceListHint").textContent = location.origin + " · " + state.owner;
             return;
           }
           el("#connectionCode").textContent = state.code || "";

@@ -145,7 +145,13 @@ Settings. A read approval never authorizes a send or edit. See Gmail on
 
 ### Device permissions
 
-Offer Computer Use separately on eligible HTTPS workspace connections.
+On a passkey host, show Create passkey before registration. After registration
+show remembered devices with a matching label, last connection time and
+Disconnect. The label identifies the device and never authorizes it. Do not
+ask an authenticated owner to match a code or request workspace access.
+Computer Use remains subject to the host's explicit policy and OS permissions.
+
+For legacy pairing, offer Computer Use separately on eligible HTTPS workspace connections.
 Confirm the matching code and explain the scope before granting access.
 Show the current grant on the paired device. Keep revocation immediate.
 Display unlock waits in the existing chat activity status with Stop available.

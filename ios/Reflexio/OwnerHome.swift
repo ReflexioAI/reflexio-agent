@@ -14,7 +14,7 @@ struct OwnerHome: View {
 
     var body: some View {
         ZStack {
-            if let session {
+            if let session, unlocked, phase != .background {
                 NavigationStack { Session(connection: session, disconnect: disconnect) }
                     .opacity(unlocked && phase == .active ? 1 : 0)
                     .allowsHitTesting(unlocked && phase == .active)
@@ -31,6 +31,13 @@ struct OwnerHome: View {
             }
         }
         .onChange(of: phase, initial: true) { _, current in
+            if current != .active {
+                session?.importing = false
+                session?.phoneAlert = nil
+                session?.permissions = false
+                session?.confirmDisconnect = false
+                session?.notice = nil
+            }
             if current == .background {
                 verification?.invalidate()
                 verification = nil

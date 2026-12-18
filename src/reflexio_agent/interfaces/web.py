@@ -365,7 +365,9 @@ def serve(
     preference = internal(root, "appearance")
     owner_tls = None
     owner = None
-    owner_origin = os.environ.get("REFLEXIO_OWNER_ORIGIN")
+    owner_origin = (
+        os.environ.get("REFLEXIO_OWNER_ORIGIN") if lan is not False or manage_sharing else None
+    )
     chrome = Chrome(root)
     permissions = PermissionRules(root)
     windows = live_window.Windows(permissions)
@@ -494,13 +496,22 @@ def serve(
                 self.scheme(), self.headers.get("X-Reflexio-Connection", ""), self.bearer()
             )
 
+        owner_viewer = ""
+        owner_label = ""
+
         def bearer(self):
+            if self.remote and self.owner_viewer:
+                return self.owner_viewer
             value = self.headers.get("Authorization", "")
             return value[7:] if value.startswith("Bearer ") else ""
 
         def authenticated(self):
             if self.remote:
-                return owner is not None and owner.active(self.bearer())
+                self.owner_viewer = ""
+                if owner and (verified := owner.active(self.bearer())):
+                    self.owner_viewer, self.owner_label = verified
+                    return True
+                return False
             if self.local():
                 return self.bearer() in (token, browser_key)
             return self.registry.paired(self.scheme(), self.bearer())
@@ -838,7 +849,8 @@ def serve(
                                 {
                                     "kind": "host_request",
                                     "data": pending,
-                                    "canApprove": access.administer or self.scheme() == "https",
+                                    "canApprove": access.administer
+                                    or (not self.remote and self.scheme() == "https"),
                                     "needsKey": not access.administer,
                                 }
                             )
@@ -1751,6 +1763,8 @@ def serve(
             if self.remote and self.path in {"/owner/begin", "/owner/finish"}:
                 try:
                     result = owner.exchange(self.path, args, self.headers.get("User-Agent", ""))
+                except OSError:
+                    return self.reply(503, {})
                 except Exception:
                     return self.reply(403, {})
                 return self.reply(200, result)
@@ -1814,7 +1828,7 @@ def serve(
                 )
                 if self.remote:
                     state.pop("code", None)
-                    state["owner"] = True
+                    state["owner"] = self.owner_label
                 return self.reply(200, state)
 
         def do_POST(self):
@@ -2168,7 +2182,12 @@ def serve(
         if owner_origin:
             from .owner import Owner, transport
 
-            owner = Owner(preference.parent, owner_origin, DevicePresence())
+            owner = Owner(
+                preference.parent,
+                owner_origin,
+                DevicePresence(),
+                computer=os.environ.get("REFLEXIO_OWNER_COMPUTER_USE") == "1" and mac_apps,
+            )
             owner_tls = transport(Path(os.environ["REFLEXIO_OWNER_TLS"]))
 
         if owner:

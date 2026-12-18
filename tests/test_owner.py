@@ -13,12 +13,18 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def service(folder, origin):
+def service(folder, origin, *flags):
     with subprocess.Popen(
         [
             sys.executable,
             "-c",
-            "from reflexio_agent.interfaces.web import serve; serve(0, True, '')",
+            "from reflexio_agent.cli import agent_main; agent_main()",
+            "service",
+            "start",
+            "--demo",
+            "--port",
+            "0",
+            *flags,
         ],
         env={
             **os.environ,
@@ -37,6 +43,14 @@ def service(folder, origin):
             yield link
         finally:
             host.terminate()
+
+
+@pytest.mark.integration
+def test_local_only_disables_owner_listener(tmp_path, endpoint, monkeypatch):
+    # No TLS files exist. Local-only must ignore both listener and uplink.
+    monkeypatch.setenv("REFLEXIO_OWNER_UPLINK", "127.0.0.1:1")
+    with service(tmp_path, endpoint, "--local-only") as link:
+        assert link.startswith("http://127.0.0.1:")
 
 
 def authenticate(page, credential=None):
@@ -237,10 +251,21 @@ def test_owner_access(tmp_path, endpoint, route):
                 token,
             )
             assert rejected == 401
-            page.goto("about:blank")
-            page.goto(origin + "/owner#expired")
+            # Cancelling the platform prompt leaves sign-in available and never
+            # revives the previous token.
+            page.evaluate("""() => {
+                navigator.credentials.get = async () => {
+                    throw new DOMException("Cancelled", "NotAllowedError");
+                };
+            }""")
             page.locator("#unlock").click()
-            expect(page.get_by_role("status")).to_contain_text("start setup again")
+            expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            expect(page.locator("#unlock")).to_be_enabled()
+            assert not page.evaluate("sessionStorage.access")
+            expired = client.new_page()
+            expired.goto(origin + "/owner#expired")
+            expired.locator("#unlock").click()
+            expect(expired.get_by_role("status")).to_contain_text("start setup again")
         browser.close()
 
 
@@ -256,7 +281,8 @@ def test_owner_rejections_and_replay(tmp_path):
     devices = DevicePresence()
     with pytest.raises(ValueError):
         Owner(tmp_path, "http://insecure.example", devices)
-    owner = Owner(tmp_path, "https://example.test", devices)
+    owner = Owner(tmp_path, "https://example.test:443", devices)
+    assert owner.origin == "https://example.test"
     key = ec.generate_private_key(ec.SECP256R1()).public_key()
     args = {"key": websafe_encode(key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))}
     for mode in ("create", "resume", "sign", "unknown"):
@@ -276,10 +302,25 @@ def test_owner_rejections_and_replay(tmp_path):
         owner.setup()
     with pytest.raises(ValueError):
         Owner(tmp_path, "https://other.example", devices)
-    token, connection = devices.owner_session()
-    owner.sessions[token] = ("example", 0)
-    assert not owner.active(token)
-    assert not devices.computer_grant("https", connection, token)
+    viewer, connection = devices.owner_session()
+    assert not devices.computer_grant("https", connection, viewer)
+    owner.save(devices={"example": {"name": "Test", "seen": 1}})
+    owner.viewers["example"] = viewer, connection
+    devices.phone_push(connection, "ab" * 32)
+    owner.sessions["old"] = ("example", 0)
+    owner.sessions["new"] = ("example", time.monotonic() + 900)
+    assert not owner.active("old")
+    assert owner.active("new") == (viewer, "EXAMPLE")
+    assert devices.paired("https", viewer)
+    assert devices.phone_push(connection) == "ab" * 32
+    owner.remove("example")
+    assert not owner.active("new")
+    assert not devices.paired("https", viewer)
+    assert not devices.phone_push(connection)
+    viewer, connection = devices.owner_session(computer=True)
+    assert devices.computer_grant("https", connection, viewer)
+    devices.forget_owner(viewer)
+    assert not devices.computer_grant("https", connection, viewer)
     owner.pending = {str(i): (time.monotonic() + 10,) for i in range(128)}
     with pytest.raises(ValueError):
         owner.begin(dict(args, mode="sign"))
