@@ -126,6 +126,7 @@ def endpoint(monkeypatch):
 
 
 @pytest.mark.browser
+@pytest.mark.e2e
 def test_owner_access(tmp_path, endpoint, route):
     origin = endpoint
     subprocess.run(
@@ -154,7 +155,9 @@ def test_owner_access(tmp_path, endpoint, route):
             args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
         )
         client = browser.new_context(
-            ignore_https_errors=True, viewport={"width": 390, "height": 844}
+            ignore_https_errors=True,
+            viewport={"width": 390, "height": 844},
+            user_agent="Mobile Safari (iPhone)",
         )
         page = client.new_page()
         with service(tmp_path, origin) as link:
@@ -165,6 +168,15 @@ def test_owner_access(tmp_path, endpoint, route):
             with host.expect_popup(timeout=5000) as popup:
                 host.get_by_text("Create passkey", exact=True).click(timeout=5000)
             setup = popup.value
+            # A second local setup attempt supersedes the first, even if the
+            # previous tab remains open. A ticket must never stay in history.
+            expect(setup).to_have_url(origin + "/owner")
+            fresh = host.evaluate('async () => (await post("/owner/setup", {})).url')
+            setup.locator("#unlock").click()
+            expect(setup.get_by_role("status")).to_contain_text("start setup again")
+            setup.goto("about:blank")
+            setup.goto(fresh)
+            expect(setup).to_have_url(origin + "/owner")
             read = authenticate(setup)
             setup.locator("#unlock").click()
             expect(setup).to_have_url(origin + "/")
@@ -173,7 +185,7 @@ def test_owner_access(tmp_path, endpoint, route):
             page.goto(origin + "/owner")
             page.get_by_text("Connect with passkey").click(timeout=5000)
             expect(page).to_have_url(origin + "/")
-            page.wait_for_function("typeof workspace !== 'undefined' && workspace")
+            page.wait_for_function("() => { try { return workspace } catch { return false } }")
             assert page.evaluate('async()=> (await api("/devices")).status') == 403
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             for path in ["/owner/setup", "/pair", "/local-start", "/device-access", "/sharing"]:
@@ -212,20 +224,27 @@ def test_owner_access(tmp_path, endpoint, route):
             expect(rows).to_have_count(2)
             rows.last.click()
             expect(rows).to_have_count(1)
-            assert (
-                page.evaluate(
-                    """async token => (await fetch("/models",{
-                headers:{Authorization:"Bearer "+token}
-            })).status""",
-                    token,
-                )
-                == 401
-            )
+            # Polling can independently navigate the revoked tab to sign-in.
+            # Check the bearer outside that tab and reconnect in a new one.
+            page.close()
+            page = client.new_page()
             page.goto(origin + "/owner")
             expect(page.locator("#unlock")).to_have_text("Connect with passkey", timeout=12000)
+            rejected = page.evaluate(
+                """async token => (await fetch("/models",{
+                    headers:{Authorization:"Bearer "+token}
+                })).status""",
+                token,
+            )
+            assert rejected == 401
+            page.goto("about:blank")
+            page.goto(origin + "/owner#expired")
+            page.locator("#unlock").click()
+            expect(page.get_by_role("status")).to_contain_text("start setup again")
         browser.close()
 
 
+@pytest.mark.unit
 def test_owner_rejections_and_replay(tmp_path):
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -266,6 +285,7 @@ def test_owner_rejections_and_replay(tmp_path):
         owner.begin(dict(args, mode="sign"))
 
 
+@pytest.mark.integration
 def test_reset_only_removes_owner_record(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
@@ -302,6 +322,7 @@ def test_reset_only_removes_owner_record(tmp_path, monkeypatch):
     assert note.read_text() == "keep"
 
 
+@pytest.mark.unit
 def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
     import asyncio
 

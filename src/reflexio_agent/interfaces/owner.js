@@ -24,7 +24,8 @@
   async function exchange(path, data) {
     const response = await fetch("/owner/"+path, {method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify(data),signal:AbortSignal.timeout(12000),redirect:"error"});
-    if (!response.ok) throw Error("Access unavailable");
+    if (response.status === 403) throw Error("Access unavailable");
+    if (!response.ok) throw Error("Service unavailable");
     return response.json();
   }
   const pair = keys();

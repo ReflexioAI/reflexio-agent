@@ -432,9 +432,13 @@
         try {
           if (headers.Authorization === "Bearer " + sessionStorage.access) await window.resumeOwner();
           return api(path, options, true);
-        } catch {
-          sessionStorage.removeItem("access");
-          location.replace("/owner");
+        } catch (error) {
+          if (error.message !== "Access unavailable") throw error;
+          if (sessionStorage.access) {
+            sessionStorage.removeItem("access");
+            sessionStorage.removeItem("reflexioConnection");
+            location.replace("/owner");
+          }
         }
       }
       if (path === "/models" && response.status === 403) location.replace(loginPath);
