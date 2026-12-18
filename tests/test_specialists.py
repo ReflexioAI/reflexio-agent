@@ -195,14 +195,14 @@ def test_automatic_lifecycle(env, monkeypatch):
 @pytest.mark.parametrize(
     "body,quote",
     [
-        (None, "My weekly job"),
-        ("", "My weekly job"),
+        (None, "Delegate my weekly job"),
+        ("", "Delegate my weekly job"),
         ("Do it", "Fake evidence"),
-        ("Do it", "My weekly job"),
+        ("Do it", "Delegate my weekly job"),
     ],
 )
 def test_reject_unsupported_changes(env, monkeypatch, body, quote):
-    user = env.event("user", "My weekly job")
+    user = env.event("user", "Delegate my weekly job")
     item = dict(kind="subagents", name="week", body=body, quote=quote, sources=[user["id"]])
     monkeypatch.setattr(
         env.requests,
