@@ -164,6 +164,23 @@ Use `localize(englishMessage)` for labels created in JavaScript. Static labels
 and accessibility attributes are bound before conversation content is loaded.
 For layout and interaction patterns, see [UI conventions](ui-conventions.md).
 
+## Apple build identity
+
+Use the stable major.minor.patch in pyproject.toml for each Apple release.
+Build from a clean Git checkout. Mac packaging and iPhone project generation
+record the full Git revision and assign a numeric build in Apple's three-part
+format. The native Mac About panel shows the app version, build and short commit.
+The Mac update feed continues to compare release versions, so shipping an update
+requires a new release version even when the build has advanced.
+
+Use one signing Mac and user for distribution. The counter in
+`~/Library/Application Support/Reflexio/apple-build` serializes builds across
+worktrees. Signed Mac packaging also checks the installed copy in /Applications.
+Independent machines do not share that counter. Compare against the
+last distributed build before sharing as described in [the iPhone guide](../ios/README.md#identify-a-build).
+Simulator CI generates two identities and checks the compiled second app against
+the first. Signed builds and App Store distribution are separate from this CI job.
+
 ## Mac desktop preview
 
 On a Mac with the Command Line Tools and uv, build for the current CPU with

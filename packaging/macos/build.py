@@ -9,9 +9,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 
+import apple_version
 import release
 import signing
 
@@ -26,7 +26,8 @@ def run(*args):
 
 
 def build(volume, identity=None, profile=None):
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    metadata = apple_version.identity()
+    version = metadata["CFBundleShortVersionString"]
     base = Path(sys.base_prefix)
     if sys.platform != "darwin" or not base.is_relative_to(
         Path(subprocess.check_output(["uv", "python", "dir"], text=True).strip()).resolve()
@@ -43,7 +44,12 @@ def build(volume, identity=None, profile=None):
     (app / "package.json").write_text(
         json.dumps(
             dict(
-                name="reflexio-agent", productName="Reflexio Agent", version=version, main="mac.cjs"
+                name="reflexio-agent",
+                productName="Reflexio Agent",
+                version=version,
+                main="mac.cjs",
+                revision=metadata["ReflexioRevision"],
+                build=metadata["CFBundleVersion"],
             )
         )
     )
@@ -108,8 +114,7 @@ def build(volume, identity=None, profile=None):
     binary.rename(binary.with_name("Reflexio Agent"))
     data.update(
         CFBundleExecutable="Reflexio Agent",
-        CFBundleShortVersionString=version,
-        CFBundleVersion=version,
+        **metadata,
         NSLocalNetworkUsageDescription="Connect your paired devices to Reflexio on this Mac.",
         NSMicrophoneUsageDescription="Dictate messages and tasks in Reflexio.",
     )
@@ -117,6 +122,8 @@ def build(volume, identity=None, profile=None):
     if identity:
         signing.sign_app(bundle, identity)
         signing.notarize(bundle, profile)
+        # Regenerating update assets from this signed app reuses its identity.
+        apple_version.reserve(info, apple_version.installed_mac_build())
         release.prepare(bundle, ROOT / "dist")
     else:
         run("codesign", "--force", "--sign", "-", bundle)
