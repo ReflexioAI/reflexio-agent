@@ -36,6 +36,17 @@ def validate_bundle(name):
             raise ValueError("Check the installed app and try again.")
 
 
+def desktop_locked():
+    if sys.platform != "darwin":
+        return False
+    state = importlib.import_module("Quartz").CGSessionCopyCurrentDictionary()
+    return (
+        not state
+        or bool(state.get("CGSSessionScreenIsLocked"))
+        or not state.get("kCGSSessionOnConsoleKey", False)
+    )
+
+
 def access():
     if sys.platform != "darwin":
         return {}

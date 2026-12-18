@@ -116,6 +116,27 @@ HTTP sends data and connection credentials in clear text. Prefer HTTPS.
 | Full workspace | Also read, edit and delete connected notes and tasks, summarize sessions and delegate work. |
 | Host | Also manage devices, AI credentials, the Notes folder, automation and server permissions. |
 
+### Control Mac apps from a trusted device
+
+Connect over trusted HTTPS. On the Mac, match the device code in **Settings →
+Devices**, grant workspace access, then choose **Allow Computer Use** and
+confirm the code. On the phone choose **Check again**. The role now includes
+**Computer Use**. Only grant this to devices you trust to read and operate
+your apps. Model results may appear in shared chat history. Approve any new
+Mac app access on the host. The phone cannot change those permissions.
+
+Choose **Revoke Computer Use** to remove just this grant. Disconnecting,
+revoking workspace access or restarting the service also clears it. Plain
+HTTP and the separate Watch voice pilot do not grant Mac app control.
+
+When the Mac is locked, a new isolated browser can run without a window.
+Manual sign-in still requires a visible browser. Approved commands and files
+retain their own access rules. Native work waits up to 30 minutes in the
+current turn. Keep the service awake and unlock the Mac to continue, or use
+**Stop** to cancel. The chat shows the wait. Configured iPhone push alerts
+follow notification preferences and quiet hours. Shared windows must be
+selected again after a lock. A restart ends any waiting turn.
+
 Use **Revoke access** on the host to remove full workspace access for future
 requests. The client stays paired. Work already started or scheduled continues.
 The grant belongs to the browser or app session and ends on server restart.

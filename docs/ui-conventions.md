@@ -132,6 +132,13 @@ the filter each time the dialog opens. Fall back to All when the page has no
 available filter. Keep the query when switching filters. Leave `/` available
 for text entry, chat commands and dialog controls.
 
+### Device permissions
+
+Offer Computer Use separately on eligible HTTPS workspace connections.
+Confirm the matching code and explain the scope before granting access.
+Show the current grant on the paired device. Keep revocation immediate.
+Display unlock waits in the existing chat activity status with Stop available.
+
 ## Refresh controls
 
 Use the shared icon-only refresh button with a localized accessible name and

@@ -886,17 +886,18 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");
     el("#rotateCode").onclick = () => loadSharing("rotate");
-    async function changeAccess(device, button) {
-      const enabled = !device.workspace;
+    async function changeAccess(device, button, computer = false) {
+      const enabled = computer ? !device.computer : !device.workspace;
       button.disabled = true;
       try {
         if (enabled) {
           const warning = device.scheme === "http" ? localize("This HTTP connection is unencrypted. Use HTTPS for privacy.") : "";
           const message = [localize("Match this code on the other device."), device.code,
-            accessSummary(), localize("Access ends when revoked or when the server restarts."), warning];
+            computer ? localize("This device can control Mac apps and share their contents with your AI provider. Existing app permissions apply.") : accessSummary(),
+            localize("Access ends when revoked or when the server restarts."), warning];
           if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
         }
-        await post("/device-access", {code: device.code, enabled});
+        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled});
         await refreshDevices();
       } catch {
         devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");
@@ -926,6 +927,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           const button = node("button", localize(device.workspace ? "Revoke access" : "Grant access"));
           button.onclick = () => changeAccess(device, button);
           line.append(label, button);
+          if (features.computer_use && device.workspace && device.scheme === "https") {
+            const control = node("button", localize(device.computer ? "Revoke Computer Use" : "Allow Computer Use"));
+            control.onclick = () => changeAccess(device, control, true);
+            line.append(control);
+          }
           if (!el("#networkSharing").hidden) {
             const disconnect = node("button", localize("Disconnect"));
             disconnect.onclick = async () => {
@@ -949,7 +955,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     async function presence(state) {
         if (!local) {
           el("#connectionCode").textContent = state.code || "";
-          el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access");
+          el("#connectionRole").textContent = localize(session.workspace ? "Full workspace access" : "Paired access")
+            + (state.computer ? " · " + localize("Computer Use") : "");
           devicesStatus.textContent = "";
           return;
         }

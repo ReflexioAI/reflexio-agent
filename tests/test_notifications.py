@@ -390,6 +390,8 @@ def test_phone_push(clock, monkeypatch, tmp_path):
     clock.current += timedelta(hours=12)
     apple_push.send(token)
     assert calls == [{"aps": {"alert": "Reflexio has a chat update.", "sound": "default"}}]
+    apple_push.send(token, unlock=True)
+    assert calls.pop()["aps"]["alert"] == "Unlock your Mac to continue Computer Use."
     apple_push._provider_token.cache_clear()
     path.unlink()
     apple_push.send(token)

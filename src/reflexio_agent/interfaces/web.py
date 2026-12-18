@@ -62,6 +62,7 @@ from reflexio_agent.core.sessions import (
 from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
+from reflexio_agent.interfaces.desktop_wait import DesktopWait
 from reflexio_agent.interfaces.devices import Access, DevicePresence
 from reflexio_agent.interfaces.discovery import advertise
 from reflexio_agent.interfaces.keep_awake import KeepAwake
@@ -101,6 +102,7 @@ HOST_ONLY_POSTS = frozenset(
         "/specialist",
         "/sharing",
         "/device-access",
+        "/device-computer",
         "/terminal",
         "/model-default",
         "/dictation-settings",
@@ -130,6 +132,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/interfaces": {"action": str, "name": str, "document?": str},
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
+    "/device-computer": {"code": str, "enabled": bool},
     "/device-access": {"code": str, "enabled": bool},
     "/notifications": {
         "action": str,
@@ -323,6 +326,7 @@ def serve(
     pairing_lock = threading.Lock()
     invites = Invitations()
     active_chats: set[str] = set()
+    waiting_unlock: set[str] = set()
     steering: dict[str, Steering] = {}
     # Only the originating remote client may also see an isolated browser frame.
     frames: dict[str, LiveFrame] = {}
@@ -412,12 +416,15 @@ def serve(
             *,
             encoding=None,
             working=None,
+            unlocking=False,
             task_after=None,
             title_revision=None,
             linked_note=False,
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
+            if unlocking:
+                self.send_header("X-Reflexio-Waiting", "unlock")
             if working is not None:
                 self.send_header("X-Reflexio-Working", "1" if working else "0")
             if task_after is not None:
@@ -721,6 +728,7 @@ def serve(
                 s = Session(parts[0])
                 with activity_lock:
                     working = s.id in active_chats
+                    unlocking = s.id in waiting_unlock
                     frame = frames.get(s.id)
                 if (
                     frame
@@ -824,7 +832,9 @@ def serve(
                         if access.workspace and (selected := vault.selected()):
                             with suppress(OSError, ValueError):
                                 linked_note = session_notes.linked_note(s, selected) is not None
-                        return self.reply(200, rows, working=working, linked_note=linked_note)
+                        return self.reply(
+                            200, rows, working=working, unlocking=unlocking, linked_note=linked_note
+                        )
                     return self.reply(200, rows)
                 if len(parts) == 2 and (suffix := Path(parts[1]).suffix) in IMAGE_TYPES:
                     file = s.path / "artifacts" / (UUID(Path(parts[1]).stem).hex + suffix)
@@ -1145,11 +1155,14 @@ def serve(
                         pump,
                     )
                 if action in {"computer", "app"} and not capabilities.app_access:
-                    raise ValueError("Use local Mac chat for computer access.")
+                    raise ValueError("Computer Use requires permission from the Mac.")
+                if action in {"computer", "app"}:
+                    desktop.guard()
                 if action == "computer":
 
                     def check_control():
                         check()
+                        desktop.guard()
                         if permissions.read()["apps"].get(target.get("app")) == "block":
                             raise ValueError("App blocked in Computer Use settings.")
 
@@ -1187,6 +1200,7 @@ def serve(
                     if decision == "allow":
                         return
                     approve_mac(action, target, check, pump)
+                    desktop.guard()
                     if not permissions.mac_allowed(s.id):
                         raise ValueError("Mac app access was revoked.")
                     if permissions.read()["apps"].get(target) == "block":
@@ -1195,6 +1209,27 @@ def serve(
                 browser_requests.ask(s.id, action, target, check, pump)
 
             access = self.access()
+            key = self.headers.get("X-Reflexio-Connection", "")
+            scheme = self.scheme()
+            grant = devices.computer_grant(scheme, key, viewer)
+
+            def authorized():
+                return access.administer or (
+                    grant is not None and devices.computer_grant(scheme, key, viewer) is grant
+                )
+
+            def report_wait(waiting):
+                with activity_lock:
+                    if waiting:
+                        frames.pop(s.id, None)
+                        waiting_unlock.add(s.id)
+                    else:
+                        waiting_unlock.discard(s.id)
+                if waiting and push and authorized() and devices.phone_push(key) == push:
+                    apple_push.send(push, unlock=True)
+
+            desktop = DesktopWait(authorized, report_wait)
+            apps = mac_apps and authorized()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
             capabilities = Capabilities(
                 phone_time=phone_time
@@ -1217,7 +1252,8 @@ def serve(
                 if access.administer and host_commands and terminal_mode != "workspace"
                 else None,
                 review_host=access.administer and terminal_mode == "review",
-                app_access=access.administer and mac_apps,
+                app_access=apps,
+                before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
                 interface_commands=access.administer,
                 notifications=access.administer and alert_host,
@@ -1226,7 +1262,6 @@ def serve(
                 chat_recall=access.workspace,
             )
 
-            key = self.headers.get("X-Reflexio-Connection", "")
             push = (
                 devices.phone_push(key)
                 if capabilities.phone_time and self.scheme() == "https"
@@ -1680,6 +1715,11 @@ def serve(
                     except OSError:
                         return self.reply(503, {})
                     return self.reply(200, sharing_status())
+                if self.path == "/device-computer":
+                    if not mac_apps:
+                        return self.reply(403, {})
+                    devices.set_computer(args["code"], args["enabled"])
+                    return self.reply(200, {})
                 if self.path == "/device-access":
                     devices.approve(args["code"], args["enabled"])
                     return self.reply(200, {})

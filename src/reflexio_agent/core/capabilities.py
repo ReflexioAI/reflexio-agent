@@ -70,6 +70,7 @@ class Capabilities:
     personal_access: bool = False
     # The model may open supported Mac apps.
     app_access: bool = False
+    before_mac: Callable[[Callable[[], None]], bool] | None = None
     # The model may read and edit the notes folder selected in Settings.
     vault_access: bool = False
     # Bound by the local interface for one finalized utterance. Never delegated.
@@ -95,6 +96,7 @@ class Capabilities:
             terminals=None,
             review_host=False,
             app_access=False,
+            before_mac=None,
             personal_access=False,
             voice_task=None,
             spoken_reply=False,

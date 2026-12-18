@@ -103,6 +103,10 @@ class Browser:
         if not self.allowed:
             raise ValueError("Set browser_origins in config.yaml first")
         if self.page is None:
+            from reflexio_agent.tools.mac_control import desktop_locked
+
+            if self.visible and desktop_locked():
+                self.visible = False
             self.driver = sync_playwright().start()
             try:
                 browser = launch_browser(self.driver.chromium, visible=self.visible)

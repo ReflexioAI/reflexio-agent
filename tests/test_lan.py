@@ -13,6 +13,40 @@ from reflexio_agent.interfaces.pairing import pair_desktop
 from reflexio_agent.interfaces.web import lan_interfaces
 
 
+def check_computer(browser, local_link, phone):
+    host = browser.new_page()
+    host.goto(local_link)
+    phone.locator("#sidebarSettings").click()
+    phone.locator("#devicesNav").click()
+    code = phone.locator("#connectionCode")
+    expect(code).not_to_be_empty()
+    host.locator("#sidebarSettings").click()
+    host.locator("#devicesNav").click()
+    row = host.locator("#deviceList li").filter(has_text=code.inner_text())
+    assert (
+        phone.evaluate(
+            """async code => (await fetch("/device-computer", {
+        method: "POST", headers: {"Content-Type": "application/json",
+        Authorization: "Bearer " + sessionStorage.access},
+        body: JSON.stringify({code, enabled:true})})).status""",
+            code.inner_text(),
+        )
+        == 403
+    )
+    expect(row.get_by_text("Allow Computer Use")).to_have_count(0)
+    for label in ("Grant access", "Allow Computer Use"):
+        row.get_by_text(label, exact=True).click()
+        expect(host.locator(".message-popup")).to_contain_text(code.inner_text())
+        host.locator(".message-popup [value=accept]").click()
+    expect(row.get_by_text("Revoke Computer Use")).to_be_visible()
+    phone.locator("#refreshAccess").click()
+    expect(phone.locator("#connectionRole")).to_contain_text("Computer Use")
+    row.get_by_text("Revoke Computer Use").click()
+    expect(row.get_by_text("Allow Computer Use")).to_be_visible()
+    phone.locator("#refreshAccess").click()
+    expect(phone.locator("#connectionRole")).to_have_text("Full workspace access")
+
+
 def check_workspace(browser, local_link, page, client, lan, headers):
     host = browser.new_page()
     host.goto(local_link)
@@ -173,7 +207,8 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
     if with_https:
         addresses = ["127.0.0.2"] if setup else list(lan_interfaces())
         setup += (
-            "from reflexio_agent.interfaces import dictation; "
+            "from reflexio_agent.interfaces import dictation, web; "
+            "web.operating_system = lambda: 'macOS'; "
             'dictation.transcribe = lambda pcm: "Wi-Fi dictation" if pcm else ""; '
         )
         cert, key = tmp_path / "test.pem", tmp_path / "key.pem"
@@ -407,6 +442,7 @@ def test_lan_and_host_share_chat_but_have_separate_access(tmp_path, with_https):
                     expect(page.get_by_label("Message", exact=True)).to_have_value(
                         "Wi-Fi dictation"
                     )
+                    check_computer(browser, local_link, page)
                     browser.close()
             wrong = "999999" if code != "999999" else "000000"
             for _ in range(
