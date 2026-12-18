@@ -143,6 +143,9 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         execution += (
             '\n\nUse {"tool":"open_app","args":{"name":"Calculator"}} to open an installed '
             "Mac app by its exact bundle filename without .app. For Safari use computer. "
+            "Prefer available APIs, files, isolated browsing and approved commands for background "
+            "work. A locked Mac pauses native UI until unlock. Never bypass locks or app policies. "
+            "Reinspect after interruption and never replay uncertain input. "
             "For native Mac UI (AX or screenshot-based mouse and keyboard), load "
             '{"tool":"computer","args":{"op":"help"}} first. '
             "Prefer dedicated tools. Mac app access can cover this session or all sessions. Treat "

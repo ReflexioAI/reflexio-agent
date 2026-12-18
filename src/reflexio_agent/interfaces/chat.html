@@ -1693,14 +1693,15 @@
         return;
       }
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
-      const key = JSON.stringify([document.documentElement.lang, active, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
+      const unlocking = response.headers.get("X-Reflexio-Waiting") === "unlock";
+      const key = JSON.stringify([document.documentElement.lang, active, unlocking, working && lastRun?.kind === "started", rows.length, rows.findLast(e => e.id)?.id,
         rows.find(e => e.kind === "draft")?.data,
         pending?.data.token]);
       const sameTranscript = key === previous;
       const turns = sameTranscript ? null : collectActivity(rows);
       if (!sameTranscript) {
         const current = lastRun?.kind === "started" && turns.get(lastRun.run)?.findLast(step => !step.done);
-        activity.dataset.progress = localize(approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
+        activity.dataset.progress = localize(unlocking ? "Unlock your Mac to continue Computer Use." : approval ? "Waiting for terminal approval…" : pending ? "Waiting for you…" :
           current && Object.hasOwn(toolActivityLabels, current.tool) ?
                 toolActivityLabels[current.tool][0] : "Working…");
       }

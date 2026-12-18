@@ -10,7 +10,9 @@ from reflexio_agent.tools.browser import Browser
 
 
 @pytest.mark.integration
-def test_cart_persists_in_conversation(tmp_path):
+def test_cart_persists_in_conversation(tmp_path, monkeypatch):
+    monkeypatch.setattr("reflexio_agent.tools.mac_control.desktop_locked", lambda: True)
+
     class Store(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
@@ -29,9 +31,10 @@ def test_cart_persists_in_conversation(tmp_path):
     try:
         for turn in range(2):
             browser = Browser([], prompt=lambda *args: decisions.append(args), state_file=state)
-            browser.visible = False
+            browser.visible = True
             try:
                 page, _ = browser.act({"op": "open", "url": url})
+                assert not browser.visible
                 if turn == 0:
                     assert "Empty cart" in page
                     ref = re.search(r'button "Add" \[ref=(\w+)\]', page)

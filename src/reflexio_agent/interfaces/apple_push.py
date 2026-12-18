@@ -29,7 +29,7 @@ def _provider_token(period: int):
     )
 
 
-def send(device: str):
+def send(device: str, *, unlock=False):
     if not configured() or not re.fullmatch(r"[0-9a-f]{32,512}", device):
         return
     production = os.getenv("REFLEXIO_APNS_ENV") == "production"
@@ -39,7 +39,11 @@ def send(device: str):
             prefs = state["prefs"]
         if not prefs["enabled"] or not prefs["tasks"] or notifications.quiet(prefs, datetime.now()):
             return
-        aps = {"alert": "Reflexio has a chat update."}
+        aps = {
+            "alert": "Unlock your Mac to continue Computer Use."
+            if unlock
+            else "Reflexio has a chat update."
+        }
         if prefs["sound"]:
             aps["sound"] = "default"
         headers = {

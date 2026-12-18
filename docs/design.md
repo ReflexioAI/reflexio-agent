@@ -96,6 +96,21 @@ Branches get new IDs. Deleting a session removes its grant. Changing the
 global switch clears individual grants. App blocks take priority and window
 sharing limits control to the selected window.
 
+The host can also authorize one paired HTTPS workspace connection for
+Computer Use. Bind it to both bearer and connection, never the client ID.
+Capture the grant identity per turn and recheck on each native operation.
+Regranting cannot authorize an older turn. This grant confers no host role
+and never delegates. Mac app permissions still apply.
+
+Before native dispatch, a locked or switched-out console pauses an ordinary
+chat outside native locks. Keep only the wait state in memory. Check Stop,
+revocation and the cumulative 30-minute deadline while waiting. Notify the
+originating phone if push is enabled. On return discard old app references
+and require fresh observations before input. Mid-action guards interrupt
+instead of replaying gestures. Shared windows retain their existing expiry.
+A new isolated browser checks console availability at launch and runs
+headless if locked. Leave the user’s paired Chrome profile unchanged.
+
 Each turn owns its accessibility snapshot and a single-use visual frame.
 The computer tool binds the frame to the selected process, window, bounds,
 image and keyboard focus. Pointer coordinates use the window image origin.

@@ -234,6 +234,22 @@ class Environment:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
             return personal.execute(args, self.browser.prompt, self.requests.check)
+        if (
+            self.capabilities.before_mac
+            and tool in {"computer", "open_app"}
+            and not (tool == "computer" and args.get("op") == "help")
+            and self.capabilities.before_mac(self.requests.check)
+        ):
+            # A snapshot, frame or partially executed gesture cannot cross a lock.
+            self.computer = computer.Computer()
+            self.requests.image = None
+            if tool == "computer" and args.get("op") not in {
+                "apps",
+                "windows",
+                "inspect",
+                "screenshot",
+            }:
+                raise ValueError("Mac unlocked. Inspect the target again before taking action.")
         if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
             result = self.computer.execute(
                 args, self.browser.prompt, self.requests.check, self.capabilities.show_frame
