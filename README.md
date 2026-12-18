@@ -44,8 +44,9 @@ terminal. To try the interface offline, add `--demo` to the service command.
 3. Use `/model` to change the model for one message or the conversation.
 
 On Mac, choose **Companion** or press **⌘⇧J** to control Mac apps by voice
-in the current chat. Click the floating icon or say “Return to chat” to
-stop listening. **⌘⇧K** starts a new voice chat.
+in the current chat. The waveform at the top uses the text color when
+you speak and the gold accent when Reflexio replies aloud. Click the message box
+to switch to typing. **⌘⇧K** starts a new voice chat.
 
 > **Sharing** gives another device access to chat history. Use a trusted private
 > network. The default LAN connection uses unencrypted HTTP. Follow the

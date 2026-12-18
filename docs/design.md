@@ -142,8 +142,12 @@ away from the pointer. Compare three distinct frames, limit both the area
 and the number of changed pixels and keep the target neighborhood unchanged.
 Keyboard input, modified clicks, drags and shared windows keep exact matching.
 
-On the local Mac, Companion hides the original window behind a sandboxed
-voice icon. The original renderer owns the microphone, session and speech.
+On the local Mac, Companion keeps the chat renderer visible. It owns the
+microphone, session, waveform and speech queue. A matching local system voice
+reads new clauses. If it cannot start, the host synthesizes local audio.
+Only playback events indicate that Reflexio is speaking. Focusing the message
+box cancels input, pending transcription and playback. Hiding or minimizing
+the window also ends voice.
 A final utterance uses the chat endpoint with a per-turn restriction to
 `computer` and `open_app`. No connected browser or mail workflow handles
 those turns. Returning to chat tears down audio independently of the task.

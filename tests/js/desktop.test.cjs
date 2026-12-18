@@ -517,7 +517,7 @@ test("only local Mac chat can request a profile position", async () => {
 });
 
 test("Mac Companion scopes selection to the local floating chat and restores bounds", async () => {
-  const { windows, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
+  const { windows, views, handlers, registeredKeys, execFile, app, contextBridge, load, ipcRenderer } =
     await start(launch, { platform: "darwin" });
   const [win] = windows;
   const invoke = handlers.get("reflexio:companion");
@@ -556,22 +556,6 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.deepEqual(tip.setPosition.mock.calls[0].arguments, [-129, 31]);
   await invoke(event, "clear");
   assert.equal(tip.destroy.mock.calls.length, 1);
-  assert.equal(await invoke(event, "voice", "bad"), false);
-  assert.equal(await invoke(event, "voice", "listening"), true);
-  const bubble = windows.at(-1);
-  assert.equal(bubble.options.transparent, true);
-  assert.equal(bubble.options.frame, false);
-  assert.equal(bubble.options.webPreferences.sandbox, true);
-  assert.equal(bubble.showInactive.mock.callCount(), 1);
-  assert.equal(await invoke(event, "voice", "working"), true);
-  assert.equal(await invoke(event, "voice", "speaking"), true);
-  assert.equal(bubble.webContents.insertCSS.mock.callCount(), 3);
-  assert.equal(navigate(bubble.webContents, "about:blank"), true);
-  assert.equal(bubble.destroy.mock.callCount(), 1);
-  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
-  await invoke(event, "voice", "listening");
-  await invoke(event, "voice", "off");
-  assert.equal(windows.at(-1).destroy.mock.callCount(), 1);
   let file;
   execFile.mock.mockImplementation((cmd, args, options, done) => {
     assert.equal(cmd, "/usr/sbin/screencapture");
@@ -587,18 +571,17 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "close"), true);
   assert.deepEqual(win.setBounds.mock.calls.at(-1).arguments, [bounds]);
   const sizes = win.setBounds.mock.callCount();
-  assert.equal(await invoke(event, "voice", "starting"), true);
-  const direct = windows.at(-1);
-  assert.equal(direct.options.width, 144);
-  assert.equal(direct.options.transparent, true);
-  assert.match(decodeURIComponent(direct.webContents.getURL()), /aria-label="Return to chat"/);
-  assert.equal(await invoke(event, "voice", "listening"), true);
+  const count = windows.length;
   const shows = win.show.mock.callCount();
-  const messages = sender.send.mock.callCount();
-  direct.emit("closed");
-  assert.deepEqual(sender.send.mock.calls[messages].arguments, ["reflexio:companion-hidden"]);
+  assert.equal(await invoke(event, "present"), true);
+  assert.equal(windows.length, count);
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(win.setBounds.mock.callCount(), sizes);
+  assert.ok(navigate(sender, picker + "/?theme=dark"));
+  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
+  assert.equal(await invoke(event, "present"), false);
+  await nextTick();
+  assert.ok(navigate(views[0].webContents, picker + "/dismiss"));
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();

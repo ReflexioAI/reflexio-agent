@@ -42,6 +42,17 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
     clip, mime = speech.synthesize("local", "hello")
     with wave.open(io.BytesIO(clip)) as audio:
         assert mime == "audio/wav" and audio.getnframes() == 2 and audio.getframerate() == 24000
+    speech.synthesize("local", "Answer 114. Code 007. Total 1,250.65. Count 2000000000.")
+    voice.generate.assert_called_with(
+        "Answer one hundred fourteen. Code zero zero seven. "
+        "Total one thousand two hundred fifty point six five. Count two billion.",
+        sid=3,
+    )
+    speech.synthesize("local", "From -3.5 to +.25 and −0.02.")
+    voice.generate.assert_called_with(
+        "From minus three point five to plus zero point two five and minus zero point zero two.",
+        sid=3,
+    )
     voice.generate.return_value.samples = []
     with pytest.raises(ValueError, match="could not read"):
         speech.synthesize("local", "hello")

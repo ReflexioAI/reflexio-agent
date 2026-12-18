@@ -954,12 +954,54 @@ article .location-guide img { display: block; margin: 0; }
   border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
 }
 
-/* During voice control only the authorization itself needs the foreground. */
-.voice-companion:has(article [data-kind=browser_request]) {
-  :is(.sidebar-toolbar, #sidebar, #providerUsage), #chat > :not(article),
-  article > :not([data-kind=browser_request]) { display: none; }
-  article { margin-block: auto; flex: none; max-height: 100%; }
+/* One foreground control, outside the scrolling transcript and the editable draft. */
+#voiceStage {
+  display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px;
+  margin: 4px var(--page-gutter) 10px; --wave: var(--subtle);
 }
+#voiceStage[data-state=user] { --wave: var(--ink); }
+#voiceStage[data-state=speaking] { --wave: var(--ring); }
+#endVoice {
+  display: flex; align-items: center; gap: 14px; max-width: 100%;
+  min-height: 56px; padding: 7px 16px 7px 20px; border-radius: 30px;
+  color: var(--wave); border: 1px solid var(--border-default);
+  background: var(--surface-elevated); box-shadow: var(--shadow-overlay);
+  -webkit-app-region: no-drag;
+}
+#endVoice:hover, #endVoice:focus-visible { border-color: var(--wave); }
+.companion #endVoice { min-height: 44px; padding-block: 1px; }
+#endVoice .icon { flex: none; width: 18px; color: var(--subtle); }
+/* Keep speech changes available to assistive technology without moving the control. */
+#voiceSpeaker { font-size: .8125rem; color: var(--subtle); }
+#voiceStage:not([data-state=starting], [data-state=paused]) #voiceSpeaker {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+#voiceStage[data-mode]::before { content: attr(data-mode); font-size: .8125rem; color: var(--subtle); }
+#voiceBars {
+  display: flex; align-items: center; justify-content: space-between;
+  width: clamp(110px, 26vw, 206px); height: 40px; min-width: 64px;
+}
+#voiceBars i {
+  width: 2.2%; height: 4px; border-radius: 6px;
+  background: currentColor; transition: height .12s, background .16s;
+}
+/* A pause mark distinguishes a disabled microphone from quiet listening. */
+[data-state=transcribing] #voiceBars i:is(:nth-child(15), :nth-child(17)) { height: 18px; }
+[data-state=transcribing] #voiceBars i:nth-child(16) { visibility: hidden; }
+[data-state=user] #voiceBars i { height: calc(5px + 35px * var(--peak) * var(--level)); }
+[data-state=speaking] #voiceBars i { height: calc(8px + 32px * var(--peak)); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-state=speaking] #voiceBars i {
+    animation: voice-pulse .38s ease-in-out infinite alternate;
+  }
+}
+@keyframes voice-pulse { to { transform: scaleY(.35); } }
+@media (prefers-reduced-motion: reduce) {
+  #voiceBars i { transition: none; }
+  [data-state=user] #voiceBars i { height: calc(5px + 30px * var(--peak)); }
+}
+#liveCaption { max-height: 3em; overflow: auto; font-size: .875rem; color: var(--subtle); overflow-wrap: anywhere; }
+#liveCaption:not([data-interim]) { display: none; }
 
 /* Live sharing and speech have independent, always visible stop controls. */
 #companionBar:has(#liveVoice:not([hidden])) strong { display: none; }
@@ -968,15 +1010,14 @@ article .location-guide img { display: block; margin: 0; }
 #livePicker { width: min(380px, 93vw); }
 #livePicker select { width: 100%; }
 #livePicker footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-#liveStrip, #liveCaption {
+#liveStrip {
   margin: 0 12px 6px; padding: 6px 9px; border-radius: 12px; background: var(--accent);
   font-size: .8125rem; overflow-wrap: anywhere;
 }
 #liveStrip { display: flex; align-items: center; gap: 6px; }
 #liveImage { width: 56px; height: 38px; object-fit: contain; }
 #liveLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#liveStrip[data-state=live] #liveLabel::before, #liveCaption::before { content: "● "; color: #db5549; }
-#liveCaption { max-height: 4em; overflow: auto; }
+#liveStrip[data-state=live] #liveLabel::before { content: "● "; color: #db5549; }
 #chat:has(#liveStrip:not([hidden])) :is(#captureArea, .attach-tool),
-#chat:has(#liveCaption:not([hidden])) :is(#dictate, #captureArea),
+#chat:has(#voiceStage:not([hidden])) :is(#dictate, #captureArea, [data-speech]),
 #chat:has(#stop:not([hidden])) #liveChoose { display: none; }

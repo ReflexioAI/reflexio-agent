@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import re
 import tarfile
 import wave
 from functools import cache
@@ -64,6 +65,47 @@ def local_voice(root: Path):
     )
 
 
+def _spoken_numbers(text: str) -> str:
+    # The bundled Kokoro lexicon silently drops tokens like "114".
+    small = (
+        "zero one two three four five six seven eight nine ten eleven twelve "
+        "thirteen fourteen fifteen sixteen seventeen eighteen nineteen"
+    ).split()
+    tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+    def cardinal(n: int) -> str:
+        if n < 20:
+            return small[n]
+        if n < 100:
+            return tens[n // 10] + (" " + small[n % 10] if n % 10 else "")
+        scale, name = 100, "hundred"
+        for power, unit in ((1000, "thousand"), (10**6, "million"), (10**9, "billion")):
+            if n < power:
+                break
+            scale, name = power, unit
+        head, tail = divmod(n, scale)
+        return cardinal(head) + " " + name + (" " + cardinal(tail) if tail else "")
+
+    def expand(match: re.Match[str]) -> str:
+        sign = match["sign"]
+        value = match["number"].replace(",", "")
+        whole, _, fraction = value.partition(".")
+        whole = whole or "0"
+        if len(whole) > 12 or whole.startswith("0"):
+            words = " ".join(small[int(d)] for d in whole)
+        else:
+            words = cardinal(int(whole))
+        if fraction:
+            words += " point " + " ".join(small[int(d)] for d in fraction)
+        return ("minus " if sign in ("-", "−") else "plus " if sign else "") + words
+
+    return re.sub(
+        r"(?P<sign>(?<!\w)[+−-])?(?P<number>[0-9]+(?:,[0-9]{3}\b)*(?:\.[0-9]+)?|\.[0-9]+)",
+        expand,
+        text,
+    )
+
+
 def synthesize(engine, text):
     if not isinstance(text, str) or not text.strip() or len(text) > 600:
         raise ValueError("Choose a passage of up to 600 characters.")
@@ -87,7 +129,7 @@ def synthesize(engine, text):
                 raise ValueError(f"ElevenLabs returned HTTP {response.status_code}.")
             return response.content, "audio/mpeg"
 
-        audio = local_voice(internal(home(), "voices")).generate(text, sid=3)
+        audio = local_voice(internal(home(), "voices")).generate(_spoken_numbers(text), sid=3)
         if not len(audio.samples):
             raise ValueError("The local voice could not read this passage.")
         buf = io.BytesIO()
