@@ -188,6 +188,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
         **SESSION_ID,
         "voice_task?": str,
         "spoken_reply?": bool,
+        "companion?": bool,
         "share?": str,
         "text": str,
         "document?": str,
@@ -1074,6 +1075,18 @@ def serve(
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
             live = None
             voice_task = args.get("voice_task", "")
+            companion = args.get("companion", False)
+            if companion and (
+                not self.local()
+                or not self.access().administer
+                or not mac_apps
+                or voice_task
+                or args.get("share")
+                or image
+                or document
+                or text.lstrip().startswith("/")
+            ):
+                return self.reply(403, {})
             mode, _, nonce = voice_task.partition(":")
             handlers = {"gmail": voice_mail.bind}
             if voice_task and (
@@ -1238,7 +1251,8 @@ def serve(
                 html_preview=True,
                 live=live,
                 voice_task=handlers[mode](nonce) if voice_task else None,
-                spoken_reply=self.local() and args.get("spoken_reply", False),
+                spoken_reply=companion or (self.local() and args.get("spoken_reply", False)),
+                companion=permissions if companion else None,
                 steering=Steering()
                 if not voice_task and access.administer and self.local()
                 else None,

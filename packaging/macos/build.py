@@ -50,7 +50,12 @@ def build(volume, identity=None, profile=None):
     for name in ("mac.cjs", "updates.cjs", "update-preload.cjs", "update.html", "host.py"):
         shutil.copy2(HERE / name, app)
     (app / "assets").mkdir()
-    for name in ("desktop_window.cjs", "desktop_preload.cjs", "assets/app-icon.png"):
+    for name in (
+        "desktop_window.cjs",
+        "desktop_preload.cjs",
+        "assets/app-icon.png",
+        "assets/logo-dark.svg",
+    ):
         shutil.copy2(Path(desktop.__file__).parent / name, app / name)
     mac_location.prepare(resources)
     runtime = resources / "python"

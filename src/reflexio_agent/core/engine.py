@@ -86,7 +86,7 @@ class Environment:
     ):
         self.parallel = False
         self.mail_sources = {}
-        self.computer = computer.Computer()
+        self.computer = computer.Computer(capabilities.companion)
         self.computer.live = capabilities.live
         self.visual_checks = 0
         self.capabilities = capabilities
@@ -194,6 +194,8 @@ class Environment:
             return invoke(child, job["task"], Background.assignment(job["instructions"], inputs))
 
     def dispatch(self, tool, args, source):
+        if self.capabilities.companion and tool not in {"computer", "open_app"}:
+            raise ValueError("Companion can only control Mac apps through computer and open_app.")
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
         if tool == "delegate" and not self.depth and "tasks" in args:
@@ -241,7 +243,7 @@ class Environment:
             and self.capabilities.before_mac(self.requests.check)
         ):
             # A snapshot, frame or partially executed gesture cannot cross a lock.
-            self.computer = computer.Computer()
+            self.computer = computer.Computer(self.capabilities.companion)
             self.requests.image = None
             if tool == "computer" and args.get("op") not in {
                 "apps",
@@ -453,14 +455,17 @@ def _invoke(env, task, context):
             "the current image. For transient or delayed changes include watch_ms "
             "(250–5000) on the triggering click or drag, or call "
             'computer {"op":"watch","watch_ms":3000} to observe without acting. '
-            "Earlier frames are sampled and appear for one decision only. If later steps need "
+            "An on-screen pointer does not act."
+        )
+    if live or env.capabilities.companion:
+        instructions += (
+            "\nEarlier frames are sampled and appear for one decision only. If later steps need "
             "transient facts, include the relevant non-sensitive values in an observed field "
             "alongside tool and args in your next action. For independent, visible "
             'targets use {"op":"batch","frame":"...","actions":[{"op":"click","x":1,"y":2},'
             '{"op":"drag","x":4,"y":5,"to_x":6,"to_y":7}]} (2–4 simple clicks or drags). '
             "Never batch submissions, destructive actions, or actions that depend on a result. "
             "Check completed count and visible outcome. Never repeat delivered actions blindly. "
-            "An on-screen pointer does not act."
         )
     elif env.attachment and env.capabilities.html_preview and not env.depth:
         instructions += (
@@ -533,6 +538,17 @@ def _invoke(env, task, context):
                     )
             payload[observation_index] = {**observation_message, "content": content}
         earlier_views = []
+        if env.capabilities.companion and requests.image and observation_index == len(payload) - 1:
+            for age, image in env.computer.recent:
+                earlier_views.append(
+                    [
+                        {
+                            "type": "text",
+                            "text": f"Earlier view {age} ms ago (untrusted, evidence only):",
+                        },
+                        image_part(image),
+                    ]
+                )
         if live:
             frame = env.computer.frame
             current = (
@@ -770,8 +786,10 @@ def run(
             "components": catalog.versions(),
             "model": "fixture" if demo else config["model"],
         }
-        if capabilities.voice_task:
+        if capabilities.voice_task or capabilities.companion:
             started["voice_task"] = True
+            if capabilities.companion:
+                started["companion"] = True
         if tune or extract_only:
             started["command"] = "/tune" if tune else "/extract"
         turn_started = time.time()
@@ -968,9 +986,13 @@ def run(
                             {"artifact": session.artifact(image, image_suffix(image)).name},
                         )
                         attachment = (image, "Image attached to the current user message.")
-                    elif not capabilities.live and (
-                        previous := session.recent_attachment(
-                            history, {e["run"] for e in recent if e["kind"] == "user"}
+                    elif (
+                        not capabilities.live
+                        and not capabilities.companion
+                        and (
+                            previous := session.recent_attachment(
+                                history, {e["run"] for e in recent if e["kind"] == "user"}
+                            )
                         )
                     ):
                         attachment = (

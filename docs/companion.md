@@ -19,14 +19,32 @@ unsent new-chat draft, recording, attachment or screen share before starting.
 Text drafts in existing sessions stay with those sessions. Leave full screen
 in Reflexio first.
 
-## Continue the current chat
+## Control Mac apps by voice in the current chat
 
-Use **⌘⇧Space** for ordinary dictation or open Companion for hands-free follow-ups.
+Choose **Companion** in a local chat or press **⌘⇧J**. Leave full screen,
+finish any draft or recording and let the current task finish first.
+Allow microphone access if prompted. The chat gives way to one icon.
+Wait for gold and say something like “Open Calculator and multiply
+19 by 42. Read me the result.” Pause for about a second to send.
 
-In the Mac desktop app, open a local chat and choose **Companion** in the sidebar.
-**⌘⇧J** toggles the panel from another app when the shortcut is available.
-Leave full screen first. Drag the top bar to reposition the panel. The diagonal
-arrow restores the full chat and keeps your draft. Leaving the panel ends voice and window sharing. Ordinary text tasks can continue.
+- A gray ring means starting, gold means listening, violet means working
+  and mint means speaking. With reduced motion the colors stay still.
+- Speak again to interrupt playback or correct a running task. You can
+  ask questions. Actions use native Mac controls, including inside browsers.
+  The microphone pauses for app approval. macOS can also require Accessibility
+  and Screen Recording. Your app blocks and permission choices still apply.
+- **Click anywhere on the icon to return to chat.** Hover to see the return
+  arrow. You can also say “Return to chat” or “End voice”, or press **⌘⇧J**.
+  The microphone and speech stop. The same chat returns with your conversation.
+  If a task is still running, choose **Stop** there to cancel it.
+
+## Floating chat and window sharing
+
+Choose **Search → Floating chat** to type in a compact panel, share a window
+or point to a screenshot. Opening this panel leaves the microphone off.
+Drag the top bar to move it. The diagonal arrow restores the full chat and
+keeps your draft. Leaving the panel ends voice and window sharing. Ordinary
+text tasks can continue. Use **⌘⇧Space** for ordinary dictation.
 
 - **Share window.** Pick one supported Mac window, check the title and choose
   **Share**. Ask “Where is the search field? Point to it.” A blue pointer can
@@ -100,7 +118,7 @@ aren’t simulated. Ask for the app’s zoom controls instead. A native context
 menu can appear outside the captured window. If Reflexio can’t see it,
 choose the item yourself.
 
-A shared window is optional. When sharing, native actions stay in that
+In Floating chat, a shared window is optional. When sharing, native actions stay in that
 window. A blue guidance marker only shows a location. Asking for a click
 is a separate instruction.
 
@@ -121,7 +139,13 @@ interrupt. Check what already happened before asking it to continue.
 
 ## What gets shared
 
-Opening the panel starts no recording. macOS writes the selected region to a
+Companion starts the microphone on entry. Audio is transcribed locally and
+the transcript goes to your configured AI provider. When controlling an app,
+the model can receive window contents and screenshots. After a click or drag
+it can watch the target for up to five seconds and receive up to four earlier
+changed views. This does not start an ongoing window share.
+
+Opening **Floating chat** starts no recording. macOS writes the selected region to a
 temporary directory. The desktop app removes that directory after reading the
 file. Sending a selection uses the normal attachment path. Your configured
 provider receives the image and the chat retains it. Recent images can be
@@ -143,7 +167,8 @@ already sent or undo an action. Other tools retain their usual permissions.
 
 Connect Chrome under **Settings → Browser**. Use a signed-in English Gmail
 account in the first account slot. Allow mail.google.com for this task if
-prompted. Start **Voice chat** without sharing a window. Keep the Chrome task
+prompted. Use **⌘⇧K** or start **Voice chat** in **Floating chat** without
+sharing a window. Keep the Chrome task
 tab selected. Wait for the gold ring between instructions.
 
 1. “Open Chrome and go to Gmail. Compose a new email.”

@@ -951,6 +951,13 @@ article .location-guide img { display: block; margin: 0; }
   border-radius: 50%; border: 3px solid #226cff; box-shadow: 0 0 0 2px white, 0 1px 6px #0008;
 }
 
+/* During voice control only the authorization itself needs the foreground. */
+.voice-companion:has(article [data-kind=browser_request]) {
+  :is(.sidebar-toolbar, #sidebar, #providerUsage), #chat > :not(article),
+  article > :not([data-kind=browser_request]) { display: none; }
+  article { margin-block: auto; flex: none; max-height: 100%; }
+}
+
 /* Live sharing and speech have independent, always visible stop controls. */
 #companionBar:has(#liveVoice:not([hidden])) strong { display: none; }
 #companionBar { justify-content: flex-end; gap: 4px; flex-wrap: wrap; }

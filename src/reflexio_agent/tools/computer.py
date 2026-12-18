@@ -2,6 +2,7 @@
 
 import threading
 import time
+from hashlib import sha256
 from importlib.resources import files
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from reflexio_agent.configuration.permissions import (
     resolve_app,
 )
 from reflexio_agent.tools import desktop_apps, mac_control, visual, wechat
-from reflexio_agent.tools.live_window import LiveTurn
+from reflexio_agent.tools.live_window import LiveTurn, Share
 
 # Approval can take minutes. Serialize only the final recheck, operation and observation.
 _CONTROL = threading.Lock()
@@ -30,7 +31,9 @@ def missing_permission(op):
 
 
 class Computer:
-    def __init__(self):
+    def __init__(self, companion=None):
+        self.companion = companion
+        self.recent: list[tuple[int, bytes]] = []
         self.live: LiveTurn | None = None
         self.windows = {}
         self.window = None
@@ -71,21 +74,24 @@ class Computer:
     def execute(self, args: dict, approve, check, show_frame=None) -> dict:
         op = args["op"]
         self.image = None
+        self.recent = []
         self.before_scroll = None
         if op == "help":
             return {"guide": files("reflexio_agent.tools").joinpath("computer.md").read_text()}
         if op == "watch" or "watch_ms" in args:
             ms = args.get("watch_ms")
             if (
-                not self.live
+                (not self.live and not self.companion)
                 or op not in ("click", "drag", "watch")
                 or type(ms) is not int
                 or not 250 <= ms <= 5000
             ):
                 raise ValueError(
-                    "Use watch_ms from 250 to 5000 on a shared window click, drag or watch."
+                    "Use watch_ms from 250 to 5000 on a Companion or shared window click or drag."
                 )
             if op == "watch":
+                if not self.live:
+                    raise ValueError("Watching without a gesture requires window sharing.")
                 self.frame = None
                 self.snapshot = ""
                 self.live.watch(ms, check)
@@ -283,7 +289,7 @@ class Computer:
                 self.items, self.rows = {}, {}
                 self.snapshot = ""
                 if direct:
-                    if self.live and args.get("focus") == "mouse":
+                    if (self.live or self.companion) and args.get("focus") == "mouse":
                         app_ref = mac.ax.AXUIElementCreateApplication(pid)
                         if (
                             not mac.get(app_ref, "Frontmost")
@@ -291,7 +297,8 @@ class Computer:
                         ):
                             source, _ = visual.Frame.capture(mac, pid, window, check)
                             source.activate(mac, pid, window, check, self.live)
-                            self.live.pointer_changed()
+                            if self.live:
+                                self.live.pointer_changed()
                             time.sleep(0.3)
                     if args.get("focus") is True:
                         if self.live:
@@ -338,10 +345,20 @@ class Computer:
                 assert frame is not None
                 self.snapshot = ""
                 result = {"delivered": True, "verification": "unverified"}
+                # Only the window of this already-authorized gesture. This is
+                # local to the call, never registered as an ongoing share.
+                gesture = self.live
+                if self.companion and (op == "batch" or "watch_ms" in args):
+                    share = Share(
+                        mac, self.companion, self.app, pid, self.window, frame.identity, self.title
+                    )
+                    share.expiry = time.monotonic() + 10
+                    gesture = LiveTurn(share)
+                    gesture.revision = sha256(frame.image).hexdigest()
                 try:
                     if op == "batch":
                         actions = args.get("actions", [])
-                        count = frame.batch(mac, pid, self.window, actions, check, self.live)
+                        count = frame.batch(mac, pid, self.window, actions, check, gesture)
                         result["completed"] = count
                         if count != len(actions):
                             result["reason"] = (
@@ -365,8 +382,14 @@ class Computer:
                     }
                 if self.live and op in visual.POINTER | {"batch"}:
                     self.live.pointer_changed()
-                if self.live and "watch_ms" in args:
-                    self.live.watch(args["watch_ms"], check)
+                if gesture and "watch_ms" in args:
+                    if self.live:
+                        gesture.watch(args["watch_ms"], check)
+                    else:
+                        with gesture.tracking():
+                            gesture.watch(args["watch_ms"], check)
+                            self.recent = gesture.views(False, 4)[:-1]
+                        check()
                     result["watched_ms"] = args["watch_ms"]
                 else:
                     time.sleep(0.15)

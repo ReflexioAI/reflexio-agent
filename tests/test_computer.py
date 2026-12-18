@@ -1,4 +1,5 @@
 import time
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -1569,3 +1570,58 @@ def test_mouse_focus_requires_exposed_shared_window(pad, case):
             turn.unchanged.assert_called_once()
         else:
             mac.quartz.CGEventPost.assert_not_called()
+
+
+@pytest.mark.unit
+def test_companion_only_exposes_native_control(tmp_path):
+    from reflexio_agent.context.prompt import build_system_prompt
+
+    caps = Capabilities(companion=Mock(), app_access=True, spoken_reply=True)
+    assert "Reflexio Companion" in build_system_prompt([], caps)
+    session = SimpleNamespace(path=tmp_path, id="test")
+    env = Environment(
+        session, Mock(), Mock(), Mock(), Mock(), capabilities=caps, workspace=tmp_path
+    )
+    assert "guide" in env.dispatch("computer", {"op": "help"}, "")
+    for tool in ("shell", "browser", "gmail", "delegate", "run_tool"):
+        with pytest.raises(ValueError, match="Companion"):
+            env.dispatch(tool, {}, "")
+
+
+@pytest.mark.unit
+def test_companion_uses_only_current_window_and_one_frame(pad, monkeypatch):
+    from reflexio_agent.tools import computer as tool
+
+    _, _, mac, _, approve = pad
+    rules = Mock()
+    computer = Computer(rules)
+    turn = Mock()
+    turn.tracking.return_value = nullcontext()
+    turn.views.return_value = [(410, b"receipt"), (0, b"current")]
+    create = Mock(return_value=turn)
+    monkeypatch.setattr(tool, "LiveTurn", create)
+    check = Mock()
+
+    def run(op, **args):
+        return computer.execute(dict(op=op, **args), approve, check)
+
+    with pytest.raises(ValueError):
+        run("watch", watch_ms=900)
+    (window,) = run("windows", app="TextEdit")["windows"]
+    frame = run("screenshot", window=window, focus="mouse")["frame"]
+    result = run("click", frame=frame, x=40, y=50, watch_ms=900)
+    assert result["watched_ms"] == 900
+    share = create.call_args.args[0]
+    assert (share.rules, share.window, share.pid) == (rules, "editor", 10)
+    turn.watch.assert_called_once_with(900, approve.return_value)
+    assert computer.live is None and computer.recent == [(410, b"receipt")]
+    with pytest.raises(ValueError):
+        run("click", frame=frame, x=40, y=50, watch_ms=900)
+    assert not computer.recent
+    create.assert_called_once()
+    frame = run("screenshot", window=window)["frame"]
+    turn.share.sample.return_value = b"changed", "different"
+    mac.quartz.CGEventPost.reset_mock()
+    actions = [dict(op="click", x=40, y=50), dict(op="click", x=60, y=80)]
+    assert not run("batch", frame=frame, actions=actions)["delivered"]
+    mac.quartz.CGEventPost.assert_not_called()
