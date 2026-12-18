@@ -88,6 +88,36 @@ Temporary shell tools, inline subagents, and inline workflows use disposable cop
 
 JSON GET connectors check access on every invocation. They support Open-Meteo place search and weather, plus endpoints on configured HTTPS browser origins. A daily Open-Meteo response can display as a forecast card or terminal table.
 
+### Learning from operations
+
+After a reply, a background job looks for reusable work. The one-shot CLI
+waits for the same job. There is no periodic scan of unrelated chats.
+
+| Kind | Evidence to consider | Result |
+| --- | --- | --- |
+| Tool | A successful Bash or Python operation repeats in a later turn of this chat | Reviewable Bash tool for the isolated workspace |
+| Tested chat tool or connector | The same definition succeeds again | One suggestion to save it by name |
+| Workflow | Two or more distinct operations repeat in order | Reviewable Python steps with checks and state passed via `previous` |
+| Specialist | A useful assignment, feedback on an existing role or a named request | Reviewed role change with undo |
+
+For example, count the CSV files in the workspace on two different days.
+The first run alone cannot generate a tool proposal. A later successful run
+can trigger one. A match is a reason to investigate, never proof of usefulness.
+
+Use `/candidates` and `/show ID` to inspect a draft. `/apply ID` installs it
+for future chats. `/undo ID` checks the current revision before reverting.
+Review checks fit and evidence. It does not execute proposed code.
+Inspect its assumptions and test on disposable data before relying on it.
+The MVP skips conflicting tool or workflow names and leaves older versions
+alone. It never removes one kind to make room for another.
+
+The journal adds a fingerprint of the operation shape. It does not add a
+copy of the script or input values. User messages and existing tool results
+retain their usual history. With a match, the configured model can see the
+current command, evidence and related catalog entries during extraction.
+Earlier command source is unnecessary. Only successful top-level operations
+are eligible. Host commands and terminal sessions are excluded.
+
 ### Standalone tools
 
 As an alternative to the named parameter example, expose `double` as a flat executable with an argument list. A private
@@ -127,6 +157,11 @@ Dashboard and component export still cover their existing formats.
 `list_tools(query="double")` discovers up to 20 matching operations across
 sources and identifies how to call each one. Plain `list_tools()` retains
 its original list of saved JSON and temporary names.
+
+Small catalogs show all tool and workflow names with available descriptions
+and input names. Above 3,000 characters, chat selects matches using local
+BM25 and Unicode search. Use list_tools with a query to retrieve other
+matches. Discovery excludes implementations and pending drafts.
 
 ## Browser access
 

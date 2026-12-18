@@ -215,6 +215,7 @@ def test_deferred_learning_releases_conversation_and_isolates_turns(tmp_path, mo
         *,
         commit,
         prior_turns,
+        repeats,
         on_write_error,
         turn_versions,
         turn_started,

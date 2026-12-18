@@ -330,6 +330,8 @@ class Requests:
                     "session_note",
                     "task_parse",
                     "specialist_review",
+                    "capability_review",
+                    "operation_extract",
                 }:
                     lines = content.strip().splitlines()
                     if (

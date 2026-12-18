@@ -245,7 +245,7 @@ def test_discover_across_sources_without_running(env, monkeypatch):
     assert env.dispatch("list_tools", {}, "") == ["broken", "count", "large", "sort"]
     rows = env.dispatch("list_tools", {"query": "WORDS"}, "")
     assert len(env.dispatch("list_tools", {"details": True}, "")) == len(rows) + 2
-    assert [(r["name"], r["source"], r["call"]) for r in rows] == [
+    assert sorted((r["name"], r["source"], r["call"]) for r in rows) == [
         ("count", "installed", "run_tool"),
         ("count", "saved", "run_tool"),
         ("sort", "temporary", "run_tool"),

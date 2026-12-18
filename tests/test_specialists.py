@@ -141,7 +141,13 @@ def test_automatic_lifecycle(env, monkeypatch):
     change: dict = dict(
         kind="subagents", name="auditor", body=body, sources=[user["id"], use["id"]], quote=message
     )
-    monkeypatch.setattr(env.requests, "ask", lambda *_: {"changes": [change]})
+    monkeypatch.setattr(
+        env.requests,
+        "ask",
+        lambda _, purpose: (
+            {"keep": [0]} if purpose == "capability_review" else {"changes": [change]}
+        ),
+    )
 
     def learn(**kwargs):
         return extract(env.session.events(), env.requests, Catalog.load(), **kwargs)
@@ -198,7 +204,11 @@ def test_automatic_lifecycle(env, monkeypatch):
 def test_reject_unsupported_changes(env, monkeypatch, body, quote):
     user = env.event("user", "My weekly job")
     item = dict(kind="subagents", name="week", body=body, quote=quote, sources=[user["id"]])
-    monkeypatch.setattr(env.requests, "ask", lambda *_: {"changes": [item]})
+    monkeypatch.setattr(
+        env.requests,
+        "ask",
+        lambda _, purpose: {"keep": [0]} if purpose == "capability_review" else {"changes": [item]},
+    )
     with pytest.raises(InvalidLearningResponse):
         extract(env.session.events(), env.requests, env.catalog)
     assert not target("subagents", "week").exists()
