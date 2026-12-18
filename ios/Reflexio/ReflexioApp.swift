@@ -56,7 +56,7 @@ struct Home: View {
                             Button("Connect") { open(server, invitation: link?.invitation) }
                         } footer: {
                             if !server.secure {
-                                Text("HTTP exposes your code and chat to the network. Use only trusted Wi-Fi. For iPhone imports and microphone recording, use HTTPS.")
+                                Text("HTTP exposes your code and chat to the network. Use only trusted Wi-Fi. Use HTTPS for iPhone imports and Mac transcription.")
                             }
                         }
                     } else if !address.isEmpty {
@@ -124,7 +124,10 @@ struct Session: View {
                 }
             } else {
                 ChatBrowser(connection: connection)
-                    .accessibilityHidden(connection.loading)
+                    .accessibilityHidden(connection.loading || connection.dictating)
+                    .overlay {
+                        if connection.dictating { PhoneDictation(connection: connection) }
+                    }
                     .overlay {
                         if connection.loading {
                             ContentUnavailableView {

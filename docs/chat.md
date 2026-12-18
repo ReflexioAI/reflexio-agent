@@ -145,6 +145,11 @@ see shared chat history, including notes or task details mentioned in chat.
 
 ### iPhone dictation over Wi-Fi
 
+In the iPhone app on HTTP, tap the microphone and speak. On-device recognition
+adds text to your draft after about 1.5 seconds of quiet. Tap the checkmark
+to finish earlier or × to cancel. Only the text reaches the chat page. Use
+trusted Wi-Fi because HTTP does not encrypt the chat.
+
 Safari needs a trusted HTTPS connection to use the microphone. On your Mac, copy the Wi-Fi IP address from the printed **Same network** link, then stop the service with Ctrl+C. Install mkcert and issue a certificate for that address. Replace the example IP with your Mac’s current Wi-Fi IP. [mkcert installation and mobile trust instructions](https://github.com/FiloSottile/mkcert#mobile-devices)
 
 ```sh
@@ -184,9 +189,9 @@ accounts can send history to another provider. Only the host can switch provider
 | Composer microphone | **Stop and transcribe** adds the final transcript for review. Cancel preserves the existing draft. Live previews may change. |
 | Desktop shortcut | Set **Dictate to Reflexio** under **Keyboard shortcuts**. Press again to send. Existing drafts, attachments, active replies and the two-minute limit stop for review. |
 | Mac insertion | Enable **Dictate into other apps** under **Voice**. Confirm the destination. If Accessibility is unavailable or focus changes, recover the text in the draft. |
-| Phone | Use keyboard dictation or [trusted HTTPS](#iphone-dictation-over-wi-fi) for the chat microphone. |
+| Phone | Tap the iPhone app microphone for on-device dictation or use [trusted HTTPS](#iphone-dictation-over-wi-fi) for Mac transcription. |
 
-Audio from the chat microphone is transcribed on the host. The model downloads
+Desktop and HTTPS web recording use host transcription. The model downloads
 on first use. Supported Apple Silicon hosts with MLX default to Qwen3-ASR 1.7B,
 others to Whisper Base. Under **Settings → Voice**, choose the model,
 language, cleanup and vocabulary. Preferred spellings are hints shared across

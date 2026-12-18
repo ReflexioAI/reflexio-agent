@@ -2,6 +2,7 @@ import AVFoundation
 import CoreLocation
 import EventKit
 import HealthKit
+import Speech
 import SwiftUI
 import UserNotifications
 
@@ -77,6 +78,7 @@ struct PhonePermissions: View {
     @State private var notifications: UNAuthorizationStatus = .notDetermined
     @State private var notificationHint: String?
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
+    @State private var speech = SFSpeechRecognizer.authorizationStatus()
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var events = EKEventStore.authorizationStatus(for: .event)
     @State private var reminders = EKEventStore.authorizationStatus(for: .reminder)
@@ -93,7 +95,7 @@ struct PhonePermissions: View {
                         .textCase(nil)
                 } footer: {
                     if secure != true {
-                        Text("For chat recording and From iPhone attachments, connect with the trusted HTTPS address and HTTPS pair code shown on your computer. Allowing access alone won’t enable these over HTTP.")
+                        Text("Dictation on this iPhone keeps audio on the device. Connect over trusted HTTPS for computer transcription and From iPhone attachments.")
                     } else {
                         Text("Use + in chat to review a copy before sharing it. Granting access does not attach anything.")
                     }
@@ -101,6 +103,9 @@ struct PhonePermissions: View {
                 Section("Voice and photos") {
                     access("Microphone", "mic", microphone == .notDetermined, microphone == .authorized) {
                         _ = await AVCaptureDevice.requestAccess(for: .audio)
+                    }
+                    access("Speech Recognition", "waveform", speech == .notDetermined, speech == .authorized) {
+                        _ = await PhoneDictation.authorization()
                     }
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
                         access("Camera", "camera", camera == .notDetermined, camera == .authorized) {
@@ -110,7 +115,7 @@ struct PhonePermissions: View {
                         LabeledContent("Camera", value: "Unavailable")
                     }
                     LabeledContent("Photos", value: "Choose each time")
-                    Text("For iPhone dictation, enable Settings → General → Keyboard → Enable Dictation. Tap the microphone on the keyboard in chat. The separate chat microphone sends audio to your computer for transcription.")
+                    Text("For iPhone dictation, enable Settings → General → Keyboard → Enable Dictation. Tap the microphone on the keyboard in chat. The chat microphone uses your computer over HTTPS or on-device speech recognition when web recording is unavailable.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Personal data") {
@@ -226,6 +231,7 @@ struct PhonePermissions: View {
     private func refresh() async {
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         microphone = AVCaptureDevice.authorizationStatus(for: .audio)
+        speech = SFSpeechRecognizer.authorizationStatus()
         events = EKEventStore.authorizationStatus(for: .event)
         reminders = EKEventStore.authorizationStatus(for: .reminder)
         let settings = await UNUserNotificationCenter.current().notificationSettings()

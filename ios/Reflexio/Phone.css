@@ -3,6 +3,10 @@
 body { font-family: system-ui, sans-serif; }
 #shortcuts { display: flex; align-items: center; }
 .phone-action { width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 28px; }
+#phoneMicSlot { flex: none; width: 44px; height: 44px; }
+#chat form:has(#stop:not([hidden]), #voiceBar:not([hidden])) #phoneMicSlot,
+#chat:has(#liveCaption:not([hidden])) #phoneMicSlot,
+#chat form:has(#dictate:not([hidden])) #phoneMicSlot { display: none; }
 .phone-action:disabled { opacity: .4; }
 #chat form:has(#voiceBar:not([hidden])) .phone-action { display: none; }
 #chat .attach-tool { overflow: hidden; }

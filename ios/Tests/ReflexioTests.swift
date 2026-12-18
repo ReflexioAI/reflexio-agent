@@ -3,6 +3,26 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testPauseNeedsWordsAndContinuousQuiet() {
+        var pause = DictationPause()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 5))
+        pause.wordsChanged()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1))
+        XCTAssertFalse(pause.consume(rms: 0.1, duration: 0.1))
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1))
+        pause.wordsChanged()
+        XCTAssertFalse(pause.consume(rms: 0, duration: 1.4))
+        XCTAssertTrue(pause.consume(rms: 0, duration: 0.1))
+    }
+
+    func testPauseWithSteadyBackgroundNoise() {
+        var pause = DictationPause()
+        for _ in 0..<50 { XCTAssertFalse(pause.consume(rms: 0.01, duration: 0.1)) }
+        pause.wordsChanged()
+        for _ in 0..<14 { XCTAssertFalse(pause.consume(rms: 0.01, duration: 0.1)) }
+        XCTAssertTrue(pause.consume(rms: 0.01, duration: 0.1))
+    }
+
     @MainActor func testIndependentAlarmLabels() {
         let first = UUID().uuidString
         let second = UUID().uuidString
@@ -96,6 +116,67 @@ final class ReflexioTests: XCTestCase {
         connection.webView(browser, didFinish: replacement)
         XCTAssertFalse(connection.loading)
         XCTAssertNil(connection.failure)
+    }
+
+    @MainActor func testNativeDictationRequiresSameEditableDraft() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        _ = try await browser.evaluateJavaScript("""
+            document.body.innerHTML = '<main id="chat"><textarea>My draft</textarea><button id="stop" hidden></button></main>';
+            window.changes = 0;
+            document.addEventListener('input', () => changes++);
+            """)
+        let started = await Connection.updateDraft(in: browser)
+        XCTAssertTrue(started)
+        let inserted = await Connection.updateDraft(in: browser, text: "it’s sunny ☀️")
+        XCTAssertTrue(inserted)
+        let repeated = await Connection.updateDraft(in: browser, text: "again")
+        XCTAssertFalse(repeated)
+        let value = try await browser.evaluateJavaScript("document.querySelector('textarea').value + changes")
+        XCTAssertEqual(value as? String, "My draft it’s sunny ☀️1")
+        _ = await Connection.updateDraft(in: browser)
+        _ = try await browser.evaluateJavaScript("document.querySelector('textarea').value = 'Changed'")
+        let changed = await Connection.updateDraft(in: browser, text: "stale")
+        XCTAssertFalse(changed)
+        _ = try await browser.evaluateJavaScript("document.querySelector('#stop').hidden = false")
+        let busy = await Connection.updateDraft(in: browser)
+        XCTAssertFalse(busy)
+    }
+
+    @MainActor func testHTTPReservesMicSpaceWithoutEnablingWebRecording() async throws {
+        let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
+        let web = connection.browser
+        web.frame = CGRect(x: 0, y: 0, width: 390, height: 790)
+        let sizes = try await web.callAsyncJavaScript("""
+            document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
+            document.body.innerHTML = `<main id="chat"><form><textarea></textarea><footer>
+                <div style="display:flex"><button id="dictate" hidden></button><button id="stop" hidden></button></div>
+                </footer></form></main>`;
+            const location = {protocol: 'http:'};
+            \(Connection.phoneLayout)
+            const slot = document.querySelector('#phoneMicSlot');
+            const width = () => slot.getBoundingClientRect().width;
+            const empty = width();
+            document.querySelector('textarea').value = 'draft';
+            const editing = width();
+            document.querySelector('#stop').hidden = false;
+            return [empty, editing, width(), document.querySelector('#dictate').offsetWidth];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(sizes as? [Int], [44, 44, 0, 0])
+    }
+
+    @MainActor func testNativeMicFrameAndVisibility() throws {
+        let connection = Connection(try XCTUnwrap(Server("http://192.168.1.4:8765")))
+        connection.browser.frame = CGRect(x: 0, y: 0, width: 390, height: 790)
+        XCTAssertTrue(connection.microphone.isHidden)
+        connection.positionMicrophone([348, 730, 2, 10, 700, 370, 58])
+        XCTAssertEqual(connection.composerFrame, CGRect(x: 10, y: 700, width: 370, height: 58))
+        XCTAssertEqual(connection.microphone.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(connection.microphone.frame, CGRect(x: 326, y: 708, width: 44, height: 44))
+        XCTAssertFalse(connection.microphone.isHidden)
+        for point: [Double] in [[], [10], [500, 700, 0, 10, 700, 370, 58], [Double.nan, 15, 0, 10, 700, 370, 58], [348, 730, 2, 10, 70, 370, 58]] {
+            connection.positionMicrophone(point)
+            XCTAssertTrue(connection.microphone.isHidden)
+        }
     }
 
     @MainActor func testPhoneLayout() async throws {
