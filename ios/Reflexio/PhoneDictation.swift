@@ -62,6 +62,10 @@ private final class PhoneSpeech: ObservableObject {
     @Published var phase = Phase.preparing
     @Published var text = ""
     @Published var message = ""
+    @Published var level: Float = 0
+    @Published var receivingAudio = false
+    private var heardSound = false
+    private var recognizer: SFSpeechRecognizer?
     private var engine: AVAudioEngine?
     private var task: SFSpeechRecognitionTask?
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -80,6 +84,14 @@ private final class PhoneSpeech: ObservableObject {
             return
         }
         guard !Task.isCancelled, phase == .preparing else { return }
+        // Permission alerts temporarily deactivate the scene. Wait for the
+        // microphone route to be usable before starting the recognition task.
+        while UIApplication.shared.applicationState == .inactive {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard !Task.isCancelled, phase == .preparing,
+              UIApplication.shared.applicationState == .active else { return }
+        self.recognizer = recognizer
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record, mode: .measurement)
@@ -98,22 +110,40 @@ private final class PhoneSpeech: ObservableObject {
             buffer.addsPunctuation = true
             request = buffer
             // Append on the audio callback thread. Remove this tap before endAudio().
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable sample, _ in
+            input.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable [weak self] sample, _ in
                 buffer.append(sample)
+                guard let samples = sample.floatChannelData?[0], sample.frameLength > 0 else { return }
+                var peak: Float = 0
+                for i in 0..<Int(sample.frameLength) { peak = max(peak, abs(samples[i])) }
+                let amplitude = peak
+                Task { @MainActor in
+                    guard let self, self.phase == .listening else { return }
+                    self.receivingAudio = true
+                    self.heardSound = self.heardSound || amplitude > 0.001
+                    self.level = min(1, sqrt(amplitude) * 2)
+                }
             }
             task = recognizer.recognitionTask(with: buffer) { @Sendable [weak self] result, error in
                 let transcript = result?.bestTranscription.formattedString
                 let done = result?.isFinal == true || error != nil
+                let problem = error?.localizedDescription
                 Task { @MainActor in
                     guard let self, self.phase == .listening || self.phase == .finishing else { return }
-                    if let transcript { self.text = transcript }
-                    if done { self.review() }
+                    if let transcript, !transcript.isEmpty { self.text = transcript }
+                    if done { self.review(problem) }
                 }
             }
+            audio.prepare()
             try audio.start()
             phase = .listening
             timer = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                if self?.receivingAudio == false {
+                    self?.fail("The microphone didn’t start. Check your audio input and try again.")
+                    return
+                }
+                try? await Task.sleep(for: .seconds(55))
                 if !Task.isCancelled { self?.finish() }
             }
         } catch {
@@ -127,15 +157,22 @@ private final class PhoneSpeech: ObservableObject {
         stopAudio()
         timer?.cancel()
         timer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { self?.review() }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { self?.review("Transcription timed out. Try again.") }
         }
     }
 
-    private func review() {
+    private func review(_ problem: String?) {
         cancel()
-        if text.isEmpty { fail("No speech recognized. Try again or use the keyboard microphone.") }
-        else { phase = .review }
+        if !text.isEmpty {
+            phase = .review
+        } else if !receivingAudio {
+            message = "The microphone stopped before audio arrived. Try again."
+        } else if !heardSound {
+            message = "The microphone was silent. Check your audio input."
+        } else {
+            message = problem ?? "No words recognized. Speak after Listening appears."
+        }
     }
 
     private func fail(_ reason: String) {
@@ -150,7 +187,6 @@ private final class PhoneSpeech: ObservableObject {
         if request != nil { engine.inputNode.removeTap(onBus: 0) }
         request?.endAudio()
         self.engine = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     func cancel() {
@@ -159,6 +195,10 @@ private final class PhoneSpeech: ObservableObject {
         task?.cancel()
         task = nil
         request = nil
+        if recognizer != nil {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            recognizer = nil
+        }
         phase = .failed
     }
 }
@@ -207,9 +247,16 @@ struct PhoneDictation: View {
                 case .failed: EmptyView()
                 }
             }.disabled(inserting && speech.phase == .review)
-            if speech.phase == .preparing { Text("Starting microphone…") }
+            if speech.phase == .preparing || (speech.phase == .listening && !speech.receivingAudio) {
+                Text("Starting microphone…")
+            }
             if speech.phase == .finishing { Text("Transcribing…") }
-            if speech.phase == .listening { Label("Listening…", systemImage: "waveform").foregroundStyle(.secondary) }
+            if speech.phase == .listening && speech.receivingAudio {
+                HStack {
+                    Label("Listening…", systemImage: "waveform")
+                    ProgressView(value: speech.level).frame(maxWidth: 110).accessibilityLabel("Microphone level")
+                }
+            }
             if speech.phase == .denied { Text("Allow Microphone and Speech Recognition in iPhone Settings.") }
             if !speech.message.isEmpty { Text(speech.message) }
             ScrollView { Text(verbatim: speech.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -222,6 +269,10 @@ struct PhoneDictation: View {
             if value == .background { speech.cancel(); dismiss() }
             else if value == .inactive { speech.finish() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in speech.finish() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+            if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
+                speech.finish()
+            }
+        }
     }
 }
