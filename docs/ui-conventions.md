@@ -137,7 +137,8 @@ for text entry, chat commands and dialog controls.
 For repeatable access, name the resource and what the provider receives.
 Offer the current session first, then all sessions, then **Decline**. Keep
 the exact request inspectable and provide a way to revoke saved access in
-Settings. A read approval never authorizes a send or edit.
+Settings. A read approval never authorizes a send or edit. See Gmail on
+[desktop](images/gmail-approval.png) and [narrow screens](images/gmail-approval-narrow.png).
 
 ### Device permissions
 

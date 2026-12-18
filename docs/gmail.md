@@ -4,8 +4,12 @@ Ask “Check my correspondence with Pat about the interview and draft a follow-u
 Review the account and expand **View search** to see the exact query. Choose
 **Allow for this session** to let Reflexio search and read threads in this
 conversation, **Allow for all sessions** to include other local chats, or
-**Decline** to skip the request. Check the dates and who sent the last message. The assistant
-can explain what happened and put a proposed reply below its answer.
+**Decline** to skip the request.
+
+![Gmail read permission in chat](images/gmail-approval.png)
+
+Check the dates and who sent the last message. The assistant can explain
+what happened and put a proposed reply below its answer.
 
 Edit the recipient, subject or body in the card. You can also ask in chat
 to shorten or revise the latest proposed draft. This creates a new card using
