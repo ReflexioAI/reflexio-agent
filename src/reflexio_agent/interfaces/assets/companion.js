@@ -124,34 +124,52 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     speaking = false;
     reading = null;
   }
-  async function updateIcon(job) {
-    if (job !== microphone || job.painting) return;
+  function iconState(job) {
     const stop = el("#stop");
     const failed = stop.hasAttribute("data-failed") && stop.dataset.run !== job.previousFailure;
-    const needsPanel = active || failed || occupied() || dialogOpen() || document.querySelector(
+    if (failed || occupied() || dialogOpen()) return job.standalone ? "stop" : "off";
+    if (active || document.querySelector(
       '#hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
-      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])');
-    if (job.standalone && (failed || occupied() || dialogOpen())) return stopVoice();
-    const state = needsPanel ? "off" : window.speechSynthesis?.speaking ? "speaking" :
+      '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])')) return "off";
+    return window.speechSynthesis?.speaking ? "speaking" :
       busy() || !stop.hidden || job.finishing ? "working" : "listening";
-    if (state === job.state) return;
+  }
+
+  function pauseMicrophone(job) {
+    if (job.paused) return;
+    job.paused = true;
+    for (const track of job.stream.getTracks()) track.enabled = false;
+    // An utterance straddling a permission decision must never become a command.
+    job.blocks = [];
+    job.quiet = job.voiced = 0;
+    job.finishing = false;
+  }
+
+  async function updateIcon(job) {
+    if (job !== microphone) return;
+    const state = iconState(job);
+    if (state === "stop") return stopVoice();
+    if (job.standalone && state === "off") pauseMicrophone(job);
+    if (job.painting || (state === job.state && (!job.paused || state === "off"))) return;
     job.painting = true;
     job.compact = true;
     try {
-      job.paused = job.standalone && !!needsPanel;
-      if (job.paused) {
-        job.stream.getTracks().forEach(track => { track.enabled = false; });
-        job.blocks = [];
-        job.quiet = job.voiced = 0;
-      }
       const shown = await bridge.request("voice", state);
       if (microphone !== job) return;
       if (!shown) return stopVoice();
-      if (job.standalone && !job.paused && !job.finishing) {
-        for (const track of job.stream.getTracks()) track.enabled = true;
-      }
       job.state = state;
       job.compact = state !== "off";
+      if (job.standalone && job.compact) {
+        // A second approval can arrive while the native window is being created.
+        const current = iconState(job);
+        if (current === "stop") return stopVoice();
+        if (current === "off") return pauseMicrophone(job);
+        if (job.paused) {
+          job.paused = false;
+          for (const track of job.stream.getTracks()) track.enabled = true;
+          caption.textContent = listeningLabel(job);
+        }
+      }
     } catch {
       if (job === microphone) stopVoice();
     } finally {
@@ -167,6 +185,7 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
     choose.hidden = !canShare || !!active;
     if (job) {
       clearInterval(job.icon);
+      job.approvals?.disconnect();
       if (job.compact) void bridge.request("voice", "off");
       job.abort.abort();
       void job.reader?.cancel().catch(() => {});
@@ -233,13 +252,14 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
 
   async function transcribe(job, final) {
     job.pending = true;
-    const pcm = new Int16Array(job.blocks.length * 2048);
-    job.blocks.forEach((block, i) => pcm.set(block, i * 2048));
+    const blocks = job.blocks;
+    const pcm = new Int16Array(blocks.length * 2048);
+    blocks.forEach((block, i) => pcm.set(block, i * 2048));
     try {
       const response = await api("/dictation", {method: "POST", signal: job.abort.signal,
         headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}, body: pcm});
       const data = await response.json();
-      if (microphone !== job || job.paused) return;
+      if (microphone !== job || job.blocks !== blocks) return;
       if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
       const text = data.text.trim();
       if (!job.finishing) caption.textContent = text || listeningLabel(job);
@@ -273,13 +293,13 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
         try { draft.form.requestSubmit(); } finally { job.submitting = false; }
       }
     } catch (error) {
-      if (microphone === job) {
+      if (microphone === job && job.blocks === blocks) {
         stopVoice();
         void showMessagePopup(error.message);
       }
     } finally {
       job.pending = false;
-      if (final) {
+      if (final && job.blocks === blocks) {
         job.blocks = [];
         job.quiet = job.voiced = 0;
         job.finishing = false;
@@ -436,6 +456,11 @@ function createLiveCompanion({bridge, api, post, el, draft, localize, showMessag
       if (microphone === job) {
         caption.textContent = listeningLabel(job);
         if (!active) {
+          if (standalone) {
+            job.approvals = new MutationObserver(() => void updateIcon(job));
+            job.approvals.observe(el("#chat"), {childList: true, subtree: true,
+              attributeFilter: ["hidden", "open", "disabled", "data-pending-frame"]});
+          }
           job.icon = setInterval(() => void updateIcon(job), 150);
           void updateIcon(job);
         }

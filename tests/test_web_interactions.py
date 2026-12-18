@@ -4242,12 +4242,44 @@ def test_companion_voice_only_and_return_to_chat(chat_page: Page):
     page.keyboard.press("Escape")
     expect(draft).to_have_value("Unsent")
     draft.fill("")
+    page.evaluate("""() => {
+      const track = window.mic = {
+        active:true, stop:()=>window.stopped=true,
+        get enabled() {return this.active},
+        set enabled(value) {
+          if (value && !document.querySelector('#hostApproval').hidden) this.earlyResume = true;
+          this.active = value;
+        }
+      };
+      navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[track]});
+      const original = reflexioCompanion.request;
+      reflexioCompanion.request = async (action, state) => {
+        if (action === "voice" && state === "listening" && window.delayIcon) {
+          window.delayIcon = false;
+          await new Promise(resolve => window.releaseIcon = resolve);
+        }
+        return original(action, state);
+      };
+    }""")
     words = iter(["Open Gmail.", "Return to chat."])
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     start.click()
     page.wait_for_function("window.iconState === 'listening'")
     expect(page.locator("#companionBar")).to_be_hidden()
     assert page.evaluate("window.iconCalls") == ["starting", "listening"]
+    # A second approval arrives before the native window has finished returning.
+    page.evaluate("document.querySelector('#hostApproval').hidden=false")
+    page.wait_for_function("iconState === 'off' && !mic.enabled")
+    page.evaluate("window.delayIcon=true; document.querySelector('#hostApproval').hidden=true")
+    page.wait_for_function("!!window.releaseIcon")
+    page.evaluate("""() => {
+      document.querySelector('#hostApproval').hidden=false;
+      releaseIcon();
+    }""")
+    page.wait_for_function("iconCalls.filter(x=>x==='off').length === 2")
+    assert not page.evaluate("mic.enabled || mic.earlyResume")
+    page.evaluate("blocks(4,.05); blocks(7,0); document.querySelector('#hostApproval').hidden=true")
+    page.wait_for_function("iconState === 'listening' && mic.enabled")
     with page.expect_request("**/send") as request:
         page.evaluate("blocks(4,.05); blocks(7,0)")
     sent = request.value.post_data_json
