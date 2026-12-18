@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {prepare, serveArchive} from "../../../packaging/macos/staging.cjs";
@@ -114,4 +114,6 @@ test("patch and cache hits discard superseded partial downloads",async t=>{
     await run();
     assert.throws(()=>readFileSync(partial),{code:"ENOENT"});
   }
+  mkdirSync(partial); // Simulate a stale path that cannot be unlinked as a file.
+  assert.deepEqual(readFileSync(await run()),data[zip]);
 });

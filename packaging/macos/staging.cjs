@@ -110,14 +110,16 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
   await mkdir(dir, {recursive:true, mode:0o700});
   const partial = next + "." + full.digest.slice(7) + ".part";
   const part = next + ".part", delta = next + ".delta";
+  // A locked, obsolete file must not invalidate a verified release.
+  const discard = file => rm(file, {force:true}).catch(() => {});
   for (const name of await readdir(dir)) {
     const file = join(dir, name);
     if (name.startsWith(base + "-") && file !== current && file !== next && file !== partial &&
-        /\.zip(\.[a-f0-9]{64})?(\.part|\.delta)?$/.test(name)) await rm(file, {force:true});
+        /\.zip(\.[a-f0-9]{64})?(\.part|\.delta)?$/.test(name)) await discard(file);
   }
   try {
     await verify(next, full);
-    await rm(partial, {force:true});
+    await discard(partial);
     report("cached");
     return next;
   } catch { /* Uncached or damaged. */ }
@@ -131,7 +133,7 @@ async function prepare({dir, base, installed, tag, assets, url, request, signal,
         await reconstruct(current, delta, part, full.size, signal);
         await verify(part, full);
         await rename(part, next);
-        await rm(partial, {force:true});
+        await discard(partial);
         return next;
       } catch {
         signal.throwIfAborted();

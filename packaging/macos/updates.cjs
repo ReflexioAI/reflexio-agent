@@ -50,7 +50,7 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
   const disabled = join(app.getPath("userData"), "disable-auto-updates");
   const installed = app.getVersion();
   const base = "Reflexio-Agent-" + (process.arch === "x64" ? "x86_64" : process.arch);
-  let panel, state, tag, notified, phase = "idle";
+  let panel, state, tag, notified, authorizationShown, phase = "idle";
   const dir = join(app.getPath("userData"), "update-cache");
   const log = join(app.getPath("userData"), "last-update.json");
   let assets, controller, server, timer, legacy, started, backgroundTransfer;
@@ -172,8 +172,8 @@ function updates({app, autoUpdater, BrowserWindow, dialog, shell}, restart, chan
           cleanup();
           phase = "authorization";
           render("Download verified", "Preparing this update may require administrator approval. Continue when you’re ready.", "Continue", true);
-          if (!panel && notified !== tag) show(true);
-          notified = tag;
+          if (!panel && (!background || authorizationShown !== tag)) show(true);
+          authorizationShown = tag;
           return;
         }
         server = await serveArchive(path, version, assets.find(a => a.name === base + ".zip"));

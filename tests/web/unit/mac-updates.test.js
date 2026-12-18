@@ -292,3 +292,12 @@ test("a scheduled check can replace a dismissed authorization prompt",async t=>{
   automatic(true);
   await waitFor(()=>windows[1]?.state?.action === "Continue");
 });
+
+test("hiding a manual download still shows the required authorization step",async t=>{
+  const {manual, windows} = staged(t,undefined,()=>false);
+  await manual.click();
+  windows[0].click("Download Update");
+  windows[0].close();
+  await waitFor(()=>windows[1]?.state?.action === "Continue");
+  assert.equal(windows[1].inactive,true);
+});
