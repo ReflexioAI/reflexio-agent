@@ -61,12 +61,27 @@ def targets(evidence, catalog, automatic):
     return selected
 
 
-def propose_changes(events, evidence, catalog, requests, auto_session=None):
+def cursor(events, marker):
+    return max(
+        (
+            e["data"]["through"]
+            for e in events
+            if e["kind"] == "tuning_checked"
+            and e["data"]["kind"] == marker["kind"]
+            and e["data"]["name"] == marker["name"]
+            and marker["revision"] in (e["data"]["revision"], e["data"].get("after"))
+        ),
+        default=0,
+    )
+
+
+def propose_changes(events, evidence, catalog, requests, transcript, auto_session=None):
     """Only the chosen target enters each request. A no-op also consumes its evidence."""
     automatic = auto_session is not None
     prior = [e for e in events if e["kind"] in MARKERS]
     if automatic and prior and time.time() - prior[-1]["time"] < 86400:
         return [], {}
+    excerpts = {r["id"]: r["data"] for r in transcript}
     selected = targets(evidence, catalog, automatic)
     existing = {}
     changes = []
@@ -78,16 +93,7 @@ def propose_changes(events, evidence, catalog, requests, auto_session=None):
         body = catalog.entries[key]
         revision = digest(body)
         marker = dict(kind=kind, name=name, revision=revision)
-        last = next(
-            (
-                e["data"]["through"]
-                for e in reversed(prior)
-                if e["kind"] == "tuning_checked"
-                and (e["data"]["kind"], e["data"]["name"]) == key
-                and revision in (e["data"]["revision"], e["data"].get("after"))
-            ),
-            0,
-        )
+        last = cursor(prior, marker)
         if uses:
             # Only feedback after an eligible use can motivate a revision.
             last = max(last, min(e.get("seq", 0) for e in evidence if e["id"] in uses))
@@ -123,7 +129,7 @@ def propose_changes(events, evidence, catalog, requests, auto_session=None):
                 data=(
                     [r for r in e["data"] if r["name"] == name]
                     if e["kind"] == "rules_used"
-                    else e["data"][-1500:]
+                    else excerpts[e["id"]]
                     if e["kind"] == "user"
                     else e["data"]
                 ),
@@ -148,10 +154,7 @@ def propose_changes(events, evidence, catalog, requests, auto_session=None):
             invalid = True
             continue
         checked = dict(**marker, through=max(e.get("seq", 1) for e in rows))
-        if change:
-            changes.append({**change, "_checked": checked})
-        else:
-            requests.event("tuning_checked", checked)
+        changes.append({**(change or {}), "_checked": checked, "_unchanged": change is None})
     if invalid and not changes:
         raise ValueError("Invalid tuning decision")
     return changes, existing

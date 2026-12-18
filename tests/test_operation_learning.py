@@ -285,3 +285,15 @@ def test_failed_apply_keeps_draft_pending():
     with pytest.raises(ValueError):
         apply(second)
     assert [item["id"] for item in ops.pending()] == [second]
+
+
+def test_unsupported_role_does_not_block_repeated_command():
+    rows, repeated = sample()
+    req = Mock(left=3)
+    req.ask.side_effect = [
+        {"changes": [{"kind": "subagents", "name": "unrelated"}]},
+        {"changes": [candidate(sources=["u1", "r1"])]},
+        {"keep": [0]},
+    ]
+    (item,) = extract(rows, req, Catalog.load(), repeats=repeated)
+    assert json.loads(show(item["proposal"]))["kind"] == "tools"

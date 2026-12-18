@@ -157,6 +157,7 @@ class Environment:
             if (
                 isinstance(value, dict)
                 and "operation" in detail
+                and not value.get("truncated")
                 and self.capabilities.manage_tools
                 and "tested" not in self.examples[record["id"]]
             ):
@@ -1050,6 +1051,7 @@ def run(
                             requests,
                             catalog,
                             offline=tune,
+                            commit=session.learning_commit,
                             # A manual command shows a failed write next to its other results.
                             on_write_error=lambda reason: event("learning_warning", reason),
                         )

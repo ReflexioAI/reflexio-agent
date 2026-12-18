@@ -213,6 +213,9 @@ def test_replay_rechecks_before_install(session, monkeypatch):
         verify.activate(draft, env, events)
     command.side_effect = None
     command.return_value["output"] = "2"
+    command.return_value["truncated"] = True
+    assert not verify.activate(draft, env, events)
+    del command.return_value["truncated"]
     saved = verify.activate(draft, env, events)
     assert saved and saved["installed"]
     assert not verify.activate(draft, env, events)
@@ -551,3 +554,55 @@ def test_manual_skill_tuning_retains_learning_history(session):
     assert managed("skills", "audit", digest(revised))
     undo(change["change"])
     assert not managed("skills", "audit", digest(body))
+
+
+@pytest.mark.parametrize("change", [True, False])
+def test_late_automatic_review_cannot_supersede_manual_review(session, change):
+    req, item = cycle(session)
+
+    def complete_manual_review(*args):
+        newer = session.add("other", "user", "Actually, don't make that change.")
+        session.add(
+            "manual",
+            "tuning_checked",
+            dict(kind="tools", name="audit", revision=digest(SCRIPT), through=newer["seq"]),
+        )
+        return {"changes": [item] if change else []}
+
+    req.ask.side_effect = complete_manual_review
+    assert not run(session, req)
+    assert not list(operation_learning.pending())
+    assert len([e for e in session.events() if e["kind"] == "tuning_checked"]) == 1
+    assert not run(session, req, False)
+    assert req.ask.call_count == 1
+
+
+@pytest.mark.parametrize("length", [2000, 28000])
+def test_tuning_keeps_correction_at_start_of_long_example(session, length):
+    req, _ = cycle(session, quote="Next time check labels. " + "A" * length + " Example ends.")
+    req.ask.return_value = {"changes": []}
+    assert not run(session, req)
+    content = req.ask.call_args.args[0][1]["content"]
+    assert "Next time check labels." in content and "Example ends." in content
+
+
+def test_direct_role_priority(session):
+    for name in ("accountant", "reviewer"):
+        install_learned("subagents", name, name + "-" * 7000, ["use"], None, 1, None)
+    use = session.add("use", "specialist_used", {"name": "accountant"})
+    user = session.add("r", "user", "Please update the reviewer specialist.")
+    req = Mock(left=1)
+    req.ask.return_value = {"changes": []}
+    extract([use, user], req, Catalog.load())
+    assert "subagents/reviewer" in req.ask.call_args.args[0][1]["content"]
+
+
+def test_explicit_skill_and_tool_in_one_sentence(session):
+    quote = "create a skill to review the totals"
+    user = session.add("r", "user", "Create a tool to count rows and " + quote + ".")
+    req = Mock(left=1)
+    body = "---\nname: totals\ndescription: Review totals\n---\nReview the totals."
+    req.ask.return_value = {
+        "changes": [dict(kind="skills", name="totals", quote=quote, sources=["e1"], body=body)]
+    }
+    assert extract([user], req, Catalog.load())[0]["skill"] == "totals"

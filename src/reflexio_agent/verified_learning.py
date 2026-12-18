@@ -67,7 +67,11 @@ def replay(item, env, calls):
             return False
         with disposable_workspace(env.workspace, env.scratch_root) as scratch:
             result = shell(scratch, body)
-        return result["returncode"] == 0 and fingerprint(result["output"]) == env.outcomes[calls[0]]
+        return (
+            not result.get("truncated")
+            and result["returncode"] == 0
+            and fingerprint(result["output"]) == env.outcomes[calls[0]]
+        )
     sequence = json.loads(body)
     if len(sequence) != len(calls) or any(not pure_step(s["code"]) for s in sequence):
         return False

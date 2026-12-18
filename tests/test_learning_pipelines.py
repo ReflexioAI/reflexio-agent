@@ -847,7 +847,7 @@ def test_manual_extract_reports_failed_writes(local, monkeypatch):
     from reflexio_agent.core.sessions import Session as ChatSession
     from reflexio_agent.interfaces import shared
 
-    def extract(history, requests, catalog, *, offline, on_write_error):
+    def extract(history, requests, catalog, *, offline, commit, on_write_error):
         on_write_error("Could not save a learned change: PermissionError.")
         return [{"skill": "answer-first", "removed": False, "change": "c1"}]
 
@@ -983,7 +983,7 @@ def test_learning_warns_when_rules_overflow_the_prompt(local, monkeypatch):
             "metadata:\n  type: rule\n---\nDo it.\n"
         )
 
-    def extract(history, requests, catalog, *, offline, on_write_error):
+    def extract(history, requests, catalog, *, offline, commit, on_write_error):
         return [{"skill": "rule-12", "removed": False, "change": "c1"}]
 
     monkeypatch.setattr(engine, "extract", extract)
