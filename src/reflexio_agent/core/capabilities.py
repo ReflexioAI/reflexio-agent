@@ -58,6 +58,7 @@ class Capabilities:
     # Observations for the running chat only. Never included in model messages.
     show_frame: FramePreview | None = None
     interface_commands: bool = False
+    manage_tools: bool = False
     # Asks the user to approve browser origins, private handoffs and apps.
     browser_prompt: Callable[..., Any] | None = None
     # The host's paired Chrome profile; used only while pairing is enabled.
@@ -106,6 +107,7 @@ class Capabilities:
             phone_time="",
             notifications=False,
             interface_commands=False,
+            manage_tools=False,
             task_access=False,
             chat_recall=False,
             steering=None,

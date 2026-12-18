@@ -83,6 +83,14 @@ def drive(process, code, previous, check, execute):
         if "error" in message:
             raise ValueError(str(message["error"])[:400])
         tool, args = message.get("tool"), message.get("args")
+        if (
+            tool == "run_tool"
+            and isinstance(args, dict)
+            and set(args) == {"name", "inputs"}
+            and isinstance(args["inputs"], dict)
+            and set(args["inputs"]) == {"argv"}
+        ):
+            args = {"name": args["name"], "argv": args["inputs"]["argv"]}
         if index == 16:
             raise ValueError("Program exceeded 16 tool calls.")
         if not isinstance(args, dict) or not (

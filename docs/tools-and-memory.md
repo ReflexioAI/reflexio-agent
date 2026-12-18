@@ -9,7 +9,7 @@ For coding, start Docker. The first coding task downloads the sandbox image auto
 ## Calculations across tools
 
 With Docker running, try “Sum the numbers in the Markdown notes directly
-inside Batch. Ignore subfolders.” The agent can use `run_code` to do the
+inside Batch. Ignore subfolders.” The agent can use the `python` tool to do the
 calculation locally. The program has an empty workspace, no network, 25
 seconds of execution time and up to 16 calls. It can read installed
 components, list reusable tools, run standalone executables and, when Notes is connected, list and read
@@ -46,7 +46,43 @@ as before and do not use automatic checkpoints.
 
 ## Reusable tools and connectors
 
-During chat the agent can build and use a temporary shell tool or read-only JSON API connector. If you want it for future conversations, ask the agent to save it in that turn. Saved definitions are stored under `~/.reflexio-agent/tools/` or `$REFLEXIO_HOME/tools/` when configured, and appear in `/library`. Existing tools under `~/.reflexio/tools/` remain accessible with the default data directory. Input values are supplied per call.
+A tool's public contract is its **name, inputs and expected result**. Use
+`run_tool(name, inputs)` from chat and skills. Keep the same contract when
+changing the implementation. The runtime determines permissions and isolation
+from the actual implementation on every call.
+
+| Name | Inputs | Execution |
+| --- | --- | --- |
+| `bash` | `{"script":"ls"}` | Offline conversation workspace |
+| `python` | `{"code":"result = 6 * 7"}` | Offline program with restricted reads |
+| `double` (example below) | `{"n":8}` | Named parameters in declaration order |
+| Installed shell component | `{}` | Offline conversation workspace |
+| Flat executable | `{"argv":["8"]}` | Fresh offline container |
+
+For example, ask Reflexio to build a tool called `double`, test it with 8,
+and later run it with 9. The agent supplies this definition once.
+
+```json
+{"parameters":["n"],"executable":"#!/usr/bin/env python3\nimport sys\nprint(2 * int(sys.argv[1]))"}
+```
+
+1. **Build** with `build_tool(name, definition, inputs)`. Successful definitions
+   live in `sessions/<id>/tools/` across messages and restarts. Keep sample
+   values and secrets out of definitions. The store saves only the definition.
+2. **Run** with `run_tool(name="double", inputs={"n":9})`. A script receives
+   arguments as positional strings. A JSON GET connector receives query parameters.
+3. **Keep** by asking to save it in the same chat, even much later.
+   `save_tool(name)` publishes it under `~/.reflexio-agent/tools/` (or
+   `$REFLEXIO_HOME/tools/`) for other chats without changing the call.
+4. **Remove** with `remove_tool(name, scope="session")` or delete the chat.
+   To retire a saved definition or flat executable, ask the host to use
+   `scope="saved"`. It returns a recovery path under `.internal/trash/tools/`.
+   Move that file back to `tools/` to restore it if the name is free. Built-ins,
+   installed component directories and legacy files under `~/.reflexio/tools/`
+   are protected. Removal leaves earlier conversation records intact.
+
+The names `bash` and `python` are reserved for new builds. Older calls to
+`shell`, `run_code`, `use_tool` and top-level `argv` still work.
 
 Temporary shell tools, inline subagents, and inline workflows use disposable copies of the conversation workspace. Reflexio removes those copies when the operation finishes and cleans up abandoned copies on restart. Use regular shell work for files you want to keep. If you moved the workspace root behind a symlink, move the chat workspace back to the local data directory before deleting that conversation. Reflexio learns reusable specialists automatically. Workflows use the component proposal flow.
 
@@ -54,7 +90,7 @@ JSON GET connectors check access on every invocation. They support Open-Meteo pl
 
 ### Standalone tools
 
-Give an operation a name when it needs to work independently. A private
+As an alternative to the named parameter example, expose `double` as a flat executable with an argument list. A private
 helper can stay inside its skill. For an independent tool, put a single
 executable file at `tools/<name>` in the profile. Use a lowercase name with
 digits and hyphens, up to 64 characters. A name already used by a directory
@@ -73,8 +109,8 @@ print(int(sys.argv[1]) * 2)
 | Caller | Invocation |
 | --- | --- |
 | Terminal or another program | `reflexio-agent tool double 8` prints `16` |
-| Agent or skill instructions | Ask the agent to use `run_tool(name="double", argv=["8"])` and check the return code. |
-| Python program or saved program workflow | `result = {"value": int(call("run_tool", name="double", argv=["8"])["output"])}` |
+| Agent or skill instructions | Ask the agent to use `run_tool(name="double", inputs={"argv":["8"]})` and check the return code. |
+| Python program or saved program workflow | `result = {"value": int(call("run_tool", name="double", inputs={"argv":["8"]})["output"])}` |
 
 Each invocation gets a fresh offline Docker container with no chat files.
 Pass up to 20 strings of at most 2,000 characters each. Scripts need a
@@ -85,7 +121,7 @@ available libraries. The file limit is 8 MiB and the execution timeout is
 program. The parent program's own time and response limits still apply.
 
 The agent can test a shebang script with `build_tool` using an `executable`
-definition and `argv`, then `save_tool` on request in that turn. Use
+definition without parameters and `inputs.argv`, then `save_tool` on request. Use
 `/library` to find the file and manage it directly in the profile. The
 Dashboard and component export still cover their existing formats.
 `list_tools(query="double")` discovers up to 20 matching operations across

@@ -69,7 +69,7 @@ def connector_card(event) -> dict | None:
             if isinstance(result, dict) and result.get("type") == "weather.forecast.v1"
             else None
         )
-    if event.get("tool") not in ("use_tool", "build_tool"):
+    if event.get("tool") not in ("use_tool", "build_tool", "run_tool"):
         return None
     if not isinstance(result, dict) or result.get("source") != SOURCE:
         return None

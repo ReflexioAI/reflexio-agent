@@ -244,11 +244,11 @@ def test_discover_across_sources_without_running(env, monkeypatch):
     env.dispatch("build_tool", {"name": "sort", "definition": spec}, "")
     assert env.dispatch("list_tools", {}, "") == ["broken", "count", "large", "sort"]
     rows = env.dispatch("list_tools", {"query": "WORDS"}, "")
-    assert rows == env.dispatch("list_tools", {"details": True}, "")
+    assert len(env.dispatch("list_tools", {"details": True}, "")) == len(rows) + 2
     assert [(r["name"], r["source"], r["call"]) for r in rows] == [
         ("count", "installed", "run_tool"),
-        ("count", "saved", "use_tool"),
-        ("sort", "temporary", "use_tool"),
+        ("count", "saved", "run_tool"),
+        ("sort", "temporary", "run_tool"),
     ]
     assert "echo" not in str(rows)
     env.dispatch("save_tool", {"name": "sort"}, "")
@@ -324,3 +324,109 @@ def test_build_standalone(env, monkeypatch):
         env.dispatch("build_tool", spec, "")
     with pytest.raises(ValueError, match="shebang"):
         env.dispatch("build_tool", dict(spec, name="bad", definition={"executable": "echo hi"}), "")
+
+
+@pytest.mark.integration
+@pytest.mark.docker
+def test_session_tool_restart_promotion_and_removal(env):
+    from reflexio_agent.core.capabilities import Capabilities
+    from reflexio_agent.core.sessions import change_session
+
+    def restart(identity):
+        agent = engine.Environment(
+            Session(identity),
+            Mock(),
+            Mock(),
+            env.browser,
+            Mock(),
+            capabilities=Capabilities(manage_tools=True),
+        )
+        agent.catalog.entries = {}
+        return agent
+
+    definition = {
+        "parameters": ["left", "right"],
+        "description": "Join two fields",
+        "executable": "#!/usr/bin/env python3\nimport sys\nprint(':'.join(sys.argv[1:]))",
+    }
+    args = {"name": "join-fields", "inputs": {"right": "private sample", "left": "1"}}
+    assert (
+        env.dispatch("build_tool", {**args, "definition": definition}, "")["output"]
+        == "1:private sample\n"
+    )
+    path = env.session.path / "tools/join-fields.json"
+    assert json.loads(path.read_bytes()) == definition and path.stat().st_mode & 0o077 == 0
+    other = restart(str(uuid4()))
+    with pytest.raises(ValueError, match="Unknown tool"):
+        other.dispatch("run_tool", args, "")
+    chat = restart(env.session.id)
+    args["inputs"]["left"] = "new"
+    assert chat.dispatch("run_tool", args, "")["output"] == "new:private sample\n"
+    chat.dispatch("save_tool", {"name": "join-fields"}, "")
+    assert not path.exists() and not restart(env.session.id).temporary_tools
+    assert other.dispatch("run_tool", args, "")["output"] == "new:private sample\n"
+    remove = {"name": "join-fields", "scope": "saved"}
+    with pytest.raises(ValueError, match="host access"):
+        env.dispatch("remove_tool", remove, "")
+    result = other.dispatch("remove_tool", remove, "")
+    assert json.loads((reusable.home() / result["recovery"]).read_bytes()) == definition
+    assert not reusable.inventory()
+    chat.dispatch("build_tool", {**args, "definition": definition}, "")
+    chat.dispatch("remove_tool", {**remove, "scope": "session"}, "")
+    assert not restart(env.session.id).temporary_tools
+    chat.dispatch("build_tool", {**args, "definition": definition}, "")
+    change_session(env.session.id, "delete")
+    assert not path.exists()
+
+
+@pytest.mark.unit
+def test_tool_boundaries(env, monkeypatch):
+    env.catalog.entries = {}
+    for name in ["bash", "python"]:
+        with pytest.raises(ValueError, match="already"):
+            env.dispatch("build_tool", {"name": name}, "")
+        with pytest.raises(ValueError, match="protected"):
+            reusable.remove(name, "saved", {})
+        with pytest.raises(ValueError, match="Expected input"):
+            env.dispatch("run_tool", {"name": name, "inputs": {}}, "")
+    with pytest.raises(ValueError, match="named inputs"):
+        env.dispatch("run_tool", {"name": "test", "inputs": []}, "")
+    for scope in ["session", "invalid"]:
+        with pytest.raises(ValueError):
+            reusable.remove("missing", scope, {})
+    folder = env.session.path / "tools"
+    folder.mkdir()
+    (folder / "bad.json").write_text("{")
+    (folder / "test.json").symlink_to(folder / "bad.json")
+    assert not reusable.SessionTools(env.session.path)
+    (folder / "bad.json").unlink()
+    (folder / "test.json").unlink()
+    folder.rmdir()
+    folder.symlink_to(env.session.path)
+    with pytest.raises(ValueError, match="Invalid session"):
+        reusable.SessionTools(env.session.path)
+    env.parallel = True
+    with pytest.raises(ValueError, match="parallel"):
+        env.dispatch("run_tool", {"name": "python", "inputs": {"code": "result=1"}}, "")
+    runner = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr(engine, "shell", runner)
+    env.dispatch("run_tool", {"name": "bash", "inputs": {"script": "pwd"}}, "")
+    runner.assert_called_once_with(env.workspace, "pwd")
+
+
+@pytest.mark.unit
+def test_flat_tool_session_and_saved(env, monkeypatch):
+    env.catalog.entries = {}
+    runner = Mock(return_value={"returncode": 0})
+    monkeypatch.setattr(reusable.executable, "execute", runner)
+    args = {"name": "plain", "inputs": {"argv": ["hello"]}}
+    spec = {"executable": "#!/bin/sh\necho $1"}
+    env.dispatch("build_tool", {**args, "definition": spec}, "")
+    env.temporary_tools = reusable.SessionTools(env.session.path)
+    env.dispatch("run_tool", args, "")
+    env.dispatch("save_tool", args, "")
+    env.dispatch("run_tool", args, "")
+    assert [c.args[:2] for c in runner.call_args_list] == [
+        (spec["executable"].encode(), ["hello"])
+    ] * 3
+    assert reusable.remove("plain", "saved", {})["removed"] == "plain"

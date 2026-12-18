@@ -281,7 +281,7 @@ def dispatch(p, a):
                 a.demo,
                 secret,
                 capabilities=Capabilities(
-                    host_prompt=host_prompt, vault_access=True, chat_recall=True
+                    host_prompt=host_prompt, vault_access=True, chat_recall=True, manage_tools=True
                 ),
             )
             events = s.events()[offset:]
