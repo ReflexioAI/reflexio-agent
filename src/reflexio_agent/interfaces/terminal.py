@@ -274,6 +274,7 @@ def _chat(identity, demo, secret, learning_worker, title_worker, notices, termin
                 "tool_used",
                 "workflow_used",
                 "memory_used",
+                "tuning_attempted",
                 "tuning_checked",
             }:
                 data = e["data"]

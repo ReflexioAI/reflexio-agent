@@ -40,7 +40,15 @@ def digest(value):
 
 
 def propose(
-    kind, name, body, evidence, *, expected: str | None = "current", installed=False, turn=None
+    kind,
+    name,
+    body,
+    evidence,
+    *,
+    expected: str | None = "current",
+    installed=False,
+    turn=None,
+    learned=False,
 ):
     path = target(kind, name)
     if body is not None:
@@ -69,6 +77,8 @@ def propose(
             record["previous_activity"] = json.loads(activity.read_text())
     if turn is not None:
         record["turn"] = turn
+    if learned:
+        record["learned"] = True
     _replace_text(folder / identity, json.dumps(record))
     return identity
 
@@ -106,7 +116,8 @@ def managed(kind, name, revision):
     if not latest:
         return False
     item = latest[1]
-    return "turn" in item and isinstance(item["body"], str) and digest(item["body"]) == revision
+    learned = "turn" in item or item.get("learned") is True
+    return learned and isinstance(item["body"], str) and digest(item["body"]) == revision
 
 
 def learned_revision(name, revision, before=None):
@@ -177,7 +188,9 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
             raise ValueError("Component changed during learning")
         if old == body:
             return None
-        identity = propose(kind, name, body, evidence, expected=expected, installed=True, turn=turn)
+        identity = propose(
+            kind, name, body, evidence, expected=expected, installed=True, turn=turn, learned=True
+        )
         try:
             _write(kind, name, body, expected)
         except Exception:

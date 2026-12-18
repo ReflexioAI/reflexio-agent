@@ -59,7 +59,9 @@ def cycle(session, kind="tools", body=SCRIPT, quote="Next time check all files."
 
 
 def run(session, req, auto=True):
-    return extract(session.events(), req, Catalog.load(), offline=True, automatic=auto)
+    return extract(
+        session.events(), req, Catalog.load(), offline=True, auto_session=session if auto else None
+    )
 
 
 @pytest.mark.parametrize("kind", ["tools", "workflows"])
@@ -361,7 +363,9 @@ def test_manual_memory_tuning_tracks_result_and_isolates_invalid_target(session)
         if "memory/dogs" in messages[1]["content"]:
             return {"changes": [{"wrong": True}]}
         return {
-            "changes": [dict(kind="memory", name="cats", body="Three cats", sources=[user["id"]])]
+            "changes": [
+                dict(kind="memory", name="cats", body="Three cats.\r\nCalico", sources=[user["id"]])
+            ]
         }
 
     req.ask.side_effect = respond
@@ -417,7 +421,8 @@ def test_removal_drafts_are_pending(session):
     assert len(list(operation_learning.pending())) == 1
 
 
-def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch):
+@pytest.mark.parametrize("case", ["conflict", "invalid", "concurrent"])
+def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch, case):
     from reflexio_agent.core import engine
 
     cycle(session)
@@ -437,8 +442,16 @@ def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch)
         return {"changes": []}
 
     def simulate(*args, **kwargs):
-        if kwargs.get("automatic"):
+        if kwargs.get("auto_session"):
             return extract(*args, **kwargs)
+        if case == "concurrent":
+            session.add(
+                "manual",
+                "tuning_checked",
+                dict(kind="tools", name="audit", revision=digest(SCRIPT), through=5),
+            )
+        if case == "invalid":
+            raise engine.InvalidProviderReply("Invalid JSON")
         return [{"proposal": "draft"}, {"memory": "fruit", "removed": False}]
 
     monkeypatch.setattr(engine, "invoke", invoke)
@@ -457,6 +470,84 @@ def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch)
     assert len(jobs) == 2
     for job in jobs:
         job()
-    assert len(calls) == 1 and "Later" not in str(calls)
-    for kind in ("memory_updated", "candidates", "learning_error"):
+    assert len(calls) == (0 if case == "concurrent" else 1) and "Later" not in str(calls)
+    for kind in (
+        ("learning_error",)
+        if case == "invalid"
+        else ("memory_updated", "candidates", "learning_error")
+    ):
         assert len([e for e in session.events() if e["kind"] == kind]) == 2
+
+
+def test_workflow_must_verify_every_distinct_cited_operation(session, monkeypatch):
+    draft = propose("workflows", "audit", json.dumps(FLOW), ["a", "b", "c"], turn=1)
+    events = [
+        dict(
+            kind="tool_result", id=c, data=dict(call=c, operation="same" if c != "c" else "tested")
+        )
+        for c in "abc"
+    ]
+    env = SimpleNamespace(
+        examples={"a": {}, "b": {}, "c": {"tested": "counter"}}, outcomes={"a": "1", "b": "2"}
+    )
+    replay = Mock(return_value=True)
+    monkeypatch.setattr(verify, "replay", replay)
+    assert not verify.activate(draft, env, events)
+    assert not verify.activate(draft, env, events[:2])
+    replay.assert_not_called()
+
+
+def test_mixed_fact_and_tool_instruction(session):
+    fact = "I use TSV for inventory files."
+    row = session.add("r", "user", fact + " Create a Bash tool to count them.")
+    req = Mock(left=1)
+    req.ask.return_value = {
+        "changes": [
+            dict(kind="memory", name="format", quote=fact, body="TSV", sources=["e1"]),
+            dict(
+                kind="memory",
+                name="counter",
+                quote="count them",
+                body="count files",
+                sources=["e1"],
+            ),
+        ]
+    }
+    assert extract([row], req, Catalog.load()) == [{"memory": "format", "removed": False}]
+    assert not target("memory", "counter").exists()
+
+
+def test_new_removal_can_supersede_a_pending_edit(session):
+    req, item = cycle(session)
+    (edit,) = run(session, req)
+    user = session.add("f", "user", "Please remove audit now")
+    item.update(body=None, quote=user["data"], sources=[item["sources"][0], user["id"]])
+    (removal,) = run(session, req, False)
+    apply(removal["proposal"])
+    with pytest.raises(ValueError):
+        apply(edit["proposal"])
+
+
+def test_manual_skill_tuning_retains_learning_history(session):
+    body = "---\nname: audit\ndescription: Check inventory\n---\nCheck labels."
+    install_learned("skills", "audit", body, ["use"], None, 1, None)
+    use = session.add("r", "skill_used", dict(name="audit", revision=digest(body)))
+    session.add("r", "finished", "complete")
+    feedback = session.add("n", "user", "Next time check counts too")
+    req = Mock(left=2)
+    revised = body + " Check counts too."
+    req.ask.return_value = {
+        "changes": [
+            dict(
+                kind="skills",
+                name="audit",
+                body=revised,
+                quote=feedback["data"],
+                sources=[use["id"], feedback["id"]],
+            )
+        ]
+    }
+    (change,) = run(session, req, False)
+    assert managed("skills", "audit", digest(revised))
+    undo(change["change"])
+    assert not managed("skills", "audit", digest(body))

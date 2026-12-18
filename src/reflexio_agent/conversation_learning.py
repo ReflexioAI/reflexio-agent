@@ -128,8 +128,8 @@ def _apply(
     ):
         raise ValueError("Invalid change shape or evidence")
     if isinstance(item["body"], str):
-        # One canonical text for the file, its change record and later comparisons.
-        item = {**item, "body": item["body"].replace("\r\n", "\n").replace("\r", "\n")}
+        # The tuning cursor must also see the canonical text stored on disk.
+        item["body"] = item["body"].replace("\r\n", "\n").replace("\r", "\n")
     if kind in operations.KINDS:
         if offline:
             return operations.revise(item, evidence, existing[kind, name])
@@ -175,9 +175,18 @@ def _apply(
     if item["body"]:
         for source in sources:
             row = evidence[source]
-            if row["kind"] == "user" and (requested := REQUESTED_KIND.search(row["data"])):
-                if kind == "memory" or requested[1].lower() != "skill":
-                    raise ValueError("The user requested a different capability")
+            if row["kind"] != "user":
+                continue
+            # A short quote cannot hide the requested object. A separate
+            # sentence can still support a fact in the same user message.
+            text = row["data"]
+            quote = item.get("quote")
+            if isinstance(quote, str) and skills._quotes(quote, text):
+                sentences = re.split(r"(?<=[.!?;])\s+|[\n。！？]+", text)
+                text = " ".join(s for s in sentences if quote.strip() in s) or text
+            requested = REQUESTED_KIND.search(text)
+            if requested and (kind == "memory" or requested[1].lower() != "skill"):
+                raise ValueError("The user requested a different capability")
     if kind == "memory":
         return memory.save_change(name, item["body"], sources, evidence, existing)
     return skills.stage_change(
@@ -315,7 +324,7 @@ def extract(
     turn_versions=None,
     turn_started=None,
     repeats=None,
-    automatic=False,
+    auto_session=None,
 ):
     evidence, transcript = _snapshot(events, offline)
     if not any(event["kind"] == "user" for event in evidence):
@@ -324,7 +333,7 @@ def extract(
     if offline:
         try:
             changes, existing = tuning.propose_changes(
-                events, evidence, catalog, requests, automatic
+                events, evidence, catalog, requests, auto_session
             )
         except ValueError as exc:
             raise InvalidLearningResponse("Invalid tuning decision.") from exc

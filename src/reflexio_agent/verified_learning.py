@@ -93,14 +93,13 @@ def activate(identity, env, events):
     item = json.loads(show(identity))
     if item["installed"] or item["base"] is not None or not item["body"] or "turn" not in item:
         return None
-    calls = [
-        e["data"]["call"]
-        for e in events
-        if e["kind"] == "tool_result"
-        and e["id"] in item["evidence"]
-        and e["data"]["call"] in env.outcomes
+    cited = [
+        e["data"] for e in events if e["kind"] == "tool_result" and e["id"] in item["evidence"]
     ]
-    if not calls:
+    calls = [data["call"] for data in cited]
+    if not calls or any(c not in env.outcomes or c not in env.examples for c in calls):
+        return None
+    if item["kind"] == "workflows" and len({d.get("operation") for d in cited} - {None}) < 2:
         return None
     try:
         if not replay(item, env, calls):

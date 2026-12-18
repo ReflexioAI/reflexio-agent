@@ -392,7 +392,8 @@ def _replacement(kind, name, body, sources, revision):
         if not managed(kind, name, revision) or digest(target(kind, name).read_text()) != revision:
             raise ValueError("Revision changed")
         if any(
-            p["kind"] == kind and p["name"] == name and p["base"] == revision for p in pending()
+            p["kind"] == kind and p["name"] == name and p["base"] == revision and p["body"] == body
+            for p in pending()
         ):
             return None
         return {"proposal": propose(kind, name, body, sources, expected=revision, turn=time.time())}

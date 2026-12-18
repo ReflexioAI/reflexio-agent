@@ -61,8 +61,9 @@ def targets(evidence, catalog, automatic):
     return selected
 
 
-def propose_changes(events, evidence, catalog, requests, automatic=False):
+def propose_changes(events, evidence, catalog, requests, auto_session=None):
     """Only the chosen target enters each request. A no-op also consumes its evidence."""
+    automatic = auto_session is not None
     prior = [e for e in events if e["kind"] in MARKERS]
     if automatic and prior and time.time() - prior[-1]["time"] < 86400:
         return [], {}
@@ -132,7 +133,15 @@ def propose_changes(events, evidence, catalog, requests, automatic=False):
         if automatic:
             # Rate-limit paid attempts, even if the response is invalid. An explicit
             # /tune can retry because only completed reviews consume the evidence.
-            requests.event("tuning_attempted", marker)
+            # Recheck and claim under the session writer lock. A manual review
+            # or an earlier queued job may have finished during extraction.
+            with auto_session.learning_commit():
+                if any(
+                    e["kind"] in MARKERS and time.time() - e["time"] < 86400
+                    for e in reversed(auto_session.events())
+                ):
+                    break
+                requests.event("tuning_attempted", marker)
         try:
             change = _decision(key, body, data, rows, requests, automatic)
         except ValueError:

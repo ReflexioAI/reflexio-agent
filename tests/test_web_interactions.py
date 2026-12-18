@@ -1741,6 +1741,14 @@ def test_skill_notice_undo_reverses_only_recorded_change(
     run = str(uuid4())
     session.add(run, "user", "Next time I ask about outfits, show me pictures.")
     session.add(run, "assistant", "I’ll show both looks.")
+    for event in (
+        "tool_used",
+        "workflow_used",
+        "memory_used",
+        "tuning_attempted",
+        "tuning_checked",
+    ):
+        session.add(run, event, {"revision": "internal-revision"})
     change = install_learned(kind + "s", name, body, ["u"], None, None, None)
     if removed:
         change = install_learned(kind + "s", name, None, ["u"], digest(body), None, None)
@@ -1753,6 +1761,7 @@ def test_skill_notice_undo_reverses_only_recorded_change(
     page.reload()
     notice = page.locator(f"article [data-kind={kind}_updated]")
     expect(notice).to_contain_text(("Removed " if removed else "Saved ") + label + " · " + name)
+    expect(page.locator("body")).not_to_contain_text("internal-revision")
     expect(page.locator("article")).not_to_contain_text(change)
     undo = notice.get_by_role("button", name="Undo")
     draft = page.locator("#chat textarea")

@@ -32,7 +32,7 @@ from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
 from reflexio_agent.core.sessions import conversation_role
-from reflexio_agent.models import Requests
+from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
 from reflexio_agent.skills import is_rule, resource
@@ -941,7 +941,7 @@ def run(
                             turn_versions=started["components"],
                             turn_started=turn_started,
                         )
-                    except InvalidLearningResponse as exc:
+                    except (InvalidLearningResponse, InvalidProviderReply) as exc:
                         # A malformed extraction must not swallow valid tuning feedback.
                         report_learning_error(str(exc))
                         ids = []
@@ -970,18 +970,12 @@ def run(
                     ):
                         # Background jobs can run after another turn starts. Never take
                         # feedback or use receipts from beyond our own turn.
-                        # A previous job can write its cursor after this turn began.
-                        markers = [
-                            e
-                            for e in journal
-                            if e["kind"] in tuning.MARKERS and e["seq"] > history[-1]["seq"]
-                        ]
                         tuned = extract(
-                            history + current + markers,
+                            history + current,
                             requests,
                             Catalog.load(),
                             offline=True,
-                            automatic=True,
+                            auto_session=session,
                             commit=commit,
                             turn_started=turn_started,
                             turn_versions=started["components"],
