@@ -82,6 +82,9 @@ def test_repeat_gate_is_ordered_and_private():
     history = [old, other, dict(run="old", kind="finished", data="complete")]
     assert len(ops.repeated(history, rows, examples)) == 1
     assert len(ops.repeated(history, rows[::-1], examples)) == 2
+    extra = observation("e", "sort b.csv")
+    matches = ops.repeated(history, [*rows, extra], {**examples, "e": examples["c"]})
+    assert list(matches) == ["d", "e"]
     assert not ops.repeated(history, rows, {})
     examples = {}
     for tool, args, value in [
@@ -114,9 +117,11 @@ def test_automatic_draft_review_reuse_and_undo():
     assert learn(candidate(name="duplicate"))[0] == []
     assert "pending/tools/count-files" in ops.context(Catalog.load(), "count files")
     apply(item["proposal"])
+    assert not list(ops.pending())
     assert path.read_text() == draft["body"]
     assert learn(draft)[0] == []
     undo(item["proposal"])
+    assert not list(ops.pending())
     assert not path.exists()
 
 
@@ -169,14 +174,15 @@ def test_retain_exact_tested_connector_once():
         dict(run="old", kind="finished", data="complete"),
     ]
     rows = [dict(id="r1", kind="tool_result", data=record)]
-    repeats = ops.repeated(history, rows, examples)
+    assert not ops.repeated(history, rows, examples, {"lookup": {"parameters": ["changed"]}})
+    repeats = ops.repeated(history, rows, examples, spec)
     assert learn(candidate(name="lookup", body="retain"), repeats=repeats)[0] == [
         {"retain": "lookup"}
     ]
     with pytest.raises(InvalidLearningResponse):
         learn(candidate(), repeats=repeats)
     history.append(dict(kind="retention_suggested", data="lookup"))
-    assert not ops.repeated(history, rows, examples)
+    assert not ops.repeated(history, rows, examples, spec)
 
 
 def test_cross_kind_conflicts_and_reviewer_failure(local):
@@ -268,3 +274,12 @@ def test_specialist_review_rejects_unsupported_role():
     request.ask.side_effect = [{"changes": [role]}, {"keep": []}]
     assert not extract([row], request, Catalog.load())
     assert not target("subagents", "finance-editor").exists()
+
+
+def test_failed_apply_keeps_draft_pending():
+    first = propose("tools", "check", "ls", [])
+    second = propose("tools", "check", "pwd", [])
+    apply(first)
+    with pytest.raises(ValueError):
+        apply(second)
+    assert [item["id"] for item in ops.pending()] == [second]

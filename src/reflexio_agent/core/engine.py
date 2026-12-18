@@ -900,12 +900,9 @@ def run(
                     evidence = previous_roles + [
                         e for e in session.events() if e["run"] == identity
                     ]
-                    examples = {
-                        key: example
-                        for key, example in env.examples.items()
-                        if "tested" not in example or example["tested"] in env.temporary_tools
-                    }
-                    repeats = operation_learning.repeated(history, evidence, clean(examples))
+                    repeats = operation_learning.repeated(
+                        history, evidence, clean(env.examples), env.temporary_tools
+                    )
                     if learning_worker is None:
                         ids = extract(
                             evidence,

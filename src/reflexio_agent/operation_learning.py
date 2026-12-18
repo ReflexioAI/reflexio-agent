@@ -55,7 +55,7 @@ def observe(tool, args, result, record, examples, temporary):
     examples[record["call"]] = {key: source}
 
 
-def repeated(history, events, examples):
+def repeated(history, events, examples, temporary=None):
     """Find repeated calls and ordered pairs in a previous completed turn of this chat."""
     if not examples:
         return {}
@@ -69,27 +69,35 @@ def repeated(history, events, examples):
             and e["data"].get("operation")
         ):
             previous.setdefault(e["run"], []).append(e)
-    current = [
-        e
-        for e in events
-        if e["kind"] == "tool_result"
-        and isinstance(e["data"], dict)
-        and e["data"].get("call") in examples
-    ][-6:]
+    current = []
+    for e in events:
+        data = e["data"]
+        if e["kind"] != "tool_result" or not isinstance(data, dict):
+            continue
+        example = examples.get(data.get("call"))
+        if not example:
+            continue
+        if "tested" in example:
+            spec = (temporary or {}).get(example["tested"])
+            if not spec or digest(json.dumps(spec, sort_keys=True)) != data["operation"]:
+                continue
+        current.append(e)
+    current = current[-6:]
     best = {}
     for turn in reversed(list(previous.values())):
-        matches = {}
-        offset = 0
-        for row in current:
-            data = row["data"]
-            for i in range(offset, len(turn)):
-                prior = turn[i]
+        # Longest common subsequence. Keep a single row of up to six prefixes.
+        prefixes: list[dict] = [{} for _ in range(len(current) + 1)]
+        for prior in turn:
+            before = prefixes.copy()
+            for i, row in enumerate(current, 1):
+                data = row["data"]
                 if data["operation"] == prior["data"]["operation"]:
-                    offset = i + 1
-                    matches[row["id"]] = dict(**examples[data["call"]], prior=prior["id"])
-                    break
-        if len(matches) > len(best):
-            best = matches
+                    match = dict(**examples[data["call"]], prior=prior["id"])
+                    prefixes[i] = {**before[i - 1], row["id"]: match}
+                elif len(prefixes[i - 1]) > len(before[i]):
+                    prefixes[i] = prefixes[i - 1]
+        if len(prefixes[-1]) > len(best):
+            best = prefixes[-1]
             if len(best) == len(current):
                 break
     suggested = {e["data"] for e in history if e["kind"] == "retention_suggested"}
