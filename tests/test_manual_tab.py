@@ -14,7 +14,7 @@ from ipaddress import IPv4Network
 from reflexio_agent.interfaces import web
 from reflexio_agent.tools import browser
 suffix = "/32" if address != "127.0.0.2" else "/8"
-web.lan_interfaces = lambda: {address: IPv4Network(address + suffix)}
+web.lan_interfaces = lambda: {address: IPv4Network(address + suffix, strict=False)}
 web.advertise = lambda *_: None
 browser.display_available = lambda: False
 async def fixture(*args):
