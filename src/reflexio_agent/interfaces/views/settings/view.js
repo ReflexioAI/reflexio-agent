@@ -865,6 +865,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     let ownerMode = false;
     let renderedOwner = "", ownerRevision = 0;
     let translateSetup;
+    const disconnecting = new Set();
     function renderOwner(state) {
       refreshError.hidden = true;
       ownerMode = true;
@@ -881,7 +882,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       if (snapshot === renderedOwner) return translateSetup?.();
       translateSetup = null;
       renderedOwner = snapshot;
-      devicesStatus.textContent = "";
+      if (!state.registered || !state.devices.some(device => device.id === devicesStatus.dataset.failedDevice)) {
+        devicesStatus.textContent = "";
+        delete devicesStatus.dataset.failedDevice;
+      }
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
       const action = (name, detail, label, perform, id) => {
@@ -892,18 +896,30 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         hint.className = "settings-hint";
         info.append(node("strong",name),hint);
         const button = node("button",localize(label));
+        button.disabled = disconnecting.has(id);
         button.onclick = async () => {
+          if (id) disconnecting.add(id);
           button.disabled = true;
           button.setAttribute("aria-busy","true");
           devicesStatus.textContent = "";
+          delete devicesStatus.dataset.failedDevice;
+          const current = () => id ? Array.from(list.querySelectorAll("details"))
+            .find(menu => menu.dataset.device === id)?.querySelector("button") : button;
           try { await perform(button); }
           catch {
-            if (button.isConnected) devicesStatus.textContent = localize("Could not update devices. Try again.");
+            if (current()?.isConnected) {
+              if (id) devicesStatus.dataset.failedDevice = id;
+              devicesStatus.textContent = localize("Could not update devices. Try again.");
+            }
           }
           finally {
-            button.disabled = false;
-            button.removeAttribute("aria-busy");
-            button.textContent = localize(label);
+            disconnecting.delete(id);
+            const active = current();
+            if (active) {
+              active.disabled = false;
+              active.removeAttribute("aria-busy");
+              active.textContent = localize(label);
+            }
           }
         };
         if (state.registered) {
@@ -921,7 +937,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             const fallback = devicesStatus.querySelector("button");
             if (fallback) fallback.textContent = localize("Use browser");
             const message = devicesStatus.querySelector("span");
-            if (message) message.textContent = localize(message.dataset.message);
+            if (message?.dataset.message) message.textContent = localize(message.dataset.message);
           };
         }
         list.append(row);
@@ -944,7 +960,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             fallback.onclick = async () => {
               if (button.disabled || fallback.disabled) return;
               button.disabled = fallback.disabled = true;
-              try { await browserSetup(); }
+              try {
+                await browserSetup();
+                message.dataset.message = "";
+                message.textContent = "";
+              }
               catch {
                 message.dataset.message = "Could not update devices. Try again.";
                 message.textContent = localize(message.dataset.message);

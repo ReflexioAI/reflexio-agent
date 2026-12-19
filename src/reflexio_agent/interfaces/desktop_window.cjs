@@ -407,6 +407,13 @@ app.whenReady().then(async () => {
       const contents = view.webContents;
       const page = "https://relay.reflexio.ai/owner/register";
       enrolling = true;
+      const destroyed = new Promise(resolve => contents.once("destroyed", resolve));
+      const cancelled = new Promise(resolve => {
+        app.reflexioLauncher.cancelEnrollment = () => {
+          resolve(null);
+          return destroyed;
+        };
+      });
       let timer;
       try {
         // Intercept only this isolated in-memory session. No remote page,
@@ -439,21 +446,26 @@ app.whenReady().then(async () => {
             catch { return null; }
           })()`, true);
         };
-        return await Promise.race([create(), new Promise(resolve => {
+        return await Promise.race([create(), cancelled, new Promise(resolve => {
           timer = setTimeout(() => resolve(null), 110000);
         })]);
       } catch { return null; }
       finally {
         clearTimeout(timer);
-        enrolling = false;
         if (!win.isDestroyed()) {
           win.contentView.removeChildView(view);
           win.webContents.focus();
         }
         if (!contents.isDestroyed()) contents.close();
+        await destroyed;
+        enrolling = false;
+        delete app.reflexioLauncher.cancelEnrollment;
       }
     });
-    win.once("closed", () => ipcMain.removeHandler("reflexio:passkey"));
+    win.once("closed", () => {
+      app.reflexioLauncher.cancelEnrollment?.();
+      ipcMain.removeHandler("reflexio:passkey");
+    });
   }
   if (app.reflexioLauncher?.automaticUpdates) {
     ipcMain.handle("reflexio:updates", (event, enabled) => {

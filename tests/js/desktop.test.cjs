@@ -764,6 +764,12 @@ test("native enrollment is limited to the Mac host and uses an isolated origin",
   assert.ok(view.webContents.isDestroyed());
   assert.equal(await create(event,options),null);
   assert.ok(views[1].webContents.isDestroyed());
+  const pending = create(event, options);
+  views[2].webContents.executeJavaScript = mock.fn(() => new Promise(() => {}));
+  await nextTick();
+  await app.reflexioLauncher.cancelEnrollment();
+  assert.ok(views[2].webContents.isDestroyed());
+  assert.equal(await pending,null);
   assert.equal(shell.openExternal.mock.callCount(),0);
   win.emit("closed");
   assert.equal(handlers.has(channel),false);

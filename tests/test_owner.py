@@ -236,6 +236,7 @@ def test_native_owner(tmp_path, monkeypatch):
         }""")
         expect(create).to_be_enabled()
         assert host.evaluate("window.opens") == 1
+        expect(host.locator("#devicesStatus")).not_to_contain_text("Could not update devices")
         old = host.evaluate("window.creation.challenge")
         create.click()
         host.wait_for_function("old => window.creation.challenge !== old", arg=old, timeout=5000)
@@ -275,6 +276,24 @@ def test_native_owner(tmp_path, monkeypatch):
         }""",
             response,
         )
+        # An updated last-seen time replaces the row during a slow disconnect.
+        device = {"id": "test", "name": "Phone", "label": "TEST", "seen": 100}
+        owner = {"origin": origin, "registered": True, "devices": [device]}
+        host.route("**/sharing", lambda r: r.fulfill(json={"owner": owner}))
+        host.locator("#devicesNav").click()
+        host.locator("#ownerDevices summary").click(timeout=5000)
+        pending = []
+        host.route("**/owner/remove", pending.append)
+        disconnect = host.locator("#ownerDevices button")
+        with host.expect_request("**/owner/remove"):
+            disconnect.click()
+        device.update(seen=10000, name="Updated phone")
+        host.locator("#devicesNav").click()
+        expect(host.locator("#ownerDevices")).to_contain_text("Updated phone")
+        expect(disconnect).to_be_disabled()
+        pending[0].fulfill(status=503, json={})
+        expect(disconnect).to_be_enabled()
+        expect(host.locator("#devicesStatus")).to_contain_text("Could not update devices")
         browser.close()
 
 
