@@ -1,6 +1,15 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Remote access unavailable. Check the relay configuration and restart Reflexio.": "無法遠端存取。請檢查中繼設定並重新啟動 Reflexio。",
+    "Passkey ready. Sign in with your passkey on another device.": "通行密鑰已就緒。請在其他裝置上使用通行密鑰登入。",
+    "Create a passkey to connect from your other devices.": "建立通行密鑰，以便從其他裝置連線。",
+    "Personal server": "個人伺服器",
+    "Retry": "重試",
+    "Creating passkey\u2026": "正在建立通行密鑰…",
+    "Passkey setup didn\u2019t finish.": "通行密鑰設定未完成。",
+    "Use browser": "使用瀏覽器",
+    "Could not update devices. Try again.": "無法更新裝置，請重試。",
     "Connecting…": "正在連線…",
     "Create passkey": "建立通行密鑰",
     "Connect with passkey": "使用通行密鑰連線",

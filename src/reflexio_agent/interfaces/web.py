@@ -552,6 +552,8 @@ def serve(
             if not self.allowed():
                 return self.reply(403, {})
             path = urlsplit(self.path).path
+            if self.remote and path == "/owner/register":
+                return self.reply(200, b"<!doctype html><title>Reflexio</title>", "text/html")
             if self.remote and path in {"/owner", "/pair", "/owner.js"}:
                 if path == "/owner.js":
                     return self.reply(200, (ui / "owner.js").read_bytes(), "text/javascript")
@@ -1826,6 +1828,13 @@ def serve(
                     return self.reply(403, {})
                 return self.reply(200, result)
             if self.local() and self.authenticated():
+                if self.path == "/owner/native":
+                    try:
+                        return self.reply(200, owner.native_registration(args))
+                    except OSError:
+                        return self.reply(503, {})
+                    except Exception:
+                        return self.reply(400, {})
                 if self.path == "/owner/setup":
                     return self.reply(200, owner.setup())
                 if self.path == "/owner/remove":
@@ -1904,6 +1913,7 @@ def serve(
                     "/owner/begin",
                     "/owner/finish",
                     "/owner/setup",
+                    "/owner/native",
                     "/owner/remove",
                     "/owner/disconnect",
                 }:

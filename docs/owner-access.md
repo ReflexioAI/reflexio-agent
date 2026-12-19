@@ -103,3 +103,25 @@ It needs an independently revocable voice enrollment from the verified phone
 or host. Never promote an existing Watch credential to workspace access.
 The Windows host recovery flow, native desktop client sign-in, automatic
 network selection, physical-device checks and legacy retirement remain open.
+
+
+## Mac owner registration
+
+Open Devices from the sidebar and choose **Create passkey**. On a provisioned
+Mac, approve the system sheet to finish. If setup is interrupted, retry or
+choose **Use browser**. Other desktop builds keep browser setup. A custom
+origin uses its own browser flow.
+
+Only the authenticated local host starts and completes native enrollment.
+The sandboxed view loads an empty HTTPS document on the owner listener.
+It receives public registration options without a setup ticket, desktop
+bridge or chat session. Apple supplies the portless origin
+`https://relay.reflexio.ai`. Verify that exact origin only for the native
+challenge on the default host. Keep browser verification bound to the
+configured origin including its port. Issuing a new setup challenge replaces
+the previous attempt. Registration creates no remembered device.
+
+For a live check use an isolated profile and a validated TLS listener.
+Cancel once and check that no tab opens. Retry, save a disposable passkey,
+and sign in from a second device. Verify its row appears and disconnect it
+from **Manage connection**. Check that the disconnected client loses access.

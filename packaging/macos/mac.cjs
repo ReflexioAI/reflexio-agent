@@ -124,6 +124,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => app.setAboutPanelOptions({
     applicationVersion: app.getVersion(), version: build, credits: "Git " + revision.slice(0, 12),
   }));
-  app.reflexioLauncher = { start, attach };
+  const passkeys = require("node:fs").existsSync(join(process.resourcesPath, "../embedded.provisionprofile"));
+  app.reflexioLauncher = { start, attach, passkeys };
   require("./desktop_window.cjs");
 }

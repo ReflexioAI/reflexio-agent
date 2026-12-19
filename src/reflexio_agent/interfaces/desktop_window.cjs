@@ -56,6 +56,13 @@ app.whenReady().then(async () => {
   }
   const mac = process.platform === "darwin";
   if (mac) app.dock.setIcon(icon);
+  let passkeys = false;
+  if (mac && app.reflexioLauncher?.passkeys && app.configureWebAuthn) {
+    try {
+      app.configureWebAuthn({platformPasskeys: true});
+      passkeys = true;
+    } catch { /* Older runtimes can still use browser enrollment. */ }
+  }
   // Linux delivers through the desktop's freedesktop notification service.
   const notificationsSupported = (mac || process.platform === "linux") && Notification.isSupported();
   const win = new BrowserWindow({
@@ -69,6 +76,7 @@ app.whenReady().then(async () => {
       additionalArguments: [
         ...(notificationsSupported ? ["--reflexio-notifications"] : []),
         ...(mac ? ["--reflexio-privacy"] : []),
+        ...(passkeys ? ["--reflexio-passkeys"] : []),
         ...(app.reflexioLauncher?.automaticUpdates ? ["--reflexio-updates"] : []),
       ],
     }
@@ -386,6 +394,56 @@ app.whenReady().then(async () => {
     }
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
+  if (passkeys) {
+    let enrolling = false;
+    ipcMain.handle("reflexio:passkey", async (event, options) => {
+      if (enrolling || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+          !isLocalChat(event.senderFrame.url) || options?.rp?.id !== "relay.reflexio.ai") return null;
+      // Give WebAuthn a top-level HTTPS origin in this window. The view has
+      // neither the desktop preload nor any of the user's cookies or tickets.
+      const view = new WebContentsView({webPreferences: {
+        sandbox: true, contextIsolation: true, nodeIntegration: false, partition: "reflexio-passkey",
+      }});
+      const contents = view.webContents;
+      const page = "https://relay.reflexio.ai:9443/owner/register";
+      enrolling = true;
+      let timer;
+      try {
+        contents.setWindowOpenHandler(() => ({action:"deny"}));
+        contents.on("will-redirect", event => event.preventDefault());
+        contents.on("will-navigate", event => event.preventDefault());
+        win.contentView.addChildView(view);
+        view.setBounds({x:0, y:0, width:1, height:1});
+        const create = async () => {
+          await contents.loadURL(page);
+          if (contents.getURL() !== page) return null;
+          contents.focus();
+          const encoded = JSON.stringify({...options, authenticatorSelection: {
+            ...options.authenticatorSelection, authenticatorAttachment:"platform",
+            userVerification:"required", residentKey:"required",
+          }});
+          return contents.executeJavaScript(`(async () => {
+            const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(${encoded});
+            try { return (await navigator.credentials.create({publicKey})).toJSON(); }
+            catch { return null; }
+          })()`, true);
+        };
+        return await Promise.race([create(), new Promise(resolve => {
+          timer = setTimeout(() => resolve(null), 110000);
+        })]);
+      } catch { return null; }
+      finally {
+        clearTimeout(timer);
+        enrolling = false;
+        if (!win.isDestroyed()) {
+          win.contentView.removeChildView(view);
+          win.webContents.focus();
+        }
+        if (!contents.isDestroyed()) contents.close();
+      }
+    });
+    win.once("closed", () => ipcMain.removeHandler("reflexio:passkey"));
+  }
   if (app.reflexioLauncher?.automaticUpdates) {
     ipcMain.handle("reflexio:updates", (event, enabled) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||

@@ -1,4 +1,4 @@
 # Import inside the relay.reflexio.ai HTTPS site alongside the Watch reverse proxy.
 @association path /.well-known/apple-app-site-association
 header @association Content-Type application/json
-respond @association `{"webcredentials":{"apps":["J3P9VN3GLW.ai.reflexio.iphone"]}}` 200
+respond @association `{"webcredentials":{"apps":["J3P9VN3GLW.ai.reflexio.iphone","J3P9VN3GLW.ai.reflexio.agent"]}}` 200

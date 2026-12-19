@@ -1,8 +1,11 @@
 """Sign nested Mac runtimes inside out and staple Apple's notarization ticket."""
 
+import os
 import plistlib
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,7 +17,29 @@ def sign(target: Path, identity: str, entitlements=None):
     subprocess.run([*args, "--sign", identity, target], check=True)
 
 
-def sign_app(bundle: Path, identity: str):
+def passkey_profile():
+    path = Path(
+        os.environ.get(
+            "REFLEXIO_MAC_PROFILE",
+            Path.home() / "Library/Application Support/Reflexio/Signing/agent.provisionprofile",
+        )
+    )
+    if not path.exists() and "REFLEXIO_MAC_PROFILE" not in os.environ:
+        return None
+    profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", str(path)]))
+    ent = profile["Entitlements"]
+    if (
+        ent.get("com.apple.application-identifier") != "J3P9VN3GLW.ai.reflexio.agent"
+        or ent.get("com.apple.developer.associated-domains") != "*"
+        or profile["ExpirationDate"] <= datetime.now(UTC).replace(tzinfo=None)
+        or profile.get("ProvisionedDevices")
+        or not profile.get("ProvisionsAllDevices")
+    ):
+        raise ValueError("Expected the Reflexio Developer ID profile with Associated Domains")
+    return path
+
+
+def sign_app(bundle: Path, identity: str, profile=None):
     binaries = []
     containers = []
     for path in bundle.rglob("*"):
@@ -51,6 +76,17 @@ def sign_app(bundle: Path, identity: str):
             helper = container.name.startswith("Electron Helper")
             entitlements = jit if helper else None
             sign(container, identity, audio if container == utility else entitlements)
+        if profile:
+            shutil.copyfile(profile, bundle / "Contents/embedded.provisionprofile")
+            main = plistlib.loads(audio.read_bytes())
+            main.update(
+                {
+                    "com.apple.application-identifier": "J3P9VN3GLW.ai.reflexio.agent",
+                    "com.apple.developer.team-identifier": "J3P9VN3GLW",
+                    "com.apple.developer.associated-domains": ["webcredentials:relay.reflexio.ai"],
+                }
+            )
+            audio.write_bytes(plistlib.dumps(main))
         sign(bundle, identity, audio)
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], check=True)
 

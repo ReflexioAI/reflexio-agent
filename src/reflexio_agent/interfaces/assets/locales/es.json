@@ -1,6 +1,15 @@
 {
   "label": "Español",
   "messages": {
+    "Remote access unavailable. Check the relay configuration and restart Reflexio.": "Acceso remoto no disponible. Revisa la configuración del relé y reinicia Reflexio.",
+    "Passkey ready. Sign in with your passkey on another device.": "Clave de acceso lista. Úsala para iniciar sesión en otro dispositivo.",
+    "Create a passkey to connect from your other devices.": "Crea una clave de acceso para conectarte desde otros dispositivos.",
+    "Personal server": "Servidor personal",
+    "Retry": "Reintentar",
+    "Creating passkey\u2026": "Creando clave de acceso…",
+    "Passkey setup didn\u2019t finish.": "No se completó la configuración de la clave de acceso.",
+    "Use browser": "Usar navegador",
+    "Could not update devices. Try again.": "No se pudieron actualizar los dispositivos. Inténtalo de nuevo.",
     "Connecting…": "Conectando…",
     "Create passkey": "Crear clave de acceso",
     "Connect with passkey": "Conectar con clave de acceso",

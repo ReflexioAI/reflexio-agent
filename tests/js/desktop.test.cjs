@@ -33,6 +33,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
   let startup;
   const app = Object.assign(new EventEmitter(), {
     reflexioLauncher,
+    configureWebAuthn: mock.fn(),
     getLocaleCountryCode: () => "US",
     setName: mock.fn(), exit: mock.fn(), quit: mock.fn(), dock: { setIcon: mock.fn() },
     commandLine: { appendSwitch: mock.fn() },
@@ -729,4 +730,36 @@ test("global voice chat is independent of dictation and never captures another a
   assert.deepEqual([...registeredKeys.keys()], ["Alt+Shift+D"]);
   win.emit("closed");
   assert.equal(registeredKeys.size, 0);
+});
+
+test("native enrollment is limited to the Mac host and uses an isolated origin", async () => {
+  const {app, windows:[win], handlers, views, load, contextBridge, ipcRenderer, shell} =
+    await start(launch, {platform:"darwin", reflexioLauncher:{start:async()=>launch, attach:mock.fn(), passkeys:true}});
+  assert.deepEqual(app.configureWebAuthn.mock.calls[0].arguments, [{platformPasskeys:true}]);
+  load(win.options.webPreferences.preload);
+  const invoke = contextBridge.exposeInMainWorld.mock.calls.find(call => call.arguments[0] === "reflexioCreatePasskey").arguments[1];
+  const options = {rp:{id:"relay.reflexio.ai"}};
+  invoke(options);
+  const [channel] = ipcRenderer.invoke.mock.calls[0].arguments;
+  const create = handlers.get(channel);
+  const event = {sender: win.webContents, senderFrame:win.webContents.mainFrame};
+  assert.equal(await create({...event,senderFrame:{}}, options),null);
+  assert.equal(await create(event, {rp:{id:"other.example"}}),null);
+  assert.equal(views.length,0);
+  const result = create(event, options);
+  const view = views[0];
+  assert.equal(view.options.webPreferences.preload,undefined);
+  assert.equal(view.options.webPreferences.sandbox,true);
+  assert.equal(view.webContents.getURL(),"https://relay.reflexio.ai:9443/owner/register");
+  assert.equal(view.webContents.openWindow({}).action,"deny");
+  view.webContents.executeJavaScript = mock.fn(async () => ({id:"credential"}));
+  assert.equal(await create(event, options),null);
+  assert.deepEqual(await result,{id:"credential"});
+  assert.equal(view.webContents.executeJavaScript.mock.calls[0].arguments[1],true);
+  assert.ok(view.webContents.isDestroyed());
+  assert.equal(await create(event,options),null);
+  assert.ok(views[1].webContents.isDestroyed());
+  assert.equal(shell.openExternal.mock.callCount(),0);
+  win.emit("closed");
+  assert.equal(handlers.has(channel),false);
 });

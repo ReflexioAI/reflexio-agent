@@ -155,10 +155,7 @@ def endpoint(monkeypatch):
     return "https://relay.example.test:" + port
 
 
-@pytest.mark.browser
-@pytest.mark.e2e
-def test_owner_access(tmp_path, endpoint, route):
-    origin = endpoint
+def certificate(tmp_path):
     subprocess.run(
         [
             "openssl",
@@ -180,6 +177,71 @@ def test_owner_access(tmp_path, endpoint, route):
         capture_output=True,
         check=True,
     )
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_native_owner(tmp_path, monkeypatch):
+    certificate(tmp_path)
+    monkeypatch.setenv("REFLEXIO_OWNER_PORT", "0")
+    monkeypatch.setenv("REFLEXIO_OWNER_BIND", "127.0.0.1")
+    monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+    origin = "https://relay.reflexio.ai:9443"
+    with service(tmp_path, origin) as link, sync_playwright() as p:
+        browser = p.chromium.launch()
+        host = browser.new_page()
+        host.goto(link)
+        host.locator("#sidebarDevices").click(timeout=5000)
+        host.evaluate("""() => {
+          window.reflexioCreatePasskey = options => new Promise(resolve => {
+            window.creation = options;
+            window.complete = resolve;
+          });
+        }""")
+        create = host.get_by_role("button", name="Create passkey")
+        create.click(timeout=5000)
+        expect(host.locator("#ownerDevices button")).to_be_disabled()
+        host.wait_for_function("!!window.complete", timeout=5000)
+        host.evaluate("window.complete(null)")
+        expect(create).to_be_enabled()
+        expect(host.get_by_role("button", name="Use browser")).to_be_visible()
+        assert len(browser.contexts[0].pages) == 1
+        old = host.evaluate("window.creation.challenge")
+        create.click()
+        host.wait_for_function("old => window.creation.challenge !== old", arg=old, timeout=5000)
+        # Simulate the Mac platform credential on Apple's portless origin.
+        auth = browser.new_page()
+        auth.route(
+            "https://relay.reflexio.ai/**",
+            lambda r: r.fulfill(content_type="text/html", body="<title>Reflexio</title>"),
+        )
+        auth.goto("https://relay.reflexio.ai/")
+        authenticate(auth)
+        response = auth.evaluate(
+            """async options => (await navigator.credentials.create({
+          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options)
+        })).toJSON()""",
+            host.evaluate("window.creation"),
+        )
+        host.evaluate("result => window.complete(result)", response)
+        expect(host.locator("#deviceListHint")).to_contain_text("Passkey ready")
+        expect(create).to_have_count(0)
+        expect(host.locator("#ownerDevices")).to_be_empty()
+        assert host.evaluate(
+            """async response => {
+          try { await post("/owner/native", {response}); return false; }
+          catch { return true; }
+        }""",
+            response,
+        )
+        browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_access(tmp_path, endpoint, route):
+    origin = endpoint
+    certificate(tmp_path)
     with sync_playwright() as p:
         browser = p.chromium.launch(
             args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
@@ -218,7 +280,14 @@ def test_owner_access(tmp_path, endpoint, route):
             page.wait_for_function("() => { try { return workspace } catch { return false } }")
             assert page.evaluate('async()=> (await api("/devices")).status') == 403
             assert page.evaluate('async()=> (await api("/models")).status') == 200
-            for path in ["/owner/setup", "/pair", "/local-start", "/device-access", "/sharing"]:
+            for path in [
+                "/owner/native",
+                "/owner/setup",
+                "/pair",
+                "/local-start",
+                "/device-access",
+                "/sharing",
+            ]:
                 assert (
                     page.evaluate(
                         """async path => (await api(path, {

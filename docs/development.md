@@ -290,3 +290,16 @@ pages again from that release. Incompatible files stay inactive. The standard
 build refreshes installed views on startup and respects explicit removals.
 This split omits the page assets. The shared runtime, server functions and their
 dependencies still ship. Keep this distinction in release notes.
+
+
+### Native Mac passkeys
+
+Supply a Developer ID provisioning profile for `ai.reflexio.agent` with
+Associated Domains through `REFLEXIO_MAC_PROFILE` or
+`~/Library/Application Support/Reflexio/Signing/agent.provisionprofile`.
+Keep the profile outside version control. The signer embeds it in the main
+app and adds `webcredentials:relay.reflexio.ai`. Without a profile the app
+uses browser setup. Verify that the relay association file and Apple's CDN
+list both the Mac and iPhone application identifiers before testing the
+signed build. Check the system sheet on a physical Mac separately from
+virtual-authenticator tests.

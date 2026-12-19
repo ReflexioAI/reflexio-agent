@@ -866,15 +866,16 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     function renderOwner(state) {
       ownerMode = true;
       el("#externalService").hidden = el("#networkSharing").hidden = true;
-      if (state.unavailable) {
-        el("#deviceListHint").textContent = localize("Remote access unavailable. Check the relay configuration and restart Reflexio.");
-        return;
-      }
-      el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
+      el("#deviceList").hidden = true;
       const list = el("#ownerDevices");
+      const intro = el("#deviceListHint");
+      intro.textContent = localize(state.unavailable ? "Remote access unavailable. Check the relay configuration and restart Reflexio."
+        : state.registered ? "Passkey ready. Sign in with your passkey on another device."
+        : "Create a passkey to connect from your other devices.");
       const snapshot = JSON.stringify([state, document.documentElement.lang]);
       if (snapshot === renderedOwner) return;
       renderedOwner = snapshot;
+      devicesStatus.textContent = "";
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
       const action = (name, detail, label, perform, id) => {
@@ -887,9 +888,15 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const button = node("button",localize(label));
         button.onclick = async () => {
           button.disabled = true;
-          try { await perform(); }
+          button.setAttribute("aria-busy","true");
+          devicesStatus.textContent = "";
+          try { await perform(button); }
           catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
-          finally { button.disabled = false; }
+          finally {
+            button.disabled = false;
+            button.removeAttribute("aria-busy");
+            button.textContent = localize(label);
+          }
         };
         if (state.registered) {
           const menu = node("details");
@@ -901,7 +908,28 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         } else row.append(info,button);
         list.append(row);
       };
-      if (!state.registered) action("Reflexio",state.origin,"Create passkey",async () => {
+      if (state.unavailable) action("Reflexio",localize("Personal server"),"Retry",() => loadSharing());
+      else if (!state.registered) action(localize("Personal server"),state.origin,"Create passkey",async button => {
+        if (window.reflexioCreatePasskey && state.origin === "https://relay.reflexio.ai:9443") {
+          button.textContent = localize("Creating passkey…");
+          try {
+            const options = await post("/owner/native",{});
+            const response = await window.reflexioCreatePasskey(options.publicKey);
+            if (!response) throw Error();
+            renderOwner(await post("/owner/native",{response}));
+          } catch {
+            devicesStatus.textContent = localize("Passkey setup didn’t finish.");
+            const fallback = node("button",localize("Use browser"));
+            fallback.onclick = () => browserSetup().catch(() => {
+              devicesStatus.textContent = localize("Could not update devices. Try again.");
+            });
+            devicesStatus.append(" ",fallback);
+          }
+          return;
+        }
+        await browserSetup();
+      });
+      async function browserSetup() {
         if (desktopClient) {
           if (state.origin !== "https://relay.reflexio.ai:9443") {
             devicesStatus.textContent = localize("Open the local chat link in your browser to create a passkey for this custom server.");
@@ -915,8 +943,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         tab.opener = null;
         try { tab.location.replace((await post("/owner/setup",{})).url); }
         catch (error) { tab.close(); throw error; }
-      });
-      for (const device of state.devices) {
+      }
+      for (const device of state.devices || []) {
         action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
           if (sharingBusy) refreshOwnerAfterRead = true;
@@ -1062,10 +1090,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           return;
         }
         if (devicesPage.hidden) return;
+        if (ownerMode) return loadSharing();
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
         renderDevices(await response.json());
-        if (ownerMode || shareNetwork.checked) void loadSharing();
+        if (shareNetwork.checked) void loadSharing();
     }
     function presenceError() {
       if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");

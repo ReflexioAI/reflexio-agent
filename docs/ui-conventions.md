@@ -145,7 +145,11 @@ Settings. A read approval never authorizes a send or edit. See Gmail on
 
 ### Device permissions
 
-On a passkey host, show Create passkey before registration. After registration
+On a passkey host, show **Create passkey** before registration. Open the
+system sheet directly when supported. Disable the action and show progress
+while it runs. If it closes without finishing, keep retry available and let
+the user explicitly choose **Use browser**. Never open a tab on cancellation.
+After registration
 show remembered devices with a matching label, last connection time and
 Disconnect. The label identifies the device and never authorizes it. Do not
 ask an authenticated owner to match a code or request workspace access.
@@ -227,9 +231,9 @@ and touch alternative for every drag action.
 
 
 Selecting Tasks again or pressing Cmd+R, Ctrl+R or F5 refreshes the list.
-On the host, keep the avatar and place the QR shortcut immediately before
+On the host, keep the avatar and place the laptop-and-phone Devices shortcut immediately before
 Dashboard in the sidebar footer. Open Devices without enabling sharing.
-On iPhone, offer one setup action, **Scan QR code**. Keep the matching number
+On iPhone, offer **Connect with passkey** for an owner host. For legacy pairing, offer **Scan QR code**. Keep the matching number
 read-only and require confirmation. Return to scanning for a new invitation.
 Keep Add, Dictate, Send, Stop and recording controls centered on 36-point
 circles with 44-point touch targets. Use soft neutral circles for Add and
