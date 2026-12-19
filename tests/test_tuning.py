@@ -77,16 +77,13 @@ def test_tune_only_current_revision(session, kind):
     assert not run(session, req) and not run(session, req, False)
     assert req.ask.call_count == 1
     assert req.ask.call_args.args[1] == "tune"
-    assert (
-        body
-        == json.loads(req.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:\n")[1])[
-            f"{kind}/audit"
-        ]
-    )
+    assert (FLOW if kind == "workflows" else body) == json.loads(
+        req.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:\n")[1]
+    )[f"{kind}/audit"]
     apply(draft["id"])
     assert managed(kind, "audit", digest(draft["body"]))
     undo(draft["id"])
-    assert not managed(kind, "audit", digest(body))
+    assert managed(kind, "audit", digest(body))
 
 
 def test_daily_checks_only_new_evidence(session):
@@ -168,7 +165,7 @@ def test_named_removal_is_reversible(session, quote):
     assert target("tools", "audit").read_text() == SCRIPT
 
 
-def test_protected_and_low_signal_skip(session):
+def test_user_installed_is_eligible_but_low_signal_skips(session):
     req, _ = cycle(session, quote="Thank you!")
     assert not run(session, req)
     session.add("another", "user", "Next time include hidden files")
@@ -176,8 +173,9 @@ def test_protected_and_low_signal_skip(session):
     session.add("second", "tool_used", dict(name="audit", revision=digest("wc")))
     session.add("second", "finished", "complete")
     session.add("f", "user", "Fix audit now")
+    req.ask.return_value = {"changes": []}
     assert not run(session, req)
-    assert not req.ask.called
+    assert req.ask.call_count == 1
     assert not managed("tools", "absent", digest("x"))
 
 
@@ -311,7 +309,10 @@ def test_skill_can_reference_a_tool(session):
 
 
 def test_no_unrelated_evidence_or_inactivity_removal(session):
-    req, item = cycle(session, quote="Please do not delete audit")
+    req, _ = cycle(session, quote="Please do not delete audit")
+    assert not run(session, req)
+    req.ask.assert_not_called()
+    req, item = cycle(session, quote="I have not used audit lately.")
     item["body"] = None
     with pytest.raises(InvalidLearningResponse):
         run(session, req)
@@ -428,7 +429,14 @@ def test_removal_drafts_are_pending(session):
 def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch, case):
     from reflexio_agent.core import engine
 
-    cycle(session)
+    learned()
+    session.add("use", "started", {})
+    session.add("use", "user", "Run audit")
+    session.add("use", "tool_used", dict(name="audit", revision=digest(SCRIPT)))
+    session.add("use", "finished", "complete")
+    session.add("feedback", "started", {})
+    session.add("feedback", "user", "Next time check all files.")
+    session.add("feedback", "finished", "complete")
     session.set_title("Test")
     jobs = []
     calls = []
@@ -451,7 +459,7 @@ def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch,
             session.add(
                 "manual",
                 "tuning_checked",
-                dict(kind="tools", name="audit", revision=digest(SCRIPT), through=5),
+                dict(kind="tools", name="audit", revision=digest(SCRIPT), through=6),
             )
         if case == "invalid":
             raise engine.InvalidProviderReply("Invalid JSON")
@@ -553,7 +561,7 @@ def test_manual_skill_tuning_retains_learning_history(session):
     (change,) = run(session, req, False)
     assert managed("skills", "audit", digest(revised))
     undo(change["change"])
-    assert not managed("skills", "audit", digest(body))
+    assert managed("skills", "audit", digest(body))
 
 
 @pytest.mark.parametrize("change", [True, False])
@@ -634,6 +642,7 @@ def test_substring_is_not_a_named_role(session):
 
 def test_preserve_middle_feedback(session):
     req, _ = cycle(session, quote="a" * 25000 + " Wrong, the input is empty. " + "b" * 1200)
+    req.config = {"context_window": 4096}
     req.ask.return_value = {"changes": []}
     assert not run(session, req)
     assert "Wrong, the input is empty." in req.ask.call_args.args[0][1]["content"]

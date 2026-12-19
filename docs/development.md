@@ -2,7 +2,7 @@
 
 [Live tests](#live-testing) · [Documentation](#maintaining-the-guides) · [Locales](#interface-locales) · [Mac preview](#mac-desktop-preview) · [Lean builds](#lean-builds)
 
-See [the architecture guide](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
+See [principles and capability boundaries](design.md). Use Node.js 24, uv, and a running Docker daemon. Install the locked development dependencies and Chromium from the repository root.
 
 ```sh
 uv sync --locked
@@ -11,14 +11,8 @@ uv run playwright install chromium
 docker pull python:3.12-slim
 ```
 
-**CI Fast** runs on pull requests and pushes to `main`. It checks file
-hygiene, lint, types, Python unit tests, offline agent evaluations, the chat HTTP
-API, and web unit and integration tests.
-
-**CI Full** runs daily at 06:23 UTC. Before deploying, run **CI Full** from the
-Actions tab on the branch or tag you plan to deploy and wait for it to pass.
-Apply the `ci-full` label when a pull request needs the full suite. CI Full
-includes Docker, browser, macOS notification, and coverage checks.
+Check the repository workflows for current CI coverage. Run **CI Full** before
+deploying. Use the `ci-full` label for a full pull request run.
 
 Run the quality and coverage checks locally with these commands.
 
@@ -69,87 +63,24 @@ agent loop, and user interactions.
    and pass or fail status. Omit secrets and private data. If a case is
    blocked, state what prevented it and what remains unverified before merge.
 
-### Mac pointer checks
-
-In Companion voice chat without window sharing, put a test app in the
-auto-hidden Dock. Say “Click TextEdit in the Dock using only the mouse,
-then check that it opened.” Expect one click on its icon and a fresh
-observation of the app. Repeat with the icon missing or covered and
-confirm no click or fallback launch occurs.
-
-With window sharing off, use two visible scratch windows. Ask by voice
-to drag a test image from Finder into the editor. Verify the image appears
-once in the intended document. Check that a covered destination or a
-changed window blocks the drop. For a page with animated status icons,
-check that the agent can click a stationary button away from the icons.
-
-Use a disposable foreground drawing window with a native event log, an
-in-window menu and a native context menu. Use the real computer tool with
-a fresh screenshot and pass each returned frame to the next operation.
-Compare app state and received events, including button, flags, timestamp,
-location and click count. Keep other windows and personal data out of view.
-
-| Sequence | Expected outcome |
-| --- | --- |
-| Hover for 300 ms, right-click an item and left-click its visible inline menu entry. Repeat on a native menu target. | The first selection changes the item. The native menu starts tracking even if the window capture omits it. Dismiss it locally. |
-| Shift triple-click, Command middle-click, then hold a primary click for 500 ms. | Counts advance through three with Shift, button 2 receives Command and the last press lasts at least half a second. |
-| Option-drag from (140,110) via (140,310) and (420,310) to (420,110) around a central obstacle. Drag back with secondary and out with middle. | Each route has one matching down and up. The first stays clear of the obstacle and retains Option at both corners. |
-| Scroll by (89,0), then (−42,71) pixels over a nested view. | The target receives horizontal then diagonal pixel deltas with opposite horizontal signs. |
-| Submit an off-window waypoint, reuse the rejected frame, then take a fresh screenshot and cancel a secondary drag during its initial hold. | Neither invalid request starts. Cancellation releases the secondary button at the origin with no drag motion. |
-
-### Dictation checks
-
-Use the [speech cases](dictation-cases.jsonl) in a disposable profile.
-Replay synthetic 16 kHz mono PCM16 audio with one model or language change
-at a time. Separate cold start from warm latency and device recordings from
-synthetic results. Check names, numbers, negation and mixed languages.
-Silence should leave the draft unchanged. Cancel during preview and check
-that late text cannot overwrite a draft. Test Watch and Mac insertion on
-real devices with disposable content.
+Validate platform integrations on the relevant device. Include permission
+denial, revocation, cancellation and recovery. Distinguish device recordings
+from synthetic input. Check the result at its destination, especially for
+pointer automation, dictation and notifications.
 
 ## Maintaining the guides
 
 Keep installation and navigation in the [README](../README.md). Give each
 workflow one home and link to it. Document decisions, permissions, recovery
 and examples that a reader cannot get from `--help` or a source file.
-Keep rollout plans, benchmark snapshots and live results in issues or PRs.
+Keep plans, implementation designs, benchmark snapshots and live results outside
+the repository. A principle guides tradeoffs across implementations. An invariant
+states what must hold. Put strategies, thresholds and call sequences in code and tests.
 
 When behavior changes, check labels and commands against the running client.
 Follow relative links, including section anchors, after moving content.
 Markdown under `src/` can be runtime input. Treat prompt edits as behavior
 changes and follow [live testing](#live-testing).
-
-## Platform settings
-
-Settings pages depend on the host and the client. `tests/test_linux_settings.py`
-runs the chat with a Linux host and a Linux client that has no device voices.
-Use the `linux` or `privacy` (macOS) value of the `launch_link` fixture to pin
-the host. `tests/js/desktop.test.cjs` covers Linux Electron switches and alerts.
-
-| Page | macOS host | Linux host |
-| --- | --- | --- |
-| Notifications | Desktop alerts, morning brief and check-ins | Desktop alerts, morning brief and check-ins |
-| Keyboard shortcuts (desktop) | ⌘ ⌃ ⌥ ⇧ key names | Ctrl, Alt, Shift and Super key names |
-| AI providers | Keychain | Secret Service keyring, with a fix when none is available |
-| Voice | System voices | Device voice is marked not installed without speech-dispatcher voices |
-| Personal data | Regional preferences, browser location, files, integrations and Apple Shortcuts | Regional preferences, browser location, files and integrations |
-| Computer Use | Shown | Hidden |
-| Permissions | Mac privacy controls | Microphone and supported desktop alerts |
-
-Before a release, run these checks on a Linux desktop. Automated tests cannot
-exercise them:
-
-1. Start the service, then open `reflexio-agent desktop` on GNOME (Wayland) and
-   on an X11 session. Send a test notification from **Settings → Notifications**
-   and click it to return to the chat.
-2. Set a dictation shortcut, switch to another app and press it. On Wayland,
-   approve the desktop's shortcut prompt first.
-3. With speech-dispatcher and espeak-ng installed, choose **Device voice** and
-   select **Preview voice**. Remove them and confirm the option is marked not installed.
-4. Lock GNOME Keyring, open **AI providers** and follow the hint. On a server
-   without a keyring, confirm `service start --session-key` works.
-5. Choose a notes folder with the native folder dialog, and dictate with a
-   USB or Bluetooth microphone.
 
 ## Interface locales
 
@@ -232,43 +163,14 @@ files alongside the normal files, verifying that the release asset digests match
 the local files. Keep the full ZIP and JSON feed for first updates, skipped
 versions and older clients. Do not include stale assets from earlier builds.
 
-The patch contains RXD1 followed by big-endian offset and length pairs.
-Offset 0xffffffff introduces literal bytes, otherwise copy from the base ZIP.
-Interrupted full downloads resume by byte range when supported. The partial
-file is keyed by the target SHA-256. Check both the complete digest and the
-embedded bundle version before serving the ZIP to Squirrel on a random
-loopback path. Native signature verification still applies. The cache
-keeps the installed ZIP and the target ZIP until the next preparation.
-A fresh installation needs a full transfer before incremental updates can work.
-If a patch is missing, corrupt or cannot be applied, the client uses the full ZIP.
-
 Upload the DMG, `Reflexio-Agent-<arch>.json` and `Reflexio-Agent-<arch>.zip`
 for each supported architecture (arm64 or x86_64) to a draft GitHub Release
 tagged `v<version>`. Publish it as latest only once the assets are ready. Never
 overwrite an existing version. To roll back, ship the fix with a higher version.
 
-The packaged app checks the public GitHub latest release endpoint, rejects
-downgrades and non-stable tags, and uses Electron's native macOS updater for
-Developer ID builds. Preview users get a link to the release instead. For a
-release smoke test, launch the prior signed build from Applications, check
-manually, inspect Release Notes, close the window and verify no download starts.
-Check again and choose Download Update. Hide and reopen progress. Verify
-a truncated download offers retry and an invalid patch falls back to a full ZIP.
-Repeat with automatic updates enabled. Confirm preparation finishes without
-quitting. Choose Later, reopen the panel, and try Restart Now during a turn.
-Expect a busy message, then a successful relaunch once the turn ends. Compare
-the installed build, profile marker and a fresh chat with the original.
-
-For timing, compare `last-update.json` under the Electron user data directory
-with the matching ShipIt log. The former contains local timestamps, version,
-bytes and stage offsets in milliseconds. Exclude time spent waiting for user
-confirmation or task completion. The automated staging tests require a single
-small patch on a shifted runtime fixture, byte identity and no repeat download.
-The packaged app keeps dependencies in the signed Python runtime and agent
-sources in Resources/agent. The optional installer adapter targets only the
-pinned Electron version. Revalidate the native probe on both Mac architectures
-before changing that pin. An incompatible probe retains standard scheduling.
-CLI-managed services remain independent and require their own upgrade.
+Exercise the update from the preceding signed release. Verify integrity,
+fallback to a full download, restart with work in progress and preservation
+of the profile. CLI installations need their own upgrade.
 
 ## Lean builds
 

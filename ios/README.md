@@ -137,17 +137,3 @@ Chat text is excluded. This does not relay every desktop notification.
 - Tap a web reference in a reply to open the system browser. Use desktop or web chat for snippet and task downloads.
 - All native imports are initiated on the phone. There is no background
   polling or agent-initiated access to phone records.
-
-## Device checks before merge
-
-Use a disposable server and test data. Verify an unrelated QR code stays in the scanner
-and confirming a matching code opens chat. Confirm a conversation
-appears on the computer too. Disconnect and reconnect. Scan an expired invitation and retry with a new QR code. Check that **+** on HTTP opens the system upload picker. Cancel and verify the draft is unchanged.
-
-On HTTPS, deny Calendar access and expect a permissions message. Enable it
-in Settings, preview a test event, cancel and check that the draft is unchanged.
-Repeat with an open reminder, steps, CSV and device info. Attach edited text
-and confirm the draft preserves typed text. A second import should leave the
-first in place. Remove it, take a photo and check its preview. Dictate a
-sentence, verify the transcript and play a reply on the speaker. Repeat in
-light and dark appearances.

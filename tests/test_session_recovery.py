@@ -142,12 +142,14 @@ def test_learning_command_reports_progress_before_reviewing_history(
 ):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
+    session.add("prior", "started", {})
     user = session.add("prior", "user", "I prefer spicy tofu soup.")
+    session.add("prior", "finished", "complete")
 
     def review(history, requests, catalog, *, offline, commit, on_write_error):
         assert commit == session.learning_commit
         assert session.events()[-1]["data"]["command"] == command
-        assert user in history
+        assert any(e["id"] == user["id"] and e["data"] == user["data"] for e in history)
         assert offline is (command == "/tune")
         return [{"skill": "soup", "removed": False, "change": "example-id"}]
 

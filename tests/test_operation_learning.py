@@ -297,3 +297,51 @@ def test_unsupported_role_does_not_block_repeated_command():
     ]
     (item,) = extract(rows, req, Catalog.load(), repeats=repeated)
     assert json.loads(show(item["proposal"]))["kind"] == "tools"
+
+
+@pytest.mark.parametrize("base", [None, "ls"])
+def test_operation_alias_cannot_rebase_after_external_edit(base):
+    path = target("tools", "count-files")
+    path.parent.mkdir(parents=True)
+    if base:
+        path.write_text(base)
+    rows, repeated = sample()
+    rows[0]["data"] = "Please update Count Files to count lines."
+    req = Mock(left=3)
+    catalog = Catalog.load()
+    path.write_text("pwd")
+    Catalog.load()
+    if base:
+        path.write_text(base)
+    else:
+        path.unlink()
+    Catalog.load()
+    req.ask.side_effect = [
+        {"changes": []},
+        {"changes": [candidate(name="Count Files", quote=rows[0]["data"], sources=["u1", "r1"])]},
+        {"keep": [0]},
+    ]
+    with pytest.raises(InvalidLearningResponse):
+        extract(rows, req, catalog, repeats=repeated)
+    assert not list(ops.pending())
+
+
+def test_extraction_workflow_update_must_preserve_checks():
+    rows, repeats = sample()
+    evidence = {r["id"]: r for r in rows}
+    quote = "Update verify-totals."
+    evidence["u"]["data"] = quote
+    path = target("workflows", "verify-totals")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(STEPS))
+    item = candidate(
+        name="verify-totals",
+        kind="workflows",
+        body=[STEPS[0], {**STEPS[1], "expect": {"valid": False}}],
+        sources=["u", "r1", "r2"],
+        quote=quote,
+    )
+    with pytest.raises(ValueError, match="retain the existing workflow checks"):
+        ops.stage(item, evidence, repeats, Catalog.load())
+    assert not list(ops.pending())
+    assert json.loads(path.read_text()) == STEPS

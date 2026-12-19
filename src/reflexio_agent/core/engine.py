@@ -10,7 +10,7 @@ from uuid import uuid4
 import httpx
 from filelock import Timeout
 
-from reflexio_agent import operation_learning, tuning, verified_learning
+from reflexio_agent import learning_evidence, operation_learning, verified_learning
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
@@ -31,7 +31,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
-from reflexio_agent.core.sessions import conversation_role
+from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -798,6 +798,9 @@ def run(
             session.write_draft(clean(text))
 
         def event(kind, data):
+            if kind in learning_evidence.USES:
+                stamps = learning_evidence.generations(kind, data, catalog)
+                return session.add(identity, kind, clean(data), generations=stamps)
             return session.add(
                 identity, kind, clean(data, checkpoint=kind == "workflow_checkpoint")
             )
@@ -933,7 +936,38 @@ def run(
                 except FileNotFoundError:
                     pass  # Conversation deleted while the job was running.
 
+            def review(events, *, automatic):
+                shared = capabilities.manage_tools and capabilities.chat_recall and not demo
+                with learning_evidence.review_pool(
+                    session,
+                    events,
+                    turn_started,
+                    shared=shared,
+                    active=identity if automatic else None,
+                ) as rows:
+                    return extract(
+                        rows,
+                        requests,
+                        Catalog.load() if automatic else catalog,
+                        offline=True,
+                        commit=session.learning_commit,
+                        **(
+                            dict(
+                                auto_session=session,
+                                turn_started=turn_started,
+                                turn_versions=started["components"],
+                                on_write_error=report_learning_error,
+                            )
+                            if automatic
+                            else dict(
+                                on_write_error=lambda reason: event("learning_warning", reason)
+                            )
+                        ),
+                    )
+
             def learn():
+                if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
+                    return
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.
@@ -956,7 +990,11 @@ def run(
                             turn_versions=started["components"],
                             turn_started=turn_started,
                         )
-                    except (InvalidLearningResponse, InvalidProviderReply) as exc:
+                    except (
+                        InvalidLearningResponse,
+                        InvalidProviderReply,
+                        learning_evidence.CapacityError,
+                    ) as exc:
                         # A malformed extraction must not swallow valid tuning feedback.
                         report_learning_error(str(exc))
                         ids = []
@@ -981,28 +1019,21 @@ def run(
                         capabilities.manage_tools
                         and requests.left
                         and not demo
-                        and any(e["kind"] in tuning.USES for e in history[-160:])
+                        and (
+                            capabilities.chat_recall
+                            or any(e["kind"] in learning_evidence.USES for e in history[-160:])
+                        )
                     ):
                         # Background jobs can run after another turn starts. Never take
                         # feedback or use receipts from beyond our own turn.
-                        tuned = extract(
-                            history + current,
-                            requests,
-                            Catalog.load(),
-                            offline=True,
-                            auto_session=session,
-                            commit=commit,
-                            turn_started=turn_started,
-                            turn_versions=started["components"],
-                            on_write_error=report_learning_error,
-                        )
+                        tuned = review(history + current, automatic=True)
                         if tuned:
                             record_learning(tuned)
                 except InterruptedError:
                     if learning_worker is None:
                         raise
                 except Exception as exc:
-                    if isinstance(exc, InvalidLearningResponse):
+                    if isinstance(exc, (InvalidLearningResponse, learning_evidence.CapacityError)):
                         reason = str(exc)
                     elif isinstance(exc, json.JSONDecodeError):
                         reason = "The model returned invalid JSON."
@@ -1058,7 +1089,9 @@ def run(
                 operation.set_attribute("reflexio.run.id", identity)
                 if operation.is_recording():
                     event("trace", format(operation.get_span_context().trace_id, "032x"))
-                if tune or extract_only:
+                if tune:
+                    record_learning(review(history, automatic=False))
+                elif extract_only:
                     record_learning(
                         extract(
                             history,

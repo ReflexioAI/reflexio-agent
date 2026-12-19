@@ -64,8 +64,6 @@ skipped. Reload to pick up external edits. Importing a copy creates no sync.
 Imported work defaults to **Me**. Assignments, start times, checklists and
 chat links live in [private profile state](configuration.md#profile-storage).
 
-[Paired task list](images/paired-tasks.png) · [Access disabled](images/paired-tasks-off.png)
-
 ## Notes
 
 On the host, open **Settings → Notes → Choose folder**. Select an existing
@@ -101,8 +99,6 @@ update in `Topics/`.
 Under **Settings → Notes**, automatic capture lets the provider review useful
 attachments after completed turns. Automatic updates also send the linked note
 and new turns. Updates append to preserve edits. Kimi Code skips both.
-
-[Ask Notes on desktop](images/notes-answer.png) · [Review on mobile](images/notes-review.png)
 
 ## Optional pages
 

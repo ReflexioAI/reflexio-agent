@@ -45,10 +45,6 @@ awake uses more battery. Reflexio cannot run during actual system sleep,
 wake a sleeping Mac, unlock it, answer approval prompts or extend job timeouts.
 A separate terminal CLI session does not trigger **While working**.
 
-![General settings on a Mac with While service runs selected](images/keep-awake.png)
-
-[View the narrow window layout](images/keep-awake-narrow.png)
-
 ### Permissions
 
 Use **Settings → Permissions** on the host to request or review access.
@@ -205,7 +201,7 @@ Previews never teach Reflexio new spellings.
 “ElevenLabs” when the recognizer returns “Eleven Labs”. It leaves uncertain
 sound-alikes alone. **Verbatim** still gives the recognizer vocabulary hints
 and skips the cleanup step. For hands-free
-conversation and screen sharing, see [Mac Companion](companion.md).
+conversation and screen sharing, see [Mac Companion](#mac-companion).
 
 ## Search
 
@@ -222,25 +218,6 @@ the host's `config.yaml` to disable the tool. This leaves saved memory and
 manual chat search available. The current conversation still provides
 [working context](configuration.md#working-context). Forgetting a memory leaves the original chat
 intact. Archive that chat to exclude it from future searches by the agent.
-
-### Desktop keyboard shortcuts
-
-In **Settings → Keyboard shortcuts**, search by action or key, or filter by Chats, Navigation or Voice. Select **+** to add another combination, the pencil to change one, or the trash icon to remove one. Press Escape to cancel recording. **Reset to default** restores the original binding for that action. Only dictation runs while another app is active.
-
-| Action | Mac | Windows and Linux |
-| --- | --- | --- |
-| New chat | ⌘N | Ctrl+N |
-| Focus message box | ⌘⇧O | Ctrl+Shift+O |
-| Attach a file | ⌘⇧U | Ctrl+Shift+U |
-| Find in this chat | ⌘F | Ctrl+F |
-| Open search | ⌘K | Ctrl+K |
-| Toggle sidebar | ⌘⇧S | Ctrl+Shift+S |
-| View all chats | ⌘⇧H | Ctrl+Shift+H |
-| Tasks | ⌘⇧T | Ctrl+Shift+T |
-| Open settings | ⌘, | Ctrl+, |
-| Dictate to Reflexio | ⌘⇧Space | Ctrl+Shift+Space |
-
-[Desktop shortcut editor](images/keyboard-shortcuts.png) · [Narrow window](images/keyboard-shortcuts-narrow.png)
 
 ## Attach files
 
@@ -270,24 +247,13 @@ Desktop and web chat can display visual answers composed directly by the model. 
 
 Static HTML and SVG illustrations open inline in completed replies. Choose **Back to code** to inspect or copy the source. If a document needs JavaScript, select **Preview** to run it in an isolated frame.
 
-[Desktop example](images/inline-preview.png) · [Narrow example](images/inline-preview-narrow.png)
-
-## Undo a skill change
-
-On the host or a connection with full workspace access, select **Undo** beside **Saved skill** or **Removed skill**. Reflexio restores the previous version, or removes a newly learned skill. If the skill has since changed, the newer version stays in place. The terminal continues to show the undo command.
-
-## Chat titles
-
-
-Reflexio displays a local excerpt until a title is available. Where supported,
-a separate provider request summarizes a short conversation excerpt. Kimi
-connections skip this step. Set `title_model` for a compatible custom endpoint.
-Renaming the conversation keeps your choice.
+Use [learning and recovery](learning.md#inspect-or-reverse-a-change) to inspect
+what the agent retained or undo a change.
 
 ## Use a website
 
 For signed-in tabs, see [Connect Chrome](tools-and-memory.md#browser-access).
-For Gmail searches and draft cards, see [Gmail in chat](gmail.md).
+For Gmail searches and draft cards, see [Gmail in chat](#gmail).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
@@ -296,23 +262,6 @@ Ask in desktop or web chat, for example, “Open the store, add spring water to 
 This works with a background tab even while the Mac is locked. It does not grant access to other sites, the desktop or signed-in Chrome. New sites still require host approval. Use a trusted network (HTTP sends images and gestures unencrypted). Keep passwords and sign-in on the host. Live frames stay out of chat history, but the agent sees the normal screenshot and page text after Resume. Some third-party challenges may not load under the network restrictions.
 
 In isolated browsing mode on a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
-
-### Watch a task in chat
-
-While Reflexio works, select the thumbnail above the message box to enlarge the
-latest snapshot. The viewer updates after supported actions. Press Escape or
-select × to return to chat. The viewer is read-only and closes when the turn
-ends or control passes to you.
-
-- The isolated browser reuses its existing tool screenshots. Normal browser
-  artifacts keep their existing retention policy.
-- Paired Chrome shows the task tab on the host only. Pages with embedded frames,
-  pages changing during capture, and oversized captures can skip the preview.
-- On Mac, turn on **Settings → Computer Use → Show window previews** for
-  supported actions. Previews are off by default. They require Screen
-  Recording permission and a visible, uniquely identifiable window.
-  An explicit screenshot request still shares the screenshot with the model.
-  Extra preview images stay in memory on the host and are discarded at turn end.
 
 ## Personal data
 
@@ -446,3 +395,77 @@ for this tool in Activity and removes its temporary files. Chat messages,
 replies and information learned from them may persist and be available to
 paired clients. These settings govern the personal data tool. Notes, Tasks,
 terminal commands, browser access and app launching have separate controls.
+
+
+## Gmail
+
+Ask for a search or a proposed reply in a local chat. Review the account,
+query, recipient and quoted thread. Edit the proposal before confirming.
+A change to the subject or recipient can start a separate thread.
+
+### Connect one account
+
+On the Mac or Linux computer running the service, install [gogcli](https://github.com/openclaw/gogcli)
+and follow its Google OAuth desktop client setup for the Gmail API. Reflexio uses
+the host's existing login. On a first setup run
+
+```sh
+gog auth credentials /path/to/desktop-client.json
+gog auth add you@example.com --services gmail --gmail-scope readonly --extra-scopes=https://www.googleapis.com/auth/gmail.send
+gog auth list
+```
+
+Keep any previously authorized services in the list when reconnecting, for
+example `--services gmail,calendar`. Review Google's consent screen. Keep your
+account files out of chat. This integration requires exactly one Gmail-enabled
+gog account, host tools enabled and local desktop or web chat. It handles plain
+text and one recipient. It does not download attachments, create Gmail drafts,
+or implement multi-recipient, scheduled or automatic sending.
+
+### Privacy and delivery
+
+- Read access applies to the displayed Gmail account and survives restarts.
+  A new or branched chat needs its own approval unless you chose all sessions.
+  Deleting a chat clears its session approval. To ask again for an account,
+  open **Settings → Personal data → Gmail read access** and choose **Revoke access**.
+  This clears all saved approvals for that account. Sending always requires confirmation.
+- Narrow the query to find older messages. The model receives excerpts. Replies, draft proposals and
+  submitted fields can appear in shared chat history.
+- Manual edits stay in the current tab and may disappear when it closes.
+  Check the final fields before confirming. Only the local user can submit
+  a card. The service records the attempt before contacting Gmail.
+- **If delivery is unclear, check Sent before composing another message.**
+  Repeating a send can create a duplicate.
+
+## Mac Companion
+
+On the Mac running the service, allow microphone access. Select **Companion**
+or press **⌘⇧J** for the current conversation. Press **⌘⇧K** for a new voice
+chat. A pause can submit speech.
+Click the message box to switch to typing. Ending voice stops listening
+and playback. Use Stop to interrupt work already in progress.
+
+Open **Search → Floating chat** to type or dictate without sharing a window.
+Send a cropped selection for a single question. For ongoing context,
+choose a specific window and confirm its title before sharing.
+
+### Use the mouse and keyboard
+
+Ask for the app, the result and a way to verify it. Keep the target
+visible and the intended field focused. Accessibility allows input.
+Screen Recording allows visual inspection. Take over to interrupt an
+action. Check the destination before repeating an uncertain click or drop.
+
+### What gets shared
+
+Audio is transcribed locally. Transcripts and the contents of inspected
+windows can reach the configured model. A sent selection becomes an
+attachment and may be used again in that conversation. Live views are
+transient, but model replies and tool results can retain details from them.
+Pause sharing before displaying private information. Review the window
+again before resuming. Stopping cannot recall an image already sent.
+
+Voice control of a self-addressed draft in a signed-in Gmail tab uses
+Chrome access. It can replace the body and signature. Verify the draft
+before giving a separate send instruction. Ending voice leaves the draft
+in Gmail.

@@ -23,6 +23,8 @@ DRAFT_FILE = "partial.txt"
 TITLE_FILE = "title.txt"
 RUN_COMPLETE = "complete"
 CORRECTION = "\n\nUser correction: "
+# Older journals store the task envelope in a user event alongside imported data.
+TASK_ENVELOPE = "Carry out this delegated task in your workspace. Report the result and evidence. "
 
 
 def conversation_role(event):
@@ -71,7 +73,7 @@ class Session:
             data = self.log.read_bytes()
             return [json.loads(line) for line in data.split(b"\n")[:-1]]
 
-    def add(self, run: str, kind: str, data):
+    def add(self, run: str, kind: str, data, *, generations=None):
         with self.writer:
             events = self.events()
             item = dict(
@@ -83,6 +85,8 @@ class Session:
                 data=data,
                 time=time.time(),
             )
+            if generations:
+                item["generations"] = generations
             with self.log.open("ab+") as stream:
                 stream.seek(0)
                 existing = stream.read()

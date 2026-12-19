@@ -18,6 +18,50 @@ class InvalidProviderReply(ValueError):
     pass
 
 
+def _learning_format(shape):
+    """Constrain local generation without trusting a syntactically valid answer."""
+    field = "changes"
+    item: dict = {"type": "integer"}
+    if shape == "review":
+        field = "keep"
+    else:
+        fields: dict = {key: {"type": "string"} for key in ("kind", "name", "quote")}
+        fields["sources"] = {"type": "array", "items": {"type": "string"}}
+        if shape == "edits":
+            fields["edits"] = {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"old": {"type": "string"}, "new": {"type": "string"}},
+                    "required": ["old", "new"],
+                },
+            }
+        elif shape == "steps":
+            fields["body"] = {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"code": {"type": "string"}, "expect": {"type": "object"}},
+                    "required": ["code", "expect"],
+                },
+            }
+        else:
+            fields["body"] = {"type": ["string", "null"]}
+        item = {
+            "type": "object",
+            "properties": fields,
+            "required": list(fields),
+            "additionalProperties": False,
+        }
+    schema = {
+        "type": "object",
+        "properties": {field: {"type": "array", "items": item}},
+        "required": [field],
+        "additionalProperties": False,
+    }
+    return {"type": "json_schema", "json_schema": {"name": "learning", "schema": schema}}
+
+
 class Requests:
     def __init__(
         self,
@@ -102,9 +146,9 @@ class Requests:
                 raise InvalidProviderReply("The title uses a different writing system.")
         return title
 
-    def ask(self, messages, purpose, *, model=None):
+    def ask(self, messages, purpose, *, model=None, shape=None):
         try:
-            return self._ask_once(messages, purpose, model=model)
+            return self._ask_once(messages, purpose, model=model, shape=shape)
         except InvalidProviderReply:
             if purpose != "chat" or not self.left:
                 raise
@@ -128,7 +172,9 @@ class Requests:
             model=model,
         )
 
-    def _ask_once(self, messages, purpose, *, model=None):
+    def _ask_once(self, messages, purpose, *, model=None, shape=None):
+        from reflexio_agent.context.budget import LEARNING, Budget, CapacityError, check_request
+
         self.check()
         if self.left <= 0:
             raise RuntimeError("Request budget exhausted")
@@ -146,9 +192,13 @@ class Requests:
                     ),
                 },
             ]
-        self.left -= 1
-        self.event("request", {"purpose": purpose, "remaining": self.left})
+
+        def charge():
+            self.left -= 1
+            self.event("request", {"purpose": purpose, "remaining": self.left})
+
         if self.demo:
+            charge()
             if purpose in {"extract", "tune"}:
                 return {"changes": []}
             return {"reply": "Offline demo: " + str(messages[-1]["content"])[:300]}
@@ -174,7 +224,9 @@ class Requests:
                 "effort", "medium" if self.config["provider"] in PROVIDERS else "default"
             )
         )
-        if purpose == "search_rewrite" and "low" in MODELS[self.config["provider"]].get(model, ()):
+        if (purpose in LEARNING or purpose == "search_rewrite") and "low" in MODELS.get(
+            self.config["provider"], {}
+        ).get(model, ()):
             effort = "low"
         provider = self.config["provider"]
         if provider in PROVIDERS:
@@ -208,10 +260,22 @@ class Requests:
             if effort != "default":
                 payload["reasoning_effort"] = effort
         if purpose == "chat" and not plan:
-            from reflexio_agent.context.budget import Budget
-
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
+        if purpose != "chat":
+            if (
+                endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
+                and purpose in LEARNING
+            ):
+                if model.startswith("qwen3:"):
+                    payload["reasoning_effort"] = "none"
+                if purpose in {"tune", "extract", "capability_review"}:
+                    payload["response_format"] = _learning_format(
+                        "review" if purpose == "capability_review" else shape
+                    )
+                    payload["temperature"] = 0
+            check_request({**self.config, "model": model}, messages, purpose, payload, self.event)
+        charge()
         with span(self.config["otlp_endpoint"], "model.request") as operation:
             operation.set_attribute("gen_ai.request.model", model)
             if purpose == "session_note":
@@ -230,8 +294,18 @@ class Requests:
                 provider_usage.record(
                     self.usage_connection, observed, limits, accepted=plan and response.is_success
                 )
-                if purpose == "chat" and response.status_code in (400, 413, 422):
+                if response.status_code in (400, 413, 422):
                     response.read()
+                    if purpose in LEARNING and any(
+                        word in response.text.lower()
+                        for word in (
+                            "context_length_exceeded",
+                            "maximum context length",
+                            "context window",
+                            "prompt is too long",
+                        )
+                    ):
+                        raise CapacityError("provider input limit")
                 response.raise_for_status()
                 counts = {}
                 reasoning = ""
@@ -239,12 +313,15 @@ class Requests:
                 last_update = 0
                 completed = False
                 claude_stop = None
+                finish = None
+                done = False
                 for line in response.iter_lines():
                     self.check()
                     if not line.startswith("data:"):
                         continue
                     value = line[5:].strip()
                     if value == "[DONE]":
+                        done = True
                         break
                     try:
                         data = json.loads(value)
@@ -261,13 +338,24 @@ class Requests:
                             self.usage_connection, time.time(), provider_usage.stream_limits(data)
                         )
                         continue
+                    if purpose in LEARNING:
+                        stop = data.get("delta", {}).get("stop_reason") if claude else None
+                        if stop == "max_tokens":
+                            raise CapacityError("generation limit")
+                        if stop == "model_context_window_exceeded":
+                            raise CapacityError("provider input limit")
+                        if data.get("type") == "response.incomplete":
+                            details = data.get("response", {}).get("incomplete_details") or {}
+                            if details.get("reason") == "max_output_tokens":
+                                raise CapacityError("generation limit")
+                            raise CapacityError("incomplete generation")
                     if claude:
                         delta, usage = anthropic.chunk(data)
                         content += delta
                         if data["type"] == "message_delta":
                             claude_stop = data["delta"].get("stop_reason")
                         completed = data["type"] == "message_stop" and (
-                            purpose not in {"host_review", "search_rewrite"}
+                            purpose not in {"host_review", "search_rewrite", *LEARNING}
                             or claude_stop == "end_turn"
                         )
                     elif responses_api:
@@ -281,9 +369,18 @@ class Requests:
                                 reasoning += choice["delta"].get("reasoning_content") or ""
                             content += choice["delta"].get("content") or ""
                             if choice.get("finish_reason") is not None:
-                                completed = choice["finish_reason"] == "stop"
+                                finish = choice["finish_reason"]
+                                completed = finish == "stop"
                     if usage:
                         reported = {k: v for k, v in usage.items() if type(v) is int and v >= 0}
+                        details = usage.get("completion_tokens_details") or usage.get(
+                            "output_tokens_details"
+                        )
+                        if (
+                            isinstance(details, dict)
+                            and type(details.get("reasoning_tokens")) is int
+                        ):
+                            reported["reasoning_tokens"] = details["reasoning_tokens"]
                         self.event("usage", reported)
                         cached = usage.get("prompt_tokens_details") or usage.get(
                             "input_tokens_details"
@@ -313,6 +410,13 @@ class Requests:
                         if isinstance(partial, dict) and isinstance(partial.get("reply"), str):
                             self.preview(partial["reply"])
                             last_update = time.monotonic()
+                if purpose in LEARNING and not completed:
+                    # Some compatible streams report only [DONE]. Never accept explicit
+                    # truncation, even when the visible prefix happens to be valid JSON.
+                    if finish is not None or not done or claude or responses_api:
+                        raise CapacityError(
+                            "generation limit" if finish == "length" else "incomplete response"
+                        )
                 if (
                     claude
                     or responses_api
