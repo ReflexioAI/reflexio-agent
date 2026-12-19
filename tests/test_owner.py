@@ -206,6 +206,19 @@ def test_native_owner(tmp_path, monkeypatch):
         expect(create).to_be_enabled()
         expect(host.get_by_role("button", name="Use browser")).to_be_visible()
         assert len(browser.contexts[0].pages) == 1
+        # Browser fallback must not open competing setup tabs or race a retry.
+        assert host.get_by_role("button", name="Use browser").evaluate("""button => {
+          window.opens = 0;
+          window.open = () => {
+            window.opens++;
+            return {location:{replace:() => {}},close:() => {}};
+          };
+          button.click();
+          button.click();
+          return button.disabled && document.querySelector("#ownerDevices button").disabled;
+        }""")
+        expect(create).to_be_enabled()
+        assert host.evaluate("window.opens") == 1
         old = host.evaluate("window.creation.challenge")
         create.click()
         host.wait_for_function("old => window.creation.challenge !== old", arg=old, timeout=5000)
@@ -223,13 +236,23 @@ def test_native_owner(tmp_path, monkeypatch):
         })).toJSON()""",
             host.evaluate("window.creation"),
         )
+        assert host.evaluate(
+            """async challenge => {
+          try { await post("/owner/native", {challenge, response:{}}); return false; }
+          catch { return true; }
+        }""",
+            old,
+        )
         host.evaluate("result => window.complete(result)", response)
         expect(host.locator("#deviceListHint")).to_contain_text("Passkey ready")
         expect(create).to_have_count(0)
         expect(host.locator("#ownerDevices")).to_be_empty()
         assert host.evaluate(
             """async response => {
-          try { await post("/owner/native", {response}); return false; }
+          try {
+            await post("/owner/native", {challenge:window.creation.challenge, response});
+            return false;
+          }
           catch { return true; }
         }""",
             response,

@@ -113,7 +113,8 @@ choose **Use browser**. Other desktop builds keep browser setup. A custom
 origin uses its own browser flow.
 
 Only the authenticated local host starts and completes native enrollment.
-The sandboxed view loads an empty HTTPS document on the owner listener.
+The sandboxed view serves a fixed HTTPS document from memory in a private
+session. It never loads scripts or content from the relay.
 It receives public registration options without a setup ticket, desktop
 bridge or chat session. Apple supplies the portless origin
 `https://relay.reflexio.ai`. Verify that exact origin only for the native

@@ -73,6 +73,7 @@ async function start(url, { platform = "linux", reflexioLauncher, failWindow = f
       this.focus = mock.fn();
       this.send = mock.fn();
       this.mainFrame = {};
+      this.session = {protocol:{handle:mock.fn()}};
       this.insertCSS = mock.fn(async () => "blur-key");
       this.removeInsertedCSS = mock.fn();
       this.isDestroyed = () => Boolean(this.destroyed);
@@ -750,11 +751,15 @@ test("native enrollment is limited to the Mac host and uses an isolated origin",
   const view = views[0];
   assert.equal(view.options.webPreferences.preload,undefined);
   assert.equal(view.options.webPreferences.sandbox,true);
-  assert.equal(view.webContents.getURL(),"https://relay.reflexio.ai:9443/owner/register");
+  assert.equal(view.webContents.getURL(),"https://relay.reflexio.ai/owner/register");
   assert.equal(view.webContents.openWindow({}).action,"deny");
   view.webContents.executeJavaScript = mock.fn(async () => ({id:"credential"}));
   assert.equal(await create(event, options),null);
   assert.deepEqual(await result,{id:"credential"});
+  const [scheme, serve] = view.webContents.session.protocol.handle.mock.calls[0].arguments;
+  assert.equal(scheme,"https");
+  assert.equal(serve({url:"https://other.example"}).type,"error");
+  assert.equal(serve({url:view.webContents.getURL()}).headers.get("Content-Security-Policy"),"default-src 'none'");
   assert.equal(view.webContents.executeJavaScript.mock.calls[0].arguments[1],true);
   assert.ok(view.webContents.isDestroyed());
   assert.equal(await create(event,options),null);

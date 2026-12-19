@@ -146,9 +146,14 @@ class Owner:
                 )
                 self.deadline = time.monotonic() + 120
                 return dict(options)
-            state, self.native_state = self.native_state, None
-            if not state or time.monotonic() >= self.deadline:
+            state = self.native_state
+            if (
+                not state
+                or args.get("challenge") != state["challenge"]
+                or time.monotonic() >= self.deadline
+            ):
                 raise ValueError
+            self.native_state = None
             credential = server.register_complete(state, args["response"]).credential_data
             if credential is None:
                 raise ValueError

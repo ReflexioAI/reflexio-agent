@@ -395,7 +395,7 @@ app.whenReady().then(async () => {
   }
   win.webContents.on("did-navigate", clearDictationShortcut);
   if (passkeys) {
-    let enrolling = false;
+    let enrolling = false, registrationProtocol;
     ipcMain.handle("reflexio:passkey", async (event, options) => {
       if (enrolling || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
           !isLocalChat(event.senderFrame.url) || options?.rp?.id !== "relay.reflexio.ai") return null;
@@ -405,10 +405,21 @@ app.whenReady().then(async () => {
         sandbox: true, contextIsolation: true, nodeIntegration: false, partition: "reflexio-passkey",
       }});
       const contents = view.webContents;
-      const page = "https://relay.reflexio.ai:9443/owner/register";
+      const page = "https://relay.reflexio.ai/owner/register";
       enrolling = true;
       let timer;
       try {
+        // Intercept only this isolated in-memory session. No remote page,
+        // even with a valid TLS certificate, may supply registration scripts.
+        const protocol = contents.session.protocol;
+        if (registrationProtocol !== protocol) {
+          protocol.handle("https", request => request.url === page
+            ? new Response("<!doctype html><title>Reflexio</title>", {headers: {
+              "Content-Type":"text/html", "Content-Security-Policy":"default-src 'none'",
+            }})
+            : Response.error());
+          registrationProtocol = protocol;
+        }
         contents.setWindowOpenHandler(() => ({action:"deny"}));
         contents.on("will-redirect", event => event.preventDefault());
         contents.on("will-navigate", event => event.preventDefault());

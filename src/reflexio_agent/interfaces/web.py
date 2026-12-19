@@ -552,8 +552,6 @@ def serve(
             if not self.allowed():
                 return self.reply(403, {})
             path = urlsplit(self.path).path
-            if self.remote and path == "/owner/register":
-                return self.reply(200, b"<!doctype html><title>Reflexio</title>", "text/html")
             if self.remote and path in {"/owner", "/pair", "/owner.js"}:
                 if path == "/owner.js":
                     return self.reply(200, (ui / "owner.js").read_bytes(), "text/javascript")
