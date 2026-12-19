@@ -3,9 +3,15 @@ from pathlib import Path
 
 import yaml
 
+_FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", re.S)
+
+
+def instructions(body):
+    return _FRONTMATTER.sub("", body)
+
 
 def metadata(name, body):
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", body, re.S)
+    match = _FRONTMATTER.match(body)
     try:
         meta = yaml.safe_load(match[1]) if match else None
     except yaml.YAMLError as exc:
@@ -20,7 +26,7 @@ def metadata(name, body):
 
 def is_rule(body):
     """Whether a skill declares itself a standing behavior rule."""
-    match = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", body, re.S)
+    match = _FRONTMATTER.match(body)
     try:
         meta = yaml.safe_load(match[1]) if match else None
     except yaml.YAMLError:

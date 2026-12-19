@@ -16,12 +16,12 @@ from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.context import Catalog
+from reflexio_agent.context import Catalog, fit, interleave, named
 from reflexio_agent.context.builder import Background, Builder
 from reflexio_agent.context.compact import History, encode
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
-from reflexio_agent.context.search import search_catalog
+from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.conversation_learning import (
     InvalidLearningResponse,
     extract,
@@ -35,7 +35,7 @@ from reflexio_agent.core.sessions import conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
-from reflexio_agent.skills import is_rule, resource
+from reflexio_agent.skills import instructions, resource
 from reflexio_agent.subagents import assignment, library, plan
 from reflexio_agent.tools import (
     computer,
@@ -355,6 +355,8 @@ class Environment:
         if tool == "search_chats" and self.capabilities.chat_recall and not self.depth:
             return related(self.session, args["query"], args.get("scope", "all"))
         if tool == "search":
+            if args.get("kind") == "subagents":
+                return self.catalog.roles(args["query"], search=True)
             return search_catalog(self.catalog, self.requests, args["query"])
         if tool == "read":
             entry = target(args["kind"], args["name"])
@@ -662,14 +664,6 @@ def _invoke(env, task, context):
         messages.append({"role": "user", "content": "Tool observation: " + encode([observation])})
 
 
-def _rules(catalog):
-    return [
-        name
-        for kind, name in catalog.entries
-        if kind == "skills" and is_rule(catalog.entries[kind, name])
-    ]
-
-
 def select_rules(catalog, budget=12000):
     """Rule skills that fit the shared budget, as (name, entry text) pairs.
 
@@ -677,10 +671,8 @@ def select_rules(catalog, budget=12000):
     room remains, so one long rule cannot keep later rules out of the prompt.
     """
     rules = []
-    for name in _rules(catalog):
-        body = re.sub(
-            r"\A---\r?\n.*?\r?\n---\r?\n?", "", catalog.entries["skills", name], flags=re.S
-        )
+    for name in catalog.rule_names:
+        body = instructions(catalog.entries["skills", name])
         description = " ".join(catalog.descriptions["skills", name].split())
         rules.append((name, f"skills/{name}: {description}", body.strip()))
     selected, used = [], 0
@@ -700,28 +692,50 @@ def standing_rules(catalog, budget=12000):
     """Rule skills with their instruction bodies; the model receives exactly these."""
     selected = select_rules(catalog, budget)
     lines = [entry for _, entry in selected]
-    if omitted := len(_rules(catalog)) - len(selected):
+    if omitted := len(catalog.rule_names) - len(selected):
         lines.append(f"{omitted} more standing rules; use search to find them.")
     return "\n".join(lines)
 
 
-def installed_skills(catalog, budget=8000):
-    """List procedure skills on whole lines within the budget; rules come via invoke()."""
-    rules = set(_rules(catalog))
-    lines = [
-        f"skills/{name}: {' '.join(catalog.descriptions[kind, name].split())[:300]}"
-        for kind, name in catalog.entries
-        if kind == "skills" and name not in rules
+def installed_skills(catalog, budget=8000, *, matches=None):
+    """Offer procedures by intent. Standing rules have their own instruction budget."""
+    rules = set(catalog.rule_names)
+    descriptions = {
+        key: " ".join(catalog.descriptions[key].split())
+        for key in catalog.entries
+        if key[0] == "skills" and key[1] not in rules
+    }
+    lines = {key: f"skills/{key[1]}: {desc[:300]}" for key, desc in descriptions.items()}
+    # Reuse the single hybrid search. Do not send the matching instruction body until read.
+    keys = [row[:2] for row in matches or () if row[:2] in lines]
+    if matches is None or sum(len(line) + 1 for line in lines.values()) <= budget + 1:
+        keys = list(dict.fromkeys([*keys, *lines]))
+    text = fit((lines[key] for key in keys), budget)
+    if omitted := len(lines) - len(text.splitlines()):
+        return (text + f"\n{omitted} more installed skills; use search to find them.").strip()
+    return text
+
+
+def resources(catalog, temporary, query, matches):
+    """Give every kind a chance before a smaller model's final token cutoff."""
+    groups = [
+        installed_skills(catalog, matches=matches).splitlines(),
+        reusable.context(catalog.entries, temporary, query).splitlines(),
+        catalog.roles(query).splitlines(),
     ]
-    listed = []
-    for line in lines:
-        if sum(len(entry) + 1 for entry in listed) + len(line) > budget:
-            listed.append(
-                f"{len(lines) - len(listed)} more installed skills; use search to find them."
-            )
-            break
-        listed.append(line)
-    return "\n".join(listed)
+    lines = interleave(*groups)
+    if not lines:
+        return ""
+    names = named(query)
+    lines.sort(
+        key=lambda line: re.split(r"[:( ]", line.partition("/")[2], maxsplit=1)[0] not in names
+    )
+    return "\n".join(
+        [
+            "Available resources (skills via read, tools via run_tool, workflows via workflow):",
+            *lines,
+        ]
+    )
 
 
 def run(
@@ -900,7 +914,7 @@ def run(
                     # Tell the user when the rule budget leaves an installed rule unsent.
                     current = Catalog.load(("skills",))
                     sent = {name for name, _ in select_rules(current)}
-                    if left := [name for name in _rules(current) if name not in sent]:
+                    if left := [name for name in current.rule_names if name not in sent]:
                         event(
                             "learning_warning",
                             "These standing rules no longer fit the prompt and will not apply: "
@@ -1129,28 +1143,19 @@ def run(
                         attachment=attachment,
                         vault_root=vault_root,
                     )
+                    matches = match_catalog(
+                        catalog,
+                        requests,
+                        message,
+                        [(conversation_role(e), e["data"]) for e in recent],
+                    )
                     output = invoke(
                         env,
                         message,
                         Background(
                             history=History(prior, message, document_run, prior_question),
-                            knowledge=search_catalog(
-                                catalog,
-                                requests,
-                                message,
-                                [(conversation_role(e), e["data"]) for e in recent],
-                            ),
-                            resources="\nInstalled skills (read one before following its steps):\n"
-                            + installed_skills(catalog)
-                            + "\nAvailable tools and workflows (search more with list_tools):\n"
-                            + reusable.context(catalog.entries, env.temporary_tools, message)
-                            + "\nInstalled specialists:\n"
-                            + "\n".join(
-                                f"subagents/{n} — "
-                                + body.split("## Specialist memory")[0].strip()[:120]
-                                for (k, n), body in sorted(catalog.entries.items())
-                                if k == "subagents"
-                            )[:3000],
+                            knowledge=catalog.facts(matches),
+                            resources=resources(catalog, env.temporary_tools, message, matches),
                             selected=skill_context,
                             document="Earlier attached document:\n" + prior_document
                             if prior_document

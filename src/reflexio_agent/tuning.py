@@ -56,7 +56,7 @@ def targets(evidence, catalog, automatic):
     if not automatic:
         # A direct /tune can correct a memory without an intervening read.
         notes = {k: b for k, b in catalog.entries.items() if k[0] == "memory"}
-        for kind, name, _ in Catalog.rank(notes, " ".join(e["data"] for e in feedback)[:6000]):
+        for kind, name, _ in Catalog.select(notes, " ".join(e["data"] for e in feedback)[:6000]):
             selected.setdefault((kind, name), [])
     return selected
 

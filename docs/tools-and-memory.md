@@ -219,6 +219,21 @@ lives in `.internal/history/memory/<name>/`. Removing a memory leaves the
 Give feedback after using a skill, then run `/tune` to revise it. Concurrent
 edits invalidate stale proposals. Keep sensitive inputs out of reusable content.
 
+### Finding a saved capability
+
+Describe the result you want. For example, “Which workflow can flag invoice
+discrepancies?” can find an instruction workflow named `month-end-close`.
+Mention a name directly to prioritize it. A chat can draw on several types
+of saved information at once. A description in the prompt only means that
+something is available. Check the actual result before relying on it.
+
+For a saved workflow, start the first instruction or the first Python step
+with a line like `# Description: Compare invoice totals with purchase orders`.
+The first 160 characters after the prefix can appear in chat context. Keep
+private data out of this line. Local keyword search also checks instruction
+text or the names of expected result fields. It never runs a workflow to
+discover it. Existing workflow files work without edits.
+
 ### Multilingual memory search
 
 Keyword search includes a Unicode fallback for text such as Chinese and Japanese.

@@ -121,7 +121,9 @@ can still exist in history. Check mutable facts in Tasks or Notes. Control
 | A turn seems to miss evidence | On the host enable **Settings → General → Context diagnostics**, reproduce the issue, then run `reflexio-agent context SESSION_ID`. Compare estimated pressure and selected sources with reported usage. |
 
 Diagnostics are off by default. They record metadata such as component names
-and message IDs in the local journal. Turning them off leaves existing records.
+and message IDs in the local journal. In a chat context record, `catalog` lists
+memory matches and `discovery` lists resource previews that fit the prompt.
+An item can appear without being used. Turning diagnostics off leaves existing records.
 
 ## Profile storage
 

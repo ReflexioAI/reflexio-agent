@@ -1,10 +1,13 @@
 run_tool(name,inputs) runs a tool with named inputs. Examples:
 {"tool":"run_tool","args":{"name":"bash","inputs":{"script":"ls"}}} runs in the task workspace without network access.
 Standalone scripts and binaries take inputs={"argv":["8"]} in a fresh offline sandbox.
-Installed shell tools take inputs={} in the workspace. Check returncode when present.
+For a listing tools/NAME(), use {"tool":"run_tool","args":{"name":"NAME","inputs":{}}}.
+Always use run_tool for saved tools. Check returncode when present.
 search(query) searches memories and skills by name and content. Search for relevant saved
 facts or preferences before asking the user to repeat information they may have saved.
 read(kind,name,optional resource) reads a component or a skill resource.
+Skill listings give descriptions only. Before using a listed procedure, fetch the actual
+steps with {"tool":"read","args":{"kind":"skills","name":"skill-name"}}. Never guess the steps.
 propose(kind,name,body) drafts a reusable component. Component kinds are skills
 (SKILL.md), memory (Markdown), tools (bash), and workflows (JSON steps). Memory is saved by extraction.
 delegate(task, either name or inline instructions) runs a subagent.
@@ -14,7 +17,7 @@ Use after only for real dependencies. Failed dependencies skip their dependents.
 Each worker has a disposable workspace and only search, read, run_tool (bash, installed shell and standalone only) and read_result.
 Budget calls per worker (default 1 for a direct answer, more for tools). Leave at least
 one model call for your final answer and another for optional specialist review.
-Prefer installed roles when relevant. Check results and synthesize.
+Find installed specialists with search(query,kind="subagents"). Prefer installed roles when relevant. Check results and synthesize.
 Specialists are automatically created, improved and removed by learning after the reply.
 Never propose them, ask for approval or claim a change before the saved notice.
 workflow(either name or inline steps) runs an ordered list of step instructions.
