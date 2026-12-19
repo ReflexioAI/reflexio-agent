@@ -206,6 +206,19 @@ def test_native_owner(tmp_path, monkeypatch):
         expect(create).to_be_enabled()
         expect(host.get_by_role("button", name="Use browser")).to_be_visible()
         assert len(browser.contexts[0].pages) == 1
+        host.route("**/sharing", lambda route: route.fulfill(status=503, json={}))
+        host.locator("#devicesNav").click()
+        expect(host.locator("#deviceRefreshError")).to_be_visible()
+        host.unroute("**/sharing")
+        host.locator("#devicesNav").click()
+        expect(host.locator("#deviceRefreshError")).to_be_hidden()
+        host.route("**/owner/setup", lambda route: route.fulfill(status=503, json={}))
+        fallback = host.get_by_role("button", name="Use browser")
+        host.evaluate("window.open = () => ({close:() => {}})")
+        fallback.click()
+        expect(host.locator("#devicesStatus")).to_contain_text("Could not update devices")
+        expect(fallback).to_be_enabled()
+        host.unroute("**/owner/setup")
         # Browser fallback must not open competing setup tabs or race a retry.
         assert host.get_by_role("button", name="Use browser").evaluate("""button => {
           window.opens = 0;
@@ -245,6 +258,7 @@ def test_native_owner(tmp_path, monkeypatch):
         )
         host.evaluate("result => window.complete(result)", response)
         expect(host.locator("#deviceListHint")).to_contain_text("Passkey ready")
+        expect(host.locator("#deviceListHint")).to_contain_text(origin + "/owner")
         expect(create).to_have_count(0)
         expect(host.locator("#ownerDevices")).to_be_empty()
         assert host.evaluate(

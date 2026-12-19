@@ -861,9 +861,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
+    const refreshError = el("#deviceRefreshError");
     let ownerMode = false;
     let renderedOwner = "", ownerRevision = 0;
     function renderOwner(state) {
+      refreshError.hidden = true;
       ownerMode = true;
       el("#externalService").hidden = el("#networkSharing").hidden = true;
       el("#deviceList").hidden = true;
@@ -872,6 +874,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       intro.textContent = localize(state.unavailable ? "Remote access unavailable. Check the relay configuration and restart Reflexio."
         : state.registered ? "Passkey ready. Sign in with your passkey on another device."
         : "Create a passkey to connect from your other devices.");
+      if (state.registered) intro.append(node("br"), state.origin + "/owner");
       const snapshot = JSON.stringify([state, document.documentElement.lang]);
       if (snapshot === renderedOwner) return;
       renderedOwner = snapshot;
@@ -891,7 +894,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           button.setAttribute("aria-busy","true");
           devicesStatus.textContent = "";
           try { await perform(button); }
-          catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
+          catch {
+            if (button.isConnected) devicesStatus.textContent = localize("Could not update devices. Try again.");
+          }
           finally {
             button.disabled = false;
             button.removeAttribute("aria-busy");
@@ -919,16 +924,17 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             ownerRevision++;
             renderOwner(registered);
           } catch {
-            devicesStatus.textContent = localize("Passkey setup didn’t finish.");
+            if (!button.isConnected) return;
+            const message = node("span",localize("Passkey setup didn’t finish."));
             const fallback = node("button",localize("Use browser"));
             fallback.onclick = async () => {
               if (button.disabled || fallback.disabled) return;
               button.disabled = fallback.disabled = true;
               try { await browserSetup(); }
-              catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
+              catch { message.textContent = localize("Could not update devices. Try again."); }
               finally { button.disabled = fallback.disabled = false; }
             };
-            devicesStatus.append(" ",fallback);
+            devicesStatus.replaceChildren(message," ",fallback);
           }
           return;
         }
@@ -964,11 +970,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       if (!local || sharingBusy) return;
       sharingBusy = true;
       shareNetwork.disabled = el("#rotateCode").disabled = true;
+      const revision = ownerRevision;
       try {
-        const revision = ownerRevision;
-        const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
+        const response = action ? null : await api("/sharing");
+        if (response && !response.ok) throw Error();
+        const state = response ? await response.json() : await post("/sharing", {action, code});
         if (revision !== ownerRevision) return;
         if (state.owner) return renderOwner(state.owner);
+        if (ownerMode) throw Error();
         el("#networkSharing").hidden = !state.managed;
         el("#externalService").hidden = state.managed !== false;
         if (!state.managed) return;
@@ -1003,6 +1012,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }));
         if (action) await refreshDevices();
       } catch {
+        if (ownerMode && revision === ownerRevision) presenceError();
         if (action) {
           if (action === "disable" || action === "enable") shareNetwork.checked = action === "disable";
           networkStatus.textContent = localize("Could not update sharing. Check your network and try again.");
@@ -1106,7 +1116,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         if (shareNetwork.checked) void loadSharing();
     }
     function presenceError() {
-      if (!devicesPage.hidden && !ownerMode) devicesStatus.textContent = localize("Could not load devices.");
+      if (devicesPage.hidden) return;
+      if (ownerMode) {
+        refreshError.textContent = localize("Could not load devices.");
+        refreshError.hidden = false;
+      } else devicesStatus.textContent = localize("Could not load devices.");
     }
     function access() {
       el("#deviceListHint").textContent = session.workspace ? accessSummary() : localize(pairedHint);
