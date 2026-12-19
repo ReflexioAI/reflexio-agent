@@ -56,7 +56,7 @@ def _coverage(text, words, grams):
     return hits
 
 
-def unicode_matches(entries, query):
+def unicode_matches(entries, query, limit=20):
     """Use OSS Unicode coverage for unsegmented and mixed-script text."""
     if not any(char.isalnum() and not char.isascii() for char in query):
         return []
@@ -70,10 +70,11 @@ def unicode_matches(entries, query):
             grams.update(dict.fromkeys(terms))
     grams = tuple(grams)[:16]
     words = set(list(words)[: 16 - len(grams)])
+    title_words = {word for word in words if not word.isdecimal()}
     term_count = len(words) + len(grams)
     matches = []
     for (kind, name), body in entries.items():
-        title_hits = _coverage(name, words, grams)
+        title_hits = _coverage(name, title_words, grams)
         score, best = 0, ""
         # Score overlapping slices of the original text. A group of hits spanning
         # up to 600 source characters fits in at least one 800-character slice.
@@ -86,7 +87,7 @@ def unicode_matches(entries, query):
                 break
         if score:
             matches.append((-score, kind, name, best))
-    return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
+    return [(kind, name, text) for _, kind, name, text in sorted(matches)[:limit]]
 
 
 def fuse(lexical, semantic):

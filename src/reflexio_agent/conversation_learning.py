@@ -93,21 +93,17 @@ def _snapshot(events, offline):
 
 
 def _catalog_snapshot(catalog, query):
-    matches = catalog.retrieve(query)
     entries = catalog.searchable()
-    # Use retrieval order first so relevant entries displace unrelated notes in a large catalog.
-    keys = []
-    for line in matches.splitlines():
-        kind, _, tail = line.partition("/")
-        key = (kind, tail.partition(":")[0])
-        if key in entries:
-            keys.append(key)
+    ranked = catalog.select(entries, query, rules=catalog.rule_names)
+    keys = [row[:2] for row in ranked]
+    matches = catalog.excerpts(ranked)
     existing = {}
     remaining = 18000
     for key in dict.fromkeys([*keys, *entries]):
-        size = len(json.dumps(entries[key])) + sum(map(len, key)) + 8
+        body = catalog.entries[key]
+        size = len(json.dumps(body)) + sum(map(len, key)) + 8
         if size <= remaining:
-            existing[key] = entries[key]
+            existing[key] = body
             remaining -= size
     return matches, existing
 
@@ -223,7 +219,7 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
     specialist = bool(
         used or direct or re.search(r"specialist|sub.?agent|delegate|助手|专家|代理", query, re.I)
     )
-    related = Catalog.rank(roles, query)[:8] if specialist and roles else []
+    related = Catalog.select(catalog.specialists(), query, limit=8) if specialist and roles else []
     for key in dict.fromkeys([*direct, *((k, n) for k, n, _ in related)]):
         body = catalog.entries[key]
         size = len(body) + len(key[1]) + 10

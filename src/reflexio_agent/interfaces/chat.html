@@ -282,6 +282,7 @@
   </dialog>
   <script src="/assets/locales.js"></script>
   <script src="/assets/language.js"></script>
+  <script src="/assets/voice.js"></script>
   <script src="/assets/reply-actions.js"></script>
   <script src="/assets/popup.js"></script>
   <script src="/assets/mail.js"></script>
@@ -591,7 +592,8 @@
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";
       return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";
     };
-    const composer = createComposer(api, () =>
+    const voiceService = createVoiceService(api);
+    const composer = createComposer(voiceService, () =>
       !draft.value && el("#attachment").hidden && el("#stop").hidden && sendingView !== chatView,
       local ? word => post("/dictation-settings", {learn: word}) : null
     );
@@ -1138,17 +1140,7 @@
         if (sendingView === view) sendingView = null;
       }
     }
-    async function fetchSpeech(engine, text, signal) {
-      const response = await api("/speech", {method: "POST", signal,
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({engine, text})});
-      if (!response.ok) {
-        const error = Error((await response.json()).error || "Speech unavailable");
-        error.status = response.status;
-        throw error;
-      }
-      return response.blob();
-    }
-    const replyActions = createReplyActions(retryTurn, speechEngine, fetchSpeech, (text, section) => {
+    const replyActions = createReplyActions(retryTurn, speechEngine, voiceService, (text, section) => {
       if (section.parentElement?.dataset.sessionId !== id) return;
       const quote = text.split(/\r?\n/).map(line => "> " + line).join("\n");
       draft.value = quote + "\n\n" + draft.value;
@@ -2591,6 +2583,7 @@
       sendingDrafts.set(target, view);
       const input = el("#chat form textarea");
       const text = input.value;
+      const voiceError = companion?.submissionError();
       const terminal_mode = terminalPreference();
       const pending = el("#commandPending");
       if (["/extract", "/tune", "/summarize"].includes(text.trim())) {
@@ -2647,7 +2640,7 @@
           el("#runActivity").hidden = true;
           if (err?.status === 404 && target) void resetDeletedConversation();
           await models.loadModels();
-          void showMessagePopup(String(err));
+          void showMessagePopup(voiceError ? voiceError(String(err)) : String(err));
         }
         return;
       } finally {
@@ -2668,6 +2661,7 @@
       const button = el("#redirect"), text = draft.value, view = chatView;
       if (button.hidden || button.disabled || !text.trim() || el("#stop").hidden) return;
       if (!el("#attachment").hidden) return showMessagePopup("Remove the attachment to redirect with text.");
+      const voiceError = companion?.submissionError();
       button.disabled = true;
       try {
         await post("/steer", { id, run: el("#stop").dataset.run, text });
@@ -2677,7 +2671,7 @@
           el("#companionHint").textContent = localize("Correction queued");
         }
       } catch (error) {
-        await showMessagePopup(error.message);
+        await showMessagePopup(voiceError ? voiceError(error.message) : error.message);
       } finally {
         button.disabled = false;
       }
@@ -2685,9 +2679,8 @@
     let companion, captureForVoice, voiceChat, floatingChat;
     if (local && window.reflexioCompanion) {
       const bridge = window.reflexioCompanion, bar = el("#companionBar"), capture = el("#captureArea");
-      companion = window.createLiveCompanion({bridge, api, post, el, draft, localize, showMessagePopup, fetchSpeech,
-        stopReading: replyActions.stop, deviceVoice: replyActions.deviceVoice,
-        dictationHeaders: composer.dictationHeaders,
+      companion = window.createLiveCompanion({bridge, post, el, draft, localize, showMessagePopup,
+        stopReading: replyActions.stop, voiceService,
         canShare: features.computer_use, busy: () => sendingView === chatView || !!pendingPrompt});
       let resizing = false;
       async function togglePanel() {
