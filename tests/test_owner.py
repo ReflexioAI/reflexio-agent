@@ -291,8 +291,10 @@ def test_native_owner(tmp_path, monkeypatch):
         host.locator("#devicesNav").click()
         expect(host.locator("#ownerDevices")).to_contain_text("Updated phone")
         expect(disconnect).to_be_disabled()
+        expect(disconnect).to_have_attribute("aria-busy", "true")
         pending[0].fulfill(status=503, json={})
         expect(disconnect).to_be_enabled()
+        expect(disconnect).not_to_have_attribute("aria-busy", "true")
         expect(host.locator("#devicesStatus")).to_contain_text("Could not update devices")
         browser.close()
 

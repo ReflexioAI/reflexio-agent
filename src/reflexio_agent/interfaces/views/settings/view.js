@@ -885,7 +885,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       if (!state.registered || !state.devices.some(device => device.id === devicesStatus.dataset.failedDevice)) {
         devicesStatus.textContent = "";
         delete devicesStatus.dataset.failedDevice;
-      }
+      } else devicesStatus.textContent = localize("Could not update devices. Try again.");
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
       const action = (name, detail, label, perform, id) => {
@@ -897,6 +897,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         info.append(node("strong",name),hint);
         const button = node("button",localize(label));
         button.disabled = disconnecting.has(id);
+        if (button.disabled) button.setAttribute("aria-busy","true");
         button.onclick = async () => {
           if (id) disconnecting.add(id);
           button.disabled = true;
