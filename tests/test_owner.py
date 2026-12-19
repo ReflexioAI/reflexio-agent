@@ -351,6 +351,24 @@ def test_owner_access(tmp_path, endpoint, route):
             expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
             expect(page.locator("#unlock")).to_be_enabled()
             assert not page.evaluate("sessionStorage.access")
+            retry = browser.new_page(ignore_https_errors=True, locale="en-US")
+            retry.add_init_script("""
+                const realOpen = indexedDB.open.bind(indexedDB);
+                window.opens = 0;
+                indexedDB.open = (...args) => {
+                    if (++window.opens === 1) throw new DOMException("Storage unavailable");
+                    return realOpen(...args);
+                };
+                navigator.credentials.get = async () => {
+                    throw new DOMException("Cancelled", "NotAllowedError");
+                };
+            """)
+            retry.goto(origin + "/owner")
+            expect(retry.get_by_role("status")).to_contain_text("Check your connection")
+            retry.locator("#unlock").click()
+            expect(retry.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            assert retry.evaluate("window.opens") == 2
+            retry.close()
             busy = browser.new_page(ignore_https_errors=True, locale="es-ES")
             busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
             busy.goto(origin + "/owner")
