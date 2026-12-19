@@ -5,10 +5,13 @@
 These guide tradeoffs even if the storage, model or clients change.
 
 - **User sovereignty.** People retain control over their data, permissions and tools, including the freedom to leave.
-- **Action authority.** Review the intended effect against the user's request. A decision can narrow an existing grant. Only the owner can expand it. Recheck targets and authority after waits. See [Permission Judge](permission-judge.md).
-- **Minimalism.** Prefer the smallest solution that serves the user well. Let temporary work disappear and keep what has continuing value.
+- **Minimalism.** Keep the smallest solution that serves the user well. Let temporary work disappear and keep what has continuing value.
+- **Whole-system optimization.** Count the work of creating, using, maintaining and recovering a solution, including the attention it asks of people.
+- **Leverage.** Prefer a change that relieves a shared constraint and makes several problems easier to solve.
+- **Resourcefulness.** Use what the person, device and agent already have when it meets the need.
+- **Adaptability.** Preserve the freedom to change, replace or remove parts as needs evolve.
 - **Evidence.** Match confidence to support. Leave uncertainty visible when the evidence is ambiguous.
-- **Continuous improvement.** Judge improvement by future usefulness and adapt as circumstances change.
+- **Continuous improvement.** Judge learning by how well it serves future needs. Removing unnecessary work can be an improvement.
 - **Collaboration.** Treat human edits and agent contributions as part of the same work. Give explicit user intent priority.
 - **Correctness.** Protect existing knowledge and working behavior while improving a specific part.
 - **Recoverability.** Make decisions understandable and mistakes reversible while respecting deliberate erasure.
@@ -30,6 +33,18 @@ credentials and sessions, leaving personal data and tool restrictions intact.
 Treat recovery from loss of the host and its data as a separate backup problem.
 Revisit the single-owner assumption before adding shared accounts or guests.
 See [owner access and recovery](configuration.md#owner-access).
+
+## Engineering decisions
+
+Start with the outcome the person needs. Question the requirements and
+eliminate unnecessary work before optimizing or automating what remains.
+
+| Ask | Example |
+| --- | --- |
+| What can we reuse or combine? | Let chat and Settings manage the same schedules. |
+| What makes several things difficult? | Selecting relevant evidence earlier can reduce latency, cost and context pressure together. |
+| Where does the complexity go? | A missing button can force someone to remember a command or depend on a working model. |
+| What would show an improvement? | Check that the user can still stop a watch after removing Settings, and measure the effort it takes. |
 
 ## Extend an existing capability first
 
@@ -89,7 +104,7 @@ These are conditions to test whenever an implementation changes.
 
 | Boundary | What must hold |
 | --- | --- |
-| Authority | Retrieval, learning, a delegated task and a restored revision confer no additional permissions. Explicit blocks win. Check authority when acting and after waits. |
+| Authority | Only the owner can expand grants. Retrieval, learning, delegation and restoration confer no extra permissions. Explicit blocks win. Check the intended effect against the request and recheck authority and target after waits. See [Permission Judge](permission-judge.md). |
 | Evidence | Attribute outcomes to the version actually used. Keep quotations traceable to original user words. A match, generated summary or successful exit alone cannot justify a correction. |
 | Publication | A stale decision must never supersede a newer edit. Preserve unrelated content and offer recovery. Unverified executable changes remain inactive. |
 | Incomplete work | Interruption, refusal or insufficient space cannot count as a completed review. Preserve evidence for a future attempt. |

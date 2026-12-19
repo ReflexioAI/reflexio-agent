@@ -68,6 +68,12 @@ denial, revocation, cancellation and recovery. Distinguish device recordings
 from synthetic input. Check the result at its destination, especially for
 pointer automation, dictation and notifications.
 
+For a simplification, compare the same task before and after. Choose measures
+that reflect the intended benefit, such as user decisions, successful reuse,
+model calls or recovery steps. Verify the result and check for costs shifted
+elsewhere. For example, fewer calls are useful only if the relevant evidence
+and permission checks survive. Report observations in the PR.
+
 ## Maintaining the guides
 
 Keep installation and navigation in the [README](../README.md). Give each

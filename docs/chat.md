@@ -22,7 +22,11 @@ the lock screen.
 | Morning brief | Due and overdue personal tasks at the end of quiet hours. Empty days stay silent. |
 | Check-ins | Newly due tasks, grouped per check. Completed tasks and delegated work are excluded. |
 | Your tasks | Chat finishes, stops or needs approval. Normally silent while viewing that conversation. |
-| Reminders and watches | Scheduled reminders bypass quiet hours. Enable proposed GitHub watches in Settings. The first successful check establishes a baseline. |
+| Reminders and watches | Scheduled reminders bypass quiet hours. GitHub watches start paused. The first successful check establishes a baseline. |
+
+On the host, type `/notifications` in desktop or web chat to control delivery
+and enable, pause or remove a schedule. This works with Settings removed and
+without a working model. The same schedules appear in **Settings → Notifications**.
 
 Quiet hours default to 10 PM–8 AM on the host. Deferred notifications are
 grouped. Missed repeats collapse to one when the app reopens.

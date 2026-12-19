@@ -28,6 +28,10 @@ Keep primary actions reachable with the keyboard open.
 
 ## Actions and state
 
+- Choose the shortest reliable path for the person doing the work. Reuse
+  the same operation across chat and dedicated controls. Keep stopping work,
+  declining access and recovering from errors reachable when the model or an
+  optional page is unavailable.
 - List the empty, ready, busy, restricted and error states before choosing
   controls. Give each task one clear next action. Use a verb that describes
   its effect. Hide irrelevant actions and explain temporary blocks.
