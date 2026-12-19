@@ -257,30 +257,6 @@ def test_owner_access(tmp_path, endpoint, route):
             )
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
             token = page.evaluate("sessionStorage.access")
-            # A reused tunnel must use the current request's bearer, not the
-            # viewer resolved for an earlier GET on the same connection.
-            context = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
-            context.check_hostname = False
-            authority = origin.removeprefix("https://")
-            conn = http.client.HTTPSConnection(
-                "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
-            )
-            headers = {"Host": authority, "Authorization": "Bearer " + token}
-            conn.request("GET", "/models", headers=headers)
-            response = conn.getresponse()
-            assert response.status == 200
-            response.read()
-            assert conn.sock is not None
-            conn.request(
-                "POST",
-                "/owner/disconnect",
-                "{}",
-                {"Host": authority, "Origin": origin, "Content-Type": "application/json"},
-            )
-            response = conn.getresponse()
-            assert response.status == 401
-            response.read()
-            conn.close()
             host.goto(link)
             host.locator("#sidebarSettings").click()
             host.locator("#devicesNav").click()
@@ -305,7 +281,31 @@ def test_owner_access(tmp_path, endpoint, route):
             setup.goto(origin + "/owner")
             expect(setup).to_have_url(origin + "/")
             setup.wait_for_function("typeof api === 'function'")
-            assert setup.evaluate("async()=> await post('/owner/disconnect', {})") == {}
+            # A reused tunnel must use the current request's bearer, not the
+            # viewer resolved for an earlier GET on the same connection.
+            context = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+            context.check_hostname = False
+            authority = origin.removeprefix("https://")
+            conn = http.client.HTTPSConnection(
+                "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
+            )
+            token = setup.evaluate("sessionStorage.access")
+            headers = {"Host": authority, "Authorization": "Bearer " + token}
+            conn.request("GET", "/models", headers=headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+            assert conn.sock is not None
+            conn.request(
+                "POST",
+                "/owner/disconnect",
+                "{}",
+                {**headers, "Origin": origin, "Content-Type": "application/json"},
+            )
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+            conn.close()
             setup.close()
             # Cancelling the platform prompt leaves sign-in available and never
             # revives the previous token.

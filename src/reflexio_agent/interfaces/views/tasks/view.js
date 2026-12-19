@@ -2097,6 +2097,16 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
     }
 
+    document.addEventListener("owner-renewed", () => {
+      if (!features.task_host) {
+        version++;
+        linkedRevision = "";
+        taskItems = [];
+        renderTaskLinks([]);
+        el("[data-scope=tasks]").hidden = true;
+        if (!tasks.hidden && !taskEditor.open) showChat();
+      }
+    });
     function access() {
       version++;
       if (!session.workspace) {

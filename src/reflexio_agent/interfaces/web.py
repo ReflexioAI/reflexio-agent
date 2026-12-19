@@ -531,6 +531,22 @@ def serve(
                 return self.bearer() in (token, browser_key)
             return self.registry.paired(self.scheme(), self.bearer())
 
+        def handle_one_request(self):
+            if not isinstance(self.server, LanServer):
+                return super().handle_one_request()
+
+            def stop_reading():
+                with suppress(OSError):
+                    self.connection.shutdown(socket.SHUT_RD)
+
+            # Bound a slow sender per request, including on a reused tunnel.
+            deadline = threading.Timer(30, stop_reading)
+            deadline.start()
+            try:
+                return super().handle_one_request()
+            finally:
+                deadline.cancel()
+
         def do_GET(self):
             nonlocal prompt_after
             if not self.allowed():
@@ -2180,18 +2196,10 @@ def serve(
         def process_request_thread(self, request, client_address):
             connection = cast(socket.socket, request)
 
-            def stop_reading():
-                with suppress(OSError):
-                    connection.shutdown(socket.SHUT_RD)
-
-            # Also limit a slow continuous upload, which resets the socket idle timeout.
-            deadline = threading.Timer(30, stop_reading)
             try:
                 connection.settimeout(15)
-                deadline.start()
                 super().process_request_thread(request, client_address)
             finally:
-                deadline.cancel()
                 lan_slots.release()
 
     class SecureLanServer(LanServer):
@@ -2239,17 +2247,21 @@ def serve(
                     # Reuse the tunnel for page assets. Keep idle connections
                     # short because the relay has a bounded pool of slots.
                     protocol_version = "HTTP/1.1"
-                    timeout = 3
 
                     def handle_one_request(self):
                         # A reused TLS connection does not authenticate a request.
                         self.owner_viewer = self.owner_label = ""
-                        return super().handle_one_request()
+                        super().handle_one_request()
+                        if not self.close_connection:
+                            self.connection.settimeout(3)
+
+                    def parse_request(self):
+                        self.connection.settimeout(15)
+                        return super().parse_request()
 
                     def do_POST(self):
                         # Handlers may reject a request before consuming its body.
                         self.close_connection = True
-                        self.connection.settimeout(60)
                         return super().do_POST()
 
                     def handle(self):
