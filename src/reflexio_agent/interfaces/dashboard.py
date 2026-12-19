@@ -10,7 +10,7 @@ from uuid import UUID
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.components import FILES, digest, save_memory, target
+from reflexio_agent.components import FILES, digest, revisions, save_memory, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.core.sessions import TITLE_FILE, change_session, run_failed
@@ -321,4 +321,9 @@ def _delete_component(kind, identity):
         folder = path.parent
         if folder.parent != home() / kind or folder.is_symlink():
             raise ValueError("Unknown item.")
+        tracked = kind in FILES and path == target(kind, name)
+        if tracked:
+            revisions.observe(kind, name, path.read_text())
         shutil.rmtree(folder)
+        if tracked:
+            revisions.observe(kind, name, None, origin="manual")

@@ -70,3 +70,47 @@ class Budget:
             result[key] = min(pending.pop(key), space * weights[key] // total)
             space -= result[key]
         return result
+
+
+class CapacityError(ValueError):
+    """An incomplete decision must never be accepted as a completed review."""
+
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__(f"Review deferred ({reason}). No complete decision was available.")
+
+
+LEARNING = {"extract", "operation_extract", "capability_review", "specialist_review", "tune"}
+
+
+def allowance(config, purpose, retry=False):
+    """Reserve completion (including reasoning) exactly once and allow for framing."""
+    budget = Budget.resolve(config)
+    output = budget.output
+    if purpose in LEARNING:
+        # A small server may evict the first messages before it reports any error.
+        output = min(budget.output_limit, budget.window // 4)
+    room = budget.window - output - 256
+    return (room * 2 // 3 if retry else room), output
+
+
+def check_request(config, messages, purpose, payload, event):
+    """Bound auxiliary calls at dispatch, after choosing the provider's output field."""
+    room, output = allowance(config, purpose)
+    for field in ("max_tokens", "max_output_tokens", "max_completion_tokens"):
+        if field in payload:
+            payload[field] = min(output, payload[field])
+    estimated = sum(map(cost, messages))
+    if config.get("context_diagnostics") is True:
+        event(
+            "context",
+            dict(
+                purpose=purpose,
+                estimated=estimated,
+                available=room,
+                reserved=output,
+                deferred=estimated > room,
+            ),
+        )
+    if estimated > room:
+        raise CapacityError("input exceeds context window")

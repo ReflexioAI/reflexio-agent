@@ -71,7 +71,7 @@ class Session:
             data = self.log.read_bytes()
             return [json.loads(line) for line in data.split(b"\n")[:-1]]
 
-    def add(self, run: str, kind: str, data):
+    def add(self, run: str, kind: str, data, *, generations=None):
         with self.writer:
             events = self.events()
             item = dict(
@@ -83,6 +83,8 @@ class Session:
                 data=data,
                 time=time.time(),
             )
+            if generations:
+                item["generations"] = generations
             with self.log.open("ab+") as stream:
                 stream.seek(0)
                 existing = stream.read()

@@ -12,6 +12,7 @@ from reflexio_agent.components import digest, managed, propose, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
+from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.skills.learning import _quotes
 from reflexio_agent.tools import reusable
 from reflexio_agent.workflows import steps
@@ -241,6 +242,9 @@ def extract(requests, evidence, repeats, inventory):
         return proposals
     except InterruptedError:
         raise
+    except CapacityError as exc:
+        requests.event("learning_warning", str(exc))
+        return []
     except Exception:
         return []
 
@@ -272,6 +276,8 @@ def review(changes, requests, transcript, inventory):
                 return [c for i, c in enumerate(changes) if i in keep]
         except InterruptedError:
             raise
+        except CapacityError as exc:
+            requests.event("learning_warning", str(exc))
         except Exception:
             pass
     return []
@@ -396,6 +402,9 @@ def _replacement(kind, name, body, sources, revision):
     with FileLock(internal(home(), "changes.lock")):
         if not managed(kind, name, revision) or digest(target(kind, name).read_text()) != revision:
             raise ValueError("Revision changed")
+        from reflexio_agent.components import revisions
+
+        revisions.check(kind, name, target(kind, name).read_text())
         if any(
             p["kind"] == kind and p["name"] == name and p["base"] == revision and p["body"] == body
             for p in pending()

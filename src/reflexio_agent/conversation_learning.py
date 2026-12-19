@@ -6,10 +6,11 @@ from contextlib import nullcontext
 
 import yaml
 
-from reflexio_agent import memory, tuning
+from reflexio_agent import learning_evidence, memory, tuning
 from reflexio_agent import operation_learning as operations
-from reflexio_agent.components import digest, learned_revision, undone_since
-from reflexio_agent.context import Catalog
+from reflexio_agent.components import digest, learned_revision, revisions, undone_since
+from reflexio_agent.context import Catalog, learning
+from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.skills import learning as skills
 from reflexio_agent.subagents import library
 
@@ -62,13 +63,20 @@ def _snapshot(events, offline):
             for event in events
             if event["kind"] == "finished" and event["data"] == "complete"
         }
-        kinds = {"user", "direction", *tuning.USES}
+        kinds = {"user", "direction", *learning_evidence.USES}
     evidence = [
         authored(event)
         for event in events
         if event["kind"] in kinds
-        and (not offline or event["kind"] not in tuning.USES or event.get("run") in completed)
-    ][-60:]
+        and (
+            not offline
+            or event["kind"] not in learning_evidence.USES
+            or event.get("run") in completed
+        )
+    ]
+    if offline:
+        return evidence, "[]"
+    evidence = evidence[-60:]
     rows = [{"id": event["id"], "kind": event["kind"], "data": event["data"]} for event in evidence]
     transcript = json.dumps(rows, ensure_ascii=False)
     if len(transcript) <= 24000:
@@ -96,16 +104,15 @@ def _catalog_snapshot(catalog, query):
     entries = catalog.searchable()
     ranked = catalog.select(entries, query, rules=catalog.rule_names)
     keys = [row[:2] for row in ranked]
-    matches = catalog.excerpts(ranked)
     existing = {}
     remaining = 18000
     for key in dict.fromkeys([*keys, *entries]):
         body = catalog.entries[key]
-        size = len(json.dumps(body)) + sum(map(len, key)) + 8
+        size = len(learning.encode(body)) + sum(map(len, key)) + 8
         if size <= remaining:
             existing[key] = body
             remaining -= size
-    return matches, existing
+    return catalog.excerpts(r for r in ranked if r[:2] not in existing), existing
 
 
 def _apply(
@@ -263,19 +270,15 @@ def _online(evidence, transcript, catalog, requests, repeats, prior_turns):
         '---\\nname: <name>\\ndescription: "<when to use this>"\\n---\\n. '
         "Never learn from earlier context alone."
     )
-    changes = tuning.ask_changes(
+    changes = learning.extract(
         requests,
-        "extract",
         prompt,
         json.loads(transcript),
-        matches
-        + "\nExisting content:\n"
-        + json.dumps({f"{kind}/{name}": body for (kind, name), body in existing.items()})
-        + extra
-        + "\nEach change MUST include kind, name, sources (IDs from evidence), quote "
-        "(exact user words) and body. Omit unchanged entries."
-        + "\nEarlier conversation for context only. Cite and learn facts only "
-        "from the evidence above, not from this context:\n" + json.dumps(prior_turns),
+        matches,
+        existing,
+        extra + "\nEach change MUST include kind, name, sources (IDs from evidence), quote "
+        "(exact user words) and body. Omit unchanged entries.",
+        prior_turns,
     )
     if not isinstance(changes, list):
         raise InvalidLearningResponse("The model did not return a list of learning changes.")
@@ -335,8 +338,10 @@ def extract(
     if offline:
         try:
             changes, existing = tuning.propose_changes(
-                events, evidence, catalog, requests, json.loads(transcript), auto_session, commit
+                events, evidence, catalog, requests, auto_session, commit
             )
+        except CapacityError:
+            raise
         except ValueError as exc:
             raise InvalidLearningResponse("Invalid tuning decision.") from exc
     else:
@@ -372,9 +377,29 @@ def extract(
                     and (item["kind"], item["name"]) in claimed
                 ):
                     continue
-                candidate = _apply(
-                    item, valid, existing, catalog, offline, turn_versions, turn_started, repeats
-                )
+                if (
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("name"), str)
+                    or not isinstance(item.get("kind"), str)
+                ):
+                    continue
+                key = item["kind"], item["name"]
+                with revisions.decision(
+                    key,
+                    catalog.lineage.get(key),
+                    "tuner" if offline else "extractor",
+                    item.get("sources", ()),
+                ):
+                    candidate = _apply(
+                        item,
+                        valid,
+                        existing,
+                        catalog,
+                        offline,
+                        turn_versions,
+                        turn_started,
+                        repeats,
+                    )
             except (ValueError, yaml.YAMLError):
                 continue
             except OSError as exc:

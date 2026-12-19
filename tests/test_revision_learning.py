@@ -1,0 +1,337 @@
+"""Exercise the evidence and publication contracts in an isolated agent home."""
+
+import json
+import time
+from contextlib import nullcontext
+from unittest.mock import Mock
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from reflexio_agent.components import apply, digest, propose, revisions, save_memory, target
+from reflexio_agent.context import Catalog, learning
+from reflexio_agent.context.budget import CapacityError, allowance, check_request
+from reflexio_agent.conversation_learning import extract
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.learning_evidence import generations, review_pool
+from reflexio_agent.models import Requests
+from reflexio_agent.subagents import library
+
+pytestmark = pytest.mark.evaluation
+
+NAME = "garden-check"
+SKILL = "---\nname: garden-check\ndescription: Garden inventory\n---\nCount packets.\n"
+STEPS: list[dict] = [
+    dict(code="result={'count': 2}", expect={"count": 2}),
+    dict(code="result=previous", expect={"count": 2}),
+]
+
+
+@pytest.fixture(autouse=True)
+def profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+
+
+def install(kind, body):
+    path = target(kind, NAME)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body)
+    return path
+
+
+def test_external_history_and_optimistic_writes():
+    key = "memory", NAME
+    path = install("memory", "first")
+    first = Catalog.load().lineage[key]
+    draft = propose(*key, "unexpected", ["user"])
+    path.write_text("second")
+    second = Catalog.load().lineage[key]
+    path.write_text("first")
+    third = Catalog.load().lineage[key]
+    assert first["identity"] == second["identity"] == third["identity"]
+    assert second["parent"] == first["revision"] != third["revision"]
+    assert revisions.snapshot(second) == "second"
+    with pytest.raises(ValueError, match="since proposal"):
+        apply(draft)
+    with (
+        revisions.decision(key, first, "tuner", ["e1"]),
+        pytest.raises(ValueError, match="revision"),
+    ):
+        save_memory(NAME, "unwanted", digest("first"))
+    assert path.read_text() == "first"
+    path.unlink()
+    assert not Catalog.load().entries
+    latest = revisions.history(*key)[-1]
+    assert revisions.snapshot(latest) is None and latest["parent"] == third["revision"]
+    path.symlink_to(path.parent / "missing")
+    assert not Catalog.load().entries
+    blob = revisions.directory() / "objects" / second["digest"]
+    blob.write_text("tampered")
+    with pytest.raises(ValueError, match="Damaged"):
+        revisions.snapshot(second)
+    blob.unlink()
+    blob.symlink_to(path)
+    with pytest.raises(ValueError, match="local"):
+        revisions.snapshot(second)
+
+
+def test_retired_during_review():
+    install("subagents", "Count packets.")
+    key = "subagents", NAME
+    head = Catalog.load().lineage[key]
+    library.manage(NAME, head["digest"], "retire")
+    with revisions.decision(key, head, "tuner", []), pytest.raises(ValueError, match="retired"):
+        revisions.check(*key, "Count packets.")
+
+
+def chat():
+    return Session(str(uuid4()))
+
+
+def turn(session, text, use=None, *, status="complete", attachment=False) -> dict:
+    run = str(uuid4())
+    session.add(run, "started", {})
+    event = session.add(run, "user", text)
+    if attachment:
+        session.add(run, "attachment", {})
+    if use:
+        kind, data = use
+        event = session.add(run, kind, data, generations=generations(kind, data, Catalog.load()))
+    session.add(run, "finished", status)
+    return event
+
+
+def review(session, req, auto=False):
+    req.event = lambda k, d: session.add("review", k, d)
+    with review_pool(session, session.events(), time.time()) as rows:
+        return extract(
+            rows,
+            req,
+            Catalog.load(),
+            offline=True,
+            commit=session.learning_commit,
+            auto_session=session if auto else None,
+        )
+
+
+@pytest.mark.parametrize(
+    ("kind", "use", "body", "after"),
+    [
+        ("memory", "memory_used", "I have two packets.", "I have four packets."),
+        ("skills", "skill_used", SKILL, SKILL.replace("packets.", "packets twice.")),
+        ("skills", "rules_used", SKILL, SKILL.replace("packets.", "packets twice.")),
+        ("subagents", "specialist_used", "Count packets.", "Count packets twice."),
+        ("tools", "tool_used", "ls", "ls -a"),
+        (
+            "workflows",
+            "workflow_used",
+            json.dumps(STEPS),
+            [{**step, "code": step["code"] + " # count"} for step in STEPS],
+        ),
+    ],
+)
+def test_cross_chat_revision(kind, use, body, after):
+    path = install(kind, body)
+    first, second, noise = chat(), chat(), chat()
+    receipt = dict(name=NAME, revision=digest(body))
+    ran = turn(first, "/garden-check", (use, [receipt] if use == "rules_used" else receipt))
+    quote = "Please fix garden-check. Count packets twice. I have four packets."
+    turn(noise, "Next time for another tool, count fruit.")
+    turn(noise, "Fix garden-check secret", attachment=True)
+    turn(noise, "Fix garden-check failed", status="cancelled")
+    turn(noise, quote)
+    feedback = turn(second, quote)
+    ids = [feedback["id"]] if kind == "memory" else [ran["id"], feedback["id"]]
+    item = dict(kind=kind, name=NAME, sources=ids, quote=quote, body=after)
+    req = Mock(left=3)
+    req.ask.side_effect = [dict(changes=[item]), {"keep": [0]}]
+    result = review(second, req, True)
+    assert result
+    text = req.ask.call_args_list[0].args[0][1]["content"]
+    assert text.count(quote) == 1 and not any(s in text for s in ("secret", "failed", "fruit"))
+    if kind in {"tools", "workflows"}:
+        assert result[0]["proposal"] and path.read_text() == body
+    else:
+        assert Catalog.load().lineage[kind, NAME]["sources"] == ids
+        assert path.read_text() == after
+    req.ask.reset_mock()
+    assert not review(chat(), req)
+    req.ask.assert_not_called()
+
+
+def test_ineligible_or_disappearing_sources():
+    a, b = chat(), chat()
+    path = install("skills", SKILL)
+    key = "skills", NAME
+    receipt = dict(name=NAME, revision=digest(SKILL))
+    used = turn(a, "Use garden-check", ("skill_used", receipt))
+    quote = "Next time fix garden check and count twice."
+    message = turn(b, quote)
+    req = Mock(left=2)
+    (a.path / "archived").touch()
+    assert not review(b, req)
+    (a.path / "archived").unlink()
+    with review_pool(a, [], time.time()), pytest.raises(CapacityError, match="another review"):
+        review(b, req)
+
+    def respond(*_):
+        (a.path / "archived").touch()
+        return dict(
+            changes=[
+                dict(
+                    kind="skills",
+                    name=NAME,
+                    sources=[used["id"], message["id"]],
+                    quote=quote,
+                    body=SKILL + " twice",
+                )
+            ]
+        )
+
+    req.ask.side_effect = respond
+    with pytest.raises(ValueError, match="Evidence no longer"):
+        review(b, req)
+    assert path.read_text() == SKILL
+    (a.path / "archived").unlink()
+    path.write_text(SKILL + " Step 2")
+    Catalog.load()
+    path.write_text(SKILL)
+    assert Catalog.load().lineage[key]["revision"] != used["generations"][NAME]
+    turn(b, quote)
+    assert not review(b, req)
+    req.ask.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        [],
+        [1],
+        [dict(old="x", new=None)],
+        [dict(old="x", new="")],
+        [dict(old="xx", new="")],
+        [dict(old="xyz", new="")],
+        [dict(old="ab", new="1"), dict(old="bc", new="2")],
+    ],
+)
+def test_reject_bad_edits(edits):
+    with pytest.raises(ValueError):
+        learning.edits("abcxx", edits, ["abc"])
+
+
+def test_edit_original_ranges_only():
+    with pytest.raises(ValueError, match="removal"):
+        learning.edits("abc", [dict(old="abc", new="")], ["abc"])
+    assert learning.edits("abc", [dict(old="a", new="b"), dict(old="b", new="c")], ["abc"]) == "bcc"
+
+
+@pytest.mark.parametrize("window", [4096, 8192, 32768, 131072])
+def test_reasoning_and_input_share_the_configured_window(window):
+    config: dict = dict(context_window=window, context_diagnostics=True)
+    room, output = allowance(config, "tune")
+    assert room + output + 256 == window
+    assert allowance(config, "tune", True)[0] < room
+    event = Mock()
+    for key in ("max_tokens", "max_output_tokens", "max_completion_tokens"):
+        payload = {key: window}
+        check_request(config, [{"content": "test"}], "tune", payload, event)
+        assert payload[key] == output
+    with pytest.raises(CapacityError):
+        check_request(config, [{"content": "私" * window}], "extract", {}, event)
+    assert event.call_args.args[1]["deferred"] and "私" not in str(event.call_args)
+
+
+def test_oversized_decisions_and_one_retry():
+    req = Mock(config=dict(context_window=4096), left=2)
+    rows = [dict(kind="user", id=str(uuid4()), data="Please fix the water amount")]
+    body = "Water amount: five.\n" + ("每天散步和骑车。\n" * 900)
+    prompt = "Review"
+    key = "memory", "amount"
+    req.ask.side_effect = [
+        CapacityError("generation limit"),
+        dict(changes=[dict(edits=[dict(old="five", new="six")], sources=["e1"])]),
+    ]
+    result = learning.tune(req, prompt, key, rows, body)
+    assert result == [dict(body=body.replace("five", "six"), sources=[rows[0]["id"]])]
+    first, retry = req.ask.call_args_list
+    assert len(first.args[0][1]["content"]) > len(retry.args[0][1]["content"])
+    req.ask.side_effect = None
+    for item in (dict(body="all"), dict(body="all", edits=[])):
+        req.ask.return_value = dict(changes=[item])
+        with pytest.raises(ValueError):
+            learning.tune(req, prompt, key, rows, body)
+    for kind, text in (("memory", "x" * 20000), ("tools", body)):
+        with pytest.raises(CapacityError):
+            learning.tune(req, prompt, (kind, NAME), rows, text)
+    req.ask.side_effect = CapacityError("generation limit")
+    req.ask.reset_mock()
+    with pytest.raises(CapacityError):
+        learning.tune(req, prompt, key, rows, body)
+    assert req.ask.call_count == 2
+    req.ask.side_effect = [CapacityError("provider input limit"), {"changes": []}]
+    entries = {key: body}
+    assert learning.extract(req, prompt, rows, "preview", entries, "", ["prior"]) == []
+    assert not entries
+    with pytest.raises(CapacityError):
+        learning.extract(req, prompt, rows, "", {}, "x" * 10000, [])
+    req.ask.side_effect = CapacityError("refused")
+    with pytest.raises(CapacityError):
+        learning.extract(req, prompt, rows, "", {}, "", [])
+
+
+def test_partial_review_never_consumes_unavailable_target():
+    session = chat()
+    install("memory", "x" * 23000)
+    save_memory("cats", "two cats", None)
+    turn(session, "I have three cats, fix garden-check.")
+    req = Mock(left=3, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    assert not review(session, req)
+    markers = [e["data"]["name"] for e in session.events() if e["kind"] == "tuning_checked"]
+    assert markers == ["cats"]
+    with pytest.raises(CapacityError):
+        review(session, req)
+
+
+def test_request_boundaries_and_finish_signals(monkeypatch):
+    stream = Mock()
+    monkeypatch.setattr(httpx, "stream", stream)
+    event = Mock()
+    config: dict = dict(
+        context_window=4096,
+        calls=8,
+        base_url="http://127.0.0.1:11434/v1",
+        model="qwen3:4b",
+        otlp_endpoint="",
+        provider="openai",
+    )
+    req = Requests(config, event, lambda: None, secret="test")
+    messages = [dict(role="system", content="Only exact excerpts are shown.")]
+    with pytest.raises(CapacityError):
+        req.ask([dict(role="system", content="私" * 3000)], "tune")
+    assert req.left == 8 and not stream.called
+
+    def response(text, status=200):
+        stream.return_value = nullcontext(
+            httpx.Response(status, request=httpx.Request("POST", config["base_url"]), text=text)
+        )
+
+    response("maximum context length exceeded", 400)
+    with pytest.raises(CapacityError, match="input limit"):
+        req.ask(messages, "tune")
+    for reason in ("length", "content_filter", "stop"):
+        data = dict(
+            choices=[dict(delta=dict(content='{"changes":[]}'), finish_reason=reason)],
+            usage=dict(completion_tokens_details=dict(reasoning_tokens=100)),
+        )
+        response("data: " + json.dumps(data) + "\ndata: [DONE]\n")
+        if reason == "stop":
+            assert req.ask(messages, "tune") == dict(changes=[])
+        else:
+            with pytest.raises(CapacityError):
+                req.ask(messages, "tune")
+    payload = stream.call_args.kwargs["json"]
+    assert payload["max_tokens"] == 1024 and payload["reasoning_effort"] == "none"
+    assert "body" not in json.dumps(payload["response_format"])
+    event.assert_any_call("usage", {"reasoning_tokens": 100})

@@ -53,7 +53,7 @@ def messages(path):
     yield from eligible(map(json.loads, lines))
 
 
-def eligible(events):
+def eligible(events, *, include_slash=False):
     allowed, users = set(), {}
     for event in events:
         run = event["run"]
@@ -61,7 +61,9 @@ def eligible(events):
             allowed.add(run)
         elif event["kind"] == "user" and run in allowed:
             # Terminal text attachments can be inline without an attachment event.
-            if not event["data"].lstrip().startswith("/") and not ATTACHED.search(event["data"]):
+            if (
+                include_slash or not event["data"].lstrip().startswith("/")
+            ) and not ATTACHED.search(event["data"]):
                 users[run] = [event]
         elif event["kind"] == "direction" and run in users:
             if ATTACHED.search(event["data"]):

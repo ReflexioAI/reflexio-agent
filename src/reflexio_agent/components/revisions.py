@@ -1,0 +1,107 @@
+"""Portable working files, private immutable snapshots. Writers hold changes.lock."""
+
+import json
+import time
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
+from pathlib import Path
+from uuid import uuid4
+
+from reflexio_agent.components import _replace_text, digest, target
+from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
+
+_pending: ContextVar[tuple | None] = ContextVar("learning_revision", default=None)
+
+
+@contextmanager
+def decision(key, head, origin, sources):
+    token = _pending.set((key, head, origin, sources))
+    try:
+        yield
+    finally:
+        _pending.reset(token)
+
+
+def directory():
+    return internal(home(), "history") / "revisions"
+
+
+def _local(path: Path):
+    if path.resolve() != path:
+        raise ValueError("Revision history must use local files")
+    return path
+
+
+def history(kind, name):
+    target(kind, name)
+    path = _local(directory() / kind / (name + ".json"))
+    return json.loads(path.read_text()) if path.exists() else []
+
+
+def observe(kind, name, body, *, origin="external", sources=(), since=None):
+    """Record a transition once. Restoring identical bytes creates a fresh generation."""
+    rows = history(kind, name)
+    latest = rows[-1] if rows else {}
+    fingerprint = digest(body)
+    if latest.get("digest") == fingerprint:
+        return latest
+    if fingerprint:
+        blob = _local(directory() / "objects" / fingerprint)
+        if not blob.exists():
+            _replace_text(blob, body)
+    row = dict(
+        identity=latest.get("identity") or uuid4().hex,
+        revision=uuid4().hex,
+        parent=latest.get("revision"),
+        digest=fingerprint,
+        origin=origin,
+        sources=list(sources),
+        since=since if since is not None and not rows else time.time(),
+    )
+    _replace_text(directory() / kind / (name + ".json"), json.dumps([*rows, row]))
+    return row
+
+
+def reconcile(entries, kinds):
+    result = {}
+    for (kind, name), body in entries.items():
+        path = target(kind, name)
+        result[kind, name] = observe(kind, name, body, since=path.stat().st_mtime)
+    for kind in kinds:
+        for path in (directory() / kind).glob("*.json"):
+            if (kind, path.stem) not in entries:
+                with suppress(ValueError):
+                    if not target(kind, path.stem).exists():
+                        observe(kind, path.stem, None)
+    return result
+
+
+def check(kind, name, previous, expected=None):
+    """A content digest alone misses edit → restore during a pending decision."""
+    current = observe(kind, name, previous)
+    pending = _pending.get()
+    if pending and pending[0] == (kind, name):
+        _, head, origin, sources = pending
+        if kind == "subagents":
+            from reflexio_agent.subagents.library import info
+
+            if info(name)["retired"]:
+                raise ValueError("Specialist retired during learning")
+        if head is not None and current.get("revision") != head.get("revision"):
+            raise ValueError("Component revision changed during learning")
+        return origin, sources
+    if expected and current.get("revision") != expected:
+        raise ValueError("Component changed since proposal")
+    return "manual", ()
+
+
+def snapshot(row):
+    fingerprint = row["digest"]
+    if not fingerprint:
+        return None
+    blob = _local(directory() / "objects" / fingerprint)
+    body = blob.read_text()
+    if digest(body) != fingerprint:
+        raise ValueError("Damaged revision snapshot")
+    return body

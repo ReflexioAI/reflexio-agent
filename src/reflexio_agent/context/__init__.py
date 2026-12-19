@@ -2,12 +2,15 @@ import re
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import zip_longest
 
-from reflexio_agent.components import FILES, digest, target
+from filelock import FileLock
+
+from reflexio_agent.components import FILES, digest, revisions, target
 from reflexio_agent.configuration import home
+from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context.lexical import fuse, unicode_matches
 from reflexio_agent.skills import instructions, is_rule, metadata
 from reflexio_agent.subagents import library
@@ -55,9 +58,15 @@ def _fts_excerpt(marked: str) -> str:
 class Catalog:
     entries: dict
     descriptions: dict
+    lineage: dict = field(default_factory=dict)
 
     @classmethod
     def load(cls, kinds=FILES):
+        with FileLock(internal(home(), "changes.lock")):
+            return cls._load(tuple(kinds))
+
+    @classmethod
+    def _load(cls, kinds):
         entries = {}
         descriptions = {}
         for kind in kinds:
@@ -89,7 +98,7 @@ class Catalog:
                     description = name
                 entries[kind, name] = body
                 descriptions[kind, name] = description
-        return cls(entries, descriptions)
+        return cls(entries, descriptions, revisions.reconcile(entries, kinds))
 
     def searchable(self):
         """Index the name once, separately from the description and instructions."""
