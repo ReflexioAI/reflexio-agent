@@ -642,6 +642,7 @@ def test_substring_is_not_a_named_role(session):
 
 def test_preserve_middle_feedback(session):
     req, _ = cycle(session, quote="a" * 25000 + " Wrong, the input is empty. " + "b" * 1200)
+    req.config = {"context_window": 4096}
     req.ask.return_value = {"changes": []}
     assert not run(session, req)
     assert "Wrong, the input is empty." in req.ask.call_args.args[0][1]["content"]

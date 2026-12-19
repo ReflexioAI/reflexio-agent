@@ -594,3 +594,116 @@ def test_review_result_outlives_history_tail():
     with review_pool(a, a.events(), time.time(), shared=False) as rows:
         assert not extract(rows, req, Catalog.load(), offline=True)
     req.ask.assert_called_once()
+
+
+def test_local_and_remote_use_same_eligibility_and_raw_boundary():
+    a, b = chat(), chat()
+    install("skills", SKILL)
+    turn(a, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(a, "Please remove garden-check.", status="cancelled")
+    turn(b, "Please remove garden-check.", status="cancelled")
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    assert not review(a, req) and not review(b, req)
+    req.ask.assert_not_called()
+    turn(a, "Count the packets twice please.")
+    turn(a, "Secret text", attachment=True)
+    turn(a, "Remove garden-check", status="cancelled")
+    review(a, req)
+    req.ask.assert_called_once()
+    text = req.ask.call_args.args[0][1]["content"]
+    assert "packets twice" in text and "Secret text" not in text and "remove" not in text.lower()
+    turn(b, "Please fix garden-check, check the dates too.")
+    review(b, req)
+    assert req.ask.call_count == 2
+
+
+def test_triggering_chat_can_revoke_another_chats_removal():
+    first, second, trigger = chat(), chat(), chat()
+    path = install("skills", SKILL)
+    used = turn(first, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    row = turn(second, "Please remove garden-check.")
+    turn(trigger, "Hello")
+    req = Mock(left=2)
+
+    def reply(*args, **kwargs):
+        turn(trigger, "Do not remove garden-check.")
+        return dict(
+            changes=[
+                dict(
+                    kind="skills",
+                    name=NAME,
+                    sources=[used["id"], row["id"]],
+                    quote=row["data"],
+                    body=None,
+                )
+            ]
+        )
+
+    req.ask.side_effect = reply
+    assert not review(trigger, req, True)
+    assert path.read_text() == SKILL
+    assert not review(trigger, req)
+    req.ask.assert_called_once()
+
+
+def test_omitted_feedback_remains_eligible_after_context_increases():
+    session = chat()
+    install("memory", "Garden packets are blue.")
+    first = turn(session, "Please fix garden-check, count the seeds too.")
+    for i in range(6):
+        turn(session, f"Now fix garden-check label, v{i}. " + ("其他" * 200))
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    review(session, req)
+    assert first["data"] not in req.ask.call_args.args[0][1]["content"]
+    req.config["context_window"] = 128000
+    review(session, req)
+    assert req.ask.call_count == 2
+    assert first["data"] in req.ask.call_args.args[0][1]["content"]
+    review(session, req)
+    assert req.ask.call_count == 2
+
+
+@pytest.mark.parametrize("base", [None, "I prefer green."])
+def test_extraction_binds_canonical_name_and_absence(base):
+    path = target("memory", "garden-color")
+    if base:
+        save_memory("garden-color", base, None)
+    event = chat().add("run", "user", "I prefer blue for my garden color.")
+    req = Mock(left=2)
+
+    def respond(*args, **kwargs):
+        save_memory("garden-color", "I prefer red.", digest(base))
+        save_memory("garden-color", base, digest("I prefer red."))
+        return dict(
+            changes=[
+                dict(
+                    kind="memory",
+                    name="Garden Color",
+                    sources=[event["id"]],
+                    quote=event["data"],
+                    body="I prefer blue.",
+                )
+            ]
+        )
+
+    req.ask.side_effect = respond
+    with pytest.raises(ValueError, match="no valid changes"):
+        extract([event], req, Catalog.load())
+    assert (path.read_text() if path.exists() else None) == base
+    req.ask.side_effect = None
+    req.ask.return_value = dict(
+        changes=[
+            dict(
+                kind="memory",
+                name="Garden Color",
+                sources=[event["id"]],
+                quote=event["data"],
+                body="I prefer blue.",
+            )
+        ]
+    )
+    assert extract([event], req, Catalog.load())
+    current = Catalog.load().lineage["memory", "garden-color"]
+    assert current["origin"] == "extractor" and current["sources"] == [event["id"]]
