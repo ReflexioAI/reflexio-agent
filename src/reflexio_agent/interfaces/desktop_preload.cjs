@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+if (process.argv.includes("--reflexio-passkeys")) {
+  contextBridge.exposeInMainWorld("reflexioCreatePasskey", options => ipcRenderer.invoke("reflexio:passkey", options));
+}
+
 if (process.argv.includes("--reflexio-updates")) {
   contextBridge.exposeInMainWorld("reflexioUpdates", {
     automatic: enabled => ipcRenderer.invoke("reflexio:updates", enabled),

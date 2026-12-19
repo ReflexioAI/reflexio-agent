@@ -82,6 +82,7 @@ class Owner:
         self.viewers: dict[str, tuple[str, str]] = {}
         self.ticket = ""
         self.deadline = 0.0
+        self.native_state = None
         self.file = record
         self.fido = Fido2Server(
             PublicKeyCredentialRpEntity(id=url.hostname, name="Reflexio"),
@@ -120,11 +121,51 @@ class Owner:
                 ],
             )
 
+    def native_registration(self, args):
+        # Apple's platform authenticator constructs the origin from the RP ID
+        # without a port. Accept it only for local host enrollment, never login.
+        with self.lock:
+            if self.origin != "https://relay.reflexio.ai:9443" or "credential" in self.record:
+                raise ValueError
+            server = Fido2Server(
+                PublicKeyCredentialRpEntity(id="relay.reflexio.ai", name="Reflexio"),
+                verify_origin=lambda origin: origin == "https://relay.reflexio.ai",
+                verify_top_origin=reject_cross_origin,
+            )
+            if not args:
+                self.pending.clear()
+                self.ticket = ""
+                options, self.native_state = server.register_begin(
+                    PublicKeyCredentialUserEntity(
+                        id=bytes.fromhex(self.record["id"]),
+                        name="Owner",
+                        display_name="Reflexio owner",
+                    ),
+                    resident_key_requirement=ResidentKeyRequirement.REQUIRED,
+                    user_verification=UserVerificationRequirement.REQUIRED,
+                )
+                self.deadline = time.monotonic() + 120
+                return dict(options)
+            state = self.native_state
+            if (
+                not state
+                or args.get("challenge") != state["challenge"]
+                or time.monotonic() >= self.deadline
+            ):
+                raise ValueError
+            self.native_state = None
+            credential = server.register_complete(state, args["response"]).credential_data
+            if credential is None:
+                raise ValueError
+            self.save(credential=encode(credential))
+            return self.status()
+
     def setup(self):
         with self.lock:
             if "credential" in self.record:
                 raise ValueError
             self.pending.clear()
+            self.native_state = None
             self.ticket = secrets.token_urlsafe(32)
             self.deadline = time.monotonic() + 120
             return {"url": self.origin + "/owner#" + self.ticket}

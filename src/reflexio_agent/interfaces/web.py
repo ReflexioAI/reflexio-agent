@@ -1827,6 +1827,13 @@ def serve(
                     return self.reply(403, {})
                 return self.reply(200, result)
             if self.local() and self.authenticated():
+                if self.path == "/owner/native":
+                    try:
+                        return self.reply(200, owner.native_registration(args))
+                    except OSError:
+                        return self.reply(503, {})
+                    except Exception:
+                        return self.reply(400, {})
                 if self.path == "/owner/setup":
                     return self.reply(200, owner.setup())
                 if self.path == "/owner/remove":
@@ -1905,6 +1912,7 @@ def serve(
                     "/owner/begin",
                     "/owner/finish",
                     "/owner/setup",
+                    "/owner/native",
                     "/owner/remove",
                     "/owner/disconnect",
                 }:

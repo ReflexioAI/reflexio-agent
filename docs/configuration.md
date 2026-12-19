@@ -167,6 +167,12 @@ single trusted host. Protect DNS and TLS as well as the physical host. A synced
 passkey may enroll another device after you disconnect one. If its provider is
 compromised, reset the owner credential. Keep the host keys private.
 
+On a passkey host, open **Devices** from the sidebar and choose **Create
+passkey**. On a provisioned Mac, approve the system sheet. If setup is
+interrupted, retry or choose **Use browser**. Other desktop builds use the
+browser. Sign in on another device using the address shown after setup.
+To disconnect a device, open **Manage connection** on its row.
+
 For local recovery stop the service. From a host terminal with administrative
 access run `reflexio-agent reset-remote-access` against the intended profile.
 Confirm the reset and authenticate. This removes the registration and device

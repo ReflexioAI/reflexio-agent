@@ -155,10 +155,7 @@ def endpoint(monkeypatch):
     return "https://relay.example.test:" + port
 
 
-@pytest.mark.browser
-@pytest.mark.e2e
-def test_owner_access(tmp_path, endpoint, route):
-    origin = endpoint
+def certificate(tmp_path):
     subprocess.run(
         [
             "openssl",
@@ -180,6 +177,133 @@ def test_owner_access(tmp_path, endpoint, route):
         capture_output=True,
         check=True,
     )
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_native_owner(tmp_path, monkeypatch):
+    certificate(tmp_path)
+    monkeypatch.setenv("REFLEXIO_OWNER_PORT", "0")
+    monkeypatch.setenv("REFLEXIO_OWNER_BIND", "127.0.0.1")
+    monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+    origin = "https://relay.reflexio.ai:9443"
+    with service(tmp_path, origin) as link, sync_playwright() as p:
+        browser = p.chromium.launch()
+        host = browser.new_page()
+        host.goto(link)
+        host.locator("#sidebarDevices").click(timeout=5000)
+        host.evaluate("""() => {
+          window.reflexioCreatePasskey = options => new Promise(resolve => {
+            window.creation = options;
+            window.complete = resolve;
+          });
+        }""")
+        create = host.get_by_role("button", name="Create passkey")
+        create.click(timeout=5000)
+        expect(host.locator("#ownerDevices button")).to_be_disabled()
+        host.wait_for_function("!!window.complete", timeout=5000)
+        host.evaluate("document.documentElement.lang = 'fr'")
+        host.locator("#devicesNav").click()
+        expect(host.locator("#ownerDevices button")).to_be_disabled()
+        host.evaluate("document.documentElement.lang = 'en'")
+        host.evaluate("window.complete(null)")
+        expect(create).to_be_enabled()
+        expect(host.get_by_role("button", name="Use browser")).to_be_visible()
+        assert len(browser.contexts[0].pages) == 1
+        host.route("**/sharing", lambda route: route.fulfill(status=503, json={}))
+        host.locator("#devicesNav").click()
+        expect(host.locator("#deviceRefreshError")).to_be_visible()
+        host.unroute("**/sharing")
+        host.locator("#devicesNav").click()
+        expect(host.locator("#deviceRefreshError")).to_be_hidden()
+        host.route("**/owner/setup", lambda route: route.fulfill(status=503, json={}))
+        fallback = host.get_by_role("button", name="Use browser")
+        host.evaluate("window.open = () => ({close:() => {}})")
+        fallback.click()
+        expect(host.locator("#devicesStatus")).to_contain_text("Could not update devices")
+        expect(fallback).to_be_enabled()
+        host.unroute("**/owner/setup")
+        # Browser fallback must not open competing setup tabs or race a retry.
+        assert host.get_by_role("button", name="Use browser").evaluate("""button => {
+          window.opens = 0;
+          window.open = () => {
+            window.opens++;
+            return {location:{replace:() => {}},close:() => {}};
+          };
+          button.click();
+          button.click();
+          return button.disabled && document.querySelector("#ownerDevices button").disabled;
+        }""")
+        expect(create).to_be_enabled()
+        assert host.evaluate("window.opens") == 1
+        expect(host.locator("#devicesStatus")).not_to_contain_text("Could not update devices")
+        old = host.evaluate("window.creation.challenge")
+        create.click()
+        host.wait_for_function("old => window.creation.challenge !== old", arg=old, timeout=5000)
+        # Simulate the Mac platform credential on Apple's portless origin.
+        auth = browser.new_page()
+        auth.route(
+            "https://relay.reflexio.ai/**",
+            lambda r: r.fulfill(content_type="text/html", body="<title>Reflexio</title>"),
+        )
+        auth.goto("https://relay.reflexio.ai/")
+        authenticate(auth)
+        response = auth.evaluate(
+            """async options => (await navigator.credentials.create({
+          publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options)
+        })).toJSON()""",
+            host.evaluate("window.creation"),
+        )
+        assert host.evaluate(
+            """async challenge => {
+          try { await post("/owner/native", {challenge, response:{}}); return false; }
+          catch { return true; }
+        }""",
+            old,
+        )
+        host.evaluate("result => window.complete(result)", response)
+        expect(host.locator("#deviceListHint")).to_contain_text("Passkey ready")
+        expect(host.locator("#deviceListHint")).to_contain_text(origin + "/owner")
+        expect(create).to_have_count(0)
+        expect(host.locator("#ownerDevices")).to_be_empty()
+        assert host.evaluate(
+            """async response => {
+          try {
+            await post("/owner/native", {challenge:window.creation.challenge, response});
+            return false;
+          }
+          catch { return true; }
+        }""",
+            response,
+        )
+        # An updated last-seen time replaces the row during a slow disconnect.
+        device = {"id": "test", "name": "Phone", "label": "TEST", "seen": 100}
+        owner = {"origin": origin, "registered": True, "devices": [device]}
+        host.route("**/sharing", lambda r: r.fulfill(json={"owner": owner}))
+        host.locator("#devicesNav").click()
+        host.locator("#ownerDevices summary").click(timeout=5000)
+        pending = []
+        host.route("**/owner/remove", pending.append)
+        disconnect = host.locator("#ownerDevices button")
+        with host.expect_request("**/owner/remove"):
+            disconnect.click()
+        device.update(seen=10000, name="Updated phone")
+        host.locator("#devicesNav").click()
+        expect(host.locator("#ownerDevices")).to_contain_text("Updated phone")
+        expect(disconnect).to_be_disabled()
+        expect(disconnect).to_have_attribute("aria-busy", "true")
+        pending[0].fulfill(status=503, json={})
+        expect(disconnect).to_be_enabled()
+        expect(disconnect).not_to_have_attribute("aria-busy", "true")
+        expect(host.locator("#devicesStatus")).to_contain_text("Could not update devices")
+        browser.close()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_access(tmp_path, endpoint, route):
+    origin = endpoint
+    certificate(tmp_path)
     with sync_playwright() as p:
         browser = p.chromium.launch(
             args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
@@ -218,7 +342,14 @@ def test_owner_access(tmp_path, endpoint, route):
             page.wait_for_function("() => { try { return workspace } catch { return false } }")
             assert page.evaluate('async()=> (await api("/devices")).status') == 403
             assert page.evaluate('async()=> (await api("/models")).status') == 200
-            for path in ["/owner/setup", "/pair", "/local-start", "/device-access", "/sharing"]:
+            for path in [
+                "/owner/native",
+                "/owner/setup",
+                "/pair",
+                "/local-start",
+                "/device-access",
+                "/sharing",
+            ]:
                 assert (
                     page.evaluate(
                         """async path => (await api(path, {

@@ -136,6 +136,26 @@ The profile's `.internal/state/service.url` should disappear. Repeat with a CLI 
 running under the same REFLEXIO_HOME and confirm it survives app quit.
 The app and CLI share the same default profile at ~/.reflexio-agent.
 
+### Native Mac passkeys
+
+Supply a Developer ID provisioning profile for `ai.reflexio.agent` with
+Associated Domains through `REFLEXIO_MAC_PROFILE` or
+`~/Library/Application Support/Reflexio/Signing/agent.provisionprofile`.
+Keep the profile outside version control. The signer embeds it in the main
+app and adds `webcredentials:relay.reflexio.ai`. Without a profile the app
+uses browser setup. Verify the relay association file and Apple's CDN
+with and without compression. Both cached responses must list the Mac and
+iPhone application identifiers. Test a new signed build on a physical Mac
+using a disposable profile. Confirm the system prompt opens without a browser,
+cancel once, retry and check that quitting during setup exits cleanly.
+
+Only the authenticated local host starts and completes enrollment. The
+sandboxed view serves an empty document from memory, with no relay scripts,
+session cookies or desktop bridge. Accept the exact portless origin
+`https://relay.reflexio.ai` only for the active native enrollment challenge
+on the default host. Browser verification still uses the configured origin
+including its port.
+
 ### Mac updates
 
 Merging to main leaves installed apps alone. To ship a stable release, bump the

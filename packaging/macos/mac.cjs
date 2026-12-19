@@ -21,7 +21,7 @@ function start() {
     const timeout = setTimeout(() => child.kill(), 60000);
     child.stdin.on("error", () => {}); // A closed pipe is handled by the close event.
     child.on("error", () => {});
-    child.once("close", () => {
+    child.once("close", async () => {
       clearTimeout(timeout);
       child = null;
       resolve(null);
@@ -32,6 +32,7 @@ function start() {
           buttons: ["Reopen", "Quit"], cancelId: 1,
         }) === 0;
       }
+      await app.reflexioLauncher.cancelEnrollment?.();
       if (installing) return electron.autoUpdater.quitAndInstall();
       if (restarting) app.relaunch();
       app.exit(0);
@@ -124,6 +125,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => app.setAboutPanelOptions({
     applicationVersion: app.getVersion(), version: build, credits: "Git " + revision.slice(0, 12),
   }));
-  app.reflexioLauncher = { start, attach };
+  const passkeys = require("node:fs").existsSync(join(process.resourcesPath, "../embedded.provisionprofile"));
+  app.reflexioLauncher = { start, attach, passkeys };
   require("./desktop_window.cjs");
 }

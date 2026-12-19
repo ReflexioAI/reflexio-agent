@@ -45,6 +45,12 @@ Keep primary actions reachable with the keyboard open.
 - Explain what a permission shares, with whom and for how long. Indicate the
   device that owns the permission and how to revoke it. Keep listening,
   screen sharing and delegated work visible and interruptible.
+- Use a laptop-and-phone icon for Devices so the shortcut stays recognizable
+  across connection methods. Opening Devices never starts sharing.
+- Start passkey creation with one action. Keep the action busy through system
+  approval. If setup stops, leave retry available and offer the browser as
+  an explicit alternative. After setup, show the sign-in address and place
+  Disconnect under **Manage connection**.
 
 ## Verification
 

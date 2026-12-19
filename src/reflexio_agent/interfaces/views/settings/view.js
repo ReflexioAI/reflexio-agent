@@ -861,20 +861,31 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
+    const refreshError = el("#deviceRefreshError");
     let ownerMode = false;
-    let renderedOwner = "";
+    let renderedOwner = "", ownerRevision = 0;
+    let translateSetup;
+    const disconnecting = new Set();
     function renderOwner(state) {
+      refreshError.hidden = true;
       ownerMode = true;
       el("#externalService").hidden = el("#networkSharing").hidden = true;
-      if (state.unavailable) {
-        el("#deviceListHint").textContent = localize("Remote access unavailable. Check the relay configuration and restart Reflexio.");
-        return;
-      }
-      el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
+      el("#deviceList").hidden = true;
       const list = el("#ownerDevices");
-      const snapshot = JSON.stringify([state, document.documentElement.lang]);
-      if (snapshot === renderedOwner) return;
+      const intro = el("#deviceListHint");
+      intro.textContent = localize(state.unavailable ? "Remote access unavailable. Check the relay configuration and restart Reflexio."
+        : state.registered ? "Passkey ready. Sign in with your passkey on another device."
+        : "Create a passkey to connect from your other devices.");
+      if (state.registered) intro.append(node("br"), state.origin + "/owner");
+      // Preserve the live enrollment and fallback handlers across locale changes.
+      const snapshot = JSON.stringify([state, state.registered && document.documentElement.lang]);
+      if (snapshot === renderedOwner) return translateSetup?.();
+      translateSetup = null;
       renderedOwner = snapshot;
+      if (!state.registered || !state.devices.some(device => device.id === devicesStatus.dataset.failedDevice)) {
+        devicesStatus.textContent = "";
+        delete devicesStatus.dataset.failedDevice;
+      } else devicesStatus.textContent = localize("Could not update devices. Try again.");
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
       const action = (name, detail, label, perform, id) => {
@@ -885,11 +896,32 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         hint.className = "settings-hint";
         info.append(node("strong",name),hint);
         const button = node("button",localize(label));
+        button.disabled = disconnecting.has(id);
+        if (button.disabled) button.setAttribute("aria-busy","true");
         button.onclick = async () => {
+          if (id) disconnecting.add(id);
           button.disabled = true;
-          try { await perform(); }
-          catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
-          finally { button.disabled = false; }
+          button.setAttribute("aria-busy","true");
+          devicesStatus.textContent = "";
+          delete devicesStatus.dataset.failedDevice;
+          const current = () => id ? Array.from(list.querySelectorAll("details"))
+            .find(menu => menu.dataset.device === id)?.querySelector("button") : button;
+          try { await perform(button); }
+          catch {
+            if (current()?.isConnected) {
+              if (id) devicesStatus.dataset.failedDevice = id;
+              devicesStatus.textContent = localize("Could not update devices. Try again.");
+            }
+          }
+          finally {
+            disconnecting.delete(id);
+            const active = current();
+            if (active) {
+              active.disabled = false;
+              active.removeAttribute("aria-busy");
+              active.textContent = localize(label);
+            }
+          }
         };
         if (state.registered) {
           const menu = node("details");
@@ -898,10 +930,55 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           menu.open = expanded.has(id);
           menu.append(node("summary", localize("Manage connection")),button);
           row.append(info,menu);
-        } else row.append(info,button);
+        } else {
+          row.append(info,button);
+          translateSetup = () => {
+            info.firstChild.textContent = localize("Personal server");
+            button.textContent = localize(button.hasAttribute("aria-busy") ? "Creating passkey…" : label);
+            const fallback = devicesStatus.querySelector("button");
+            if (fallback) fallback.textContent = localize("Use browser");
+            const message = devicesStatus.querySelector("span");
+            if (message?.dataset.message) message.textContent = localize(message.dataset.message);
+          };
+        }
         list.append(row);
       };
-      if (!state.registered) action("Reflexio",state.origin,"Create passkey",async () => {
+      if (!state.unavailable && !state.registered) action(localize("Personal server"),state.origin,"Create passkey",async button => {
+        if (window.reflexioCreatePasskey && state.origin === "https://relay.reflexio.ai:9443") {
+          button.textContent = localize("Creating passkey…");
+          try {
+            const options = await post("/owner/native",{});
+            const response = await window.reflexioCreatePasskey(options.publicKey);
+            if (!response) throw Error();
+            const registered = await post("/owner/native",{challenge:options.publicKey.challenge,response});
+            ownerRevision++;
+            renderOwner(registered);
+          } catch {
+            if (!button.isConnected) return;
+            const message = node("span",localize("Passkey setup didn’t finish."));
+            message.dataset.message = "Passkey setup didn’t finish.";
+            const fallback = node("button",localize("Use browser"));
+            fallback.onclick = async () => {
+              if (button.disabled || fallback.disabled) return;
+              button.disabled = fallback.disabled = true;
+              try {
+                await browserSetup();
+                message.dataset.message = "";
+                message.textContent = "";
+              }
+              catch {
+                message.dataset.message = "Could not update devices. Try again.";
+                message.textContent = localize(message.dataset.message);
+              }
+              finally { button.disabled = fallback.disabled = false; }
+            };
+            devicesStatus.replaceChildren(message," ",fallback);
+          }
+          return;
+        }
+        await browserSetup();
+      });
+      async function browserSetup() {
         if (desktopClient) {
           if (state.origin !== "https://relay.reflexio.ai:9443") {
             devicesStatus.textContent = localize("Open the local chat link in your browser to create a passkey for this custom server.");
@@ -915,8 +992,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         tab.opener = null;
         try { tab.location.replace((await post("/owner/setup",{})).url); }
         catch (error) { tab.close(); throw error; }
-      });
-      for (const device of state.devices) {
+      }
+      for (const device of state.devices || []) {
         action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
           if (sharingBusy) refreshOwnerAfterRead = true;
@@ -931,9 +1008,14 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       if (!local || sharingBusy) return;
       sharingBusy = true;
       shareNetwork.disabled = el("#rotateCode").disabled = true;
+      const revision = ownerRevision;
       try {
-        const state = action ? await post("/sharing", {action, code}) : await (await api("/sharing")).json();
+        const response = action ? null : await api("/sharing");
+        if (response && !response.ok) throw Error();
+        const state = response ? await response.json() : await post("/sharing", {action, code});
+        if (revision !== ownerRevision) return;
         if (state.owner) return renderOwner(state.owner);
+        if (ownerMode) throw Error();
         el("#networkSharing").hidden = !state.managed;
         el("#externalService").hidden = state.managed !== false;
         if (!state.managed) return;
@@ -968,6 +1050,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }));
         if (action) await refreshDevices();
       } catch {
+        if (ownerMode && revision === ownerRevision) presenceError();
         if (action) {
           if (action === "disable" || action === "enable") shareNetwork.checked = action === "disable";
           networkStatus.textContent = localize("Could not update sharing. Check your network and try again.");
@@ -1062,13 +1145,20 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           return;
         }
         if (devicesPage.hidden) return;
+        if (ownerMode) return loadSharing();
         const response = await api("/devices", {headers: {"X-Reflexio-Device": deviceId}});
         if (!response.ok) throw Error();
-        renderDevices(await response.json());
-        if (ownerMode || shareNetwork.checked) void loadSharing();
+        const devices = await response.json();
+        if (ownerMode) return;
+        renderDevices(devices);
+        if (shareNetwork.checked) void loadSharing();
     }
     function presenceError() {
-      if (!devicesPage.hidden) devicesStatus.textContent = localize("Could not load devices.");
+      if (devicesPage.hidden) return;
+      if (ownerMode) {
+        refreshError.textContent = localize("Could not load devices.");
+        refreshError.hidden = false;
+      } else devicesStatus.textContent = localize("Could not load devices.");
     }
     function access() {
       el("#deviceListHint").textContent = session.workspace ? accessSummary() : localize(pairedHint);

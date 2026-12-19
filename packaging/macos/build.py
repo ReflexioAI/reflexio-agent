@@ -134,7 +134,7 @@ def build(volume, identity=None, profile=None):
     )
     info.write_bytes(plistlib.dumps(data))
     if identity:
-        signing.sign_app(bundle, identity)
+        signing.sign_app(bundle, identity, signing.passkey_profile())
         signing.notarize(bundle, profile)
         # Regenerating update assets from this signed app reuses its identity.
         apple_version.reserve(info, apple_version.installed_mac_build())

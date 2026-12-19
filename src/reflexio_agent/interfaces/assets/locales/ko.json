@@ -1,6 +1,14 @@
 {
   "label": "한국어",
   "messages": {
+    "Remote access unavailable. Check the relay configuration and restart Reflexio.": "원격 접속을 사용할 수 없습니다. 릴레이 설정을 확인하고 Reflexio를 다시 시작하세요.",
+    "Passkey ready. Sign in with your passkey on another device.": "패스키가 준비되었습니다. 다른 기기에서 패스키로 로그인하세요.",
+    "Create a passkey to connect from your other devices.": "다른 기기에서 연결하려면 패스키를 만드세요.",
+    "Personal server": "개인 서버",
+    "Creating passkey…": "패스키 만드는 중…",
+    "Passkey setup didn’t finish.": "패스키 설정이 완료되지 않았습니다.",
+    "Use browser": "브라우저 사용",
+    "Could not update devices. Try again.": "기기를 업데이트하지 못했습니다. 다시 시도하세요.",
     "Connecting…": "연결 중…",
     "Create passkey": "패스키 만들기",
     "Connect with passkey": "패스키로 연결",
