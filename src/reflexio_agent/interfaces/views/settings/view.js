@@ -860,6 +860,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     function renderOwner(state) {
       ownerMode = true;
       el("#externalService").hidden = el("#networkSharing").hidden = true;
+      if (state.unavailable) {
+        el("#deviceListHint").textContent = localize("Remote access unavailable. Check the relay configuration and restart Reflexio.");
+        return;
+      }
       el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
       const list = el("#ownerDevices");
       list.hidden = false;
@@ -878,11 +882,20 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
           finally { button.disabled = false; }
         };
-        row.append(info,button);
+        if (state.registered) {
+          const menu = node("details");
+          menu.className = "settings-disclosure";
+          menu.append(node("summary", localize("Manage connection")),button);
+          row.append(info,menu);
+        } else row.append(info,button);
         list.append(row);
       };
       if (!state.registered) action("Reflexio",state.origin,"Create passkey",async () => {
         if (desktopClient) {
+          if (state.origin !== "https://relay.reflexio.ai:9443") {
+            devicesStatus.textContent = localize("Open the local chat link in your browser to create a passkey for this custom server.");
+            return;
+          }
           window.open((await post("/owner/setup",{})).url, "_blank", "noopener");
           return;
         }

@@ -55,7 +55,7 @@ def main():
 
     # The packaged app has no terminal environment on a normal Finder launch.
     # Require an explicit per-profile opt-in. Keep TLS keys outside the profile.
-    marker = internal(home(), "service.url").parent / "owner-relay"
+    marker = internal(home(), "owner-relay")
     if marker.is_file() and not os.environ.get("REFLEXIO_OWNER_ORIGIN"):
         tls = Path.home() / "Library/Application Support/Reflexio/OwnerRelay"
         os.environ.update(

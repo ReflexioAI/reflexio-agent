@@ -570,22 +570,37 @@ def serve(
                     )
                     .replace(b"{{conditions}}", profile_conditions)
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
-                    .replace(b"{{theme}}", theme.encode())
+                    .replace(b"{{theme}}", b"system" if self.remote else theme.encode())
                     .replace(b"{{pairing}}", b"browser")
                     .replace(
                         b"{{owner_script}}",
                         b'<script src="/owner.js"></script>' if self.remote else b"",
                     )
                     .replace(b"{{loopback}}", str(self.local()).lower().encode())
-                    .replace(b"{{host_name}}", html.escape(socket.gethostname()).encode())
+                    .replace(
+                        b"{{host_name}}",
+                        b"your computer"
+                        if self.remote
+                        else html.escape(socket.gethostname()).encode(),
+                    )
                     .replace(b"{{desktop}}", str(desktop).lower().encode())
-                    .replace(b"{{host_commands}}", str(host_commands).lower().encode())
-                    .replace(b"{{host_os}}", html.escape(operating_system()).encode())
-                    .replace(b"{{alert_host}}", str(alert_host).lower().encode())
+                    .replace(
+                        b"{{host_commands}}",
+                        str(host_commands and not self.remote).lower().encode(),
+                    )
+                    .replace(
+                        b"{{host_os}}",
+                        b"" if self.remote else html.escape(operating_system()).encode(),
+                    )
+                    .replace(
+                        b"{{alert_host}}", str(alert_host and not self.remote).lower().encode()
+                    )
                     .replace(
                         b"{{personal_access}}", str(self.local() and personal_host).lower().encode()
                     )
-                    .replace(b"{{task_host}}", str(personal_host).lower().encode())
+                    .replace(
+                        b"{{task_host}}", str(personal_host and not self.remote).lower().encode()
+                    )
                     .replace(b"{{computer_use}}", str(self.local() and mac_apps).lower().encode())
                     .replace(
                         b"{{mac_permissions}}", str(self.local() and mac_host).lower().encode()
@@ -605,6 +620,8 @@ def serve(
                 if not access.administer or not mac_host:
                     return self.reply(403, {})
                 return self.reply(200, mac_privacy.status(reminders=mac_apps))
+            if path == "/sharing" and owner_origin and not owner and self.local():
+                return self.reply(200, {"owner": {"unavailable": True}})
             if path == "/sharing":
                 if not access.administer:
                     return self.reply(403, {})
@@ -979,7 +996,7 @@ def serve(
             return self.reply(200, {})
 
         def decide_host(self, session_id, args):
-            if not (self.local() or self.scheme() == "https") or not approval_key:
+            if self.remote or not (self.local() or self.scheme() == "https") or not approval_key:
                 return self.reply(403, {"error": "Use local chat or the paired HTTPS link."})
             key = args.get("key")
             if not self.local() and (
@@ -1766,6 +1783,8 @@ def serve(
             if not 0 < size <= 32768:
                 return self.reply(400, {})
             args = json.loads(self.rfile.read(size))
+            if self.remote and self.path == "/owner/disconnect":
+                return self.reply(200 if owner.disconnect(self.bearer()) else 401, {})
             if self.remote and self.path in {"/owner/begin", "/owner/finish"}:
                 try:
                     result = owner.exchange(self.path, args, self.headers.get("User-Agent", ""))
@@ -1803,7 +1822,7 @@ def serve(
 
         def device_action(self, args):
             if self.path == "/sharing":
-                if owner:
+                if owner_origin:
                     return self.reply(403, {})
                 if not manage_sharing:
                     return self.reply(403, {})
@@ -1854,6 +1873,7 @@ def serve(
                     "/owner/finish",
                     "/owner/setup",
                     "/owner/remove",
+                    "/owner/disconnect",
                 }:
                     return self.owner_action(size)
                 if self.path == "/local-start":
@@ -2185,55 +2205,67 @@ def serve(
         if awake:
             stack.callback(awake.close)
             awake.refresh()
-        if owner_origin:
-            from .owner import Owner, transport
+        try:
+            if owner_origin:
+                from .owner import Owner, transport
 
-            owner = Owner(
-                preference.parent,
-                owner_origin,
-                DevicePresence(),
-                computer=os.environ.get("REFLEXIO_OWNER_COMPUTER_USE") == "1" and mac_apps,
-            )
-            owner_tls = transport(Path(os.environ["REFLEXIO_OWNER_TLS"]))
+                owner = Owner(
+                    internal(root, "owner.json"),
+                    owner_origin,
+                    DevicePresence(),
+                    computer=os.environ.get("REFLEXIO_OWNER_COMPUTER_USE") == "1" and mac_apps,
+                )
+                owner_tls = transport(Path(os.environ["REFLEXIO_OWNER_TLS"]))
 
-        if owner:
+            if owner:
 
-            class OwnerHandler(Handler):
-                remote = True
+                class OwnerHandler(Handler):
+                    remote = True
 
-                def handle(self):
-                    # A browser can cancel a pending request as it navigates away.
-                    with suppress(BrokenPipeError, ConnectionResetError, ssl.SSLEOFError):
-                        super().handle()
+                    def handle(self):
+                        # A browser can cancel a pending request as it navigates away.
+                        with suppress(BrokenPipeError, ConnectionResetError, ssl.SSLEOFError):
+                            super().handle()
 
-            class OwnerServer(LanServer):
-                def verify_request(self, request, client_address):
-                    return True
+                class OwnerServer(LanServer):
+                    def verify_request(self, request, client_address):
+                        return True
 
-                def process_request(self, request, client_address):
-                    assert owner_tls is not None
-                    wrapped = owner_tls.wrap_socket(
-                        cast(socket.socket, request),
-                        server_side=True,
-                        do_handshake_on_connect=False,
+                    def process_request(self, request, client_address):
+                        assert owner_tls is not None
+                        wrapped = owner_tls.wrap_socket(
+                            cast(socket.socket, request),
+                            server_side=True,
+                            do_handshake_on_connect=False,
+                        )
+                        super().process_request(wrapped, client_address)
+
+                binding = os.environ.get("REFLEXIO_OWNER_BIND", "127.0.0.1")
+                listener = stack.enter_context(
+                    OwnerServer(
+                        (binding, int(os.environ.get("REFLEXIO_OWNER_PORT", owner.port))),
+                        OwnerHandler,
                     )
-                    super().process_request(wrapped, client_address)
-
-            binding = os.environ.get("REFLEXIO_OWNER_BIND", "127.0.0.1")
-            listener = stack.enter_context(
-                OwnerServer(
-                    (binding, int(os.environ.get("REFLEXIO_OWNER_PORT", owner.port))), OwnerHandler
                 )
+                if uplink := os.environ.get("REFLEXIO_OWNER_UPLINK"):
+                    from .owner_bridge import bridge
+
+                    host, port_text = uplink.rsplit(":", 1)
+                    stack.enter_context(
+                        bridge(
+                            Path(os.environ["REFLEXIO_OWNER_TLS"]), host, int(port_text), listener
+                        )
+                    )
+                threading.Thread(target=listener.serve_forever, daemon=True).start()
+                stack.callback(listener.shutdown)
+        except (OSError, KeyError, ValueError, OverflowError):
+            # Local administration must survive a failed TLS renewal. Never
+            # reactivate the old network-sharing preference on failure.
+            owner = None
+            print(
+                "Owner access is unavailable. Check relay certificates and configuration.",
+                flush=True,
             )
-            if uplink := os.environ.get("REFLEXIO_OWNER_UPLINK"):
-                from .owner_bridge import bridge
-
-                host, port_text = uplink.rsplit(":", 1)
-                stack.enter_context(
-                    bridge(Path(os.environ["REFLEXIO_OWNER_TLS"]), host, int(port_text), listener)
-                )
-            threading.Thread(target=listener.serve_forever, daemon=True).start()
-            stack.callback(listener.shutdown)
         local_url = f"http://127.0.0.1:{local.server_port}/#{token}"
         shared = []
         secure_links = []
@@ -2326,12 +2358,12 @@ def serve(
                     f"{(int(pairing_code) + 1 + secrets.randbelow(999999)) % 1000000:06d}"
                 )
 
-        if not owner and manage_sharing and marker.exists():
+        if not owner_origin and manage_sharing and marker.exists():
             try:
                 update_sharing({"action": "enable"})
             except OSError:
                 print("Network sharing unavailable.", flush=True)
-        elif not owner:
+        elif not owner_origin:
             start_sharing(listeners)
         record = internal(root, "service.url")
         save_link(record, local_url)

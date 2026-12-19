@@ -31,14 +31,12 @@ struct OwnerHome: View {
             }
         }
         .onChange(of: phase, initial: true) { _, current in
-            if current != .active {
+            if current == .background {
                 session?.importing = false
                 session?.phoneAlert = nil
                 session?.permissions = false
                 session?.confirmDisconnect = false
                 session?.notice = nil
-            }
-            if current == .background {
                 verification?.invalidate()
                 verification = nil
                 unlocked = false
@@ -75,7 +73,22 @@ struct OwnerHome: View {
     }
 
     private func disconnect() {
+        guard let session, !clearing else { return }
         clearing = true
+        Task { @MainActor in
+            do {
+                _ = try await session.browser.callAsyncJavaScript(
+                    "await post('/owner/disconnect', {}); return true;",
+                    arguments: [:], in: nil, contentWorld: .page)
+                clearLocalData()
+            } catch {
+                clearing = false
+                session.notice = String(localized: "Couldn’t disconnect. Try again online or remove this device from your Mac.")
+            }
+        }
+    }
+
+    private func clearLocalData() {
         session?.browser.stopLoading()
         session = nil
         unlocked = false
@@ -83,7 +96,7 @@ struct OwnerHome: View {
         store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {
             opened = false
             clearing = false
-            showSession()
+            if phase == .active { showSession() }
         }
     }
 }

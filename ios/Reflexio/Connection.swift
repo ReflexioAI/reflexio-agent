@@ -417,7 +417,14 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let navigation, navigation === activeNavigation else { return }
         finishLoading()
         guard let url = webView.url, server.permits(url) else { return }
-        if url.path == "/owner" { ready = true; return }
+        if url.path == "/owner" {
+            webView.evaluateJavaScript("typeof window.resumeOwner === 'function'") { [weak self] result, _ in
+                guard let self, !self.loading, self.browser.url == url else { return }
+                if result as? Bool == true { self.ready = true }
+                else { self.fail(String(localized: "Couldn’t load sign-in. Try again.")) }
+            }
+            return
+        }
         if url.path == "/pair" {
             webView.evaluateJavaScript("document.querySelector('#code')?.readOnly === true") { [weak self] valid, _ in
                 guard let self, !self.loading, self.browser.url == url else { return }

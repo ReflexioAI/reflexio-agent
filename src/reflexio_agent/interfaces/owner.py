@@ -41,7 +41,7 @@ def reset_access(root: Path):
         raise SystemExit("Run reset-remote-access from the host administrator's terminal.")
     try:
         with FileLock(internal(root, "service.lock"), timeout=0):
-            record = internal(root, "appearance").parent / "owner.json"
+            record = internal(root, "owner.json")
             if not record.exists():
                 raise SystemExit("Remote access is not configured.")
             if (
@@ -60,7 +60,7 @@ def reset_access(root: Path):
 
 
 class Owner:
-    def __init__(self, directory: Path, origin: str, devices: DevicePresence, *, computer=False):
+    def __init__(self, record: Path, origin: str, devices: DevicePresence, *, computer=False):
         self.computer = computer
         origin = origin.removesuffix(":443")
         url = urlsplit(origin)
@@ -78,7 +78,7 @@ class Owner:
         self.viewers: dict[str, tuple[str, str]] = {}
         self.ticket = ""
         self.deadline = 0.0
-        self.file = directory / "owner.json"
+        self.file = record
         self.fido = Fido2Server(
             PublicKeyCredentialRpEntity(id=url.hostname, name="Reflexio"),
             verify_origin=lambda actual: actual == self.origin,
@@ -129,6 +129,13 @@ class Owner:
             for access, (device, _) in list(self.sessions.items()):
                 if device == identity:
                     self.drop(access)
+
+    def disconnect(self, access):
+        with self.lock:
+            if not self.active(access):
+                return False
+            self.remove(self.sessions[access][0])
+            return True
 
     def drop(self, access):
         self.sessions.pop(access)

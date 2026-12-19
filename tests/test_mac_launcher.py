@@ -52,3 +52,22 @@ def test_packaged_service_lifecycle(tmp_path):
         assert record.read_text() == link
         verify_link(link, local=True)
     assert not record.exists()
+
+
+@pytest.mark.integration
+def test_packaged_missing_owner_tls_keeps_local_chat(tmp_path, monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    state = tmp_path / ".internal/state"
+    state.mkdir(parents=True)
+    (state / "owner-relay").touch()
+    (state / "share-network").touch()
+    with launcher(tmp_path) as local:
+        assert local["managed"]
+        link = (state / "service.url").read_text()
+        origin, token = link.split("#")
+        headers = {"Authorization": "Bearer " + token}
+        with httpx.Client(base_url=origin, headers=headers, trust_env=False) as client:
+            assert client.get("/sharing").json() == {"owner": {"unavailable": True}}
+            assert client.get("/models").status_code == 200

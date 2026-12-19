@@ -27,6 +27,8 @@ _PATHS = {
     "memory-search.sqlite3": "indexes/memory-search.sqlite3",
 }
 _LEGACY_EXCLUDED = {
+    "owner-relay",
+    "owner.json",
     "dictation.json",
     "task-suggestions.json",
     "suggest-new-chats",

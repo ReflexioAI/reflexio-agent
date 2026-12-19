@@ -253,6 +253,7 @@ def test_owner_access(tmp_path, endpoint, route):
             host.locator("#devicesNav").click()
             rows = host.locator("#ownerDevices button")
             expect(rows).to_have_count(2)
+            host.locator("#ownerDevices summary").last.click()
             rows.last.click()
             expect(rows).to_have_count(1)
             # Polling can independently navigate the revoked tab to sign-in.
@@ -268,6 +269,11 @@ def test_owner_access(tmp_path, endpoint, route):
                 token,
             )
             assert rejected == 401
+            setup.goto(origin + "/owner")
+            expect(setup).to_have_url(origin + "/")
+            setup.wait_for_function("typeof api === 'function'")
+            assert setup.evaluate("async()=> await post('/owner/disconnect', {})") == {}
+            setup.close()
             # Cancelling the platform prompt leaves sign-in available and never
             # revives the previous token.
             page.evaluate("""() => {
@@ -297,8 +303,8 @@ def test_owner_rejections_and_replay(tmp_path):
 
     devices = DevicePresence()
     with pytest.raises(ValueError):
-        Owner(tmp_path, "http://insecure.example", devices)
-    owner = Owner(tmp_path, "https://example.test:443", devices)
+        Owner(tmp_path / "owner.json", "http://insecure.example", devices)
+    owner = Owner(tmp_path / "owner.json", "https://example.test:443", devices)
     assert owner.origin == "https://example.test"
     key = ec.generate_private_key(ec.SECP256R1()).public_key()
     args = {"key": websafe_encode(key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))}
@@ -318,7 +324,7 @@ def test_owner_rejections_and_replay(tmp_path):
     with pytest.raises(ValueError):
         owner.setup()
     with pytest.raises(ValueError):
-        Owner(tmp_path, "https://other.example", devices)
+        Owner(tmp_path / "owner.json", "https://other.example", devices)
     viewer, connection = devices.owner_session()
     assert not devices.computer_grant("https", connection, viewer)
     owner.save(devices={"example": {"name": "Test", "seen": 1}})
