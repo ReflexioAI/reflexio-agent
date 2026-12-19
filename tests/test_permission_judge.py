@@ -141,7 +141,7 @@ def test_reject_changed_browser_page():
     page.locator.return_value.aria_snapshot.side_effect = ["before", "after"]
     with pytest.raises(ValueError, match="Page changed"):
         browser.act({"op": "click", "selector": "button"}, review=Mock())
-    page.click.assert_not_called()
+    page.locator.return_value.click.assert_not_called()
 
 
 @pytest.mark.browser
@@ -168,3 +168,32 @@ def test_host_action_card(chat_page, tmp_path):
         button(choice).click()
         expect(page.get_by_text("Finished test.", exact=True)).to_have_count(i + 1)
         assert len(list(tmp_path.rglob("*.ics"))) == i
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("move_focus", [False, True])
+def test_action_search_waits_for_policy_without_stealing_focus(chat_page, move_focus):
+    page = chat_page
+    pending = []
+    page.route(
+        "**/access-rules",
+        lambda route: (
+            pending.append(route)
+            if route.request.post_data_json.get("group") == "review"
+            else route.continue_()
+        ),
+    )
+    page.locator("#chat textarea").dispatch_event(
+        "keydown", {"key": "k", "code": "KeyK", "ctrlKey": True}
+    )
+    page.locator("#searchQuery").fill("Action review")
+    page.locator("#searchResults [role=option]").filter(has_text="Action review").first.click()
+    mode = page.locator("#reviewMode")
+    expect(mode).to_be_visible()
+    expect(mode).to_be_disabled()
+    expect(page.locator("#generalNav")).to_be_focused()
+    if move_focus:
+        page.locator("#terminalMode").focus()
+    pending[0].continue_()
+    expect(mode).to_be_enabled()
+    expect(page.locator("#terminalMode") if move_focus else mode).to_be_focused()

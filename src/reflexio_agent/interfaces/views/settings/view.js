@@ -113,10 +113,13 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const reviewMode = el("#reviewMode");
     const reviewStatus = el("#reviewStatus");
-    async function loadReview(change = {}) {
-      if (!local || reviewMode.dataset.busy) return;
+    let reviewPending;
+    function loadReview(change = {}) {
+      return reviewPending ??= updateReview(change).finally(() => { reviewPending = null; });
+    }
+    async function updateReview(change) {
+      if (!local) return;
       el("#reviewRow").hidden = false;
-      reviewMode.dataset.busy = "1";
       reviewMode.disabled = true;
       try {
         const {mode} = await post("/access-rules", {group:"review", ...change});
@@ -126,7 +129,6 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         reviewMode.value = reviewMode.dataset.saved || "";
         reviewStatus.textContent = error.message;
       } finally {
-        delete reviewMode.dataset.busy;
         reviewMode.disabled = !reviewMode.dataset.saved;
       }
     }
@@ -1847,6 +1849,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       run: () => {
         el(nav).click();
         const pending = focus === "#contextDiagnostics" ? diagnosticsPending
+          : focus === "#reviewMode" ? reviewPending
           : focus === "#automaticUpdates" ? updatesPending : null;
         if (pending) {
           pending.then(() => {
