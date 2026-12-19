@@ -840,7 +840,6 @@
     "Notify while viewing the conversation": "대화 중에도 알림 받기",
     "Send test notification": "테스트 알림 보내기",
     "Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.": "채팅에서 알림 예약이나 GitHub 공개 풀 리퀘스트 모니터링을 요청하세요. 여기서 켜면 매시간 확인합니다.",
-    "Recent notifications": "최근 알림",
     "Nothing here yet.": "아직 없습니다.",
     "Manage schedule": "일정 관리",
     "Remove this schedule?": "이 일정을 삭제할까요?",

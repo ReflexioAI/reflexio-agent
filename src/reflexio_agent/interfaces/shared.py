@@ -67,6 +67,7 @@ def send(
             "",
             demo,
             tune=cmd == "/tune",
+            capabilities=capabilities,
             secret=secret,
             reservation=reservation,
             config=config,

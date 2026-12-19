@@ -39,7 +39,12 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest() if value is not None else None
 
 
-def propose(
+def propose(kind, name, body, evidence, **options):
+    with FileLock(internal(home(), "changes.lock")):
+        return propose_locked(kind, name, body, evidence, **options)
+
+
+def propose_locked(
     kind,
     name,
     body,
@@ -71,6 +76,12 @@ def propose(
         evidence=evidence,
         installed=installed,
     )
+    if digest(old) == record["base"]:
+        from reflexio_agent.components.revisions import observe
+
+        head = observe(kind, name, old, since=path.stat().st_mtime if old is not None else None)
+        # Distinguish a never-installed name from an observed deletion.
+        record["base_revision"] = head.get("revision", "absent")
     if installed and kind == "subagents" and body is None:
         activity = path.with_name("activity.json")
         if activity.is_file() and activity.resolve() == activity:
@@ -105,19 +116,9 @@ def _latest(kind, name):
 
 
 def managed(kind, name, revision):
-    """Only a learning receipt for the live content permits automatic maintenance."""
-    if kind == "memory":
-        path = _history_file(name, "latest.json")
-        if not path.exists():
-            return False
-        record = json.loads(path.read_text())
-        return record.get("learned") is True and record.get("after") == revision
-    latest = _latest(kind, name)
-    if not latest:
-        return False
-    item = latest[1]
-    learned = "turn" in item or item.get("learned") is True
-    return learned and isinstance(item["body"], str) and digest(item["body"]) == revision
+    """All installed working files are eligible regardless of authorship."""
+    path = target(kind, name)
+    return bool(revision and path.is_file() and digest(path.read_text()) == revision)
 
 
 def learned_revision(name, revision, before=None):
@@ -188,11 +189,11 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
             raise ValueError("Component changed during learning")
         if old == body:
             return None
-        identity = propose(
+        identity = propose_locked(
             kind, name, body, evidence, expected=expected, installed=True, turn=turn, learned=True
         )
         try:
-            _write(kind, name, body, expected)
+            _write(kind, name, body, expected, learned=True)
         except Exception:
             # The component did not change, so its record must not count as installed.
             (internal(home(), "learning") / "candidates" / identity).unlink(missing_ok=True)
@@ -207,6 +208,12 @@ def apply(identity, *, restore_activity=None, verified=None):
         item = json.loads(original)
         if verified is not None and verified != item:
             raise ValueError("Draft changed during verification")
+        if "base_revision" not in item:
+            from reflexio_agent.components import revisions
+
+            history = revisions.history(item["kind"], item["name"])
+            if history and not revisions.matches_proposal(item, history[-1], path.stat().st_mtime):
+                raise ValueError("Component changed since proposal")
         if verified is not None and item["kind"] == "tools":
             # A JSON or standalone tool may have appeared while replay was running.
             from reflexio_agent.tools.reusable import available
@@ -226,6 +233,8 @@ def apply(identity, *, restore_activity=None, verified=None):
                 item["base"],
                 backup=item["kind"] == "memory",
                 restore_activity=restore_activity,
+                generation=item.get("base_revision"),
+                origin="undo" if item["evidence"][:1] == ["undo"] else "apply",
             )
         except Exception:
             if mark:
@@ -258,7 +267,7 @@ def undo(identity):
                 body = _history_file(name, previous + ".md").read_text()
                 if digest(body) != previous:
                     raise ValueError("Saved memory revision has changed.")
-            _write("memory", name, body, change["after"])
+            _write("memory", name, body, change["after"], origin="undo")
             marker.unlink()
             return {"kind": "memory", "name": name}
 
@@ -282,13 +291,29 @@ def undo(identity):
         raise
 
 
-def _write(kind, name, body, expected, *, backup=False, restore_activity=None, learned=False):
+def _write(
+    kind,
+    name,
+    body,
+    expected,
+    *,
+    backup=False,
+    restore_activity=None,
+    learned=False,
+    generation=None,
+    origin=None,
+):
     path = target(kind, name)
     old = path.read_text() if path.exists() else None
     if digest(old) != expected:
         raise ValueError("Component changed since proposal")
+    from reflexio_agent.components import revisions
+
+    source, evidence = revisions.check(kind, name, old, generation)
     if old == body:
         return
+    if old and kind != "memory" and len(old) > 50000:
+        raise ValueError("Original component is too large for undo")
     if backup:
         _recover_history(name, expected)
         if old is not None:
@@ -304,12 +329,21 @@ def _write(kind, name, body, expected, *, backup=False, restore_activity=None, l
             activity.unlink(missing_ok=True)
         else:
             _replace_text(activity, json.dumps(restore_activity))
+    if (path.read_text() if path.exists() else None) != old:
+        raise ValueError("Component changed during write")
     if body is None:
         path.unlink(missing_ok=True)
         if kind == "subagents":
             path.with_name("activity.json").unlink(missing_ok=True)
     else:
         _replace_text(path, body)
+    revisions.published(
+        kind,
+        name,
+        body,
+        origin=origin or ("learned" if learned and source == "manual" else source),
+        sources=evidence,
+    )
     if backup:
         os.replace(_history_file(name, "pending.json"), _history_file(name, "latest.json"))
 

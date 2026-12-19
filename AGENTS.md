@@ -20,7 +20,7 @@ owns each record, what the model interprets and what code must enforce.
 For each required guarantee, identify the check and
 what happens if it fails.
 
-Follow the [capability design principle](docs/design.md#extend-an-existing-capability-first) when proposing a new page, tool or integration.
+Follow the [capability selection guide](docs/design.md#extend-an-existing-capability-first) when proposing a new page, tool or integration.
 
 - Give the model factual runtime context, such as the formats the active client
   can display. A user's preferred card design belongs in their local instructions
@@ -52,7 +52,7 @@ Keep user-authored content and portable records visible in the profile. Route
 app-owned state through `configuration/storage.py`. Create folders on demand.
 Test upgrades against existing data and keep the profile storage guide current.
 
-For learning changes, follow the [learning design](docs/learning-design.md).
+For learning changes, follow the [learning invariants](docs/design.md#invariants).
 Consolidate within a kind during extraction. Tune only an existing revision
 with new evidence. Reuse component validation and revision checks. Keep
 controlled lifecycle tests separate from live provider quality observations.

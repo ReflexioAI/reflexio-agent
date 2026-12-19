@@ -12,9 +12,6 @@ The service computer stores your profile. Paired devices can view and edit
 it, so use HTTPS when connecting over Wi-Fi. Reflexio includes only **Name**
 and **About you** from your profile in chat prompts.
 
-See the form on [desktop](images/profile-addresses.png) and
-[mobile](images/profile-addresses-narrow.png).
-
 ## Choose how to pay for the model
 
 On the host, open **Settings → AI providers**. Use **Connect ChatGPT** for
@@ -139,7 +136,7 @@ command that opens the profile migrates it automatically. Use
 | `tasks/`, `notes/`, `personal/`, `interfaces/` | Portable files and installed pages |
 | `.internal/state/` | Profile, permissions, notifications, usage, task metadata, pins, connection and desktop preferences |
 | `.internal/state/dictation.json` | Host speech model, language, cleanup mode and approved vocabulary. A personal `dictation.json` at the profile root stays untouched. |
-| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Memory revisions, learning candidates and chat working files |
+| `.internal/history/`, `.internal/learning/`, `.internal/workspaces/` | Capability revisions, learning candidates and chat working files |
 | `.internal/trash/` | Previous and removed task files |
 | `.internal/indexes/`, `.internal/runtimes/`, `.internal/voices/` | Search index, desktop runtime and downloaded voices |
 | `.internal/locks/`, `.internal/logs/` | Profile locks and migrated service logs |
@@ -162,6 +159,25 @@ before retrying. Check your data before discarding any copy. Update scripts that
 read internal paths. Avoid running older releases against an upgraded profile.
 To roll back, restore your complete pre-upgrade backup in a separate directory
 and point the older version there with `REFLEXIO_HOME`.
+
+## Owner access
+
+Keep host administration available locally. Each owner origin must belong to a
+single trusted host. Protect DNS and TLS as well as the physical host. A synced
+passkey may enroll another device after you disconnect one. If its provider is
+compromised, reset the owner credential. Keep the host keys private.
+
+On a passkey host, open **Devices** from the sidebar and choose **Create
+passkey**. On a provisioned Mac, approve the system sheet. If setup is
+interrupted, retry or choose **Use browser**. Other desktop builds use the
+browser. Sign in on another device using the address shown after setup.
+To disconnect a device, open **Manage connection** on its row.
+
+For local recovery stop the service. From a host terminal with administrative
+access run `reflexio-agent reset-remote-access` against the intended profile.
+Confirm the reset and authenticate. This removes the registration and device
+access. Remove obsolete passkeys separately and enroll again from Devices.
+Keep an independent backup of the profile for recovery after loss of the host.
 
 ## Calendar availability
 

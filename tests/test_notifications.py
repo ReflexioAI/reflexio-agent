@@ -191,8 +191,11 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
 def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     p = chat_page
-    sid = p.evaluate("localStorage.session")
+    sid = str(uuid4())
     alerts.execute(sid, dict(op="watch", repo="org/test"))
+    call("task", id=sid, kind="finished", body="Completed work")
+    recent = call("read")["recent"]
+    assert recent and recent[0]["session"] == sid
     p.add_init_script("""window.reflexioNotifications = {
       onOpen: f => window.openAlerts=f, onMinimized:()=>{},
       show: (...args) => window.notice=args
@@ -202,6 +205,9 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     p.get_by_role("button", name="Open settings").click()
     p.locator("#alertsNav").click()
     expect(p.locator("#alertJobs")).to_contain_text("org/test")
+    expect(p.get_by_role("heading", name="Recent notifications")).to_have_count(0)
+    expect(p.locator("#alertsPage").get_by_role("button", name="Refresh")).to_have_count(0)
+    expect(p.locator("#alertPanel")).not_to_contain_text("Task finished")
     fields = p.locator("input:is([type=time], [type=date], [type=datetime-local])")
     for theme, system in (("dark", "light"), ("light", "dark")):
         p.emulate_media(color_scheme=system)
@@ -230,6 +236,7 @@ def test_alert_preferences(chat_page, tmp_path, monkeypatch):
     expect(p.locator("#alertJobs")).to_contain_text("Nothing here")
     p.evaluate("window.openAlerts('')")
     expect(p.locator("#alert-sound")).not_to_be_checked()
+    assert call("read")["recent"] == recent
     assert not call("read")["prefs"]["checks"]
     assert call("read")["prefs"]["start"] == "21:00"
 
@@ -295,7 +302,6 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(sound).to_be_disabled()
     expect(sound).to_be_hidden()
     expect(page.locator("#alertTest")).to_be_hidden()
-    expect(page.locator("#alertRecent")).to_be_hidden()
     expect(page.locator("#alertJobs")).to_be_hidden()
     master.check()
     expect(sound).to_be_visible()
@@ -327,7 +333,8 @@ def test_notification_settings_recover_after_disconnect(chat_page):
     expect(page.locator("#alertStatus")).to_contain_text("Check your settings")
     expect(sound).to_be_checked()
     expect(sound).to_be_enabled()
-    page.locator("#alertRefresh").click()
+    page.locator("#alertsNav").click()
+    expect(page.locator("#alertRecover")).to_be_hidden()
     expect(master).to_be_enabled()
     expect(master).to_be_checked()
 

@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, select, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1449,13 +1449,13 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       alertRecover.hidden = Boolean(expired && picker);
       el("#alertReconnect").hidden = !alertRecover.hidden;
     }
-    function renderAlerts({prefs, jobs, recent}) {
+    function renderAlerts({prefs, jobs}) {
       for (const input of alertControls) {
         const key = input.id.slice(6);
         input[input.type === "checkbox" ? "checked" : "value"] = prefs[key];
         input.disabled = key !== "enabled" && !prefs.enabled;
       }
-      // Schedules and history remain manageable even when delivery is off.
+      // Schedules remain manageable even when delivery is off.
       for (const id of ["#alertTypes", "#alertSchedule", "#alertPreferences"]) el(id).hidden = !prefs.enabled;
       el("#alertTestRow").hidden = !desktopNotifications || !prefs.enabled;
       const brief = !tasksNav.hidden && prefs.brief;
@@ -1467,43 +1467,28 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       else el("#alert-end").removeAttribute("aria-describedby");
       alertTest.disabled = !prefs.enabled;
       alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
-      const names = {brief: "Morning brief", check: "Check-ins", watch: "Watch update", reminder: "Reminder",
-        finished: "Task finished", stopped: "Task stopped", attention: "Task needs your attention", notice: "Update", update: "Update"};
-      for (const [list, rows] of [[el("#alertJobs"), jobs], [el("#alertRecent"), recent]]) {
-        list.closest("section").hidden = !prefs.enabled && !rows.length;
-        list.replaceChildren();
-        if (!rows.length) list.append(node("p", localize("Nothing here yet.")));
-        for (const entry of rows) {
-          const row = node("div"), info = node("div");
-          row.className = "settings-row";
-          const title = entry.repo || entry.message || localize(names[entry.kind]);
-          const detail = entry.id ? [localize(entry.repeat || "hourly"), entry.failed ? localize("Check failed") :
-            entry.enabled ? new Date(entry.next).toLocaleString() : localize("Paused")] : [new Date(entry.time).toLocaleString(), entry.body];
-          info.append(node("strong", title), node("p", detail.filter(Boolean).join(" · ")));
-          row.append(info);
-          if (entry.id) {
-            const toggle = node("button", localize(entry.enabled ? "Pause" : "Enable"));
-            toggle.onclick = () => changeAlerts({action: "toggle", id: entry.id});
-            const remove = node("button", localize("Remove"));
-            remove.onclick = async () => {
-              if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: entry.id});
-            };
-            const manage = node("details");
-            manage.className = "settings-disclosure";
-            manage.append(node("summary", localize("Manage schedule")), remove);
-            info.append(manage);
-            row.append(toggle);
-          } else if (taskView && !tasksNav.hidden && (entry.kind === "brief" || entry.kind === "check")) {
-            const open = node("button", localize("Tasks"));
-            open.onclick = taskView.open;
-            row.append(open);
-          } else if (entry.session) {
-            const open = node("button", localize("Open chat"));
-            open.onclick = () => select(entry.session);
-            row.append(open);
-          }
-          list.append(row);
-        }
+      const list = el("#alertJobs");
+      list.closest("section").hidden = !prefs.enabled && !jobs.length;
+      list.replaceChildren();
+      if (!jobs.length) list.append(node("p", localize("Nothing here yet.")));
+      for (const job of jobs) {
+        const row = node("div"), info = node("div");
+        row.className = "settings-row";
+        const status = job.failed ? localize("Check failed") :
+          job.enabled ? new Date(job.next).toLocaleString() : localize("Paused");
+        info.append(node("strong", job.repo || job.message), node("p", [localize(job.repeat || "hourly"), status].join(" · ")));
+        const toggle = node("button", localize(job.enabled ? "Pause" : "Enable"));
+        toggle.onclick = () => changeAlerts({action: "toggle", id: job.id});
+        const remove = node("button", localize("Remove"));
+        remove.onclick = async () => {
+          if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: job.id});
+        };
+        const manage = node("details");
+        manage.className = "settings-disclosure";
+        manage.append(node("summary", localize("Manage schedule")), remove);
+        info.append(manage);
+        row.append(info, toggle);
+        list.append(row);
       }
     }
     async function changeAlerts(request = {action: "read"}) {
@@ -1528,7 +1513,6 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         alertRecover.hidden = true;
         renderAlerts(data);
         alertPanel.hidden = false;
-        el("#alertRefresh").disabled = false;
       } catch (error) {
         alertsUnavailable(error);
       }
@@ -1540,7 +1524,6 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     };
     el("#alertReconnect").onclick = () => el("#switchAgent").click();
     bindRefresh(alertRecover, () => changeAlerts());
-    bindRefresh(el("#alertRefresh"), () => changeAlerts());
     for (const input of alertControls) input.onchange = () => {
       const key = input.id.slice(6);
       const value = input.type === "checkbox" ? input.checked : input.value;

@@ -51,6 +51,7 @@ from reflexio_agent.core.documents import (
     extract_text,
 )
 from reflexio_agent.core.sessions import (
+    TASK_ENVELOPE,
     TITLE_REVISION_FILE,
     Session,
     change_session,
@@ -270,8 +271,8 @@ def perform_task(identity, item, secret):
     session.set_title(item["title"][:100])
     send(
         session,
-        "Carry out this delegated task in your workspace. Report the result and evidence. "
-        "End with one marker on its own line. TASK_INPUT for one specific question, "
+        TASK_ENVELOPE
+        + "End with one marker on its own line. TASK_INPUT for one specific question, "
         "TASK_APPROVAL for a precise proposed action requiring a decision. A response "
         "only covers the requested step. Never bypass existing permissions. "
         "For a condition, observe only, report evidence and use TASK_MATCH if verified, "

@@ -8,10 +8,11 @@ import time
 
 from filelock import FileLock
 
-from reflexio_agent.components import digest, managed, propose, target
+from reflexio_agent.components import digest, propose_locked, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
+from reflexio_agent.context.budget import CapacityError
 from reflexio_agent.skills.learning import _quotes
 from reflexio_agent.tools import reusable
 from reflexio_agent.workflows import steps
@@ -145,7 +146,7 @@ checks. Reject unsupported specialist roles or generalizations. Keep independent
 )
 
 
-def pending():
+def pending(lineage=None):
     folder = internal(home(), "learning") / "candidates"
     for path in folder.glob("*"):
         try:
@@ -160,6 +161,11 @@ def pending():
                 and "body" in item
                 and (item["body"] is None or isinstance(item["body"], str))
             ):
+                if lineage is not None:
+                    key = item["kind"], item["name"]
+                    head = lineage.get(key, {})
+                    if not revisions.matches_proposal(item, head, path.stat().st_mtime):
+                        continue
                 yield item
         except (OSError, ValueError):
             continue
@@ -174,7 +180,7 @@ def context(catalog, query):
         key = source.split("/")[1], name
         rows[key] = " ".join([row["description"], *row["parameters"]])
         search[key] = index[source, name]
-    for item in pending():
+    for item in pending(catalog.lineage):
         key = "pending/" + item["kind"], item["name"]
         search[key] = rows[key] = (item["body"] or "Removal")[:480]
     if len(rows) > 16:
@@ -241,6 +247,9 @@ def extract(requests, evidence, repeats, inventory):
         return proposals
     except InterruptedError:
         raise
+    except CapacityError as exc:
+        requests.event("learning_warning", str(exc))
+        return []
     except Exception:
         return []
 
@@ -272,6 +281,8 @@ def review(changes, requests, transcript, inventory):
                 return [c for i, c in enumerate(changes) if i in keep]
         except InterruptedError:
             raise
+        except CapacityError as exc:
+            requests.event("learning_warning", str(exc))
         except Exception:
             pass
     return []
@@ -320,6 +331,12 @@ def validate_body(kind, body):
     return json.dumps(sequence, sort_keys=True, indent=2, allow_nan=False)
 
 
+def canonical_name(name):
+    if re.fullmatch("[a-zA-Z0-9 -]+", name):
+        return re.sub(r"[ -]+", "-", name.strip().lower())
+    return name
+
+
 def stage(item, evidence, repeats, catalog):
     kind, name, sources = item["kind"], item["name"], item["sources"]
     cited = [key for key in repeats if key in sources]
@@ -336,8 +353,7 @@ def stage(item, evidence, repeats, catalog):
             raise ValueError("Only recommend the tested tool")
         reusable.available(name)
         return {"retain": name}
-    if re.fullmatch("[a-zA-Z0-9 -]+", name):
-        name = re.sub(r"[ -]+", "-", name.strip().lower())
+    name = canonical_name(name)
     body = validate_body(kind, item["body"])
     target(kind, name)
     if any(k == kind and body.strip() == b.strip() for (k, n), b in catalog.entries.items()):
@@ -356,13 +372,14 @@ def stage(item, evidence, repeats, catalog):
             reusable.available(name)
         if target(kind, name).exists():
             return None
+        revisions.check(kind, name, None)
         if any(
             p["kind"] == kind and (p["name"] == name or (p["body"] or "").strip() == body.strip())
-            for p in pending()
+            for p in pending(catalog.lineage)
         ):
             return None
         ids = [*sources, *(repeats[key]["prior"] for key in cited)]
-        return {"proposal": propose(kind, name, body, ids, expected=None, turn=time.time())}
+        return {"proposal": propose_locked(kind, name, body, ids, expected=None, turn=time.time())}
 
 
 def revise(item, evidence, previous):
@@ -394,11 +411,39 @@ def revise(item, evidence, previous):
 
 def _replacement(kind, name, body, sources, revision):
     with FileLock(internal(home(), "changes.lock")):
-        if not managed(kind, name, revision) or digest(target(kind, name).read_text()) != revision:
+        path = target(kind, name)
+        previous = path.read_text() if path.is_file() else None
+        if previous is None or digest(previous) != revision:
             raise ValueError("Revision changed")
+        revisions.check(kind, name, previous)
+        # Both extraction and tuning must retain existing workflow assertions.
+        if kind == "workflows" and body is not None:
+            old, new = steps(previous), steps(body)
+            if json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True):
+                return None
+            if len(old) != len(new) or any(
+                not isinstance(before, dict)
+                or any(
+                    key not in after["expect"]
+                    or json.dumps(value, sort_keys=True)
+                    != json.dumps(after["expect"][key], sort_keys=True)
+                    for key, value in before["expect"].items()
+                )
+                for before, after in zip(old, new, strict=True)
+            ):
+                raise ValueError("A revision must retain the existing workflow checks")
+        generation = revisions.history(kind, name)[-1]["revision"]
         if any(
-            p["kind"] == kind and p["name"] == name and p["base"] == revision and p["body"] == body
+            p["kind"] == kind
+            and p["name"] == name
+            and p["base"] == revision
+            and p["body"] == body
+            and p.get("base_revision") == generation
             for p in pending()
         ):
             return None
-        return {"proposal": propose(kind, name, body, sources, expected=revision, turn=time.time())}
+        return {
+            "proposal": propose_locked(
+                kind, name, body, sources, expected=revision, turn=time.time()
+            )
+        }
