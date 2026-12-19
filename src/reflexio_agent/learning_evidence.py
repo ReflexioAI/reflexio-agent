@@ -182,4 +182,5 @@ def relevant(evidence, key, uses, head, last, automatic, body):
     rows = nlargest(12, unique.values(), key=rank)
     earlier = [r for r in receipts if r.get("seq", 0) < latest.get("seq", 1)]
     rows.extend(earlier[-8:])
-    return sorted(rows, key=lambda r: r.get("seq", 1))
+    selected = {r["id"] for r in rows}
+    return [r for r in evidence if r["id"] in selected]
