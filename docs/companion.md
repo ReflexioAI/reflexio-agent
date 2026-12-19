@@ -176,7 +176,9 @@ current view to your configured model. After watching for changes, it can
 also send up to four recent views from that interval. The live images
 are not saved as chat attachments. Replies, transcripts and tool results
 can still contain what the model saw. Microphone audio is transcribed locally.
-Pausing ends voice and interrupts the shared run. It cannot recall a request
+Opening the agent switcher or losing the shared window pauses sharing and
+mutes voice input until you explicitly **Resume** sharing. Selecting **Pause**
+yourself ends voice and interrupts the shared run. It cannot recall a request
 already sent or undo an action. Other tools retain their usual permissions.
 
 ## A self-addressed draft by voice

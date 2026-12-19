@@ -119,19 +119,41 @@ def _spoken_numbers(text: str) -> str:
 def _pronounce(text: str, lexicon: set[str]) -> str:
     # Sherpa's multilingual Kokoro silently omits unknown tokens. Split product
     # names into known words, then spell anything the pack still cannot read.
+    transliterate = str.maketrans(
+        {
+            "ø": "o",
+            "Ø": "O",
+            "æ": "ae",
+            "Æ": "Ae",
+            "ß": "ss",
+            "ð": "d",
+            "Ð": "D",
+            "þ": "th",
+            "Þ": "Th",
+            "œ": "oe",
+            "Œ": "Oe",
+            "ł": "l",
+            "Ł": "L",
+        }
+    )
+
     def word(match: re.Match[str]) -> str:
         token = match[0]
         if token.lower() in lexicon:
             return token
         if token.lower() == "reflexio":
             return "reflex E O"
-        ascii_name = unicodedata.normalize("NFKD", token).encode("ascii", "ignore").decode()
+        ascii_name = (
+            unicodedata.normalize("NFKD", token.translate(transliterate))
+            .encode("ascii", "ignore")
+            .decode()
+        )
         parts = re.split(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", ascii_name)
         return " ".join(part if part.lower() in lexicon else " ".join(part) for part in parts)
 
     text = text.replace("’", "'")
     text = re.sub(r"(?<=[a-zA-Z])[-_/](?=[a-zA-Z])", " ", text)
-    return re.sub(r"[a-zA-ZÀ-ÖØ-öø-ÿ]+(?:'[a-zA-Z]+)*", word, text)
+    return re.sub(r"[a-zA-ZÀ-ÖØ-öø-ÿŒœŁł]+(?:'[a-zA-Z]+)*", word, text)
 
 
 def synthesize(engine, text):

@@ -17,7 +17,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   const offscreen = () => document.hidden || el("#chat").hidden ||
     (!microphone?.standalone && el("#companionBar").hidden);
 
-  function suspend(reason = "") {
+  function suspend(reason = "", {keepVoice = false} = {}) {
     const previous = active;
     active = null;
     if (previous) {
@@ -31,7 +31,8 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
     label.textContent = reason || localize("Sharing paused");
     label.title = label.textContent;
     strip.dataset.state = "paused";
-    stopVoice();
+    if (keepVoice && microphone) updateStage(microphone);
+    else stopVoice();
   }
 
   function unshare() {
@@ -43,7 +44,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
 
   async function poll(job) {
     const timeout = setTimeout(() => {
-      if (active === job) suspend(localize("Sharing timed out. Check the connection."));
+      if (active === job) suspend(localize("Sharing timed out. Check the connection."), {keepVoice: true});
     }, 3000);
     try {
       const panel = await bridge.request("panel");
@@ -65,7 +66,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       job.marked = !!frame.point;
       if (active === job) job.timer = setTimeout(() => void poll(job), 420);
     } catch (error) {
-      if (active === job) suspend(error.message);
+      if (active === job) suspend(error.message, {keepVoice: true});
     } finally {
       clearTimeout(timeout);
     }
@@ -87,10 +88,15 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
       label.textContent = localize("Sharing") + " · " + windowChoice.title;
       label.title = label.textContent;
       pause.textContent = localize("Pause");
-      await poll(active);
+      if (overlay) suspend("", {keepVoice: true});
+      else await poll(active);
     } catch (error) {
       if (selection === windowChoice) {
-        unshare();
+        if (microphone) {
+          choose.hidden = true;
+          strip.hidden = false;
+          suspend(error.message, {keepVoice: true});
+        } else unshare();
         void showMessagePopup(error.message);
       }
     } finally {
@@ -158,7 +164,9 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   function voiceState(job) {
     const stop = el("#stop");
     if (!job.stream) return "starting";
-    if (overlay || occupied() || dialogOpen()) return "paused";
+    // Losing a shared window must never turn a scoped voice command into
+    // an unscoped request. Stay muted until the user resumes the share.
+    if (overlay || (selection && !active) || occupied() || dialogOpen()) return "paused";
     if (document.querySelector(
       '#hostApproval:not([hidden]), #previewDock[data-pending-frame], ' +
       '#previewDock:not([hidden]), section[data-kind="browser_request"] button:not([disabled])')) return "paused";
@@ -549,7 +557,7 @@ function createLiveCompanion({bridge, post, el, draft, localize, showMessagePopu
   bridge.onHidden?.(end);
   bridge.onOverlay?.(shown => {
     overlay = shown;
-    if (shown && active) suspend();
+    if (shown && active) suspend("", {keepVoice: true});
     if (microphone) updateStage(microphone);
   });
   window.addEventListener("pagehide", end);

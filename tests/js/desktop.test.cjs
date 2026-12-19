@@ -419,9 +419,14 @@ test("the picker tracks window geometry and restores the chat after dismissal or
 });
 
 test("a failed picker load releases the overlay and leaves the chat open", async () => {
-  const { dialog, windows: [win], views } = await start(launch, { failPicker: true });
+  const { dialog, windows: [win], views } = await start(launch, { platform: "darwin", failPicker: true });
+  const last = () => win.webContents.send.mock.calls.at(-1).arguments;
+  dialog.showErrorBox.mock.mockImplementation(() => {
+    assert.deepEqual(last(), ["reflexio:companion-overlay", true]);
+  });
   navigate(win.webContents, picker + "/");
   await nextTick();
+  assert.deepEqual(last(), ["reflexio:companion-overlay", false]);
   assert.ok(views[0].webContents.isDestroyed());
   assert.deepEqual(win.webContents.removeInsertedCSS.mock.calls[0].arguments, ["blur-key"]);
   assert.match(dialog.showErrorBox.mock.calls[0].arguments[1], /agent switcher/);

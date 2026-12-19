@@ -525,13 +525,13 @@ app.whenReady().then(async () => {
       if (view === overlay) view.webContents.focus();
     } catch {
       if (view === overlay) {
-        closeOverlay();
         dialog.showErrorBox("reflexio agent", "Could not open the agent switcher.");
+        closeOverlay();
       }
     }
   }
   win.on("resize", sizeOverlay);
-  win.on("close", closeOverlay);
+  win.on("close", () => closeOverlay(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if ([
       "https://open-meteo.com/",

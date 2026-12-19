@@ -71,6 +71,9 @@ if (home() / "test-workers").exists():
         raise OSError("worker failed")
     web.send = delayed
 if (home() / "test-prompts").exists():
+    # Simulate the available desktop targeted by these scripted approvals.
+    from reflexio_agent.interfaces import desktop_wait
+    desktop_wait.desktop_locked = lambda: False
     web.operating_system = lambda: "macOS"
     def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)

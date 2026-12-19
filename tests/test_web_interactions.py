@@ -4644,7 +4644,7 @@ def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
     prepare_voice(page)
     page.evaluate("""
       window.AudioContext = class { constructor() { throw Error("blocking audio device"); } };
-      const track = {stop: () => window.stopped = true};
+      const track = window.sharedMic = {enabled:true, stop: () => window.stopped = true};
       navigator.mediaDevices.getUserMedia = async () =>
         ({getAudioTracks:()=>[track], getTracks:()=>[track]});
       window.MediaStreamTrackProcessor = class {
@@ -4696,6 +4696,22 @@ def test_shared_microphone_keeps_heartbeat_and_converts_audio(chat_page: Page):
         )
     ):
         expect(page.locator("#liveLabel")).to_contain_text("Example")
+    page.evaluate("switcher(true)")
+    page.wait_for_function("voiceState === 'paused' && !sharedMic.enabled")
+    page.evaluate("switcher(false)")
+    expect(page.locator("#livePause")).to_have_text("Resume")
+    assert page.evaluate("!sharedMic.enabled && !window.cancelledReader")
+    page.route(
+        "**/window-share",
+        lambda r: r.fulfill(status=409, json={"error": "Window unavailable"}),
+        times=1,
+    )
+    page.locator("#livePause").click()
+    expect(page.locator("dialog[open]")).to_contain_text("Window unavailable")
+    page.keyboard.press("Escape")
+    assert page.evaluate("!sharedMic.enabled && !window.cancelledReader")
+    page.locator("#livePause").click()
+    page.wait_for_function("voiceState === 'listening' && sharedMic.enabled")
     page.locator("#livePause").click()
     page.wait_for_function("window.stopped && window.cancelledReader")
 

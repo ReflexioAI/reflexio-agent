@@ -139,12 +139,12 @@ def _spellings(text: str, words) -> str:
     """Restore known names without fuzzy replacements or changing the action."""
     forms = {}
     for term in words:
-        if not re.fullmatch(r"[^\W\d_]+(?: [^\W\d_]+){0,3}", term) or term.islower():
+        if not re.fullmatch(r"[^\W\d_]+(?:[ '’-][^\W\d_]+){0,7}", term) or term.islower():
             continue
         # Split only at known boundaries. "Open AI" can match "OpenAI" but
         # "a part" must not become "apart". Leave competing spellings alone.
         parts = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", term).split()
-        variants = [term, " ".join(parts)]
+        variants = [term, " ".join(parts), term.replace("’", "'"), term.replace("'", "’")]
         if term.isupper() and 2 <= len(term) <= 6:
             variants.append(" ".join(term))
         for variant in variants:

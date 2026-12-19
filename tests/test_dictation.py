@@ -43,6 +43,9 @@ def test_clean_restores_names_without_guessing_similar_words():
     assert d.clean("Open AI and Eleven Labs", words) == "OpenAI and ElevenLabs"
     original = "Don't call Quinn or change 13 to 30. Visit github.com/a or a@github.com."
     assert d.clean(original, words) == original
+    assert (
+        d.clean("Call o’neil and jean-luc.", ["O'Neil", "Jean-Luc"]) == "Call O'Neil and Jean-Luc."
+    )
     assert d.clean("A part", ["Apart"]) == "A part"
     assert d.clean("open ai", ["OpenAI", "Open AI"]) == "open ai"
 

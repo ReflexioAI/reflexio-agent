@@ -97,6 +97,7 @@ def test_pronunciation_keeps_unknown_names_and_times():
         "P D F is ready in Git Hub with Maya"
     )
     assert speech._pronounce("café Reflexio", words) == "cafe reflex E O"
+    assert speech._pronounce("Søren Æsir Straße", words) == "S o r e n A e s i r S t r a s s e"
     assert (
         speech._spoken_numbers("3:15 PM, 9:05 and 2:00")
         == "three fifteen PM, nine oh five and two o'clock"
