@@ -1,6 +1,15 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Action review": "操作审核",
+    "Allow this action once?": "仅允许本次操作？",
+    "Use existing permissions": "使用现有权限",
+    "Observe AI decisions only": "仅记录 AI 判断",
+    "Automatic AI review": "AI 自动审核",
+    "Ask before actions": "操作前询问",
+    "App exceptions": "应用例外",
+    "Search apps": "搜索应用",
+    "Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.": "切换模式会停止本机正在进行的对话回合。现有限制仍然有效。两种 AI 模式都会与模型提供商共享请求和操作。",
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "无法远程访问。请检查中继配置并重启 Reflexio。",
     "Passkey ready. Sign in with your passkey on another device.": "通行密钥已就绪。请在其他设备上用通行密钥登录。",
     "Create a passkey to connect from your other devices.": "创建通行密钥，以便从其他设备连接。",

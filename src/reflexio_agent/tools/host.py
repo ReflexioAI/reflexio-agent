@@ -29,7 +29,8 @@ def review(details, user_request, requests, *, prior_approvals=()):
     if requests.secret:
         payload = payload.replace(json.dumps(requests.secret)[1:-1], "[redacted]")
     try:
-        prompt = Path(__file__).with_name("host-review.md").read_text(encoding="utf-8")
+        guide = "action-review.md" if "tool" in details else "host-review.md"
+        prompt = Path(__file__).with_name(guide).read_text(encoding="utf-8")
         result = requests.ask(
             [{"role": "system", "content": prompt}, {"role": "user", "content": payload}],
             "host_review",

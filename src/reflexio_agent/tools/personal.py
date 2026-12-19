@@ -123,7 +123,7 @@ def instructions():
     )
 
 
-def execute(args, approve, check):
+def execute(args, approve, check, *, review=None):
     op, source = args["op"], args["source"]
     if op not in ("read", "create", "update", "delete") or not isinstance(source, str):
         raise ValueError("Invalid personal operation.")
@@ -165,6 +165,14 @@ def execute(args, approve, check):
         and op == "read"
         and rules.read()["personal"].get(key) == "allow"
     )
+    if review:
+        # Existing source prompts already require a decision for this exact call.
+        review(
+            "personal",
+            args,
+            {"provider": provider, "name": target["name"]},
+            confirmed_by_source=not automatic,
+        )
     if not automatic:
         approve("personal", target, None)
     check()

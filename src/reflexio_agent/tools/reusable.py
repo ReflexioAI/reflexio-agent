@@ -333,7 +333,9 @@ def context(entries, temporary, query, budget=3000):
     return Catalog.listing(lines, {key: index[key] for key in lines}, query, budget)
 
 
-def invoke(args, browser, workspace, *, build, temporary, scratch_root=None, check=None):
+def invoke(
+    args, browser, workspace, *, build, temporary, scratch_root=None, check=None, review=None
+):
     name = args["name"]
     path = tool_path(name, existing=True)
     disposable = build or name in temporary
@@ -349,6 +351,8 @@ def invoke(args, browser, workspace, *, build, temporary, scratch_root=None, che
             raise ValueError("Unknown saved tool")
         spec = json.loads(path.read_bytes())
     inputs = args.get("inputs", {})
+    if review:
+        review("build_tool" if build else "use_tool", {**args, "definition": spec})
     standalone = isinstance(spec, dict) and set(spec) == {"executable"}
     if standalone:
         if not isinstance(inputs, dict) or set(inputs) - {"argv"}:

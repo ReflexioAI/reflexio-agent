@@ -52,6 +52,15 @@ Keep primary actions reachable with the keyboard open.
   an explicit alternative. After setup, show the sign-in address and place
   Disconnect under **Manage connection**.
 
+## Permissions
+
+Put the host-wide policy in General. Keep resource controls beside their
+capability. Show saved exceptions and a searchable list of possible targets.
+Keep the effective state visible. Show the pending action and its target at
+the point of decision, with a single-use approval and a decline action.
+Reserve persistent grants for explicit resource choices. Follow the
+[Permission Judge contract](permission-judge.md).
+
 ## Verification
 
 Follow the [live testing guide](development.md#live-testing). Check the same

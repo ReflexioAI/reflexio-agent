@@ -28,13 +28,16 @@ def names():
         yield path.name
 
 
-def run(name, argv, check=None):
+def load(name):
     path = executable(name)
     with open(
         path, "rb", opener=lambda filename, flags: os.open(filename, flags | os.O_NOFOLLOW)
     ) as f:
-        data = f.read(SIZE + 1)
-    return execute(data, argv, check)
+        return f.read(SIZE + 1)
+
+
+def run(name, argv, check=None):
+    return execute(load(name), argv, check)
 
 
 def execute(data, argv, check=None):

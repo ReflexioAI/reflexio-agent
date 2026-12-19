@@ -14,6 +14,20 @@
             <option value="system">System</option>
           </select>
         </div>
+        <div class="settings-choice" id="reviewRow" hidden>
+          <div>
+            <label for="reviewMode">Action review</label>
+            <p id="reviewHint" class="settings-hint">Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.</p>
+            <p id="reviewStatus" class="settings-status" role="status"></p>
+          </div>
+          <select id="reviewMode" aria-describedby="reviewHint reviewStatus" disabled>
+            <option value="standard">Use existing permissions</option>
+            <option value="observe">Observe AI decisions only</option>
+            <option value="automatic">Automatic AI review</option>
+            <option value="ask">Ask before actions</option>
+            <option value="read">Read only</option>
+          </select>
+        </div>
         <div class="settings-choice">
           <div>
             <label for="terminalMode">Terminal permissions</label>

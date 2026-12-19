@@ -49,6 +49,7 @@ class BrowserRequests:
             "app": "Desktop app",
             "personal": "Personal data",
             "gmail": "Gmail",
+            "review": "Action",
         }.get(details.get("action"), "Browser" if "site" in details else "Command")
         try:
             deadline = time.monotonic() + 300

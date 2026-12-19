@@ -1,6 +1,15 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Action review": "操作審核",
+    "Allow this action once?": "僅允許此次操作？",
+    "Use existing permissions": "使用現有權限",
+    "Observe AI decisions only": "僅記錄 AI 判斷",
+    "Automatic AI review": "AI 自動審核",
+    "Ask before actions": "操作前詢問",
+    "App exceptions": "應用程式例外",
+    "Search apps": "搜尋應用程式",
+    "Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.": "切換模式會停止本機進行中的對話回合。現有限制仍然有效。兩種 AI 模式都會與模型供應商分享請求和操作。",
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "無法遠端存取。請檢查中繼設定並重新啟動 Reflexio。",
     "Passkey ready. Sign in with your passkey on another device.": "通行密鑰已就緒。請在其他裝置上使用通行密鑰登入。",
     "Create a passkey to connect from your other devices.": "建立通行密鑰，以便從其他裝置連線。",

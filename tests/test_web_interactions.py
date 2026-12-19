@@ -45,6 +45,9 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
 
     page.get_by_role("button", name="Open settings").click()
     page.get_by_role("button", name="Computer Use").click()
+    search = page.get_by_role("searchbox", name="Search apps")
+    expect(page.locator("#appPermissions .app-rule:visible")).to_have_count(0)
+    search.fill("calc")
     calculator = page.get_by_role("radiogroup", name="Calculator permission")
     calculator.get_by_role("radio", name="Allow").check()
     expect(page.locator("#appPermissionsStatus")).to_have_text("Permission saved.")
@@ -85,6 +88,7 @@ def test_settings_manage_saved_app_and_chrome_permissions(chat_page: Page):
     expect(page.get_by_text("Never opens")).to_be_visible()
 
     # Resets save one app at a time: when one fails, the list shows what the host kept.
+    search.fill("cal")
     calendar = page.get_by_role("radiogroup", name="Calendar permission", exact=True)
     calendar.get_by_role("radio", name="Allow").check()
     expect(calendar.get_by_role("radio", name="Allow")).to_be_checked()

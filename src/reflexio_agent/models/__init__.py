@@ -263,12 +263,30 @@ class Requests:
             field = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
             payload[field] = Budget.resolve(self.config).output
         if purpose != "chat":
-            if (
-                endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"}
-                and purpose in LEARNING
+            if endpoint in {"http://127.0.0.1:11434/v1", "http://localhost:11434/v1"} and (
+                purpose in LEARNING or purpose == "host_review"
             ):
                 if model.startswith("qwen3:"):
                     payload["reasoning_effort"] = "none"
+                if purpose == "host_review":
+                    payload["temperature"] = 0
+                    payload["response_format"] = {
+                        "type": "json_schema",
+                        "json_schema": {
+                            "name": "decision",
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "decision": {
+                                        "type": "string",
+                                        "enum": ["allow", "ask", "block"],
+                                    }
+                                },
+                                "required": ["decision"],
+                                "additionalProperties": False,
+                            },
+                        },
+                    }
                 if purpose in {"tune", "extract", "capability_review"}:
                     payload["response_format"] = _learning_format(
                         "review" if purpose == "capability_review" else shape

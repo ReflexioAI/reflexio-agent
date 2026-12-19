@@ -71,7 +71,7 @@ class Computer:
         if self.incomplete or sum(self.preview(r) == preview for r in self.rows.values()) != 1:
             raise ValueError("Ambiguous or incomplete window. Ask the user to handle the control.")
 
-    def execute(self, args: dict, approve, check, show_frame=None) -> dict:
+    def execute(self, args: dict, approve, check, show_frame=None, *, review=None) -> dict:
         op = args["op"]
         self.image = None
         self.recent = []
@@ -233,6 +233,13 @@ class Computer:
                 drop_check()
 
             check = check_both
+        if review:
+            target = {key: details[key] for key in ("app", "window") if key in details}
+            if "control" in details:
+                target["control"] = self.preview(details["control"])
+            if op == "drag_between" and destination:
+                target["destination"] = (destination.app, destination.title)
+            review("computer", args, target)
         with _CONTROL:
             check()
             if missing := missing_permission(op):

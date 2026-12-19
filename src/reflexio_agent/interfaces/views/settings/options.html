@@ -181,9 +181,11 @@
         <p id="macAccessStatus" class="settings-status" role="status"></p>
       </section>
       <section class="settings-card" aria-labelledby="appPermissionsHeading">
-        <h2 id="appPermissionsHeading">Desktop apps</h2>
+        <h2 id="appPermissionsHeading">App exceptions</h2>
         <p class="settings-hint">Block always takes priority. Allow only skips the prompt to open an app.</p>
+        <input type="search" id="appSearch" aria-label="Search apps" placeholder="Search apps">
         <div id="appPermissions"></div>
+        <p class="settings-hint" id="appNoResults" hidden>No results</p>
         <div class="settings-actions"><button type="button" id="resetAppAccess" class="text-button" hidden>Reset app rules</button></div>
         <p id="appPermissionsStatus" class="settings-status" role="status"></p>
       </section>

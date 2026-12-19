@@ -183,6 +183,9 @@ def website_origin(url):
     return f"{parsed.scheme}://{host}" + ("" if port in {None, default} else f":{port}")
 
 
+REVIEW_MODES = ("standard", "observe", "automatic", "ask", "read")
+
+
 class PermissionRules:
     def __init__(self, root):
         self.path = internal(root, "permissions.json")
@@ -193,6 +196,25 @@ class PermissionRules:
             return {"personal": {}, "browser_default": "ask", **json.loads(self.path.read_text())}
         except FileNotFoundError:
             return {"sites": {}, "apps": {}, "personal": {}, "browser_default": "ask"}
+
+    def review_policy(self):
+        rules = self.read()
+        mode = rules.get("review_mode", "standard")
+        return (mode if mode in REVIEW_MODES else "read", rules.get("review_version", 0))
+
+    def review_mode(self):
+        return self.review_policy()[0]
+
+    def set_review_mode(self, mode):
+        if mode not in REVIEW_MODES:
+            raise ValueError("Invalid action review mode.")
+        with self.lock:
+            rules = self.read()
+            if rules.get("review_mode", "standard") == mode:
+                return
+            rules["review_version"] = rules.get("review_version", 0) + 1
+            rules["review_mode"] = mode
+            self._write(rules)
 
     def mac_allowed(self, session):
         rules = self.read()

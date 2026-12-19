@@ -1,6 +1,15 @@
 {
   "label": "日本語",
   "messages": {
+    "Action review": "アクションの確認",
+    "Allow this action once?": "この操作を今回だけ許可しますか？",
+    "Use existing permissions": "現在の権限を使用",
+    "Observe AI decisions only": "AI の判断を記録のみ",
+    "Automatic AI review": "AI による自動確認",
+    "Ask before actions": "実行前に確認",
+    "App exceptions": "アプリの例外",
+    "Search apps": "アプリを検索",
+    "Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.": "モードを変更すると、このホストで進行中の応答は停止します。既存の制限は維持されます。どちらの AI モードでも依頼と操作をモデル提供元と共有します。",
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "リモートアクセスを利用できません。リレー設定を確認し、Reflexio を再起動してください。",
     "Passkey ready. Sign in with your passkey on another device.": "パスキーの準備ができました。別のデバイスでパスキーを使ってサインインしてください。",
     "Create a passkey to connect from your other devices.": "他のデバイスから接続するためのパスキーを作成します。",

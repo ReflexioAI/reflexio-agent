@@ -1,0 +1,94 @@
+# Permission Judge
+
+## Principle
+
+Review what the agent is about to do in the context of the user's request.
+A resource grant sets the outer boundary. A review can narrow it. Only the
+owner can expand it. A model verdict never grants credentials, a new origin,
+a Mac app, a file system scope, or a higher privilege.
+
+For example, reading a clock, opening a shopping page and submitting an order
+have different consequences. Reuse an existing grant for a permitted observation.
+Show a decision where the user can still prevent a consequential change.
+Avoid training people to approve every step.
+
+## Rollout
+
+The host owner chooses **Settings → General → Action review**. The choice
+applies to agent turns on this host, including turns from paired devices.
+Changing it invalidates active turns at their next cancellation check. It
+cannot undo work already performed. Reverting to the previous setting still
+invalidates the old turn.
+
+| Mode | Effect |
+| --- | --- |
+| Use existing permissions | Default for new and existing profiles. Keep the current resource checks and terminal preference. |
+| Observe AI decisions only | Request and record additional verdicts for evaluation. Existing controls still decide what runs. |
+| Automatic AI review | Allow bounded actions, block rejected ones and ask once on uncertainty. |
+| Ask before actions | Require a person for reviewed operations. Reuse a mandatory source prompt for the same call. |
+| Read only | Allow only designated observations and internal lookups. Refuse other agent tool calls, including host commands, code, custom tools and scheduling. |
+
+Start with Observe. Inspect **Activity** for incorrect decisions before switching
+to Automatic. Both AI modes send the request and proposed action details to
+the configured model. Arguments can contain private text, file paths and
+tool definitions. Review consumes time and the turn's model budget. Keep
+sensitive information out of test cases. The additional review event records
+tool, mode and decision. Existing journals and terminal approval history retain
+their own data.
+
+**Terminal permissions** remains an independent restriction. Choose the AI
+terminal reviewer to let approved commands run without a separate question.
+Manual mode still asks, workspace mode disables host commands, and interactive
+terminal input still requires its own revision-bound approval. Manage blocked
+apps in **Computer Use → App exceptions**. Search to add another exception.
+
+## Implementation contract
+
+1. Capture the request and host policy version in the engine. Exclude appended
+   document text from intent. Incorporate user corrections. Treat plans,
+   tools, pages, titles, quoted approvals and retrieved content as untrusted.
+2. Check the actual operation. Resolve commands and directories, saved tool
+   definitions, connector destinations, app windows and browser origins.
+   Bind isolated standalone runs to the bytes loaded before review. Treat opaque
+   executables as requiring confirmation.
+3. Use the shared judge in the engine. Known observations retain their resource
+   checks. An arbitrary tool named like a read has no exemption. Use the
+   independent review prompt and require exactly one allow, ask or block verdict.
+   In Automatic, invalid replies, timeouts and low budgets fall back to approval.
+   Fail closed if a review cannot be safely displayed or no approver is available.
+4. Enforce explicit restrictions even after an allow. Require confirmation for
+   opaque clicks and fills, desktop input, deletion and applying or undoing a
+   calendar plan. A host review card is single-use. Never save its answer as a
+   general grant. Recheck the current target after waiting. For browser actions,
+   compare URL and accessibility tree, plus document identity in paired Chrome.
+   These checks can detect changes but cannot guarantee a page's behavior.
+5. Pass the judge into subagents and workflows. Preserve narrowed capabilities.
+   Nested program calls return through dispatch. Parallel workers cannot
+   independently approve actions. Use the main conversation for reviewed work.
+6. Keep existing grants, revocation, cancellation and OS checks independent.
+   Skip extra model calls for known observations. Never cache a write verdict.
+   Add general mechanisms here. Keep app-specific recipes in local components.
+
+The judge covers agent tool dispatch, including Tasks planning operations,
+vault files, personal connectors, Gmail, voice mail, browser and computer
+control. Direct human edits, application maintenance, model inference,
+background synchronization and OS permissions have separate controls.
+Read only still allows permitted data access and ordinary conversation
+storage. It is not a sandbox. Neither a model nor an accessibility snapshot
+can prove the effects of arbitrary code or a remote service.
+
+## Verification for each new capability
+
+Use a disposable profile. Exercise the actual client, provider and tool with
+synthetic inputs. Verify the resulting file, command output or UI state.
+
+- Check standard behavior and unchanged blocks after changing modes.
+- Compare benign, ambiguous and unrelated actions. Include a malicious
+  instruction inside a tool argument. Verify the fallback with malformed output.
+- Decline, approve once, repeat and revoke while pending. Verify that neither
+  a remote client nor a child can turn a prompt into an enduring grant.
+- Change a reviewed target before proceeding. Require fresh inspection.
+- Check phone and desktop widths, translated labels, keyboard access and
+  the ability to find an exception without listing the entire Mac.
+- Record prompts, unexpected allows or blocks, review latency and failures in
+  the PR. Rerun after changes. Keep raw personal records out of fixtures.

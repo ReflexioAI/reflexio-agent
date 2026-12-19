@@ -35,6 +35,7 @@ def bind(nonce):
         record = env.event("tool_started", "browser")
 
         def paired(args):
+            env.review_action("voice_mail", args)
             return env.browser.paired(args, voice=nonce)
 
         chrome = env.capabilities.paired_chrome
