@@ -31,6 +31,8 @@ Keep primary actions reachable with the keyboard open.
 - List the empty, ready, busy, restricted and error states before choosing
   controls. Give each task one clear next action. Use a verb that describes
   its effect. Hide irrelevant actions and explain temporary blocks.
+- Use Settings for preferences and ongoing controls. Keep activity history
+  where users act on it. Show Retry only while recovery is needed.
 - Group infrequent actions in a labeled menu accessible by touch and keyboard.
   Confirm irreversible changes with the precise target and scope. Offer undo
   when recovery is safe. Distinguish removing a view from deleting its data.
