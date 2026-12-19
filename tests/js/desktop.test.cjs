@@ -540,7 +540,10 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(await invoke(event, "open"), true);
   assert.deepEqual(win.setAlwaysOnTop.mock.calls[0].arguments, [true, "floating"]);
   assert.equal(win.setBounds.mock.calls[0].arguments[0].width, 490);
+  win.isVisible = () => false;
+  assert.equal(await invoke(event, "visible"), false);
   win.isVisible = win.isFocused = () => true;
+  assert.equal(await invoke(event, "visible"), true);
   assert.deepEqual(await invoke(event, "panel"), [30, 40, 900, 800, 1234]);
   win.getBounds = () => ({x:200, y:10, width:400, height:420});
   assert.equal(await invoke(event, "avoid", [0, 0, 500, 600]), true);
@@ -578,15 +581,20 @@ test("Mac Companion scopes selection to the local floating chat and restores bou
   assert.equal(win.show.mock.callCount(), shows + 1);
   assert.equal(win.setBounds.mock.callCount(), sizes);
   assert.ok(navigate(sender, picker + "/?theme=dark"));
-  assert.equal(sender.send.mock.calls.at(-1).arguments[0], "reflexio:companion-hidden");
+  assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-overlay", true]);
   assert.equal(await invoke(event, "present"), false);
   await nextTick();
   assert.ok(navigate(views[0].webContents, picker + "/dismiss"));
+  assert.deepEqual(sender.send.mock.calls.at(-1).arguments, ["reflexio:companion-overlay", false]);
   load(win.options.webPreferences.preload);
   const bridge = contextBridge.exposeInMainWorld.mock.calls.find(c => c.arguments[0] === "reflexioCompanion").arguments[1];
   const toggle = mock.fn();
   const interrupt = mock.fn();
   bridge.onHidden(interrupt);
+  const overlay = mock.fn();
+  bridge.onOverlay(overlay);
+  ipcRenderer.emit("reflexio:companion-overlay", {}, true);
+  assert.deepEqual(overlay.mock.calls[0].arguments, [true]);
   for (const name of ["hide", "minimize"]) {
     await invoke(event, "open");
     const before = sender.send.mock.callCount();

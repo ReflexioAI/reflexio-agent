@@ -35,6 +35,19 @@ def test_speech_boundaries_and_preservation(isolated):
 
 
 @pytest.mark.unit
+def test_clean_restores_names_without_guessing_similar_words():
+    words = ["GitHub", "OpenAI", "Maya Chen", "PDF", "Qwen", "ElevenLabs"]
+    assert d.clean("Um, open git hub for maya chen. Read the P D F.", words) == (
+        "open GitHub for Maya Chen. Read the PDF."
+    )
+    assert d.clean("Open AI and Eleven Labs", words) == "OpenAI and ElevenLabs"
+    original = "Don't call Quinn or change 13 to 30. Visit github.com/a or a@github.com."
+    assert d.clean(original, words) == original
+    assert d.clean("A part", ["Apart"]) == "A part"
+    assert d.clean("open ai", ["OpenAI", "Open AI"]) == "open ai"
+
+
+@pytest.mark.unit
 def test_preferences_use_managed_state_without_moving_personal_files(isolated, tmp_path):
     personal = tmp_path / "dictation.json"
     personal.write_text('{"notes":"personal"}')
@@ -110,6 +123,14 @@ def test_local_options_and_cache(isolated, monkeypatch):
     d.configure({"model": "0.6", "language": "auto"})
     assert d.transcribe(b"xx") == "中文"
     assert model.generate.call_args.kwargs == {"language": None, "hotwords": None}
+    model.generate.return_value = SimpleNamespace(text="Use Eleven Labs.")
+    d.configure({"words": ["ElevenLabs"]})
+    assert d.transcribe(b"xx", live=True) == "Use Eleven Labs."
+    d.configure({"cleanup": "clean"})
+    assert d.transcribe(b"xx", preview=True) == "Use Eleven Labs."
+    for live in (True, False):
+        assert d.transcribe(b"xx", live=live) == "Use ElevenLabs."
+        assert model.generate.call_args.kwargs["hotwords"] == ["ElevenLabs"]
 
 
 @pytest.mark.browser
@@ -196,6 +217,8 @@ def test_live_preview_cancel_learn_and_external_insertion(chat_page):
     page.locator("#dictate").click()
     page.locator("#finishRecording").click()
     expect(draft).to_have_value("Open reflection")
+    draft.fill("Open Maya Chen")
+    expect(page.locator("#learnWord")).to_contain_text("Maya Chen")
     draft.fill("Open Reflexio")
     page.locator("#learnWord").click()
     expect(page.locator("#learnWord")).to_be_hidden()

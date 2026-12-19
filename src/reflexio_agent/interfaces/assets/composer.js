@@ -3,7 +3,7 @@ window.additionalProviders = {
   minimax: "MiniMax API", "minimax-plan": "MiniMax Token Plan", glm: "GLM API",
   deepseek: "DeepSeek API", kimi: "Kimi API", "kimi-code": "Kimi Code"
 };
-function createComposer(api, canSendDictation, canLearn) {
+function createComposer(voiceService, canSendDictation, canLearn) {
   const byId = (id) => document.getElementById(id);
   const status = byId("composerStatus"), mic = byId("dictate");
   const discardButton = byId("discardRecording");
@@ -158,10 +158,7 @@ function createComposer(api, canSendDictation, canLearn) {
       spoken = false;
       busy = true;
       try {
-        const response = await api("/dictation", {method: "POST", signal: job.abort.signal, body,
-          headers: {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "preview"}});
-        if (!response.ok) return;
-        const {text} = await response.json();
+        const text = await voiceService.transcribe(body, job.abort.signal, "preview");
         if (text && job === active && job.recorder.state === "recording") {
           preview.textContent = (preview.textContent + " " + text).trim();
           preview.scrollTop = preview.scrollHeight;
@@ -184,15 +181,20 @@ function createComposer(api, canSendDictation, canLearn) {
     if (!recognized || !draft.value || !canLearn || !insert.hidden) return;
     const tokens = value => value.match(/[\p{L}\p{M}\d'-]+/gu) || [];
     const before = tokens(recognized), after = tokens(draft.value);
-    if (before.length !== after.length) return;
-    const edits = after.filter((word, i) => word !== before[i]);
-    if (edits.length !== 1 || !/^[\p{L}][\p{L}\p{M}'-]{1,47}$/u.test(edits[0])) return;
-    learn.textContent = localize("Add to vocabulary") + " · " + edits[0];
+    let start = 0, end = 0;
+    while (start < before.length && before[start] === after[start]) start++;
+    while (end < Math.min(before.length, after.length) - start &&
+           before.at(-end - 1) === after.at(-end - 1)) end++;
+    const replaced = before.length - start - end;
+    const term = after.slice(start, after.length - end).join(" ");
+    if (replaced < 1 || replaced > 3 || term.length < 2 || term.length > 48 ||
+        !/^\p{L}[\p{L}\p{M}'-]*(?: \p{L}[\p{L}\p{M}'-]*){0,2}$/u.test(term)) return;
+    learn.textContent = localize("Add to vocabulary") + " · " + term;
     learn.hidden = false;
     learn.onclick = async () => {
       learn.disabled = true;
       try {
-        await canLearn(edits[0]);
+        await canLearn(term);
         resetTranscript();
       } catch (error) { status.textContent = error.message; }
       finally { learn.disabled = false; }
@@ -236,38 +238,10 @@ function createComposer(api, canSendDictation, canLearn) {
     else status.textContent = "";
   }
 
-  // Only bias recognition with a few terms from this draft and conversation.
-  // Never take vocabulary from tool output, attachments or another app's input.
-  function dictationHeaders({target = draft, destination, interim = ""} = {}) {
-    const names = target.value.match(/\b[A-Z][a-zA-Z]{2,24}\b/g)?.slice(-6) || [];
-    if (destination === undefined && target === draft && !byId("chat").hidden) {
-      const recent = document.querySelectorAll("#chat article > section[data-kind=user] > p");
-      const answers = document.querySelectorAll("#chat article > section[data-kind=assistant] p");
-      const question = answers[answers.length - 1]?.innerText.slice(-300).trim() || "";
-      const topics = new Set();
-      const previous = Array.from(recent).slice(-3).reverse().map(p => p.innerText);
-      for (const text of [interim, ...previous]) {
-        const words = text.slice(-500);
-        for (const match of words.matchAll(/\b([a-zA-Z]{3,24})(?=\.[a-z]{2,10}\b)|(?<=\s)([A-Z][a-zA-Z]{2,24})\b/g)) {
-          if (match[2] && /[.!?]\s*$/.test(words.slice(0, match.index))) continue;
-          const name = match[1] || match[2];
-          if (topics.has(name.toLowerCase())) continue;
-          topics.add(name.toLowerCase());
-          // A clarification may supply a more useful phrase than a name alone.
-          const phrase = question.endsWith("?") &&
-            question.match(new RegExp("\\b" + name + " [a-z]{3,20}\\b", "i"))?.[0];
-          names.push(phrase || name);
-        }
-      }
-    }
-    const terms = [...new Set(names)].slice(0, 6).join(",");
-    return {"Content-Type": "application/octet-stream", ...(terms && {"X-Reflexio-Terms": terms})};
-  }
-
   async function finish(job, blob) {
     release(job);
     if (active !== job) return;
-    const headers = dictationHeaders({target: job.target, destination: job.destination, interim: preview.textContent});
+    const context = {target: job.target, destination: job.destination};
     preview.textContent = "";
     delete draft.form.dataset.startingMic;
     delete draft.form.dataset.listening;
@@ -287,22 +261,18 @@ function createComposer(api, canSendDictation, canLearn) {
         const channel = buffer.getChannelData(ch);
         for (let i = 0; i < samples.length; i++) samples[i] += channel[i] / buffer.numberOfChannels;
       }
-      const pcm = Int16Array.from(samples, v => Math.max(-32768, Math.min(32767, v * 32768)));
-      const response = await api("/dictation", { method: "POST", signal: job.abort.signal,
-        headers, body: pcm });
-      const data = await response.json();
+      const text = await voiceService.transcribe(voiceService.pcm16(samples), job.abort.signal, "", context);
       if (active !== job) return;
-      if (!response.ok) throw Error(data.error || localize("Could not transcribe recording."));
-      job.feedback.textContent = data.text ? "" : localize("No speech detected.");
-      if (data.text) {
+      job.feedback.textContent = text ? "" : localize("No speech detected.");
+      if (text) {
         submit = job.send && canSendDictation();
         const input = job.target;
-        input.value += (input.value && !/\s$/.test(input.value) ? " " : "") + data.text;
+        input.value += (input.value && !/\s$/.test(input.value) ? " " : "") + text;
         if (job.destination !== undefined) {
           offerInsert(job.destination);
           job.destination = undefined;
         }
-        if (!submit && input === draft && input.value === data.text) recognized = input.value;
+        if (!submit && input === draft && input.value === text) recognized = input.value;
         input.dispatchEvent(new Event("input", {bubbles:true}));
       }
     } catch (err) {
@@ -351,9 +321,7 @@ function createComposer(api, canSendDictation, canLearn) {
     labelMicrophone("Starting microphone…");
     voiceHint.textContent = job.feedback.textContent = localize("Starting microphone…");
     try {
-      // Prefer the microphone chosen in Settings; "ideal" falls back to the default when it's gone.
-      const preferred = localStorage.microphone;
-      const stream = await navigator.mediaDevices.getUserMedia({audio: preferred ? {deviceId: {ideal: preferred}} : true});
+      const stream = await voiceService.microphone();
       if (active !== job) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -382,7 +350,6 @@ function createComposer(api, canSendDictation, canLearn) {
         }
       });
       recorder.start();
-      void api("/dictation-prepare", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}).catch(() => {});
       try { monitor(job); } catch { /* Batch-only audio device. */ }
       job.timer = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); }, 120000);
     } catch (err) {
@@ -414,7 +381,7 @@ function createComposer(api, canSendDictation, canLearn) {
     } else if (!mic.hidden) void startRecording(destination === undefined && canSendDictation(), draft, status, destination);
   }
   return {
-    discard, toggleDictation, dictationHeaders,
+    discard, toggleDictation,
     recordWithContext() { if (!active && !mic.hidden) void startRecording(false); },
     recordingTask: () => active?.target !== undefined && active.target !== draft,
     cancelTask() { if (active && active.target !== draft) discard(); },

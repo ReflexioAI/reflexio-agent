@@ -38,6 +38,13 @@ and multiply 19 by 42. Read me the result.”
   native Mac controls, including inside browsers. The microphone pauses for
   app approval. macOS can also require Accessibility and Screen Recording.
   Your app blocks and permission choices still apply.
+- Popups and the agent switcher pause the microphone. Close them to resume
+  automatically. Repeat anything interrupted by a popup. If transcription
+  or a task fails, you can speak again without restarting Companion.
+  Reflexio never resubmits a failed request on its own.
+- To help with unusual names, add them to **Settings → Voice → Personal
+  vocabulary**. Companion uses the [same model and cleanup as chat
+  dictation](chat.md#model-effort-and-dictation).
 - **Click the message box to type.** The microphone and speech stop and
   the conversation stays in place. You can also click the waveform, press
   Escape or **⌘⇧J**, or say “Return to chat” or “End voice”. Hiding or

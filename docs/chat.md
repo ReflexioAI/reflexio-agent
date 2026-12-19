@@ -194,12 +194,17 @@ accounts can send history to another provider. Only the host can switch provider
 Desktop and HTTPS web recording use host transcription. The model downloads
 on first use. Supported Apple Silicon hosts with MLX default to Qwen3-ASR 1.7B,
 others to Whisper Base. Under **Settings → Voice**, choose the model,
-language, cleanup and vocabulary. Preferred spellings are hints shared across
-the host’s clients. In chat, dictation and Companion can also use names from
-the current transcript, your draft and your last three messages, including
-matching phrases from a recent clarifying question. These temporary hints
-don't change your saved vocabulary.
-Choose **Verbatim** to skip cleanup. For hands-free
+language, cleanup and vocabulary. Enter a name or product per line in
+**Personal vocabulary**. You can also correct a short name in a dictated
+draft and choose **Add to vocabulary**. This saves it on the agent host for
+both dictation and Companion. In chat, the draft and last three user messages
+can supply temporary hints, including a matching phrase from a clarification.
+Previews never teach Reflexio new spellings.
+
+**Clean** removes some hesitations and restores known spellings such as
+“ElevenLabs” when the recognizer returns “Eleven Labs”. It leaves uncertain
+sound-alikes alone. **Verbatim** still gives the recognizer vocabulary hints
+and skips the cleanup step. For hands-free
 conversation and screen sharing, see [Mac Companion](companion.md).
 
 ## Search
@@ -255,7 +260,7 @@ Use **Retry** on a stopped turn to run its original prompt and attachment in a n
 
 ## Read replies aloud
 
-Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline.
+Click the speaker beneath a reply to listen, pause, or resume. Desktop and web default to Kokoro on the connected agent host. The first read downloads and verifies the 132 MB English–Mandarin voice pack. Later reads use the cached model offline. Reflexio selects an English or Mandarin speaker for each passage and spells out unfamiliar abbreviations that the voice would otherwise skip.
 
 Choose **Settings → Voice** to change playback on this device. **Device voice** uses the operating system. On Linux it needs speech-dispatcher and a voice such as espeak-ng. Without them, Settings marks **Device voice** as not installed. For **ElevenLabs**, set `ELEVENLABS_API_KEY` in the host service environment before starting it. Optionally set `ELEVENLABS_VOICE_ID` to a voice available to that account. Selecting ElevenLabs sends the passages you play to that provider and uses its account quota. Paired clients can use this option when the host provides a key.
 

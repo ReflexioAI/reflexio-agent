@@ -4216,6 +4216,7 @@ def prepare_voice(page):
     page.add_init_script("""
       localStorage.speechEngine = "system";
       window.reflexioCompanion = {onToggle() {}, onHidden(fn){window.hidePanel=fn},
+        onOverlay(fn){window.switcher=fn},
         request: async () => true};
       Object.defineProperty(window, 'voiceState', {get: () => {
         const stage = document.querySelector("#voiceStage");
@@ -4258,7 +4259,12 @@ def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: P
     prepare_voice(page)
     pending = []
     words = iter(
-        ["Open shop.example and.", "Open shop.example and show my cart.", "And.", "Do this."]
+        [
+            "Open shop.example for Ma Yichen and.",
+            "Open shop.example and show my cart.",
+            "And.",
+            "Do this.",
+        ]
     )
     page.route("**/dictation", lambda route: route.fulfill(json={"text": next(words)}))
     page.route("**/dictation", pending.append, times=1)
@@ -4281,7 +4287,7 @@ def test_companion_holds_pauses_and_discards_superseded_transcripts(chat_page: P
     with page.expect_request("**/dictation") as resumed:
         pending.pop().fulfill(json={"text": "Open the store."})
     assert len(resumed.value.post_data_buffer or b"") > size
-    expect(page.locator("#liveCaption")).to_have_text("Open shop.example and.")
+    expect(page.locator("#liveCaption")).to_have_text("Open shop.example for Ma Yichen and.")
     # A trailing conjunction gives more time than a complete sentence.
     page.wait_for_timeout(950)
     assert not sent and page.evaluate("mic.enabled")
@@ -4315,7 +4321,7 @@ def test_companion_uses_recent_topic_in_clarification(chat_page: Page, tmp_path,
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
     run = str(uuid4())
-    session.add(run, "user", "Open transit.example? And show my pass.")
+    session.add(run, "user", "Open transit.example? And ask Zoë Chen about Qwen.")
     session.add(run, "assistant", "Do you mean a Transit pass or your Transit account?")
     session.add(run, "finished", "complete")
     page = chat_page
@@ -4327,7 +4333,7 @@ def test_companion_uses_recent_topic_in_clarification(chat_page: Page, tmp_path,
     page.wait_for_function("voiceState === 'listening'")
     with page.expect_request("**/dictation") as request:
         page.evaluate("blocks(15,.004); blocks(2,.014); blocks(7,.004)")
-    assert request.value.headers["x-reflexio-terms"] == "Transit pass"
+    assert request.value.headers["x-reflexio-terms"] == "Transit pass,Zo%C3%AB Chen,Qwen"
     page.locator("#voiceStage").click()
 
 
@@ -4511,7 +4517,8 @@ def test_voice_requires_visible_controls_and_keeps_the_wave_above_chat(chat_page
             getComputedStyle(stage).getPropertyValue('--wave').trim() ===
               getComputedStyle(stage).getPropertyValue('--ring').trim();
         }""")
-    page.evaluate("hidePanel()")
+    # Electron with background throttling disabled can miss both hide events.
+    page.evaluate("reflexioCompanion.request = async () => false")
     expect(stage).to_be_hidden()
     assert page.evaluate("window.stopped && window.cancelled")
 
@@ -4590,10 +4597,45 @@ def test_companion_voice_failure_is_visible(chat_page: Page):
     expect(page.locator("#voiceStage")).to_have_attribute("data-state", "listening")
     page.evaluate("blocks(4,.05); blocks(7,0)")
     expect(page.get_by_text("Audio playback failed", exact=True)).to_be_visible()
-    expect(page.locator("#voiceStage")).to_be_hidden()
-    assert page.evaluate("window.stopped")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    assert not page.evaluate("window.stopped")
     page.keyboard.press("Escape")
+    expect(page.locator("#voiceStage")).to_be_hidden()
     expect(page.locator("section[data-kind=assistant]")).to_contain_text("Hello there.")
+
+
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_companion_recovers_after_dialog_switcher_and_rejected_send(chat_page: Page):
+    page = chat_page
+    prepare_voice(page)
+    words = iter(["Discard this.", "First request.", "Fresh request."])
+    page.route("**/dictation", lambda r: r.fulfill(json={"text": next(words)}))
+    page.route("**/send", lambda r: r.fulfill(status=503, json={"error": "Offline"}), times=1)
+    page.locator("#openCompanion").click()
+    page.wait_for_function("voiceState === 'listening'")
+    page.evaluate("blocks(4,.03);blocks(7,0)")
+    expect(page.locator("#liveCaption")).to_have_text("Discard this.")
+    page.evaluate("void showMessagePopup('Hold on')")
+    page.wait_for_function("voiceState === 'paused' && !mic.enabled")
+    page.evaluate("blocks(4,.03);blocks(7,0)")
+    page.keyboard.press("Escape")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    page.evaluate("switcher(true)")
+    page.wait_for_function("voiceState === 'paused' && !mic.enabled")
+    page.evaluate("blocks(4,.03);blocks(7,0);switcher(false)")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    with page.expect_request("**/send") as failed:
+        page.evaluate("blocks(4,.03);blocks(7,0)")
+    assert (failed.value.post_data_json or {})["text"] == "First request."
+    expect(page.locator("dialog[open]")).to_contain_text("First request.")
+    page.wait_for_function("voiceState === 'paused' && !mic.enabled")
+    page.keyboard.press("Escape")
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    expect(page.locator("#chat textarea")).to_have_value("")
+    page.evaluate("blocks(4,.03);blocks(7,0)")
+    expect(page.locator("article section[data-kind=user]")).to_have_text("Fresh request.")
+    page.wait_for_function("voiceState === 'speaking' && mic.enabled")
+    assert not page.evaluate("window.stopped")
 
 
 @pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
@@ -4811,12 +4853,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     session.add("failed", "started", {})
     session.add("failed", "user", "Try a task")
     session.add("failed", "finished", "LimitsExceeded")
-    page.wait_for_function("window.voiceState === 'paused'", timeout=4000)
     expect(page.get_by_text("Task stopped", exact=True)).to_be_visible()
-    voice.click()
-    voice.click()
-    page.get_by_text("Start voice chat", exact=True).click()
-    page.wait_for_function("window.voiceState === 'listening'", timeout=4000)
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
     session.add("later", "started", {})
     session.add("later", "user", "Another request")
     expect(page.locator("#stop")).to_be_visible()
@@ -4826,8 +4864,7 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(7,0)")
     expect(page.get_by_text("Too late", exact=True)).to_be_visible()
     page.locator("dialog[open] button").last.click()
-    voice.click()
-    page.get_by_text("Start voice chat", exact=True).click()
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
     expect(caption).to_have_text("Listening…")
     page.evaluate("blocks(3,.3);hidePanel()")
     expect(caption).to_be_hidden()
@@ -4849,11 +4886,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.route("**/dictation", lambda route: route.fulfill(json={"text": ""}))
     page.evaluate("blocks(235,.3)")
     expect(page.get_by_text("Please pause between requests.", exact=False)).to_be_visible()
-    page.locator("dialog[open] button").last.click()
-    expect(caption).to_be_hidden()
+    page.evaluate("blocks(7,0)")
     expect(page.locator("section[data-kind=user]")).to_have_count(5)
-    voice.click()
-    page.get_by_text("Start voice chat", exact=True).click()
     expect(caption).to_have_text("Listening…")
     page.route(
         "**/dictation", lambda route: route.fulfill(status=503, json={"error": "No speech model"})
@@ -4861,7 +4895,8 @@ def test_live_companion_voice(chat_page: Page, tmp_path, monkeypatch):
     page.evaluate("blocks(4,.3);blocks(7,0)")
     expect(page.get_by_text("No speech model")).to_be_visible()
     expect(caption).to_be_hidden()
-    page.locator("dialog[open] button").last.click()
+    page.wait_for_function("voiceState === 'listening' && mic.enabled")
+    voice.click()
     voice.click()
     page.get_by_text("Cancel", exact=True).filter(visible=True).click()
     expect(caption).to_be_hidden()

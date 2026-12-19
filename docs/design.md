@@ -150,11 +150,21 @@ away from the pointer. Compare three distinct frames, limit both the area
 and the number of changed pixels and keep the target neighborhood unchanged.
 Keyboard input, modified clicks, drags and shared windows keep exact matching.
 
-On the local Mac, Companion keeps the chat renderer visible. It owns the
-microphone, session, waveform and speech queue. A pause starts transcription
+Desktop and web share a voice service in the chat renderer. It opens the
+selected microphone, encodes mono PCM, builds per-chat hints and calls the
+host recognizer. The host applies the same vocabulary and cleanup for final
+dictation and Companion turns. Previews are disposable and never become
+recognition hints. The service also splits speech at sentence boundaries,
+selects voices and fetches audio for Companion, read-aloud and Settings.
+Manual reading owns its pause and resume controls.
+
+On the local Mac, Companion owns the hands-free session, waveform and turn
+boundaries. A pause starts transcription
 without closing the microphone. Resumed speech invalidates the pending
 result and extends the same recording. A longer grace period follows
-unfinished phrases. Approval and teardown discard pending turns.
+unfinished phrases. Dialogs and approvals discard pending turns and mute
+input until dismissed. Recoverable errors affect only the current utterance
+or reply. Failed commands never retry automatically.
 Local neural speech is the default for English and Chinese. A system voice
 can take over before playback starts, or be selected in Voice settings.
 Only playback events indicate that Reflexio is speaking. Focusing the message

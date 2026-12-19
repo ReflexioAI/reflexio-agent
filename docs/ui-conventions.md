@@ -314,7 +314,11 @@ Start microphone or window sharing only after an explicit choice. Give the
 waveform an accessible stop action and keyboard exit. Focusing the message
 box switches to typing in the same chat. Stop both directions of audio and
 discard unfinished speech. Keep an explicit window share in its panel.
-Pause microphone input during an approval. Show playback errors in chat.
+Pause and discard unfinished microphone input while a dialog, approval or
+agent switcher is open. Resume when all blockers close. Restoring focus
+after a dialog should preserve voice mode. Keep the waveform active after
+recoverable transcription, task and playback failures. Surface the error
+in chat and wait for a new utterance. Never replay a failed command.
 Keep model screenshots in the background during voice control so the
 panel cannot take focus from the app receiving input. Move the floating
 panel aside when a new target fits next to it. Respect subsequent manual

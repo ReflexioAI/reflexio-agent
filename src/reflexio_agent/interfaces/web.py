@@ -16,7 +16,7 @@ from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import NamedTuple, cast
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import UUID, uuid4
 
 from filelock import FileLock, Timeout
@@ -394,6 +394,7 @@ def serve(
         "/assets/attachments.js": "text/javascript",
         "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
+        "/assets/voice.js": "text/javascript",
         "/assets/companion.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/palette.js": "text/javascript",
@@ -1692,12 +1693,17 @@ def serve(
             try:
                 pcm = self.rfile.read(size)
                 mode = self.headers.get("X-Reflexio-Voice")
-                terms = self.headers.get("X-Reflexio-Terms", "")[:160]
-                hints = terms.split(",")[:6] if terms else ()
+                terms = self.headers.get("X-Reflexio-Terms", "")[:2048]
+                hints = [
+                    term
+                    for raw in terms.split(",")[:6]
+                    if (term := unquote(raw)) and len(term) <= 48 and term.isprintable()
+                ]
                 if mode == "live" and self.local() and mac_apps:
                     transcript = transcribe(pcm, live=True, hints=hints)
-                elif mode == "preview":
-                    transcript = transcribe(pcm, preview=True)
+                elif mode in ("preview", "live-preview"):
+                    live = mode == "live-preview" and self.local() and bool(mac_apps)
+                    transcript = transcribe(pcm, preview=True, live=live)
                 elif hints:
                     transcript = transcribe(pcm, hints=hints)
                 else:
@@ -1784,7 +1790,7 @@ def serve(
                     from reflexio_agent.interfaces.dictation import prepare
 
                     try:
-                        prepare()
+                        prepare(live=args.get("live") is True and self.local() and bool(mac_apps))
                     except Exception:
                         return self.reply(503, {"error": "Check your local speech model in Voice."})
                     return self.reply(200, {})

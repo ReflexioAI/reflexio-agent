@@ -38,7 +38,20 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     voice = Mock()
     voice.generate.return_value = SimpleNamespace(sample_rate=24000, samples=[0.1, -0.1])
-    monkeypatch.setattr(speech, "local_voice", lambda _: voice)
+    monkeypatch.setattr(
+        speech,
+        "local_voice",
+        lambda _: (
+            voice,
+            set(
+                (
+                    "hello answer code total count from to and one two three four five six "
+                    "seven eight nine ten fourteen "
+                    "hundred fifty thousand billion point zero minus plus"
+                ).split()
+            ),
+        ),
+    )
     clip, mime = speech.synthesize("local", "hello")
     with wave.open(io.BytesIO(clip)) as audio:
         assert mime == "audio/wav" and audio.getnframes() == 2 and audio.getframerate() == 24000
@@ -46,13 +59,17 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
     voice.generate.assert_called_with(
         "Answer one hundred fourteen. Code zero zero seven. "
         "Total one thousand two hundred fifty point six five. Count two billion.",
-        sid=3,
+        sid=2,
+        speed=0.96,
     )
     speech.synthesize("local", "From -3.5 to +.25 and −0.02.")
     voice.generate.assert_called_with(
         "From minus three point five to plus zero point two five and minus zero point zero two.",
-        sid=3,
+        sid=2,
+        speed=0.96,
     )
+    speech.synthesize("local", "你有三份笔记。下午三点见。")
+    voice.generate.assert_called_with("你有三份笔记。下午三点见。", sid=47, speed=0.96)
     voice.generate.return_value.samples = []
     with pytest.raises(ValueError, match="could not read"):
         speech.synthesize("local", "hello")
@@ -72,3 +89,15 @@ def test_local_and_cloud_speech(tmp_path, monkeypatch):
     for engine, text in [("unknown", "hello"), ("local", ""), ("local", "x" * 601)]:
         with pytest.raises(ValueError):
             speech.synthesize(engine, text)
+
+
+def test_pronunciation_keeps_unknown_names_and_times():
+    words = {"git", "hub", "at", "maya", "with", "is", "ready", "cafe", "in"}
+    assert speech._pronounce("PDF is ready in GitHub with Maya", words) == (
+        "P D F is ready in Git Hub with Maya"
+    )
+    assert speech._pronounce("café Reflexio", words) == "cafe reflex E O"
+    assert (
+        speech._spoken_numbers("3:15 PM, 9:05 and 2:00")
+        == "three fifteen PM, nine oh five and two o'clock"
+    )
