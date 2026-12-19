@@ -860,11 +860,12 @@ def test_older_feedback_includes_later_correction_as_context_only():
     req = Mock(left=2)
     req.ask.return_value = {"changes": []}
     review(session, req, True)
+    turn(session, "Thanks!")
     review(session, req)
     assert req.ask.call_count == 2
     data = json.loads(req.ask.call_args.args[0][1]["content"].split("\n")[0])
-    assert data[-2]["data"] == "I have three cats."
-    assert data[-1] == {"kind": "reviewed", "data": "Actually I still have two cats."}
+    assert data[-3]["data"] == "I have three cats."
+    assert data[-2] == {"kind": "reviewed", "data": "Actually I still have two cats."}
 
 
 def test_need_complete_original_for_removal():
@@ -894,3 +895,82 @@ def test_withdrawal_only_cancels_named_request():
     review(session, req)
     prompt = req.ask.call_args.args[0][1]["content"]
     assert "packets twice" in prompt and "expiry dates" in prompt
+
+
+@pytest.mark.parametrize(
+    "text", ["Do not remove it.", "Don’t delete that.", "Do not remove it after all."]
+)
+def test_same_chat_withdrawal_without_a_name(text):
+    session = chat()
+    install("skills", SKILL)
+    turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(session, "Please remove garden-check.")
+    turn(session, text)
+    req = Mock(left=2)
+    assert not review(session, req)
+    req.ask.assert_not_called()
+
+
+def test_unfinished_named_withdrawal_in_another_chat():
+    session, other = chat(), chat()
+    install("skills", SKILL)
+    turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(session, "Please remove garden-check.")
+    other.add("open", "started", {})
+    other.add("open", "user", "Do not remove garden-check.")
+    req = Mock(left=2)
+    assert not review(session, req)
+    req.ask.assert_not_called()
+
+
+def test_remove_a_step_is_an_edit_even_after_large_tool_outputs():
+    session = chat()
+    body = SKILL + "More lines of checks.\n" * 850
+    install("skills", body)
+    turn(session, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(body))))
+    row = turn(session, "Please remove the duplicate count step in garden-check.")
+    for _ in range(6):
+        session.add(row["run"], "tool_result", "x" * 48000)
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    review(session, req)
+    req.ask.assert_called_once()
+    assert req.ask.call_args.kwargs["shape"] == "edits"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Never mind about audit.",
+        "Cancel the request to remove audit.",
+        "Do not remove the tool garden-check.",
+    ],
+)
+def test_unrelated_withdrawal_keeps_same_chat_feedback(message):
+    session = chat()
+    install("skills", SKILL)
+    turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(session, "Next time check garden-check dates.")
+    turn(session, message)
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    review(session, req)
+    assert "garden-check dates" in req.ask.call_args.args[0][1]["content"]
+
+
+def test_pre_upgrade_draft_after_observed_deletion(tmp_path):
+    from reflexio_agent import operation_learning
+    from reflexio_agent.components import undo
+
+    old = propose("tools", NAME, "ls", ["source"])
+    path = tmp_path / ".internal" / "learning" / "candidates" / old
+    record = json.loads(path.read_text())
+    del record["base_revision"]
+    path.write_text(json.dumps(record))
+    assert list(operation_learning.pending(Catalog.load().lineage))
+    other = propose("tools", NAME, "pwd", ["source"])
+    apply(other)
+    undo(other)
+    with pytest.raises(ValueError, match="since proposal"):
+        apply(old)
+    assert not list(operation_learning.pending(Catalog.load().lineage))

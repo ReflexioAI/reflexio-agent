@@ -164,9 +164,7 @@ def pending(lineage=None):
                 if lineage is not None:
                     key = item["kind"], item["name"]
                     head = lineage.get(key, {})
-                    if item.get("base") != head.get("digest") or item.get(
-                        "base_revision", head.get("revision", "absent")
-                    ) != head.get("revision", "absent"):
+                    if not revisions.matches_proposal(item, head, path.stat().st_mtime):
                         continue
                 yield item
         except (OSError, ValueError):

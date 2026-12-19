@@ -208,6 +208,12 @@ def apply(identity, *, restore_activity=None, verified=None):
         item = json.loads(original)
         if verified is not None and verified != item:
             raise ValueError("Draft changed during verification")
+        if "base_revision" not in item:
+            from reflexio_agent.components import revisions
+
+            history = revisions.history(item["kind"], item["name"])
+            if history and not revisions.matches_proposal(item, history[-1], path.stat().st_mtime):
+                raise ValueError("Component changed since proposal")
         if verified is not None and item["kind"] == "tools":
             # A JSON or standalone tool may have appeared while replay was running.
             from reflexio_agent.tools.reusable import available

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from reflexio_agent import operation_learning
+from reflexio_agent.components import propose
 from reflexio_agent.context import Catalog
 from reflexio_agent.conversation_learning import _catalog_snapshot
 from reflexio_agent.tools import reusable
@@ -175,10 +176,9 @@ def test_standing_rules_cannot_displace_procedures_in_chat_or_search():
     assert "skills/billing:" in search and "skills/rule-" in search
 
 
-def test_pending_and_installed_match_only_in_extraction(monkeypatch):
+def test_pending_and_installed_match_only_in_extraction():
     entries = {("tools", f"t-{i}"): "# Check totals\ntrue" for i in range(50)}
-    pending = dict(kind="workflows", name="month-end", body='["Verify totals"]')
-    monkeypatch.setattr(operation_learning, "pending", lambda: [pending])
+    propose("workflows", "month-end", '["Verify totals"]', ["source"])
     assert "pending/workflows/month-end" in operation_learning.context(
         Catalog(entries, {}), "totals"
     )

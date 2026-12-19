@@ -95,11 +95,27 @@ def sections(body, query):
     return sorted(dict.fromkeys(passages), key=score, reverse=True)
 
 
+def removal_request(key, body, text):
+    from reflexio_agent.memory import asks_to_forget
+
+    kind, name = key
+    if kind == "memory":
+        return asks_to_forget(text, name, body)
+    return bool(
+        re.fullmatch(
+            rf"(?:please )?(?:remove|delete|forget) (?:the )?(?:{kind[:-1]} )?"
+            rf"{re.escape(name)}(?: from (?:the|my) library)?(?: now|,? please)?[.!]?",
+            text.strip(),
+            re.I,
+        )
+    )
+
+
 def tune(requests, prompt, key, rows, body, *, recheck=None):
     kind, name = key
     label = f"{kind}/{name}"
     query = " ".join(r["data"] for r in rows if r["kind"] == "user")
-    removal = re.search(r"(?i)\b(delete|remove|forget)\b", query)
+    removal = any(r["kind"] == "user" and removal_request(key, body, r["data"]) for r in rows)
     original = encode({label: json.loads(body) if kind == "workflows" else body})
     for retry in (False, True):
         room = limit(requests, "tune", retry)

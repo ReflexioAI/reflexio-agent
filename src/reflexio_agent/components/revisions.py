@@ -98,6 +98,16 @@ def reconcile(entries, kinds):
     return result
 
 
+def matches_proposal(item, head, created):
+    if item.get("base") != head.get("digest"):
+        return False
+    if "base_revision" in item:
+        return item["base_revision"] == head.get("revision", "absent")
+    # Pre-upgrade proposals have a digest but no generation. A later observed
+    # transition invalidates them even when the original bytes were restored.
+    return head.get("since", 0) <= created
+
+
 def check(kind, name, previous, expected=None):
     """A content digest alone misses edit → restore during a pending decision."""
     current = observe(kind, name, previous)

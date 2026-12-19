@@ -61,10 +61,7 @@ def cursor(events, marker):
 
 def superseded(auto_session, checked):
     if watch := checked.get("watch"):
-        local, cutoff = watch
-        if not recall_enabled() or newer_feedback(
-            local, cutoff, checked["name"], checked["journals"]
-        ):
+        if not recall_enabled() or newer_feedback(watch, checked["name"], checked["journals"]):
             return True
     if any(
         not unchanged(home() / "sessions" / sid, seq)
@@ -184,9 +181,8 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
         ]
         checked: dict = dict(**marker, through=max(e.get("seq", 1) for e in rows))
         if pooled:
-            local, ends, cutoff = events[0]["scope"]
-            if cutoff is not None:
-                checked["watch"] = (local, cutoff)
+            local, ends, watch = events[0]["scope"]
+            checked["watch"] = watch
             sources = {local}.union(*(journals_for(r) for r in rows))
             checked.update(
                 until=rows[-1]["time"],
@@ -310,12 +306,7 @@ def _decision(key, body, data, rows, requests, automatic, checked):
             quote = change.get("quote")
             if (
                 not isinstance(quote, str)
-                or not re.fullmatch(
-                    rf"(?:please )?(?:remove|delete|forget) (?:the )?(?:{kind[:-1]} )?"
-                    rf"{re.escape(name)}(?: from (?:the|my) library)?(?: now|,? please)?[.!]?",
-                    quote.strip(),
-                    re.I,
-                )
+                or not learning.removal_request(key, body, quote)
                 or not any(
                     row["id"] in change["sources"]
                     and row["kind"] == "user"
