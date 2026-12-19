@@ -43,23 +43,38 @@ terminal. To try the interface offline, add `--demo` to the service command.
    dinner and make a shopping list.”
 3. Use `/model` to change the model for one message or the conversation.
 
-On Mac, choose **Companion** or press **⌘⇧J** to control Mac apps by voice
-in the current chat. The waveform at the top uses the text color when
-you speak and the gold accent when Reflexio replies aloud. Click the message box
-to switch to typing. **⌘⇧K** starts a new voice chat.
+On Mac, use [Companion](docs/chat.md#mac-companion) for voice control.
 
 > **Sharing** gives another device access to chat history. Use a trusted private
 > network. The default LAN connection uses unencrypted HTTP. Follow the
 > [pairing guide](docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop)
 > to enable sharing and manage access.
 
+## Update an installation
+
+**Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
+Review the release before downloading. Finish any running tasks before
+restarting. The CLI installation is independent of the Mac app.
+
+**Source checkout** · Stop the service and [back up the profile](docs/configuration.md#profile-storage).
+From the original checkout, run
+
+```sh
+git fetch origin
+git switch main
+git pull --ff-only origin main
+./install.sh
+```
+
+Restart the service with the same sharing options. Use the newly printed links.
+
 ## Guides
 
 | I want to… | Start here |
 | --- | --- |
-| Use files, speech or a second device | [Chat](docs/chat.md) · [Mac Companion](docs/companion.md) · [iPhone](ios/README.md) |
+| Use files, speech or a second device | [Chat](docs/chat.md) · [Mac Companion](docs/chat.md#mac-companion) · [iPhone](ios/README.md) |
 | Plan work or organize documents | [Tasks](docs/workspace.md#tasks) · [Notes](docs/workspace.md#notes) · [Calendars](docs/configuration.md#calendar-availability) |
-| Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail](docs/gmail.md) |
-| Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Memory and skills](docs/tools-and-memory.md#learning-memories-and-skills) · [Optional pages](docs/workspace.md#optional-pages) |
-| Update or recover a profile | [Updates](docs/cli.md#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
-| Contribute | [Design](docs/design.md) · [Development](docs/development.md) · [UI conventions](docs/ui-conventions.md) · [Agent instructions](AGENTS.md) |
+| Control what the agent can use | [Host commands and Chrome](docs/tools-and-memory.md#approved-commands-on-the-service-computer) · [Personal data](docs/chat.md#personal-data) · [Gmail](docs/chat.md#gmail) |
+| Customize behavior | [Instructions](docs/configuration.md#personal-instructions) · [Learning and recovery](docs/learning.md) · [Optional pages](docs/workspace.md#optional-pages) |
+| Update or recover a profile | [Updates](#update-an-installation) · [Backup and migration](docs/configuration.md#profile-storage) |
+| Contribute | [Principles and capabilities](docs/design.md) · [Development](docs/development.md) · [UI conventions](docs/ui-conventions.md) · [Agent instructions](AGENTS.md) |

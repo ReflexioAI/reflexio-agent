@@ -16,14 +16,18 @@ These are examples. The model can decline to save a one-off task or produce an i
 
 ## Give feedback
 
-1. Use a saved skill, specialist, tool or workflow.
-2. In that chat, say what to change. For example, “Next time also check the packet dates.”
-3. Reflexio can learn immediately. With remaining model budget, the host can also check one eligible saved revision after a reply, up to once per day per chat. The check runs when you chat. It does no work while the service is stopped or the chat is idle.
-4. Use `/tune` to request a review now. It can evaluate up to three existing entries with fresh evidence. Repeating the command without new evidence should leave them unchanged.
+- Give the specific correction after the task. “Next time check the packet dates” is useful in the same chat. In another chat, name the capability and the intended change.
+- Keep facts scoped. “On this trip I prefer hotels by the station” is different from a general preference. A later explicit correction can update a remembered fact even without a recent lookup.
+- Use `/extract` for a new lesson and `/tune` to revisit existing entries. A failed or deferred review leaves the evidence available. A review can also conclude that nothing should change.
 
-Automatic tuning skips entries with no matching learning history. An ordinary follow-up may miss the automatic feedback filter. A direct `/tune` bypasses that filter. It still needs evidence for the selected revision. It cannot create a new capability. A failed automatic attempt counts toward the daily limit. You can still use `/tune` immediately.
+## Edit files directly
 
-For a specific correction, name the entry. For example, “Update the count-csv tool to skip archived files.” A general “Next time…” instruction can be interpreted as a standing rule. To forget a whole memory, use a direct request such as “Please forget my garden format.” Ambiguous deletion requests can be declined.
+A valid file installed in a managed directory participates in discovery and
+learning regardless of who wrote it. For example, edit
+`skills/garden-inventory/SKILL.md` with your preferred editor. Save before
+starting a review. Each observed edit becomes the starting point for future
+improvements. Keep backups for edits between observations. A copy at another
+path is independent. To stop using an entry move it out of the managed folder.
 
 ## Inspect or reverse a change
 
@@ -31,6 +35,7 @@ For a specific correction, name the entry. For example, “Update the count-csv 
 | --- | --- |
 | `/library` | List installed components |
 | `/extract` | Request extraction from recent chat evidence |
+| `/tune` | Review installed capabilities against relevant feedback |
 | `/candidates` | Find changes still awaiting review |
 | `/show ID` | Read the proposed or saved change |
 | `/apply ID` | Install a reviewed proposal if its previous revision still matches |
@@ -49,4 +54,7 @@ Other generated code stays inactive for inspection. This includes executable rev
 
 The configured model provider can receive user messages, selected evidence, matching component text and current operation examples. Keep secrets out of commands and reusable instructions. Learning uses the existing chat budget. Interactive clients normally queue it after a reply. The one-shot CLI waits. Kimi Code skips automatic learning.
 
-Review stays within the current chat's evidence. The host saves components in the existing memory, skills, tools, workflows and subagents folders. Removing an entry leaves its conversation history intact. See [the engineering design](https://github.com/ReflexioAI/reflexio-agent/blob/main/docs/learning-design.md) for exact limits and checks.
+On the host, [cross-chat recall](chat.md#search) also allows tuning to
+use relevant evidence from other eligible conversations. Turn it off to
+keep review within the current chat. Removing a capability leaves the
+original conversation and recoverable revisions intact. Keep backups private.
