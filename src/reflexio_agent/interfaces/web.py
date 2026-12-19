@@ -1192,6 +1192,8 @@ def serve(
             except ValueError as exc:
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
+            if not self.access().administer and text.partition(" ")[0] in {"/apply", "/undo"}:
+                return self.reply(403, {"error": "Manage saved components on the agent host."})
             live = None
             voice_task = args.get("voice_task", "")
             companion = args.get("companion", False)

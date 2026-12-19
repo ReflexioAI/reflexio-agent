@@ -58,6 +58,8 @@ def test_packaged_service_lifecycle(tmp_path):
 def test_packaged_missing_owner_tls_keeps_local_chat(tmp_path, monkeypatch):
     import httpx
 
+    for name in ("ORIGIN", "PORT", "BIND", "UPLINK", "TLS"):
+        monkeypatch.delenv("REFLEXIO_OWNER_" + name, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     state = tmp_path / ".internal/state"
     state.mkdir(parents=True)

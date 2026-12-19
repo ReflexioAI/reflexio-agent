@@ -2038,6 +2038,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         do {
           version = session.accessVersion;
           data = await readSchedule();
+          if (openTasks.hidden) return;
         } while (version !== session.accessVersion);
         body.replaceChildren();
         if (!local) applyAccess(data.workspace === true);
@@ -2104,6 +2105,8 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskItems = [];
         renderTaskLinks([]);
         el("[data-scope=tasks]").hidden = true;
+        panel.close();
+        selectionButton.hidden = true;
         if (!tasks.hidden && !taskEditor.open) showChat();
       }
     });

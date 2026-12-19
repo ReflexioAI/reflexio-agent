@@ -64,7 +64,11 @@ class Owner:
         self.computer = computer
         origin = origin.removesuffix(":443")
         url = urlsplit(origin)
-        if not url.hostname or not re.fullmatch(r"https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?", origin):
+        if (
+            not url.hostname
+            or not any(c.isalpha() for c in url.hostname)
+            or not re.fullmatch(r"https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?", origin)
+        ):
             raise ValueError("Expected an HTTPS origin with a DNS hostname")
         self.origin = origin
         self.authority = url.netloc
@@ -89,14 +93,20 @@ class Owner:
             if self.file.exists()
             else {"id": secrets.token_hex(16), "origin": origin, "devices": {}}
         )
+        if not isinstance(self.record, dict) or not isinstance(self.record.get("devices"), dict):
+            raise ValueError("Invalid owner record")
         if self.record["origin"] != origin:
             raise ValueError("The registered Reflexio origin changed")
 
     def save(self, **changes):
         updated = {**self.record, **changes}
         with NamedTemporaryFile(dir=self.file.parent, delete=False) as tmp:
-            tmp.write(json.dumps(updated).encode())
-        Path(tmp.name).replace(self.file)
+            try:
+                tmp.write(json.dumps(updated).encode())
+                tmp.close()
+                Path(tmp.name).replace(self.file)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
         self.record = updated
 
     def status(self):
@@ -153,12 +163,15 @@ class Owner:
     def begin(self, args):
         now = time.monotonic()
         self.pending = {k: v for k, v in self.pending.items() if v[0] > now}
-        if len(self.pending) >= 128:
-            raise ValueError
+        # Reserve capacity for remembered devices and local enrollment.
+        mode = args["mode"]
+        if mode in {"sign", "resume"} and sum(
+            entry[1] == mode for entry in self.pending.values()
+        ) >= (96 if mode == "sign" else 32):
+            raise BlockingIOError("Sign-in busy")
         key = decode(args["key"])
         ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), key)
         identity = hashlib.sha256(key).hexdigest()
-        mode = args["mode"]
         uv = UserVerificationRequirement.REQUIRED
         handle = bytes.fromhex(self.record["id"])
         state = None

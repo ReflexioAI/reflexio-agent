@@ -1,6 +1,12 @@
 {
   "label": "Español",
   "messages": {
+    "Connecting…": "Conectando…",
+    "Create passkey": "Crear clave de acceso",
+    "Connect with passkey": "Conectar con clave de acceso",
+    "Open Devices on the host to start setup again.": "Abre Dispositivos en el equipo anfitrión para reiniciar la configuración.",
+    "Couldn’t sign in. Try your Reflexio passkey again.": "No se pudo iniciar sesión. Vuelve a intentarlo con tu clave de acceso de Reflexio.",
+    "Check your connection and try again.": "Comprueba tu conexión y vuelve a intentarlo.",
     "Listening…": "Escuchando…",
     "End voice": "Finalizar voz",
     "Microphone unavailable. Check your audio input and try again.": "El micrófono no está disponible. Comprueba la entrada de audio y vuelve a intentarlo.",

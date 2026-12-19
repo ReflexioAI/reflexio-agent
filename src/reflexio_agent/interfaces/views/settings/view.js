@@ -919,12 +919,13 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       for (const device of state.devices) {
         action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
-          await loadSharing();
+          if (sharingBusy) refreshOwnerAfterRead = true;
+          else await loadSharing();
         },device.id);
       }
       list.hidden = !list.childElementCount;
     }
-    let sharingBusy = false;
+    let sharingBusy = false, refreshOwnerAfterRead = false;
     let lastQR = "";
     async function loadSharing(action, code) {
       if (!local || sharingBusy) return;
@@ -973,6 +974,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         }
       } finally {
         sharingBusy = shareNetwork.disabled = el("#rotateCode").disabled = false;
+        if (refreshOwnerAfterRead) {
+          refreshOwnerAfterRead = false;
+          void loadSharing();
+        }
       }
     }
     shareNetwork.onchange = () => loadSharing(shareNetwork.checked ? "enable" : "disable");

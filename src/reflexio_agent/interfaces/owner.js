@@ -1,3 +1,4 @@
+/* global setupLanguage, localize */
 // The browser retains a non-exportable key. Server sessions live only in the tab.
 (() => {
   const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -28,8 +29,9 @@
     if (!response.ok) throw Error("Service unavailable");
     return response.json();
   }
-  const pair = keys();
+  let pair;
   async function authorize(mode,ticket) {
+    pair ??= keys().catch(error => { pair = null; throw error; });
     const {publicKey,privateKey} = await pair;
     const key = encode(await crypto.subtle.exportKey("raw",publicKey));
     const options = await exchange("begin",{key,mode,ticket});
@@ -56,6 +58,7 @@
   window.resumeOwner = () => renew ??= authorize("resume").finally(()=>{renew=null;});
   const button = document.getElementById("unlock");
   if (!button) return;
+  setupLanguage();
   const ticket = location.hash.slice(1);
   history.replaceState(null,"",location.pathname);
   const notice = document.querySelector('[role="status"]');
@@ -66,16 +69,17 @@
       await authorize(mode,ticket);
       location.replace("/");
     } catch (error) {
-      if (mode==="create") notice.textContent = "Open Devices on the host to start setup again.";
-      else if (mode==="sign") notice.textContent = "Couldn’t sign in. Try your Reflexio passkey again.";
-      else if (error.message !== "Access unavailable") notice.textContent = "Check your connection and try again.";
+      if (error.message==="Service unavailable") notice.textContent = localize("Check your connection and try again.");
+      else if (mode==="create") notice.textContent = localize("Open Devices on the host to start setup again.");
+      else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.");
+      else if (error.message !== "Access unavailable") notice.textContent = localize("Check your connection and try again.");
       button.disabled = false;
-      button.textContent = "Connect with passkey";
+      button.textContent = localize("Connect with passkey");
       button.onclick = () => start("sign");
     }
   }
   if (ticket) {
-    button.textContent = "Create passkey";
+    button.textContent = localize("Create passkey");
     button.disabled = false;
     button.onclick = () => start("create");
   } else void start("resume");

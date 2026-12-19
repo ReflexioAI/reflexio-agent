@@ -57,6 +57,13 @@ def test_local_only_disables_owner_listener(tmp_path, endpoint, monkeypatch):
     monkeypatch.setenv("REFLEXIO_OWNER_UPLINK", "127.0.0.1:1")
     with service(tmp_path, endpoint, "--local-only") as link:
         assert link.startswith("http://127.0.0.1:")
+        import httpx
+
+        origin, token = link.split("#")
+        with httpx.Client(
+            base_url=origin, headers={"Authorization": "Bearer " + token}, trust_env=False
+        ) as client:
+            assert "owner" not in client.get("/sharing").json()
 
 
 def authenticate(page, credential=None):
@@ -82,7 +89,10 @@ def authenticate(page, credential=None):
 
 @pytest.fixture(params=["direct", "relay"])
 def route(request, tmp_path, monkeypatch, endpoint):
+    monkeypatch.delenv("REFLEXIO_OWNER_BIND", raising=False)
     if request.param == "direct":
+        monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+        monkeypatch.delenv("REFLEXIO_OWNER_PORT", raising=False)
         yield None
         return
     with socket.socket() as sock:
@@ -240,6 +250,17 @@ def test_owner_access(tmp_path, endpoint, route):
             expect(
                 page.get_by_text("Offline demo: Hello from my phone", exact=True)
             ).to_be_visible()
+            for command in ["/apply example", "/undo example"]:
+                assert (
+                    page.evaluate(
+                        """async text => (await api("/send", {
+                    method:"POST",headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({id: session.id, text})
+                })).status""",
+                        command,
+                    )
+                    == 403
+                )
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
         with service(tmp_path, origin, "--no-host-commands") as link:
@@ -290,6 +311,13 @@ def test_owner_access(tmp_path, endpoint, route):
                 "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
             )
             token = setup.evaluate("sessionStorage.access")
+            alternate = browser.new_page(ignore_https_errors=True)
+            alternate.goto(origin + "/owner")
+            authenticate(alternate, credential)
+            alternate.locator("#unlock").click()
+            expect(alternate).to_have_url(origin + "/")
+            second_token = alternate.evaluate("sessionStorage.access")
+            alternate.close()
             headers = {"Host": authority, "Authorization": "Bearer " + token}
             conn.request("GET", "/models", headers=headers)
             response = conn.getresponse()
@@ -300,7 +328,12 @@ def test_owner_access(tmp_path, endpoint, route):
                 "POST",
                 "/owner/disconnect",
                 "{}",
-                {**headers, "Origin": origin, "Content-Type": "application/json"},
+                {
+                    **headers,
+                    "Authorization": "Bearer " + second_token,
+                    "Origin": origin,
+                    "Content-Type": "application/json",
+                },
             )
             response = conn.getresponse()
             assert response.status == 200
@@ -318,6 +351,12 @@ def test_owner_access(tmp_path, endpoint, route):
             expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
             expect(page.locator("#unlock")).to_be_enabled()
             assert not page.evaluate("sessionStorage.access")
+            busy = browser.new_page(ignore_https_errors=True, locale="es-ES")
+            busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
+            busy.goto(origin + "/owner")
+            expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
+            expect(busy.locator("#unlock")).to_have_text("Conectar con clave de acceso")
+            busy.close()
             expired = client.new_page()
             expired.goto(origin + "/owner#expired")
             expired.locator("#unlock").click()
@@ -377,9 +416,21 @@ def test_owner_rejections_and_replay(tmp_path):
     assert devices.computer_grant("https", connection, viewer)
     devices.forget_owner(viewer)
     assert not devices.computer_grant("https", connection, viewer)
-    owner.pending = {str(i): (time.monotonic() + 10,) for i in range(128)}
-    with pytest.raises(ValueError):
+    owner.pending = {str(i): (time.monotonic() + 10, "sign") for i in range(96)}
+    with pytest.raises(BlockingIOError):
         owner.begin(dict(args, mode="sign"))
+    import hashlib
+
+    identity = hashlib.sha256(
+        key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    ).hexdigest()
+    owner.save(devices={identity: {"name": "Test", "seen": 1}})
+    assert owner.begin(dict(args, mode="resume"))["nonce"]
+    with pytest.raises(ValueError):
+        Owner(tmp_path / "ip.json", "https://127.0.0.1", devices)
+    owner.file.write_text("[]")
+    with pytest.raises(ValueError):
+        Owner(owner.file, owner.origin, devices)
 
 
 @pytest.mark.integration

@@ -1,6 +1,12 @@
 {
   "label": "한국어",
   "messages": {
+    "Connecting…": "연결 중…",
+    "Create passkey": "패스키 만들기",
+    "Connect with passkey": "패스키로 연결",
+    "Open Devices on the host to start setup again.": "호스트에서 기기를 열어 설정을 다시 시작하세요.",
+    "Couldn’t sign in. Try your Reflexio passkey again.": "로그인할 수 없습니다. Reflexio 패스키로 다시 시도하세요.",
+    "Check your connection and try again.": "연결을 확인하고 다시 시도하세요.",
     "Listening…": "듣는 중…",
     "End voice": "음성 모드 종료",
     "Microphone unavailable. Check your audio input and try again.": "마이크를 사용할 수 없습니다. 오디오 입력을 확인하고 다시 시도하세요.",
