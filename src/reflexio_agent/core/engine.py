@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import logging
 import re
@@ -14,6 +15,7 @@ from reflexio_agent import learning_evidence, operation_learning, verified_learn
 from reflexio_agent.components import digest, propose, target
 from reflexio_agent.configuration import credential_slot, home, settings
 from reflexio_agent.configuration.instructions import personal_instructions
+from reflexio_agent.configuration.permissions import PermissionRules
 from reflexio_agent.configuration.profile import chat_background
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog, fit, interleave, named
@@ -31,6 +33,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
+from reflexio_agent.core.permission_judge import Judge
 from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
@@ -79,6 +82,7 @@ class Environment:
         *,
         capabilities: Capabilities = NO_CAPABILITIES,
         host_review=None,
+        judge=None,
         instructions="",
         attachment: tuple[bytes, str] | None = None,
         vault_root=None,
@@ -93,6 +97,7 @@ class Environment:
         self.computer.live = capabilities.live
         self.visual_checks = 0
         self.capabilities = capabilities
+        self.judge = judge or Judge("standard", host_review, event)
         self.host_review = host_review if capabilities.review_host else None
         self.attachment = attachment
         self.vault_root = vault_root if capabilities.vault_access else None
@@ -175,7 +180,15 @@ class Environment:
     def approve_host(self, details, check):
         host_prompt = self.capabilities.host_prompt
         assert host_prompt is not None
+        if self.judge.mode == "ask":
+            host_prompt(details, check)
+            return
         if self.host_review is None:
+            if self.judge.mode in ("automatic", "observe"):
+                decision = self.judge.decide(self.requests, details)
+                self.judge.log("host_command", decision)
+                if self.judge.mode == "automatic" and decision == "block":
+                    raise ValueError("The terminal reviewer blocked this command batch.")
             host_prompt(details, check)
             return
         connection = self.requests.usage_connection
@@ -188,9 +201,7 @@ class Environment:
             and isinstance(event["data"].get("approval"), dict)
         ][-2:]
         self.event("host_review_started", {})
-        decision = host.review(
-            details, self.host_review, self.requests, prior_approvals=prior_approvals
-        )
+        decision = self.judge.decide(self.requests, details, prior=prior_approvals)
         check()
         self.event("host_review", {"decision": decision})
         if decision == "allow":
@@ -200,7 +211,7 @@ class Environment:
         host_prompt(details, check)
         self.event(
             "host_review_approval",
-            {"connection": connection, "approval": {"request": self.host_review, **details}},
+            {"connection": connection, "approval": {"request": self.judge.request, **details}},
         )
 
     def run_assignment(self, requests, job, inputs):
@@ -212,6 +223,7 @@ class Environment:
                 Browser([]),
                 self.catalog,
                 1,
+                judge=self.judge,
                 instructions=self.instructions,
                 attachment=self.attachment,
                 workspace=folder,
@@ -219,11 +231,36 @@ class Environment:
             child.parallel = True
             return invoke(child, job["task"], Background.assignment(job["instructions"], inputs))
 
+    def review_action(self, tool, args, target=None, *, confirmed_by_source=False):
+        if self.judge.mode == "standard":
+            return
+        self.judge.guard(
+            tool,
+            args,
+            self.requests,
+            self.browser.prompt,
+            target=target,
+            parallel=self.parallel,
+            confirmed_by_source=confirmed_by_source,
+        )
+
     def dispatch(self, tool, args, source):
         if self.capabilities.companion and tool not in {"computer", "open_app"}:
             raise ValueError("Companion can only control Mac apps through computer and open_app.")
         if self.parallel and tool not in {"shell", "run_tool", "search", "read"}:
             raise ValueError("Unavailable in parallel assignments.")
+        review_page = (
+            tool == "browser"
+            and self.judge.mode in ("ask", "automatic", "observe")
+            and args.get("op") in ("click", "fill", "scroll")
+        )
+        review_computer = tool == "computer" and self.judge.mode in ("automatic", "ask", "observe")
+        if (
+            not review_page
+            and not review_computer
+            and tool not in ("run_tool", "build_tool", "use_tool", "personal")
+        ):
+            self.review_action(tool, args)
         if tool == "delegate" and not self.depth and "tasks" in args:
             if len(args) != 1:
                 raise ValueError("Supply only tasks for batch delegation.")
@@ -261,7 +298,9 @@ class Environment:
         if tool == "gmail" and self.capabilities.personal_access and self.browser.prompt:
             return gmail.execute(args, self.browser.prompt, self.requests.check, self.mail_sources)
         if tool == "personal" and self.capabilities.personal_access and self.browser.prompt:
-            return personal.execute(args, self.browser.prompt, self.requests.check)
+            return personal.execute(
+                args, self.browser.prompt, self.requests.check, review=self.review_action
+            )
         if (
             self.capabilities.before_mac
             and tool in {"computer", "open_app"}
@@ -280,7 +319,11 @@ class Environment:
                 raise ValueError("Mac unlocked. Inspect the target again before taking action.")
         if tool == "computer" and self.capabilities.app_access and self.browser.prompt:
             result = self.computer.execute(
-                args, self.browser.prompt, self.requests.check, self.capabilities.show_frame
+                args,
+                self.browser.prompt,
+                self.requests.check,
+                self.capabilities.show_frame,
+                **({"review": self.review_action} if review_computer else {}),
             )
             self.requests.image = self.computer.image
             # Each visual input needs another decision to inspect the resulting
@@ -303,16 +346,21 @@ class Environment:
             tool, args = reusable.resolve(args, self.catalog.entries, self.temporary_tools)
             if self.parallel and tool not in {"shell", "standalone"}:
                 raise ValueError("Unavailable in parallel assignments.")
+            if tool not in ("use_tool", "standalone"):
+                self.review_action(tool, args)
             if tool == "shell" and name != "bash" and not self.depth:
                 self.event("tool_used", dict(name=name, revision=digest(args["script"])))
             if tool == "standalone":
                 name, argv = args["name"], args["argv"]
                 spec = self.temporary_tools.get(name)
                 if spec and set(spec) == {"executable"}:
-                    return executable.execute(
-                        spec["executable"].encode(), argv, self.requests.check
-                    )
-                return executable.run(name, argv, self.requests.check)
+                    data = spec["executable"].encode()
+                else:
+                    data = executable.load(name)
+                self.review_action(
+                    tool, {"name": name, "argv": argv, "sha256": hashlib.sha256(data).hexdigest()}
+                )
+                return executable.execute(data, argv, self.requests.check)
         if tool == "shell":
             self.workspace.parent.mkdir(exist_ok=True)
             return shell(self.workspace, args["script"])
@@ -336,13 +384,19 @@ class Environment:
                 self.browser,
                 self.workspace,
                 build=tool == "build_tool",
+                review=self.review_action,
                 temporary=self.temporary_tools,
                 scratch_root=self.scratch_root,
                 check=self.requests.check,
             )
         if tool == "browser":
             try:
-                text, image = self.browser.act(args)
+                if review_page:
+                    text, image = self.browser.act(
+                        args, review=lambda site: self.review_action(tool, args, site)
+                    )
+                else:
+                    text, image = self.browser.act(args)
             except PlaywrightError as exc:
                 # A failed navigation or click is an observation; the page stays usable.
                 raise ValueError(failure(exc)) from exc
@@ -428,6 +482,7 @@ class Environment:
                     self.catalog,
                     1,
                     capabilities=self.capabilities.delegated(),
+                    judge=self.judge,
                     instructions=self.instructions,
                     attachment=self.attachment,
                     vault_root=self.vault_root,
@@ -538,6 +593,8 @@ def _invoke(env, task, context):
         for change in changes:
             env.event("direction", change)
             messages.append({"role": "user", "content": change})
+            if isinstance(env, Environment) and env.judge.request is not None:
+                env.judge.request += "\nUser correction: " + change
             if env.host_review is not None:
                 env.host_review += "\nUser correction: " + change
         return bool(changes)
@@ -805,7 +862,12 @@ def run(
                 identity, kind, clean(data, checkpoint=kind == "workflow_checkpoint")
             )
 
+        permissions = PermissionRules(home())
+        mode, version = permissions.review_policy()
+
         def check():
+            if permissions.review_policy() != (mode, version):
+                raise InterruptedError("Action review settings changed. Start a new turn.")
             if capabilities.live:
                 capabilities.live.share.check()
             if session.cancelled(identity):
@@ -1173,6 +1235,9 @@ def run(
                         capabilities=replace(capabilities, vault_access=vault_root is not None),
                         instructions=personal_instructions(),
                         host_review=message,
+                        judge=Judge(
+                            mode, message[:-document_size] if document_size else message, event
+                        ),
                         attachment=attachment,
                         vault_root=vault_root,
                     )

@@ -5,6 +5,7 @@
 These guide tradeoffs even if the storage, model or clients change.
 
 - **User sovereignty.** People retain control over their data, permissions and tools, including the freedom to leave.
+- **Action authority.** Review the intended effect against the user's request. A decision can narrow an existing grant. Only the owner can expand it. Recheck targets and authority after waits. See [Permission Judge](permission-judge.md).
 - **Minimalism.** Prefer the smallest solution that serves the user well. Let temporary work disappear and keep what has continuing value.
 - **Evidence.** Match confidence to support. Leave uncertainty visible when the evidence is ambiguous.
 - **Continuous improvement.** Judge improvement by future usefulness and adapt as circumstances change.

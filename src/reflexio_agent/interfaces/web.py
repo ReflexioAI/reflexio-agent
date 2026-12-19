@@ -898,7 +898,7 @@ def serve(
                                 }
                             )
                         if (pending := browser_requests.current(s.id)) and (
-                            pending["action"] not in {"personal", "computer", "gmail"}
+                            pending["action"] not in {"personal", "computer", "gmail", "review"}
                             or access.administer
                         ):
                             rows.append(
@@ -945,6 +945,11 @@ def serve(
             self.reply(404, {})
 
         def decide_browser(self, s, args):
+            if (
+                not self.local()
+                and (browser_requests.current(s.id) or {}).get("action") == "review"
+            ):
+                return self.reply(403, {})
             remember = args.get("remember", False)
             scope = args.get("scope", "always" if remember else "turn")
             gmail_scopes = {"gmail_session", "gmail_all"}
@@ -960,6 +965,8 @@ def serve(
 
             def save_access(request):
                 action = request.get("action")
+                if action == "review" and (not self.local() or scope != "turn" or remember):
+                    raise ValueError()
                 if action == "gmail":
                     if (
                         not self.local()
@@ -1500,6 +1507,12 @@ def serve(
 
         def change_access_rules(self, args):
             group = args.get("group")
+            if group == "review":
+                if not self.local() or not self.access().administer:
+                    return self.reply(403, {})
+                if "mode" in args:
+                    permissions.set_review_mode(args["mode"])
+                return self.reply(200, {"mode": permissions.review_mode()})
             mac_settings = {"mac_all", "mac_preview", "clear_sessions"}.intersection(args)
             if mac_settings:
                 if group != "apps" or not mac_apps or len(args) != 2:

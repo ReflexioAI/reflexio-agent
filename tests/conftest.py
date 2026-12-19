@@ -22,6 +22,17 @@ def launch_link(tmp_path, request):
     installed_at = time() - 8 * 24 * 60 * 60
     os.utime(marker, (installed_at, installed_at))
     setup = ""
+    if getattr(request, "param", None) == "review":
+        setup = """
+from reflexio_agent.models import Requests
+def scripted(self, messages, purpose, **kw):
+    if purpose != "chat":
+        return {"changes": []}
+    if "Tool observation:" in str(messages[-1]):
+        return {"reply": "Finished test."}
+    return {"tool": "tasks", "args": {"op": "create", "title": "Water the plants"}}
+Requests.ask = scripted
+"""
     if getattr(request, "param", None) == "browser":
         setup = """
 def scripted_turn(session, text, *args, capabilities, **kwargs):

@@ -1,6 +1,15 @@
 {
   "label": "Français",
   "messages": {
+    "Action review": "Vérification des actions",
+    "Allow this action once?": "Autoriser cette action une fois ?",
+    "Use existing permissions": "Utiliser les autorisations actuelles",
+    "Observe AI decisions only": "Observer les décisions de l’IA",
+    "Automatic AI review": "Vérification automatique par IA",
+    "Ask before actions": "Demander avant d’agir",
+    "App exceptions": "Exceptions par application",
+    "Search apps": "Rechercher des applications",
+    "Changing mode stops active turns on this host. Existing restrictions apply. Both AI modes share requests and actions with your model provider.": "Le changement de mode arrête les tours en cours sur cet hôte. Les restrictions restent en vigueur. Les deux modes IA partagent les demandes et les actions avec le fournisseur du modèle.",
     "Remote access unavailable. Check the relay configuration and restart Reflexio.": "Accès distant indisponible. Vérifiez la configuration du relais et redémarrez Reflexio.",
     "Passkey ready. Sign in with your passkey on another device.": "Clé d’accès prête. Utilisez-la pour vous connecter sur un autre appareil.",
     "Create a passkey to connect from your other devices.": "Créez une clé d’accès pour vous connecter depuis vos autres appareils.",

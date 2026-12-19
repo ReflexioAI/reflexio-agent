@@ -111,6 +111,28 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         if (!el("#generalPage").hidden) void refreshAwake();
       });
     }
+    const reviewMode = el("#reviewMode");
+    const reviewStatus = el("#reviewStatus");
+    let reviewPending;
+    function loadReview(change = {}) {
+      return reviewPending ??= updateReview(change).finally(() => { reviewPending = null; });
+    }
+    async function updateReview(change) {
+      if (!local) return;
+      el("#reviewRow").hidden = false;
+      reviewMode.disabled = true;
+      try {
+        const {mode} = await post("/access-rules", {group:"review", ...change});
+        reviewMode.value = reviewMode.dataset.saved = mode;
+        reviewStatus.textContent = change.mode ? localize("Permission saved.") : "";
+      } catch (error) {
+        reviewMode.value = reviewMode.dataset.saved || "";
+        reviewStatus.textContent = error.message;
+      } finally {
+        reviewMode.disabled = !reviewMode.dataset.saved;
+      }
+    }
+    reviewMode.onchange = () => loadReview({mode:reviewMode.value});
     const terminalMode = el("#terminalMode");
     el("#reviewTerminalMode").hidden = !canReviewCommands;
     function refreshTerminalSetting() {
@@ -451,10 +473,21 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const appMeaning = {ask: "Asks before opening", allow: "Opens without asking", block: "Never opens"};
     function renderAppRules(list, apps, rules, rememberable) {
+      const search = el("#appSearch");
+      const filter = () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        for (const row of list.children) {
+          const name = row.dataset.app;
+          row.hidden = query ? !name.toLocaleLowerCase().includes(query) : !Object.hasOwn(rules, name);
+        }
+        el("#appNoResults").hidden = !query || !!list.querySelector(".app-rule:not([hidden])");
+      };
+      search.oninput = filter;
       for (const target of apps) {
         const value = Object.hasOwn(rules, target) ? rules[target] : "ask";
         const row = node("div", "");
         row.className = "access-rule app-rule";
+        row.dataset.app = target;
         const text = node("div", "");
         const meaning = macAll.checked && value !== "block" ? "Allowed in all sessions" : appMeaning[value];
         text.append(node("span", target), node("small", localize(meaning)));
@@ -463,7 +496,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         choices.setAttribute("role", "radiogroup");
         choices.setAttribute("aria-label", target + " permission");
         for (const [decision, label] of [["ask", macAll.checked ? "Default" : "Ask"], ["allow", "Allow"], ["block", "Block"]]) {
-          if (decision === "allow" && !rememberable.includes(target)) continue;
+          if (decision === "allow" && (!rememberable.includes(target) || (macAll.checked && value !== "allow"))) continue;
           const option = node("label", "");
           const input = node("input", "");
           input.type = "radio";
@@ -484,6 +517,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         row.append(text, choices);
         list.append(row);
       }
+      filter();
       const changed = apps.filter(target => (rules[target] || "ask") !== "ask");
       const reset = el("#resetAppAccess");
       reset.hidden = !changed.length;
@@ -1563,6 +1597,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     el("#generalNav").onclick = () => {
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
+      void loadReview();
       updatesPending = refreshUpdates();
       void refreshAwake();
       if (local) diagnosticsPending ??= refreshDiagnostics();
@@ -1814,6 +1849,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       run: () => {
         el(nav).click();
         const pending = focus === "#contextDiagnostics" ? diagnosticsPending
+          : focus === "#reviewMode" ? reviewPending
           : focus === "#automaticUpdates" ? updatesPending : null;
         if (pending) {
           pending.then(() => {
@@ -1830,6 +1866,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         ...(updates ? [settingsItem("updates", "Automatic updates", "General", ["desktop", "auto update", "version"], "#generalNav", "#automaticUpdates")] : []),
         ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
         ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),
+        ...(local ? [settingsItem("action-review", "Action review", "General", ["permissions", "approval", "read only"], "#generalNav", "#reviewMode")] : []),
         settingsItem("terminal", "Terminal permissions", "General", ["terminal", "shell", "host commands", "workspace only", "approval"], "#generalNav", "#terminalMode"),
         ...(el("#personalNav").hidden ? [] : [
           settingsItem("tasks", "Tasks", "Task files", ["folder", "ics", "vtodo"], "#tasksNav"),

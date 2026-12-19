@@ -180,10 +180,11 @@ def test_local_voice_procedure():
         capabilities=SimpleNamespace(paired_chrome=chrome),
         catalog=SimpleNamespace(entries={("skills", "voice-gmail"): "Keep the subject short"}),
         browser=SimpleNamespace(paired=paired),
+        review_action=lambda tool, args: log.append((tool, args)),
         requests=SimpleNamespace(ask=ask),
         event=lambda name, data: log.append((name, data)) or {"id": 1},
     )
     handler = voice_mail.bind("mic")
     assert handler(env, "Replace raincoat with umbrella", "Standing rule") == "mic"
-    assert [name for name, _ in log] == ["skill_used", "tool_started", "tool_result"]
+    assert [name for name, _ in log] == ["skill_used", "tool_started", "voice_mail", "tool_result"]
     assert log[0][1] == {"name": "voice-gmail", "revision": digest("Keep the subject short")}

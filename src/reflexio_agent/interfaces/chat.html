@@ -1333,12 +1333,13 @@
       await list();
       restoreFocus();
     }
-    const activityKinds = new Set(["specialist", "tool_started", "tool_result", "host_command", "host_review_started", "host_review", "step", "trace"]);
+    const activityKinds = new Set(["specialist", "tool_started", "tool_result", "host_command", "host_review_started", "host_review", "permission_review", "step", "trace"]);
     const toolActivityLabels = {
       vault: ["Working with notes…", "Notes"],
       browser: ["Using the browser…", "Browser action"],
       terminal: ["Using the terminal…", "Terminal"],
       host_command: ["Running a command on this computer…", "Host command"],
+      permission_review: ["Action review", "Action review"],
       host_review: ["Reviewing terminal commands…", "Terminal review"],
       shell: ["Running a command in the workspace…", "Workspace command"],
       open_app: ["Opening an app…", "Open app"],
@@ -1934,10 +1935,11 @@
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
           const computer = e.data.action === "computer";
           const gmail = e.data.action === "gmail";
+          const review = e.data.action === "review";
           const personal = e.data.action === "personal";
           const target = e.data.site;
           const locate = personal && target.name === "browser";
-          const prompt = gmail ? "Allow Reflexio to search and read Gmail for {site}?"
+          const prompt = review ? "Allow this action once?" : gmail ? "Allow Reflexio to search and read Gmail for {site}?"
             : computer || app ? "Allow Mac app access?" : personal ? (locate ? "Share your approximate location with your AI provider?"
             : target.files ? "Allow “{site}” and share its result with your AI provider?"
             : target.name === "region"
@@ -1948,6 +1950,12 @@
             : chrome ? "Allow Reflexio to use {site} in Chrome?"
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
+          if (review) {
+            const {tool, arguments: args, target: destination} = target;
+            s.append(node("strong", [tool, args.op || args.action].filter(Boolean).join(" · ")));
+            if (destination) s.append(node("pre", JSON.stringify(destination, null, 2)));
+            s.append(node("pre", JSON.stringify(args, null, 2)));
+          }
           if (gmail) {
             const details = node("details", "");
             details.className = "gmail-request";
@@ -2015,7 +2023,7 @@
               {label: gmail ? "Allow for all sessions" : "Allow all Mac apps for all sessions", allow: true, scope: gmail ? "gmail_all" : "mac_all"},
               {label: "Decline", allow: false}
             ] : [
-              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal ? "Allow once" : "Allow", allow: true},
+              {label: handoff ? "Resume" : chrome ? "Allow this turn" : personal || review ? "Allow once" : "Allow", allow: true},
               ...(chrome ? [
                 {label: "Allow for this conversation", allow: true, scope: "conversation"},
                 {label: "Always allow this site", allow: true, remember: true}

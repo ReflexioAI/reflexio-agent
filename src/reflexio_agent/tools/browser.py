@@ -88,7 +88,9 @@ class Browser:
         self.driver = None
         self.page = None
 
-    def act(self, args):
+    def act(self, args, *, review=None):
+        if self.paired and review:
+            return self.paired(args, review=review)
         if self.paired:
             return self.paired(args)
         op = args["op"]
@@ -147,6 +149,11 @@ class Browser:
                 raise
             self.page = page
         page = self.page
+        if review and op in ("click", "fill", "scroll"):
+            before = page.url, page.locator("body").aria_snapshot(mode="ai")
+            review(origin(page.url))
+            if before != (page.url, page.locator("body").aria_snapshot(mode="ai")):
+                raise ValueError("Page changed during review. Inspect the page again.")
         if op == "open":
             page.goto(args["url"], wait_until="domcontentloaded")
         elif op == "click":

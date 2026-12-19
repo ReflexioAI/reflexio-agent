@@ -38,6 +38,10 @@ class ExtensionNotFound(ValueError):
     pass
 
 
+class ReviewPage(Exception):
+    """Drop the Chrome lock before waiting for an action decision."""
+
+
 class WebsiteApproval(ValueError):
     def __init__(self, site, *, inspect):
         super().__init__(f"Chrome needs approval to use {site}.")
@@ -406,14 +410,22 @@ class Chrome:
         pairing=None,
         show_frame=None,
         voice="",
+        review=None,
     ):
         if pairing is None:
             pairing = self.pairing
         if granted is None:
             granted = set()
+        expected = None
         while True:
             try:
-                return self._act(session, args, granted, check, pairing, show_frame, voice)
+                return self._act(
+                    session, args, granted, check, pairing, show_frame, voice, review, expected
+                )
+            except ReviewPage as pending:
+                expected, site = pending.args
+                assert review is not None
+                review(site)
             except WebsiteApproval as request:
                 if prompt is None:
                     raise
@@ -433,7 +445,18 @@ class Chrome:
                 if site not in self.conversation_sites.get(session, ()):
                     raise WebsiteApproval(site, inspect=inspect)
 
-    def _act(self, session, args, granted, check, pairing, show_frame, voice=""):
+    def _act(
+        self,
+        session,
+        args,
+        granted,
+        check,
+        pairing,
+        show_frame,
+        voice="",
+        review=None,
+        expected=None,
+    ):
         with self.lock:
             if not self.enabled.exists():
                 raise ValueError("Chrome has been disconnected.")
@@ -485,6 +508,12 @@ class Chrome:
                         if op == "scroll"
                         else main_page_target(args.get("ref") or args["selector"], tree)
                     )
+                    if review:
+                        identity = (state["url"], state.get("document"), tree)
+                        if expected is None:
+                            raise ReviewPage(identity, website_origin(state["url"]))
+                        if expected != identity:
+                            raise ValueError("Page changed during review. Inspect the page again.")
                     value = int(args["pixels"]) if op == "scroll" else args.get("value")
                     if check:
                         check()
