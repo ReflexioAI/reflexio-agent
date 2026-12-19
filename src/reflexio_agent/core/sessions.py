@@ -23,6 +23,8 @@ DRAFT_FILE = "partial.txt"
 TITLE_FILE = "title.txt"
 RUN_COMPLETE = "complete"
 CORRECTION = "\n\nUser correction: "
+# Older journals store the task envelope in a user event alongside imported data.
+TASK_ENVELOPE = "Carry out this delegated task in your workspace. Report the result and evidence. "
 
 
 def conversation_role(event):

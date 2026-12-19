@@ -30,10 +30,10 @@ def terms(text):
     return result
 
 
-def journals(session):
-    for folder in session.path.parent.iterdir():
+def journals(current):
+    for folder in current.parent.iterdir():
         with suppress(OSError, ValueError):
-            if folder == session.path or str(UUID(folder.name)) != folder.name:
+            if folder == current or str(UUID(folder.name)) != folder.name:
                 continue
             path = folder / "events.jsonl"
             if folder.is_symlink() or path.is_symlink() or not path.is_file():
@@ -92,7 +92,9 @@ def related(session, query, scope="other"):
     ):
         sources.append((session.log, eligible(history)))
     if scope != "current":
-        sources.extend((path, messages(path)) for _, path in nlargest(MAX_CHATS, journals(session)))
+        sources.extend(
+            (path, messages(path)) for _, path in nlargest(MAX_CHATS, journals(session.path))
+        )
     for path, events in sources:
         with suppress(OSError, ValueError, KeyError, AttributeError, TypeError):
             for event in events:

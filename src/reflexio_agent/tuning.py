@@ -12,6 +12,9 @@ from reflexio_agent.context.budget import CapacityError, tokens
 from reflexio_agent.learning_evidence import (
     FEEDBACK,
     complete,
+    journals_for,
+    newer_feedback,
+    recall_enabled,
     relevant,
     reviewed,
     targets,
@@ -57,6 +60,12 @@ def cursor(events, marker):
 
 
 def superseded(auto_session, checked):
+    if watch := checked.get("watch"):
+        local, cutoff = watch
+        if not recall_enabled() or newer_feedback(
+            local, cutoff, checked["name"], checked["journals"]
+        ):
+            return True
     if any(
         not unchanged(home() / "sessions" / sid, seq)
         for sid, seq in checked.get("journals", {}).items()
@@ -88,6 +97,27 @@ def _feedback(text, name, budget):
         else:
             ranges.append((start, start + width))
     return " … ".join(text[a:b] for a, b in ranges)
+
+
+def _unreviewed(marker, previous, budget, review_keys):
+    done = reviewed(marker)
+    local_checked = {}
+    for e in previous:
+        if "until" not in e["data"]:
+            journal = digest(e.get("journal"))
+            local_checked[journal] = max(local_checked.get(journal, 0), e["data"]["through"])
+
+    def include(row):
+        identity = row["id"]
+        if identity in done or row["local_seq"] <= local_checked.get(digest(row["journal"]), 0):
+            return False
+        # A no-op based on an excerpt doesn't cover the rest of the message.
+        excerpt = _feedback(row["data"], marker["name"], budget)
+        token = identity if excerpt == row["data"] else identity + "/" + digest(excerpt)
+        review_keys[identity] = token
+        return token not in done
+
+    return include
 
 
 def propose_changes(events, evidence, catalog, requests, auto_session, commit):
@@ -125,35 +155,17 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
             continue
         pooled = bool(evidence and "journal" in evidence[0])
         last = 0 if pooled else cursor(prior, marker)
-        rows = relevant(evidence, key, uses, head, last, automatic, body)
+        budget = learning.limit(requests, "tune") // 3
+        review_keys = {}
+        include = _unreviewed(marker, previous, budget, review_keys) if pooled else None
+        rows = relevant(evidence, key, uses, head, last, automatic, body, include)
         if not rows:
             continue
-        if pooled:
-            done = reviewed(marker)
-            local_checked = {}
-            for e in previous:
-                if "until" not in e["data"]:
-                    journal = digest(e.get("journal"))
-                    local_checked[journal] = max(
-                        local_checked.get(journal, 0), e["data"]["through"]
-                    )
-            rows = [
-                e
-                for e in rows
-                if e["kind"] != "user"
-                or (
-                    e["id"] not in done
-                    and e["local_seq"] > local_checked.get(digest(e["journal"]), 0)
-                )
-            ]
-            if not any(e["kind"] == "user" for e in rows):
-                continue
         if kind != "memory" and len(body) > 50000:
             deferred = CapacityError("original exceeds undo limit")
             continue
         if not managed(kind, name, revision):
             continue
-        budget = learning.limit(requests, "tune") // 3
         existing[key] = body
         # Avoid sending other standing rules, tool outputs or uncited attachment content.
         data = [
@@ -164,7 +176,7 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
                     [r for r in e["data"] if r["name"] == name]
                     if e["kind"] == "rules_used"
                     else _feedback(e["data"], name, budget)
-                    if e["kind"] == "user"
+                    if e["kind"] in {"user", "reviewed"}
                     else e["data"]
                 ),
             )
@@ -172,13 +184,18 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
         ]
         checked: dict = dict(**marker, through=max(e.get("seq", 1) for e in rows))
         if pooled:
-            local, ends = events[0]["scope"]
-            sources = {local, *(r["journal"] for r in rows)}
+            local, ends, cutoff = events[0]["scope"]
+            if cutoff is not None:
+                checked["watch"] = (local, cutoff)
+            sources = {local}.union(*(journals_for(r) for r in rows))
             checked.update(
                 until=rows[-1]["time"],
                 through=max((r["local_seq"] for r in rows if r["journal"] == local), default=0),
                 journals={sid: ends[sid] for sid in sources},
             )
+            if superseded(None, checked):
+                existing.pop(key)
+                continue
         if automatic:
             with auto_session.learning_commit():
                 if superseded(auto_session, checked):
@@ -194,7 +211,7 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
             invalid = True
             continue
         if pooled:
-            checked["visible"] = [r["id"] for r in data if r["kind"] == "user"]
+            checked["visible"] = [review_keys[r["id"]] for r in data if r["kind"] == "user"]
         if change is None:
             # Publish this decision before waiting for the next target's model call.
             with commit():
@@ -230,6 +247,11 @@ def _decision(key, body, data, rows, requests, automatic, checked):
             'an array of {"old":"exact unique original text","new":"replacement text"}. '
             "Do not include both fields. All cited IDs must come from the evidence."
         )
+    if any(row["kind"] == "reviewed" for row in data):
+        prompt += (
+            " The later reviewed statement is context only. Never cite it or change the "
+            "capability based on an older statement that it supersedes."
+        )
     if kind != "memory":
         prompt += (
             ' Cite the relevant use ID and the later user ID together, e.g. "sources":["e1","e2"].'
@@ -250,7 +272,7 @@ def _decision(key, body, data, rows, requests, automatic, checked):
     candidates = learning.tune(requests, prompt, key, data, body, recheck=recheck)
     if not isinstance(candidates, list):
         raise ValueError("Expected tuning changes")
-    valid = {e["id"] for e in data}
+    valid = {e["id"] for e in data if e["kind"] != "reviewed"}
     chosen = [
         c
         for c in candidates

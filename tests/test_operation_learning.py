@@ -297,3 +297,30 @@ def test_unsupported_role_does_not_block_repeated_command():
     ]
     (item,) = extract(rows, req, Catalog.load(), repeats=repeated)
     assert json.loads(show(item["proposal"]))["kind"] == "tools"
+
+
+@pytest.mark.parametrize("base", [None, "ls"])
+def test_operation_alias_cannot_rebase_after_external_edit(base):
+    path = target("tools", "count-files")
+    path.parent.mkdir(parents=True)
+    if base:
+        path.write_text(base)
+    rows, repeated = sample()
+    rows[0]["data"] = "Please update Count Files to count lines."
+    req = Mock(left=3)
+    catalog = Catalog.load()
+    path.write_text("pwd")
+    Catalog.load()
+    if base:
+        path.write_text(base)
+    else:
+        path.unlink()
+    Catalog.load()
+    req.ask.side_effect = [
+        {"changes": []},
+        {"changes": [candidate(name="Count Files", quote=rows[0]["data"], sources=["u1", "r1"])]},
+        {"keep": [0]},
+    ]
+    with pytest.raises(InvalidLearningResponse):
+        extract(rows, req, catalog, repeats=repeated)
+    assert not list(ops.pending())

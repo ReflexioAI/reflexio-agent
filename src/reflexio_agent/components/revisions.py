@@ -112,7 +112,7 @@ def check(kind, name, previous, expected=None):
         if current.get("revision") != (head or {}).get("revision"):
             raise ValueError("Component revision changed during learning")
         return origin, sources
-    if expected and current.get("revision") != expected:
+    if expected and current.get("revision", "absent") != expected:
         raise ValueError("Component changed since proposal")
     return "manual", ()
 

@@ -76,10 +76,12 @@ def propose_locked(
         evidence=evidence,
         installed=installed,
     )
-    if old is not None and digest(old) == record["base"]:
+    if digest(old) == record["base"]:
         from reflexio_agent.components.revisions import observe
 
-        record["base_revision"] = observe(kind, name, old, since=path.stat().st_mtime)["revision"]
+        head = observe(kind, name, old, since=path.stat().st_mtime if old is not None else None)
+        # Distinguish a never-installed name from an observed deletion.
+        record["base_revision"] = head.get("revision", "absent")
     if installed and kind == "subagents" and body is None:
         activity = path.with_name("activity.json")
         if activity.is_file() and activity.resolve() == activity:

@@ -378,7 +378,8 @@ def extract(
                     continue
                 if item["kind"] == "memory":
                     item["name"] = memory.canonical_name(item["name"])
-                key = item["kind"], item["name"]
+                kind, name = item["kind"], item["name"]
+                key = kind, operations.canonical_name(name) if kind in operations.KINDS else name
                 if key in claimed:
                     continue
                 with revisions.decision(

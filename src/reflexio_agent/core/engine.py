@@ -31,7 +31,7 @@ from reflexio_agent.core import session_notes
 from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.capabilities import NO_CAPABILITIES, Capabilities
 from reflexio_agent.core.documents import earlier_document
-from reflexio_agent.core.sessions import conversation_role
+from reflexio_agent.core.sessions import TASK_ENVELOPE, conversation_role
 from reflexio_agent.models import InvalidProviderReply, Requests
 from reflexio_agent.observability import span
 from reflexio_agent.secrets import chatgpt, credential
@@ -966,6 +966,8 @@ def run(
                     )
 
             def learn():
+                if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
+                    return
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.

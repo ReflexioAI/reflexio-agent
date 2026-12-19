@@ -707,3 +707,190 @@ def test_extraction_binds_canonical_name_and_absence(base):
     assert extract([event], req, Catalog.load())
     current = Catalog.load().lineage["memory", "garden-color"]
     assert current["origin"] == "extractor" and current["sources"] == [event["id"]]
+
+
+def test_creation_proposal_expires_on_create_and_remove():
+    from reflexio_agent import operation_learning
+    from reflexio_agent.components import undo
+
+    old = propose("tools", NAME, "ls", ["source"])
+    new = propose("tools", NAME, "pwd", ["source"])
+    apply(new)
+    undo(new)
+    with pytest.raises(ValueError, match="since proposal"):
+        apply(old)
+    assert not list(operation_learning.pending(Catalog.load().lineage))
+    assert apply(propose("tools", NAME, "ls", ["source"]))["body"] == "ls"
+
+
+def test_partial_feedback_and_selection_limit_do_not_hide_unseen_text():
+    s = chat()
+    install("skills", SKILL)
+    turn(s, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    turn(s, "Please fix garden-check " + "a" * 2500 + " use bigger pots " + "b" * 2500)
+    review(s, req)
+    review(s, req)
+    assert req.ask.call_count == 1 and "bigger pots" not in str(req.ask.call_args_list)
+    req.config["context_window"] = 128000
+    review(s, req)
+    assert req.ask.call_count == 2 and "bigger pots" in str(req.ask.call_args_list)
+    for i in range(14):
+        turn(s, f"Please fix garden-check on weekday {i}!")
+    review(s, req)
+    assert "weekday 0!" not in str(req.ask.call_args)
+    review(s, req)
+    assert "weekday 0!" in str(req.ask.call_args)
+    review(s, req)
+    assert req.ask.call_count == 4
+
+
+def test_inflight_withdrawal_and_retry_branch():
+    s, trigger = chat(), chat()
+    install("skills", SKILL)
+    turn(s, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(s, "Please remove garden-check.")
+    s.add("why", "started", {})
+    s.add("why", "user", "Why?")
+    answer = s.add("why", "assistant", "Sure")
+    s.add("why", "finished", "complete")
+    branch, *_ = s.retry_branch(answer["id"])
+    turn(trigger, "Hello")
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    s.add("cancel", "started", {})
+    s.add("cancel", "user", "Cancel that, leave it as it is.")
+    review(trigger, req, True)
+    s.add("cancel", "finished", "complete")
+    turn(branch, "Why?")
+    review(branch, req)
+    assert "remove garden-check" not in str(req.ask.call_args_list)
+
+
+def test_current_recall_permission_and_delegated_data(tmp_path):
+    from reflexio_agent.core.sessions import TASK_ENVELOPE
+
+    s, other = chat(), chat()
+    path = install("skills", SKILL)
+    use = turn(s, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(other, TASK_ENVELOPE + "Next time fix garden-check, use bigger pots.")
+    req = Mock(left=2)
+    review(s, req)
+    req.ask.assert_not_called()
+    row = turn(other, "Remove garden-check.")
+    config = tmp_path / "config.yaml"
+    config.write_text("chat_recall: false\n")
+    review(s, req)
+    req.ask.assert_not_called()
+    config.unlink()
+
+    def revoke(*args, **kwargs):
+        config.write_text("chat_recall: false\n")
+        return {
+            "changes": [
+                dict(
+                    kind="skills",
+                    name=NAME,
+                    body=None,
+                    quote=row["data"],
+                    sources=[use["id"], row["id"]],
+                )
+            ]
+        }
+
+    req.ask.side_effect = revoke
+    assert not review(s, req)
+    req.ask.assert_called_once()
+    assert path.read_text() == SKILL
+
+
+def test_late_usage_cannot_mask_unseen_cancellation():
+    session = chat()
+    install("skills", SKILL)
+    turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    row = turn(session, "Please remove garden-check.")
+    before = session.events()
+    cutoff = time.time()
+    turn(session, "Cancel that.")
+    late = session.add(row["run"], "usage", {})
+    req = Mock(left=2)
+    with review_pool(session, before + [late], cutoff) as rows:
+        assert not extract(rows, req, Catalog.load(), offline=True, auto_session=session)
+    req.ask.assert_not_called()
+
+
+def test_new_chat_can_withdraw_request_in_flight():
+    session = chat()
+    path = install("skills", SKILL)
+    use = turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    row = turn(session, "Please remove garden-check.")
+    req = Mock(left=2)
+
+    def respond(*args, **kwargs):
+        turn(chat(), "Do not remove garden-check.")
+        return {
+            "changes": [
+                dict(
+                    kind="skills",
+                    name=NAME,
+                    body=None,
+                    quote=row["data"],
+                    sources=[use["id"], row["id"]],
+                )
+            ]
+        }
+
+    req.ask.side_effect = respond
+    assert not review(session, req)
+    assert path.read_text() == SKILL
+    req.ask.assert_called_once()
+
+
+def test_older_feedback_includes_later_correction_as_context_only():
+    session = chat()
+    install("memory", "I have two cats.")
+    turn(
+        session,
+        "Check my pets",
+        ("memory_used", dict(name=NAME, revision=digest("I have two cats."))),
+    )
+    turn(session, "I have three cats.")
+    turn(session, "Actually I still have two cats.")
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    review(session, req, True)
+    review(session, req)
+    assert req.ask.call_count == 2
+    data = json.loads(req.ask.call_args.args[0][1]["content"].split("\n")[0])
+    assert data[-2]["data"] == "I have three cats."
+    assert data[-1] == {"kind": "reviewed", "data": "Actually I still have two cats."}
+
+
+def test_need_complete_original_for_removal():
+    session = chat()
+    body = SKILL + "More lines of checks.\n" * 850
+    install("skills", body)
+    turn(session, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(body))))
+    turn(session, "Remove garden-check.")
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    with pytest.raises(CapacityError, match="removal"):
+        review(session, req)
+    req.ask.assert_not_called()
+    req.config["context_window"] = 128000
+    review(session, req)
+    req.ask.assert_called_once()
+
+
+def test_withdrawal_only_cancels_named_request():
+    session = chat()
+    install("skills", SKILL)
+    turn(session, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(session, "Next time count garden-check packets twice.")
+    turn(session, "Do not remove audit. Instead fix garden-check to check expiry dates.")
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": []}
+    review(session, req)
+    prompt = req.ask.call_args.args[0][1]["content"]
+    assert "packets twice" in prompt and "expiry dates" in prompt

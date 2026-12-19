@@ -44,6 +44,9 @@ def messages(prompt, rows, context):
     labels = {}
     labeled = []
     for i, row in enumerate(rows, 1):
+        if row["kind"] == "reviewed":
+            labeled.append({"kind": "reviewed", "data": row["data"]})
+            continue
         label = f"e{i}" if len(row["id"]) > 16 else row["id"]
         labels[label] = row["id"]
         labeled.append({**row, "id": label})
@@ -96,6 +99,7 @@ def tune(requests, prompt, key, rows, body, *, recheck=None):
     kind, name = key
     label = f"{kind}/{name}"
     query = " ".join(r["data"] for r in rows if r["kind"] == "user")
+    removal = re.search(r"(?i)\b(delete|remove|forget)\b", query)
     original = encode({label: json.loads(body) if kind == "workflows" else body})
     for retry in (False, True):
         room = limit(requests, "tune", retry)
@@ -106,12 +110,18 @@ def tune(requests, prompt, key, rows, body, *, recheck=None):
         # shortening the capability itself. Cited IDs are validated against this list.
         if size(prompt, rows, context) > room:
             for event_kind in ("receipt", "user"):
-                group = [r for r in rows if (r["kind"] == "user") == (event_kind == "user")]
+                group = [
+                    r
+                    for r in rows
+                    if r["kind"] != "reviewed" and (r["kind"] == "user") == (event_kind == "user")
+                ]
                 for row in group[:-1]:
                     if size(prompt, rows, "") <= room // 2:
                         break
                     rows.remove(row)
         if size(prompt, rows, context) > room:
+            if removal:
+                raise CapacityError("removal requires the full original")
             if kind not in {"memory", "skills"}:
                 raise CapacityError("full implementation does not fit")
             text = (
@@ -130,7 +140,6 @@ def tune(requests, prompt, key, rows, body, *, recheck=None):
             if not visible:
                 raise CapacityError("required evidence does not fit")
         options = {}
-        removal = re.search(r"(?i)\b(delete|remove|forget)\b", query)
         if context != original or (kind == "skills" and not removal):
             options["shape"] = "edits"
             text = text.replace("body (full replacement)", "edits")

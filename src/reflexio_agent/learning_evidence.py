@@ -9,7 +9,7 @@ from pathlib import Path
 from filelock import FileLock, Timeout
 
 from reflexio_agent.components import _replace_text, digest
-from reflexio_agent.configuration import home
+from reflexio_agent.configuration import home, read_config
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
 from reflexio_agent.context.budget import CapacityError
@@ -46,6 +46,24 @@ def available(folder: Path):
     )
 
 
+def recall_enabled():
+    # Queued work can outlive the configuration captured by the chat.
+    return read_config().get("chat_recall", True) is True
+
+
+def _boundary(rows, active=None):
+    # An unanswered turn may already contain a correction. It cannot be used
+    # as evidence yet, but its journal cannot authorize an older decision.
+    finished = {e["run"] for e in rows if e["kind"] == "finished"}
+    for e in reversed(rows):
+        if e["kind"] in {"user", "direction"}:
+            if e["run"] != active and e["run"] not in finished:
+                return e["seq"] - 1
+            # A late usage event from a queued job can follow a newer, unseen turn.
+            return e["seq"]
+    return 0
+
+
 def _tail(path):
     from reflexio_agent.context.related import TAIL
 
@@ -69,11 +87,33 @@ def unchanged(folder, through):
     return through == 0
 
 
+def newer_feedback(local, cutoff, name, sources):
+    """Another conversation may have corrected this target during the call."""
+    from reflexio_agent.context.related import MAX_CHATS, journals
+
+    for modified, path in nlargest(MAX_CHATS, journals(home() / "sessions" / local)):
+        if modified < cutoff * 1e9 or path.parent.name in sources:
+            continue
+        with suppress(FileNotFoundError):
+            for line in reversed(_tail(path)):
+                event = json.loads(line)
+                if event["time"] <= cutoff:
+                    break
+                if event["kind"] in {"user", "direction"} and names(event["data"], name):
+                    return True
+    return False
+
+
 def _eligible(rows, active=None):
     from reflexio_agent.context.related import eligible
+    from reflexio_agent.core.sessions import TASK_ENVELOPE
 
     # The one-shot CLI learns after a successful answer, just before recording finished.
-    runs = {r["run"] for r in eligible(rows, include_slash=True)}
+    runs = {
+        r["run"]
+        for r in eligible(rows, include_slash=True)
+        if not r["data"].startswith(TASK_ENVELOPE)
+    }
     if active and not any(e["run"] == active and e["kind"] == "finished" for e in rows):
         completed = [e for e in rows if e["run"] == active]
         if list(
@@ -106,21 +146,22 @@ def review_pool(session, events, cutoff, *, shared=True, active=None):
     except Timeout as exc:
         raise CapacityError("another review is running") from exc
     try:
-        ends = {session.id: max((e["seq"] for e in events), default=0)}
+        ends = {session.id: _boundary(events, active)}
         rows = {
             e["id"]: {**e, "journal": session.id, "local": True} for e in _eligible(events, active)
         }
         for e in session.events():
             if e["kind"] in {"tuning_attempted", "tuning_checked"}:
                 rows.setdefault(e["id"], {**e, "journal": session.id, "local": True})
-        if shared and available(session.path):
-            for _, path in nlargest(MAX_CHATS, journals(session)):
+        shared = shared and available(session.path) and recall_enabled()
+        if shared:
+            for _, path in nlargest(MAX_CHATS, journals(session.path)):
                 with suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
                     journal = path.parent.name
                     raw = [json.loads(line) for line in _tail(path)]
                     # Check future changes against the raw cursor, even when the final
                     # turn is ineligible. Newer decisions can supersede a delayed job.
-                    ends[journal] = max((e["seq"] for e in raw if e["time"] <= cutoff), default=0)
+                    ends[journal] = _boundary([e for e in raw if e["time"] <= cutoff])
                     source = [
                         e
                         for e in raw
@@ -128,11 +169,13 @@ def review_pool(session, events, cutoff, *, shared=True, active=None):
                         or e["kind"] in {"tuning_checked", "tuning_attempted"}
                     ]
                     for e in list(_eligible(source)):
-                        rows.setdefault(e["id"], {**e, "journal": journal})
+                        row = rows.setdefault(e["id"], {**e, "journal": journal})
+                        if row["journal"] != journal:
+                            row.setdefault("branches", set()).add(journal)
         # Absolute ordering is independent of the session issuing /tune.
         ordered = sorted(rows.values(), key=lambda e: (e["time"], e["seq"]))
         if ordered:
-            ordered[0]["scope"] = (session.id, ends)
+            ordered[0]["scope"] = (session.id, ends, cutoff if shared else None)
         yield [{**e, "local_seq": e["seq"], "seq": i} for i, e in enumerate(ordered, 1)]
     finally:
         lock.release()
@@ -158,6 +201,7 @@ def reviewed(marker):
 def complete(requests, checked):
     # Store neither excerpts nor other chat identifiers in the reviewing chat.
     journals = checked.pop("journals", {})
+    checked.pop("watch", None)
     ids = checked.pop("visible", ())
     if journals and "generation" in checked:
         completed = reviewed(checked).union(ids)
@@ -220,7 +264,11 @@ def targets(evidence, catalog, automatic):
     return selected
 
 
-def relevant(evidence, key, uses, head, last, automatic, body):
+def journals_for(row):
+    return {row.get("journal"), *row.get("branches", ())}
+
+
+def relevant(evidence, key, uses, head, last, automatic, body, include=None):
     """Preserve use → feedback ordering. Cross-chat feedback must identify its target."""
     kind, name = key
     from reflexio_agent.context.related import terms
@@ -234,17 +282,31 @@ def relevant(evidence, key, uses, head, last, automatic, body):
     for row in evidence:
         if row["id"] in ids:
             receipts.append(row)
-            seen.add(row.get("journal"))
+            seen.update(journals_for(row))
             continue
         if row["kind"] != "user" or row.get("seq", 1) <= last or not current(row, head):
             continue
         text = row["data"]
         named = names(text, name)
         if WITHDRAWAL.search(text):
-            # A retraction can refer to an earlier request without repeating its name.
-            feedback = [e for e in feedback if not named and e.get("journal") != row.get("journal")]
-            continue
-        same = row.get("journal") in seen
+            # Bind a withdrawal to its own clause. Another clause can correct
+            # a different target, even when the two share the same journal.
+            clauses = re.split(r"[.!?。！？,，;；\n]+|\b(?:but|instead)\b", text, flags=re.I)
+            for clause in clauses:
+                match = WITHDRAWAL.search(clause)
+                if not match:
+                    continue
+                if names(clause, name):
+                    feedback.clear()
+                elif not clause[match.end() :].strip() or re.match(
+                    r"(?:cancel|never|leave|disregard|取消|算了)", match[0], re.I
+                ):
+                    feedback = [
+                        e for e in feedback if journals_for(e).isdisjoint(journals_for(row))
+                    ]
+            if not any(names(c, name) and not WITHDRAWAL.search(c) for c in clauses):
+                continue
+        same = not seen.isdisjoint(journals_for(row))
         if not receipts and kind != "memory":
             continue
         if (
@@ -267,18 +329,25 @@ def relevant(evidence, key, uses, head, last, automatic, body):
         if automatic and not named and not FEEDBACK.search(text):
             continue
         feedback.append(row)
-    if not feedback:
-        return []
     # Keep the latest copy of repeated feedback and a bounded set of matching uses.
     unique = {e["data"]: e for e in feedback}
+    feedback = [row for row in unique.values() if include is None or include(row)]
+    if not feedback:
+        return []
     # Preserve the latest correction, then explicit references, then generic feedback.
-    latest = feedback[-1]
+    latest = max(feedback, key=lambda row: row.get("seq", 1))
 
     def rank(row):
         return row is latest, bool(names(row["data"], name)), row.get("seq", 1)
 
-    rows = nlargest(12, unique.values(), key=rank)
+    rows = nlargest(12, feedback, key=rank)
     earlier = [r for r in receipts if r.get("seq", 0) < latest.get("seq", 1)]
     rows.extend(earlier[-8:])
     selected = {r["id"] for r in rows}
-    return [r for r in evidence if r["id"] in selected]
+    # A smaller previous review may already have seen a more recent correction.
+    # Retain it as context so an older statement cannot silently undo it.
+    newest = max(unique.values(), key=lambda row: row.get("seq", 1))
+    result = [r for r in evidence if r["id"] in selected]
+    if newest["id"] not in selected:
+        result.append({**newest, "kind": "reviewed"})
+    return result

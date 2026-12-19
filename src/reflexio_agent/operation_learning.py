@@ -8,7 +8,7 @@ import time
 
 from filelock import FileLock
 
-from reflexio_agent.components import digest, managed, propose_locked, target
+from reflexio_agent.components import digest, managed, propose_locked, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
@@ -146,7 +146,7 @@ checks. Reject unsupported specialist roles or generalizations. Keep independent
 )
 
 
-def pending():
+def pending(lineage=None):
     folder = internal(home(), "learning") / "candidates"
     for path in folder.glob("*"):
         try:
@@ -161,6 +161,13 @@ def pending():
                 and "body" in item
                 and (item["body"] is None or isinstance(item["body"], str))
             ):
+                if lineage is not None:
+                    key = item["kind"], item["name"]
+                    head = lineage.get(key, {})
+                    if item.get("base") != head.get("digest") or item.get(
+                        "base_revision", head.get("revision", "absent")
+                    ) != head.get("revision", "absent"):
+                        continue
                 yield item
         except (OSError, ValueError):
             continue
@@ -175,7 +182,7 @@ def context(catalog, query):
         key = source.split("/")[1], name
         rows[key] = " ".join([row["description"], *row["parameters"]])
         search[key] = index[source, name]
-    for item in pending():
+    for item in pending(catalog.lineage):
         key = "pending/" + item["kind"], item["name"]
         search[key] = rows[key] = (item["body"] or "Removal")[:480]
     if len(rows) > 16:
@@ -326,6 +333,12 @@ def validate_body(kind, body):
     return json.dumps(sequence, sort_keys=True, indent=2, allow_nan=False)
 
 
+def canonical_name(name):
+    if re.fullmatch("[a-zA-Z0-9 -]+", name):
+        return re.sub(r"[ -]+", "-", name.strip().lower())
+    return name
+
+
 def stage(item, evidence, repeats, catalog):
     kind, name, sources = item["kind"], item["name"], item["sources"]
     cited = [key for key in repeats if key in sources]
@@ -342,8 +355,7 @@ def stage(item, evidence, repeats, catalog):
             raise ValueError("Only recommend the tested tool")
         reusable.available(name)
         return {"retain": name}
-    if re.fullmatch("[a-zA-Z0-9 -]+", name):
-        name = re.sub(r"[ -]+", "-", name.strip().lower())
+    name = canonical_name(name)
     body = validate_body(kind, item["body"])
     target(kind, name)
     if any(k == kind and body.strip() == b.strip() for (k, n), b in catalog.entries.items()):
@@ -362,9 +374,10 @@ def stage(item, evidence, repeats, catalog):
             reusable.available(name)
         if target(kind, name).exists():
             return None
+        revisions.check(kind, name, None)
         if any(
             p["kind"] == kind and (p["name"] == name or (p["body"] or "").strip() == body.strip())
-            for p in pending()
+            for p in pending(catalog.lineage)
         ):
             return None
         ids = [*sources, *(repeats[key]["prior"] for key in cited)]
@@ -417,8 +430,6 @@ def _replacement(kind, name, body, sources, revision):
     with FileLock(internal(home(), "changes.lock")):
         if not managed(kind, name, revision) or digest(target(kind, name).read_text()) != revision:
             raise ValueError("Revision changed")
-        from reflexio_agent.components import revisions
-
         revisions.check(kind, name, target(kind, name).read_text())
         generation = revisions.history(kind, name)[-1]["revision"]
         if any(
