@@ -938,12 +938,13 @@ def run(
 
             def review(events, *, automatic):
                 shared = capabilities.manage_tools and capabilities.chat_recall and not demo
-                pool = (
-                    learning_evidence.review_pool(session, events, turn_started)
-                    if shared
-                    else nullcontext(events)
-                )
-                with pool as rows:
+                with learning_evidence.review_pool(
+                    session,
+                    events,
+                    turn_started,
+                    shared=shared,
+                    active=identity if automatic else None,
+                ) as rows:
                     return extract(
                         rows,
                         requests,

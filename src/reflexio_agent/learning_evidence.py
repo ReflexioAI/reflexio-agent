@@ -8,7 +8,7 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
-from reflexio_agent.components import digest
+from reflexio_agent.components import _replace_text, digest
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
@@ -46,25 +46,47 @@ def available(folder: Path):
     )
 
 
-def _read(path, cutoff):
-    from reflexio_agent.context.related import TAIL, eligible
+def _tail(path):
+    from reflexio_agent.context.related import TAIL
 
     with path.open("rb") as stream:
         stream.seek(max(0, stream.seek(0, 2) - TAIL))
         if stream.tell():
             stream.readline()
-        rows = [json.loads(line) for line in stream.read(TAIL).split(b"\n")[:-1]]
-    # A queued job can have an older cutoff than an already published decision.
-    rows = [
-        r
-        for r in rows
-        if r["time"] <= cutoff or r["kind"] in {"tuning_checked", "tuning_attempted"}
-    ]
-    turns = {r["run"] for r in eligible(rows, include_slash=True)}
+        return stream.read(TAIL).split(b"\n")[:-1]
+
+
+def unchanged(folder, through):
+    """Recheck the evidence boundary without resending or storing new chat content."""
+    if not available(folder):
+        raise ValueError("Evidence no longer available")
+    for line in reversed(_tail(folder / "events.jsonl")):
+        event = json.loads(line)
+        if event["seq"] <= through:
+            return True
+        if event["kind"] in {"user", "direction"}:
+            return False
+    return through == 0
+
+
+def _eligible(rows, active=None):
+    from reflexio_agent.context.related import eligible
+
+    # The one-shot CLI learns after a successful answer, just before recording finished.
+    runs = {r["run"] for r in eligible(rows, include_slash=True)}
+    if active and not any(e["run"] == active and e["kind"] == "finished" for e in rows):
+        completed = [e for e in rows if e["run"] == active]
+        if list(
+            eligible(
+                [*completed, {"run": active, "kind": "finished", "data": "complete"}],
+                include_slash=True,
+            )
+        ):
+            runs.add(active)
     for r in rows:
         if r["kind"] in {"tuning_checked", "tuning_attempted"}:
             yield r
-        elif r["run"] in turns:
+        elif r["run"] in runs:
             if r["kind"] in USES or r["kind"] == "finished":
                 yield r
             elif r["kind"] in {"user", "direction"} and not r["data"].lstrip().startswith("/"):
@@ -72,7 +94,7 @@ def _read(path, cutoff):
 
 
 @contextmanager
-def review_pool(session, events, cutoff):
+def review_pool(session, events, cutoff, *, shared=True, active=None):
     """One bounded sweep per host. Branches retain the original event IDs."""
     from reflexio_agent.context.related import MAX_CHATS, journals
 
@@ -84,20 +106,66 @@ def review_pool(session, events, cutoff):
     except Timeout as exc:
         raise CapacityError("another review is running") from exc
     try:
-        rows = {e["id"]: {**e, "journal": session.id, "local": True} for e in events}
+        ends = {session.id: max((e["seq"] for e in events), default=0)}
+        rows = {
+            e["id"]: {**e, "journal": session.id, "local": True} for e in _eligible(events, active)
+        }
         for e in session.events():
             if e["kind"] in {"tuning_attempted", "tuning_checked"}:
                 rows.setdefault(e["id"], {**e, "journal": session.id, "local": True})
-        if available(session.path):
+        if shared and available(session.path):
             for _, path in nlargest(MAX_CHATS, journals(session)):
                 with suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
-                    for e in list(_read(path, cutoff)):
-                        rows.setdefault(e["id"], {**e, "journal": path.parent.name})
+                    journal = path.parent.name
+                    raw = [json.loads(line) for line in _tail(path)]
+                    # Check future changes against the raw cursor, even when the final
+                    # turn is ineligible. Newer decisions can supersede a delayed job.
+                    ends[journal] = max((e["seq"] for e in raw if e["time"] <= cutoff), default=0)
+                    source = [
+                        e
+                        for e in raw
+                        if e["time"] <= cutoff
+                        or e["kind"] in {"tuning_checked", "tuning_attempted"}
+                    ]
+                    for e in list(_eligible(source)):
+                        rows.setdefault(e["id"], {**e, "journal": journal})
         # Absolute ordering is independent of the session issuing /tune.
         ordered = sorted(rows.values(), key=lambda e: (e["time"], e["seq"]))
+        if ordered:
+            ordered[0]["scope"] = (session.id, ends)
         yield [{**e, "local_seq": e["seq"], "seq": i} for i, e in enumerate(ordered, 1)]
     finally:
         lock.release()
+
+
+def _index(marker):
+    path = internal(home(), "learning") / "reviewed" / marker["kind"] / (marker["name"] + ".json")
+    if path.resolve() != path:
+        raise ValueError("Invalid learning index")
+    return path
+
+
+def reviewed(marker):
+    """Remember exact feedback IDs independently of the issuing chat's history."""
+    path = _index(marker)
+    if path.is_file():
+        record = json.loads(path.read_text())
+        if record["generation"] == marker.get("generation"):
+            return set(record["events"])
+    return set()
+
+
+def complete(requests, checked):
+    # Store neither excerpts nor other chat identifiers in the reviewing chat.
+    journals = checked.pop("journals", {})
+    ids = checked.pop("visible", ())
+    if journals and "generation" in checked:
+        completed = reviewed(checked).union(ids)
+        _replace_text(
+            _index(checked),
+            json.dumps(dict(generation=checked["generation"], events=sorted(completed))),
+        )
+    requests.event("tuning_checked", checked)
 
 
 def current(row, head):
@@ -158,11 +226,16 @@ def relevant(evidence, key, uses, head, last, automatic, body):
     from reflexio_agent.context.related import terms
 
     ids = set(uses)
-    receipts = [e for e in evidence if e["id"] in ids]
+    receipts = []
+    seen = set()
 
     subject = terms(body[:6000]) if kind == "memory" else set()
     feedback = []
     for row in evidence:
+        if row["id"] in ids:
+            receipts.append(row)
+            seen.add(row.get("journal"))
+            continue
         if row["kind"] != "user" or row.get("seq", 1) <= last or not current(row, head):
             continue
         text = row["data"]
@@ -171,9 +244,8 @@ def relevant(evidence, key, uses, head, last, automatic, body):
             # A retraction can refer to an earlier request without repeating its name.
             feedback = [e for e in feedback if not named and e.get("journal") != row.get("journal")]
             continue
-        earlier = [e for e in receipts if e.get("seq", 0) < row.get("seq", 1)]
-        same = any(e.get("journal") == row.get("journal") for e in earlier)
-        if receipts and not earlier and kind != "memory":
+        same = row.get("journal") in seen
+        if not receipts and kind != "memory":
             continue
         if (
             row.get("journal")
@@ -184,7 +256,13 @@ def relevant(evidence, key, uses, head, last, automatic, body):
             )
         ):
             continue
-        if row.get("journal") and not named and same and not FEEDBACK.search(text):
+        if (
+            row.get("journal")
+            and not row.get("local")
+            and not named
+            and same
+            and not FEEDBACK.search(text)
+        ):
             continue
         if automatic and not named and not FEEDBACK.search(text):
             continue

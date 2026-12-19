@@ -9,7 +9,14 @@ from reflexio_agent.components import digest, managed
 from reflexio_agent.configuration import home
 from reflexio_agent.context import learning
 from reflexio_agent.context.budget import CapacityError, tokens
-from reflexio_agent.learning_evidence import FEEDBACK, available, relevant, targets
+from reflexio_agent.learning_evidence import (
+    FEEDBACK,
+    complete,
+    relevant,
+    reviewed,
+    targets,
+    unchanged,
+)
 from reflexio_agent.skills import learning as skills
 
 POLICIES = {
@@ -50,21 +57,15 @@ def cursor(events, marker):
 
 
 def superseded(auto_session, checked):
-    if any(not available(home() / "sessions" / sid) for sid in checked.get("other_sessions", ())):
-        raise ValueError("Evidence no longer available")
-    if auto_session is None:
+    if any(
+        not unchanged(home() / "sessions" / sid, seq)
+        for sid, seq in checked.get("journals", {}).items()
+    ):
+        return True
+    if auto_session is None or "journals" in checked:
+        # Pooled jobs run under the host review lock and read the exact event index.
         return False
     events = auto_session.events()
-    if "until" in checked:
-        # The local sequence can stay fixed when only another chat has new feedback.
-        return any(
-            e["kind"] == "tuning_checked"
-            and e["data"].get("until", 0) >= checked["until"]
-            and e["data"].get("generation") == checked.get("generation")
-            and e["data"]["name"] == checked["name"]
-            and e["data"]["kind"] == checked["kind"]
-            for e in events
-        )
     return checked["through"] > 0 and cursor(events, checked) >= checked["through"]
 
 
@@ -124,15 +125,15 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
             continue
         pooled = bool(evidence and "journal" in evidence[0])
         last = 0 if pooled else cursor(prior, marker)
-        through = max((e["data"].get("until", 0) for e in previous), default=0)
         rows = relevant(evidence, key, uses, head, last, automatic, body)
-        if not rows or (pooled and rows[-1]["time"] <= through):
+        if not rows:
             continue
         if pooled:
+            done = reviewed(marker)
             local_checked = {}
             for e in previous:
                 if "until" not in e["data"]:
-                    journal = e.get("journal")
+                    journal = digest(e.get("journal"))
                     local_checked[journal] = max(
                         local_checked.get(journal, 0), e["data"]["through"]
                     )
@@ -140,7 +141,10 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
                 e
                 for e in rows
                 if e["kind"] != "user"
-                or (e["time"] > through and e["local_seq"] > local_checked.get(e["journal"], 0))
+                or (
+                    e["id"] not in done
+                    and e["local_seq"] > local_checked.get(digest(e["journal"]), 0)
+                )
             ]
             if not any(e["kind"] == "user" for e in rows):
                 continue
@@ -168,15 +172,12 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
         ]
         checked: dict = dict(**marker, through=max(e.get("seq", 1) for e in rows))
         if pooled:
-            local = (
-                next((e["journal"] for e in events if e.get("local")), None)
-                if auto_session is None
-                else auto_session.id
-            )
+            local, ends = events[0]["scope"]
+            sources = {local, *(r["journal"] for r in rows)}
             checked.update(
                 until=rows[-1]["time"],
                 through=max((r["local_seq"] for r in rows if r["journal"] == local), default=0),
-                other_sessions=sorted({r["journal"] for r in rows if r["journal"] != local}),
+                journals={sid: ends[sid] for sid in sources},
             )
         if automatic:
             with auto_session.learning_commit():
@@ -192,11 +193,13 @@ def propose_changes(events, evidence, catalog, requests, auto_session, commit):
         except ValueError:
             invalid = True
             continue
+        if pooled:
+            checked["visible"] = [r["id"] for r in data if r["kind"] == "user"]
         if change is None:
             # Publish this decision before waiting for the next target's model call.
             with commit():
                 if not superseded(auto_session, checked):
-                    requests.event("tuning_checked", checked)
+                    complete(requests, checked)
         else:
             changes.append({**change, "_checked": checked})
     if deferred:
@@ -241,7 +244,8 @@ def _decision(key, body, data, rows, requests, automatic, checked):
         )
 
     def recheck():
-        superseded(None, checked)
+        if superseded(None, checked):
+            raise ValueError("Feedback was superseded")
 
     candidates = learning.tune(requests, prompt, key, data, body, recheck=recheck)
     if not isinstance(candidates, list):

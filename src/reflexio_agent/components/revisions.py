@@ -94,7 +94,7 @@ def reconcile(entries, kinds):
             if (kind, path.stem) not in entries:
                 with suppress(ValueError, OSError):
                     if not target(kind, path.stem).exists():
-                        observe(kind, path.stem, None)
+                        result[kind, path.stem] = observe(kind, path.stem, None)
     return result
 
 
@@ -109,7 +109,7 @@ def check(kind, name, previous, expected=None):
 
             if info(name)["retired"]:
                 raise ValueError("Specialist retired during learning")
-        if head is not None and current.get("revision") != head.get("revision"):
+        if current.get("revision") != (head or {}).get("revision"):
             raise ValueError("Component revision changed during learning")
         return origin, sources
     if expected and current.get("revision") != expected:

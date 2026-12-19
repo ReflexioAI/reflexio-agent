@@ -371,19 +371,16 @@ def extract(
                 ):
                     continue
                 if (
-                    isinstance(item, dict)
-                    and isinstance(item.get("name"), str)
-                    and isinstance(item.get("kind"), str)
-                    and (item["kind"], item["name"]) in claimed
-                ):
-                    continue
-                if (
                     not isinstance(item, dict)
                     or not isinstance(item.get("name"), str)
                     or not isinstance(item.get("kind"), str)
                 ):
                     continue
+                if item["kind"] == "memory":
+                    item["name"] = memory.canonical_name(item["name"])
                 key = item["kind"], item["name"]
+                if key in claimed:
+                    continue
                 with revisions.decision(
                     key,
                     catalog.lineage.get(key),
@@ -412,7 +409,7 @@ def extract(
             if offline:
                 if item["kind"] == "memory" and candidate:
                     item["_checked"]["after"] = digest(item["body"])
-                requests.event("tuning_checked", item["_checked"])
+                learning_evidence.complete(requests, item["_checked"])
             if candidate is not None:
                 claimed.add((item["kind"], item["name"]))
                 ids.append(candidate)

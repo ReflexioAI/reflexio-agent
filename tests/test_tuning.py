@@ -429,7 +429,14 @@ def test_removal_drafts_are_pending(session):
 def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch, case):
     from reflexio_agent.core import engine
 
-    cycle(session)
+    learned()
+    session.add("use", "started", {})
+    session.add("use", "user", "Run audit")
+    session.add("use", "tool_used", dict(name="audit", revision=digest(SCRIPT)))
+    session.add("use", "finished", "complete")
+    session.add("feedback", "started", {})
+    session.add("feedback", "user", "Next time check all files.")
+    session.add("feedback", "finished", "complete")
     session.set_title("Test")
     jobs = []
     calls = []
@@ -452,7 +459,7 @@ def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch,
             session.add(
                 "manual",
                 "tuning_checked",
-                dict(kind="tools", name="audit", revision=digest(SCRIPT), through=5),
+                dict(kind="tools", name="audit", revision=digest(SCRIPT), through=6),
             )
         if case == "invalid":
             raise engine.InvalidProviderReply("Invalid JSON")

@@ -549,3 +549,48 @@ def test_cursor_after_enabling_recall_and_cross_chat_correction(monkeypatch):
     turn(b, "Please fix garden-check again, also for dry climates.")
     review(a, req, True)
     assert req.ask.call_count == 3
+
+
+def test_withdraw_while_provider_is_answering():
+    first, second = chat(), chat()
+    path = install("skills", SKILL)
+    used = turn(first, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    row = turn(second, "Please remove garden-check.")
+    req = Mock(left=2)
+
+    def reply(*args, **kwargs):
+        turn(second, "Cancel that, leave it as it is.")
+        return dict(
+            changes=[
+                dict(
+                    kind="skills",
+                    name=NAME,
+                    sources=[used["id"], row["id"]],
+                    quote=row["data"],
+                    body=None,
+                )
+            ]
+        )
+
+    req.ask.side_effect = reply
+    assert not review(first, req, True)
+    assert path.read_text() == SKILL
+    assert not review(first, req)
+    req.ask.assert_called_once()
+
+
+def test_review_result_outlives_history_tail():
+    a, b = chat(), chat()
+    install("skills", SKILL)
+    turn(a, "Read garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(a, "Please fix garden-check for cold weather.")
+    turn(b, "Hello")
+    req = Mock(left=3)
+    req.ask.return_value = {"changes": []}
+    review(b, req)
+    for _ in range(6):
+        b.add("more", "assistant", "x" * 47000)
+    review(a, req)
+    with review_pool(a, a.events(), time.time(), shared=False) as rows:
+        assert not extract(rows, req, Catalog.load(), offline=True)
+    req.ask.assert_called_once()

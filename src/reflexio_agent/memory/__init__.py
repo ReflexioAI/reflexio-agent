@@ -18,6 +18,10 @@ def prompt(offline: bool) -> str:
     )
 
 
+def canonical_name(name):
+    return re.sub(r"[ _-]+", "-", name.strip().lower())
+
+
 def save_change(name, body, sources, evidence, existing):
     if not all(evidence[source]["kind"] == "user" for source in sources):
         raise ValueError("Memory requires user evidence")
@@ -25,7 +29,7 @@ def save_change(name, body, sources, evidence, existing):
         r"(?im)^\s*(?:(?:next time|from now on)\b|下次|以后请)", body
     ):
         raise ValueError("Behavior instructions belong in skills")
-    name = re.sub(r"[ _-]+", "-", name.strip().lower())
+    name = canonical_name(name)
     key = ("memory", name)
     previous = existing.get(key)
     if previous == body:
