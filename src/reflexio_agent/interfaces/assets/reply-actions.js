@@ -57,7 +57,7 @@ async function copyChatText(value, trigger) {
   }
 }
 
-function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
+function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
   const synth = window.speechSynthesis;
   // Chromium may populate the voice list asynchronously after the first query.
   synth?.getVoices?.();
@@ -92,17 +92,6 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
   }
   window.addEventListener("pagehide", stop);
 
-  function deviceVoice(locale, enhancedOnly = false) {
-    const voices = synth?.getVoices?.() || [];
-    const language = locale.split("-")[0].toLowerCase();
-    const quality = voice => /premium/i.test(voice.name) ? 3 :
-      /enhanced|natural|neural/i.test(voice.name) ? 2 : 0;
-    return voices.filter(v => v.localService && (!enhancedOnly || quality(v)) &&
-      v.lang.split(/[-_]/)[0].toLowerCase() === language).sort((a, b) =>
-      quality(b) - quality(a) || Number(b.default) - Number(a.default) ||
-      Number(b.lang === locale) - Number(a.lang === locale))[0];
-  }
-
   function speak(id, text, feedback) {
     if (reading?.id === id) {
       reading.paused = !reading.paused;
@@ -115,13 +104,8 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       return;
     }
     stop();
-    const splitLong = sentence => sentence.match(/[\s\S]{1,180}(?:\s+|$)|[\s\S]{1,180}/gu) || [];
-    text = text.replace(/\s+/gu, " ").trim();
-    const locale = navigator.language;
-    const chunks = Intl.Segmenter
-      ? Array.from(new Intl.Segmenter(locale, {granularity: "sentence"}).segment(text),
-        part => splitLong(part.segment)).flat()
-      : splitLong(text);
+    const chunks = voiceService.passages(text, engineSelect.value === "system" ? 180 : 500);
+    if (!chunks.length) return;
     const engine = engineSelect.value;
     const status = message => {
       const button = document.querySelector(`button[data-speech="${CSS.escape(id)}"]`);
@@ -130,13 +114,6 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
     };
     if (engine !== "system") {
       const audio = new Audio();
-      const passages = [];
-      for (const part of chunks) {
-        if (!part.trim()) continue;
-        if (passages.length && passages.at(-1).length + part.length <= 500) {
-          passages[passages.length - 1] += part;
-        } else passages.push(part.trimStart());
-      }
       const current = {id, paused: false, audio, abort: new AbortController(), status,
         url: "", index: 0, fail(error) {
           if (reading !== current || error?.name === "AbortError") return;
@@ -154,10 +131,10 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
         if (reading !== current) return;
         if (current.url) URL.revokeObjectURL(current.url);
         current.url = "";
-        if (current.index === passages.length) { stop(); return; }
+        if (current.index === chunks.length) { stop(); return; }
         status(engine === "local" ? "Preparing local voice…" : "Preparing voice…");
         try {
-          const clip = await fetchClip(engine, passages[current.index++], current.abort.signal);
+          const clip = await voiceService.fetchSpeech(engine, chunks[current.index++], current.abort.signal);
           if (reading !== current) return;
           current.url = URL.createObjectURL(clip);
           audio.src = current.url;
@@ -171,7 +148,7 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
       void nextClip();
       return;
     }
-    const preferred = deviceVoice(locale, true);
+    const preferred = voiceService.deviceVoice(voiceService.locale(text), true);
     const current = {id, paused: false, index: 0, utterance: null};
     reading = current;
     function next() {
@@ -261,5 +238,5 @@ function createReplyActions(retry, engineSelect, fetchClip, insertQuote) {
     section.append(row);
     updateButtons(row);
   }
-  return {add, stop, updateButtons, speak, deviceVoice};
+  return {add, stop, updateButtons, speak};
 }

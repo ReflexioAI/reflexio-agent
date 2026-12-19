@@ -5,6 +5,7 @@ import io
 import os
 import re
 import tarfile
+import unicodedata
 import wave
 from functools import cache
 from pathlib import Path
@@ -60,9 +61,11 @@ def local_voice(root: Path):
         data_dir=str(folder / "espeak-ng-data"),
         lexicon=",".join(str(folder / f"lexicon-{lang}.txt") for lang in ("us-en", "zh")),
     )
-    return sherpa.OfflineTts(
+    speaker = sherpa.OfflineTts(
         sherpa.OfflineTtsConfig(model=sherpa.OfflineTtsModelConfig(kokoro=model, num_threads=2))
     )
+    with (folder / "lexicon-us-en.txt").open(encoding="utf-8") as lexicon:
+        return speaker, {line.partition(" ")[0] for line in lexicon}
 
 
 def _spoken_numbers(text: str) -> str:
@@ -99,11 +102,58 @@ def _spoken_numbers(text: str) -> str:
             words += " point " + " ".join(small[int(d)] for d in fraction)
         return ("minus " if sign in ("-", "−") else "plus " if sign else "") + words
 
+    def clock(match: re.Match[str]) -> str:
+        hour, minute = map(int, match.groups())
+        if not minute:
+            return cardinal(hour) + " o'clock"
+        return cardinal(hour) + (" oh " if minute < 10 else " ") + cardinal(minute)
+
+    text = re.sub(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])", clock, text)
     return re.sub(
         r"(?P<sign>(?<!\w)[+−-])?(?P<number>[0-9]+(?:,[0-9]{3}\b)*(?:\.[0-9]+)?|\.[0-9]+)",
         expand,
         text,
     )
+
+
+def _pronounce(text: str, lexicon: set[str]) -> str:
+    # Sherpa's multilingual Kokoro silently omits unknown tokens. Split product
+    # names into known words, then spell anything the pack still cannot read.
+    transliterate = str.maketrans(
+        {
+            "ø": "o",
+            "Ø": "O",
+            "æ": "ae",
+            "Æ": "Ae",
+            "ß": "ss",
+            "ð": "d",
+            "Ð": "D",
+            "þ": "th",
+            "Þ": "Th",
+            "œ": "oe",
+            "Œ": "Oe",
+            "ł": "l",
+            "Ł": "L",
+        }
+    )
+
+    def word(match: re.Match[str]) -> str:
+        token = match[0]
+        if token.lower() in lexicon:
+            return token
+        if token.lower() == "reflexio":
+            return "reflex E O"
+        ascii_name = (
+            unicodedata.normalize("NFKD", token.translate(transliterate))
+            .encode("ascii", "ignore")
+            .decode()
+        )
+        parts = re.split(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", ascii_name)
+        return " ".join(part if part.lower() in lexicon else " ".join(part) for part in parts)
+
+    text = text.replace("’", "'")
+    text = re.sub(r"(?<=[a-zA-Z])[-_/](?=[a-zA-Z])", " ", text)
+    return re.sub(r"[a-zA-ZÀ-ÖØ-öø-ÿŒœŁł]+(?:'[a-zA-Z]+)*", word, text)
 
 
 def synthesize(engine, text):
@@ -129,7 +179,11 @@ def synthesize(engine, text):
                 raise ValueError(f"ElevenLabs returned HTTP {response.status_code}.")
             return response.content, "audio/mpeg"
 
-        audio = local_voice(internal(home(), "voices")).generate(_spoken_numbers(text), sid=3)
+        voice, lexicon = local_voice(internal(home(), "voices"))
+        # Speaker IDs in the pinned multilingual pack: af_bella and zf_xiaoxiao.
+        mandarin = len(re.findall(r"[\u3400-\u9fff]", text)) > len(re.findall(r"[a-zA-Z]+", text))
+        spoken = _pronounce(_spoken_numbers(text), lexicon)
+        audio = voice.generate(spoken, sid=47 if mandarin else 2, speed=0.96)
         if not len(audio.samples):
             raise ValueError("The local voice could not read this passage.")
         buf = io.BytesIO()

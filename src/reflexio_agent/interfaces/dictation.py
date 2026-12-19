@@ -105,10 +105,11 @@ def _model(live=False, name="base") -> Any:
     )
 
 
-def prepare():
+def prepare(*, live=False):
     if _lock.acquire(blocking=False):
         try:
-            _model(False, preferences()["model"])
+            name = preferences()["model"]
+            _model(live and name in WHISPER, name)
         finally:
             _lock.release()
 
@@ -134,13 +135,40 @@ def speech(pcm, audio):
     return False
 
 
-def clean(text):
+def _spellings(text: str, words) -> str:
+    """Restore known names without fuzzy replacements or changing the action."""
+    forms = {}
+    for term in words:
+        if not re.fullmatch(r"[^\W\d_]+(?:[ '’-][^\W\d_]+){0,7}", term) or term.islower():
+            continue
+        # Split only at known boundaries. "Open AI" can match "OpenAI" but
+        # "a part" must not become "apart". Leave competing spellings alone.
+        parts = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", term).split()
+        variants = [term, " ".join(parts), term.replace("’", "'"), term.replace("'", "’")]
+        if term.isupper() and 2 <= len(term) <= 6:
+            variants.append(" ".join(term))
+        for variant in variants:
+            key = variant.casefold()
+            if forms.setdefault(key, term) != term:
+                forms[key] = None
+    if not forms:
+        return text
+    names = "|".join(re.escape(name) for name in sorted(forms, key=len, reverse=True))
+    return re.sub(
+        rf"(?<![\w@/.-])(?:{names})(?![\w@/-]|\.\w)",
+        lambda m: forms.get(m[0].casefold()) or m[0],
+        text,
+        flags=re.I,
+    )
+
+
+def clean(text, words=()):
     # Only discard standalone leading hesitation and repeated function words.
     # Never guess which date, amount or action the speaker meant.
     value = re.sub(r"^(?:u[mh]+[, ]+)+", "", text, flags=re.I)
     value = re.sub(r"^(I|we|please|can you)[, ]+\1\b", r"\1", value, flags=re.I)
     # Strip only an exact restart. Never delete either side of a correction.
-    return value if value and value[0].isalpha() else text
+    return _spellings(value if value and value[0].isalpha() else text, words)
 
 
 def transcribe(pcm, *, live=False, preview=False, hints=()):
@@ -173,6 +201,6 @@ def transcribe(pcm, *, live=False, preview=False, hints=()):
         else:
             segments = model.transcribe(audio, language=language, initial_prompt=prompt)
             text = " ".join(s.text.strip() for s in segments).strip()
-        return clean(text) if options["cleanup"] == "clean" and not preview else text
+        return clean(text, words) if options["cleanup"] == "clean" and not preview else text
     finally:
         _lock.release()

@@ -83,12 +83,15 @@ app.whenReady().then(async () => {
     const [width, height] = win.getContentSize();
     overlay.setBounds({ x: 0, y: 0, width, height });
   }
-  function closeOverlay() {
+  function closeOverlay(resume = true) {
     if (!overlay) return;
     win.contentView.removeChildView(overlay);
     overlay.webContents.close();
     overlay = null;
     win.webContents.focus();
+    if (resume && mac && isLocalChat(win.webContents.getURL())) {
+      win.webContents.send("reflexio:companion-overlay", false);
+    }
   }
   function isChatTarget(next) {
     return next.protocol === "http:" && next.pathname === "/" &&
@@ -104,8 +107,9 @@ app.whenReady().then(async () => {
     // Only the verified main chat may resize the window or start the native selection UI.
     const key = "CommandOrControl+Shift+J";
     let original, registered = false;
-    const trusted = event => event.sender === win.webContents &&
-      event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url) && !overlay;
+    const fromChat = event => event.sender === win.webContents &&
+      event.senderFrame === win.webContents.mainFrame && isLocalChat(event.senderFrame.url);
+    const trusted = event => fromChat(event) && !overlay;
     // The pointer is a non-interactive native surface. No web or model content is loaded.
     let pointer, timeout;
     function clearPointer() {
@@ -155,6 +159,7 @@ app.whenReady().then(async () => {
       win.webContents.send("reflexio:companion-toggle");
     }
     ipcMain.handle("reflexio:companion", async (event, action, x, y) => {
+      if (action === "visible") return fromChat(event) && win.isVisible() && !win.isMinimized();
       if (!trusted(event) || selecting) return false;
       if (action === "present") {
         if (win.isMinimized()) win.restore();
@@ -489,7 +494,7 @@ app.whenReady().then(async () => {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, transparent: true }
     });
     const chat = win.webContents;
-    if (mac && isLocalChat(chat.getURL())) chat.send("reflexio:companion-hidden");
+    if (mac && isLocalChat(chat.getURL())) chat.send("reflexio:companion-overlay", true);
     const blur = chat.insertCSS("html { filter: var(--popup-blur, blur(3px)); }");
     view.webContents.once("destroyed", () => {
       void blur.then(key => {
@@ -509,7 +514,7 @@ app.whenReady().then(async () => {
       else if (isChatTarget(next) && new URL(view.webContents.getURL()).origin === picker) {
         // The receiving page validates the preference against its locale catalogs.
         if (language) next.searchParams.set("language", language);
-        closeOverlay();
+        closeOverlay(false);
         void win.loadURL(next.href);
       }
     });
@@ -520,13 +525,13 @@ app.whenReady().then(async () => {
       if (view === overlay) view.webContents.focus();
     } catch {
       if (view === overlay) {
-        closeOverlay();
         dialog.showErrorBox("reflexio agent", "Could not open the agent switcher.");
+        closeOverlay();
       }
     }
   }
   win.on("resize", sizeOverlay);
-  win.on("close", closeOverlay);
+  win.on("close", () => closeOverlay(false));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if ([
       "https://open-meteo.com/",

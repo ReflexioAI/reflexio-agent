@@ -142,6 +142,13 @@ def privacy_settings(kind):
 mac_privacy.request = privacy_request
 mac_privacy.open_settings = privacy_settings
 """
+    if getattr(request, "param", None) in {"permissions", "computer_privacy"}:
+        # These scripted approval dialogs simulate an available Mac, even
+        # when the test host is locked. No real desktop actions run here.
+        setup += """
+from reflexio_agent.interfaces import desktop_wait
+desktop_wait.desktop_locked = lambda: False
+"""
     with subprocess.Popen(
         [
             sys.executable,

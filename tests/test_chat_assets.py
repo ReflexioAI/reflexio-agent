@@ -292,6 +292,12 @@ def test_neural_read_aloud_groups_sentences_into_passages(chat_page: Page, tmp_p
     assert passages[1] == sentence
     assert all(len(text) <= 500 for text in passages)
     assert " ".join(passages).split() == reply.split()
+    assert page.evaluate("""() => createVoiceService().passages(
+        "# Title " + "**New** `file` for [Qwen](https://example.org), open this file now.", 26)
+    """) == ["Title New file for Qwen,", "open this file now."]
+    assert page.evaluate("""() => createVoiceService().passages(
+        "你好世界🍎你好世界", 5)
+    """) == ["你好世界", "🍎你好世", "界"]
 
 
 def test_system_read_aloud_chooses_the_best_local_voice_and_ignores_stale_utterances(

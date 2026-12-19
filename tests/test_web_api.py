@@ -26,11 +26,11 @@ import time
 from reflexio_agent.interfaces import web, dictation, speech as audio
 from reflexio_agent.configuration import home
 from reflexio_agent.secrets import NoKeychain
-def prepare():
+def prepare(*, live=False):
     if (home() / "offline-model").exists(): raise OSError()
 dictation.prepare = prepare
 def speech(pcm, *, live=False, preview=False, hints=()):
-    if preview: return "partial"
+    if preview: return "live partial" if live else "partial"
     if hints: return ", ".join(hints)
     if live: return "live speech"
     if pcm == b"xx": raise BlockingIOError("busy")
@@ -71,6 +71,9 @@ if (home() / "test-workers").exists():
         raise OSError("worker failed")
     web.send = delayed
 if (home() / "test-prompts").exists():
+    # Simulate the available desktop targeted by these scripted approvals.
+    from reflexio_agent.interfaces import desktop_wait
+    desktop_wait.desktop_locked = lambda: False
     web.operating_system = lambda: "macOS"
     def scripted_turn(session, text, *args, capabilities, **kwargs):
         action, target = text.split(" ", 1)
@@ -249,6 +252,10 @@ def test_dictation_preferences_and_preview(host, tmp_path):
     headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Terms": "A,B,C,D,E,F,G"}
     assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == (
         "A, B, C, D, E, F"
+    )
+    headers["X-Reflexio-Terms"] = "Zo%C3%AB Chen,%0A,Qwen"
+    assert (
+        host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "Zoë Chen, Qwen"
     )
     headers["X-Reflexio-Voice"] = "preview"
     assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "partial"
@@ -1066,6 +1073,8 @@ def test_mac_permissions_report_request_and_open_settings_on_the_host(host):
 def test_live_companion_rejects_attachment_before_binding(host):
     headers = {"Content-Type": "application/octet-stream", "X-Reflexio-Voice": "live"}
     assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == "live speech"
+    preview = dict(headers, **{"X-Reflexio-Voice": "live-preview"})
+    assert host.post("/dictation", content=b"ok", headers=preview).json()["text"] == "live partial"
     headers["X-Reflexio-Terms"] = "Central Station,Transit"
     assert host.post("/dictation", content=b"ok", headers=headers).json()["text"] == (
         "Central Station, Transit"
