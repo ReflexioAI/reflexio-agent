@@ -77,12 +77,9 @@ def test_tune_only_current_revision(session, kind):
     assert not run(session, req) and not run(session, req, False)
     assert req.ask.call_count == 1
     assert req.ask.call_args.args[1] == "tune"
-    assert (
-        body
-        == json.loads(req.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:\n")[1])[
-            f"{kind}/audit"
-        ]
-    )
+    assert (FLOW if kind == "workflows" else body) == json.loads(
+        req.ask.call_args.args[0][1]["content"].split("\nCurrent catalog:\n")[1]
+    )[f"{kind}/audit"]
     apply(draft["id"])
     assert managed(kind, "audit", digest(draft["body"]))
     undo(draft["id"])
@@ -312,7 +309,10 @@ def test_skill_can_reference_a_tool(session):
 
 
 def test_no_unrelated_evidence_or_inactivity_removal(session):
-    req, item = cycle(session, quote="Please do not delete audit")
+    req, _ = cycle(session, quote="Please do not delete audit")
+    assert not run(session, req)
+    req.ask.assert_not_called()
+    req, item = cycle(session, quote="I have not used audit lately.")
     item["body"] = None
     with pytest.raises(InvalidLearningResponse):
         run(session, req)

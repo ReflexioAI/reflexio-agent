@@ -39,7 +39,12 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest() if value is not None else None
 
 
-def propose(
+def propose(kind, name, body, evidence, **options):
+    with FileLock(internal(home(), "changes.lock")):
+        return propose_locked(kind, name, body, evidence, **options)
+
+
+def propose_locked(
     kind,
     name,
     body,
@@ -72,11 +77,9 @@ def propose(
         installed=installed,
     )
     if old is not None and digest(old) == record["base"]:
-        from reflexio_agent.components.revisions import history
+        from reflexio_agent.components.revisions import observe
 
-        rows = history(kind, name)
-        if rows and rows[-1]["digest"] == record["base"]:
-            record["base_revision"] = rows[-1]["revision"]
+        record["base_revision"] = observe(kind, name, old, since=path.stat().st_mtime)["revision"]
     if installed and kind == "subagents" and body is None:
         activity = path.with_name("activity.json")
         if activity.is_file() and activity.resolve() == activity:
@@ -184,7 +187,7 @@ def install_learned(kind, name, body, evidence, expected, turn, guard):
             raise ValueError("Component changed during learning")
         if old == body:
             return None
-        identity = propose(
+        identity = propose_locked(
             kind, name, body, evidence, expected=expected, installed=True, turn=turn, learned=True
         )
         try:
@@ -301,6 +304,8 @@ def _write(
     source, evidence = revisions.check(kind, name, old, generation)
     if old == body:
         return
+    if old and kind != "memory" and len(old) > 50000:
+        raise ValueError("Original component is too large for undo")
     if backup:
         _recover_history(name, expected)
         if old is not None:
@@ -324,7 +329,7 @@ def _write(
             path.with_name("activity.json").unlink(missing_ok=True)
     else:
         _replace_text(path, body)
-    revisions.observe(
+    revisions.published(
         kind,
         name,
         body,

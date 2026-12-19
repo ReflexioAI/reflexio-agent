@@ -29,6 +29,14 @@ FEEDBACK = re.compile(
 )
 
 
+WITHDRAWAL = re.compile(
+    r"\b(?:cancel (?:that|it|the (?:change|request))|never ?mind|leave (?:it|that) "
+    r"(?:as (?:it )?is|alone|unchanged)|disregard (?:that|my last)|do not (?:change|delete|remove)|"
+    r"don['’]t (?:change|delete|remove))\b|取消|算了|不要改|不要删除",
+    re.I,
+)
+
+
 def available(folder: Path):
     return (
         (folder / "events.jsonl").is_file()
@@ -46,7 +54,12 @@ def _read(path, cutoff):
         if stream.tell():
             stream.readline()
         rows = [json.loads(line) for line in stream.read(TAIL).split(b"\n")[:-1]]
-    rows = [r for r in rows if r["time"] <= cutoff]
+    # A queued job can have an older cutoff than an already published decision.
+    rows = [
+        r
+        for r in rows
+        if r["time"] <= cutoff or r["kind"] in {"tuning_checked", "tuning_attempted"}
+    ]
     turns = {r["run"] for r in eligible(rows, include_slash=True)}
     for r in rows:
         if r["kind"] in {"tuning_checked", "tuning_attempted"}:
@@ -72,6 +85,9 @@ def review_pool(session, events, cutoff):
         raise CapacityError("another review is running") from exc
     try:
         rows = {e["id"]: {**e, "journal": session.id, "local": True} for e in events}
+        for e in session.events():
+            if e["kind"] in {"tuning_attempted", "tuning_checked"}:
+                rows.setdefault(e["id"], {**e, "journal": session.id, "local": True})
         if available(session.path):
             for _, path in nlargest(MAX_CHATS, journals(session)):
                 with suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -151,6 +167,10 @@ def relevant(evidence, key, uses, head, last, automatic, body):
             continue
         text = row["data"]
         named = names(text, name)
+        if WITHDRAWAL.search(text):
+            # A retraction can refer to an earlier request without repeating its name.
+            feedback = [e for e in feedback if not named and e.get("journal") != row.get("journal")]
+            continue
         earlier = [e for e in receipts if e.get("seq", 0) < row.get("seq", 1)]
         same = any(e.get("journal") == row.get("journal") for e in earlier)
         if receipts and not earlier and kind != "memory":

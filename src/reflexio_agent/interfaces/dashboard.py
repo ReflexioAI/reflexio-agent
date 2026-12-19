@@ -326,4 +326,4 @@ def _delete_component(kind, identity):
             revisions.observe(kind, name, path.read_text())
         shutil.rmtree(folder)
         if tracked:
-            revisions.observe(kind, name, None, origin="manual")
+            revisions.published(kind, name, None, origin="manual")

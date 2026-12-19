@@ -1,6 +1,7 @@
 """Portable working files, private immutable snapshots. Writers hold changes.lock."""
 
 import json
+import logging
 import time
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
@@ -36,7 +37,15 @@ def _local(path: Path):
 def history(kind, name):
     target(kind, name)
     path = _local(directory() / kind / (name + ".json"))
-    return json.loads(path.read_text()) if path.exists() else []
+    rows = json.loads(path.read_text()) if path.exists() else []
+    if not isinstance(rows, list) or any(
+        not isinstance(r, dict)
+        or not {"identity", "revision", "digest", "since"} <= r.keys()
+        or not isinstance(r["since"], (int, float))
+        for r in rows
+    ):
+        raise ValueError("Invalid revision history")
+    return rows
 
 
 def observe(kind, name, body, *, origin="external", sources=(), since=None):
@@ -63,15 +72,27 @@ def observe(kind, name, body, *, origin="external", sources=(), since=None):
     return row
 
 
+def published(kind, name, body, **options):
+    # The working file is already committed. Preserve the undo receipt even if
+    # indexing fails. A later catalog scan reconciles the observed working copy.
+    try:
+        observe(kind, name, body, **options)
+    except (OSError, ValueError):
+        logging.getLogger(__name__).warning("Could not index a committed %s revision", kind)
+
+
 def reconcile(entries, kinds):
     result = {}
     for (kind, name), body in entries.items():
-        path = target(kind, name)
-        result[kind, name] = observe(kind, name, body, since=path.stat().st_mtime)
+        try:
+            path = target(kind, name)
+            result[kind, name] = observe(kind, name, body, since=path.stat().st_mtime)
+        except (OSError, ValueError):
+            logging.getLogger(__name__).warning("Skipping unavailable %s revision", kind)
     for kind in kinds:
         for path in (directory() / kind).glob("*.json"):
             if (kind, path.stem) not in entries:
-                with suppress(ValueError):
+                with suppress(ValueError, OSError):
                     if not target(kind, path.stem).exists():
                         observe(kind, path.stem, None)
     return result

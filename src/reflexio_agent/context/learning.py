@@ -1,6 +1,7 @@
 """Fit structured learning requests without turning summaries into source evidence."""
 
 import json
+import re
 
 from reflexio_agent.context.budget import CapacityError, allowance, cost
 
@@ -52,9 +53,9 @@ def messages(prompt, rows, context):
     ], labels
 
 
-def ask(requests, purpose, prompt, rows, context):
+def ask(requests, purpose, prompt, rows, context, **options):
     payload, labels = messages(prompt, rows, context)
-    changes = requests.ask(payload, purpose).get("changes")
+    changes = requests.ask(payload, purpose, **options).get("changes")
     if isinstance(changes, list):
         for item in changes:
             if isinstance(item, dict) and isinstance(item.get("sources"), list):
@@ -91,11 +92,11 @@ def sections(body, query):
     return sorted(dict.fromkeys(passages), key=score, reverse=True)
 
 
-def tune(requests, prompt, key, rows, body):
+def tune(requests, prompt, key, rows, body, *, recheck=None):
     kind, name = key
     label = f"{kind}/{name}"
     query = " ".join(r["data"] for r in rows if r["kind"] == "user")
-    original = encode({label: body})
+    original = encode({label: json.loads(body) if kind == "workflows" else body})
     for retry in (False, True):
         room = limit(requests, "tune", retry)
         context = original
@@ -128,8 +129,17 @@ def tune(requests, prompt, key, rows, body):
                     break
             if not visible:
                 raise CapacityError("required evidence does not fit")
+        options = {}
+        removal = re.search(r"(?i)\b(delete|remove|forget)\b", query)
+        if context != original or (kind == "skills" and not removal):
+            options["shape"] = "edits"
+            text = text.replace("body (full replacement)", "edits")
+        elif kind == "workflows" and not removal:
+            options["shape"] = "steps"
+        if recheck:
+            recheck()
         try:
-            result = ask(requests, "tune", text, rows, context)
+            result = ask(requests, "tune", text, rows, context, **options)
         except CapacityError as exc:
             if (
                 retry

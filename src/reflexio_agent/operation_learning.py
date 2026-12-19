@@ -8,7 +8,7 @@ import time
 
 from filelock import FileLock
 
-from reflexio_agent.components import digest, managed, propose, target
+from reflexio_agent.components import digest, managed, propose_locked, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
@@ -368,7 +368,7 @@ def stage(item, evidence, repeats, catalog):
         ):
             return None
         ids = [*sources, *(repeats[key]["prior"] for key in cited)]
-        return {"proposal": propose(kind, name, body, ids, expected=None, turn=time.time())}
+        return {"proposal": propose_locked(kind, name, body, ids, expected=None, turn=time.time())}
 
 
 def revise(item, evidence, previous):
@@ -393,6 +393,21 @@ def revise(item, evidence, previous):
     body = item["body"]
     if body is not None:
         body = validate_body(kind, body)
+        if kind == "workflows":
+            old, new = steps(previous), steps(body)
+            if json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True):
+                return None
+            if len(old) != len(new) or any(
+                not isinstance(before, dict)
+                or any(
+                    key not in after["expect"]
+                    or json.dumps(value, sort_keys=True)
+                    != json.dumps(after["expect"][key], sort_keys=True)
+                    for key, value in before["expect"].items()
+                )
+                for before, after in zip(old, new, strict=True)
+            ):
+                raise ValueError("A revision must retain the existing workflow checks")
         if body == previous:
             return None
     return _replacement(kind, name, body, item["sources"], revision)
@@ -405,9 +420,18 @@ def _replacement(kind, name, body, sources, revision):
         from reflexio_agent.components import revisions
 
         revisions.check(kind, name, target(kind, name).read_text())
+        generation = revisions.history(kind, name)[-1]["revision"]
         if any(
-            p["kind"] == kind and p["name"] == name and p["base"] == revision and p["body"] == body
+            p["kind"] == kind
+            and p["name"] == name
+            and p["base"] == revision
+            and p["body"] == body
+            and p.get("base_revision") == generation
             for p in pending()
         ):
             return None
-        return {"proposal": propose(kind, name, body, sources, expected=revision, turn=time.time())}
+        return {
+            "proposal": propose_locked(
+                kind, name, body, sources, expected=revision, turn=time.time()
+            )
+        }

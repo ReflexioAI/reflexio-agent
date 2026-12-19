@@ -175,7 +175,7 @@ def test_ineligible_or_disappearing_sources():
     with review_pool(a, [], time.time()), pytest.raises(CapacityError, match="another review"):
         review(b, req)
 
-    def respond(*_):
+    def respond(*_, **options):
         (a.path / "archived").touch()
         return dict(
             changes=[
@@ -319,7 +319,7 @@ def test_request_boundaries_and_finish_signals(monkeypatch):
 
     response("maximum context length exceeded", 400)
     with pytest.raises(CapacityError, match="input limit"):
-        req.ask(messages, "tune")
+        req.ask(messages, "tune", shape="edits")
     for reason in ("length", "content_filter", "stop"):
         data = dict(
             choices=[dict(delta=dict(content='{"changes":[]}'), finish_reason=reason)],
@@ -327,11 +327,225 @@ def test_request_boundaries_and_finish_signals(monkeypatch):
         )
         response("data: " + json.dumps(data) + "\ndata: [DONE]\n")
         if reason == "stop":
-            assert req.ask(messages, "tune") == dict(changes=[])
+            assert req.ask(messages, "tune", shape="edits") == dict(changes=[])
         else:
             with pytest.raises(CapacityError):
-                req.ask(messages, "tune")
+                req.ask(messages, "tune", shape="edits")
     payload = stream.call_args.kwargs["json"]
     assert payload["max_tokens"] == 1024 and payload["reasoning_effort"] == "none"
     assert "body" not in json.dumps(payload["response_format"])
     event.assert_any_call("usage", {"reasoning_tokens": 100})
+
+
+def test_queued_review_observes_newer_decision_without_future_messages():
+    install("skills", SKILL)
+    one, two = chat(), chat()
+    turn(one, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(two, "Next time fix garden-check for larger packets.")
+    before = two.events()
+    cutoff = time.time()
+    req = Mock(left=3)
+    req.ask.return_value = {"changes": []}
+    assert not review(two, req)
+    turn(two, "Next time fix garden-check again.")
+    for session, events in [(two, before), (one, one.events())]:
+        with review_pool(session, events, cutoff) as rows:
+            assert not extract(rows, req, Catalog.load(), offline=True)
+    req.ask.assert_called_once()
+    assert not review(one, req)
+    assert req.ask.call_count == 2
+
+
+@pytest.mark.parametrize("replacement", [{"count": True}, {"count": 1}, {"other": 2}])
+def test_tuner_cannot_weaken_workflow(replacement):
+    body = json.dumps(STEPS)
+    session = chat()
+    install("workflows", body)
+    used = turn(
+        session, "Run file check", ("workflow_used", dict(name=NAME, revision=digest(body)))
+    )
+    quote = "Please fix garden-check formatting."
+    feedback = turn(session, quote)
+    item = dict(
+        kind="workflows",
+        name=NAME,
+        quote=quote,
+        sources=[used["id"], feedback["id"]],
+        body=[STEPS[0], {**STEPS[1], "expect": replacement}],
+    )
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": [item]}
+    with pytest.raises(ValueError, match="no valid changes"):
+        review(session, req)
+    assert not any(e["kind"] == "tuning_checked" for e in session.events())
+    assert target("workflows", NAME).read_text() == body
+
+
+def test_only_visible_sources_can_authorize_an_edit():
+    session = chat()
+    install("memory", "Garden packets are blue.")
+    first = turn(session, "Please fix garden-check to green.")
+    for i in range(11):
+        turn(session, f"Now fix garden-check to red, v{i}. " + ("其他" * 180))
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {
+        "changes": [
+            dict(
+                kind="memory", name=NAME, sources=[first["id"]], quote=first["data"], body="Green."
+            )
+        ]
+    }
+    with pytest.raises(ValueError, match="Invalid tuning"):
+        review(session, req)
+    visible = req.ask.call_args.args[0][-1]["content"]
+    assert "red, v10" in visible and "green" not in visible
+
+
+def test_auxiliary_schema_and_early_stop(monkeypatch):
+    from reflexio_agent.models import _learning_format
+
+    for shape, field in [
+        (None, "body"),
+        ("edits", "edits"),
+        ("steps", "expect"),
+        ("review", "keep"),
+    ]:
+        assert field in json.dumps(_learning_format(shape))
+    messages = [dict(role="system", content="review")]
+    req = Requests(
+        dict(
+            context_window=4096,
+            provider="anthropic",
+            base_url="http://example.test",
+            otlp_endpoint="",
+            model="claude-sonnet-4",
+            calls=2,
+        ),
+        Mock(),
+        lambda: None,
+        secret="test",
+    )
+    data = 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n'
+    response = httpx.Response(200, request=httpx.Request("POST", "http://example.test"), text=data)
+    monkeypatch.setattr(httpx, "stream", Mock(return_value=nullcontext(response)))
+    with pytest.raises(CapacityError, match="max_tokens"):
+        req.ask(messages, "tune")
+
+
+def test_pre_catalog_proposal_and_restored_draft():
+    from reflexio_agent import operation_learning
+
+    path = install("tools", "ls")
+    first = propose("tools", NAME, "ls -a", ["source"])
+    for text in ("pwd", "ls"):
+        path.write_text(text)
+        Catalog.load()
+    with pytest.raises(ValueError, match="since proposal"):
+        apply(first)
+    draft = operation_learning._replacement("tools", NAME, "ls -a", ["source"], digest("ls"))
+    assert draft and draft["proposal"] != first
+    assert apply(draft["proposal"])["body"] == "ls -a"
+
+
+def test_history_damage_is_isolated_and_undo_survives_write_failure(monkeypatch):
+    from reflexio_agent.components import install_learned_skill, undo
+
+    path = install("skills", SKILL)
+    save_memory("fruit", "Apples", None)
+    Catalog.load()
+    original = revisions.observe
+
+    def fail_post_commit(kind, name, body, **options):
+        if body != SKILL:
+            raise OSError("disk unavailable")
+        return original(kind, name, body, **options)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(revisions, "observe", fail_post_commit)
+        change = install_learned_skill(
+            NAME, SKILL + "Check labels.", ["proof"], digest(SKILL), None, None
+        )
+    assert change and "Check labels" in path.read_text()
+    undo(change)
+    assert path.read_text() == SKILL
+    (revisions.directory() / "skills" / (NAME + ".json")).write_text("[{}]")
+    assert Catalog.load().entries == {("memory", "fruit"): "Apples"}
+
+
+def test_withdrawal_after_explicit_removal_and_oversized_original():
+    s = chat()
+    path = install("skills", SKILL)
+    req = Mock(left=2)
+    turn(s, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(s, "Please remove garden-check.")
+    turn(s, "Cancel that, leave it as it is.")
+    assert not review(s, req, True)
+    assert path.read_text() == SKILL
+    large = SKILL + "x" * 50000
+    path.write_text(large)
+    Catalog.load()
+    turn(s, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(large))))
+    turn(s, "Please fix garden-check.")
+    with pytest.raises(CapacityError, match="undo"):
+        review(s, req)
+    req.ask.assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["skills", "subagents"])
+def test_archived_evidence_never_resent(kind):
+    a, b = chat(), chat()
+    body = SKILL if kind == "skills" else "Check invoices."
+    install(kind, body)
+    used = turn(
+        a,
+        "Use garden-check",
+        (
+            "skill_used" if kind == "skills" else "specialist_used",
+            dict(name=NAME, revision=digest(body)),
+        ),
+    )
+    quote = "Please fix garden-check. Check labels twice."
+    feedback = turn(b, quote)
+
+    def archive(*_, **options):
+        (a.path / "archived").touch()
+        if kind == "skills":
+            raise CapacityError("provider input limit")
+        return dict(
+            changes=[
+                dict(
+                    kind=kind,
+                    name=NAME,
+                    quote=quote,
+                    sources=[used["id"], feedback["id"]],
+                    body=body + " Check twice.",
+                )
+            ]
+        )
+
+    req = Mock(left=2)
+    req.ask.side_effect = archive
+    with pytest.raises(ValueError, match="Invalid tuning"):
+        review(b, req)
+    req.ask.assert_called_once()
+
+
+def test_cursor_after_enabling_recall_and_cross_chat_correction(monkeypatch):
+    a, b = chat(), chat()
+    install("skills", SKILL)
+    turn(a, "Use garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    turn(a, "Next time fix garden-check.")
+    req = Mock(left=3)
+    req.event = lambda k, d: a.add("review", k, d)
+    req.ask.return_value = {"changes": []}
+    extract(a.events(), req, Catalog.load(), offline=True)
+    review(a, req)
+    req.ask.assert_called_once()
+    turn(b, "Next time fix garden-check for cold climates.")
+    review(a, req)
+    assert req.ask.call_count == 2
+    now = time.time() + 86500
+    monkeypatch.setattr(time, "time", lambda: now)
+    turn(b, "Please fix garden-check again, also for dry climates.")
+    review(a, req, True)
+    assert req.ask.call_count == 3

@@ -18,34 +18,45 @@ class InvalidProviderReply(ValueError):
     pass
 
 
-def _learning_format(edits_only):
-    # Constrain the envelope on local servers known to support schema decoding.
-    fields: dict = {key: {"type": "string"} for key in ("kind", "name", "quote")}
-    fields.update(
-        sources={"type": "array", "items": {"type": "string"}},
-        body={"type": ["string", "array", "null"]},
-        edits={
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"old": {"type": "string"}, "new": {"type": "string"}},
-                "required": ["old", "new"],
-            },
-        },
-    )
-    change = {
-        "type": "object",
-        "properties": fields,
-        "required": ["kind", "name", "sources", "quote"],
-    }
-    if edits_only:
-        fields.pop("body")
-        change["required"].append("edits")
-        change["additionalProperties"] = False
+def _learning_format(shape):
+    """Constrain local generation without trusting a syntactically valid answer."""
+    field = "changes"
+    item: dict = {"type": "integer"}
+    if shape == "review":
+        field = "keep"
+    else:
+        fields: dict = {key: {"type": "string"} for key in ("kind", "name", "quote")}
+        fields["sources"] = {"type": "array", "items": {"type": "string"}}
+        if shape == "edits":
+            fields["edits"] = {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"old": {"type": "string"}, "new": {"type": "string"}},
+                    "required": ["old", "new"],
+                },
+            }
+        elif shape == "steps":
+            fields["body"] = {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"code": {"type": "string"}, "expect": {"type": "object"}},
+                    "required": ["code", "expect"],
+                },
+            }
+        else:
+            fields["body"] = {"type": ["string", "null"]}
+        item = {
+            "type": "object",
+            "properties": fields,
+            "required": list(fields),
+            "additionalProperties": False,
+        }
     schema = {
         "type": "object",
-        "properties": {"changes": {"type": "array", "items": change}},
-        "required": ["changes"],
+        "properties": {field: {"type": "array", "items": item}},
+        "required": [field],
         "additionalProperties": False,
     }
     return {"type": "json_schema", "json_schema": {"name": "learning", "schema": schema}}
@@ -135,9 +146,9 @@ class Requests:
                 raise InvalidProviderReply("The title uses a different writing system.")
         return title
 
-    def ask(self, messages, purpose, *, model=None):
+    def ask(self, messages, purpose, *, model=None, shape=None):
         try:
-            return self._ask_once(messages, purpose, model=model)
+            return self._ask_once(messages, purpose, model=model, shape=shape)
         except InvalidProviderReply:
             if purpose != "chat" or not self.left:
                 raise
@@ -161,7 +172,7 @@ class Requests:
             model=model,
         )
 
-    def _ask_once(self, messages, purpose, *, model=None):
+    def _ask_once(self, messages, purpose, *, model=None, shape=None):
         from reflexio_agent.context.budget import LEARNING, Budget, CapacityError, check_request
 
         self.check()
@@ -258,9 +269,9 @@ class Requests:
             ):
                 if model.startswith("qwen3:"):
                     payload["reasoning_effort"] = "none"
-                if purpose in {"tune", "extract"}:
+                if purpose in {"tune", "extract", "capability_review"}:
                     payload["response_format"] = _learning_format(
-                        messages[0]["content"].startswith("Only exact excerpts")
+                        "review" if purpose == "capability_review" else shape
                     )
                     payload["temperature"] = 0
             check_request({**self.config, "model": model}, messages, purpose, payload, self.event)

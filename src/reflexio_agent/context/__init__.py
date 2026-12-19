@@ -98,7 +98,10 @@ class Catalog:
                     description = name
                 entries[kind, name] = body
                 descriptions[kind, name] = description
-        return cls(entries, descriptions, revisions.reconcile(entries, kinds))
+        lineage = revisions.reconcile(entries, kinds)
+        for key in entries.keys() - lineage.keys():
+            del entries[key], descriptions[key]
+        return cls(entries, descriptions, lineage)
 
     def searchable(self):
         """Index the name once, separately from the description and instructions."""
