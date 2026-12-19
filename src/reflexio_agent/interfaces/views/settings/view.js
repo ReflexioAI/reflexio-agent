@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, renderSchedules, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1503,27 +1503,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
       const list = el("#alertJobs");
       list.closest("section").hidden = !prefs.enabled && !jobs.length;
-      list.replaceChildren();
-      if (!jobs.length) list.append(node("p", localize("Nothing here yet.")));
-      for (const job of jobs) {
-        const row = node("div"), info = node("div");
-        row.className = "settings-row";
-        const status = job.failed ? localize("Check failed") :
-          job.enabled ? new Date(job.next).toLocaleString() : localize("Paused");
-        info.append(node("strong", job.repo || job.message), node("p", [localize(job.repeat || "hourly"), status].join(" · ")));
-        const toggle = node("button", localize(job.enabled ? "Pause" : "Enable"));
-        toggle.onclick = () => changeAlerts({action: "toggle", id: job.id});
-        const remove = node("button", localize("Remove"));
-        remove.onclick = async () => {
-          if (await showMessagePopup("Remove this schedule?", "Remove")) await changeAlerts({action: "remove", id: job.id});
-        };
-        const manage = node("details");
-        manage.className = "settings-disclosure";
-        manage.append(node("summary", localize("Manage schedule")), remove);
-        info.append(manage);
-        row.append(info, toggle);
-        list.append(row);
-      }
+      renderSchedules(list, jobs, changeAlerts);
     }
     async function changeAlerts(request = {action: "read"}) {
       el("#alertReconnect").hidden = true;

@@ -347,6 +347,15 @@ textarea { width: 100%; resize: none; min-height: 72px; max-height: 25dvh; overf
 footer, .compose-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 footer { margin-top: 4px; }
 footer { position: relative; }
+#chatAlerts { width: 26rem; padding: 0 20px 16px; overflow: auto; }
+#chatAlerts header { position: sticky; top: 0; padding: 14px 0 8px; background: var(--surface-elevated); }
+#chatAlerts :is(header, label, .settings-row) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#chatAlerts h2 { font-size: 1.15rem; margin: 0; }
+#chatAlerts :is(label, .settings-row) { border-top: 1px solid var(--divider); padding-block: 10px; min-height: 44px; }
+#chatAlerts .settings-row > div { min-width: 0; overflow-wrap: anywhere; }
+#chatAlerts :is(p,summary,[role=status]) { font-size: .875rem; color: var(--subtle); }
+#chatAlerts p { margin: 0 0 10px; }
+#chatAlerts summary { cursor: pointer; }
 #modelPicker { width: min(400px, calc(100vw - 32px)); padding: 20px; max-height: 90dvh; overflow: auto; }
 #modelPicker h2 { margin: 0 0 10px; font-size: 1.15rem; }
 #modelPicker select { max-width: 65%; }

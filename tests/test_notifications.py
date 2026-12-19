@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 
 from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.core.capabilities import Capabilities
+from reflexio_agent.core.sessions import Session
 from reflexio_agent.tools import notifications as alerts
 
 
@@ -54,6 +55,7 @@ def test_alert_policy(clock):
             call(action, kind="bad", id=sid)
     cap = Capabilities(notifications=True)
     assert 'tool":"notify' in build_system_prompt([], cap)
+    assert "/notifications" in build_system_prompt([], cap)
     assert 'tool":"notify' not in build_system_prompt([], cap.delegated())
 
 
@@ -183,6 +185,78 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
         clock.current += timedelta(hours=1)
     assert call("read")["jobs"][0]["failed"]
     assert not call("remove", id=job["id"])["jobs"]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+@pytest.mark.parametrize("launch_link", ["privacy"], indirect=True)
+def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    page = chat_page
+    job = alerts.execute(str(uuid4()), dict(op="watch", repo="org/test"))
+    draft = page.locator("#chat textarea")
+    draft.fill("/interface remove settings")
+    draft.press("Enter")
+    with page.expect_navigation():
+        page.get_by_role("button", name="Apply", exact=True).click()
+    expect(page.locator("#alertsNav")).to_have_count(0)
+    # A real watch receipt should offer the controls even if the reply omits the command.
+    session = Session(job["session"])
+    run = str(uuid4())
+    session.add(run, "user", "Watch org/test")
+    session.add(run, "tool_result", {"tool": "notify", "result": job})
+    session.add(run, "assistant", "Review your paused watch.")
+    session.add(run, "finished", "complete")
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    page.locator("article").get_by_role("button", name="Notifications").click()
+    expect(page.locator("#chatAlerts")).to_contain_text("org/test")
+    page.keyboard.press("Escape")
+    expect(page.locator("#chatAlerts")).to_be_hidden()
+    page.set_viewport_size({"width": 375, "height": 680})
+    draft.fill("/noti")
+    page.get_by_role("option", name="/notifications").click()
+    panel = page.locator("#chatAlerts")
+    master = panel.get_by_role("switch", name="Allow notifications")
+    reminders = panel.get_by_role("switch", name="Reminders and watches")
+    expect(master).to_be_checked()
+    master.uncheck()
+    expect(reminders).to_be_hidden()
+    expect(panel).to_contain_text("org/test")
+    master.check()
+    reminders.uncheck()
+    expect(master).to_be_enabled()
+    assert not call("read")["prefs"]["reminders"]
+    reminders.check()
+    expect(master).to_be_enabled()
+    # Another tab activated the watch while the dialog was open.
+    call("toggle", id=job["id"])
+    panel.get_by_role("button", name="Enable", exact=True).click()
+    pause = panel.get_by_role("button", name="Pause", exact=True)
+    expect(pause).to_be_visible()
+    assert call("read")["jobs"][0]["enabled"]
+    pause.click()
+    expect(panel.get_by_role("button", name="Enable")).to_be_visible()
+    assert not call("read")["jobs"][0]["enabled"]
+    panel.locator("summary").click()
+    remove = panel.get_by_role("button", name="Remove")
+    remove.click()
+    page.keyboard.press("Escape")
+    expect(remove).to_be_visible()
+    remove.click()
+    page.locator(".message-popup [value=accept]").click()
+    expect(panel).to_contain_text("Nothing here yet")
+    assert call("read")["jobs"] == []
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    page.route("**/notifications", lambda r: r.abort(), times=1)
+    draft.fill("/notifications")
+    page.locator("#chat button[type=submit]").click()
+    expect(panel.get_by_role("status")).to_contain_text("Could not load")
+    panel.get_by_role("button", name="Refresh").click()
+    expect(master).to_be_checked()
+    panel.get_by_role("button", name="Close").click()
+    expect(draft).to_have_value("")
 
 
 @pytest.mark.browser

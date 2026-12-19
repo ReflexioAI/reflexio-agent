@@ -225,6 +225,19 @@
     <form method="dialog"><label>Chat name<input required maxlength="100" autofocus></label>
     <div><button value="save" type="submit">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form>
   </dialog>
+  <dialog class="popup" id="chatAlerts" aria-labelledby="chatAlertsTitle" closedby="any">
+    <header><h2 id="chatAlertsTitle">Notifications</h2><form method="dialog"><button autofocus>Close</button></form></header>
+    <p>Keep Reflexio Desktop open or minimized to receive alerts.</p>
+    <div role="status"></div>
+    <button data-refresh hidden>Refresh</button>
+    <section hidden>
+      <label>Allow notifications<input class="settings-switch" type="checkbox" role="switch" name="enabled"></label>
+      <label>Your tasks<input class="settings-switch" type="checkbox" role="switch" name="tasks"></label>
+      <label>Reminders and watches<input class="settings-switch" type="checkbox" role="switch" name="reminders"></label>
+      <p>Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.</p>
+      <div data-jobs></div>
+    </section>
+  </dialog>
   <template id="messagePopup">
     <dialog class="popup message-popup" closedby="any"><p></p><form method="dialog"><button value="cancel">Cancel</button><button value="accept">Close</button></form></dialog>
   </template>
@@ -491,7 +504,9 @@
           if (!el("#attachment").hidden || !el("#voiceBar").hidden) {
             if (!await showMessagePopup("Switch chats and discard the current attachment or recording?", "Switch chats")) return;
           }
-          el("#alertsNav")?.click();
+          const nav = el("#alertsNav");
+          if (nav) nav.click();
+          else if (canManageAlerts) openChatAlerts();
           return;
         }
         if (session === id) {
@@ -979,6 +994,72 @@
       } catch {
         settingsView?.presenceError();
       } finally { checkingDevices = false; }
+    }
+    const canManageAlerts = local && features.alert_host;
+    function renderSchedules(list, jobs, changeAlerts) {
+      list.replaceChildren();
+      if (!jobs.length) list.append(node("p", localize("Nothing here yet.")));
+      for (const job of jobs) {
+        const row = node("div"), info = node("div");
+        row.className = "settings-row";
+        const status = !job.enabled ? localize("Paused") :
+          job.failed ? localize("Check failed") : new Date(job.next).toLocaleString();
+        info.append(node("strong", job.repo || job.message), node("p", [localize(job.repeat || "hourly"), status].join(" · ")));
+        const toggle = node("button", localize(job.enabled ? "Pause" : "Enable"));
+        toggle.onclick = () => changeAlerts({action: "toggle", id: job.id, active: !job.enabled});
+        const remove = node("button", localize("Remove"));
+        remove.onclick = async () => {
+          if (await showMessagePopup(localize("Remove this schedule?") + "\n" + (job.repo || job.message), localize("Remove"))) await changeAlerts({action: "remove", id: job.id});
+        };
+        const manage = node("details");
+        manage.className = "settings-disclosure";
+        manage.append(node("summary", localize("Manage schedule")), remove);
+        info.append(manage);
+        row.append(info, toggle);
+        list.append(row);
+      }
+    }
+    // Keep essential controls available without a provider or the optional Settings page.
+    function openChatAlerts() {
+      const dialog = el("#chatAlerts"), panel = dialog.querySelector("section");
+      const status = dialog.querySelector("[role=status]"), retry = dialog.querySelector("[data-refresh]");
+      if (!canManageAlerts || dialog.open) return;
+      let closed = false;
+      dialog.addEventListener("close", () => { closed = true; }, {once: true});
+      async function change(request = {action: "read"}) {
+        if (closed) return;
+        retry.hidden = true;
+        status.textContent = localize(request.action === "read" ? "Loading…" : "Saving preference…");
+        for (const control of panel.querySelectorAll("button,input")) control.disabled = true;
+        try {
+          const {prefs, jobs} = await post("/notifications", request);
+          if (closed) return;
+          for (const input of panel.querySelectorAll("input")) {
+            input.disabled = false;
+            input.checked = prefs[input.name];
+            input.parentElement.hidden = input.name !== "enabled" && !prefs.enabled;
+            input.onchange = () => change({action: "save", changes: {[input.name]: input.checked}});
+          }
+          renderSchedules(panel.querySelector("[data-jobs]"), jobs, change);
+          status.textContent = "";
+          panel.hidden = false;
+        } catch {
+          if (closed) return;
+          retry.hidden = false;
+          panel.hidden = true;
+          status.textContent = localize(request.action === "read" ?
+            "Could not load notification settings. Check that the service is running." : "Couldn’t save. Try again.");
+        }
+      }
+      panel.hidden = true;
+      retry.onclick = () => change();
+      dialog.showModal();
+      void change();
+    }
+    function submitChatAlerts() {
+      draft.value = "";
+      draft.dispatchEvent(new Event("input"));
+      openChatAlerts();
     }
     async function deliverAlerts(request) {
       const {alerts, prefs} = await post("/notifications", request);
@@ -1880,8 +1961,9 @@
       const undoneSkills = new Set(rows.filter(e => e.kind === "skill_undone").map(e => e.data));
       const finishedRuns = new Set(rows.filter(e => e.kind === "finished").map(e => e.run));
       const repliedRuns = new Set(rows.filter(e => e.kind === "assistant").map(e => e.run));
-      const drafts = new Map(), deliveries = new Map();
+      const drafts = new Map(), deliveries = new Map(), watches = new Set();
       for (const row of rows) {
+        if (row.kind === "tool_result" && row.data?.tool === "notify" && row.data.result?.repo) watches.add(row.run);
         if (row.kind === "tool_result" && row.data?.tool === "gmail" && row.data.result?.type === "gmail.draft") drafts.set(row.run, row);
         if (row.kind === "email_delivery") deliveries.set(row.data.event, row.data);
       }
@@ -2183,12 +2265,14 @@
         if (e.kind === "assistant" && typeof e.data === "string") {
           // Only a standalone paragraph is actionable. Code examples stay inert.
           latestPreview = previewSource(s) ?? latestPreview;
-          const proposal = Array.from(s.querySelectorAll(":scope > p"))
-            .find(p => !p.childElementCount && pageCommand.test(p.textContent.trim()))?.textContent.trim();
+          const proposal = canManageAlerts && watches.has(e.run) ? "/notifications" : Array.from(s.querySelectorAll(":scope > p"))
+            .find(p => !p.childElementCount && (pageCommand.test(p.textContent.trim()) ||
+              (canManageAlerts && p.textContent.trim() === "/notifications")))?.textContent.trim();
           if (local && proposal) {
-            const apply = node("button", proposal.slice(11));
+            const alerts = proposal === "/notifications";
+            const apply = node("button", alerts ? localize("Notifications") : proposal.slice(11));
             const source = latestPreview;
-            apply.onclick = () => runPageCommand(proposal, source);
+            apply.onclick = alerts ? openChatAlerts : () => runPageCommand(proposal, source);
             s.append(apply);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
@@ -2494,6 +2578,7 @@
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
+            if (command === "/notifications") { openChatAlerts(); return; }
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -2593,6 +2678,7 @@
       const view = chatView, target = id, selection = models.selection();
       if (sendingView === view || pendingPrompt || sendingDrafts.has(target)) return;
       const command = el("#chat form textarea").value.trim();
+      if (canManageAlerts && command === "/notifications") return submitChatAlerts();
       if (local && pageCommand.test(command)) return runPageCommand(command, previewSource(el("article")));
       if (models.command(draft.value)) { closeCommands(); return; }
       sendingView = view;
@@ -2829,6 +2915,7 @@
       ["/extract", "Extract memories from this conversation"],
       ["/tune", "Refine memories, skills and specialists"],
       ["/model", "Choose model"],
+      ...(canManageAlerts ? [["/notifications", "Notifications"]] : []),
       ["/candidates", "List proposed changes"],
       ["/library", "List installed components"],
       ["/show TARGET", "Read memory/NAME or inspect a proposal ID"],
@@ -2838,6 +2925,7 @@
     ];
     const commandDescription = el("#commandDescription");
     const commandIcons = {
+      "/notifications": "M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21h4",
       "/model": "M3 6h18M3 18h18M8 3v6m8 6v6",
       "/summarize": "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
       "/extract": "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
@@ -2886,6 +2974,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
+      if (option.dataset.command === "/notifications") return submitChatAlerts();
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
       draft.dispatchEvent(new Event("input"));
@@ -2991,7 +3080,7 @@
     const dashboardView = window.mountDashboard?.({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation });
     const taskView = window.mountTasks?.({ applyAccess, chatFind, compact, composer, draft, el, features, lineIcon, local, node, openOptions, palette, post, select, session, showChat });
     const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ renderSchedules, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, pickerPort, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;
