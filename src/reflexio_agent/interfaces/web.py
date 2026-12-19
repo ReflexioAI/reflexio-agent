@@ -363,6 +363,14 @@ def serve(
     themes = ("system", "light", "dark")
     root = home()
     preference = internal(root, "appearance")
+
+    def saved_theme():
+        try:
+            theme = preference.read_text()
+        except OSError:
+            return "system"
+        return theme if theme in themes else "system"
+
     owner_tls = None
     owner = None
     owner_origin = (
@@ -555,12 +563,6 @@ def serve(
                 desktop = self.local() and "Electron/" in self.headers.get("User-Agent", "")
                 if desktop and STAR_INVITATION_ENABLED and not prompt_after:
                     prompt_after = star_prompt_after(preference.parent)
-                try:
-                    theme = preference.read_text()
-                except FileNotFoundError:
-                    theme = "system"
-                if theme not in themes:
-                    theme = "system"
                 return self.reply(
                     200,
                     (
@@ -570,7 +572,7 @@ def serve(
                     )
                     .replace(b"{{conditions}}", profile_conditions)
                     .replace(b"{{countries}}", json.dumps(places.COUNTRIES).encode())
-                    .replace(b"{{theme}}", b"system" if self.remote else theme.encode())
+                    .replace(b"{{theme}}", b"system" if self.remote else saved_theme().encode())
                     .replace(b"{{pairing}}", b"browser")
                     .replace(
                         b"{{owner_script}}",
@@ -1787,7 +1789,13 @@ def serve(
                 return self.reply(200 if owner.disconnect(self.bearer()) else 401, {})
             if self.remote and self.path in {"/owner/begin", "/owner/finish"}:
                 try:
-                    result = owner.exchange(self.path, args, self.headers.get("User-Agent", ""))
+                    result: dict = owner.exchange(
+                        self.path, args, self.headers.get("User-Agent", "")
+                    )
+                    if self.path == "/owner/finish":
+                        result.update(
+                            tasks=personal_host, commands=host_commands, theme=saved_theme()
+                        )
                 except OSError:
                     return self.reply(503, {})
                 except Exception:
@@ -2205,6 +2213,7 @@ def serve(
         if awake:
             stack.callback(awake.close)
             awake.refresh()
+        remote_stack = stack.enter_context(ExitStack())
         try:
             if owner_origin:
                 from .owner import Owner, transport
@@ -2241,7 +2250,7 @@ def serve(
                         super().process_request(wrapped, client_address)
 
                 binding = os.environ.get("REFLEXIO_OWNER_BIND", "127.0.0.1")
-                listener = stack.enter_context(
+                listener = remote_stack.enter_context(
                     OwnerServer(
                         (binding, int(os.environ.get("REFLEXIO_OWNER_PORT", owner.port))),
                         OwnerHandler,
@@ -2251,14 +2260,15 @@ def serve(
                     from .owner_bridge import bridge
 
                     host, port_text = uplink.rsplit(":", 1)
-                    stack.enter_context(
+                    remote_stack.enter_context(
                         bridge(
                             Path(os.environ["REFLEXIO_OWNER_TLS"]), host, int(port_text), listener
                         )
                     )
                 threading.Thread(target=listener.serve_forever, daemon=True).start()
-                stack.callback(listener.shutdown)
+                remote_stack.callback(listener.shutdown)
         except (OSError, KeyError, ValueError, OverflowError):
+            remote_stack.close()
             # Local administration must survive a failed TLS renewal. Never
             # reactivate the old network-sharing preference on failure.
             owner = None

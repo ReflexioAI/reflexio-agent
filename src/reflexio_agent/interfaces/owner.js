@@ -47,6 +47,9 @@
     const session = await exchange("finish",{response,nonce,signature});
     sessionStorage.access = session.access;
     sessionStorage.reflexioConnection = session.connection;
+    sessionStorage.ownerTasks = session.tasks;
+    sessionStorage.ownerCommands = session.commands;
+    sessionStorage.ownerTheme = session.theme;
   }
   let renew;
   window.resumeOwner = () => renew ??= authorize("resume").finally(()=>{renew=null;});

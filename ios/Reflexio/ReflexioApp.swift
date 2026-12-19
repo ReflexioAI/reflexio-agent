@@ -67,6 +67,10 @@ struct Home: View {
 }
 
 struct Session: View {
+    @Environment(\.scenePhase) private var phase
+
+    private var hideSheet: Bool { connection.server == .owner && phase != .active }
+
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
 
@@ -169,7 +173,11 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure, connection: connection) }
+        .sheet(isPresented: $connection.permissions) {
+            PhonePermissions(secure: connection.server.secure, connection: connection)
+                .opacity(hideSheet ? 0 : 1)
+                .accessibilityHidden(hideSheet)
+        }
         .sheet(item: $connection.phoneAlert) { draft in
             NavigationStack {
                 PhoneAlerts(draft: draft)
@@ -179,8 +187,14 @@ struct Session: View {
                         }
                     }
             }
+            .opacity(hideSheet ? 0 : 1)
+            .accessibilityHidden(hideSheet)
         }
-        .sheet(isPresented: $connection.importing) { ImportSheet(connection: connection) }
+        .sheet(isPresented: $connection.importing) {
+            ImportSheet(connection: connection)
+                .opacity(hideSheet ? 0 : 1)
+                .accessibilityHidden(hideSheet)
+        }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {
             Button("Disconnect", role: .destructive, action: disconnect)

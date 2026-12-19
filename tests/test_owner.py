@@ -178,7 +178,7 @@ def test_owner_access(tmp_path, endpoint, route):
             user_agent="Mobile Safari (iPhone)",
         )
         page = client.new_page()
-        with service(tmp_path, origin) as link:
+        with service(tmp_path, origin, "--host-commands") as link:
             host = browser.new_page(ignore_https_errors=True)
             host.goto(link)
             host.locator("#sidebarSettings").click()
@@ -230,6 +230,9 @@ def test_owner_access(tmp_path, endpoint, route):
                     expect(tab.get_by_label("Message", exact=True)).to_be_visible()
                     tab.close()
             draft = page.get_by_label("Message", exact=True)
+            assert page.evaluate("hostCommandsEnabled && !canReviewCommands")
+            assert page.evaluate("features.task_host") == (sys.platform in {"darwin", "linux"})
+            page.evaluate("""async () => await post("/appearance", {theme:"dark"})""")
             draft.fill("Hello from my phone")
             page.get_by_role("button", name="Send", exact=True).click(timeout=8000)
             expect(
@@ -237,7 +240,7 @@ def test_owner_access(tmp_path, endpoint, route):
             ).to_be_visible()
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
-        with service(tmp_path, origin) as link:
+        with service(tmp_path, origin, "--host-commands") as link:
             assert page.evaluate('async()=> (await api("/models")).status') == 200
             page.close()
             page = client.new_page()
@@ -247,6 +250,7 @@ def test_owner_access(tmp_path, endpoint, route):
             expect(page.get_by_text("Offline demo: Hello from my phone", exact=True)).to_have_count(
                 1
             )
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
             token = page.evaluate("sessionStorage.access")
             host.goto(link)
             host.locator("#sidebarSettings").click()

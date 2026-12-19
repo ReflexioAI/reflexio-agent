@@ -857,6 +857,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     const pairedHint = "Match this code in Settings → Devices on the server. Check again after approval.";
     const shareNetwork = el("#shareNetwork"), networkStatus = el("#networkStatus");
     let ownerMode = false;
+    let renderedOwner = "";
     function renderOwner(state) {
       ownerMode = true;
       el("#externalService").hidden = el("#networkSharing").hidden = true;
@@ -866,9 +867,12 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
       el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
       const list = el("#ownerDevices");
-      list.hidden = false;
+      const snapshot = JSON.stringify(state);
+      if (snapshot === renderedOwner) return;
+      renderedOwner = snapshot;
+      const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
       list.replaceChildren();
-      const action = (name, detail, label, perform) => {
+      const action = (name, detail, label, perform, id) => {
         const row = node("div","");
         row.className = "settings-row";
         const info = node("div","");
@@ -885,6 +889,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         if (state.registered) {
           const menu = node("details");
           menu.className = "settings-disclosure";
+          menu.dataset.device = id;
+          menu.open = expanded.has(id);
           menu.append(node("summary", localize("Manage connection")),button);
           row.append(info,menu);
         } else row.append(info,button);
@@ -909,7 +915,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
           await loadSharing();
-        });
+        },device.id);
       }
       list.hidden = !list.childElementCount;
     }

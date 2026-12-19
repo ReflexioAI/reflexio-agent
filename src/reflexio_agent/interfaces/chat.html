@@ -321,8 +321,9 @@
         }
       };
     }
+    if (window.resumeOwner) document.documentElement.dataset.theme = sessionStorage.ownerTheme || "system";
     const features = {
-      task_host: "{{task_host}}" === "true", personal_access: "{{personal_access}}" === "true",
+      task_host: window.resumeOwner ? sessionStorage.ownerTasks === "true" : "{{task_host}}" === "true", personal_access: "{{personal_access}}" === "true",
       computer_use: "{{computer_use}}" === "true", mac_permissions: "{{mac_permissions}}" === "true",
       alert_host: "{{alert_host}}" === "true",
     };
@@ -533,6 +534,7 @@
         throw Object.assign(Error(detail.error || "Request failed: " + r.status), {status: r.status, detail});
       }
       const result = await r.json();
+      if (window.resumeOwner && path === "/appearance") sessionStorage.ownerTheme = result;
       const after = r.headers.get("X-Reflexio-Task-After");
       onAccepted?.(after === null ? null : Number(after));
       if (watch && after !== null) {
@@ -586,7 +588,7 @@
       }
     }
     const attachments = createAttachments();
-    const hostCommandsEnabled = "{{host_commands}}" === "true";
+    const hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
     const canReviewCommands = local && hostCommandsEnabled;
     const terminalPreference = () => {
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";

@@ -10,6 +10,7 @@ struct OwnerHome: View {
     @State private var unlocked = false
     @State private var message = ""
     @State private var clearing = false
+    @State private var disconnectFailed = false
     @AppStorage("ownerOpened") private var opened = false
 
     var body: some View {
@@ -29,6 +30,12 @@ struct OwnerHome: View {
                     }
                 }
             }
+        }
+        .alert("Couldn’t confirm disconnection", isPresented: $disconnectFailed) {
+            Button("Clear on this iPhone", role: .destructive, action: clearLocalData)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Clearing removes local sign-in data and drafts. If this iPhone is still listed on your Mac, disconnect it in Settings → Devices.")
         }
         .onChange(of: phase, initial: true) { _, current in
             if current == .background {
@@ -83,12 +90,13 @@ struct OwnerHome: View {
                 clearLocalData()
             } catch {
                 clearing = false
-                session.notice = String(localized: "Couldn’t disconnect. Try again online or remove this device from your Mac.")
+                disconnectFailed = true
             }
         }
     }
 
     private func clearLocalData() {
+        clearing = true
         session?.browser.stopLoading()
         session = nil
         unlocked = false
