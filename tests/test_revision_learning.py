@@ -974,3 +974,25 @@ def test_pre_upgrade_draft_after_observed_deletion(tmp_path):
     with pytest.raises(ValueError, match="since proposal"):
         apply(old)
     assert not list(operation_learning.pending(Catalog.load().lineage))
+
+
+@pytest.mark.parametrize("filler", ["花园", "👍", 'a"\n', "x"])
+def test_budget_for_long_corrections_in_small_context(filler):
+    from reflexio_agent.context.budget import tokens
+
+    session = chat()
+    install("skills", SKILL)
+    turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    correction = " 下次 garden-check 请检查日期。 "
+    turn(session, filler * 3000 + correction + filler * 3000)
+    req = Mock(left=2, config=dict(context_window=4096))
+    req.ask.return_value = {"changes": []}
+    review(session, req)
+    req.ask.assert_called_once()
+    payload = req.ask.call_args.args[0]
+    excerpt = json.loads(payload[1]["content"].split("\n")[0])[-1]["data"]
+    assert correction in excerpt
+    assert tokens(learning.encode(excerpt)) <= learning.limit(req, "tune") // 3
+    check_request(req.config, payload, "tune", {}, req.event)
+    review(session, req)
+    req.ask.assert_called_once()

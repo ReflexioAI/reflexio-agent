@@ -1,7 +1,6 @@
 """Tune existing revisions using feedback about their use across eligible conversations."""
 
 import json
-import re
 import time
 
 from reflexio_agent import memory, operation_learning
@@ -13,6 +12,7 @@ from reflexio_agent.learning_evidence import (
     FEEDBACK,
     complete,
     journals_for,
+    names,
     newer_feedback,
     recall_enabled,
     relevant,
@@ -76,24 +76,31 @@ def superseded(auto_session, checked):
 
 
 def _feedback(text, name, budget):
-    # Match the original text. An excerpt can split a word (e.g. fixture → fix).
-    named = re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text, re.I)
-    correction = FEEDBACK.search(text)
-    if tokens(text) <= budget:
+    if tokens(learning.encode(text)) <= budget:
         return text
-    if not named and not correction:
-        return text[:750] + " … " + text[-750:]
-    # Give both ends and each actual match a share of the same 1,500 characters.
-    points = sorted({0, len(text), *(m.start() for m in (named, correction) if m)})
-    width = 1500 // len(points)
-    ranges = []
-    for point in points:
-        start = min(max(point - width // 3, 0), len(text) - width)
-        if ranges and start <= ranges[-1][1]:
-            ranges[-1] = (ranges[-1][0], start + width)
+
+    # Locate matches before cutting words. Give the ends and the actual
+    # correction equal space, including JSON escapes and excerpt separators.
+    matches = (names(text, name), FEEDBACK.search(text))
+    points = sorted({0, len(text), *(m.start() for m in matches if m)})
+    best = ""
+    low, high = 1, min(len(text), 3 * budget)
+    while low <= high:
+        width = (low + high) // 2
+        ranges = []
+        for point in points:
+            start = min(max(point - width // 3, 0), len(text) - width)
+            if ranges and start <= ranges[-1][1]:
+                ranges[-1] = (ranges[-1][0], start + width)
+            else:
+                ranges.append((start, start + width))
+        excerpt = " … ".join(text[a:b] for a, b in ranges)
+        if tokens(learning.encode(excerpt)) <= budget:
+            best = excerpt
+            low = width + 1
         else:
-            ranges.append((start, start + width))
-    return " … ".join(text[a:b] for a, b in ranges)
+            high = width - 1
+    return best
 
 
 def _unreviewed(marker, previous, budget, review_keys):
