@@ -588,8 +588,14 @@
       }
     }
     const attachments = createAttachments();
-    const hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
+    let hostCommandsEnabled = window.resumeOwner ? sessionStorage.ownerCommands === "true" : "{{host_commands}}" === "true";
     const canReviewCommands = local && hostCommandsEnabled;
+    document.addEventListener("owner-renewed", () => {
+      hostCommandsEnabled = sessionStorage.ownerCommands === "true";
+      features.task_host = sessionStorage.ownerTasks === "true";
+      if (el("#openTasks")) el("#openTasks").hidden = !features.task_host;
+      document.documentElement.dataset.theme = sessionStorage.ownerTheme;
+    });
     const terminalPreference = () => {
       if (!hostCommandsEnabled || localStorage.terminalMode === "workspace") return "workspace";
       return canReviewCommands && localStorage.terminalMode === "review" ? "review" : "ask";

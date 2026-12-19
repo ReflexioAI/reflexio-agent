@@ -32,12 +32,15 @@ struct OwnerHome: View {
             }
         }
         .alert("Couldn’t confirm disconnection", isPresented: $disconnectFailed) {
-            Button("Clear on this iPhone", role: .destructive, action: clearLocalData)
+            Button("Clear on this iPhone", role: .destructive) {
+                if unlocked && phase == .active { clearLocalData() }
+            }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Clearing removes local sign-in data and drafts. If this iPhone is still listed on your Mac, disconnect it in Settings → Devices.")
         }
         .onChange(of: phase, initial: true) { _, current in
+            if current != .active { disconnectFailed = false }
             if current == .background {
                 session?.importing = false
                 session?.phoneAlert = nil
@@ -90,7 +93,7 @@ struct OwnerHome: View {
                 clearLocalData()
             } catch {
                 clearing = false
-                disconnectFailed = true
+                disconnectFailed = unlocked && phase == .active
             }
         }
     }

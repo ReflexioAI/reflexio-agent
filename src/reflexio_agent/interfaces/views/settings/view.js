@@ -125,6 +125,11 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           " " + localize("This preference is saved in this browser and applies to new messages and regenerated replies.");
     }
     terminalMode.disabled = !hostCommandsEnabled;
+    document.addEventListener("owner-renewed", () => {
+      hostCommandsEnabled = sessionStorage.ownerCommands === "true";
+      terminalMode.disabled = !hostCommandsEnabled;
+      refreshTerminalSetting();
+    });
     terminalMode.onchange = () => {
       localStorage.terminalMode = terminalMode.value;
       refreshTerminalSetting();
@@ -867,7 +872,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
       el("#deviceListHint").textContent = state.registered ? state.origin : localize("Create a passkey to connect from your other devices.");
       const list = el("#ownerDevices");
-      const snapshot = JSON.stringify(state);
+      const snapshot = JSON.stringify([state, document.documentElement.lang]);
       if (snapshot === renderedOwner) return;
       renderedOwner = snapshot;
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));

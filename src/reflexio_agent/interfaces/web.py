@@ -367,7 +367,7 @@ def serve(
     def saved_theme():
         try:
             theme = preference.read_text()
-        except OSError:
+        except (OSError, UnicodeError):
             return "system"
         return theme if theme in themes else "system"
 

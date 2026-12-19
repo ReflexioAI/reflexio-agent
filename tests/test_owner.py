@@ -240,8 +240,11 @@ def test_owner_access(tmp_path, endpoint, route):
             ).to_be_visible()
             draft.fill("Keep this unsent")
             page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
-        with service(tmp_path, origin, "--host-commands") as link:
+        with service(tmp_path, origin, "--no-host-commands") as link:
             assert page.evaluate('async()=> (await api("/models")).status') == 200
+            assert page.evaluate("!hostCommandsEnabled && !features.task_host")
+            expect(page.locator("#openTasks")).to_be_hidden()
+            expect(page.locator("#terminalMode")).to_be_disabled()
             page.close()
             page = client.new_page()
             page.goto(origin + "/owner")

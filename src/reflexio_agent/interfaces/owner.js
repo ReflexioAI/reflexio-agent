@@ -50,6 +50,7 @@
     sessionStorage.ownerTasks = session.tasks;
     sessionStorage.ownerCommands = session.commands;
     sessionStorage.ownerTheme = session.theme;
+    document.dispatchEvent(new Event("owner-renewed"));
   }
   let renew;
   window.resumeOwner = () => renew ??= authorize("resume").finally(()=>{renew=null;});
