@@ -717,6 +717,9 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     await open.onclick();
     if (!page.hidden && session.workspace) void edit(event.detail,"read");
   });
+  document.addEventListener("owner-renewed", () => {
+    el("#noteTasks").hidden = !current?.revision || !el("#openTasks") || el("#openTasks").hidden;
+  });
   el("#noteTasks").onclick=async()=>{
     const entry=current;
     const detail={text:selection || text.value,note:entry.path,source:entry.path};

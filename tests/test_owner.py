@@ -1,8 +1,10 @@
 """Real TLS listener and Chromium WebAuthn ceremonies with disposable credentials."""
 
+import http.client
 import os
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import time
@@ -255,6 +257,30 @@ def test_owner_access(tmp_path, endpoint, route):
             )
             assert page.evaluate("document.documentElement.dataset.theme") == "dark"
             token = page.evaluate("sessionStorage.access")
+            # A reused tunnel must use the current request's bearer, not the
+            # viewer resolved for an earlier GET on the same connection.
+            context = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+            context.check_hostname = False
+            authority = origin.removeprefix("https://")
+            conn = http.client.HTTPSConnection(
+                "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
+            )
+            headers = {"Host": authority, "Authorization": "Bearer " + token}
+            conn.request("GET", "/models", headers=headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+            assert conn.sock is not None
+            conn.request(
+                "POST",
+                "/owner/disconnect",
+                "{}",
+                {"Host": authority, "Origin": origin, "Content-Type": "application/json"},
+            )
+            response = conn.getresponse()
+            assert response.status == 401
+            response.read()
+            conn.close()
             host.goto(link)
             host.locator("#sidebarSettings").click()
             host.locator("#devicesNav").click()

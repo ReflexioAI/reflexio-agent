@@ -1052,6 +1052,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     let taskItems = [];
     openTasks.onclick = () => openTaskPage();
     async function openTaskPage() {
+      if (openTasks.hidden) return;
       showChat();
       chatFind.close();
       el("#chat").hidden = true;
@@ -2151,7 +2152,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       access, update, open: openTaskPage, hide: hideTasks,
       reset() { linkedRevision = ""; },
       clear() { sessionTasks.hidden = true; taskLinks.hidePopover(); },
-      items: () => [
+      items: () => openTasks.hidden ? [] : [
         ...taskItems.map(item => ({
           id: "task:" + item.id, section: "tasks", title: item.title, detail: item.content || item.due || "",
           keywords: [item.location, item.due, ...(item.tags || [])],

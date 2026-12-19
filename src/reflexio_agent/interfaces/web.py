@@ -453,6 +453,12 @@ def serve(
         ):
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(code)
+            if self.remote and (
+                self.close_connection
+                or "Transfer-Encoding" in self.headers
+                or "Content-Length" in self.headers
+            ):
+                self.send_header("Connection", "close")
             if unlocking:
                 self.send_header("X-Reflexio-Waiting", "unlock")
             if working is not None:
@@ -2230,6 +2236,21 @@ def serve(
 
                 class OwnerHandler(Handler):
                     remote = True
+                    # Reuse the tunnel for page assets. Keep idle connections
+                    # short because the relay has a bounded pool of slots.
+                    protocol_version = "HTTP/1.1"
+                    timeout = 3
+
+                    def handle_one_request(self):
+                        # A reused TLS connection does not authenticate a request.
+                        self.owner_viewer = self.owner_label = ""
+                        return super().handle_one_request()
+
+                    def do_POST(self):
+                        # Handlers may reject a request before consuming its body.
+                        self.close_connection = True
+                        self.connection.settimeout(60)
+                        return super().do_POST()
 
                     def handle(self):
                         # A browser can cancel a pending request as it navigates away.
