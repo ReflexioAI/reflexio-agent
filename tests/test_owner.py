@@ -1,0 +1,511 @@
+"""Real TLS listener and Chromium WebAuthn ceremonies with disposable credentials."""
+
+import http.client
+import os
+import shutil
+import socket
+import ssl
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+
+@contextmanager
+def service(folder, origin, *flags):
+    with subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "from reflexio_agent.cli import agent_main; agent_main()",
+            "service",
+            "start",
+            "--demo",
+            "--port",
+            "0",
+            *flags,
+        ],
+        env={
+            **os.environ,
+            "REFLEXIO_HOME": str(folder / "profile"),
+            "REFLEXIO_OWNER_ORIGIN": origin,
+            "REFLEXIO_OWNER_TLS": str(folder),
+        },
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as host:
+        try:
+            assert host.stdout
+            link = host.stdout.readline().split()[-1]
+            if "--local-only" not in flags:
+                assert (
+                    host.stdout.readline().strip() == f"Owner sign-in configured at {origin}/owner"
+                )
+            if os.getenv("REFLEXIO_OWNER_UPLINK"):
+                time.sleep(0.6)
+            yield link
+        finally:
+            host.terminate()
+
+
+@pytest.mark.integration
+def test_local_only_disables_owner_listener(tmp_path, endpoint, monkeypatch):
+    # No TLS files exist. Local-only must ignore both listener and uplink.
+    monkeypatch.setenv("REFLEXIO_OWNER_UPLINK", "127.0.0.1:1")
+    with service(tmp_path, endpoint, "--local-only") as link:
+        assert link.startswith("http://127.0.0.1:")
+        import httpx
+
+        origin, token = link.split("#")
+        with httpx.Client(
+            base_url=origin, headers={"Authorization": "Bearer " + token}, trust_env=False
+        ) as client:
+            assert "owner" not in client.get("/sharing").json()
+
+
+def authenticate(page, credential=None):
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    auth = cdp.send(
+        "WebAuthn.addVirtualAuthenticator",
+        {
+            "options": {
+                "protocol": "ctap2",
+                "transport": "internal",
+                "hasResidentKey": True,
+                "hasUserVerification": True,
+                "isUserVerified": True,
+                "automaticPresenceSimulation": True,
+            }
+        },
+    )
+    if credential:
+        cdp.send("WebAuthn.addCredential", {**auth, "credential": credential})
+    return lambda: cdp.send("WebAuthn.getCredentials", auth)["credentials"][0]
+
+
+@pytest.fixture(params=["direct", "relay"])
+def route(request, tmp_path, monkeypatch, endpoint):
+    monkeypatch.delenv("REFLEXIO_OWNER_BIND", raising=False)
+    if request.param == "direct":
+        monkeypatch.delenv("REFLEXIO_OWNER_UPLINK", raising=False)
+        monkeypatch.delenv("REFLEXIO_OWNER_PORT", raising=False)
+        yield None
+        return
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+    monkeypatch.setenv("REFLEXIO_OWNER_UPLINK", "127.0.0.1:" + port)
+    monkeypatch.setenv("REFLEXIO_OWNER_PORT", "0")
+    for name in ["admission", "uplink-ca"]:
+        subprocess.run(
+            [
+                "openssl",
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-keyout",
+                name + "-key.pem",
+                "-out",
+                name + ".pem",
+                "-subj",
+                "/CN=Test",
+                "-addext",
+                "subjectAltName=IP:127.0.0.1",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            check=True,
+        )
+    edge = tmp_path / "edge"
+    edge.mkdir()
+    for src, dst in [
+        ("uplink-ca-key", "key"),
+        ("uplink-ca", "cert"),
+        ("admission", "admission-ca"),
+    ]:
+        shutil.copyfile(tmp_path / (src + ".pem"), edge / (dst + ".pem"))
+    with subprocess.Popen(
+        ["node", "cloud/apps/relay/owner.cjs"],
+        env={
+            **os.environ,
+            "OWNER_TLS": str(edge),
+            "OWNER_UPLINK": port,
+            "OWNER_PORT": endpoint.rsplit(":", 1)[1],
+        },
+    ) as proc:
+        try:
+            yield proc
+        finally:
+            proc.terminate()
+
+
+@pytest.fixture
+def endpoint(monkeypatch):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+    return "https://relay.example.test:" + port
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_access(tmp_path, endpoint, route):
+    origin = endpoint
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-keyout",
+            "key.pem",
+            "-out",
+            "cert.pem",
+            "-subj",
+            "/CN=relay.example.test",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        check=True,
+    )
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
+        )
+        client = browser.new_context(
+            ignore_https_errors=True,
+            viewport={"width": 390, "height": 844},
+            user_agent="Mobile Safari (iPhone)",
+        )
+        page = client.new_page()
+        with service(tmp_path, origin, "--host-commands") as link:
+            host = browser.new_page(ignore_https_errors=True)
+            host.goto(link)
+            host.locator("#sidebarSettings").click()
+            host.locator("#devicesNav").click()
+            with host.expect_popup(timeout=5000) as popup:
+                host.get_by_text("Create passkey", exact=True).click(timeout=5000)
+            setup = popup.value
+            # A second local setup attempt supersedes the first, even if the
+            # previous tab remains open. A ticket must never stay in history.
+            expect(setup).to_have_url(origin + "/owner")
+            fresh = host.evaluate('async () => (await post("/owner/setup", {})).url')
+            setup.locator("#unlock").click()
+            expect(setup.get_by_role("status")).to_contain_text("start setup again")
+            setup.goto("about:blank")
+            setup.goto(fresh)
+            expect(setup).to_have_url(origin + "/owner")
+            read = authenticate(setup)
+            setup.locator("#unlock").click()
+            expect(setup).to_have_url(origin + "/")
+            credential = read()
+            authenticate(page, credential)
+            page.goto(origin + "/owner")
+            page.get_by_text("Connect with passkey").click(timeout=5000)
+            expect(page).to_have_url(origin + "/")
+            page.wait_for_function("() => { try { return workspace } catch { return false } }")
+            assert page.evaluate('async()=> (await api("/devices")).status') == 403
+            assert page.evaluate('async()=> (await api("/models")).status') == 200
+            for path in ["/owner/setup", "/pair", "/local-start", "/device-access", "/sharing"]:
+                assert (
+                    page.evaluate(
+                        """async path => (await api(path, {
+                    method:"POST",headers:{"Content-Type":"application/json"},body:"{}"
+                })).status""",
+                        path,
+                    )
+                    == 403
+                )
+            if route is not None:
+                # Three simultaneous page loads use more than the 12 idle
+                # uplinks. All assets and workspace bootstrap must survive.
+                tabs = [client.new_page() for _ in range(3)]
+                for tab in tabs:
+                    tab.goto(origin + "/owner", wait_until="commit")
+                for tab in tabs:
+                    expect(tab).to_have_url(origin + "/", timeout=15000)
+                    tab.wait_for_function(
+                        "() => { try { return workspace } catch { return false } }"
+                    )
+                    expect(tab.get_by_label("Message", exact=True)).to_be_visible()
+                    tab.close()
+            draft = page.get_by_label("Message", exact=True)
+            assert page.evaluate("hostCommandsEnabled && !canReviewCommands")
+            assert page.evaluate("features.task_host") == (sys.platform in {"darwin", "linux"})
+            page.evaluate("""async () => await post("/appearance", {theme:"dark"})""")
+            draft.fill("Hello from my phone")
+            page.get_by_role("button", name="Send", exact=True).click(timeout=8000)
+            expect(
+                page.get_by_text("Offline demo: Hello from my phone", exact=True)
+            ).to_be_visible()
+            for command in ["/apply example", "/undo example"]:
+                assert (
+                    page.evaluate(
+                        """async text => (await api("/send", {
+                    method:"POST",headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({id: session.id, text})
+                })).status""",
+                        command,
+                    )
+                    == 403
+                )
+            draft.fill("Keep this unsent")
+            page.wait_for_function("Object.values(localStorage).includes('Keep this unsent')")
+        with service(tmp_path, origin, "--no-host-commands") as link:
+            assert page.evaluate('async()=> (await api("/models")).status') == 200
+            assert page.evaluate("!hostCommandsEnabled && !features.task_host")
+            expect(page.locator("#openTasks")).to_be_hidden()
+            expect(page.locator("#terminalMode")).to_be_disabled()
+            page.close()
+            page = client.new_page()
+            page.goto(origin + "/owner")
+            expect(page).to_have_url(origin + "/")
+            expect(page.get_by_label("Message", exact=True)).to_have_value("Keep this unsent")
+            expect(page.get_by_text("Offline demo: Hello from my phone", exact=True)).to_have_count(
+                1
+            )
+            assert page.evaluate("document.documentElement.dataset.theme") == "dark"
+            token = page.evaluate("sessionStorage.access")
+            host.goto(link)
+            host.locator("#sidebarSettings").click()
+            host.locator("#devicesNav").click()
+            rows = host.locator("#ownerDevices button")
+            expect(rows).to_have_count(2)
+            host.locator("#ownerDevices summary").last.click()
+            rows.last.click()
+            expect(rows).to_have_count(1)
+            # Polling can independently navigate the revoked tab to sign-in.
+            # Check the bearer outside that tab and reconnect in a new one.
+            page.close()
+            page = client.new_page()
+            page.goto(origin + "/owner")
+            expect(page.locator("#unlock")).to_have_text("Connect with passkey", timeout=12000)
+            rejected = page.evaluate(
+                """async token => (await fetch("/models",{
+                    headers:{Authorization:"Bearer "+token}
+                })).status""",
+                token,
+            )
+            assert rejected == 401
+            setup.goto(origin + "/owner")
+            expect(setup).to_have_url(origin + "/")
+            setup.wait_for_function("typeof api === 'function'")
+            # A reused tunnel must use the current request's bearer, not the
+            # viewer resolved for an earlier GET on the same connection.
+            context = ssl.create_default_context(cafile=str(tmp_path / "cert.pem"))
+            context.check_hostname = False
+            authority = origin.removeprefix("https://")
+            conn = http.client.HTTPSConnection(
+                "127.0.0.1", int(authority.split(":")[1]), context=context, timeout=5
+            )
+            token = setup.evaluate("sessionStorage.access")
+            alternate = browser.new_page(ignore_https_errors=True)
+            alternate.goto(origin + "/owner")
+            authenticate(alternate, credential)
+            alternate.locator("#unlock").click()
+            expect(alternate).to_have_url(origin + "/")
+            second_token = alternate.evaluate("sessionStorage.access")
+            alternate.close()
+            headers = {"Host": authority, "Authorization": "Bearer " + token}
+            conn.request("GET", "/models", headers=headers)
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+            assert conn.sock is not None
+            conn.request(
+                "POST",
+                "/owner/disconnect",
+                "{}",
+                {
+                    **headers,
+                    "Authorization": "Bearer " + second_token,
+                    "Origin": origin,
+                    "Content-Type": "application/json",
+                },
+            )
+            response = conn.getresponse()
+            assert response.status == 200
+            response.read()
+            conn.close()
+            setup.close()
+            # Cancelling the platform prompt leaves sign-in available and never
+            # revives the previous token.
+            page.evaluate("""() => {
+                navigator.credentials.get = async () => {
+                    throw new DOMException("Cancelled", "NotAllowedError");
+                };
+            }""")
+            page.locator("#unlock").click()
+            expect(page.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            expect(page.locator("#unlock")).to_be_enabled()
+            assert not page.evaluate("sessionStorage.access")
+            retry = browser.new_page(ignore_https_errors=True, locale="en-US")
+            retry.add_init_script("""
+                const realOpen = indexedDB.open.bind(indexedDB);
+                window.opens = 0;
+                indexedDB.open = (...args) => {
+                    if (++window.opens === 1) throw new DOMException("Storage unavailable");
+                    return realOpen(...args);
+                };
+                navigator.credentials.get = async () => {
+                    throw new DOMException("Cancelled", "NotAllowedError");
+                };
+            """)
+            retry.goto(origin + "/owner")
+            expect(retry.get_by_role("status")).to_contain_text("Check your connection")
+            retry.locator("#unlock").click()
+            expect(retry.get_by_role("status")).to_contain_text("Couldn’t sign in")
+            assert retry.evaluate("window.opens") == 2
+            retry.close()
+            busy = browser.new_page(ignore_https_errors=True, locale="es-ES")
+            busy.route("**/owner/begin", lambda route: route.fulfill(status=503, body="{}"))
+            busy.goto(origin + "/owner")
+            expect(busy.get_by_role("status")).to_contain_text("Comprueba tu conexión")
+            expect(busy.locator("#unlock")).to_have_text("Conectar con clave de acceso")
+            busy.close()
+            expired = client.new_page()
+            expired.goto(origin + "/owner#expired")
+            expired.locator("#unlock").click()
+            expect(expired.get_by_role("status")).to_contain_text("start setup again")
+        browser.close()
+
+
+@pytest.mark.unit
+def test_owner_rejections_and_replay(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from fido2.utils import websafe_encode
+
+    from reflexio_agent.interfaces.devices import DevicePresence
+    from reflexio_agent.interfaces.owner import Owner
+
+    devices = DevicePresence()
+    with pytest.raises(ValueError):
+        Owner(tmp_path / "owner.json", "http://insecure.example", devices)
+    owner = Owner(tmp_path / "owner.json", "https://example.test:443", devices)
+    assert owner.origin == "https://example.test"
+    key = ec.generate_private_key(ec.SECP256R1()).public_key()
+    args = {"key": websafe_encode(key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))}
+    for mode in ("create", "resume", "sign", "unknown"):
+        with pytest.raises(ValueError):
+            owner.begin(dict(args, mode=mode))
+    url = owner.setup()["url"]
+    request = dict(args, mode="create", ticket=url.split("#")[1])
+    nonce = owner.begin(request)["nonce"]
+    with pytest.raises(ValueError):
+        owner.begin(request)
+    with pytest.raises(ValueError):
+        owner.finish({"nonce": nonce, "signature": ""}, "")
+    with pytest.raises(KeyError):
+        owner.finish({"nonce": nonce, "signature": ""}, "")
+    owner.save(credential="test")
+    with pytest.raises(ValueError):
+        owner.setup()
+    with pytest.raises(ValueError):
+        Owner(tmp_path / "owner.json", "https://other.example", devices)
+    viewer, connection = devices.owner_session()
+    assert not devices.computer_grant("https", connection, viewer)
+    owner.save(devices={"example": {"name": "Test", "seen": 1}})
+    owner.viewers["example"] = viewer, connection
+    devices.phone_push(connection, "ab" * 32)
+    owner.sessions["old"] = ("example", 0)
+    owner.sessions["new"] = ("example", time.monotonic() + 900)
+    assert not owner.active("old")
+    assert owner.active("new") == (viewer, "EXAMPLE")
+    assert devices.paired("https", viewer)
+    assert devices.phone_push(connection) == "ab" * 32
+    owner.remove("example")
+    assert not owner.active("new")
+    assert not devices.paired("https", viewer)
+    assert not devices.phone_push(connection)
+    viewer, connection = devices.owner_session(computer=True)
+    assert devices.computer_grant("https", connection, viewer)
+    devices.forget_owner(viewer)
+    assert not devices.computer_grant("https", connection, viewer)
+    owner.pending = {str(i): (time.monotonic() + 10, "sign") for i in range(96)}
+    with pytest.raises(BlockingIOError):
+        owner.begin(dict(args, mode="sign"))
+    import hashlib
+
+    identity = hashlib.sha256(
+        key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    ).hexdigest()
+    owner.save(devices={identity: {"name": "Test", "seen": 1}})
+    assert owner.begin(dict(args, mode="resume"))["nonce"]
+    with pytest.raises(ValueError):
+        Owner(tmp_path / "ip.json", "https://127.0.0.1", devices)
+    owner.file.write_text("[]")
+    with pytest.raises(ValueError):
+        Owner(owner.file, owner.origin, devices)
+
+
+@pytest.mark.integration
+def test_reset_only_removes_owner_record(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from filelock import FileLock
+
+    from reflexio_agent.configuration.storage import internal
+    from reflexio_agent.interfaces.owner import reset_access
+
+    record = internal(tmp_path, "appearance").parent / "owner.json"
+    note = tmp_path / "notes.md"
+    note.write_text("keep")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    with pytest.raises(SystemExit, match="terminal"):
+        reset_access(tmp_path)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    real = type(record).is_file
+    monkeypatch.setattr(type(record), "is_file", lambda p: str(p) == "/usr/bin/sudo" or real(p))
+    with pytest.raises(SystemExit, match="not configured"):
+        reset_access(tmp_path)
+    record.write_text("{}")
+    with FileLock(internal(tmp_path, "service.lock")), pytest.raises(SystemExit, match="Stop"):
+        reset_access(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt: "no")
+    with pytest.raises(SystemExit, match="Cancelled"):
+        reset_access(tmp_path)
+    monkeypatch.setattr("builtins.input", lambda prompt: "RESET")
+    monkeypatch.setattr(subprocess, "run", lambda args: SimpleNamespace(returncode=1))
+    with pytest.raises(SystemExit, match="authentication failed"):
+        reset_access(tmp_path)
+    assert record.exists()
+    monkeypatch.setattr(subprocess, "run", lambda args: SimpleNamespace(returncode=0))
+    reset_access(tmp_path)
+    assert not record.exists()
+    assert note.read_text() == "keep"
+
+
+@pytest.mark.unit
+def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
+    import asyncio
+
+    from reflexio_agent.interfaces import owner_bridge
+
+    waits = []
+
+    async def unavailable(*args, **kwargs):
+        raise OSError
+
+    async def pause(delay):
+        waits.append(delay)
+        if len(waits) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(asyncio, "open_connection", unavailable)
+    monkeypatch.setattr(asyncio, "sleep", pause)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(owner_bridge.slot("localhost", 0, None, None))
+    assert waits == [1, 2, 4]

@@ -4,6 +4,24 @@ The service owns conversations, permissions and running work. Desktop, web
 and iPhone clients connect to it. Terminal chat can run independently against
 the same profile. A cross-process lock allows one active run per conversation.
 
+## Local ownership and remote access
+
+**The user owns the server. The server owns the trust. The cloud only helps
+devices find and reach each other.**
+
+An owner who can administer the host must be able to use the agent locally
+and restore remote access without a cloud account. Keep the owner credential
+registry, device keys (public halves), revocations and permission decisions on
+the host. A relay, a machine name, a matching IP or a remembered client label
+cannot grant access. Never forward an external connection to the host admin
+listener. Verify the intended server and encrypt traffic to it end to end.
+
+Ordinary updates preserve trust. Resetting remote access invalidates remote
+credentials and sessions, leaving personal data and tool restrictions intact.
+Treat recovery from loss of the host and its data as a separate backup problem.
+Revisit the single-owner assumption before adding shared accounts or guests.
+See the [implementation and verification plan](owner-access.md).
+
 ## Extend an existing capability first
 
 1. Find the record that owns the fact or action. List, Calendar, Board and

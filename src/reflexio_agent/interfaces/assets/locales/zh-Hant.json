@@ -1,6 +1,12 @@
 {
   "label": "繁體中文（台灣）",
   "messages": {
+    "Connecting…": "正在連線…",
+    "Create passkey": "建立通行密鑰",
+    "Connect with passkey": "使用通行密鑰連線",
+    "Open Devices on the host to start setup again.": "在主機上打開「裝置」，重新開始設定。",
+    "Couldn’t sign in. Try your Reflexio passkey again.": "無法登入。請使用 Reflexio 通行密鑰再試一次。",
+    "Check your connection and try again.": "請檢查網路連線後再試一次。",
     "Listening…": "正在聆聽…",
     "End voice": "結束語音",
     "Microphone unavailable. Check your audio input and try again.": "麥克風無法使用。請檢查音訊輸入並重試。",

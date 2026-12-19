@@ -1,0 +1,86 @@
+/* global setupLanguage, localize */
+// The browser retains a non-exportable key. Server sessions live only in the tab.
+(() => {
+  const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+  async function keys() {
+    const db = await new Promise((resolve,reject) => {
+      const open = indexedDB.open("reflexio-owner",1);
+      open.onupgradeneeded = () => open.result.createObjectStore("device");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    });
+    const algorithm = {name:"ECDSA",namedCurve:"P-256"};
+    const fresh = await crypto.subtle.generateKey(algorithm,false,["sign","verify"]);
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction("device","readwrite");
+      const store = tx.objectStore("device");
+      const query = store.get("key");
+      query.onsuccess = () => { if (!query.result) store.add(fresh,"key"); };
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => resolve(query.result || fresh);
+      db.close();
+    });
+  }
+  async function exchange(path, data) {
+    const response = await fetch("/owner/"+path, {method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(data),signal:AbortSignal.timeout(12000),redirect:"error"});
+    if (response.status === 403) throw Error("Access unavailable");
+    if (!response.ok) throw Error("Service unavailable");
+    return response.json();
+  }
+  let pair;
+  async function authorize(mode,ticket) {
+    pair ??= keys().catch(error => { pair = null; throw error; });
+    const {publicKey,privateKey} = await pair;
+    const key = encode(await crypto.subtle.exportKey("raw",publicKey));
+    const options = await exchange("begin",{key,mode,ticket});
+    let response;
+    if (mode === "create") {
+      response = await navigator.credentials.create({publicKey:
+        PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey)});
+    } else if (mode === "sign") {
+      response = await navigator.credentials.get({publicKey:
+        PublicKeyCredential.parseRequestOptionsFromJSON(options.publicKey)});
+    }
+    const nonce = options.nonce;
+    const message = new TextEncoder().encode("Reflexio device v1 "+location.origin+" "+nonce);
+    const signature = encode(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},privateKey,message));
+    const session = await exchange("finish",{response,nonce,signature});
+    sessionStorage.access = session.access;
+    sessionStorage.reflexioConnection = session.connection;
+    sessionStorage.ownerTasks = session.tasks;
+    sessionStorage.ownerCommands = session.commands;
+    sessionStorage.ownerTheme = session.theme;
+    document.dispatchEvent(new Event("owner-renewed"));
+  }
+  let renew;
+  window.resumeOwner = () => renew ??= authorize("resume").finally(()=>{renew=null;});
+  const button = document.getElementById("unlock");
+  if (!button) return;
+  setupLanguage();
+  const ticket = location.hash.slice(1);
+  history.replaceState(null,"",location.pathname);
+  const notice = document.querySelector('[role="status"]');
+  async function start(mode) {
+    button.disabled = true;
+    notice.textContent = "";
+    try {
+      await authorize(mode,ticket);
+      location.replace("/");
+    } catch (error) {
+      if (error.message==="Service unavailable") notice.textContent = localize("Check your connection and try again.");
+      else if (mode==="create") notice.textContent = localize("Open Devices on the host to start setup again.");
+      else if (mode==="sign") notice.textContent = localize("Couldn’t sign in. Try your Reflexio passkey again.");
+      else if (error.message !== "Access unavailable") notice.textContent = localize("Check your connection and try again.");
+      button.disabled = false;
+      button.textContent = localize("Connect with passkey");
+      button.onclick = () => start("sign");
+    }
+  }
+  if (ticket) {
+    button.textContent = localize("Create passkey");
+    button.disabled = false;
+    button.onclick = () => start("create");
+  } else void start("resume");
+})();

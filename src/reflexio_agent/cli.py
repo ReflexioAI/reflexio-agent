@@ -100,7 +100,14 @@ def agent_main():
     interface.add_argument("operation", choices=("list", "remove", "restore", "save"))
     interface.add_argument("page", nargs="?")
     interface.add_argument("document", nargs="?", type=Path)
+    modes.add_parser("reset-remote-access", help="Remove this host's passkey and remote devices")
     a = p.parse_args(sys.argv[1:] or ["chat"])
+    if a.mode == "reset-remote-access":
+        from reflexio_agent.interfaces.owner import reset_access
+
+        reset_access(home())
+        print("Remote access reset. Start the service and create a new passkey in Devices.")
+        return
     if a.mode == "interface":
         from reflexio_agent.interfaces import pages
 

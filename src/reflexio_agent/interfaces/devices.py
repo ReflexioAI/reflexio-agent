@@ -71,6 +71,21 @@ class DevicePresence:
             self.pairs[scheme, bearer] = hashlib.sha256(bearer.encode()).hexdigest()
         return bearer
 
+    def owner_session(self, *, computer=False):
+        # Dedicated registry for the owner listener. Never grant host administration.
+        bearer = self.pair("https")
+        key = secrets.token_urlsafe(32)
+        with self.lock:
+            self.owners["https", key] = bearer
+            self.grants["https", key] = (secrets.token_hex(6).upper(), Access.WORKSPACE)
+            if computer:
+                self.computers[key] = object()
+        return bearer, key
+
+    def forget_owner(self, bearer):
+        with self.lock:
+            self._forget("https", bearer)
+
     def paired(self, scheme, bearer):
         with self.lock:
             return (scheme, bearer) in self.pairs

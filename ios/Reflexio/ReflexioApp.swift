@@ -4,7 +4,13 @@ import SwiftUI
 struct ReflexioApp: App {
     @UIApplicationDelegateAdaptor(PhonePush.self) var push
     var body: some Scene {
-        WindowGroup { Home() }
+        WindowGroup {
+#if OWNER_ACCESS
+            OwnerHome()
+#else
+            Home()
+#endif
+        }
     }
 }
 
@@ -61,6 +67,10 @@ struct Home: View {
 }
 
 struct Session: View {
+    @Environment(\.scenePhase) private var phase
+
+    private var hideSheet: Bool { connection.server == .owner && phase != .active }
+
     @ObservedObject var connection: Connection
     let disconnect: () -> Void
 
@@ -78,19 +88,29 @@ struct Session: View {
                     Label("Couldn’t connect", systemImage: "wifi.exclamationmark")
                 } description: {
                     VStack(spacing: 12) {
-                        Text(failure)
-                        Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.")
+                        if connection.server == .owner {
+                            Text("Check your internet connection and make sure Reflexio is running on your computer.")
+                        } else {
+                            Text(failure)
+                            Text("Use the same Wi-Fi on both devices. Check that Reflexio is running on your computer and Local Network is on in iPhone Settings.")
+                        }
                         serverLabel
                     }
                 } actions: {
                     VStack(spacing: 4) {
-                        Button("Back to QR setup", action: disconnect).buttonStyle(.borderedProminent)
-                        Button {
-                            if let settings = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(settings)
+                        if connection.server == .owner {
+                            Button("Try again") { connection.resumeOwner() }.buttonStyle(.borderedProminent)
+                        } else {
+                            Button("Back to QR setup", action: disconnect).buttonStyle(.borderedProminent)
+                        }
+                        if connection.server != .owner {
+                            Button {
+                                if let settings = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(settings)
+                                }
+                            } label: {
+                                Text("Open iPhone Settings").frame(minHeight: 44)
                             }
-                        } label: {
-                            Text("Open iPhone Settings").frame(minHeight: 44)
                         }
                     }
                     .controlSize(.large)
@@ -113,11 +133,15 @@ struct Session: View {
                                 }
                             } description: {
                                 VStack(spacing: 12) {
-                                    Text("Make sure your iPhone and computer are on the same Wi-Fi network.")
+                                    if connection.server == .owner {
+                                        Text("Checking your connection…")
+                                    } else {
+                                        Text("Make sure your iPhone and computer are on the same Wi-Fi network.")
+                                    }
                                     serverLabel
                                 }
                             } actions: {
-                                Button("Cancel", action: disconnect)
+                                Button("Cancel", action: connection.server == .owner ? connection.cancelOwnerConnection : disconnect)
                                     .buttonStyle(.bordered)
                                     .controlSize(.large)
                             }
@@ -130,7 +154,7 @@ struct Session: View {
         .toolbar(connection.ready || connection.loading || connection.failure != nil ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button(action: disconnect) { Label("Back to QR setup", systemImage: "xmark") }
+                Button(action: disconnect) { Label("Disconnect", systemImage: "xmark") }
             }
             ToolbarItem(placement: .principal) {
                 Button { connection.notice = connection.server.url.absoluteString } label: {
@@ -149,7 +173,11 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .sheet(isPresented: $connection.permissions) { PhonePermissions(secure: connection.server.secure, connection: connection) }
+        .sheet(isPresented: $connection.permissions) {
+            PhonePermissions(secure: connection.server.secure, connection: connection)
+                .opacity(hideSheet ? 0 : 1)
+                .accessibilityHidden(hideSheet)
+        }
         .sheet(item: $connection.phoneAlert) { draft in
             NavigationStack {
                 PhoneAlerts(draft: draft)
@@ -159,8 +187,14 @@ struct Session: View {
                         }
                     }
             }
+            .opacity(hideSheet ? 0 : 1)
+            .accessibilityHidden(hideSheet)
         }
-        .sheet(isPresented: $connection.importing) { ImportSheet(connection: connection) }
+        .sheet(isPresented: $connection.importing) {
+            ImportSheet(connection: connection)
+                .opacity(hideSheet ? 0 : 1)
+                .accessibilityHidden(hideSheet)
+        }
         .confirmationDialog("Disconnect and discard unsent drafts?", isPresented: $connection.confirmDisconnect,
                             titleVisibility: .visible) {
             Button("Disconnect", role: .destructive, action: disconnect)

@@ -338,6 +338,7 @@ function setupProfile(el, api, post, showProfile, available) {
       button.setAttribute("aria-pressed", String(button.dataset.theme === document.documentElement.dataset.theme));
     }
   }
+  document.addEventListener("owner-renewed", markTheme);
   for (const button of themes) {
     button.onclick = async () => {
       for (const item of themes) item.disabled = true;
