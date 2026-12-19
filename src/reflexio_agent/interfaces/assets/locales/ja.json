@@ -832,7 +832,6 @@
     "Notify while viewing the conversation": "会話を表示中も通知",
     "Send test notification": "テスト通知を送信",
     "Ask in chat to schedule reminders or watch public GitHub pull requests. Enable a watch here to check GitHub hourly.": "チャットでリマインダーや GitHub の公開プルリクエストの監視を依頼できます。ここで監視を有効にすると毎時確認します。",
-    "Recent notifications": "最近の通知",
     "Nothing here yet.": "まだありません。",
     "Manage schedule": "スケジュールの管理",
     "Remove this schedule?": "このスケジュールを削除しますか？",

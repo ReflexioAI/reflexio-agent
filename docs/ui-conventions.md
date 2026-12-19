@@ -104,6 +104,9 @@ See the [chat](images/iphone-chat.png) and [sidebar](images/iphone-sidebar.png).
 
 ## Settings
 
+- Use Settings for preferences and ongoing controls such as pausing a reminder.
+  Keep activity history in the views where people act on it. A retry button
+  belongs in the error state and disappears after recovery.
 - Map valid combinations before adding a setting. Use a single choice for
   linked states, such as Off, Nearby city, or City and weather. Preserve
   existing preferences and separate consent for sharing or permissions.
