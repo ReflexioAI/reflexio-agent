@@ -47,6 +47,27 @@ def local(tmp_path, monkeypatch):
 
 
 @pytest.mark.evaluation
+def test_extraction_cannot_copy_an_answer_as_a_user_fact(local):
+    question = {"id": "u", "kind": "user", "data": "Count files. My garden inventory uses CSV."}
+    reply = {"id": "a", "kind": "assistant", "data": "There are 0 files."}
+    requests = Mock()
+    requests.ask.return_value = {
+        "changes": [
+            change("memory", "count", reply["data"] + "\n\n", "u"),
+            change("memory", "garden", "My garden inventory uses CSV.", "u"),
+        ]
+    }
+    assert extract([question, reply], requests, Catalog.load()) == [
+        {"memory": "garden", "removed": False}
+    ]
+    assert not target("memory", "count").exists()
+    # Repeating a fact verbatim in a reply does not invalidate the user's own words.
+    reply["data"] = "My garden inventory uses CSV."
+    requests.ask.return_value = {"changes": [change("memory", "garden", reply["data"], "u")]}
+    assert not extract([question, reply], requests, Catalog.load())
+
+
+@pytest.mark.evaluation
 def test_learning_filters_unsupported_changes_and_skips_replays(local):
     events = [
         {"id": "u", "kind": "user", "data": "Use CSV, metric units, and count twice every time."},

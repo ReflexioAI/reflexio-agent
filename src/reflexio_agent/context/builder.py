@@ -9,6 +9,10 @@ import httpx
 from reflexio_agent.context.budget import Budget, cost, tokens
 from reflexio_agent.context.compact import History, Results, encode
 
+RESOURCE = re.compile(
+    r"^(skills|tools|workflows|subagents)(?:/|: )([a-z0-9-]{1,64})(?=[:( ])", re.M
+)
+
 
 @dataclass
 class Background:
@@ -170,11 +174,7 @@ class Builder:
                 set(refs) | {k for k in self.results.items if not k.startswith(("r", "a"))}
             ),
             catalog=re.findall(r"^(?:skills|memory)/[a-z0-9-]{1,64}(?=:)", knowledge, re.M),
-            discovery=re.findall(
-                r"^(?:skills|tools|workflows|subagents)/[a-z0-9-]{1,64}(?=[:( ])",
-                resources,
-                re.M,
-            ),
+            discovery=[f"{kind}/{name}" for kind, name in RESOURCE.findall(resources)],
             retry=retry,
         )
         return payload, report

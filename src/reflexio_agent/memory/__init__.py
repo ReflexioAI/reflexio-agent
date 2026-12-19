@@ -29,6 +29,15 @@ def save_change(name, body, sources, evidence, existing):
         r"(?im)^\s*(?:(?:next time|from now on)\b|下次|以后请)", body
     ):
         raise ValueError("Behavior instructions belong in skills")
+    # Small models sometimes echo an answer (such as a file count) as a new
+    # memory while citing the question. Only the user's own words can support it.
+    if isinstance(body, str) and (fact := body.strip()):
+        copied = any(
+            e["kind"] == "assistant" and isinstance(e["data"], str) and e["data"].strip() == fact
+            for e in evidence.values()
+        )
+        if copied and not any(fact in evidence[source]["data"] for source in sources):
+            return None
     name = canonical_name(name)
     key = ("memory", name)
     previous = existing.get(key)

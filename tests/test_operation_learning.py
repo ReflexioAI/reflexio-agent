@@ -102,6 +102,24 @@ def test_repeat_gate_is_ordered_and_private():
     assert examples == {"a": {"code": "result=12"}}
 
 
+def test_reuse_exact_script_before_asking_for_another_operation():
+    path = target("tools", "count-csv")
+    path.parent.mkdir(parents=True)
+    path.write_text("wc -l b.csv\n")
+    _, matched = sample()
+    _, req = learn(repeats={"r1": matched["r1"]})
+    assert [call.args[1] for call in req.ask.call_args_list] == ["extract"]
+    assert path.read_text() == "wc -l b.csv\n"
+    # A matching retrieval fingerprint alone cannot settle equivalence.
+    for example in [{"script": "wc -l a.csv"}, {"code": "result = 1"}, {"tested": "temp"}]:
+        assert not ops.covered({"r1": example}, Catalog.load())
+    # A sequence can still justify a workflow, even with both tools installed.
+    other = target("tools", "sort-csv")
+    other.parent.mkdir()
+    other.write_text("sort b.csv")
+    assert not ops.covered(matched, Catalog.load())
+
+
 def test_automatic_draft_review_reuse_and_undo():
     draft = candidate()
     (item,), req = learn(draft)
@@ -209,11 +227,13 @@ def test_budgeted_discovery_hides_code_and_keeps_late_matches():
     }
     temp = {"convert": {"parameters": ["from", "to"], "script": "private command"}}
     full = reusable.context(items, temp, "anything")
-    assert "tools/count-files()" in full and "workflows/yearly-export()" in full
+    assert "tools: count-files()" in full and "workflows: yearly-export()" in full
     assert "convert(from, to) (tested in chat)" in full
     assert "private" not in full and "previous" not in full and "wc -l" not in full
     items.update({("tools", f"item-{i}"): "# unrelated\npwd" for i in range(240)})
-    assert reusable.context(items, temp, "yearly exports", budget=90) == "workflows/yearly-export()"
+    assert (
+        reusable.context(items, temp, "yearly exports", budget=90) == "workflows: yearly-export()"
+    )
     assert reusable.context(items, temp, "CSV", budget=4) == ""
     assert reusable.discover(items, temp, "yearly-export")[0]["call"] == "workflow"
     assert "workflows/yearly-export" in ops.context(Catalog(items, {}), "export")
