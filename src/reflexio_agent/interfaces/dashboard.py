@@ -323,7 +323,8 @@ def _delete_component(kind, identity):
             raise ValueError("Unknown item.")
         tracked = kind in FILES and path == target(kind, name)
         if tracked:
-            revisions.observe(kind, name, path.read_text())
+            # An explicit deletion remains available when the index is damaged.
+            revisions.published(kind, name, path.read_text())
         shutil.rmtree(folder)
         if tracked:
             revisions.published(kind, name, None, origin="manual")

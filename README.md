@@ -52,12 +52,14 @@ On Mac, use [Companion](docs/chat.md#mac-companion) for voice control.
 
 ## Update an installation
 
-**Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
-Review the release before downloading. Finish any running tasks before
-restarting. The CLI installation is independent of the Mac app.
+Finish running tasks, quit older clients and stop the service. [Back up the
+entire profile](docs/configuration.md#profile-storage) before upgrading.
 
-**Source checkout** · Stop the service and [back up the profile](docs/configuration.md#profile-storage).
-From the original checkout, run
+**Installed Mac app** · Choose **Reflexio Agent → Check for Updates**.
+Review the release before downloading. The CLI installation is independent
+of the Mac app.
+
+**Source checkout** · From the original checkout, run
 
 ```sh
 git fetch origin

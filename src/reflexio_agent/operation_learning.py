@@ -8,7 +8,7 @@ import time
 
 from filelock import FileLock
 
-from reflexio_agent.components import digest, managed, propose_locked, revisions, target
+from reflexio_agent.components import digest, propose_locked, revisions, target
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.context import Catalog
@@ -404,7 +404,20 @@ def revise(item, evidence, previous):
     body = item["body"]
     if body is not None:
         body = validate_body(kind, body)
-        if kind == "workflows":
+        if body == previous:
+            return None
+    return _replacement(kind, name, body, item["sources"], revision)
+
+
+def _replacement(kind, name, body, sources, revision):
+    with FileLock(internal(home(), "changes.lock")):
+        path = target(kind, name)
+        previous = path.read_text() if path.is_file() else None
+        if previous is None or digest(previous) != revision:
+            raise ValueError("Revision changed")
+        revisions.check(kind, name, previous)
+        # Both extraction and tuning must retain existing workflow assertions.
+        if kind == "workflows" and body is not None:
             old, new = steps(previous), steps(body)
             if json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True):
                 return None
@@ -419,16 +432,6 @@ def revise(item, evidence, previous):
                 for before, after in zip(old, new, strict=True)
             ):
                 raise ValueError("A revision must retain the existing workflow checks")
-        if body == previous:
-            return None
-    return _replacement(kind, name, body, item["sources"], revision)
-
-
-def _replacement(kind, name, body, sources, revision):
-    with FileLock(internal(home(), "changes.lock")):
-        if not managed(kind, name, revision) or digest(target(kind, name).read_text()) != revision:
-            raise ValueError("Revision changed")
-        revisions.check(kind, name, target(kind, name).read_text())
         generation = revisions.history(kind, name)[-1]["revision"]
         if any(
             p["kind"] == kind

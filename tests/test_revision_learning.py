@@ -428,7 +428,7 @@ def test_auxiliary_schema_and_early_stop(monkeypatch):
     data = 'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}\n'
     response = httpx.Response(200, request=httpx.Request("POST", "http://example.test"), text=data)
     monkeypatch.setattr(httpx, "stream", Mock(return_value=nullcontext(response)))
-    with pytest.raises(CapacityError, match="max_tokens"):
+    with pytest.raises(CapacityError, match="generation limit"):
         req.ask(messages, "tune")
 
 
@@ -996,3 +996,84 @@ def test_budget_for_long_corrections_in_small_context(filler):
     check_request(req.config, payload, "tune", {}, req.event)
     review(session, req)
     req.ask.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "reason", ["max_tokens", "model_context_window_exceeded", "max_output_tokens"]
+)
+def test_interrupted_extraction_retries_once_at_lower_budget(reason, monkeypatch):
+    req = Requests(
+        dict(
+            context_window=4096,
+            provider="anthropic",
+            base_url="http://example.test",
+            otlp_endpoint="",
+            model="claude-sonnet-4",
+            calls=3,
+        ),
+        Mock(),
+        lambda: None,
+        secret="test",
+    )
+    stop = (
+        {"type": "response.incomplete", "response": {"incomplete_details": {"reason": reason}}}
+        if reason == "max_output_tokens"
+        else {"type": "message_delta", "delta": {"stop_reason": reason}}
+    )
+
+    def stream(*args, **kwargs):
+        return nullcontext(
+            httpx.Response(
+                200,
+                request=httpx.Request("POST", "http://example.test"),
+                text="data: " + json.dumps(stop) + "\n",
+            )
+        )
+
+    send = Mock(side_effect=stream)
+    monkeypatch.setattr(httpx, "stream", send)
+    with pytest.raises(CapacityError, match="generation limit|provider input limit"):
+        learning.extract(
+            req, "Review", [{"kind": "user", "id": "e1", "data": "My pets"}], "", {}, "", []
+        )
+    assert send.call_count == 2
+    assert "single strongest change" in str(send.call_args.kwargs["json"])
+
+
+def test_review_index_failure_preserves_notice_and_undo(monkeypatch):
+    from reflexio_agent import learning_evidence
+    from reflexio_agent.components import undo
+
+    session = chat()
+    path = install("skills", SKILL)
+    use = turn(session, "Run garden-check", ("skill_used", dict(name=NAME, revision=digest(SKILL))))
+    feedback = turn(session, "Please fix garden-check. Check dates.")
+    change = dict(
+        kind="skills",
+        name=NAME,
+        sources=[use["id"], feedback["id"]],
+        quote=feedback["data"],
+        body=SKILL + "Check dates.\n",
+    )
+    req = Mock(left=2)
+    req.ask.return_value = {"changes": [change]}
+    monkeypatch.setattr(
+        learning_evidence, "_replace_text", Mock(side_effect=OSError("index unavailable"))
+    )
+    (result,) = review(session, req)
+    assert session.events()[-1]["kind"] == "learning_warning"
+    assert path.read_text() == change["body"]
+    undo(result["change"])
+    assert path.read_text() == SKILL
+
+
+def test_dashboard_explicit_deletion_with_corrupt_history():
+    from reflexio_agent.interfaces.dashboard import delete
+
+    path = install("skills", SKILL)
+    Catalog.load()
+    index = revisions.directory() / "skills" / (NAME + ".json")
+    index.write_text("[{}]")
+    result = delete("skills", ["installed/" + NAME])
+    assert not path.exists() and not result["skipped"]
+    assert index.read_text() == "[{}]"

@@ -215,11 +215,19 @@ def complete(requests, checked):
     checked.pop("watch", None)
     ids = checked.pop("visible", ())
     if journals and "generation" in checked:
-        completed = reviewed(checked).union(ids)
-        _replace_text(
-            _index(checked),
-            json.dumps(dict(generation=checked["generation"], events=sorted(completed))),
-        )
+        try:
+            completed = reviewed(checked).union(ids)
+            _replace_text(
+                _index(checked),
+                json.dumps(dict(generation=checked["generation"], events=sorted(completed))),
+            )
+        except (OSError, ValueError):
+            # A component may already be committed. Preserve its result and undo ID.
+            requests.event(
+                "learning_warning",
+                "Could not save review progress. Feedback may be reviewed again.",
+            )
+            return
     requests.event("tuning_checked", checked)
 
 

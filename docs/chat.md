@@ -439,12 +439,13 @@ or implement multi-recipient, scheduled or automatic sending.
 
 ## Mac Companion
 
-On the Mac running the service, start voice chat in a new or current
-conversation. Allow microphone access first. A pause can submit speech.
+On the Mac running the service, allow microphone access. Select **Companion**
+or press **⌘⇧J** for the current conversation. Press **⌘⇧K** for a new voice
+chat. A pause can submit speech.
 Click the message box to switch to typing. Ending voice stops listening
 and playback. Use Stop to interrupt work already in progress.
 
-Floating chat lets you type or dictate without sharing a window.
+Open **Search → Floating chat** to type or dictate without sharing a window.
 Send a cropped selection for a single question. For ongoing context,
 choose a specific window and confirm its title before sharing.
 

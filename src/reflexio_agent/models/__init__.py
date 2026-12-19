@@ -340,11 +340,15 @@ class Requests:
                         continue
                     if purpose in LEARNING:
                         stop = data.get("delta", {}).get("stop_reason") if claude else None
-                        if (
-                            stop in {"max_tokens", "model_context_window_exceeded"}
-                            or data.get("type") == "response.incomplete"
-                        ):
-                            raise CapacityError(stop or "incomplete generation")
+                        if stop == "max_tokens":
+                            raise CapacityError("generation limit")
+                        if stop == "model_context_window_exceeded":
+                            raise CapacityError("provider input limit")
+                        if data.get("type") == "response.incomplete":
+                            details = data.get("response", {}).get("incomplete_details") or {}
+                            if details.get("reason") == "max_output_tokens":
+                                raise CapacityError("generation limit")
+                            raise CapacityError("incomplete generation")
                     if claude:
                         delta, usage = anthropic.chunk(data)
                         content += delta
