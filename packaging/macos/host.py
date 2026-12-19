@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+from pathlib import Path
 
 import httpx
 
@@ -51,6 +52,18 @@ def main():
     if running():
         client()
         return
+
+    # The packaged app has no terminal environment on a normal Finder launch.
+    # Require an explicit per-profile opt-in. Keep TLS keys outside the profile.
+    marker = internal(home(), "service.url").parent / "owner-relay"
+    if marker.is_file() and not os.environ.get("REFLEXIO_OWNER_ORIGIN"):
+        tls = Path.home() / "Library/Application Support/Reflexio/OwnerRelay"
+        os.environ.update(
+            REFLEXIO_OWNER_TLS=str(tls),
+            REFLEXIO_OWNER_ORIGIN="https://relay.reflexio.ai:9443",
+            REFLEXIO_OWNER_UPLINK="relay.reflexio.ai:9444",
+            REFLEXIO_OWNER_PORT="0",
+        )
 
     from reflexio_agent.interfaces.web import serve
 

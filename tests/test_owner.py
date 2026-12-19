@@ -216,6 +216,19 @@ def test_owner_access(tmp_path, endpoint, route):
                     )
                     == 403
                 )
+            if route is not None:
+                # Three simultaneous page loads use more than the 12 idle
+                # uplinks. All assets and workspace bootstrap must survive.
+                tabs = [client.new_page() for _ in range(3)]
+                for tab in tabs:
+                    tab.goto(origin + "/owner", wait_until="commit")
+                for tab in tabs:
+                    expect(tab).to_have_url(origin + "/", timeout=15000)
+                    tab.wait_for_function(
+                        "() => { try { return workspace } catch { return false } }"
+                    )
+                    expect(tab.get_by_label("Message", exact=True)).to_be_visible()
+                    tab.close()
             draft = page.get_by_label("Message", exact=True)
             draft.fill("Hello from my phone")
             page.get_by_role("button", name="Send", exact=True).click(timeout=8000)

@@ -8,6 +8,30 @@ const path = require("node:path");
 function gateway(directory) {
   const read = name => fs.readFileSync(path.join(directory, name + ".pem"));
   const idle = new Set();
+  // A single page load can consume several slots before the host replenishes
+  // its pool. Keep pending TLS streams paused, bounded by maxConnections.
+  const waiting = new Map();
+  function match() {
+    while (waiting.size && idle.size) {
+      const host = idle.values().next().value;
+      idle.delete(host);
+      if (host.destroyed) continue;
+      const [client, timer] = waiting.entries().next().value;
+      waiting.delete(client);
+      clearTimeout(timer);
+      if (client.destroyed) {
+        idle.add(host);
+        continue;
+      }
+      host.once("close", () => client.destroy());
+      client.once("close", () => host.destroy());
+      client.setTimeout(120000, () => client.destroy());
+      host.setTimeout(120000);
+      host.write("C");
+      host.pipe(client);
+      client.pipe(host);
+    }
+  }
   const hosts = tls.createServer({
     key: read("key"), cert: read("cert"), ca: read("admission-ca"),
     requestCert: true, rejectUnauthorized: true, minVersion: "TLSv1.3",
@@ -19,19 +43,17 @@ function gateway(directory) {
     host.setKeepAlive(true, 15000);
     idle.add(host);
     host.write("R");
+    match();
   });
-  const clients = net.createServer(client => {
+  const clients = net.createServer({pauseOnConnect: true}, client => {
     client.on("error", () => client.destroy());
-    const host = idle.values().next().value;
-    if (!host) return client.destroy();
-    idle.delete(host);
-    host.once("close", () => client.destroy());
-    client.once("close", () => host.destroy());
-    client.setTimeout(120000, () => client.destroy());
-    host.setTimeout(120000);
-    host.write("C");
-    host.pipe(client);
-    client.pipe(host);
+    const timer = setTimeout(() => client.destroy(), 5000);
+    waiting.set(client, timer);
+    client.once("close", () => {
+      clearTimeout(timer);
+      waiting.delete(client);
+    });
+    match();
   });
   hosts.maxConnections = 48;
   clients.maxConnections = 32;

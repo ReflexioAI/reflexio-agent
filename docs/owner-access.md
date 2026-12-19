@@ -77,6 +77,16 @@ test certificates. For an integration environment use the following layout.
   host's registration and device list. Delete obsolete passkeys separately
   in the credential provider. Register again from Devices.
 
+## Packaged Mac opt-in
+
+For a provisioned single Mac, install the five host TLS files above under
+`~/Library/Application Support/Reflexio/OwnerRelay` with access restricted
+to the owner. Create an empty `.internal/state/owner-relay` file in the
+intended profile and relaunch the app. This requests the dedicated endpoint
+through the outbound uplink. Remove the marker and relaunch to return to the
+previous sharing preference. Keep separate profiles for testing. Never copy
+a demo profile's owner.json to a personal workspace.
+
 ## Release boundaries
 
 One dedicated origin serves one host. Browser clients rely on control of DNS,

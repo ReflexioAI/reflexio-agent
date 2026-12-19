@@ -173,7 +173,11 @@ class Owner:
         elif mode == "sign":
             if "credential" not in self.record:
                 raise ValueError
-            options, state = self.fido.authenticate_begin(user_verification=uv)
+            # Only offer the current host credential, even if the owner has
+            # another passkey for this domain from an old or demo profile.
+            options, state = self.fido.authenticate_begin(
+                [AttestedCredentialData(decode(self.record["credential"]))], user_verification=uv
+            )
         elif mode == "resume" and identity in self.record["devices"]:
             options = {}
         else:
@@ -208,7 +212,7 @@ class Owner:
             changes["credential"] = encode(credential)
         elif mode == "sign":
             response = AuthenticationResponse.from_dict(args["response"])
-            if response.response.user_handle != bytes.fromhex(self.record["id"]):
+            if response.response.user_handle not in (None, bytes.fromhex(self.record["id"])):
                 raise ValueError
             self.fido.authenticate_complete(
                 state, [AttestedCredentialData(decode(self.record["credential"]))], response
