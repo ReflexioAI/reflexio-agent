@@ -244,6 +244,19 @@ def test_distinct_facts_survive_duplicates_before_the_search_cutoff():
     assert c.facts(hits).count("Invoice paid.") == 1
 
 
+def test_duplicate_fact_preserves_stemmed_file_names():
+    from unittest.mock import Mock
+
+    from reflexio_agent.context.search import match_catalog
+
+    entries = {("memory", name): "Use the blue form." for name in ("archive", "corrected")}
+    c = Catalog(entries, {})
+    query = "correction"
+    assert (
+        c.facts(match_catalog(c, Mock(demo=True), query)) == "memory/corrected: Use the blue form."
+    )
+
+
 def test_multiline_facts_cannot_be_split_or_supply_another_diagnostic_id():
     from reflexio_agent.context.builder import lines_that_fit
 

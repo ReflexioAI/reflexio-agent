@@ -122,7 +122,7 @@ class Catalog:
         return fit((f"{k}/{n}: {snippet}" for k, n, snippet in matches), 6000)
 
     @staticmethod
-    def select(entries, query, *, expansion="", semantic=(), limit=20, rules=()):
+    def select(entries, query, *, expansion="", semantic=(), limit=20, rules=(), preview=False):
         """Rank within each kind, then lend unused places to the other kinds.
 
         Source prefixes distinguish e.g. saved and temporary tools. Explicit names
@@ -136,12 +136,15 @@ class Catalog:
         def public_name(key):
             return key[0].rsplit("/", 1)[-1] + "/" + key[1]
 
+        rules = set(rules)
         groups = defaultdict(dict)
         direct = {}
         for key, body in entries.items():
             kind, name = key
             group = kind.rsplit("/", 1)[-1]
             if kind == "skills" and name in rules:
+                if preview:
+                    continue
                 group = "rules"
             groups[group][key] = body
             if name in names and (
@@ -151,13 +154,26 @@ class Catalog:
             ):
                 direct[key] = body[:600]
         rankings = []
-        for group in groups.values():
+        for kind, group in groups.items():
             related = [row for row in semantic if row[:2] in group]
-            hits = Catalog.rank(group, query, expansion=expansion, semantic=related)
-            for kind, name, snippet in hits:
-                if (kind, name) in direct:
-                    direct[kind, name] = snippet
-            rankings.append([row for row in hits if row[:2] not in direct])
+            # Rank all names, including aliases. Allow room for duplicate facts
+            # before collapsing them so the cutoff counts distinct previews.
+            distinct = preview and kind == "memory"
+            extra = len(group) - len(set(group.values())) if distinct else 0
+            hits = Catalog.rank(
+                group, query, expansion=expansion, semantic=related, limit=limit + extra
+            )
+            seen = {group[key] for key in direct if key in group} if distinct else set()
+            selected = []
+            for row in hits:
+                key = row[:2]
+                if key in direct:
+                    direct[key] = row[2]
+                elif not distinct or group[key] not in seen:
+                    selected.append(row)
+                    if distinct:
+                        seen.add(group[key])
+            rankings.append(selected)
         first = sorted(direct, key=lambda key: public_name(key) not in qualified)
         pinned = [(k, n, direct[k, n]) for k, n in first]
         return (pinned + interleave(*rankings))[:limit]
@@ -187,7 +203,7 @@ class Catalog:
         return self.listing(lines, index, query, budget)
 
     @staticmethod
-    def rank(entries, query, *, expansion="", semantic=()):
+    def rank(entries, query, *, expansion="", semantic=(), limit=20):
         if not isinstance(query, str):
             raise ValueError("Expected a text query")
         queries = [
@@ -202,7 +218,7 @@ class Catalog:
             )
         ]
         if not queries:
-            return list(semantic)[:20]
+            return list(semantic)[:limit]
         # Reflexio's lexical search uses SQLite FTS5 and BM25. The Markdown
         # files remain authoritative, so this index only lives for the lookup.
         with closing(sqlite3.connect(":memory:")) as db:
@@ -214,7 +230,7 @@ class Catalog:
             except sqlite3.OperationalError as exc:
                 if "no such module: fts5" not in str(exc):
                     raise
-                ranked = [Catalog._keyword_matches(entries, terms) for terms in queries]
+                ranked = [Catalog._keyword_matches(entries, terms, limit) for terms in queries]
             else:
                 db.executemany(
                     "INSERT INTO docs VALUES (?, ?, ?)",
@@ -223,13 +239,14 @@ class Catalog:
                 ranked = [
                     db.execute(
                         "SELECT kind, name, snippet(docs, 2, char(1), char(2), ' … ', 48) "
-                        "FROM docs WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT 20",
+                        "FROM docs WHERE docs MATCH ? ORDER BY bm25(docs), kind, name LIMIT ?",
                         # Bare numbers in a question must not select arbitrary numbered files.
                         (
                             " OR ".join(
                                 f'body : "{term}"' if term.isdecimal() else f'"{term}"'
                                 for term in terms
                             ),
+                            limit,
                         ),
                     ).fetchall()
                     for terms in queries
@@ -245,15 +262,15 @@ class Catalog:
                         if index == 1 or key not in matches:
                             matches[key] = _fts_excerpt(snippet)
         ranked = [(kind, name, snippet) for (kind, name), snippet in matches.items()]
-        unicode_rank = unicode_matches(entries, query + " " + expansion)
+        unicode_rank = unicode_matches(entries, query + " " + expansion, limit)
         if unicode_rank:
             ranked = fuse(ranked, unicode_rank)
         if semantic:
             ranked = fuse(ranked, semantic)
-        return ranked[:20]
+        return ranked[:limit]
 
     @staticmethod
-    def _keyword_matches(entries, terms):
+    def _keyword_matches(entries, terms, limit=20):
         # Some system Python builds omit the optional SQLite FTS5 extension.
         matches = []
         for (kind, name), body in entries.items():
@@ -266,7 +283,7 @@ class Catalog:
             if positions:
                 start = max(0, min(positions) - len(name) - 81)
                 matches.append((-len(positions), kind, name, body[start : start + 600]))
-        return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
+        return [(kind, name, text) for _, kind, name, text in sorted(matches)[:limit]]
 
     def versions(self):
         return {f"{k}/{n}": digest(body) for (k, n), body in self.entries.items()}

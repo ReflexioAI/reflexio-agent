@@ -30,8 +30,8 @@ cutoff. An empty group contributes nothing. Retain small inventories of procedur
 operations and roles so an agent can recognize an implicit need. Keep large ones
 searchable on demand. Give knowledge and resources room under context pressure
 and reuse spare capacity. No per-kind provider calls or persistent indexes are
-required. Chat collapses duplicate facts before ranking, except when the user
-names them individually. It fits each preview on one line so that an excerpt
+required. Chat ranks every filename, then collapses duplicate facts before
+the cutoff unless the user names them individually. Each preview fits on one line so an excerpt
 stays with its identifier. Explicit search keeps all matching identities, with
 separate rankings for rules and procedures. The existing optional query rewrite and embedding request cover
 memories and skills together.

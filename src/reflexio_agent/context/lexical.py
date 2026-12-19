@@ -56,7 +56,7 @@ def _coverage(text, words, grams):
     return hits
 
 
-def unicode_matches(entries, query):
+def unicode_matches(entries, query, limit=20):
     """Use OSS Unicode coverage for unsegmented and mixed-script text."""
     if not any(char.isalnum() and not char.isascii() for char in query):
         return []
@@ -87,7 +87,7 @@ def unicode_matches(entries, query):
                 break
         if score:
             matches.append((-score, kind, name, best))
-    return [(kind, name, text) for _, kind, name, text in sorted(matches)[:20]]
+    return [(kind, name, text) for _, kind, name, text in sorted(matches)[:limit]]
 
 
 def fuse(lexical, semantic):
