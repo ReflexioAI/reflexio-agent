@@ -36,7 +36,7 @@ def passkey_profile():
         or not profile.get("ProvisionsAllDevices")
     ):
         raise ValueError("Expected the Reflexio Developer ID profile with Associated Domains")
-    return path
+    return path, profile["DeveloperCertificates"]
 
 
 def sign_app(bundle: Path, identity: str, profile=None):
@@ -77,7 +77,8 @@ def sign_app(bundle: Path, identity: str, profile=None):
             entitlements = jit if helper else None
             sign(container, identity, audio if container == utility else entitlements)
         if profile:
-            shutil.copyfile(profile, bundle / "Contents/embedded.provisionprofile")
+            source, certificates = profile
+            shutil.copyfile(source, bundle / "Contents/embedded.provisionprofile")
             main = plistlib.loads(audio.read_bytes())
             main.update(
                 {
@@ -88,6 +89,14 @@ def sign_app(bundle: Path, identity: str, profile=None):
             )
             audio.write_bytes(plistlib.dumps(main))
         sign(bundle, identity, audio)
+        if profile:
+            prefix = Path(directory) / "signer-"
+            subprocess.run(
+                ["/usr/bin/codesign", "-d", f"--extract-certificates={prefix}", bundle],
+                check=True,
+            )
+            if Path(f"{prefix}0").read_bytes() not in certificates:
+                raise ValueError("Developer ID certificate is absent from the passkey profile")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], check=True)
 
 

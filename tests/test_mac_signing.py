@@ -31,6 +31,8 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     def record(cmd, *, check):
         assert check
         commands.append(cmd)
+        if "-d" in cmd:
+            Path(cmd[2].split("=", 1)[1] + "0").write_bytes(b"signer")
         if "--entitlements" in cmd:
             path = Path(cmd[cmd.index("--entitlements") + 1])
             entitlements[cmd[-1]] = plistlib.loads(path.read_bytes())
@@ -48,7 +50,9 @@ def test_signing_order_and_failure(tmp_path, monkeypatch):
     assert "--verify" in commands[-1]
     profile = tmp_path / "profile"
     profile.write_bytes(b"profile")
-    signing["sign_app"](bundle, "test", profile)
+    with pytest.raises(ValueError, match="certificate"):
+        signing["sign_app"](bundle, "test", (profile, [b"old"]))
+    signing["sign_app"](bundle, "test", (profile, [b"signer"]))
     assert (bundle / "Contents/embedded.provisionprofile").read_bytes() == b"profile"
     assert entitlements[utility] == audio
     assert entitlements[bundle]["com.apple.developer.associated-domains"] == [
@@ -83,9 +87,10 @@ def test_mac_passkey_profile(tmp_path, monkeypatch):
         },
         "ExpirationDate": datetime(2044, 1, 1),
         "ProvisionsAllDevices": True,
+        "DeveloperCertificates": [b"signer"],
     }
     monkeypatch.setattr(subprocess, "check_output", lambda cmd: plistlib.dumps(data))
-    assert profile() == path
+    assert profile() == (path, [b"signer"])
     data["ExpirationDate"] = datetime(2020, 1, 1)
     with pytest.raises(ValueError):
         profile()

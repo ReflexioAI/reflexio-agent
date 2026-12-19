@@ -864,6 +864,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     const refreshError = el("#deviceRefreshError");
     let ownerMode = false;
     let renderedOwner = "", ownerRevision = 0;
+    let translateSetup;
     function renderOwner(state) {
       refreshError.hidden = true;
       ownerMode = true;
@@ -875,8 +876,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         : state.registered ? "Passkey ready. Sign in with your passkey on another device."
         : "Create a passkey to connect from your other devices.");
       if (state.registered) intro.append(node("br"), state.origin + "/owner");
-      const snapshot = JSON.stringify([state, document.documentElement.lang]);
-      if (snapshot === renderedOwner) return;
+      // Preserve the live enrollment and fallback handlers across locale changes.
+      const snapshot = JSON.stringify([state, state.registered && document.documentElement.lang]);
+      if (snapshot === renderedOwner) return translateSetup?.();
+      translateSetup = null;
       renderedOwner = snapshot;
       devicesStatus.textContent = "";
       const expanded = new Set(Array.from(list.querySelectorAll("details[open]"), menu => menu.dataset.device));
@@ -910,7 +913,17 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           menu.open = expanded.has(id);
           menu.append(node("summary", localize("Manage connection")),button);
           row.append(info,menu);
-        } else row.append(info,button);
+        } else {
+          row.append(info,button);
+          translateSetup = () => {
+            info.firstChild.textContent = localize("Personal server");
+            button.textContent = localize(button.hasAttribute("aria-busy") ? "Creating passkey…" : label);
+            const fallback = devicesStatus.querySelector("button");
+            if (fallback) fallback.textContent = localize("Use browser");
+            const message = devicesStatus.querySelector("span");
+            if (message) message.textContent = localize(message.dataset.message);
+          };
+        }
         list.append(row);
       };
       if (!state.unavailable && !state.registered) action(localize("Personal server"),state.origin,"Create passkey",async button => {
@@ -926,12 +939,16 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           } catch {
             if (!button.isConnected) return;
             const message = node("span",localize("Passkey setup didn’t finish."));
+            message.dataset.message = "Passkey setup didn’t finish.";
             const fallback = node("button",localize("Use browser"));
             fallback.onclick = async () => {
               if (button.disabled || fallback.disabled) return;
               button.disabled = fallback.disabled = true;
               try { await browserSetup(); }
-              catch { message.textContent = localize("Could not update devices. Try again."); }
+              catch {
+                message.dataset.message = "Could not update devices. Try again.";
+                message.textContent = localize(message.dataset.message);
+              }
               finally { button.disabled = fallback.disabled = false; }
             };
             devicesStatus.replaceChildren(message," ",fallback);
