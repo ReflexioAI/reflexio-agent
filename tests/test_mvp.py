@@ -310,7 +310,7 @@ def test_pending_title_allows_followup_and_keeps_manual_rename(tmp_path, monkeyp
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
+def test_browser_form_and_graphical_chat(tmp_path, monkeypatch, web_setup):
     import os
     import subprocess
     import sys
@@ -320,7 +320,7 @@ def test_browser_form_and_graphical_chat(tmp_path, monkeypatch):
 
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     with subprocess.Popen(
-        [sys.executable, "-c", "from reflexio_agent.interfaces.web import serve; serve(0,True,'')"],
+        [sys.executable, "-c", web_setup + "web.serve(0, True, '')"],
         stdout=subprocess.PIPE,
         text=True,
         env=os.environ.copy(),

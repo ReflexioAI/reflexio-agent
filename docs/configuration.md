@@ -189,11 +189,24 @@ offer [Always Allow for that item](https://support.apple.com/guide/mac-help/kych
 Leave unfamiliar requests denied. A locked keychain can still require your
 Mac password. A Reflexio passkey only signs you in to Reflexio.
 
-For optional recovery, set up a trusted, encrypted remote desktop connection
-that works without someone accepting a connection at home. Restrict access
-to your account. Test it over cellular while you can still reach the Mac.
-In iPhone Shortcuts, create **Open Reflexio Host** with an **Open App** action
-for that client. Keep passwords out of the shortcut, URLs and chat.
+If you want to handle prompts while away, set up a trusted, encrypted remote
+desktop connection while you're still home. This grants control of the Mac
+beyond Reflexio. Restrict access to your own account.
+
+1. Choose a client that can connect without someone accepting a request on
+   the Mac. For example, follow [Google's Mac setup](https://support.google.com/chrome/answer/1649523?co=GENIE.Platform%3DDesktop&hl=en)
+   and choose **Set up Remote Access**. A one-time support code needs
+   someone at the Mac to approve the connection.
+2. In iPhone Shortcuts, create **Open Reflexio Host**. Use **Open App** for
+   your remote desktop app. For [Chrome Remote Desktop in a browser](https://support.google.com/chrome/answer/1649523?co=GENIE.Platform%3DiOS&hl=en),
+   use [Open URLs](https://support.apple.com/guide/shortcuts/apdaf74d75a5/ios)
+   with `https://remotedesktop.google.com/access`. Keep PINs and passwords
+   out of the shortcut, URLs and chat.
+3. Leave the Mac awake and online. Turn off Wi-Fi on the iPhone and verify
+   that a new Reflexio message gets a reply over cellular. Run the shortcut
+   from Shortcuts, connect to the same Mac and check that you can interact
+   with its desktop. Disconnect and restore Wi-Fi. Check each connection
+   separately since they use different services.
 
 When chat is waiting for provider access, tap **Remote desktop…** in the
 iPhone app and confirm **Run shortcut**. Connect to the computer in your
