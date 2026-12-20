@@ -230,6 +230,16 @@ def test_phone_workspace_tasks(chat_page, folder):
     expect(q("#taskGroups")).to_have_attribute("data-layout", "board")
     expect(q("#taskKind")).to_have_value("Goals")
     expect(q("#taskGroups .task-body")).to_be_focused()
+    for language, label in [("fr", "Objectifs"), ("en", "Goals")]:
+        q("#interfaceLanguage").evaluate(
+            """(picker, lang) => {
+                picker.value = lang;
+                picker.dispatchEvent(new Event("change"));
+            }""",
+            language,
+        )
+        expect(q("#taskKind option:checked")).to_have_text(label)
+        expect(q("#taskKind")).to_have_value("Goals")
     q("#taskKind").select_option("With reminders")
     expect(q("#taskGroups .task-body")).to_contain_text("Phrases")
     q("#taskLayouts [data-layout=list]").click()

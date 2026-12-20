@@ -198,6 +198,9 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
 /* The host supplies the actions and permission checks. Keep the same task
    selection when a phone changes orientation or opens an individual item. */
 #taskKind, #taskBack { display: none; }
+:is(#tasks, #taskPanel, #notesPage, #workspacePreview, #taskViews) :focus-visible {
+  outline: 2px solid var(--ring); outline-offset: -2px;
+}
 #tasks .task-detail-heading { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
 #tasks .task-detail-heading button, #taskBack, #workspaceClose, #workspaceContent a {
   min-height: 44px; border: none; background: transparent; color: light-dark(#075ecf, #69adff);
@@ -322,6 +325,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #noteEditor #noteMore { width: 44px; height: 44px; }
 }
 @media (max-width: 359px) {
+  #tasks #taskKind { padding-inline: 4px 19px; background-position: right 4px center; text-overflow: ellipsis; }
   #notesPage #fileViews { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 

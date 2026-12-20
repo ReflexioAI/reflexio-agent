@@ -1692,6 +1692,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     const taskKind = el("#taskKind");
     const kinds = ["All tasks", ...optionsForTasks.Show];
     for (const kind of kinds) taskKind.add(new Option(localize(kind), kind));
+    document.addEventListener("interface-language-change", () => {
+      for (const option of taskKind.options) option.text = localize(option.value);
+    });
     function showKind(kind) {
       if (kind === "All tasks") filters.delete("Show");
       else filters.set("Show", kind);
@@ -1870,7 +1873,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     taskBack.onclick = () => {
       chooseLayout(returnLayout);
       const row = [...groupsBody.querySelectorAll("li")].find(li => li.task?.id === selectedTask);
-      (row?.querySelector(".task-body") || layouts.querySelector("[aria-pressed=true]")).focus({preventScroll:true});
+      (row?.querySelector(".task-body:enabled") || layouts.querySelector("[aria-pressed=true]")).focus({preventScroll:true});
     };
     try {
       const saved = localStorage.getItem("taskLayout");
