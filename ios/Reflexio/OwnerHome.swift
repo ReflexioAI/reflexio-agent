@@ -10,13 +10,15 @@ struct OwnerHome: View {
 
     var body: some View {
         ZStack {
-            if let session, phase != .background {
+            if let session, !clearing, phase != .background {
                 NavigationStack { Session(connection: session, disconnect: disconnect) }
                     .opacity(phase == .active ? 1 : 0)
                     .allowsHitTesting(phase == .active)
                     .accessibilityHidden(phase != .active)
             }
-            if phase != .active || session == nil {
+            if clearing && phase == .active {
+                ProgressView("Disconnecting…")
+            } else if phase != .active || session == nil {
                 Text("Reflexio").font(.largeTitle.bold())
             }
         }
