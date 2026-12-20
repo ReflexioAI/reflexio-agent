@@ -385,6 +385,90 @@ slider.oninput = () => {
 
 @pytest.mark.browser
 @pytest.mark.e2e
+@pytest.mark.parametrize(
+    "layout", ["position:absolute;height:720px", "height:80vh", "height:100vh;padding:8px"]
+)
+def test_inline_layout_settles_above_later_reply(chat_page, tmp_path, monkeypatch, layout):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(
+        str(uuid4()),
+        "assistant",
+        "```html\n<!doctype html><style>body{margin:0}</style>"
+        f'<main style="{layout}">Panel</main>'
+        "<script>window.ready=true</script>\n```",
+    )
+    session.add(str(uuid4()), "assistant", "Latest answer")
+    page = chat_page
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    frame = page.locator('article iframe[style*="height"]')
+    expect(frame).to_be_visible()
+    heights = frame.evaluate("""async frame => {
+        const sizes = new Set();
+        for (let i = 0; i < 12; i++) {
+            await new Promise(requestAnimationFrame);
+            if (i >= 4) sizes.add(parseFloat(frame.style.height));
+        }
+        return [...sizes];
+    }""")
+    assert len(heights) == 1
+    if "absolute" in layout:
+        assert abs(heights[0] - 720) <= 1  # Fractional CSS zoom rounds the viewport.
+    else:
+        assert 200 < heights[0] < 1000
+    expect(page.get_by_text("Latest answer", exact=True)).to_be_in_viewport()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_inline_reply_preserves_reader_position_and_interaction(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    session.add(str(uuid4()), "user", "Instructions\n\n" * 20)
+    session.add(
+        str(uuid4()),
+        "assistant",
+        """```html
+<!doctype html><main style="height:1450px">
+<input type="checkbox" style="width:48px;height:48px"></main>
+<script>window.ready=true</script>
+```""",
+    )
+    page = chat_page
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    frame = page.locator("article iframe")
+    expect(frame).to_have_css("height", "1466px")
+    article = page.locator("article")
+    before = article.evaluate("a => a.scrollTop -= 150")
+    check = frame.content_frame.get_by_role("checkbox")
+    # Click in screen coordinates so the driver doesn't scroll the zoomed frame.
+    bounds = frame.bounding_box()
+    assert bounds
+    page.mouse.click(bounds["x"] + 24, bounds["y"] + 24)
+    expect(check).to_be_checked()
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+    assert abs(article.evaluate("a => a.scrollTop") - before) < 2
+    page.locator("#sidebarSettings").click()
+    page.get_by_role("button", name="General", exact=True).click()
+    page.get_by_role("combobox", name="Language", exact=True).select_option("es")
+    page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
+    expect(check).to_be_checked()
+    page.locator("#jumpToLatest").click()
+    back = page.locator("article [data-code=back]")
+    expect(back).to_be_in_viewport()
+    page.locator("#chat textarea").fill("Line\n" * 5)
+    expect(page.locator("#jumpToLatest")).to_be_hidden()
+    expect(back).to_be_in_viewport()
+    back.click()
+    expect(page.locator("article pre")).to_be_in_viewport()
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_incomplete_html_does_not_run(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))

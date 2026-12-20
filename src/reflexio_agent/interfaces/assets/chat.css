@@ -765,6 +765,7 @@ article > section:has(.code-card.previewing > .interactive) { --layout-width: va
 .code-card:has(> .interactive) > .code-preview-body { border-top: none; }
 .code-card:has(> .interactive) > .code-preview-body + .code-toolbar { border-top: 1px solid var(--divider); }
 .code-preview-body > iframe { display: block; width: 100%; border: 0; }
+.code-preview-body > iframe[sandbox="allow-scripts"] { height: min(70dvh, 42rem); }
 .code-preview-body > iframe[sandbox=""] { height: auto; aspect-ratio: 1; max-height: min(48dvh, 28rem); }
 
 .reply-actions { display: flex; align-items: center; gap: 2px; margin-top: .45rem; color: var(--subtle); }

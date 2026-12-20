@@ -36,18 +36,31 @@ const pageClient = `<script>
   // shrink below the current viewport when a section is collapsed.
   function observeHeight(port) {
     const root = document.documentElement;
-    let previous, viewport;
+    let previous, viewport, dependent;
     function measure(fit = false) {
-      const height = Math.ceil(Math.max(root.getBoundingClientRect().height,
-        root.scrollHeight > innerHeight ? root.scrollHeight : 0));
-      // A viewport-sized section plus margins can grow by the same amount
-      // each time the host fits the frame. Stop feeding that layout loop.
-      const growing = innerHeight > viewport && height > innerHeight &&
-        height - previous >= innerHeight - viewport - 1;
-      viewport = innerHeight;
-      if (height === previous && !fit) return;
+      let height = Math.ceil(root.getBoundingClientRect().height);
+      if (root.scrollHeight > innerHeight) height = Math.max(height, root.scrollHeight);
+      else if (height < innerHeight && document.body) {
+        // scrollHeight bottoms out at the viewport. Check the actual content
+        // bounds before shrinking past an absolutely positioned panel.
+        const contents = document.createRange();
+        contents.selectNodeContents(document.body);
+        const bottom = Math.ceil(contents.getBoundingClientRect().bottom + scrollY);
+        height = Math.max(height, Math.min(innerHeight, bottom));
+      }
+      // A vh-based layout may track the host both up and down. Ignore that
+      // feedback from resize and the observer, but allow independent changes.
+      if (innerHeight !== viewport) {
+        const growing = innerHeight > viewport && height > innerHeight &&
+          height - previous >= innerHeight - viewport - 1;
+        const shrinking = innerHeight < viewport && height < innerHeight;
+        dependent = growing || shrinking ? height : undefined;
+        viewport = innerHeight;
+      }
+      if (!fit && (height === previous || height === dependent)) return;
+      dependent = undefined;
       previous = height;
-      if (!growing) port.postMessage({height, fit});
+      port.postMessage({height, fit});
     }
     addEventListener("resize", () => measure());
     // A change commits a value, e.g. after releasing a slider.
