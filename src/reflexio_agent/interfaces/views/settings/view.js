@@ -1308,8 +1308,9 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       }
     }
     document.addEventListener("interface-language-change", renderVault);
-    const vaultAutomation = {auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
+    const vaultAutomation = {topics:"vaultTopics",auto_capture: "vaultCapture", auto_update: "vaultUpdate", semantic: "vaultSemantic"};
     function renderVaultAutomation(result) {
+      el("#vaultCapture").closest(".settings-row").hidden = result.topics === true;
       for (const [setting, control] of Object.entries(vaultAutomation)) {
         el("#" + control).checked = result[setting] === true;
       }
@@ -1324,6 +1325,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         try {
           const result = await post("/vault", {action: setting, enabled});
           toggle.checked = result[setting] === true;
+          if (setting === "topics") renderVaultAutomation(result);
         } catch (error) {
           toggle.checked = !enabled;
           status.textContent = error.message;

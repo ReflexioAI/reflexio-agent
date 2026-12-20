@@ -139,6 +139,14 @@
         </div>
         <div class="settings-row">
           <div>
+            <label for="vaultTopics">Suggest lasting notes</label>
+            <p id="vaultTopicsHint" class="settings-hint">Your AI provider reviews recent chats, attachments, matching note excerpts and feedback. Review new notes before saving. Replaces automatic attachment capture.</p>
+            <p id="vaultTopicsStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultTopics" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultTopicsHint">
+        </div>
+        <div class="settings-row">
+          <div>
             <label for="vaultCapture">Save notes for useful attachments</label>
             <p id="vaultCaptureHint" class="settings-hint">Your AI provider reviews images, supported documents, and related messages from completed turns in the past hour to decide what to save.</p>
             <p id="vaultCaptureStatus" class="settings-status" role="status"></p>

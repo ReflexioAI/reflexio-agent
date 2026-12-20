@@ -806,6 +806,7 @@ def run(
     title_worker=None,
     document=None,
     document_size=0,
+    document_bytes=None,
     capabilities: Capabilities = NO_CAPABILITIES,
 ):
     with nullcontext() if reservation is not None else session.run_lock():
@@ -1166,6 +1167,10 @@ def run(
                     event("user", message)
                     if document:
                         metadata: dict = {"name": document}
+                        if document_bytes:
+                            metadata["original"] = session.artifact(
+                                document_bytes, "." + document.rsplit(".", 1)[-1].lower()
+                            ).name
                         if document_size:
                             # The journal applies credential redaction once more.
                             metadata["section_size"] = len(clean(message[-document_size:]))

@@ -722,6 +722,22 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     else state.textContent = localize("No notes found");
   }
   reader.onclick = event => {
+    const doc = event.target.closest("[data-document]");
+    if (doc) {
+      const dialog = node("dialog","");
+      dialog.className = "document-preview";
+      dialog.setAttribute("aria-label",doc.textContent);
+      const output = node("p",localize("Loading…"));
+      output.setAttribute("role","status");
+      dialog.append(row(node("strong",doc.textContent),button("Close",() => dialog.close())),output);
+      document.body.append(dialog);
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+      void request("document_preview",{scope:current.scope,path:current.path,target:doc.dataset.document}).then(result => {
+        output.textContent = result.text;
+      }).catch(error => { output.textContent = localize(error.message); });
+      return;
+    }
     const link = event.target.closest("[data-wiki]");
     if (link)
       void follow(link.dataset.wiki).catch(error => {
@@ -729,7 +745,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       });
   };
   reader.onkeydown = event => {
-    if (event.key === "Enter" && event.target.matches("[data-wiki]")) event.target.click();
+    if (event.key === "Enter" && event.target.matches("[data-wiki],[data-document]")) event.target.click();
   };
 
   function showReader(data) {
@@ -785,6 +801,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     apply.disabled = false;
     apply.hidden = !!name;
     apply.textContent = localize("Create");
+    menu.querySelectorAll("[data-topic-source]").forEach(b => b.remove());
     source.hidden = remove.hidden = move.hidden = discard.hidden = true;
     state.textContent = name ? localize("Loading…") : "";
     editor.hidden = false;
@@ -821,7 +838,19 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       Object.assign(entry,{revision:data.revision, linked:data.linked, source:data.source, content:text.value});
       text.disabled = false;
       el("#noteTasks").hidden=!el("#openTasks") || el("#openTasks").hidden;
-      source.hidden = !data.source;
+      entry.source = data.sources?.find(s => s.id === session.id)?.id || data.source || data.sources?.[0]?.id;
+      source.hidden = !entry.source;
+      menu.querySelectorAll("[data-topic-source]").forEach(b => b.remove());
+      const chats = [...(data.sources || [])];
+      if (data.source && !chats.some(chat => chat.id === data.source)) {
+        chats.push({id:data.source,title:localize("Original chat")});
+      }
+      for (const chat of chats) {
+        if (chat.id === entry.source) continue;
+        const other = button(localize("Source chat") + " · " + chat.title, () => finish("source",chat.id));
+        other.dataset.topicSource = "";
+        source.after(other);
+      }
       if (mode === "read") return showReader(data);
       state.textContent = "";
       showEditor();
@@ -872,7 +901,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     path.select();
   }
   move.onclick = rename;
-  async function finish(action) {
+  async function finish(action, target) {
     const entry = current;
     if (!entry || entry.busy) return;
     if (action === "apply" && (!path.value.trim() || path.value.trim().endsWith("/"))) {
@@ -909,7 +938,12 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       }
       if (entry !== current) return;
       close();
-      if (action === "source") await select(entry.source);
+      if (action === "source") {
+        if ((target || entry.source) === session.id) {
+          showChat();
+          (el("#sessionNoteLink").hidden ? draft : el("#sessionNoteLink")).focus({preventScroll:true});
+        } else await select(target || entry.source);
+      }
       else if (!page.hidden) void load();
     } catch (error) { if (current === entry) state.textContent = localize(error.message); }
     finally {
@@ -941,5 +975,53 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       },
     }));
   }
-  return {access, addCapture, search: searchNotes};
+  async function openLinked(name, expectedScope) {
+    const view = session.view;
+    if (page.hidden) await open.onclick();
+    if (page.hidden || !session.workspace || session.view !== view || (expectedScope && scope !== expectedScope)) return;
+    await edit(name);
+  }
+  const topicBar = node("span","");
+  topicBar.id = "topicBar";
+  el("#sessionLinks").append(topicBar);
+  let lastTopics;
+  function topics(data) {
+    const id = session.id;
+    const key = JSON.stringify([id,data]);
+    if (key === lastTopics) return;
+    lastTopics = key;
+    topicBar.replaceChildren();
+    if (!data) return;
+    const pending = data.pending;
+    function decide(op, item, content) {
+      return post("/notes",{op,session:id,scope:data.scope,revision:item.id,content}).then(() => {
+        if (id === session.id) flow.close();
+      });
+    }
+    if (pending) {
+      topicBar.append(button(localize("Review note") + " · " + pending.title, () => {
+        start(pending.revision ? "Update note" : "Create note");
+        const input = node("textarea","");
+        input.value = pending.content;
+        input.rows = 10;
+        body.append(field(pending.destination,input));
+        for (const name of pending.names) body.append(node("small",name));
+        body.append(row(button("Dismiss",() => decide("topic_dismiss",pending)),
+          button(pending.revision ? "Append to note" : "Create note",() => decide("topic_save",pending,input.value),true)));
+      }));
+    }
+    for (const name of data.links) {
+      topicBar.append(button(name.split("/").pop().replace(/\.md$/i,""),() => openLinked(name,data.scope)));
+    }
+    if (data.history.length) {
+      topicBar.append(button(data.history.at(-1).action === "automatic" ? "Note updated · Undo" : "Note history",() => {
+        start("Note history");
+        for (const item of data.history.slice().reverse()) {
+          body.append(row(node("span",item.date + " · " + item.path + " · " + localize(item.action)),
+            button("Undo",() => decide("topic_undo",item))));
+        }
+      }));
+    }
+  }
+  return {access, addCapture, search: searchNotes, openLinked, topics};
 };

@@ -15,6 +15,7 @@ from markdown_it.renderer import RendererHTML
 
 from reflexio_agent.configuration import home
 from reflexio_agent.configuration.storage import internal
+from reflexio_agent.core import topic_notes
 from reflexio_agent.interfaces import note_answers
 from reflexio_agent.tools import note_links, note_search, vault
 
@@ -35,6 +36,10 @@ IMAGE_TYPES = {
 class NoteRenderer(RendererHTML):
     def link_open(self, tokens, idx, options, env):
         token = tokens[idx]
+        if re.fullmatch(r"attachments/[0-9a-f]{64}\.(pdf|docx)", token.attrGet("href")):
+            token.attrSet("data-document", token.attrGet("href"))
+            token.attrSet("tabindex", "0")
+            token.attrSet("role", "button")
         if not token.attrGet("href").lower().startswith(("https://", "http://")):
             token.attrs.pop("href", None)
         else:
@@ -194,6 +199,7 @@ def preview(body):
 
 
 def catalog(index, embed, scope, query):
+    linked_paths = topic_notes.linked_paths(scope)
     items = []
     matches = index.search(query, embed, limit=None) if query else [{"path": p} for p in index.docs]
     vocabulary = {tag.casefold(): tag for doc in index.docs.values() for tag in doc["tags"]}
@@ -214,7 +220,7 @@ def catalog(index, embed, scope, query):
             dict(
                 path=path,
                 title=title[:180],
-                linked=bool(source),
+                linked=bool(source) or path in linked_paths,
                 revision=doc["revision"],
                 preview=preview(hit.get("passage", body)),
                 tags=doc["tags"],
@@ -237,7 +243,10 @@ def knowledge(args, scope, index, embed):
         return note_links.suggest(index, embed, text, path)
     if op == "review":
         issues = []
+        linked = topic_notes.linked_paths(scope)
         for path, kind, other, detail in note_links.review(index.docs):
+            if kind == "Ready to archive" and path in linked:
+                continue
             revision = index.docs[path]["revision"]
             target = index.docs.get(other, {}).get("revision")
             key = (scope, path, kind, other, detail, revision, target)
@@ -268,6 +277,8 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
     scope = vault.revision(f"{root}:{info.st_dev}:{info.st_ino}".encode())
     if op not in {"list", "find"} and args.get("scope") != scope:
         raise ValueError("The notes folder changed. Reopen Notes.")
+    if op in {"topic_save", "topic_dismiss", "topic_undo"}:
+        return topic_notes.decide(root, args)
     if op in {"list", "find", "review", "suggest", "ask", "topic", "audit"}:
         result = note_search.inspect_notes(
             root, lambda index, embed: knowledge(args, scope, index, embed)
@@ -277,6 +288,8 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         assert isinstance(result, dict)
         return result
     path = args.get("path", "")
+    if op == "document_preview":
+        return topic_notes.document_preview(root, path, args["target"])
     if op == "create":
         return vault.execute(root, args)
     with FileLock(internal(home(), "config.lock")):
@@ -292,12 +305,14 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
                 if identity and session.is_dir() and not (session / "deleted").exists()
                 else ""
             )
+            sources = topic_notes.sources(root, path)
             return {
                 **current,
                 "content": body,
                 "html": render_note(root, path, body) if args.get("render", True) else "",
                 "source": source,
-                "linked": bool(identity),
+                "sources": sources,
+                "linked": bool(identity or sources),
             }
         star = favorite(scope, path)
         if op == "star":
@@ -314,7 +329,7 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
             if "\r\n" in text:
                 content = content.replace("\n", "\r\n")
             return vault.operate(root, {**args, "content": content})
-        if op == "move" and not identity:
+        if op == "move" and not identity and not topic_notes.sources(root, path):
             target = args["target"]
             vault.operate(root, {"op": "create", "path": target, "content": text})
             if star.exists():
@@ -322,5 +337,6 @@ def handle(args, *, secret=None, check=lambda: True) -> dict:
         elif op != "delete":
             raise ValueError("Choose a valid note action.")
         result = vault.operate(root, {**args, "op": "delete"})
+        topic_notes.detach(root, path)
         star.unlink(missing_ok=True)
         return result

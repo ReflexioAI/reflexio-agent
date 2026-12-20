@@ -1,0 +1,410 @@
+from uuid import uuid4
+
+import pytest
+from playwright.sync_api import expect
+
+from reflexio_agent.core import session_notes
+from reflexio_agent.core import topic_notes as topic
+from reflexio_agent.core.sessions import Session
+from reflexio_agent.interfaces import notes
+from reflexio_agent.tools import vault
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    root = vault.configure("create")
+    vault.set_automation("topics", True)
+    session = Session(str(uuid4()))
+    return session, root
+
+
+def propose(session, root, monkeypatch, *, file=None, **kwargs):
+    run = str(uuid4())
+    session.add(run, "user", "Plan our family trip to Japan.")
+    if file:
+        session.add(
+            run,
+            "document_attachment",
+            {"name": "Booking.pdf", "original": session.artifact(file, ".pdf").name},
+        )
+    session.add(run, "finished", "complete")
+
+    def model(*args, **fields):
+        assert "feedback" in fields["topic"]
+        return dict(
+            {
+                "title": "Japan",
+                "content": "## Trip\nTokyo",
+                "save": True,
+                "category": "project",
+                "files": [1],
+            },
+            **kwargs,
+        )
+
+    monkeypatch.setattr(session_notes, "ask_summary", model)
+    session_notes.capture(session, root, 0, "", lambda: None)
+    return topic.status(session, root)["pending"]
+
+
+def action(session, root, item, op="topic_save", content=None):
+    return notes.handle(
+        dict(
+            session=session.id,
+            scope=topic.scope(root),
+            op=op,
+            revision=item["id"],
+            content=content or item.get("content"),
+        )
+    )
+
+
+@pytest.mark.integration
+def test_review_reuses_topic_protects_manual_edits_and_tracks_feedback(library, monkeypatch):
+    session, root = library
+    assert not propose(session, root, monkeypatch, save=False)
+    item = propose(session, root, monkeypatch)
+    path = root / item["path"]
+    assert not path.exists()
+    action(session, root, item)
+    original = path.read_text()
+    assert original.startswith("# Japan")
+    vault.set_automation("auto_update", True)
+    assert not propose(
+        session, root, monkeypatch, target=1, automatic=True, content="Flights booked"
+    )
+    assert "Flights booked" in path.read_text()
+    event = topic.status(session, root)["history"][-1]
+    action(session, root, event, "topic_undo")
+    assert path.read_text() == original
+    with pytest.raises(ValueError):
+        action(session, root, event, "topic_undo")
+    new = Session(str(uuid4()))
+    update = propose(new, root, monkeypatch, target=1, automatic=True, content="Kyoto")
+    assert update["path"] == item["path"]
+    path.write_text(original + "My edit")
+    with pytest.raises(ValueError, match="changed"):
+        action(new, root, update)
+    action(new, root, update, "topic_dismiss")
+    assert propose(new, root, monkeypatch, target=1) is None
+    update = propose(new, root, monkeypatch, title="Reservations", target=1)
+    action(new, root, update, content="Maple")
+    assert "My edit" in path.read_text() and "Maple" in path.read_text()
+    assert len(topic.sources(root, item["path"])) == 2
+    assert topic.feedback(root)["project"] == dict(accepted=1, dismissed=1, corrected=1)
+    path.write_text("External")
+    with pytest.raises(ValueError):
+        action(new, root, update, "topic_undo")
+    assert path.read_text() == "External"
+
+
+@pytest.mark.integration
+def test_attachments_survive_chat_and_reject_changed_files(library, monkeypatch, sample_report):
+    session, root = library
+    item = propose(session, root, monkeypatch, file=sample_report)
+    action(session, root, item)
+    path = root / item["path"]
+    file = next(path.parent.rglob("*.pdf"))
+    assert file.read_bytes() == sample_report
+    update = propose(session, root, monkeypatch, file=sample_report, target=1)
+    action(session, root, update)
+    assert list(path.parent.rglob("*.pdf")) == [file]
+    name = file.relative_to(path.parent).as_posix()
+    (session.path / "deleted").touch()
+    assert "Workshop" in topic.document_preview(root, item["path"], name)["text"]
+    assert not topic.sources(root, item["path"])
+    file.write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        topic.document_preview(root, item["path"], name)
+    with pytest.raises(ValueError):
+        topic.document_preview(root, item["path"], "../private.pdf")
+
+
+@pytest.mark.integration
+def test_decision_guards(library, monkeypatch):
+    session, root = library
+    with pytest.raises(ValueError):
+        propose(session, root, monkeypatch, target=2)
+    with pytest.raises(ValueError):
+        propose(session, root, monkeypatch, save=None)
+    item = propose(session, root, monkeypatch)
+    assert propose(session, root, monkeypatch) == item
+    with pytest.raises(ValueError):
+        action(session, root, item, content=" ")
+    with pytest.raises(ValueError):
+        action(session, root, dict(id="stale"))
+    action(session, root, item)
+    action(session, root, item, "topic_undo")
+    assert not (root / item["path"]).exists()
+    assert not topic.status(session, root)["links"]
+    assert topic.attachment(session, {"kind": "document_attachment", "data": {}}) is None
+    vault.configure("disconnect")
+    assert not vault.automation_enabled("topics")
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_topic_review_editor_and_undo(chat_page, library, monkeypatch, sample_report):
+    _, root = library
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Plan our trip to Japan.")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    damaged = root / session_notes.note_path(session)
+    damaged.parent.mkdir(exist_ok=True)
+    damaged.write_text("Missing session front matter")
+    propose(session, root, monkeypatch, file=sample_report)
+    page.locator("#topicBar button").first.click(timeout=5000)
+    flow = page.locator("#noteFlow")
+    expect(flow).to_contain_text("Booking.pdf")
+    flow.get_by_role("button", name="Create note").click()
+    page.locator("#topicBar").get_by_text("Japan", exact=True).click(timeout=5000)
+    reader = page.locator("#noteReader")
+    expect(reader).to_contain_text("Tokyo")
+    reader.get_by_text("Booking.pdf").click(timeout=3000)
+    expect(page.locator(".document-preview")).to_contain_text("Workshop", timeout=20000)
+    page.locator(".document-preview button").click()
+    page.locator("#noteMore").click()
+    page.locator("#noteSource").click()
+    page.locator("#sidebarDashboard").click()
+    page.locator('#dashboardSidebar [data-collection="sessions"]').click()
+    page.locator("#dashboardTable tbody tr").first.click()
+    page.locator("#drawerBody").get_by_role("button", name="Japan").click(timeout=4000)
+    expect(reader).to_contain_text("Tokyo")
+    page.locator("#noteMore").click()
+    page.locator("#noteSource").click()
+    page.locator("#topicBar").get_by_text("Note history").click(timeout=3000)
+    flow.get_by_role("button", name="Undo").click()
+    expect(page.locator("#topicBar button")).to_have_count(0)
+    assert not (root / "Topics" / "Japan.md").exists()
+
+
+@pytest.mark.integration
+def test_image_is_durable_and_unrelated_files_are_ignored(library, monkeypatch):
+    session, root = library
+    run = str(uuid4())
+    image = b"\x89PNG\r\n\x1a\n" + b"picture"
+    name = session.artifact(image, ".png").name
+    session.add(run, "user", "Save the itinerary photo")
+    session.add(run, "attachment", {"artifact": name})
+    session.add(run, "finished", "complete")
+    item = propose(session, root, monkeypatch)
+    assert "Save the itinerary photo" in item["names"][0]
+    action(session, root, item)
+    path = root / item["path"]
+    (session.path / "artifacts" / name).unlink()
+    assert "data:image/png" in notes.render_note(root, item["path"], path.read_text())
+    with pytest.raises(ValueError):
+        topic.preserve(session, item["files"])
+    with pytest.raises(ValueError):
+        topic.preserve(session, {"missing": "gone"})
+    session_notes.capture(session, root, 0, "", lambda: None)
+    assert not topic.status(session, root)["pending"]
+
+
+@pytest.mark.integration
+def test_review_loses_access_on_setting_change(library, monkeypatch):
+    session, root = library
+
+    def stop():
+        vault.set_automation("topics", False)
+
+    run = str(uuid4())
+    session.add(run, "user", "Keep the itinerary")
+    session.add(run, "finished", "complete")
+    with pytest.raises(InterruptedError):
+        session_notes.capture(session, root, 0, "", stop)
+    assert not topic.status(session, root)["links"]
+
+
+@pytest.mark.integration
+def test_manual_edit_forces_review(library, monkeypatch):
+    session, root = library
+    first = propose(session, root, monkeypatch)
+    action(session, root, first)
+    vault.set_automation("auto_update", True)
+    path = root / first["path"]
+    path.write_text("Japan trip. My own edits.")
+    pending = propose(session, root, monkeypatch, target=1, automatic=True, content="extra")
+    assert pending and path.read_text() == "Japan trip. My own edits."
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+def test_optional_notes_never_leaks_proposal_into_chat(chat_page, library, monkeypatch):
+    from reflexio_agent.interfaces import pages
+
+    _, root = library
+    page = chat_page
+    draft = page.get_by_role("textbox", name="Message")
+    draft.fill("Our Kyoto trip")
+    draft.press("Enter")
+    expect(page.get_by_role("region", name="Assistant reply")).to_contain_text("Offline demo")
+    session = Session(page.evaluate("localStorage.session"))
+    propose(session, root, monkeypatch)
+    expect(page.locator("#topicBar button")).to_have_count(1)
+    pages.change("remove", "notes")
+    page.reload()
+    expect(page.get_by_role("region", name="Assistant reply")).to_be_visible()
+    expect(page.locator("#openNotes")).to_have_count(0)
+    expect(page.locator("article")).not_to_contain_text("topic_notes", timeout=1500)
+
+
+@pytest.mark.integration
+def test_deleted_session_is_not_sent_to_provider(library, monkeypatch):
+    session, root = library
+
+    def deleted(*args):
+        (session.path / "deleted").touch()
+        return {}
+
+    monkeypatch.setattr(topic, "candidates", deleted)
+    sent = []
+    monkeypatch.setattr(
+        session_notes, "ask_summary", lambda *a, **kw: sent.append(True) or {"save": False}
+    )
+    session.add("x", "user", "Plan our trip")
+    session.add("x", "finished", "complete")
+    with pytest.raises(FileNotFoundError):
+        session_notes.capture(session, root, 0, "", lambda: None)
+    assert sent == []
+
+
+@pytest.mark.integration
+def test_protected_topic_links_and_deletion(library, monkeypatch):
+    session, root = library
+    item = propose(session, root, monkeypatch)
+    action(session, root, item)
+    args = dict(scope=topic.scope(root), path=item["path"])
+    note = notes.handle(dict(op="read", **args))
+    assert note["linked"]
+    assert notes.handle({"op": "list"})["items"][0]["linked"]
+    with pytest.raises(ValueError):
+        notes.handle(dict(op="move", target="New.md", revision=note["revision"], **args))
+    notes.handle(dict(op="delete", revision=note["revision"], **args))
+    assert not topic.status(session, root)["links"]
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize("turn", [0, 1])
+def test_pdf_original_retained_on_retry(chat_page, library, sample_report, turn):
+    page = chat_page
+    picker = page.get_by_label("Attach file")
+    picker.set_input_files(
+        {"name": "Workshop.pdf", "mimeType": "application/pdf", "buffer": sample_report}
+    )
+    draft = page.get_by_role("textbox", name="Message")
+    for i in range(turn + 1):
+        draft.fill("Workshop project " + str(i))
+        draft.press("Enter")
+        expect(page.get_by_role("region", name="Assistant reply")).to_have_count(
+            i + 1, timeout=20000
+        )
+    before = page.evaluate("localStorage.session")
+    with page.expect_response("**/retry"):
+        page.get_by_role("button", name="Retry in a new chat").nth(turn).click()
+    page.wait_for_function("id=>localStorage.session!==id", arg=before, timeout=5000)
+    expect(page.get_by_role("region", name="Assistant reply")).to_have_count(
+        turn + 1, timeout=20000
+    )
+    session = Session(page.evaluate("localStorage.session"))
+    doc = next(row for row in session.events() if row["kind"] == "document_attachment")
+    assert topic.attachment(session, doc) == (sample_report, ".pdf")
+
+
+@pytest.mark.integration
+def test_failed_write_leaves_no_new_files(library, monkeypatch, sample_report):
+    session, root = library
+    proposal = propose(session, root, monkeypatch, file=sample_report)
+    with pytest.raises(ValueError):
+        action(session, root, proposal, content="x" * vault.MAX_NOTE_BYTES)
+    assert not list(root.rglob("*.pdf"))
+
+
+@pytest.mark.integration
+def test_vault_tool_delete_breaks_association(library, monkeypatch):
+    session, root = library
+    item = propose(session, root, monkeypatch)
+    action(session, root, item)
+    note = vault.execute(root, {"op": "read", "path": item["path"]})
+    vault.execute(root, {"op": "delete", "path": item["path"], "revision": note["revision"]})
+    assert not topic.status(session, root)["links"]
+
+
+@pytest.mark.integration
+def test_folder_swap_during_review(library, monkeypatch):
+    session, root = library
+
+    def swap(*args, **kwargs):
+        root.rename(root.with_name("old"))
+        root.mkdir()
+        return {"save": True, "title": "Book", "content": "New"}
+
+    session.add("q", "user", "Book plan")
+    session.add("q", "finished", "complete")
+    monkeypatch.setattr(session_notes, "ask_summary", swap)
+    with pytest.raises(InterruptedError):
+        session_notes.capture(session, root, 0, "", lambda: None)
+    assert not topic.status(session, root)["pending"]
+
+
+@pytest.mark.integration
+def test_changing_candidate_retries_negative_decision(library, monkeypatch):
+    session, root = library
+    item = propose(session, root, monkeypatch)
+    action(session, root, item)
+    cursor = topic.read(session, root)["cursor"]
+
+    def change(*args, **kwargs):
+        (root / item["path"]).write_text("Replacement")
+        return {"save": False}
+
+    session.add("q", "user", "Japan plan")
+    session.add("q", "finished", "complete")
+    monkeypatch.setattr(session_notes, "ask_summary", change)
+    session_notes.capture(session, root, 0, "", lambda: None)
+    assert topic.read(session, root)["cursor"] == cursor
+
+
+@pytest.mark.integration
+def test_approval_rejects_replaced_pdf(library, monkeypatch, sample_report):
+    session, root = library
+    item = propose(session, root, monkeypatch, file=sample_report)
+    next((session.path / "artifacts").glob("*.pdf")).write_bytes(b"different")
+    with pytest.raises(ValueError, match="changed"):
+        action(session, root, item)
+    assert not list(root.rglob("*.pdf"))
+
+
+@pytest.mark.integration
+def test_unrelated_corrupt_state(library, monkeypatch):
+    session, root = library
+    other = Session(str(uuid4()))
+    (other.path / ("topics-" + topic.scope(root))).write_text("{")
+    item = propose(session, root, monkeypatch)
+    action(session, root, item)
+    assert notes.handle({"op": "list"})["items"][0]["linked"]
+    assert topic.sources(root, item["path"])
+
+
+@pytest.mark.integration
+def test_destination_title(library, monkeypatch):
+    session, root = library
+    session_notes.save(session, root, "Japan trip", "Tokyo itinerary")
+    item = propose(session, root, monkeypatch, title="Payment", target=1)
+    assert item["destination"] == "Japan trip"
+
+
+@pytest.mark.integration
+def test_archive_hidden_for_linked_projects(library, monkeypatch):
+    session, root = library
+    vault.execute(
+        root, dict(op="create", path="Projects/Trip.md", content="status: done\nJapan trip")
+    )
+    action(session, root, propose(session, root, monkeypatch, target=1))
+    issues = notes.handle({"op": "review", "scope": topic.scope(root)})["items"]
+    assert not any(i["kind"] == "Ready to archive" for i in issues)

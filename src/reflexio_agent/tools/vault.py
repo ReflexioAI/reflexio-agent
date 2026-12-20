@@ -57,6 +57,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         config = read_config()
         if action == "disconnect":
             config.pop("vault_path", None)
+            config.pop("notes_topics", None)
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
@@ -93,6 +94,7 @@ def configure(action: str, path: str = "", *, exact_path: bool = False) -> Path 
         with directory(root):
             pass
         if config.get("vault_path") != str(root):
+            config.pop("notes_topics", None)
             config.pop("notes_auto_capture", None)
             config.pop("notes_auto_update", None)
             config.pop("notes_semantic", None)
@@ -301,7 +303,12 @@ def execute(root: Path, args: dict) -> dict:
             raise ValueError("The notes folder changed. Start a new turn.")
         # The model reads these messages, so say what to do next instead of quoting errno text.
         try:
-            return operate(root, args)
+            result = operate(root, args)
+            if args["op"] == "delete":
+                from reflexio_agent.core import topic_notes
+
+                topic_notes.detach(root, args["path"])
+            return result
         except FileExistsError:
             raise FileExistsError(
                 "A note already exists at that path. Read it, then use update to change it."
