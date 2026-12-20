@@ -389,7 +389,13 @@ slider.oninput = () => {
 @pytest.mark.browser
 @pytest.mark.e2e
 @pytest.mark.parametrize(
-    "layout", ["position:absolute;height:720px", "height:80vh", "height:100vh;padding:8px"]
+    "layout",
+    [
+        "position:absolute;height:720px",
+        "height:80vh",
+        "height:100vh;padding:8px",
+        "height:calc(1000px - 100vh)",
+    ],
 )
 def test_inline_layout_settles_above_later_reply(chat_page, tmp_path, monkeypatch, layout):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))

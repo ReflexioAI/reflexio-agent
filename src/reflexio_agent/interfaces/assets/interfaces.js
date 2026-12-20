@@ -53,7 +53,9 @@ const pageClient = `<script>
       if (innerHeight !== viewport) {
         const growing = innerHeight > viewport && height > innerHeight &&
           height - previous >= innerHeight - viewport - 1;
-        const shrinking = innerHeight < viewport && height < innerHeight;
+        // Keep the larger fit if resizing made the content shorter. This
+        // also stops inverse sizes such as calc(1000px - 100vh) oscillating.
+        const shrinking = viewport !== undefined && height < innerHeight;
         dependent = growing || shrinking ? height : undefined;
         viewport = innerHeight;
       }
