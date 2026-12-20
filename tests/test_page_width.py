@@ -91,3 +91,15 @@ def test_phone_utility_return(chat_page: Page):
         expect(page.locator("#open" + tab)).to_have_attribute("aria-current", "page")
         assert not errors
         expect(page.locator("#sidebarToggle")).to_be_focused()
+
+
+def test_dashboard_returns_focus_when_sidebar_was_collapsed(chat_page: Page):
+    page = chat_page
+    page.locator("#sidebarToggle").click()
+    page.keyboard.press("Control+k")
+    page.locator("#searchQuery").fill("View all chats")
+    page.locator("#searchQuery").press("Enter")
+    expect(page.locator("#dashboardBack")).to_be_visible()
+    page.locator("#dashboardBack").click()
+    expect(page.locator("#sidebar")).to_be_hidden()
+    expect(page.locator("#sidebarToggle")).to_be_focused()

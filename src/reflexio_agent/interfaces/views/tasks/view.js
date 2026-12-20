@@ -148,7 +148,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         draftFields.set(label, input);
         return input;
       }
-      selectedTask = t.id;
+      if (inline || layout !== "details") selectedTask = t.id;
       const state = stateLabel(t);
       if (!inline) showPanel(t.title);
       else {
@@ -307,7 +307,21 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         if (draft && draft.revision === t.revision) {
           for (const [key, input] of draftFields) {
             if (!draft.values.has(key)) continue;
-            if (input.type === "textarea" && (t.run !== draft.run || state !== draft.state)) continue;
+            if (input.type === "textarea" && (t.run !== draft.run || state !== draft.state)) {
+              // A rename can invalidate the previous result. Let the user
+              // recover their text without treating it as a fresh response.
+              if (t.run === draft.run && draft.values.get(key)) {
+                const recover = button("Restore original draft", () => {
+                  input.value = draft.values.get(key);
+                  saveDraft();
+                  recover.remove();
+                  input.focus();
+                });
+                input.parentElement.after(recover);
+                input.addEventListener("input", () => recover.remove(), {once: true});
+              }
+              continue;
+            }
             if (input.type === "checkbox") input.checked = draft.values.get(key);
             else input.value = draft.values.get(key);
           }
@@ -2200,7 +2214,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       status.textContent = localize("Loading…");
       let version = session.accessVersion;
       try {
-        if (action !== "read") await post("/tasks", {action, ...fields});
+        if (action !== "read") {
+          const result = await post("/tasks", {action, ...fields});
+          // Only carry the draft across our own acknowledged edit. The run
+          // and state checks still apply when the updated record is rendered.
+          const draft = detailDrafts.get(fields.item_id);
+          if (action === "edit" && draft && draft.revision === fields.fields.revision && result.revision)
+            draft.revision = result.revision;
+        }
         if (taskEditor.open) {
           delete taskEditor.dataset.denied;
           taskEditor.close();

@@ -2862,7 +2862,7 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
             page.locator("#sidebarSettings").click()
             page.get_by_role("button", name="General", exact=True).click()
             page.locator("#interfaceLanguage").select_option("es")
-            page.get_by_role("button", name="Volver al chat", exact=True).click()
+            page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
             assert page.get_by_label("Tu mensaje").evaluate(
                 "(node) => node === window.originalPrompt"
             )
@@ -3200,7 +3200,7 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     language.select_option("en")
     expect(page.locator("html")).to_have_attribute("lang", "en")
     expect(page.locator("#terminalHint")).to_contain_text("Review each batch")
-    page.get_by_role("button", name="Back to chat", exact=True).click()
+    page.get_by_role("button", name="Settings · Back to chat", exact=True).click()
     draft = page.get_by_role("textbox", name="Message", exact=True)
     expect(draft).to_have_value("My current draft")
 
@@ -3212,7 +3212,7 @@ def test_interface_language_follows_system_and_preserves_manual_choice(chat_page
     expect(language).to_have_value("en")
     language.select_option("es")
     expect(page.locator("html")).to_have_attribute("lang", "es")
-    page.get_by_role("button", name="Volver al chat", exact=True).click()
+    page.get_by_role("button", name="Configuración · Volver al chat", exact=True).click()
     page.get_by_role("textbox", name="Mensaje", exact=True).fill("/extract")
     expect(page.locator("#commandDescription")).to_have_text(
         "Extraer recuerdos de esta conversación"

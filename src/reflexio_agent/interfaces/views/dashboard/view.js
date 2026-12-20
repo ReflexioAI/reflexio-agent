@@ -736,7 +736,7 @@ window.mountDashboard = function ({ api, compact, composer, el, list, navToggle,
     el("#sidebarDashboard").onclick = () => openDashboard();
     el("#dashboardBack").onclick = () => {
       restoreWorkspace();
-      (compact.matches ? navToggle : el("#sidebarDashboard")).focus();
+      (el("#sidebar").hidden ? navToggle : el("#sidebarDashboard")).focus({preventScroll: true});
     };
     return {open: openDashboard};
 };

@@ -151,6 +151,7 @@ def test_note_editor_cancels_and_recovers(chat_page, tmp_path, monkeypatch):
     expect(q("#notePath")).to_be_focused()
     p.keyboard.press("Escape")
     expect(q("#noteEditor")).to_be_hidden()
+    expect(q("#newNote")).to_be_focused()
     q("#newNote").click()
     q("#notePath").fill("Example")
     q("#noteText").fill("Draft")

@@ -596,6 +596,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     return showMessagePopup(localize("Delete") + " " + name + "?", localize("Delete"));
   }
   function close() {
+    const inline = !page.hidden && !preview.open && !editor.hidden;
     clearTimeout(timer);
     current = null;
     menu.hidePopover();
@@ -604,6 +605,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     placeLibrary();
     reader.replaceChildren();
     path.value = text.value = state.textContent = "";
+    if (inline) (add.disabled ? title : add).focus({preventScroll: true});
   }
   const scroll = el("#noteScroll"),
     naming = el("#noteNaming");

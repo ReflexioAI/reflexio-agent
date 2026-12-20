@@ -943,7 +943,9 @@
       const utility = el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])");
       if (utility) {
         const label = {"openTasks": "Back to Tasks", "openNotes": "Back to Notes"};
-        utility.querySelector("button").setAttribute("aria-label", localize(label[lastWorkspace.id] || "Back to chat"));
+        const section = utility.id === "settingsSidebar" ? "Settings" : "Dashboard";
+        const destination = localize(label[lastWorkspace.id] || "Back to chat");
+        utility.querySelector("button").setAttribute("aria-label", localize(section) + " · " + destination);
       } else {
         for (const tab of el("#workspaceTabs").querySelectorAll("button")) {
           if (el("#" + tab.getAttribute("aria-controls")).hidden) tab.removeAttribute("aria-current");
@@ -971,6 +973,7 @@
     function restoreWorkspace() {
       if (lastWorkspace.hidden) showChat();
       else lastWorkspace.click();
+      syncWorkspace();
     }
     const sessionNoteLink = el("#sessionNoteLink"), sessionNotePage = el("#sessionNotePage");
     sessionNoteLink.onclick = async () => {
