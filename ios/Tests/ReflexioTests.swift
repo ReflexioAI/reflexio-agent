@@ -3,6 +3,46 @@ import WebKit
 @testable import Reflexio
 
 final class ReflexioTests: XCTestCase {
+    func testHostDictationWaitsForSpeechThenAPause() {
+        for noise: Float in [0, 0.001, 0.006] {
+            var pause = DictationPause()
+            XCTAssertFalse(pause.consumeSpeech(rms: 0, duration: 4))
+            XCTAssertFalse(pause.consumeSpeech(rms: 0.1, duration: 0.05))
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 2))
+            for _ in 0..<8 { XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: 0.05)) }
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 1.2))
+            XCTAssertFalse(pause.consumeSpeech(rms: 0.07, duration: 0.05))
+            XCTAssertFalse(pause.consumeSpeech(rms: noise, duration: 1.4))
+            XCTAssertTrue(pause.consumeSpeech(rms: noise, duration: 0.11))
+        }
+    }
+
+    func testHostDictationPCM() throws {
+        XCTAssertThrowsError(try PhoneClip().pcm16())
+        for rate in [16000, 44100, 48000] {
+            let samples = (0..<rate).map { Float(sin(440 * Double($0) * 2 * .pi / Double(rate))) * 0.5 }
+            let pcm = try PhoneClip(samples: samples, rate: Double(rate)).pcm16()
+            XCTAssertEqual(pcm.count, 32000, accuracy: 4)
+            XCTAssertTrue(pcm.contains { $0 != 0 })
+        }
+    }
+
+    @MainActor func testSecureChatReservesOnlyNativeMicrophone() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        let result = try await browser.callAsyncJavaScript("""
+            document.body.innerHTML = `<main id="chat"><form><textarea></textarea><footer>
+                <div class="compose-actions" style="display:flex"><button id="dictate"></button>
+                <button id="stop" hidden></button></div></footer></form></main>`;
+            const location = {protocol: 'https:'};
+            \(Connection.phoneLayout)
+            const width = id => document.querySelector(id).getBoundingClientRect().width;
+            const idle = [width('#dictate'), width('#phoneMicSlot')];
+            document.querySelector('#stop').hidden = false;
+            return [...idle, width('#phoneMicSlot')];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Int], [0, 44, 0])
+    }
+
     func testPauseNeedsWordsAndContinuousQuiet() {
         var pause = DictationPause()
         XCTAssertFalse(pause.consume(rms: 0, duration: 5))

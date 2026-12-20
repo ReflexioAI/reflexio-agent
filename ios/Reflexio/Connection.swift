@@ -135,9 +135,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // Keep the web recorder hidden. Only a native tap can start dictation.
         draft?.form?.querySelector('button[type=submit] svg path')?.setAttribute('d', 'M12 21V3m-8 8 8-8 8 8');
         const mic = draft?.form?.querySelector('#dictate');
-        if (mic && !(location.protocol === 'https:' && window.isSecureContext &&
-            typeof navigator.mediaDevices?.getUserMedia === 'function' &&
-            typeof window.MediaRecorder === 'function' && typeof window.OfflineAudioContext === 'function')) {
+        if (mic) {
             const slot = document.createElement('span');
             slot.id = 'phoneMicSlot';
             slot.setAttribute('aria-hidden', 'true');
