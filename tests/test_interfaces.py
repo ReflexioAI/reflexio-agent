@@ -369,7 +369,8 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     session.add(
         run,
         "user",
-        f"Add a heading\n\n[Attached file {tag}: counter.html]\n{original}\n[End of attached file {tag}]",
+        f"Add a heading\n\n[Attached file {tag}: counter.html]\n"
+        f"{original}\n[End of attached file {tag}]",
     )
     session.add(run, "document_attachment", {"name": "counter.html"})
     session.add(run, "assistant", f"```html\n{source}<h1>Improved</h1>\n```")
