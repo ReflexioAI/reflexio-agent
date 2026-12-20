@@ -97,13 +97,14 @@ serve(0, True, "")
 
                 assert_toggle_outside_drag_regions()
                 separator = page.get_by_role("separator", name="Resize sidebar")
+                resized = sidebar.evaluate("el => el.offsetWidth") + 100
                 edge = separator.bounding_box()
                 assert edge
                 page.mouse.move(edge["x"] + 4, 120)
                 page.mouse.down()
                 page.mouse.move(edge["x"] + 104, 120)
                 page.mouse.up()
-                assert sidebar.evaluate("el => el.offsetWidth") == 346
+                assert sidebar.evaluate("el => el.offsetWidth") == resized
                 page.get_by_role("button", name="Hide sidebar").click()
                 assert sidebar.is_hidden()
                 account = page.get_by_role("button", name="Account menu")
@@ -187,7 +188,7 @@ serve(0, True, "")
                 page.reload()
                 assert_toggle_outside_drag_regions()
                 page.get_by_role("button", name="Show sidebar").click()
-                assert sidebar.evaluate("el => el.offsetWidth") == 346
+                assert sidebar.evaluate("el => el.offsetWidth") == resized
                 page.set_viewport_size({"width": 390, "height": 800})
                 page.get_by_role("button", name="Show sidebar").click()
                 assert sidebar.is_visible() and separator.count() == 0
@@ -204,9 +205,9 @@ serve(0, True, "")
                 assert account.locator(".avatar").inner_text().strip() == "Me"
                 account.click()
                 page.locator("#editProfile").click()
-                assert separator.get_attribute("aria-valuenow") == "346"
+                assert separator.get_attribute("aria-valuenow") == str(resized)
                 separator.press("ArrowLeft")
-                assert page.locator("#settingsSidebar").evaluate("el => el.offsetWidth") == 330
+                assert sidebar.evaluate("el => el.offsetWidth") == resized - 16
                 page.get_by_label("Name", exact=True).fill("Sam Rivera")
                 page.get_by_label("Email", exact=True).fill("sam@example.org")
                 page.get_by_label("About you").fill("I prefer short replies.")
@@ -230,6 +231,7 @@ serve(0, True, "")
                 assert page.locator(".sidebar-account .avatar").inner_text() == "SR"
                 page.get_by_role("button", name="Back to chat").click()
                 page.get_by_role("button", name="Open settings").click()
+                page.locator("#connectionNav").click()
                 claude.get_by_role("button", name="System default Saved").click()
                 assert page.get_by_role("button", name="Use this account").is_visible()
                 assert page.get_by_label("New API key").is_hidden()

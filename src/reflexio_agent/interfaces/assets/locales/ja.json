@@ -1,6 +1,12 @@
 {
   "label": "日本語",
   "messages": {
+    "Back to Tasks": "タスクに戻る",
+    "Back to Notes": "ノートに戻る",
+    "Notes folder changed. Review this draft before saving.": "ノートフォルダが変更されました。保存する前に下書きを確認してください。",
+    "Needs you": "確認が必要",
+    "My tasks": "自分のタスク",
+    "With Reflexio": "Reflexio に依頼中",
     "Action review": "アクションの確認",
     "Allow this action once?": "この操作を今回だけ許可しますか？",
     "Use existing permissions": "現在の権限を使用",

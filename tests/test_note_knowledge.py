@@ -225,8 +225,9 @@ def test_review_and_link_controls(library, chat_page):
     (library / "Update.md").write_text(original)
     p = chat_page
     q = p.locator
-    q("#openNotes").click()
     p.set_viewport_size({"width": 390, "height": 844})
+    q("#sidebarToggle").click()
+    q("#openNotes").click()
     q("#reviewNotes").click()
     p.get_by_text("Dismiss", exact=True).first.click()
     p.get_by_text("Undo", exact=True).first.click()
@@ -265,6 +266,7 @@ def test_resurface_capture_and_topic(library, chat_page):
     q("#noteFilter").click()
     q("#suggestDraft").check()
     p.keyboard.press("Escape")
+    q("#openSessions").click()
     q("#newChat").click()
     draft.fill("When is the launch date?")
     expect(q("#noteHint")).to_contain_text("Related note")

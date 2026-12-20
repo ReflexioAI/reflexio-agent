@@ -6,7 +6,9 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   const editor = el("#noteEditor"), path = el("#notePath"), text = el("#noteText"), state = el("#noteState");
   const apply = el("#noteApply"), move = el("#noteMove"), source = el("#noteSource");
   const remove = el("#noteDelete"), discard = el("#noteDiscard");
-  const actions = el("#noteActions");
+  const actions = el("#noteActions"), preview = el("#notePreview");
+  const library = el("#noteLibrary"), sidebar = el("#sidebar"), panel = el("#noteSidebar");
+  const title = el("#notesTitle");
   const filter = el("#noteFilter"), optionsPanel = el("#noteOptions"), search = el("#noteSearch");
   const reader = el("#noteReader"), editButton = el("#noteEdit"), readButton = el("#noteRead");
   let scope, items = [], generation = 0, tab = 0, searchTimer, timer, current;
@@ -418,18 +420,33 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       if (!page.hidden) showChat();
     }
   }
+  // Keep one library, including search and filters, across both layouts.
+  function placeLibrary() {
+    const inPage = sidebar.hidden && !current;
+    const host = inPage ? page.querySelector(".settings-content") : panel;
+    if (host !== library.parentElement) host.append(library);
+    title.hidden = !!current;
+    for (const read of list.querySelectorAll("[data-path]")) {
+      if (read.dataset.path === current?.path) read.setAttribute("aria-current","page");
+      else read.removeAttribute("aria-current");
+    }
+  }
+  new MutationObserver(placeLibrary).observe(sidebar, {attributes:true,attributeFilter:["hidden"]});
   new MutationObserver(() => {
+    placeLibrary();
     if (page.hidden) open.removeAttribute("aria-current");
     else open.setAttribute("aria-current", "page");
   })
     .observe(page, {attributes: true, attributeFilter: ["hidden"]});
-  open.onclick = async () => {
+  open.onclick = async event => {
     showChat();
     chatFind.close();
     el("#chat").hidden = true;
     page.hidden = false;
-    el("#notesTitle").focus();
+    if (!current) title.focus({preventScroll:true});
+    const initial = event && !current && !scope;
     await load();
+    if (initial && !current && !sidebar.hidden && !page.hidden) list.querySelector("[data-path]")?.click();
     void updateReviewCount();
   };
   function options(control, values) {
@@ -444,13 +461,24 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     const request = ++generation;
     status.textContent = localize("Loading…");
     add.disabled = true;
-    ask.hidden = review.hidden = collections.hidden = true;
     actions.hidePopover();
-    list.replaceChildren();
     try {
       const data = await post("/notes", {op:"list", query:find.value});
       if (request !== generation) return;
       if (scope !== data.scope && flow.open && !page.hidden) flow.close();
+      if (current && current.scope !== data.scope) {
+        // Never carry an update or a file revision across vaults. Keep unsaved
+        // text as a new draft requiring explicit creation in the new folder.
+        const recovery = changed() && {name: path.value, body: text.value};
+        close();
+        if (recovery) {
+          prepareEditor("", data.scope, false);
+          path.value = recovery.name;
+          text.value = recovery.body;
+          apply.disabled = !data.scope;
+          state.textContent = localize("Notes folder changed. Review this draft before saving.");
+        }
+      }
       scope = data.scope;
       items = data.items;
       ask.hidden = review.hidden = !items.length;
@@ -510,12 +538,19 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     status.textContent = visible.length ? "" : localize(scope ? "No notes found" : "Choose a folder in Settings → Notes on the host.");
     actions.hidePopover();
     list.replaceChildren();
+    const titles = new Set(), duplicates = new Set();
+    for (const {title} of visible) {
+      if (titles.has(title)) duplicates.add(title);
+      titles.add(title);
+    }
     for (const item of visible) {
       const row = node("div",""), read = node("button",""), star = node("button",item.starred ? "★" : "☆");
       read.append(node("strong",item.title));
-      if (item.preview) read.append(node("small",item.preview));
+      if (duplicates.has(item.title)) read.className = "show-path";
+      read.dataset.path = item.path;
+      read.title = item.preview;
       const inferred = item.inferred.map(t => "  #"+t).join("");
-      read.append(node("small",new Date(item.modified * 1000).toLocaleDateString() + " · " + item.path + inferred));
+      read.append(node("small",item.path + inferred));
       read.onclick = () => edit(item.path);
       star.setAttribute("aria-label",localize("Favorites") + " · " + item.title);
       star.setAttribute("aria-pressed",String(item.starred));
@@ -536,6 +571,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       row.append(read,star,more);
       list.append(row);
     }
+    placeLibrary();
   }
   function showActions(item, anchor) {
     const scopeAtOpen = scope;
@@ -547,6 +583,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       actions.hidePopover();
       anchor.focus();
       if (action !== "delete") return edit(item.path, action);
+      if (current?.path === item.path) return finish("delete");
       if (!await confirmDelete(item.path) || !session.workspace || scope !== scopeAtOpen) return;
       try {
         await post("/notes", {op:"delete", scope:scopeAtOpen, path:item.path, revision:item.revision});
@@ -562,7 +599,9 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     clearTimeout(timer);
     current = null;
     menu.hidePopover();
-    editor.close();
+    preview.close();
+    editor.hidden = true;
+    placeLibrary();
     reader.replaceChildren();
     path.value = text.value = state.textContent = "";
   }
@@ -590,9 +629,9 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     },
     true
   );
-  editor.onclick = event => {
-    if (event.target !== editor) return;
-    const r = editor.getBoundingClientRect();
+  preview.onclick = event => {
+    if (event.target !== preview) return;
+    const r = preview.getBoundingClientRect();
     if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)
       void finish("close");
   };
@@ -713,7 +752,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   }
   editButton.onclick = showEditor;
   document.addEventListener("task-note",async event=>{
-    if (!session.workspace || editor.open) return;
+    if (!session.workspace || preview.open) return;
     await open.onclick();
     if (!page.hidden && session.workspace) void edit(event.detail,"read");
   });
@@ -724,15 +763,13 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     const entry=current;
     const detail={text:selection || text.value,note:entry.path,source:entry.path};
     await finish("close");
-    if (!editor.open && session.workspace) document.dispatchEvent(new CustomEvent("task-selection",{detail}));
+    if (!current && session.workspace) document.dispatchEvent(new CustomEvent("task-selection",{detail}));
   };
   add.onclick = () => edit("");
-  async function edit(name, mode = "read", activeScope = scope) {
-    const prior=current;
-    if (prior && (prior.busy || !await save() || current!==prior || changed())) return;
+  function prepareEditor(name, activeScope, overlay) {
+    clearTimeout(timer);
     naming.hidden=!!name;
     reader.replaceChildren();
-    clearTimeout(searchTimer);
     el("#noteTasks").hidden=true;
     path.disabled = false;
     const entry = {scope:activeScope, path:name, content:"", revision:""};
@@ -743,11 +780,34 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     text.value = "";
     scroll.hidden = editButton.hidden = readButton.hidden = true;
     text.hidden = text.disabled = !!name;
+    apply.disabled = false;
     apply.hidden = !!name;
     apply.textContent = localize("Create");
     source.hidden = remove.hidden = move.hidden = discard.hidden = true;
     state.textContent = name ? localize("Loading…") : "";
-    editor.showModal();
+    editor.hidden = false;
+    // Previews launched over a dialog or a chat keep that caller in place.
+    if (overlay) {
+      preview.append(editor);
+      if (!preview.open) preview.showModal();
+    } else {
+      title.after(editor);
+      if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();
+      page.scrollTop = 0;
+    }
+    placeLibrary();
+    return entry;
+  }
+  async function edit(name, mode = "read", activeScope = scope) {
+    const prior=current;
+    const overlay = flow.open || page.hidden;
+    if (prior?.busy) return;
+    if (prior?.revision && !await save()) return;
+    if (prior && (!prior.path || path.value !== prior.path) && changed()) {
+      if (!await showMessagePopup(localize("Discard changes") + "?",localize("Discard changes"))) return;
+    }
+    if (current !== prior || !session.workspace || (overlay && !flow.open && !page.hidden)) return;
+    const entry = prepareEditor(name, activeScope, overlay);
     if (!name) return path.focus();
     try {
       const data = await post("/notes",{op:"read",scope:activeScope,path:name,render:mode === "read"});
@@ -858,7 +918,14 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   for (const [button,action] of [[readButton,"read"],[remove,"delete"],[source,"source"],[discard,"discard"],[apply,"apply"],[el("#noteClose"),"close"]]) {
     button.onclick = () => finish(action);
   }
-  editor.oncancel = event => { event.preventDefault(); void finish("close"); };
+  preview.oncancel = event => { event.preventDefault(); void finish("close"); };
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || page.hidden || !current ||
+        document.querySelector(":modal, :popover-open") || event.isComposing ||
+        (!sidebar.hidden && matchMedia("(max-width: 700px)").matches)) return;
+    event.preventDefault();
+    void finish("close");
+  });
   // A restricted device closes the editor during this first access check.
   access();
   async function searchNotes(query) {

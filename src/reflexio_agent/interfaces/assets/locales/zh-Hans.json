@@ -1,6 +1,12 @@
 {
   "label": "中文（简体）",
   "messages": {
+    "Back to Tasks": "返回任务",
+    "Back to Notes": "返回笔记",
+    "Notes folder changed. Review this draft before saving.": "笔记文件夹已更改。保存前请检查此草稿。",
+    "Needs you": "需要你处理",
+    "My tasks": "我的任务",
+    "With Reflexio": "已委托给 Reflexio",
     "Action review": "操作审核",
     "Allow this action once?": "仅允许本次操作？",
     "Use existing permissions": "使用现有权限",

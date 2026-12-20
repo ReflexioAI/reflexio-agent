@@ -6,7 +6,10 @@ when several interactions share a need. Keep dimensions and labels in source.
 
 ## Page width
 
-Center the shared content column in the space left after navigation.
+Center the overview area in the space left after navigation. Start every
+view at its leading edge. Keep chat, task details, notes and settings at a
+comfortable reading width. Give lists, boards, calendars and dashboards
+the full overview width. Switching views should keep the left edge still.
 Keep related headings, controls, results and the chat composer aligned.
 Allow tables and code to scroll within their own bounds. On a phone,
 respect safe areas, large touch targets and the on-screen keyboard.
@@ -14,6 +17,14 @@ Keep primary actions reachable with the keyboard open.
 
 ## Navigation and focus
 
+- Use one sidebar. Keep search, collapse and the footer in stable positions.
+  Sessions, Tasks and Notes share a tab row. Put creation and selection
+  near the top and keep creation available when navigation collapses.
+- In Settings and Dashboard replace the tab row with the section name and
+  a back arrow. Return to the last workspace even after switching between
+  utilities. Preserve the selected item, view, filters and draft.
+- Use the same record across views. Opening a task or changing its layout
+  must never delegate work or accept a result.
 - Give a page one title and a short explanation. Use sentence case, muted
   text and the item font size for sidebar section headings. Reserve icons
   for destinations and actions.

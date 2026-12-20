@@ -666,6 +666,8 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   }
   for (const button of tabs) {
     button.onclick = () => {
+      clearTimeout(typing);
+      page.scrollTop = 0;
       tab.removeAttribute("aria-current");
       tab = button;
       button.setAttribute("aria-current", "page");
@@ -690,13 +692,20 @@ function createDashboard({ api, post, confirmAction, openSession, sessionOptions
   }
   bindRefresh(el("#dashboardRefresh"), refresh);
 
-  function open(name = "overview") {
-    tabs.find(button => button.dataset.collection === name).click();
+  function open(name) {
+    // Resume the current table from the footer. A refresh would discard
+    // additional pages and push the user back to the first 50 rows.
+    if (!name && tab.hasAttribute("aria-current")) {
+      if (rows.length <= PAGE) void refresh();
+    } else {
+      tabs.find(button => button.dataset.collection === (name || "overview")).click();
+    }
+    return tab;
   }
   return { open, refresh, close: () => drawer.open && dismiss() };
 }
 
-window.mountDashboard = function ({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, showSessionOptions, toggleNavigation }) {
+window.mountDashboard = function ({ api, compact, composer, el, list, navToggle, post, resetDeletedConversation, select, session, sessionNotePage, showChat, restoreWorkspace = showChat, showSessionOptions, toggleNavigation }) {
     const dashboard = createDashboard({
       api, post,
       confirmAction: showMessagePopup,
@@ -716,8 +725,7 @@ window.mountDashboard = function ({ api, compact, composer, el, list, navToggle,
       showChat();
       el("#chat").hidden = true;
       el("#dashboardSidebar").hidden = el("#dashboardPage").hidden = false;
-      dashboard.open(name);
-      el(`#dashboardSidebar [data-collection="${name}"]`).focus();
+      dashboard.open(name).focus({preventScroll: true});
     }
     el("#dashboardSidebar").addEventListener("click", event => {
       if (event.target.closest("[data-collection]")) {
@@ -725,9 +733,9 @@ window.mountDashboard = function ({ api, compact, composer, el, list, navToggle,
         el("#dashboardPage").hidden = false;
       }
     });
-    el("#sidebarDashboard").onclick = () => openDashboard("overview");
+    el("#sidebarDashboard").onclick = () => openDashboard();
     el("#dashboardBack").onclick = () => {
-      showChat();
+      restoreWorkspace();
       (compact.matches ? navToggle : el("#sidebarDashboard")).focus();
     };
     return {open: openDashboard};

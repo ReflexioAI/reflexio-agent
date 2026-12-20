@@ -151,6 +151,10 @@ def test_sessions_table_filters_pages_and_shows_details(chat_page: Page, tmp_pat
     expect(rows.first).to_contain_text("claude")
     page.get_by_role("button", name="Load more").click()
     expect(rows).to_have_count(57)
+    page.locator("#dashboardBack").click()
+    page.locator("#sidebarDashboard").click()
+    expect(page.locator("#dashboardPage")).not_to_have_class(re.compile("is-loading"))
+    expect(rows).to_have_count(57)
     expect(page.get_by_role("button", name="Load more")).to_be_hidden()
     expect(page.get_by_role("button", name=re.compile("^Delete filtered"))).to_be_hidden()
 
@@ -673,3 +677,43 @@ def test_specialist_management(chat_page, tmp_path):
     click("Close details")
     confirm_dialog.get_by_role("button", name="Discard").click()
     expect(drawer).to_be_hidden()
+
+
+def test_dashboard_reopens_filtered_collection_at_reading_position(chat_page: Page, tmp_path):
+    page = chat_page
+    for index in range(20):
+        write_session(tmp_path, hours_ago=index + 1, title=f"Travel {index}")
+    write_session(tmp_path, hours_ago=21, title="Engineering")
+
+    page.locator("#sidebarDashboard").click()
+    page.locator('#dashboardSidebar [data-collection="sessions"]').click()
+    page.locator("#dashboardSearch").fill("Travel")
+    rows = page.locator("#dashboardTable tbody tr")
+    expect(rows).to_have_count(20)
+    pane = page.locator("#dashboardPage")
+    pane.evaluate("el => el.scrollTop = 130")
+    page.locator("#dashboardBack").click()
+    page.locator("#sidebarDashboard").click()
+
+    expect(page.locator("#dashboardHeading")).to_have_text("Sessions")
+    expect(page.locator("#dashboardSearch")).to_have_value("Travel")
+    expect(rows).to_have_count(20)
+    expect(pane).not_to_have_class(re.compile("is-loading"))
+    assert pane.evaluate("el => el.scrollTop") == 130
+
+
+def test_settings_reopens_profile_with_unsaved_edits(chat_page: Page):
+    page = chat_page
+    page.set_viewport_size({"width": 1100, "height": 470})
+    page.locator("#sidebarSettings").click()
+    page.locator("#profileNav").click()
+    page.locator("#profileName").fill("Unsaved")
+    pane = page.locator("#profilePage")
+    pane.evaluate("el => el.scrollTop = 90")
+    page.locator("#back").click()
+    page.locator("#sidebarSettings").click()
+
+    expect(pane).to_be_visible()
+    expect(page.locator("#profileName")).to_have_value("Unsaved")
+    expect(page.get_by_role("button", name="Save profile")).to_be_visible()
+    assert pane.evaluate("el => el.scrollTop") == 90

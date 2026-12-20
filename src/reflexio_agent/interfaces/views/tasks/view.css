@@ -1,4 +1,9 @@
-#openTasks[aria-current] { background: var(--accent); font-weight: 600; }
+body:has(#tasks[hidden]) #sidebar > #taskViews { display: none; }
+#sidebar > #taskViews { gap: 2px; }
+#sidebar #taskViews button { padding-inline: 6px; font-size: .8125rem; }
+#sidebar #taskViews [data-view] { order: 1; }
+#sidebar #taskViews #taskSearch { margin-right: 1px; }
+#sidebar #taskViews::after { content: ""; flex-basis: 100%; }
 #tasks { overflow-wrap: anywhere; }
 #tasks .settings-content { grid-template-columns: minmax(0, 1fr); }
 body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
@@ -118,7 +123,7 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 #taskPanelClose, #taskPanel .tasks-heading { flex: none; }
 #taskPanelClose { font-size: 1.25rem; padding: 4px 10px; background: transparent; border: none; }
 #taskPanel textarea { min-height: 86px; }
-#taskPanel label:has(input[type=checkbox]), #taskPlanning label:has(input[type=checkbox]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(#taskPanel, #taskGroups[data-layout=details]) label:has(input[type=checkbox]), #taskPlanning label:has(input[type=checkbox]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #taskPanel p, .task-section p { font-size: .875rem; line-height: 1.5; white-space: pre-wrap; }
 #taskPanel small, .task-section small, #taskPlanning small { display: block; color: var(--subtle); margin: 6px 0; font-size: .81rem; }
 .task-section { border-top: 1px solid var(--line); margin-top: 12px; padding-block: 12px 4px; overflow-wrap: anywhere; }
@@ -138,15 +143,15 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
   #taskViews .library-filter { grid-column:3; }
   #taskViews .library-search { grid-column:4; justify-self:end; }
   #taskViews [data-view] { grid-row:2; padding-inline:4px; overflow-wrap:anywhere; }
-  #taskPanel :is(input,textarea,select) { font-size:16px; }
+  :is(#taskPanel, #taskGroups[data-layout=details]) :is(input,textarea,select) { font-size:16px; }
 }
 
-#taskPanel label {display:block; margin:12px 0 4px; font-size:.875rem; font-weight:500}
-#taskPanel :is(input:not([type=checkbox]),textarea,select) { display:block; width:100%; margin-top:5px; font-weight:400; background:var(--card); border:1px solid var(--input); border-radius:7px; padding:7px; min-width:0; }
+:is(#taskPanel, #taskGroups[data-layout=details]) label {display:block; margin:12px 0 4px; font-size:.875rem; font-weight:500}
+:is(#taskPanel, #taskGroups[data-layout=details]) :is(input:not([type=checkbox]),textarea,select) { display:block; width:100%; margin-top:5px; font-weight:400; background:var(--card); border:1px solid var(--input); border-radius:7px; padding:7px; min-width:0; }
 #taskPanel .settings-actions, #taskGroups .settings-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 #taskPanel button, #taskGroups .settings-actions button { font-size:.875rem; overflow-wrap:anywhere; }
 
-#taskPanel button.primary { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
+:is(#taskPanel, #taskGroups[data-layout=details]) button.primary { color:var(--on-primary); background:var(--primary); border-color:var(--primary); }
 #taskPanel input[type=checkbox] { flex:none; }
 
 /* Layout changes keep the scope toolbar and its actions in place. */
@@ -248,3 +253,23 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 .time-grid .drop-target {background:var(--accent);}
 #tasks .time-grid button { width:100%; padding:1px; font-size:.75rem; text-align:start; border:0; background:none; overflow-wrap:anywhere; white-space:normal; }
 .time-grid small:first-child { z-index:3; }
+
+#taskSidebar .sidebar-heading { margin: 15px 10px 6px; font-size: .8125rem; }
+#taskSidebar button {
+  display: grid; width: 100%; min-width: 0; gap: 3px; text-align: start;
+  background: transparent; border: none; padding: 9px 10px; border-radius: 9px;
+  grid-template-columns: minmax(0,1fr); flex: none;
+}
+#taskSidebar button:hover { background: var(--surface-hover); }
+#taskSidebar :is([aria-pressed=true], [aria-current]) { background: var(--surface-selected); font-weight: 550; }
+#taskSidebar button :is(span,small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#taskSidebar small { font-size: .78rem; color: var(--subtle); font-weight: 400; }
+#taskGroups[data-layout=details] h2 { font-size: 1.3rem; margin: 0 0 5px; }
+#taskGroups[data-layout=details] > small { color: var(--subtle); }
+#taskGroups[data-layout=details] .task-section:first-of-type { border: none; padding-top: 0; }
+#taskGroups[data-layout=details] p { font-size: 1rem; line-height: 1.6; }
+#taskGroups[data-layout=details] summary { color: var(--ink); font-weight: 500; cursor: pointer; }
+#taskGroups[data-layout=details] textarea { min-height: 75px; }
+@media (max-width: 700px) {
+  #taskSidebar button { min-height: 44px; }
+}

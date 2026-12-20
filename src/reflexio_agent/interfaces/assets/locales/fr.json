@@ -1,6 +1,12 @@
 {
   "label": "Français",
   "messages": {
+    "Back to Tasks": "Retour aux tâches",
+    "Back to Notes": "Retour aux notes",
+    "Notes folder changed. Review this draft before saving.": "Le dossier de notes a changé. Vérifiez ce brouillon avant de l’enregistrer.",
+    "Needs you": "À votre attention",
+    "My tasks": "Mes tâches",
+    "With Reflexio": "Avec Reflexio",
     "Action review": "Vérification des actions",
     "Allow this action once?": "Autoriser cette action une fois ?",
     "Use existing permissions": "Utiliser les autorisations actuelles",

@@ -90,7 +90,7 @@ button:not(:disabled):active { opacity: .78; }
 .sidebar-toolbar span { margin-right: auto; width: var(--brand-width); font-size: .8125rem; font-weight: 700; }
 .sidebar-toolbar button { width: var(--toolbar-button-width); height: 36px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--subtle); -webkit-app-region: no-drag; }
 body:has(#sidebar:not([hidden])) .sidebar-toolbar {
-  width: calc(var(--sidebar-width, 246px) - var(--toolbar-left) - 10px);
+  width: calc(var(--sidebar-width, 304px) - var(--toolbar-left) - 10px);
 }
 body:has(#sidebar[hidden]) #openSearch { display: none; }
 @media (min-width: 701px) {
@@ -102,7 +102,7 @@ body:has(#sidebar[hidden]) #chat > header { padding-left: calc(var(--toolbar-lef
    the labels so they never cover the sidebar toggle in either layout. */
 .mac-window :is(.sidebar-toolbar span, #chatTitle, .page-intro h1) { -webkit-app-region: drag; }
 aside { position: relative; }
-aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 22px; }
+aside { flex: 0 0 var(--sidebar-width, 304px); min-width: 0; min-height: 0; padding: 54px 14px 16px; border-right: 1px solid var(--line); background: var(--sidebar); display: flex; flex-direction: column; gap: 12px; }
 .sidebar-divider {
   position: absolute; z-index: 2; inset: 0 -5px 0 auto; width: 9px;
   cursor: col-resize; touch-action: none; user-select: none; -webkit-app-region: no-drag;
@@ -112,6 +112,33 @@ aside { flex: 0 0 var(--sidebar-width, 246px); min-width: 0; min-height: 0; padd
 }
 @media (max-width: 700px) { .sidebar-divider { display: none; } }
 .wordmark { display: flex; align-items: center; gap: 9px; padding-inline: 6px; font-size: 1.3rem; font-weight: 600; letter-spacing: -.045em; }
+#workspaceTabs {
+  display: flex; justify-content: space-between; align-items: stretch; gap: 3px;
+  border-bottom: 1px solid var(--divider); flex: none; overflow-x: auto;
+}
+#workspaceTabs button {
+  color: var(--subtle); padding: 8px 5px 10px; border: 0; background: transparent;
+  border-bottom: 2px solid transparent; border-radius: 0; font-weight: 500;
+}
+#workspaceTabs button .icon { display: none; }
+#workspaceTabs button:hover { color: var(--ink); }
+#workspaceTabs button[aria-current] { color: var(--ink); border-color: currentColor; font-weight: 600; }
+#workspaceTabs:not(:has(:is(#openTasks, #openNotes):not([hidden]))) { display: none; }
+.workspace-list { display: none; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+body:has(#tasks:not([hidden])) #taskSidebar,
+body:has(#notesPage:not([hidden])) #noteSidebar { display: flex; }
+body:has(#chat[hidden]) :is(.chat-actions, #history, #toolbarNewChat),
+#sidebar:has(#settingsSidebar:not([hidden])) #sidebarDevices,
+#sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) #workspaceTabs { display: none; }
+#sidebar:has(#settingsSidebar:not([hidden])) #sidebarSettings,
+#sidebar:has(#dashboardSidebar:not([hidden])) #sidebarDashboard { color: var(--ink); background: var(--accent); }
+.sidebar-toolbar span { display: flex; align-items: center; font-size: 1rem; }
+#sidebar .library-toolbar .library-create { color: var(--ink); font-size: .875rem; font-weight: 500; }
+.sidebar-toolbar span::before { content: ""; width: 21px; height: 21px; flex: none; margin-right: 7px; background: var(--logo) center / contain no-repeat; }
+body:has(#sidebar[hidden]) .sidebar-toolbar span::before { display: none; }
+body:has(#sidebar[hidden]) .sidebar-toolbar span { font-size: .8125rem; }
+.sidebar-toolbar #openSearch { order: -1; }
+.sidebar-toolbar span { order: -2; }
 .chat-actions { display: grid; gap: 2px; }
 .chat-actions button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; color: var(--ink); background: transparent; border: 0; text-align: left; }
 .chat-actions button:is(:hover,:focus-visible), .history summary:hover { background: var(--accent); }
@@ -254,10 +281,11 @@ article:empty { display: none; }
 ::highlight(chat-matches) { background: light-dark(#ffe394, #6a5025); color: var(--ink); }
 ::highlight(chat-current-match) { background: light-dark(#bd760c, #ffc961); color: light-dark(#fff, #1e160a); }
 /* Measure the shared column inside the pane left by the sidebar. */
-:root { --page-gutter: 16px; }
+:root { --overview-width: 1100px; --page-gutter: max(5%, (100% - var(--overview-width)) / 2); }
+#tasks:not(.focus-layout), #dashboardPage { --layout-width: var(--overview-width); }
 .settings-content, .dashboard-content, article > section, #chat form,
 #hostApproval, #previewDock, #runActivity, #terminalJobs {
-  width: min(1120px, calc(100% - 2 * var(--page-gutter)));
+  width: min(var(--layout-width, 760px), calc(100% - 2 * var(--page-gutter)));
 }
 article > section, #chat form, #hostApproval { margin: 24px auto; }
 article > section { padding: 4px 8px; }
@@ -338,7 +366,7 @@ article img { max-width: 100%; }
 #sessionLinks button { border: none; background: transparent; padding: 2px 4px; color: var(--subtle); font-size: .8125rem; }
 #sessionLinks button:hover { color: var(--ink); text-decoration: underline; }
 #sessionNoteBody { margin-block: 1.5rem; }
-#chat form { max-width: 656px; margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
+#chat form { margin-top: 8px; padding: 14px; background: var(--card); border: 1px solid var(--input); border-radius: 20px; box-shadow: 0 6px 22px -8px light-dark(rgb(56 41 24 / 15%), rgb(0 0 0 / 42%)); }
 #chat:has(article:empty) form { margin: 0 auto auto; }
 #chat textarea { display: block; min-height: 0; field-sizing: content; caret-color: var(--ink); }
 #chat textarea:focus { outline: none; }
@@ -466,14 +494,21 @@ footer { position: relative; }
 .settings-page :is(input:not([type=checkbox], [type=file]), select, textarea) {
   width: 100%; min-height: 34px; padding-block: 6px; border: 1px solid var(--input); border-radius: 7px; background-color: var(--card); font-size: .875rem; font-weight: 400;
 }
-body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .sidebar-toolbar) { display: none; }
-:is(#settingsSidebar, #dashboardSidebar) { padding-top: 12px; gap: 24px; }
-.mac-window :is(#settingsSidebar, #dashboardSidebar) { padding-top: 50px; }
+#sidebar > :is(#settingsSidebar, #dashboardSidebar) {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px;
+}
+#sidebar :is(#back, #dashboardBack) {
+  min-height: 42px; flex: none; border-bottom: 1px solid var(--divider); border-radius: 0;
+  font-weight: 600; color: var(--ink);
+}
+#dashboardSidebar nav { min-height: 0; overflow-y: auto; align-content: start; }
+body:has(#sidebar[hidden]) .settings-pane .settings-content,
+body:has(#sidebar[hidden]) .settings-page .dashboard-content { margin-top: 56px; }
 :is(#settingsSidebar, #dashboardSidebar) nav { display: grid; gap: 2px; }
 :is(#settingsSidebar, #dashboardSidebar) button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; text-align: left; border: 0; background: transparent; }
 :is(#settingsSidebar, #dashboardSidebar) button:is(:hover,[aria-current=page]) { background: var(--accent); }
 :is(#settingsSidebar, #dashboardSidebar) button[aria-current=page] { font-weight: 500; }
-#settingsSidebar { gap: 12px; padding-inline: 10px; }
+
 /* Keep a draggable area above both navigation lists. */
 .mac-window :is(#settingsSidebar, #dashboardSidebar)::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 40px; -webkit-app-region: drag;
@@ -486,11 +521,22 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
 #settingsSidebar nav button[aria-current=page] { font-weight: 600; }
 @media (max-width: 700px) {
   body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) { flex-direction: column; }
-  :is(#settingsSidebar, #dashboardSidebar) {
+  body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-toolbar,
+  #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) #dismissSidebar { display: none; }
+  body #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) {
+    display: flex !important; position: relative; flex: none; width: 100%; inset: auto; padding: 0; box-shadow: none;
+  }
+  #sidebar > :is(#settingsSidebar, #dashboardSidebar) {
     position: relative; inset: auto; flex: none; width: 100%; display: grid; grid-template-columns: auto auto; justify-content: space-between; align-items: center;
     gap: 4px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); box-shadow: none;
   }
-  .mac-window :is(#settingsSidebar, #dashboardSidebar) { padding-top: 46px; }
+  .mac-window #sidebar > :is(#settingsSidebar, #dashboardSidebar) { padding-top: 46px; }
+  #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-footer {
+    display: flex; position: absolute; inset: 8px 12px auto auto; margin: 0;
+  }
+  .mac-window #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) .sidebar-footer { top: 46px; }
+  #sidebar:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(.sidebar-account,#sidebarDevices) { display: none; }
+  #sidebar :is(#back,#dashboardBack) { max-width: calc(100vw - 110px); overflow: hidden; }
   :is(#settingsSidebar, #dashboardSidebar) nav { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   :is(#settingsSidebar, #dashboardSidebar) h2 { display: none; }
   :is(#settingsSidebar, #dashboardSidebar) button { flex: none; width: auto; white-space: nowrap; }
@@ -498,7 +544,7 @@ body:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden])) :is(#sidebar, .
   #settingsSidebar nav { gap: 8px; scroll-padding-inline: 4px; scrollbar-width: thin; }
   .settings-nav-group { display: flex; }
   .settings-nav-group + .settings-nav-group { border-inline-start: 1px solid var(--line); padding-inline-start: 8px; }
-  .settings-pane .settings-content, .settings-page .dashboard-content { margin-block-start: 16px; }
+  body:has(#sidebar) .settings-pane .settings-content, body:has(#sidebar) #dashboardPage .dashboard-content { margin-block-start: 16px; }
 }
 
 
@@ -1074,4 +1120,17 @@ dialog.verification {
   background: var(--primary);
   color: var(--on-primary);
   flex: 1 0 100%;
+}
+
+/* Keep the reading column and the collection edge on the same grid. */
+main :is(.settings-content, .dashboard-content), #chat :is(article > section, form, #hostApproval, #previewDock, #runActivity, #terminalJobs, #sessionLinks, .empty) {
+  margin-inline: var(--page-gutter) auto;
+}
+#chat .empty { width: min(760px, calc(100% - 2 * var(--page-gutter))); }
+#chat article > section { padding-inline: 0; }
+#chat #sessionLinks { align-self: flex-start; }
+@media (min-width: 701px) {
+  #tasks .settings-content, #notesPage .settings-content, .settings-pane .settings-content, .settings-page .dashboard-content {
+    margin-block-start: 56px;
+  }
 }

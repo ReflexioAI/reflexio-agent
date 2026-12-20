@@ -6,6 +6,10 @@ The host owns the files. Pairing shares conversations. Grant
 [full workspace access](chat.md#workspace-access) only to devices you trust
 to change files and delegate work.
 
+Switch between **Sessions**, **Tasks** and **Notes** in the sidebar.
+Open Settings or Dashboard from the footer. Use the arrow beside the
+section name to return to your previous workspace.
+
 ## Tasks
 
 Enable host commands on the Mac or Linux host to use Tasks. Open **Tasks → Add task**. The provider extracts fields from typed or dictated
@@ -15,6 +19,7 @@ authorizes a separate run.
 
 | View | Use it to | Watch for |
 | --- | --- | --- |
+| Details | Select a task to read instructions, follow progress or review a result. | Requires workspace access. Opening a task leaves its owner unchanged. |
 | List | Filter, sort and group tasks. Use **Status → Completed** to reopen work. | **All** includes undated and overdue tasks. |
 | Calendar | Switch between month, week and day. Drag an open personal task to change its deadline. | Dates use the host clock. **No date** lists unscheduled deadlines. |
 | Board | Move personal cards between To do, In progress and Completed. | Other groupings are read-only for dragging. Delegated status follows the run. |

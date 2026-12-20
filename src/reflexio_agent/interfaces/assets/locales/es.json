@@ -1,6 +1,12 @@
 {
   "label": "Español",
   "messages": {
+    "Back to Tasks": "Volver a Tareas",
+    "Back to Notes": "Volver a Notas",
+    "Notes folder changed. Review this draft before saving.": "La carpeta de notas cambió. Revisa este borrador antes de guardarlo.",
+    "Needs you": "Requieren tu atención",
+    "My tasks": "Mis tareas",
+    "With Reflexio": "Con Reflexio",
     "Action review": "Revisión de acciones",
     "Allow this action once?": "¿Permitir esta acción una vez?",
     "Use existing permissions": "Usar permisos actuales",
