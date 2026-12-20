@@ -23,6 +23,11 @@ in a row below it.
 - Use one sidebar. Keep search, collapse and the footer in stable positions.
   Sessions, Tasks and Notes share a tab row. Put creation and selection
   near the top and keep creation available when navigation collapses.
+- On iPhone keep the menu beside the workspace title and give navigation
+  controls 44-point touch targets. Offer a left-edge swipe as a shortcut
+  without interfering with editors, scrolling or dragging. When a detail
+  replaces its list, give it a visible way back through the same save
+  and discard checks as the full layout.
 - In Settings and Dashboard replace the tab row with the section name and
   a back arrow. Return to the last workspace even after switching between
   utilities. Preserve the selected item, view, filters and draft.
