@@ -38,6 +38,21 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
 /* Phone rows have no leading icons. Keep their titles flush and the pin trailing. */
 #sidebar .pin-action[aria-pressed=true] { order: 0; }
 #sidebar .session-row .session-link { padding-inline-start: 10px; }
+#phoneNoteBack { display: none; }
+
+/* One workspace switcher, including the two-column landscape layout. */
+#workspaceTabs { gap: 2px; padding: 3px; border: 0; border-radius: 13px; background: var(--accent); }
+#workspaceTabs button {
+  flex: 1 0 auto; min-height: 44px; min-width: 44px; padding: 6px 9px;
+  border: 0; border-radius: 10px; font-size: 15px; white-space: nowrap;
+}
+#workspaceTabs button[aria-current] {
+  background: var(--page); color: var(--ink); box-shadow: 0 1px 3px #0002;
+}
+#taskSidebar button, #noteList strong, #noteLibrary #findNotes { font-size: 16px; }
+#noteList button, #taskSidebar button, #sidebar .library-toolbar button { min-height: 44px; }
+#noteList button, #sidebar .library-toolbar button { min-width: 44px; }
+.sidebar-toolbar #sidebarToggle { order: -1; margin-right: auto; }
 
 /* Let the draft use the full line. HTTP uses a separate file label, while
    HTTPS puts its native attachment button inside the footer. */
@@ -53,7 +68,6 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   .sidebar-toolbar { gap: 8px; }
   body:has(#sidebar[hidden]) #agentHost, #shortcuts .header-account { display: none; }
   #toolbarNewChat { position: fixed; top: 8px; right: 12px; }
-  #sidebarToggle { margin-right: auto; }
   body:has(#sidebar[hidden]) #chat > header { padding: 0 66px; justify-content: center; }
   #shortcuts:has(.header-account:only-child) { display: none; }
   #chatTitle { font-size: 17px; font-weight: 600; }
@@ -67,26 +81,59 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   :is(.sidebar-toolbar, #sidebar, #chat > header, #chat footer) .icon { width: 23px; height: 23px; }
   #agentHost { color: var(--ink); }
 
-  #sidebar { width: var(--drawer); padding: 68px 14px 12px; gap: 14px; border: none; }
+  #sidebar { width: var(--drawer); padding: 64px 14px 12px; gap: 10px; border: none; }
   #dismissSidebar { background: #0005; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   body:has(#sidebar:not([hidden])) .sidebar-toolbar {
     width: calc(var(--drawer) - 24px);
   }
-  #sidebar .chat-actions { display: contents; }
-  #sidebar #newChat {
-    order: 1; justify-content: center; border-radius: 26px; min-height: 50px;
-    background: var(--phone-blue); color: white; font-size: 17px; gap: 8px;
+  #sidebar .chat-actions button { min-height: 44px; font-size: 16px; font-weight: 550; gap: 8px; }
+  #sidebar #newChat, #tasks #taskAdd, #noteLibrary #newNote {
+    color: light-dark(#075ecf, #69adff); font-size: 16px; font-weight: 550;
   }
-  #sidebar .chat-actions button { min-height: 50px; font-size: 20px; font-weight: 600; gap: 14px; }
   #sidebar .history :is(button, summary), #sidebar .sidebar-account { font-size: 17px; }
   #sidebar .history summary { display: flex; align-items: center; font-weight: 500; }
   #sidebar .session-link { min-height: 49px; }
   #sidebar .pin-action { width: 44px; }
   #sidebar .pin-action[aria-controls] { font-size: 20px; color: var(--subtle); }
   #sessionOptions button { min-height: 44px; font-size: 16px; }
-  #sidebar .sidebar-footer { order: 2; margin: 0; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  #sidebar .sidebar-footer { margin: 0; gap: 8px; }
+  #sidebar:not(:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden]))) .sidebar-footer {
+    padding-top: 10px; border-top: 1px solid var(--line);
+  }
   #sidebar .sidebar-account { border-radius: 14px; }
   #sidebar .sidebar-account .avatar { width: 36px; height: 36px; }
+
+  /* Keep the menu clear of the current title and the touch controls as content scrolls. */
+  body:has(#sidebar[hidden]) :is(#tasks, #notesPage) .settings-content {
+    margin-top: 0; gap: 8px;
+  }
+  :is(#tasks, #notesPage) { scroll-padding-top: 64px; }
+  #tasks .tasks-heading, #notesTitle, #phoneNoteBack {
+    position: sticky; top: 0; z-index: 2; margin: 0; min-height: 60px;
+    padding: 6px 0 6px 56px; background: var(--page); align-items: center;
+  }
+  #tasks .tasks-heading { flex-wrap: wrap; gap: 4px; }
+  #notesTitle { display: flex; }
+  #tasks #tasksTitle, #notesTitle { font-size: 18px; font-weight: 600; }
+  #notesPage:has(#noteEditor:not([hidden])) #phoneNoteBack {
+    display: flex; gap: 6px; font-size: 17px; font-weight: 550; border: none;
+  }
+  #phoneNoteBack::before {
+    content: ""; width: 8px; height: 8px; border: solid currentColor;
+    border-width: 0 0 2px 2px; transform: rotate(45deg);
+  }
+  #tasks #taskLayouts button { min-width: 44px; min-height: 44px; }
+  #tasks #taskViews {
+    display: flex; flex-wrap: wrap; gap: 3px; align-items: center;
+  }
+  #tasks #taskViews [data-view] {
+    order: 1; flex: 1 0 auto; white-space: nowrap; padding-inline: 6px;
+  }
+  #tasks #taskViews::after { content: ""; flex-basis: 100%; }
+  #tasks #taskViews [data-view], #noteToolbar button { font-size: 14px; }
+  #tasks #taskSearch, #tasks #taskFilter { width: 44px; }
+  #tasks #taskFilter { margin-inline-start: auto; }
+  #tasks :is(input:not([type=checkbox]), textarea, select), #noteEditor :is(input, textarea) { font-size: 16px; }
 
   #chat:has(article:empty) .empty {
     flex: 1; flex-direction: column; gap: 14px; padding: 10px 0; margin: 0 22px;
@@ -127,13 +174,24 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #chat form, #chat:has(article:empty) form { border-radius: 24px; padding: 6px; margin: 6px auto; }
   #chat textarea { background: transparent; }
   :is(.sidebar-toolbar, #sidebar, #chat > header, #chat footer) .icon { width: 22px; height: 22px; }
-  #sidebarToggle { margin-right: auto; }
   body:has(#sidebar[hidden]) #chat > header { padding-left: 160px; }
   .sidebar-toolbar button, #agentHost, #sidebar .pin-action, .sidebar-footer button,
   #shortcuts .header-account, #chat .attach-tool, #chat .compose-actions button {
     min-width: 44px; min-height: 44px;
   }
   #chat textarea, #modelPicker .picker-panel button { min-height: 44px; }
+}
+
+/* A landscape phone has too little space for a separately scrolling list
+   between the workspace tabs, filters and footer. Scroll the drawer as a unit. */
+@media (min-width: 701px) and (max-height: 500px) {
+  #sidebar:has(#workspaceTabs):not(:has(:is(#settingsSidebar, #dashboardSidebar):not([hidden]))) {
+    overflow-y: auto; margin-top: 48px; padding-top: 6px;
+    & > :is(.history, .workspace-list, .chat-actions, #taskViews) {
+      flex: none; overflow: visible;
+    }
+    & .sidebar-footer { margin-top: auto; }
+  }
 }
 
 /* Match the native recorder. Keep the full 44pt hit area around a 36pt disc. */

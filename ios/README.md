@@ -63,14 +63,31 @@ with its separate code.
 4. **Settings → General → Disconnect from server** returns to QR setup.
    Scan a fresh invitation after disconnecting or relaunching.
 
-For Notes, Tasks and delegated work, open **Settings → Devices** on iPhone.
-Match its code in **Settings → Devices** on the host and choose **Grant access**.
-Tap **Check again** on iPhone. A new pairing needs a new approval.
-
 If the connection times out, check that your Mac is awake and running
 Reflexio. Tap **Open iPhone Settings** and check Local Network access.
 Return to QR setup and scan a fresh code from Devices. On the setup screen,
 the More menu contains permissions, alarms and the app version.
+
+## Sessions, Tasks and Notes
+
+Open the sidebar with the menu button or swipe right from the left edge
+in portrait. Switch workspaces at the top. The arrow beside **Settings**
+returns to the workspace you left.
+
+- **Sessions** shows your chats after pairing.
+- **Tasks** uses the host's tasks. Enable host commands on the host.
+  For personal tasks, the host can allow limited sharing in **Settings → Tasks**.
+  Changing the layout or viewing a task does not assign work to Reflexio.
+- **Notes** uses the Markdown folder selected in **Settings → Notes** on the
+  host. Open a note and edit in place. Edits save automatically. Tap **‹ Notes**
+  in portrait to return to the library. For a new note, choose **Create** to
+  save it first.
+
+Notes and delegation require full workspace access. On iPhone, open
+**Settings → Devices**. Match its code on the host under **Settings → Devices**
+and choose **Grant access**. Tap **Check again** on iPhone. A new pairing
+needs a new approval. See the [workspace guide](../docs/workspace.md)
+for task views, permissions and linked notes.
 
 ## Permissions
 
