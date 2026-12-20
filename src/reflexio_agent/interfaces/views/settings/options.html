@@ -27,7 +27,7 @@
       <header class="page-intro">
         <h1>Browser</h1>
       </header>
-      <section class="settings-card" aria-labelledby="browserModeHeading">
+      <section class="settings-card settings-choices" aria-labelledby="browserModeHeading">
         <h2 id="browserModeHeading">Chat browser</h2>
         <div class="settings-choice">
           <div>
@@ -43,7 +43,7 @@
             <option value="personal-webkit">Personal WebKit</option>
           </select>
         </div>
-        <p class="settings-hint">Personal browsers use normal networking. Sign in on this computer in a separate window for each chat. Access ends when the task tab closes. WebKit uses a separate profile from Safari.</p>
+        <p id="personalBrowserHint" class="settings-hint" hidden>Sign in on this computer in a separate window for each chat. Closing the tab ends the sign-in. WebKit uses a separate profile from Safari.</p>
         <p class="settings-status" id="browserModeStatus" role="status"></p>
       </section>
       <section class="settings-card" aria-labelledby="chromeHeading">

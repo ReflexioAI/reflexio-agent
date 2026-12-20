@@ -220,6 +220,10 @@ class Bridge:
                 "--no-webmcp",
                 "--caps",
                 "vision",
+                # The MCP default adds a half-second pause to each video frame
+                # and pointer event. Navigation and locator timeouts stay separate.
+                "--timeout-settle",
+                "75",
                 "--timeout-navigation",
                 "20000",
                 "--output-dir",
@@ -385,8 +389,12 @@ class ConnectedPage:
             self.browser.authorize(self.session, self.site, self.granted)
             self.last_check = time.monotonic()
 
-    def command(self, action, x, y):
+    def command(self, action, x, y, guard=None):
         with self.browser.lock:
+            # Another chat may have held this lock during navigation. Recheck
+            # the original device's grant before dispatching queued input.
+            if guard:
+                guard()
             self.check()
             self.browser.authorize(self.session, self.site, self.granted)
             try:

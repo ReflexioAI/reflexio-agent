@@ -368,13 +368,27 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     }
     const browserMode = el("#browserMode");
     let selectedMode = "auto";
+    function showBrowserMode() {
+      const automatic = selectedMode === "auto";
+      const personal = selectedMode.startsWith("personal-");
+      el("#browserModeHint").textContent = localize(automatic
+        ? "Automatic uses connected Chrome when available. Otherwise it uses isolated Chromium. Changing browsers closes connected task tabs."
+        : personal
+        ? "Uses normal networking and website permissions. Changing browsers closes connected task tabs."
+        : "Uses restricted networking. Cookies stay in this chat and browser.");
+      el("#personalBrowserHint").hidden = !personal;
+      const unsaved = el("#chromeToken").value || el("#chromeProfile").value !== chromeProfile;
+      el("#chromeHeading").closest("section").hidden = !automatic && !chromePaired && !unsaved;
+      el("#sitePermissionsCard").hidden = !local || (!automatic && !personal);
+    }
     browserMode.onchange = async () => {
       browserMode.disabled = true;
       const status = el("#browserModeStatus");
       status.textContent = localize("Saving…");
       try {
-        const {mode} = await post("/chrome", {action:"select", mode:browserMode.value});
+        const {mode} = await post("/chrome", {action: "select", mode: browserMode.value});
         selectedMode = mode;
+        showBrowserMode();
         status.textContent = localize("Saved");
         el("#chromeStatus").textContent = "";
       } catch (error) {
@@ -400,6 +414,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
           localize("Profile: ") + (result.profile || localize("Automatic"))
         ].join(" · ");
         showChromeSetup(!chromePaired);
+        showBrowserMode();
         el("#chromeStatus").textContent = action === "connect" || action === "test"
           ? localize("Chrome connection verified.") : result.paired || selectedMode !== "auto" ? "" : localize("Using the isolated browser.");
       } catch (err) { el("#chromeStatus").textContent = err.message; }
@@ -1145,7 +1160,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
             localize("Access ends when revoked or when the server restarts."), warning];
           if (!await showMessagePopup(message.filter(Boolean).join("\n\n"), localize("Grant access"))) return;
         }
-        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled, ...(browser ? {browser:true} : {})});
+        await post(computer ? "/device-computer" : "/device-access", {code: device.code, enabled, ...(browser ? {browser: true} : {})});
         await refreshDevices();
       } catch {
         devicesStatus.textContent = localize("Could not change access. Refresh Devices and try again.");

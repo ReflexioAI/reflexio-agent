@@ -94,7 +94,7 @@ class ManualTab:
             self.held = True
         elif action in {"up", "move"} and not self.held:
             return {}
-        result = self.target.command(action, x, y)
+        result = self.target.command(action, x, y, self.check)
         if action == "up":
             self.held = False
         return result

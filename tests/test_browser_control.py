@@ -161,6 +161,10 @@ def test_personal_browser_selection_and_revoke(tmp_path, monkeypatch):
     chrome.act("chat", {"op": "open", "url": site}, offer=offers.append)
     target = offers.pop()
     target.idle()
+    revoked = Mock(side_effect=ValueError("Device disconnected"))
+    with pytest.raises(ValueError, match="Device disconnected"):
+        target.command("down", 0.5, 0.5, revoked)
+    assert tab.document.call_count == 2
     tab.document.side_effect = [{"blocked": True}, OSError(), OSError()]
     with pytest.raises(ValueError, match="embedded"):
         target.command("down", 0.5, 0.5)

@@ -673,13 +673,14 @@ def _invoke(env, task, context):
             content = earlier_views.pop()
             payload = [*payload, {"role": "user", "content": content}]
         offer = env.capabilities.browser_offer if env.capabilities.can_take_over else None
-        available = offer and env.browser.target and requests.left > 1 and env.judge.mode != "read"
-        if offer and available:
+        if offer and (not env.browser.target or requests.left <= 1 or env.judge.mode == "read"):
+            offer = None
+        if offer:
             offer(env.browser.target.site)
         try:
             action = builder.ask(requests, payload, earlier_views=earlier_views)
         finally:
-            takeover = offer and available and offer("")
+            takeover = offer and offer("")
         if takeover:
             # The pending decision used the pre-handoff document. Drop it even
             # when it was a final reply, and send verification through normal review.

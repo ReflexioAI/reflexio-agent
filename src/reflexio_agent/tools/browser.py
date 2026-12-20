@@ -109,9 +109,12 @@ class ManagedPage:
         self.page.wait_for_timeout(20)
 
     def release(self):
-        self.page.mouse.up()
+        # A lost pointer is a cancellation. Avoid clicking the original control.
+        if self.page.is_closed() is not True:
+            self.page.mouse.move(-1, -1)
+            self.page.mouse.up()
 
-    def command(self, action, x, y):
+    def command(self, action, x, y, guard=None):
         if action == "frame":
             return self.page.screenshot(type="jpeg", quality=70, scale="css", timeout=4000)
         if action.startswith("scroll-"):
@@ -121,6 +124,9 @@ class ManagedPage:
             if action != "up" or self.position != (x, y):
                 self.page.mouse.move(x * (size["width"] - 1), y * (size["height"] - 1))
                 self.position = (x, y)
+            if guard:
+                guard()
+            self.check()
             if action == "down":
                 self.page.mouse.down()
             elif action == "up":

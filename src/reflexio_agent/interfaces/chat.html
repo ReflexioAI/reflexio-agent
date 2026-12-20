@@ -2114,7 +2114,10 @@
               }
               await update();
             };
-            s.append(ask, node("small", ask.disabled ? localize("Pausing after the current step…") : e.data.site));
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            actions.append(ask, node("small", ask.disabled ? localize("Pausing after the current step…") : e.data.site));
+            s.append(actions);
             transcript.append(s);
             continue;
           }
@@ -2204,7 +2207,7 @@
           } else if (verify && e.local) {
             const end = node("button", localize("Decline"));
             end.onclick = async () => {
-              await post("/browser-decision", {id:active, token:e.data.token, allow:false});
+              await post("/browser-decision", {id: active, token: e.data.token, allow: false});
               await update();
             };
             s.append(end);
