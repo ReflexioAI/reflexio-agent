@@ -213,10 +213,19 @@ def task_reminders(state, now, items):
         and item.get("until", "") <= today
     }
     delivered = state.get("task_reminders", {})
+    titles = []
     for uid, (when, title) in due.items():
         if when <= now.isoformat() and delivered.get(uid) != when:
-            record(state, "reminder", title, now)
+            titles.append(title)
             delivered[uid] = when
+    if titles:
+        # A quiet-hours backlog must fit the bounded notification queue.
+        body = (
+            titles[0]
+            if len(titles) == 1
+            else f"{len(titles)} reminders · " + " · ".join(titles[:5])
+        )
+        record(state, "reminder", body, now)
     state["task_reminders"] = {k: v for k, v in delivered.items() if v.startswith(today)}
 
 

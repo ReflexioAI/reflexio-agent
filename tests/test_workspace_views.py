@@ -113,6 +113,20 @@ def test_reminder_delivery_and_limits(folder):
 
 
 @pytest.mark.integration
+def test_quiet_hours_backlog_fits_one_alert(folder):
+    now = datetime(2031, 3, 2, 9, 30)
+    items = [
+        dict(id=str(i), title=f"Task {i}", due="2031-03-02", reminder="07:30") for i in range(31)
+    ]
+    state = {"recent": [], "pending": []}
+    notifications.task_reminders(state, now, items)
+    notifications.task_reminders(state, now + timedelta(minutes=1), items)
+    (alert,) = state["pending"]
+    assert alert["body"].startswith("31 reminders · Task 0")
+    assert len(state["task_reminders"]) == len(items)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("on_time", [True, False])
 def test_matching_deadline_deduplicates_only_delivered_reminders(folder, on_time):
     now = datetime(2031, 3, 2, 9, 30)
@@ -137,7 +151,9 @@ def test_today_across_layouts(chat_page, folder):
     def add(title, **fields):
         tasks.sidebar("create", title, fields=fields)
 
-    add("Kyoto hotel", due=str(today - timedelta(days=1)))
+    yesterday = str(today - timedelta(days=1))
+    add("Kyoto hotel", due=yesterday, planned=f"{yesterday}T15:00")
+    add("Train tickets", due=yesterday, planned=f"{yesterday}T09:00")
     add("Phrases", target=100, progress=38, review_on=str(today), due=str(today))
     add("Study", repeat="daily", due=str(today))
     add("Later", due=str(today + timedelta(days=1)))
@@ -147,6 +163,8 @@ def test_today_across_layouts(chat_page, folder):
         q(f"[data-layout={layout}]").first.click()
         expect(q("#taskGroups")).to_contain_text("Kyoto hotel")
         expect(q("#taskGroups")).not_to_contain_text("Later")
+        if layout == "list":
+            expect(q("#taskGroups > ul > li")).to_contain_text(["Train tickets", "Kyoto hotel"])
     chat_page.get_by_role("button", name="Goals", exact=True).click()
     expect(q("#taskGroups")).not_to_contain_text("Study")
     q("#taskLayouts [data-layout=details]").click()
@@ -277,8 +295,13 @@ def test_search_apps_stages_a_draft(chat_page, folder, launch_link):
 
     PermissionRules(folder.parent).set("apps", "Notes", "block")
     q = chat_page.locator
+    chat_page.route("**/access-rules", lambda route: route.fulfill(status=503), times=1)
     q("#openSearch").click()
     q("[data-scope=apps]").click()
+    expect(q("#searchStatus")).to_contain_text("Could not load this page.")
+    q("#searchQuery").fill("Calc")
+    expect(q("#searchResults")).to_contain_text("Calculator", timeout=15_000)
+    q("#searchQuery").clear()
     expect(q("#searchResults")).to_contain_text("Calculator")
     expect(q("#searchResults")).not_to_contain_text("Notes")
     q("#searchQuery").fill("Calculator")

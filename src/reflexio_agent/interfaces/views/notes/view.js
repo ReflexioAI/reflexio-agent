@@ -481,7 +481,7 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
           }
           render();
           renderFiles();
-        } catch (e) { fileStatus.textContent = e.message; star.disabled = false; }
+        } catch (e) { fileStatus.textContent = localize(e.message); star.disabled = false; }
       };
       if (fileMode === "gallery" && file.mime.startsWith("image/") && file.size <= 10000000) {
         const image = node("img","");

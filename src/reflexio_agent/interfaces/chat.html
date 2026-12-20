@@ -2774,8 +2774,11 @@
     let appCatalog;
     searchDialog.addEventListener("close", () => { appCatalog = undefined; });
     async function searchApps() {
-      appCatalog ??= post("/access-rules", {group:"apps"});
-      const {apps, rules} = await appCatalog;
+      const catalog = appCatalog ??= post("/access-rules", {group:"apps"});
+      const {apps, rules} = await catalog.catch(error => {
+        if (appCatalog === catalog) appCatalog = undefined;
+        throw error;
+      });
       return apps.filter(name => rules[name] !== "block").map(name => ({
         section:"apps", id:"app:"+name, title:name, detail:localize("Draft a request"),
         run:() => {

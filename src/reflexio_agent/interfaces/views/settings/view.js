@@ -1362,14 +1362,17 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       const toggle = el("#" + control);
       toggle.onchange = async () => {
         const enabled = toggle.checked;
+        const scope = folderScope;
         const status = el("#" + control + "Status");
         toggle.disabled = true;
         status.textContent = "";
         try {
-          const result = await post("/vault", {action: setting, enabled, scope:folderScope});
-          if (setting === "files") renderVaultAutomation(result);
+          const result = await post("/vault", {action: setting, enabled, scope});
+          if (folderScope !== scope) return;
+          if (setting === "files") document.dispatchEvent(new CustomEvent("folder-access", {detail:result}));
           toggle.checked = result[setting] === true;
         } catch (error) {
+          if (folderScope !== scope) return;
           toggle.checked = !enabled;
           status.textContent = error.message;
         } finally {

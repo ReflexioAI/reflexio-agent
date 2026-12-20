@@ -1031,6 +1031,18 @@ def test_device_presence_requires_authentication_and_returns_brief_details(host)
     }
 
 
+def test_file_import_limits_only_exempt_the_attachment(host):
+    scope = host.post("/vault", json={"action": "create"}).json()["scope"]
+    assert host.post("/vault", json={"action": "files", "enabled": True, "scope": scope}).is_success
+    upload = dict(op="import", scope=scope, path="Report.txt", content="YWFh" * 400_000)
+    assert host.post("/notes", json=upload).is_success
+    listing = dict(op="files", scope=scope)
+    (item,) = host.post("/notes", json=listing).json()["items"]
+    assert item["size"] == 1_200_000
+    for request in [listing, {**upload, "content": "YQ=="}]:
+        assert host.post("/notes", json={**request, "query": "x" * 1_500_000}).status_code == 413
+
+
 def test_document_upload_preserves_original_message_limit(host):
     response = host.post(
         "/send",

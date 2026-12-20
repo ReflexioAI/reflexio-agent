@@ -2243,9 +2243,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
       if (sections && layout === "list" && !filters.size) {
         briefing(body);
-        const visible = new Set(items);
         for (const [label, sectionItems] of sections) {
-          const rows = sectionItems.filter(t => visible.has(t));
+          const section = new Set(sectionItems);
+          const rows = items.filter(t => section.has(t));
           if (!rows.length) continue;
           body.append(node("h3",localize(label)));
           const list=node("ul","");

@@ -132,7 +132,8 @@ Session attachments stay separate until you save a copy.
 
 **Add file** copies into the selected folder and refuses to overwrite an
 existing name. Preview and import support files up to 10 MB. Hidden entries
-and symbolic links are skipped. Large folders may show a partial listing.
+and symbolic links are skipped. The catalog scans up to 5,000 entries and
+descends up to 24 folder levels. Deeper files may be missing from the list.
 
 Use sidebar search to find tasks, note contents and file names even when
 their pages are removed. On the Mac host, an app result prepares a chat

@@ -1127,16 +1127,20 @@ def serve(
             if self.path == "/device-presence" and size > 64:
                 raise RequestTooLarge()
             args = decode_body(self.path, self.rfile.read(size))
-            document_size = 0
-            if self.path == "/send" and "document_data" in args:
-                if size >= 1_500_000:
-                    fields = {key: value for key, value in args.items() if key != "document_data"}
-                    if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+            document = self.path == "/send" and "document_data" in args
+            if size >= 1_500_000:
+                if document:
+                    payload = "document_data"
+                elif self.path == "/notes" and args.get("op") == "import" and "content" in args:
+                    payload = "content"
+                else:
+                    raise RequestTooLarge()
+                fields = {key: value for key, value in args.items() if key != payload}
+                if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+                    if document:
                         raise RequestTooLarge("Shorten the message before sending.")
-                document_size = self.upload_document(args)
-            elif size >= 1_500_000:
-                raise RequestTooLarge()
-            return args, document_size
+                    raise RequestTooLarge()
+            return args, self.upload_document(args) if document else 0
 
         def undo_skill(self, session, event_id):
             if not self.access().workspace:
