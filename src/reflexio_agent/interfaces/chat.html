@@ -996,16 +996,21 @@
       } finally { checkingDevices = false; }
     }
     const canManageAlerts = local && features.alert_host;
-    function renderSchedules(list, jobs, changeAlerts) {
+    function renderSchedules(list, {prefs, jobs}, changeAlerts) {
       list.replaceChildren();
+      const blocked = !prefs.enabled ? localize("Allow notifications") :
+        !prefs.reminders ? localize("Reminders and watches") : "";
       if (!jobs.length) list.append(node("p", localize("Nothing here yet.")));
       for (const job of jobs) {
         const row = node("div"), info = node("div");
         row.className = "settings-row";
-        const status = !job.enabled ? localize("Paused") :
-          job.failed ? localize("Check failed") : new Date(job.next).toLocaleString();
-        info.append(node("strong", job.repo || job.message), node("p", [localize(job.repeat || "hourly"), status].join(" · ")));
+        const details = [localize(job.repeat || "hourly")];
+        if (!job.enabled) details.push(localize("Paused"));
+        if (blocked) details.push(blocked, localize("Off"));
+        else if (job.enabled) details.push(job.failed ? localize("Check failed") : new Date(job.next).toLocaleString());
+        info.append(node("strong", job.repo || job.message), node("p", details.join(" · ")));
         const toggle = node("button", localize(job.enabled ? "Pause" : "Enable"));
+        toggle.disabled = !job.enabled && Boolean(blocked);
         toggle.onclick = () => changeAlerts({action: "toggle", id: job.id, active: !job.enabled});
         const remove = node("button", localize("Remove"));
         remove.onclick = async () => {
@@ -1040,7 +1045,7 @@
             input.parentElement.hidden = input.name !== "enabled" && !prefs.enabled;
             input.onchange = () => change({action: "save", changes: {[input.name]: input.checked}});
           }
-          renderSchedules(panel.querySelector("[data-jobs]"), jobs, change);
+          renderSchedules(panel.querySelector("[data-jobs]"), {prefs, jobs}, change);
           status.textContent = "";
           panel.hidden = false;
         } catch {
@@ -2265,15 +2270,19 @@
         if (e.kind === "assistant" && typeof e.data === "string") {
           // Only a standalone paragraph is actionable. Code examples stay inert.
           latestPreview = previewSource(s) ?? latestPreview;
-          const proposal = canManageAlerts && watches.has(e.run) ? "/notifications" : Array.from(s.querySelectorAll(":scope > p"))
-            .find(p => !p.childElementCount && (pageCommand.test(p.textContent.trim()) ||
-              (canManageAlerts && p.textContent.trim() === "/notifications")))?.textContent.trim();
+          const paragraphs = Array.from(s.querySelectorAll(":scope > p"))
+            .filter(p => !p.childElementCount).map(p => p.textContent.trim());
+          const proposal = paragraphs.find(text => pageCommand.test(text));
           if (local && proposal) {
-            const alerts = proposal === "/notifications";
-            const apply = node("button", alerts ? localize("Notifications") : proposal.slice(11));
+            const apply = node("button", proposal.slice(11));
             const source = latestPreview;
-            apply.onclick = alerts ? openChatAlerts : () => runPageCommand(proposal, source);
+            apply.onclick = () => runPageCommand(proposal, source);
             s.append(apply);
+          }
+          if (canManageAlerts && (watches.has(e.run) || paragraphs.includes("/notifications"))) {
+            const alerts = node("button", localize("Notifications"));
+            alerts.onclick = openChatAlerts;
+            s.append(alerts);
           }
           s.dataset.replyLanguage = document.documentElement.lang;
           replyActions.add(s, e, retryId(e.run), runStarts.get(e.run));
@@ -2578,7 +2587,7 @@
           section: "commands", id: "command:" + command, title: command, detail: type === "skill" ? description : localize(description), icon: "command",
           run: () => {
             showChat();
-            if (command === "/notifications") { openChatAlerts(); return; }
+            if (canManageAlerts && command === "/notifications") { openChatAlerts(); return; }
             if (command === "/model") { models.open(); return; }
             const name = command.split(" ")[0] + " ";
             // Replace an empty draft or a lone slash command; otherwise keep the user's text after the command.
@@ -2974,7 +2983,7 @@
       positionDescription();
     }
     function chooseCommand(option) {
-      if (option.dataset.command === "/notifications") return submitChatAlerts();
+      if (canManageAlerts && option.dataset.command === "/notifications") return submitChatAlerts();
       if (option.dataset.command === "/model") { closeCommands(); models.open("session", draft.value, false); return; }
       draft.value = option.dataset.command.replace(/ (ID|TARGET)$/, " ");
       draft.dispatchEvent(new Event("input"));

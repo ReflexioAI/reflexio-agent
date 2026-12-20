@@ -29,20 +29,23 @@ def save_change(name, body, sources, evidence, existing):
         r"(?im)^\s*(?:(?:next time|from now on)\b|下次|以后请)", body
     ):
         raise ValueError("Behavior instructions belong in skills")
-    # Small models sometimes echo an answer (such as a file count) as a new
-    # memory while citing the question. Only the user's own words can support it.
+    name = canonical_name(name)
+    previous = existing.get(("memory", name))
+    if previous == body:
+        return None
+    # Reject task answers copied as new facts while citing only the question.
+    # Retaining existing facts during a partial deletion needs no new assertion.
     if isinstance(body, str) and (fact := body.strip()):
         copied = any(
             e["kind"] == "assistant" and isinstance(e["data"], str) and e["data"].strip() == fact
             for e in evidence.values()
         )
-        if copied and not any(fact in evidence[source]["data"] for source in sources):
+        if (
+            copied
+            and not any(fact in evidence[source]["data"] for source in sources)
+            and not (previous and all(line.strip() in previous for line in fact.splitlines()))
+        ):
             return None
-    name = canonical_name(name)
-    key = ("memory", name)
-    previous = existing.get(key)
-    if previous == body:
-        return None
     if body is None:
         # A model can quote "forget my pets" from "do not forget my pets".
         # Require a whole request naming this topic or its entire saved fact.

@@ -1883,8 +1883,9 @@ def test_conversation_options(chat_page: Page):
     expect(page.locator("article")).to_contain_text("Dinner plans")
 
 
+@pytest.mark.parametrize("launch_link", ["windows"], indirect=True)
 def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
-    for name in ("weekly-review", "tune"):
+    for name in ("weekly-review", "tune", "notifications"):
         folder = tmp_path / "skills" / name
         folder.mkdir(parents=True)
         (folder / "SKILL.md").write_text(
@@ -1908,6 +1909,11 @@ def test_installed_skills_share_the_command_picker(chat_page: Page, tmp_path):
     draft.fill("/weekly-r")
     draft.press("Tab")
     expect(draft).to_have_value("/weekly-review")
+    # Without host notifications this name belongs to the installed skill.
+    draft.fill("/noti")
+    menu.get_by_role("option", name="/notifications", exact=True).click()
+    expect(draft).to_have_value("/notifications")
+    expect(chat_page.locator("#chatAlerts")).to_be_hidden()
 
 
 @pytest.mark.parametrize(

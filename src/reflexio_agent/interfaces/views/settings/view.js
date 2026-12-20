@@ -1503,7 +1503,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       alertTest.onclick = () => desktopNotifications.show("", "test", {sound: prefs.sound});
       const list = el("#alertJobs");
       list.closest("section").hidden = !prefs.enabled && !jobs.length;
-      renderSchedules(list, jobs, changeAlerts);
+      renderSchedules(list, {prefs, jobs}, changeAlerts);
     }
     async function changeAlerts(request = {action: "read"}) {
       el("#alertReconnect").hidden = true;

@@ -62,9 +62,23 @@ def test_extraction_cannot_copy_an_answer_as_a_user_fact(local):
     ]
     assert not target("memory", "count").exists()
     # Repeating a fact verbatim in a reply does not invalidate the user's own words.
-    reply["data"] = "My garden inventory uses CSV."
+    reply["data"] = "My garden inventory uses TSV."
+    question["data"] = "Correction. " + reply["data"]
     requests.ask.return_value = {"changes": [change("memory", "garden", reply["data"], "u")]}
-    assert not extract([question, reply], requests, Catalog.load())
+    assert extract([question, reply], requests, Catalog.load())
+    assert target("memory", "garden").read_text().strip() == reply["data"]
+
+
+@pytest.mark.evaluation
+def test_partial_forgetting_preserves_facts_echoed_in_reply(local):
+    kept = "My cat is named Peach."
+    save_memory("pets", "My dog is named Rex.\n" + kept, None)
+    question = {"id": "u", "kind": "user", "data": "Forget my dog's name in pets."}
+    reply = {"id": "a", "kind": "assistant", "data": kept}
+    requests = Mock()
+    requests.ask.return_value = {"changes": [change("memory", "pets", kept, "u")]}
+    assert extract([question, reply], requests, Catalog.load())
+    assert target("memory", "pets").read_text().strip() == kept
 
 
 @pytest.mark.evaluation
