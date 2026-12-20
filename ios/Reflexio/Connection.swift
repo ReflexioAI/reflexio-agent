@@ -407,9 +407,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             decisionHandler(.cancel)
             return
         }
-        // Arm the lock before any owner page can persist a device key.
-        // An unreachable host on first launch must still allow retry.
-        if server == .owner { UserDefaults.standard.set(true, forKey: "ownerOpened") }
         decisionHandler(.allow)
     }
 

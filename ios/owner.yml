@@ -8,6 +8,3 @@ targets:
     settings:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) OWNER_ACCESS"
       CODE_SIGN_ENTITLEMENTS: Owner.entitlements
-    info:
-      properties:
-        NSFaceIDUsageDescription: Unlock your personal Reflexio agent.

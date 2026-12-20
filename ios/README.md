@@ -35,6 +35,14 @@ build number for this bundle ID. From the repository root run
 Use 0 for a first install. This reserves the build once on this Mac. A duplicate, older build, outdated release or different
 Git revision fails the check. Regenerate and rebuild if the check fails.
 
+## Passkey builds
+
+For the personal server build, generate the project with `xcodegen generate --spec owner.yml`.
+Sign in once with your passkey. Returning to the app on an unlocked iPhone restores
+the chat without another Face ID check. The app hides chat in the app switcher.
+Anyone using the unlocked phone can open your signed-in chat and use its tools.
+Disconnect to remove access. A new or revoked device needs a passkey to sign in.
+
 ## Pair and import
 
 Follow [device pairing](../docs/chat.md#open-the-same-agent-on-a-phone-or-another-laptop).
