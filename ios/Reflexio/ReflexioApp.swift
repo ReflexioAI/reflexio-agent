@@ -72,6 +72,7 @@ struct Session: View {
     private var hideSheet: Bool { connection.server == .owner && phase != .active }
 
     @ObservedObject var connection: Connection
+    @State private var showRemoteDesktop = false
     let disconnect: () -> Void
 
     private var serverLabel: some View {
@@ -173,7 +174,8 @@ struct Session: View {
         } message: {
             Text(connection.notice ?? "")
         }
-        .alert("Open remote desktop?", isPresented: $connection.showRemoteDesktop) {
+        .onReceive(connection.remoteDesktopRequested) { showRemoteDesktop = true }
+        .alert("Open remote desktop?", isPresented: $showRemoteDesktop) {
             Button("Cancel", role: .cancel) {}
             Button("Run shortcut") {
                 guard connection.ready else { return }

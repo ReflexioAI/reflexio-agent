@@ -1,3 +1,4 @@
+import Combine
 import UniformTypeIdentifiers
 import SwiftUI
 import WebKit
@@ -62,7 +63,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var phoneAlert: PhoneAlert?
     @Published var importing = false
     @Published var permissions = false
-    @Published var showRemoteDesktop = false
+    let remoteDesktopRequested = PassthroughSubject<Void, Never>()
     // No host-supplied URL, arguments or callback.
     static let remoteDesktop = URL(string: "shortcuts://run-shortcut?name=Open%20Reflexio%20Host")!
     @Published var ready = false
@@ -559,7 +560,7 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
         }
         guard connection.ready, !connection.importing, !connection.permissions else { return }
         if action == "remoteDesktop" {
-            connection.showRemoteDesktop = true
+            connection.remoteDesktopRequested.send()
             return
         }
         if action == "alerts" {

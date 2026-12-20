@@ -2053,12 +2053,6 @@
           pendingPrompt = null;
         }
       }
-      // The fork can be read before its worker journals the retried prompt.
-      if (retryPrompt && !retryPrompt.failed && !newPrompt && working) {
-        const status = localize(stopping ? "Stopping…" : "Regenerating…");
-        if (activity.textContent !== status) activity.textContent = status;
-        return;
-      }
       const pending = rows.find(e => e.kind === "host_request" || e.kind === "browser_request");
       const waiting = response.headers.get("X-Reflexio-Waiting");
       const unlocking = waiting === "unlock";
@@ -2078,9 +2072,13 @@
       const accessFailed = lastRun?.kind === "finished" && /^(NoKeychain:|KeyringLocked$)/.test(lastRun.data);
       const remoteDesktop = el("#phoneRemoteDesktop");
       remoteDesktop.hidden = !remoteDesktop.dataset.available || !!stopping || !(waitingForAccess || unlocking || accessFailed);
+      // A retry can be waiting for credentials before its worker journals the prompt.
+      const regenerating = retryPrompt && !retryPrompt.failed && !newPrompt && working;
       const progress = stopping ? localize("Stopping…") : waitingForAccess ?
-        localize("Waiting for provider access. Check the agent host for a keychain prompt.") : activity.dataset.progress;
+        localize("Waiting for provider access. Check the agent host for a keychain prompt.") :
+        regenerating && !unlocking ? localize("Regenerating…") : activity.dataset.progress;
       if (working && activity.textContent !== progress) activity.textContent = progress;
+      if (regenerating) return;
       void maybeShowStar(lastRun);
       const firstMessage = rows.find(e => e.kind === "user");
       if (typeof firstMessage?.data === "string") el("#chatTitle").textContent = sessionTitles.get(active) || firstMessage.data;
