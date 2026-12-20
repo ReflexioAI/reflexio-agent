@@ -1169,7 +1169,10 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
 #workspaceContent pre { white-space:pre-wrap; font:inherit; }
 
 /* The private display is outside the conversation and all generated content. */
-#ownerDevices .desktop-grant { display: flex; align-items: center; gap: 10px; }
+#desktopManager { width: min(420px, 94vw); padding: 20px; color: var(--ink); background: var(--page); }
+#desktopManager .desktop-grant { justify-content: space-between; padding-block: 12px; }
+#desktopManager button { display: block; margin: 12px 0 0 auto; }
+:is(#desktopManager, #ownerDevices) .desktop-grant { display: flex; align-items: center; gap: 10px; }
 #desktopCode { display: block; font-size: 1.35rem; letter-spacing: .08em; }
 #remoteActive {
   position: fixed; z-index: 1000; top: 8px; left: 50%; transform: translateX(-50%);

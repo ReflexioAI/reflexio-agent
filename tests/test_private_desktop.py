@@ -128,8 +128,10 @@ def test_lease(mac, monkeypatch):
     assert frame(1, input={"kind": "return"})["state"] == "interrupted"
     assert mac.CGEventPost.call_count == 2
     lease = start()["lease"]
+    now += 15
+    assert frame(0)["image"]
     now += 12
-    assert frame(0)["state"] == "ended"
+    assert frame(1)["state"] == "ended"
     lease = start()["lease"]
     locked = True
     assert frame(0)["state"] == "interrupted"

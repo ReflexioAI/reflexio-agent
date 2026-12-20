@@ -131,7 +131,9 @@ class PrivateDesktop:
             self.access, self.grant = access, grant
             self.lease = secrets.token_urlsafe(32)
             self.deadline = time.monotonic() + 300
-            self.expires = time.monotonic() + 12
+            # Slow uplinks can delay the initial response after verification.
+            # Input stays disabled until the client has received a frame.
+            self.expires = time.monotonic() + 30
             return {"state": "connected", "lease": self.lease}
 
     def update(self, owner, access, args):

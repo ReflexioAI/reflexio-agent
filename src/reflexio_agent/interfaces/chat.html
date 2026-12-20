@@ -1082,7 +1082,7 @@
         if (!sessionNotePage.hidden) showChat();
       }
     }
-    const privateDesktop = window.setupPrivateDesktop({el, api, local, localize, showMessagePopup, refreshDevices});
+    const privateDesktop = window.setupPrivateDesktop({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat});
     let checkingDevices = false;
     async function refreshDevices(retry = true) {
       if (checkingDevices) return;
@@ -2947,7 +2947,8 @@
       draft.focus();
     };
     toolbarNewChat.onclick = () => el("#newChat").click();
-    el("#stop").onclick = async () => {
+    el("#stop").onclick = stopChat;
+    async function stopChat() {
       companion?.silence();
       const button = el("#stop"), run = button.dataset.run;
       const request = stopping = {session: id, run};
@@ -2961,9 +2962,13 @@
         stopping = null;
         button.disabled = false;
         void showMessagePopup(localize("Couldn’t confirm Stop. Check your connection and try again."));
+        if (id === request.session) void update();
+        return false;
       }
-      if (id === request.session) void update();
-    };
+      if (id !== request.session) return false;
+      void update();
+      return true;
+    }
     let sendingView = null;
     const sendingDrafts = new Map();
     // The assistant can suggest a command. Only a direct host action can apply it.
@@ -3500,7 +3505,7 @@
       }
     }
     const notesView = window.mountNotes?.({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
-    const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    const settingsView = window.mountSettings?.({ privateDesktop, restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
     if (!notesView) el("[data-scope=notes]").hidden = !workspace;
     if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {

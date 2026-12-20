@@ -199,7 +199,8 @@ apps too. Enable it only for devices you control. A local network pairing,
 an ordinary chat session or an agent's Computer Use approval is insufficient.
 
 1. Sign in on your phone with your Reflexio passkey. On the Mac, open
-   **Devices** or type `/remote`. Check **Permissions** if Accessibility or
+   **Devices** or type `/remote`. This command also manages access if you
+   removed Settings. Check **Permissions** if Accessibility or
    Screen Recording is missing. Confirm any system requests yourself.
 2. Open **Remote desktop** in the phone sidebar. Match the code shown there
    with the iPhone row on the Mac. Switch on **Remote desktop** for that
@@ -224,8 +225,8 @@ the chat open while waiting, since reloading can discard an attachment.
 Test the connection before leaving home. Keep the Mac on, logged in,
 unlocked, awake and connected, with Reflexio running. **Settings → General
 → Start at login** helps after you sign in. The device grant survives an
-app restart. The live session ends after five minutes or twelve seconds
-without contact. Reconnect with your passkey. Active chats, terminals and
+app restart. The first frame has a 30-second connection window. A live session ends
+after five minutes or twelve seconds without contact. Reconnect with your passkey. Active chats, terminals and
 window sharing can prevent a connection. A locked screen or a protected
 system dialog may require someone at the Mac. Never put passwords in chat.
 

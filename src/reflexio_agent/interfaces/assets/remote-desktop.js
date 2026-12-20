@@ -1,6 +1,6 @@
 // Only the owner listener serves this capability. Keep input, leases and frames
 // inside the live dialog, separate from chat, tools, persistence and diagnostics.
-window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePopup, refreshDevices}) {
+window.setupPrivateDesktop = function ({el, node, api, local, localize, showMessagePopup, refreshDevices, stopChat}) {
   const dialog = el("#privateDesktop"), intro = el("#desktopStart"), notice = el("#desktopNotice");
   const connect = el("#connectDesktop"), image = el("#desktopFrame"), viewport = el("#desktopViewport");
   const controls = el("#desktopControls"), keyboard = el("#desktopInput"), zoom = el("#desktopZoom");
@@ -17,6 +17,52 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
   };
   const code = el("#desktopCode");
   let live, generation = 0, point, monitor, waiting, approved = false;
+  const scope = "Match the code in Remote desktop on your phone. Enabling a device lets it view and control this Mac, including other apps. Each connection requires your passkey.";
+  function grantSwitch(state, device, status, refresh) {
+    const toggle = node("input");
+    toggle.type = "checkbox";
+    toggle.className = "settings-switch";
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", localize("Remote desktop") + " · " + device.label);
+    toggle.checked = !!device.desktop;
+    toggle.disabled = !toggle.checked && state.desktop !== "ready";
+    toggle.onchange = async () => {
+      const enabled = toggle.checked;
+      toggle.checked = !enabled;
+      toggle.disabled = true;
+      try {
+        await request("grant", {id:device.id, enabled});
+        toggle.checked = enabled;
+        if (refresh) await refresh();
+      } catch { status.textContent = localize("Could not update devices. Try again."); }
+      finally { toggle.disabled = !toggle.checked && state.desktop !== "ready"; }
+    };
+    const label = node("label", refresh ? localize("Remote desktop") : device.name + " · " + device.label);
+    label.className = "desktop-grant";
+    label.append(toggle);
+    return label;
+  }
+  // Settings is removable. Keep the same local revocation path in core chat.
+  async function manage() {
+    const manager = node("dialog"), close = node("button", localize("Close"));
+    const status = node("p", localize("Checking device access…"));
+    manager.id = "desktopManager";
+    manager.append(node("strong", localize("Remote desktop")), status, close);
+    close.onclick = () => manager.close();
+    manager.onclose = () => manager.remove();
+    document.body.append(manager);
+    manager.showModal();
+    try {
+      const {owner} = await (await api("/sharing")).json();
+      if (!owner?.devices?.length || !owner.desktop) {
+        status.textContent = localize("Sign in on your phone using this Mac’s Reflexio passkey first.");
+        return;
+      }
+      status.textContent = localize(scope);
+      if (errors[owner.desktop]) close.before(node("p", localize(errors[owner.desktop])));
+      for (const device of owner.devices) close.before(grantSwitch(owner, device, status));
+    } catch { status.textContent = localize("Could not load devices."); }
+  }
   function showSetup() {
     code.hidden = approved || !code.textContent;
     connect.hidden = !approved;
@@ -36,9 +82,10 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
     const response = await api("/private-desktop", {
       method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({action, ...fields}), redirect: "error",
-      signal: AbortSignal.timeout(8000), keepalive: action === "end",
+      signal: AbortSignal.timeout(["challenge", "start"].includes(action) ? 20000 : 8000),
+      keepalive: action === "end",
     });
-    if (!response.ok) throw Error();
+    if (!response.ok) throw Error(response.status === 403 ? "denied" : "unavailable");
     return response.json();
   }
   function release(lease) {
@@ -65,16 +112,20 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
     notice.textContent = localize(message);
   }
   function open() {
-    if (local) return el("#devicesNav").click();
+    if (local) {
+      const devices = el("#devicesNav");
+      if (devices) devices.click();
+      else void manage();
+      return;
+    }
     reset(initial);
     dialog.showModal();
     showSetup();
     void refreshDevices();
   }
   openButton.onclick = open;
-  recovery.onclick = () => {
-    if (!el("#stop").hidden) el("#stop").click();
-    open();
+  recovery.onclick = async () => {
+    if (el("#stop").hidden || await stopChat()) open();
   };
   exit.onclick = () => dialog.close();
   dialog.onclose = () => {
@@ -119,14 +170,18 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
   connect.onclick = async () => {
     if (!el("#stop").hidden) { notice.textContent = localize(errors.busy); return; }
     const attempt = ++generation;
+    let verifying = false;
     connect.disabled = true;
     notice.textContent = localize("Connecting…");
     try {
       const challenge = await request("challenge");
       if (generation !== attempt) return;
+      verifying = true;
       const response = await navigator.credentials.get({publicKey:
         PublicKeyCredential.parseRequestOptionsFromJSON(challenge.publicKey)});
       if (generation !== attempt) return;
+      verifying = false;
+      notice.textContent = localize("Waiting for the Mac…");
       const result = await request("start", {response});
       if (generation !== attempt || document.hidden) {
         if (result.lease) release(result.lease);
@@ -136,8 +191,11 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
       if (!result.lease) return reset(errors[result.state]);
       live = {lease: result.lease, sequence: 0, queue: []};
       void pump(live);
-    } catch {
-      if (generation === attempt) reset("Couldn’t connect. Check your passkey and access in Devices.");
+    } catch (error) {
+      if (generation !== attempt) return;
+      if (verifying) reset("Passkey verification didn’t finish. Try again.");
+      else if (error.message === "denied") reset("Access denied. Check Remote desktop in Devices on the Mac.");
+      else reset("Lost contact with the Mac. Check the connection and try again.");
     }
   };
   function send(command) {
@@ -207,7 +265,7 @@ window.setupPrivateDesktop = function ({el, api, local, localize, showMessagePop
     recovering = needed;
     recovery.hidden = !approved || !needed;
   }
-  return {open, recover, presence(state) {
+  return {open, recover, scope, grantSwitch, presence(state) {
     if (local && typeof state.desktopActive === "boolean") {
       banner.hidden = !state.desktopActive;
       monitor ??= setInterval(async () => {

@@ -1,5 +1,5 @@
 /* global bindRefresh, localize, showMessagePopup, interfaceLanguageNames, setupProfile */
-window.mountSettings = function ({ api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
+window.mountSettings = function ({ privateDesktop, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, alertFailure, renderSchedules, requestAlerts, replyActions, session, shortcuts, showChat, restoreWorkspace = showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle }) {
     const diagnostics = el("#contextDiagnostics"), diagnosticsStatus = el("#diagnosticsStatus");
     el("#diagnosticsRow").hidden = !local;
     let diagnosticsPending;
@@ -1082,7 +1082,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         const text = node("div");
         const hint = node("p", localize(needs ? "Allow Accessibility and Screen Recording on this Mac."
           : state.desktop === "locked" ? "Unlock this Mac to use remote desktop."
-          : "Match the code in Remote desktop on your phone. Enabling a device lets it view and control this Mac, including other apps. Each connection requires your passkey."));
+          : privateDesktop.scope));
         hint.className = "settings-hint";
         text.append(node("strong",localize("Remote desktop")),hint);
         status.append(text);
@@ -1101,28 +1101,10 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         },device.id);
         if (state.desktop) {
           const row = list.lastElementChild;
-          const toggle = node("input");
-          toggle.type = "checkbox";
-          toggle.className = "settings-switch";
-          toggle.setAttribute("role","switch");
-          toggle.setAttribute("aria-label",localize("Remote desktop") + " · " + device.label);
-          toggle.checked = !!device.desktop;
-          toggle.disabled = !toggle.checked && state.desktop !== "ready";
-          toggle.onchange = async () => {
-            const enabled = toggle.checked;
-            toggle.checked = !enabled;
-            toggle.disabled = true;
-            try {
-              await post("/private-desktop", {action:"grant",id:device.id,enabled});
-              toggle.checked = enabled;
-              if (sharingBusy) refreshOwnerAfterRead = true;
-              else await loadSharing();
-            } catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
-            finally { toggle.disabled = false; }
-          };
-          const label = node("label", localize("Remote desktop"));
-          label.className = "desktop-grant";
-          label.append(toggle);
+          const label = privateDesktop.grantSwitch(state, device, devicesStatus, async () => {
+            if (sharingBusy) refreshOwnerAfterRead = true;
+            else await loadSharing();
+          });
           row.insertBefore(label,row.lastElementChild);
         }
       }
