@@ -15,7 +15,8 @@ extension Connection {
         microphone.addAction(UIAction { [weak self] _ in
             guard let self, ready, !dictating else { return }
             Task {
-                guard await Self.updateDraft(in: self.browser), self.ready else { return }
+                guard await Self.updateDraft(in: self.browser), self.ready,
+                      UIApplication.shared.applicationState == .active else { return }
                 self.browser.endEditing(true)
                 self.dictating = true
             }
@@ -139,10 +140,20 @@ extension Connection {
         guard ready, dictating, browser.url == url, UIApplication.shared.applicationState == .active else {
             throw CancellationError()
         }
-        let result = try await browser.callAsyncJavaScript(Self.transcribeClip,
-            arguments: ["encoded": encoded, "origin": server.url.absoluteString],
-            in: nil, contentWorld: .page)
-        return result as? String ?? ""
+        let request = UUID().uuidString
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let result = try await browser.callAsyncJavaScript(Self.transcribeClip,
+                arguments: ["encoded": encoded, "origin": server.url.absoluteString, "request": request],
+                in: nil, contentWorld: .page)
+            try Task.checkCancellation()
+            return result as? String ?? ""
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                _ = try? await self?.browser.callAsyncJavaScript("window[request]?.abort()",
+                    arguments: ["request": request], in: nil, contentWorld: .page)
+            }
+        }
     }
 
     // Use the chat's authenticated final transcription (including vocabulary
@@ -150,7 +161,12 @@ extension Connection {
     static let transcribeClip = """
         if (location.origin !== new URL(origin).origin || location.pathname !== '/') throw Error();
         const pcm = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-        return await voiceService.transcribe(pcm, AbortSignal.timeout(120000), "");
+        const controller = window[request] = new AbortController();
+        try {
+            return await voiceService.transcribe(pcm, controller.signal, "");
+        } finally {
+            delete window[request];
+        }
         """
 }
 
@@ -444,7 +460,8 @@ struct PhoneDictation: View {
         .onChange(of: speech.phase) { _, phase in
             guard phase == .inserting else { return }
             Task { @MainActor in
-                guard connection.dictating, speech.phase == .inserting else { return }
+                guard connection.dictating, speech.phase == .inserting, scene == .active,
+                      UIApplication.shared.applicationState == .active else { close(); return }
                 if connection.ready, await Connection.updateDraft(in: connection.browser, text: speech.text) {
                     close()
                 } else {
@@ -453,13 +470,18 @@ struct PhoneDictation: View {
                 }
             }
         }
-        .onDisappear { speech.cancel() }
+        .onDisappear { close() }
         .onChange(of: scene) { _, value in
-            if value == .background { close() }
+            if value == .background || (value == .inactive && speech.phase != .preparing) { close() }
+        }
+        // SwiftUI can remove the owner session before delivering a phase
+        // change. Cancel at resignation, except during the iOS permission sheet.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+            if speech.phase != .preparing { close() }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue {
-                speech.finish()
+                close()
             }
         }
     }

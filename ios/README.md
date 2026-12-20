@@ -82,7 +82,7 @@ To dictate with the keyboard, enable **Settings → General → Keyboard → Ena
 Dictation** on iPhone. The chat mic uses the iPhone microphone permission.
 Tap it and speak. Only the waveform appears while recording. Pause for about
 1.5 seconds or tap the checkmark to finish. The result goes into the editable
-draft without sending. Tap × during recording to discard the audio.
+draft without sending. Tap × or leave the app while speaking to discard the recording.
 
 On trusted HTTPS, the app sends one finished clip to your computer for
 transcription and correction. On HTTP, grant Speech Recognition as well.

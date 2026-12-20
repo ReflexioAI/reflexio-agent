@@ -194,6 +194,25 @@ final class ReflexioTests: XCTestCase {
         XCTAssertNil(connection.failure)
     }
 
+    @MainActor func testHiddenPageDiscardsPendingDictation() async throws {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
+        _ = try await web.callAsyncJavaScript("""
+            document.body.innerHTML = '<main id="chat"><textarea>Keep me</textarea></main>';
+            \(Connection.phoneLayout)
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let started = await Connection.updateDraft(in: web)
+        XCTAssertTrue(started)
+        _ = try await web.callAsyncJavaScript("""
+            Object.defineProperty(document, 'hidden', {value:true, configurable:true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        let inserted = await Connection.updateDraft(in: web, text: "late result")
+        XCTAssertFalse(inserted)
+        let draft = try await web.evaluateJavaScript("document.querySelector('textarea').value")
+        XCTAssertEqual(draft as? String, "Keep me")
+    }
+
     @MainActor func testNativeDictationRequiresSameEditableDraft() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
         _ = try await browser.evaluateJavaScript("""

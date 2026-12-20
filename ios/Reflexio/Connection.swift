@@ -118,6 +118,10 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             menu.querySelector('rect')?.remove();
             menu.querySelector('path')?.setAttribute('d', 'M3 7h18M3 16h12');
         }
+        // A delayed transcription must not outlive a trip to the app switcher.
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) delete window.phoneDraft;
+        });
         const draft = document.querySelector('#chat textarea');
         if (draft?.placeholder === 'Message reflexio agent') draft.placeholder = 'Message';
         // WebKit blurs the field before activating a tapped footer control.
