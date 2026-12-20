@@ -91,6 +91,9 @@ def test_phone_handoff(tmp_path):
                 )
                 page.set_default_timeout(10000)
                 page.on("pageerror", lambda error: print(error))
+                # Send the first message while the new device is still registering.
+                presence = []
+                page.route("**/device-presence", presence.append, times=1)
                 page.goto(lan)
                 page.get_by_label("Pairing code", exact=True).fill(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
@@ -99,8 +102,12 @@ def test_phone_handoff(tmp_path):
                     page.get_by_label("Message", exact=True).fill(
                         "Request the tab" if request else "Show fixture"
                     )
-                    page.get_by_role("button", name="Send", exact=True).click()
+                    with page.expect_request("**/send"):
+                        page.get_by_role("button", name="Send", exact=True).click()
                     if request:
+                        assert not page.evaluate("sessionStorage.reflexioConnection")
+                        presence[0].continue_()
+                        page.wait_for_function("!!sessionStorage.reflexioConnection")
                         page.get_by_text("Request control", exact=True).tap()
                     page.get_by_text("Take control", exact=True).wait_for()
 

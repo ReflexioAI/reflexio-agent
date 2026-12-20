@@ -43,6 +43,12 @@ def test_phone_request_and_grant_are_device_and_turn_scoped():
     assert requests.take("chat", owner, offer["token"])
     assert requests.offer("chat", owner, "")
     assert not requests.take("chat", owner, offer["token"])
+    requests.offer("chat", owner, site, key)
+    signed_in = requests.available("chat", owner, key)
+    assert signed_in and not requests.available("chat", owner, "another")
+    assert not requests.take("chat", owner, signed_in["token"])
+    assert requests.take("chat", owner, signed_in["token"], key)
+    assert requests.offer("chat", owner, "", key)
     control = ManualTab(owner, site, Mock(url=site))
     control.connection = key
     ready = threading.Event()

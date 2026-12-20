@@ -11,27 +11,32 @@ class BrowserRequests:
         self.offers = {}
         self.lock = threading.Lock()
 
-    def offer(self, session, viewer, site):
+    def offer(self, session, viewer, site, connection=""):
         """Only offer control while the owner thread is awaiting a decision."""
         with self.lock:
             if site:
                 self.offers[session] = (
                     viewer,
+                    connection,
                     {"site": site, "action": "offer", "token": str(uuid4())},
                 )
                 return False
-            _, item = self.offers.pop(session)
+            _, _, item = self.offers.pop(session)
             return item["action"] == "requested"
 
-    def available(self, session, viewer):
-        with self.lock:
-            owner, details = self.offers.get(session, (None, None))
-            return dict(details) if viewer == owner and details else None
+    def _offered(self, session, viewer, connection):
+        owner, required, details = self.offers.get(session, (None, None, None))
+        return details if viewer == owner and (not required or required == connection) else None
 
-    def take(self, session, viewer, token):
+    def available(self, session, viewer, connection=""):
         with self.lock:
-            owner, details = self.offers.get(session, (None, None))
-            if owner != viewer or not details or details["token"] != token:
+            details = self._offered(session, viewer, connection)
+            return dict(details) if details else None
+
+    def take(self, session, viewer, token, connection=""):
+        with self.lock:
+            details = self._offered(session, viewer, connection)
+            if not details or details["token"] != token:
                 return False
             details["action"] = "requested"
             return True

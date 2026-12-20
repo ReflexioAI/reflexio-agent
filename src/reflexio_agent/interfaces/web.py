@@ -898,7 +898,7 @@ def serve(
                                 }
                             )
                         if offer := browser_requests.available(
-                            s.id, (self.bearer(), self.headers.get("X-Reflexio-Connection", ""))
+                            s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
                         ):
                             rows.append({"kind": "browser_request", "data": offer, "remote": True})
                         if (pending := browser_requests.current(s.id)) and (
@@ -1442,7 +1442,9 @@ def serve(
                 browser_prompt=request_access,
                 remote_browser=bool(viewer),
                 control_signed_in=authorized(browser=True),
-                browser_offer=(lambda site: browser_requests.offer(s.id, (viewer, key), site))
+                # A first message can precede device registration. Pin the
+                # pairing now and any existing connection (required for signed-in tabs).
+                browser_offer=(lambda site: browser_requests.offer(s.id, viewer, site, key))
                 if viewer
                 else None,
                 paired_chrome=chrome,
@@ -1794,7 +1796,7 @@ def serve(
                 token = args["token"]
                 if args["action"] == "request":
                     accepted = browser_requests.take(
-                        s.id, (self.bearer(), self.headers.get("X-Reflexio-Connection", "")), token
+                        s.id, self.bearer(), token, self.headers.get("X-Reflexio-Connection", "")
                     )
                     return self.reply(200 if accepted else 409, {})
                 tab = browser_requests.control(
