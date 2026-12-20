@@ -5,6 +5,8 @@ import pytest
 from playwright.sync_api import expect
 
 from reflexio_agent import cli
+from reflexio_agent.context.prompt import build_system_prompt
+from reflexio_agent.core.capabilities import Capabilities
 from reflexio_agent.core.sessions import Session
 from reflexio_agent.interfaces import pages
 from reflexio_agent.tools import tasks
@@ -233,6 +235,47 @@ def test_damaged_page_does_not_block_recovery(tmp_path, monkeypatch, capsys):
     assert "dashboard" in pages.change("restore", "dashboard")
 
 
+@pytest.mark.unit
+def test_preview_instructions_follow_access():
+    def prompt(**options):
+        return build_system_prompt(set(), Capabilities(html_preview=True, **options))
+
+    guest = prompt()
+    assert "reflexio.remember" in guest
+    assert "reflexio.invoke" not in guest and "/interface open" not in guest
+    paired = prompt(workspace_interfaces=True)
+    assert "/interface open" in paired and "tool.request" in paired
+    assert "choose Keep" not in paired and "tasks.list" not in paired
+    host = prompt(
+        workspace_interfaces=True, interface_commands=True, task_access=True, vault_access=True
+    )
+    assert all(s in host for s in ("choose Keep", "tasks.list", "notes.list", "files.list"))
+
+
+@pytest.mark.integration
+def test_interface_write_failure_keeps_the_original_and_grant(tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    pages.change("keep", "original", "first")
+    revision = pages.personal("original", host=True)["revision"]
+    pages.change("share", "original", revision=revision, shared=True)
+    write = pages._write
+    for filename, action in (
+        ("interface-access.json", "remove"),
+        ("interface-access.json", "update"),
+        ("original.html", "update"),
+    ):
+
+        def fail(path, data, target=filename):
+            if path.name == target:
+                raise PermissionError
+            write(path, data)
+
+        monkeypatch.setattr(pages, "_write", fail)
+        with pytest.raises(PermissionError):
+            pages.change(action, "original", "second", revision=revision)
+        assert pages.personal("original", host=False)["document"] == "first"
+
+
 @pytest.mark.integration
 def test_personal_sharing_tracks_exact_reviewed_source(tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
@@ -436,7 +479,7 @@ def test_legacy_review_and_stale_completion(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     page.set_default_timeout(7000)
-    tasks.sidebar("create", "Original")
+    tasks.sidebar("create", "Original", fields={"due": "2027-01-10", "time": "17:00"})
     pages.change(
         "save",
         "planner",
@@ -447,8 +490,10 @@ const out = document.querySelector("output");
 let target;
 out.textContent="Active";
 list.onclick=async () => {
-  [target] = await reflexio.invoke("tasks.list");
-  out.textContent=target.title;
+  try {
+    [target] = await reflexio.invoke("tasks.list");
+    out.textContent=target.title;
+  } catch { out.textContent="Unavailable" }
 };
 complete.onclick=async () => {
   try { await reflexio.invoke("tasks.complete",target); out.textContent="Changed" }
@@ -473,7 +518,7 @@ complete.onclick=async () => {
     accept.click()
     expect(frame.locator("output")).to_have_text("Original")
     frame.locator("#complete").click()
-    expect(accept).to_be_visible()
+    expect(page.locator(".message-popup")).to_contain_text("2027-01-10 17:00")
     item = tasks.sidebar("read")["items"][0]
     tasks.sidebar("edit", "Revised", item["id"], {"revision": item["revision"]})
     accept.click()
@@ -482,3 +527,14 @@ complete.onclick=async () => {
     assert frame.locator("body").evaluate("""async () => {
         try { await reflexio.invoke('host_command'); return false; } catch { return true; }
     }""")
+
+    # An already approved request can still be in flight when a page is removed.
+    def remove_before_delivery(route):
+        response = route.fetch()
+        pages.change("remove", "planner")
+        route.fulfill(response=response)
+
+    page.route("**/tasks", remove_before_delivery, times=1)
+    frame.locator("#list").click()
+    accept.click()
+    expect(frame.locator("output")).to_have_text("Unavailable")

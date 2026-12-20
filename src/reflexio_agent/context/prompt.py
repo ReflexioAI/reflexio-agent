@@ -247,6 +247,22 @@ def build_system_prompt(browser_origins, capabilities: Capabilities):
         if html_preview
         else "Interface: text. HTML preview is unavailable."
     )
+    if html_preview and capabilities.workspace_interfaces:
+        interface += (
+            "\nTo open a saved page, suggest /interface open page-name on its own line. "
+            "Only on user interaction, await reflexio.invoke(operation, args). Handle denial "
+            "and unavailable data. Render values as text. Use local JS for local controls. "
+            "'tool.request' takes {name,inputs} and prepares a draft for review in chat."
+        )
+        if capabilities.task_access:
+            interface += (
+                " 'tasks.list' returns [{id,title,due,time,done,in_progress}]. 'tasks.complete' "
+                "takes {id} from this frame's list and requires confirmation."
+            )
+        if vault_access:
+            interface += " 'notes.list' and 'files.list' return [{title,path}] when allowed."
+        if capabilities.interface_commands:
+            interface += " The user can choose Keep after review to save or replace a page."
     stable = "\n\n".join((system, execution, tools, browser, connectors, interface))
     if capabilities.spoken_reply:
         stable += (

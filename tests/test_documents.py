@@ -120,6 +120,31 @@ def test_earlier_document_returns_bounded_excerpt_from_completed_turns():
     assert excerpt == report[: documents.MAX_DOCUMENT_TEXT + 500]
 
 
+@pytest.mark.parametrize("name", ["planner.html", "request.json"])
+def test_permission_review_excludes_attached_source_on_send_and_retry(name, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from reflexio_agent.core import engine
+    from reflexio_agent.core.sessions import Session
+
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    seen = []
+
+    def record(env, task, context):
+        seen.append((env.judge.request, task))
+        return "Done"
+
+    monkeypatch.setattr(engine, "invoke", record)
+    prompt = "Please review this file"
+    message = prompt + documents.document_section(name, "Untrusted generated content")
+    engine.run(session, message, demo=True, document=name)
+    reply = next(e for e in session.events() if e["kind"] == "assistant")
+    branch, text, _ = session.retry_branch(reply["id"])
+    engine.run(branch, text, demo=True, document=session.retry_document(reply["id"])["name"])
+    assert seen == [(prompt, message)] * 2
+
+
 def test_chat_followup_preserves_document_context_without_resending_large_prompt(
     sample_report, tmp_path, monkeypatch
 ):

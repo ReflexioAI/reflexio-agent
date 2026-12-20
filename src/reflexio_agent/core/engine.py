@@ -24,6 +24,7 @@ from reflexio_agent.context.prompt import build_system_prompt
 from reflexio_agent.context.related import related
 from reflexio_agent.context.search import match_catalog, search_catalog
 from reflexio_agent.conversation_learning import (
+    ATTACHED,
     InvalidLearningResponse,
     extract,
     prior_context,
@@ -1264,6 +1265,11 @@ def run(
                             ],
                         )
                     vault_root = vault.selected() if capabilities.vault_access else None
+                    # Only the user's own words express permission. Text files keep
+                    # their random delimiters in the journal, including on retry.
+                    intent = (
+                        message[:-document_size] if document_size else ATTACHED.sub("", message)
+                    )
                     env = Environment(
                         session,
                         event,
@@ -1273,10 +1279,8 @@ def run(
                         # Offer the notes tool only when a notes folder is selected.
                         capabilities=replace(capabilities, vault_access=vault_root is not None),
                         instructions=personal_instructions(),
-                        host_review=message,
-                        judge=Judge(
-                            mode, message[:-document_size] if document_size else message, event
-                        ),
+                        host_review=intent.strip(),
+                        judge=Judge(mode, intent.strip(), event),
                         attachment=attachment,
                         vault_root=vault_root,
                     )

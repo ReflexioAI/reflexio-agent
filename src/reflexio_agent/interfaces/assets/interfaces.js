@@ -87,7 +87,11 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       let question = permissions.get(operation), label = "Share once";
       const task = tasks.get(args?.id);
       if (operation === "tasks.complete" && task && !task.done) {
-        question = localize("Complete task") + " · " + task.title + (task.due ? " · " + task.due : "");
+        const when = [task.due, task.time].filter(Boolean).join(" ");
+        question = [localize("Complete task"), task.title, when].filter(Boolean).join(" · ");
+        if ([...tasks.values()].some(other => other.id !== task.id && !other.done &&
+            other.title === task.title && other.due === task.due && other.time === task.time))
+          question += "\n" + task.id;
         label = "Complete";
       } else if (operation === "tool.request" && /^[a-zA-Z][\w.-]{0,63}$/.test(String(args?.name)) && typeof args?.name === "string") {
         const request = JSON.stringify({name:args.name, inputs:args.inputs || {}}, null, 2);
@@ -114,6 +118,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
         }
         if (operation === "tasks.list") {
           const data = await post("/tasks", {action:"read"});
+          await check();
           if (data.workspace === false) throw Error("Unavailable");
           tasks.clear();
           return data.items.map(item => {
@@ -124,6 +129,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
         }
         let data = await post("/notes", {op:"list"});
         if (operation === "files.list") data = await post("/notes", {op:"files", scope:data.scope, query:""});
+        await check();
         return data.items.map(({title, path}) => ({title, path}));
       } finally { busy = false; }
     }

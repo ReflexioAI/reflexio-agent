@@ -1501,6 +1501,7 @@ def serve(
                 app_access=apps,
                 before_mac=desktop.before if apps and not live else None,
                 personal_access=access.administer and personal_host,
+                workspace_interfaces=access.workspace,
                 interface_commands=access.administer,
                 manage_tools=access.administer,
                 notifications=access.administer and alert_host,

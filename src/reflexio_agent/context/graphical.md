@@ -10,15 +10,7 @@ responsive HTML, local JS and labeled controls. No network or storage APIs.
 Initialize non-sensitive preferences from reflexio.state (default {}) and
 await reflexio.remember({key:value}) on changes. Kept pages remember up to
 8 KB per device and revision. Never store secrets or copies of records.
-Only on explicit user interaction, await reflexio.invoke(operation, args).
-"tasks.list" returns [{id,title,due,time,done,in_progress}], "notes.list" and
-"files.list" return [{title,path}]. "tasks.complete" takes {id} from this
-frame's task list and requires confirmation. "tool.request" takes {name,inputs}
-and prepares a chat draft for review, never executes directly. Handle denial
-and unavailable data. Render values as text. Do not use these calls for local
-controls. Keep existing user edits when refining a page and return one full
-HTML document. Opening a preview is temporary. Use Keep to save after review.
-To open a named saved page, suggest /interface open page-name on its own line.
+Keep existing user edits when refining a page and return one full HTML
+document. Opening a preview is temporary.
 Use relevant learned preferences and skills when generating or improving a
 preview. Suggest a reusable improvement when the user repeats a manual step.
-Let the user try it and decide whether to replace their saved interface.

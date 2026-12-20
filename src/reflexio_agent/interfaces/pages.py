@@ -228,20 +228,32 @@ def change(action, name, document="", *, revision="", shared=False):
                     raise ValueError("This interface changed. Reopen it before trying again.")
             if action == "share" and grants.get(name) not in ([revision, True], [revision, False]):
                 raise ValueError("Preview and keep this interface before sharing.")
+            previous = grants.copy()
             grants.pop(name, None)
             if action in {"save", "keep", "update"}:
-                _write(path, data)
                 if action != "save":
                     grants[name] = [_revision(document), False]
             elif action == "remove":
                 if path.is_symlink() or not path.is_file():
                     raise ValueError("Unavailable page.")
-                path.unlink()
             elif action == "share":
                 grants[name] = [revision, shared]
             else:
                 raise ValueError("Unknown interface.")
-            _write(internal(home(), "interface-access.json"), json.dumps(grants).encode())
+            # Publish the digest grant first under the same lock. A mismatch
+            # leaves the old document inert if the process stops between writes.
+            access = internal(home(), "interface-access.json")
+            if grants != previous:
+                _write(access, json.dumps(grants).encode())
+            try:
+                if action == "remove":
+                    path.unlink()
+                elif action != "share":
+                    _write(path, data)
+            except OSError:
+                if grants != previous:
+                    _write(access, json.dumps(previous).encode())
+                raise
     return names()
 
 
