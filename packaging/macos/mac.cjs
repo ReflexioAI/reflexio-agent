@@ -62,11 +62,13 @@ function start() {
       }, () => window?.webContents.send("reflexio:updates-changed"));
       updateDeferred = deferred;
       addUpdateCheck(electron, manual);
+      const login = require("./login.cjs").loginItem(electron, () => {
+        if (window && !window.isDestroyed()) window.webContents.send("reflexio:login-changed");
+      });
       const menu = Menu.buildFromTemplate([
         {label: "Open Reflexio", click: show},
         {label: message.managed ? "Running on this Mac" : "Connected to existing service", enabled: false},
-        {label: "Open at Login", type: "checkbox", checked: app.getLoginItemSettings().openAtLogin,
-          click: item => app.setLoginItemSettings({openAtLogin: item.checked})},
+        login.checkbox,
         {type: "separator"},
         manual,
         checkbox,
@@ -74,7 +76,7 @@ function start() {
         {label: "Restart Reflexio", click: () => { if (restartPrepared()) return; restarting = true; app.quit(); }},
         {label: "Quit Reflexio", click: () => app.quit()},
       ]);
-      tray.setContextMenu(menu);
+      app.reflexioLauncher.startAtLogin = login.bind(tray, menu);
       app.reflexioLauncher.automaticUpdates = enabled => {
         const checked = automatic(enabled);
         menu.getMenuItemById("automatic").checked = checked;
