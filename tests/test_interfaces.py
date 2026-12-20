@@ -315,9 +315,11 @@ def test_personal_sharing_tracks_exact_reviewed_source(tmp_path, monkeypatch):
 
 @pytest.mark.browser
 @pytest.mark.e2e
-@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize(
+    "width,height,panel", [(390, 850, 720), (1120, 780, 802), (1440, 850, 720)]
+)
 def test_inline_planner_fits_chat_and_resizes_with_controls(
-    chat_page, tmp_path, monkeypatch, width
+    chat_page, tmp_path, monkeypatch, width, height, panel
 ):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     session = Session(str(uuid4()))
@@ -334,9 +336,10 @@ slider.oninput = () => {
 };
 </script>
 ```"""
+    source = source.replace("720px", f"{panel}px")
     session.write_draft(source)
     page = chat_page
-    page.set_viewport_size({"width": width, "height": 850})
+    page.set_viewport_size({"width": width, "height": height})
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
     expect(page.locator("article .code-card")).to_contain_text("Loading…")
@@ -362,7 +365,7 @@ slider.oninput = () => {
             .evaluate("() => document.documentElement.scrollHeight <= innerHeight + 1")
         )
 
-    fits(720)
+    fits(panel)
     expect(page.locator("#jumpToLatest")).to_be_hidden()
     expect(draft).to_be_focused()
     assert frame.evaluate("""f => {
@@ -395,8 +398,14 @@ def test_inline_layout_settles_above_later_reply(chat_page, tmp_path, monkeypatc
         str(uuid4()),
         "assistant",
         "```html\n<!doctype html><style>body{margin:0}</style>"
-        f'<main style="{layout}">Panel</main>'
-        "<script>window.ready=true</script>\n```",
+        f'<main style="{layout}"><button>Resize</button></main>'
+        """<script>
+const panel = document.querySelector("main");
+panel.onclick = () => setTimeout(() => {
+  panel.style.height = panel.style.height === "950px" ? "260px" : "950px";
+}, 0);
+</script>
+```""",
     )
     session.add(str(uuid4()), "assistant", "Latest answer")
     page = chat_page
@@ -413,11 +422,19 @@ def test_inline_layout_settles_above_later_reply(chat_page, tmp_path, monkeypatc
         return [...sizes];
     }""")
     assert len(heights) == 1
+    expect(page.get_by_text("Latest answer", exact=True)).to_be_in_viewport()
     if "absolute" in layout:
         assert abs(heights[0] - 720) <= 1  # Fractional CSS zoom rounds the viewport.
+        button = frame.content_frame.get_by_role("button", name="Resize")
+        for height in (950, 260):
+            button.press("Enter")
+            page.wait_for_function(
+                """h => Math.abs(parseFloat(document.querySelector("article iframe").style.height)
+                     - h) <= 1""",
+                arg=height,
+            )
     else:
         assert 200 < heights[0] < 1000
-    expect(page.get_by_text("Latest answer", exact=True)).to_be_in_viewport()
 
 
 @pytest.mark.browser

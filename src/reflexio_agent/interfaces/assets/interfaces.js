@@ -68,6 +68,19 @@ const pageClient = `<script>
     const observer = new ResizeObserver(() => measure());
     observer.observe(root);
     if (document.body) observer.observe(document.body);
+    // Out-of-flow panels can change without resizing the root or body.
+    // Batch their DOM updates into one measurement per paint.
+    let pending = false;
+    function schedule() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => { pending = false; measure(); });
+    }
+    new MutationObserver(schedule).observe(root, {
+      subtree: true, childList: true, attributes: true, characterData: true
+    });
+    addEventListener("load", schedule, true);
+    addEventListener("transitionend", schedule);
   }
   window.reflexio = {invoke, remember: value => invoke("remember", value), state: INITIAL_STATE};
 })();

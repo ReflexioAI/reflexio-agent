@@ -1239,12 +1239,12 @@
       api, post, local, workspace: () => workspace, node,
       resizePreview(frame, height, committed) {
         const first = !frame.style.height;
-        const changed = frame.style.height !== height + "px";
         const refit = committed && document.activeElement === frame &&
           frame.getBoundingClientRect().top >= transcriptView.getBoundingClientRect().top;
         frame.style.height = height + "px";
         if (first || refit) fitInterface(frame);
-        if (followLatest && changed && (first || refit || frame !== latestInterface())) scrollToLatest();
+        // The observer may already have applied the final height during a drag.
+        if (followLatest && (first || (refit && !atLatest()) || frame !== latestInterface())) scrollToLatest();
         else updateJumpToLatest();
       },
       editDraft(text, file) {
@@ -1404,8 +1404,10 @@
       followLatest = true;
       const frame = latestInterface();
       if (frame && !pinnedToBottom.has(frame)) {
-        const top = frame.getBoundingClientRect().top - transcriptView.getBoundingClientRect().top;
-        transcriptView.scrollTop += top - 6;
+        const rect = frame.getBoundingClientRect();
+        // At the minimum readable scale there may be less than 6px to spare.
+        const inset = Math.min(6, Math.max(0, (transcriptView.clientHeight - rect.height) / 2));
+        transcriptView.scrollTop += rect.top - transcriptView.getBoundingClientRect().top - inset;
       } else transcriptView.scrollTop = transcriptView.scrollHeight;
       updateJumpToLatest();
     }
