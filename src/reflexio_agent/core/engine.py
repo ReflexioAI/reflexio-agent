@@ -1041,13 +1041,17 @@ def run(
                         ),
                     )
 
+            through = None
+
             def learn():
                 if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
                     return
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.
-                    journal = session.events()
+                    # Preserve interleaved background events so the review sees a contiguous
+                    # journal. A queued job must stop at this turn's completion.
+                    journal = session.events()[:through]
                     current = [e for e in journal if e["run"] == identity]
                     evidence = previous_roles + current
                     repeats = operation_learning.repeated(
@@ -1100,9 +1104,7 @@ def run(
                             or any(e["kind"] in learning_evidence.USES for e in history[-160:])
                         )
                     ):
-                        # Background jobs can run after another turn starts. Never take
-                        # feedback or use receipts from beyond our own turn.
-                        tuned = review(history + current, automatic=True)
+                        tuned = review(journal, automatic=True)
                         if tuned:
                             record_learning(tuned)
                 except InterruptedError:
@@ -1303,7 +1305,7 @@ def run(
                         ]
                         if title_worker is None:
                             name_chat(conversation)
-            event("finished", "complete")
+            through = event("finished", "complete")["seq"]
             if title_worker is not None and conversation is not None:
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)
