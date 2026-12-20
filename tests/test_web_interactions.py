@@ -2826,6 +2826,9 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
     branch = None
     pending = scenario == "pending"
 
+    waiting = False
+    page.locator("#phoneRemoteDesktop").evaluate("button => button.dataset.available = 'true'")
+
     def branch_poll(poll):
         rows = (
             []
@@ -2836,7 +2839,10 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
             rows.append(
                 {"id": "later-prompt", "kind": "user", "run": "later", "data": "First prompt"}
             )
-        poll.fulfill(json=rows, headers={"X-Reflexio-Working": "1" if pending else "0"})
+        headers = {"X-Reflexio-Working": "1" if pending else "0"}
+        if waiting:
+            headers["X-Reflexio-Waiting"] = "credentials"
+        poll.fulfill(json=rows, headers=headers)
 
     def delay_branch_prompt(route):
         nonlocal branch
@@ -2876,6 +2882,12 @@ def test_retry_keeps_first_prompt_visible(chat_page, scenario):
         page.locator(f'.session-link[data-id="{branch}"]').click()
     expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
     expect(prompt).to_have_text("First prompt")
+    waiting = True
+    expect(page.locator("#runActivity")).to_contain_text("Waiting for provider access")
+    expect(page.locator("#phoneRemoteDesktop")).to_be_visible()
+    waiting = False
+    expect(page.get_by_text("Regenerating…", exact=True)).to_be_visible()
+    expect(page.locator("#phoneRemoteDesktop")).to_be_hidden()
     # Hold an empty response until a newer poll has already shown the regenerated reply.
     late_polls = []
     page.route(f"**/{branch}", lambda poll: late_polls.append(poll), times=1)

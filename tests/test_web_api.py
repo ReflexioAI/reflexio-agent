@@ -70,6 +70,7 @@ if (home() / "test-workers").exists():
             time.sleep(.01)
         raise OSError("worker failed")
     web.send = delayed
+    web.waiting_for_credentials = lambda session_id: True
 if (home() / "test-prompts").exists():
     # Simulate the available desktop targeted by these scripted approvals.
     from reflexio_agent.interfaces import desktop_wait
@@ -282,7 +283,10 @@ def test_activity_after_send_and_worker_failure(host, tmp_path):
     failed_start.unlink()
     assert host.post("/send", json=message).status_code == 200
     headers = {"X-Reflexio-Render": "markdown"}
-    assert host.get("/" + session, headers=headers).headers["X-Reflexio-Working"] == "1"
+    response = host.get("/" + session, headers=headers)
+    assert response.headers["X-Reflexio-Working"] == "1"
+    assert response.headers["X-Reflexio-Waiting"] == "credentials"
+    assert host.post("/stop", json={"id": session, "run": "old"}).status_code == 200
     correction = {"id": session, "text": "Consider this", "run": "fixture"}
     assert host.post("/steer", json={**correction, "run": "old"}).status_code == 409
     assert host.post("/steer", json=correction).status_code == 200

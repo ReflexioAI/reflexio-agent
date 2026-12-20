@@ -16,7 +16,7 @@ from filelock import FileLock
 
 from reflexio_agent.configuration import credential_slot, home, read_config
 from reflexio_agent.configuration.storage import internal
-from reflexio_agent.secrets import credential
+from reflexio_agent.secrets import check_credential_wait, credential
 
 ISSUER = "https://auth.openai.com"
 API = "https://api.openai.com/v1"
@@ -140,7 +140,9 @@ def access_token() -> str:
 def grant(expected: tuple[str, str] | None = None, account=None) -> tuple[tuple[str, str], str]:
     account = account or selected_account()
     with FileLock(internal(home(), "chatgpt-auth.lock")):
+        check_credential_wait()
         stored = credential("get", account)
+        check_credential_wait()
         if not stored:
             raise ValueError("Run reflexio-agent chatgpt login first")
         record = json.loads(stored)

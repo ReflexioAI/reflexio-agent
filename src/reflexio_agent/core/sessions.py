@@ -128,12 +128,16 @@ class Session:
     def clear_draft(self):
         (self.path / DRAFT_FILE).unlink(missing_ok=True)
 
-    def cancel_latest_run(self):
-        """Ask the most recently started run to stop at its next check."""
+    def cancel_latest_run(self, expected: str | None = None):
+        """A delayed Stop from another device must never cancel a newer turn."""
         with self.writer:
-            starts = [e for e in self.events() if e["kind"] == "started"]
-            if starts:
-                (self.path / ("cancel-" + starts[-1]["run"])).touch()
+            for event in reversed(self.events()):
+                if event["kind"] == "finished" and event["run"] == expected:
+                    return
+                if event["kind"] == "started":
+                    if expected is None or event["run"] == expected:
+                        (self.path / ("cancel-" + event["run"])).touch()
+                    return
 
     def cancelled(self, run: str) -> bool:
         return (self.path / ("cancel-" + run)).exists()
@@ -312,6 +316,7 @@ def sidebar_sessions(
             title = None
         snippet = None
         first_message = None
+        stopped = False
         # The preview is the user's opening message, never a setup error or other status event.
         opening = None
         found: set[str] = set()
@@ -334,7 +339,9 @@ def sidebar_sessions(
                         continue
                     if not isinstance(data, str) or not (message := " ".join(data.split())):
                         continue
-                    if first_message is None:
+                    if run_failed(event):
+                        stopped = True
+                    elif first_message is None:
                         first_message = message[:100]
                     if opening is None and kind == "user":
                         opening = message[:100]
@@ -346,13 +353,15 @@ def sidebar_sessions(
                         found |= hits
                     if needle and snippet is not None and len(found) == len(words):
                         break
-                    if not needle and (opening is not None or not include_preview):
+                    if not needle and (
+                        opening is not None or (first_message and not include_preview)
+                    ):
                         break
         except FileNotFoundError:
             continue
-        if first_message is None:
+        if first_message is None and not stopped:
             continue
-        title = title or first_message
+        title = title or first_message or "Conversation"
         if needle and not all(word in found or word in title.casefold() for word in words):
             continue
         rows.append(

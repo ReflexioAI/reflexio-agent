@@ -18,7 +18,7 @@ from reflexio_agent.core.attachments import IMAGE_TYPES, image_suffix
 from reflexio_agent.core.documents import MAX_DOCUMENT_TEXT, split_document_turn
 from reflexio_agent.core.sessions import RUN_COMPLETE, Session, conversation_role, run_completed
 from reflexio_agent.models import Requests
-from reflexio_agent.secrets import chatgpt, credential
+from reflexio_agent.secrets import NoKeychain, chatgpt, credential, wait_for_credentials
 from reflexio_agent.tools import vault
 
 SCAN_INTERVAL = 300
@@ -100,7 +100,7 @@ def save(
     return {"linked_note": path}
 
 
-def single_request(secret, config, check):
+def single_request(secret, config, check, session_id=None):
     config = settings() if config is None else config
     if isinstance(secret, tuple):
         endpoint, secret = secret
@@ -111,9 +111,10 @@ def single_request(secret, config, check):
         if secret:
             raise ValueError("Use reflexio-agent chatgpt login with the ChatGPT provider.")
         account = chatgpt.selected_account(config)
-        identity, secret = chatgpt.grant(account=account)
+        identity, secret = wait_for_credentials(session_id, check, chatgpt.grant, account=account)
     elif not secret:
-        secret = credential("get", credential_slot(config, config["provider"], config["base_url"]))
+        slot = credential_slot(config, config["provider"], config["base_url"])
+        secret = wait_for_credentials(session_id, check, credential, "get", slot)
         if not secret:
             raise ValueError("Connect an AI provider in Settings.")
     return Requests(
@@ -121,7 +122,13 @@ def single_request(secret, config, check):
         lambda *_: None,
         check,
         secret=secret,
-        refresh=(lambda: chatgpt.grant(identity, account=account)[1]) if identity else None,
+        refresh=(
+            lambda: wait_for_credentials(
+                session_id, check, chatgpt.grant, identity, account=account
+            )[1]
+        )
+        if identity
+        else None,
         plan_identity=identity,
     )
 
@@ -203,7 +210,7 @@ def ask_summary(
                 mime = IMAGE_TYPES[image_suffix(image)]
                 url = f"data:{mime};base64," + base64.b64encode(image).decode()
                 parts.append({"type": "image_url", "image_url": {"url": url}})
-    requests = single_request(secret, config, check)
+    requests = single_request(secret, config, check, session.id)
     result = requests.ask(
         [
             {"role": "system", "content": instruction},
@@ -238,6 +245,8 @@ def summarize(session, secret, config, *, demo=False, reservation=None):
             ]
             result = ask_summary(session, rows, media, secret, config, check, demo=demo)
             save(session, root, result.get("title"), result.get("content"), check=check)
+        except NoKeychain as exc:
+            session.add(run, "finished", f"NoKeychain: {exc}")
         except (InterruptedError, ValueError) as exc:
             session.add(run, "finished", str(exc))
         except Exception:
