@@ -14,6 +14,8 @@ can trail the source checkout.
 drag **Reflexio Agent** to **Applications**, eject the image and open the app.
 It connects to a running service or starts one locally. Closing the window
 leaves it running. Use the menu bar icon to reopen or quit.
+To open Reflexio automatically when you sign in to your Mac, turn on
+**Settings → General → Start at login**.
 
 **Mac or Linux terminal** · With Git installed, run
 

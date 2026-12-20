@@ -774,3 +774,30 @@ test("native enrollment is limited to the Mac host and uses an isolated origin",
   win.emit("closed");
   assert.equal(handlers.has(channel),false);
 });
+
+test("only the packaged Mac main chat can change start at login", async () => {
+  const startAtLogin = mock.fn(value => value ?? true);
+  const {windows:[win],handlers,load,contextBridge,ipcRenderer} = await start(launch, {
+    platform:"darwin", reflexioLauncher:{start:()=>launch,attach(){},startAtLogin},
+  });
+  const sender = win.webContents, event = {sender,senderFrame:sender.mainFrame};
+  const preference = handlers.get("reflexio:login");
+  assert.throws(() => preference({...event,senderFrame:{}}, true));
+  assert.throws(() => preference(event,"yes"));
+  await sender.loadURL("https://relay.reflexio.ai:9443/");
+  assert.throws(() => preference(event,true));
+  assert.equal(startAtLogin.mock.callCount(),0);
+  await sender.loadURL(target);
+  assert.equal(preference(event),true);
+  assert.equal(preference(event,false),false);
+  load(win.options.webPreferences.preload);
+  const [,bridge] = contextBridge.exposeInMainWorld.mock.calls.find(call => call.arguments[0] === "reflexioLogin").arguments;
+  bridge.startAtLogin(false);
+  assert.deepEqual(ipcRenderer.invoke.mock.calls.at(-1).arguments,["reflexio:login",false]);
+  const change = mock.fn();
+  bridge.onChange(change);
+  ipcRenderer.emit("reflexio:login-changed");
+  assert.equal(change.mock.callCount(),1);
+  win.emit("closed");
+  assert.equal(handlers.has("reflexio:login"),false);
+});

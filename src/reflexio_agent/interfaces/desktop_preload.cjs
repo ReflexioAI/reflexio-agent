@@ -4,6 +4,13 @@ if (process.argv.includes("--reflexio-passkeys")) {
   contextBridge.exposeInMainWorld("reflexioCreatePasskey", options => ipcRenderer.invoke("reflexio:passkey", options));
 }
 
+if (process.argv.includes("--reflexio-login")) {
+  contextBridge.exposeInMainWorld("reflexioLogin", {
+    startAtLogin: enabled => ipcRenderer.invoke("reflexio:login", enabled),
+    onChange: callback => { ipcRenderer.on("reflexio:login-changed", () => callback()); },
+  });
+}
+
 if (process.argv.includes("--reflexio-updates")) {
   contextBridge.exposeInMainWorld("reflexioUpdates", {
     automatic: enabled => ipcRenderer.invoke("reflexio:updates", enabled),

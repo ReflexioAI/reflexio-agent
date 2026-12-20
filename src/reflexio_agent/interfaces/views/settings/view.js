@@ -27,36 +27,46 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
     diagnostics.onchange = () => { diagnosticsPending = refreshDiagnostics(true); };
 
     const updates = local && desktopClient && window.reflexioUpdates;
-    const updateSwitch = el("#automaticUpdates");
-    let updateRequest = 0, updatesPending;
-    async function refreshUpdates(save = false) {
-      if (!updates) return;
-      const request = ++updateRequest;
-      const focused = document.activeElement === updateSwitch;
-      const status = el("#updatesStatus");
-      updateSwitch.disabled = true;
-      try {
-        const enabled = await updates.automatic(save ? updateSwitch.checked : undefined);
-        if (request !== updateRequest) return;
-        updateSwitch.checked = enabled;
-        updateSwitch.disabled = false;
-        status.textContent = "";
-      } catch {
-        if (request !== updateRequest) return;
-        if (save) {
-          updateSwitch.checked = !updateSwitch.checked;
-          updateSwitch.disabled = false;
+    const login = local && desktopClient && window.reflexioLogin;
+    let updatesPending, loginPending;
+    function desktopSwitch(bridge, preference, id, input) {
+      if (!bridge) return;
+      const control = el(input), status = el("#" + id + "Status");
+      let sequence = 0;
+      async function refresh(save = false) {
+        const request = ++sequence;
+        const focused = document.activeElement === control;
+        const desired = control.checked;
+        control.disabled = true;
+        try {
+          const value = await bridge[preference](save ? desired : undefined);
+          if (request !== sequence) return;
+          control.checked = value === true;
+          control.disabled = false;
+          status.textContent = value === "requires-approval"
+            ? localize("Allow Reflexio Agent in System Settings → General → Login Items.")
+            : save && value !== desired ? localize("Couldn’t save. Try again.") : "";
+        } catch {
+          if (request !== sequence) return;
+          if (save) {
+            control.checked = !desired;
+            control.disabled = false;
+          }
+          status.textContent = localize(save ? "Couldn’t save. Try again."
+            : "Couldn’t load this preference. Reopen General to retry.");
         }
-        status.textContent = localize(save ? "Couldn’t save. Try again."
-          : "Couldn’t load this preference. Reopen General to retry.");
+        if (focused && document.activeElement === document.body) control.focus();
       }
-      if (focused && document.activeElement === document.body) updateSwitch.focus();
+      el("#" + id + "Row").hidden = false;
+      control.onchange = () => refresh(true);
+      bridge.onChange(() => refresh());
+      return refresh;
     }
-    if (updates) {
-      el("#updatesRow").hidden = false;
-      updateSwitch.onchange = () => refreshUpdates(true);
-      updates.onChange(() => refreshUpdates());
-    }
+    const refreshUpdates = desktopSwitch(updates, "automatic", "updates", "#automaticUpdates");
+    const refreshLogin = desktopSwitch(login, "startAtLogin", "login", "#startAtLogin");
+    if (login) window.addEventListener("focus", () => {
+      if (!el("#generalPage").hidden) loginPending = refreshLogin();
+    });
 
     const awakeMode = el("#awakeMode"), awakeStatus = el("#awakeStatus");
     const awakeAvailable = features.mac_permissions;
@@ -1598,7 +1608,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       refreshTerminalSetting();
       showSettingsPage(el("#generalPage"));
       void loadReview();
-      updatesPending = refreshUpdates();
+      updatesPending = refreshUpdates?.();
+      loginPending = refreshLogin?.();
       void refreshAwake();
       if (local) diagnosticsPending ??= refreshDiagnostics();
     };
@@ -1850,7 +1861,8 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         el(nav).click();
         const pending = focus === "#contextDiagnostics" ? diagnosticsPending
           : focus === "#reviewMode" ? reviewPending
-          : focus === "#automaticUpdates" ? updatesPending : null;
+          : focus === "#automaticUpdates" ? updatesPending
+          : focus === "#startAtLogin" ? loginPending : null;
         if (pending) {
           pending.then(() => {
             if (document.activeElement === el(nav)) el(focus).focus();
@@ -1863,6 +1875,7 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
       presence, presenceError, access, alertsUnavailable,
       items: () => [
         settingsItem("language", "Language", "Interface language", ["general", "idioma", ...interfaceLanguageNames()], "#generalNav", "#interfaceLanguage"),
+        ...(login ? [settingsItem("login", "Start at login", "General", ["startup", "open at login", "launch", "mac"], "#generalNav", "#startAtLogin")] : []),
         ...(updates ? [settingsItem("updates", "Automatic updates", "General", ["desktop", "auto update", "version"], "#generalNav", "#automaticUpdates")] : []),
         ...(awakeAvailable ? [settingsItem("awake", "Keep Mac awake", "General", ["sleep", "power", "overnight", "display"], "#generalNav", "#awakeMode")] : []),
         ...(local ? [settingsItem("diagnostics", "Context diagnostics", "General", ["developer", "tokens", "debug", "context_diagnostics"], "#generalNav", "#contextDiagnostics")] : []),

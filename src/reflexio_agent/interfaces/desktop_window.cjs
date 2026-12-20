@@ -77,6 +77,7 @@ app.whenReady().then(async () => {
         ...(notificationsSupported ? ["--reflexio-notifications"] : []),
         ...(mac ? ["--reflexio-privacy"] : []),
         ...(passkeys ? ["--reflexio-passkeys"] : []),
+        ...(mac && app.reflexioLauncher?.startAtLogin ? ["--reflexio-login"] : []),
         ...(app.reflexioLauncher?.automaticUpdates ? ["--reflexio-updates"] : []),
       ],
     }
@@ -467,16 +468,19 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler("reflexio:passkey");
     });
   }
-  if (app.reflexioLauncher?.automaticUpdates) {
-    ipcMain.handle("reflexio:updates", (event, enabled) => {
+  function desktopPreference(channel, preference) {
+    if (!preference) return;
+    ipcMain.handle(channel, (event, enabled) => {
       if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
           !isLocalChat(event.senderFrame.url) || (enabled !== undefined && typeof enabled !== "boolean")) {
-        throw Error("Invalid update preference request");
+        throw Error("Invalid desktop preference request");
       }
-      return app.reflexioLauncher.automaticUpdates(enabled);
+      return preference(enabled);
     });
-    win.once("closed", () => ipcMain.removeHandler("reflexio:updates"));
+    win.once("closed", () => ipcMain.removeHandler(channel));
   }
+  desktopPreference("reflexio:updates", app.reflexioLauncher?.automaticUpdates);
+  if (mac) desktopPreference("reflexio:login", app.reflexioLauncher?.startAtLogin);
   ipcMain.handle("reflexio:choose-notes-folder", async event => {
     if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
         !isLocalChat(event.senderFrame.url)) return null;

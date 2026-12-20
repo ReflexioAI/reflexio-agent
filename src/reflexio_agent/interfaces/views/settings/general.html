@@ -51,6 +51,14 @@
             <option value="always">While service runs</option>
           </select>
         </div>
+        <div id="loginRow" class="settings-row" hidden>
+          <div>
+            <label for="startAtLogin">Start at login</label>
+            <p id="loginHint" class="settings-hint">Open Reflexio Agent when you log in to this Mac.</p>
+            <p id="loginStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="startAtLogin" class="settings-switch" type="checkbox" role="switch" aria-describedby="loginHint loginStatus" disabled>
+        </div>
         <div id="updatesRow" class="settings-row" hidden>
           <div>
             <label for="automaticUpdates">Automatic updates</label>

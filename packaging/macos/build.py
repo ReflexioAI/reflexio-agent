@@ -58,6 +58,7 @@ def build(volume, identity=None, profile=None):
     )
     for name in (
         "mac.cjs",
+        "login.cjs",
         "updates.cjs",
         "staging.cjs",
         "update-preload.cjs",

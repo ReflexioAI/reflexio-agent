@@ -5052,3 +5052,54 @@ def test_context_diagnostics_switch(chat_page: Page):
     toggle.click()
     expect(toggle).to_be_enabled()
     expect(toggle).not_to_be_checked()
+
+
+def test_start_at_login_tracks_the_mac(chat_page):
+    page = chat_page
+    page.locator("#sidebarSettings").click()
+    page.locator("#generalNav").click()
+    expect(page.locator("#loginRow")).to_be_hidden()
+    page.add_init_script("""
+      window.loginState = false;
+      window.reflexioLogin = {
+        startAtLogin: async value => {
+          if (window.failLogin) throw Error();
+          if (window.approval) return "requires-approval";
+          return window.loginState = value ?? window.loginState;
+        },
+        onChange: callback => { window.loginChanged = callback; }
+      };
+    """)
+    page.goto(page.url.split("?", 1)[0] + "?client=desktop")
+    page.locator("#openSearch").click()
+    page.locator("#searchQuery").fill("startup")
+    page.locator("#searchResults").get_by_text("Start at login", exact=True).click()
+    switch = page.get_by_role("switch", name="Start at login")
+    status = page.locator("#loginStatus")
+    expect(switch).to_be_focused()
+    expect(switch).not_to_be_checked()
+    switch.check()
+    expect(switch).to_be_enabled()
+    assert page.evaluate("window.loginState")
+    page.evaluate("window.loginState = false; window.loginChanged()")
+    expect(switch).not_to_be_checked()
+    page.evaluate("window.approval = true")
+    switch.click()
+    expect(status).to_contain_text("System Settings")
+    expect(switch).not_to_be_checked()
+    page.evaluate(
+        "window.approval = false; window.loginState = true; dispatchEvent(new Event('focus'))"
+    )
+    expect(switch).to_be_checked()
+    expect(status).to_be_empty()
+    page.evaluate("window.failLogin = true")
+    switch.click()
+    expect(status).to_contain_text("Couldn’t save")
+    expect(switch).to_be_checked()
+    page.evaluate("window.loginChanged()")
+    expect(switch).to_be_disabled()
+    expect(status).to_contain_text("Couldn’t load")
+    page.evaluate("window.failLogin = false; window.loginChanged()")
+    switch.uncheck()
+    expect(switch).to_be_enabled()
+    assert not page.evaluate("window.loginState")
