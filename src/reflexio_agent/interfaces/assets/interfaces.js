@@ -28,7 +28,9 @@ const pageClient = `<script>
       pending.set(id, {resolve, reject});
     });
   }
-  addEventListener("error", () => ready.then(port => port.postMessage({failed:true})));
+  const failed = () => ready.then(port => port.postMessage({failed:true}));
+  addEventListener("error", failed);
+  addEventListener("unhandledrejection", failed);
   window.reflexio = {invoke, remember: value => invoke("remember", value), state: INITIAL_STATE};
 })();
 </script>`;
@@ -45,6 +47,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
   };
   async function read(name = "") {
     const response = await api("/personal-pages" + (name ? "?name=" + encodeURIComponent(name) : ""));
+    if (!name && response.status === 403) return [];
     if (!response.ok) throw Error(localize("Interface unavailable."));
     return response.json();
   }
@@ -76,7 +79,11 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     ]);
     async function invoke(operation, args) {
       if (operation === "remember") return writeState(page, args);
-      if (!workspace() || busy) throw Error("Unavailable");
+      // Only the frame the user is interacting with can ask for approval.
+      // Other chat previews may still be mounted behind a modal.
+      if (!workspace() || busy || document.activeElement !== frame ||
+          !frame.getClientRects().length || (navigator.userActivation && !navigator.userActivation.isActive))
+        throw Error("Unavailable");
       let question = permissions.get(operation), label = "Share once";
       const task = tasks.get(args?.id);
       if (operation === "tasks.complete" && task && !task.done) {
@@ -91,7 +98,8 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       if (!question) throw Error("Unsupported operation");
       busy = true;
       try {
-        if (!await confirm(localize(question), label)) throw Error("Canceled");
+        const title = page.name || localize("HTML document preview");
+        if (!await confirm(title + "\n\n" + localize(question), label)) throw Error("Canceled");
         await check();
         if (operation === "tool.request") {
           editDraft(localize("Review the attached tool request and run it if appropriate."),
@@ -143,7 +151,6 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
     const policy = "default-src 'none'; " + (interactive ? "script-src 'unsafe-inline'; " : "") +
       "style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'";
-    frame.style.colorScheme = getComputedStyle(document.documentElement).colorScheme;
     if (interactive) frame.addEventListener("load", () => connect(frame, page), {once:true});
     const initial = JSON.stringify(page.state || {}).replaceAll("<", "\\u003c");
     frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '"><meta name="color-scheme" content="light dark">' +
@@ -163,7 +170,6 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
       const name = input.value;
       submit.disabled = true;
       try {
-        if (page.failed) throw Error(localize("The preview had a script error. Ask for a correction before saving."));
         let revision;
         if (name === original?.name) {
           const current = await read(name);
@@ -172,11 +178,13 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
           revision = current.revision;
           if (!await confirm(localize("Replace this interface and turn off sharing?") + " · " + name, "Replace")) return;
         }
+        // Initialization may have failed while the replacement prompt was open.
+        if (page.failed) throw Error(localize("The preview had a script error. Ask for a correction before saving."));
         const action = page.interactive ? (revision ? "update" : "keep") : "save";
         await post("/interfaces", {action, name, document:source, revision});
         form.close();
         await refresh();
-        await open(name, page.state);
+        await open(name, {source, state:page.state});
       } catch (e) { error.textContent = e.message; }
       finally { submit.disabled = false; }
     };
@@ -208,7 +216,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     return frame;
   }
 
-  async function open(name, state) {
+  async function open(name, preview) {
     try {
       const page = {...await read(name), name};
       if (!workspace() || document.querySelector("#savedPage")) return;
@@ -233,12 +241,15 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
         }));
         if (page.interactive) {
           const share = button(page.shared ? "Stop sharing" : "Share with workspace", async () => {
-            if (!page.shared && !await confirm(localize("Share this page and its source with all devices that have workspace access?"), "Share")) return;
+            const shared = !page.shared;
+            share.disabled = true;
             try {
-              await post("/interfaces", {action:"share", name, revision:page.revision, shared:!page.shared});
-              page.shared = !page.shared;
+              if (shared && !await confirm(localize("Share this page and its source with all devices that have workspace access?"), "Share")) return;
+              await post("/interfaces", {action:"share", name, revision:page.revision, shared});
+              page.shared = shared;
               share.textContent = localize(page.shared ? "Stop sharing" : "Share with workspace");
             } catch (e) { void message(e.message); }
+            finally { share.disabled = false; }
           });
           options.append(share);
         } else {
@@ -267,7 +278,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
         bar.append(menu);
       }
       bar.append(button("Close", () => dialog.close()));
-      if (state) writeState(page, state);
+      if (preview?.state && preview.source === page.document) writeState(page, preview.state);
       else page.state = JSON.parse(localStorage.getItem(stateKey(page)));
       dialog.append(bar, frameFor(page.document, page.interactive, false, page));
       document.body.append(dialog);
@@ -277,8 +288,8 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
   }
   async function refresh() {
     const token = ++generation;
-    const names = workspace() ? await read().catch(() => []) : [];
-    if (token !== generation) return;
+    const names = workspace() ? await read().catch(() => null) : [];
+    if (!names || token !== generation) return;
     document.querySelectorAll(".personal-link").forEach(b => b.remove());
     const current = document.querySelector("#savedPage");
     if (current && !names.includes(current.getAttribute("aria-label"))) current.close();

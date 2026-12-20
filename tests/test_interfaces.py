@@ -309,6 +309,15 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     expect(saved.locator("output")).to_have_text("1")
     saved.locator("#step").click()
     expect(saved.locator("output")).to_have_text("2")
+    # A transient catalog failure must not discard an open interface.
+    page.route("**/personal-pages", lambda route: route.fulfill(status=503), times=1)
+    page.evaluate("personal.refresh()")
+    expect(saved.locator("output")).to_have_text("2")
+    # A chat preview behind the modal cannot ask the user for a grant.
+    assert preview.locator("body").evaluate("""async () => {
+        try { await reflexio.invoke('tasks.list'); return false; } catch { return true; }
+    }""")
+    expect(page.locator(".message-popup")).to_have_count(0)
     page.reload()
     page.locator("#openSearch").click()
     page.locator("#searchQuery").fill("counter")
@@ -399,7 +408,8 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
 
 @pytest.mark.browser
 @pytest.mark.e2e
-def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("script", ["throw Error('broken')", "Promise.reject(Error('broken'))"])
+def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch, script):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
     page.set_default_timeout(5000)
@@ -407,7 +417,7 @@ def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch):
     session.add(
         str(uuid4()),
         "assistant",
-        "```html\n<!doctype html><script>throw Error('broken')</script>\n```",
+        f"```html\n<!doctype html><script>{script}</script>\n```",
     )
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()

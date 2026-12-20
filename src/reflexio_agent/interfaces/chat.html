@@ -2062,7 +2062,7 @@
           if (!draft.value && el("#attachment").hidden &&
               events.some(e => e.kind === "finished" && e.data !== "complete")) {
             restoreDraft(text);
-            if (file) void attachments.stage([file]);
+            if (file) void attachments.stage([file], pendingPrompt.interfaceSource);
           }
           section.remove();
           pendingPrompt = null;

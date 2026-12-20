@@ -129,7 +129,7 @@ function createAttachments() {
         if (preparing === task) preparing = null;
       }
     }
-    staged = {file, isImage, isDocument};
+    staged = {file, isImage, isDocument, interfaceSource};
     status.textContent = original.name || (isImage ? localize("Pasted image") : localize("Attached file"));
     info.textContent = localize(isImage ? "Image" : isDocument ? "Document" : "Text file") + " · " +
       (file.size < 1000 ? file.size + " B" : Math.ceil(file.size / 1000) + " KB");
@@ -183,7 +183,10 @@ function createAttachments() {
     if (!staged) return {text};
     const {file, isImage, isDocument} = staged;
     // Keep the exact file in memory until the host has journaled the prompt.
-    if (pending) pending.file = file;
+    if (pending) {
+      pending.file = file;
+      pending.interfaceSource = staged.interfaceSource;
+    }
     if (isImage || isDocument) {
       const encoded = await new Promise((resolve, reject) => {
         const reader = new FileReader();
