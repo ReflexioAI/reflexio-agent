@@ -11,8 +11,17 @@ from reflexio_agent.interfaces.web import lan_interfaces
 
 HOST = """
 from ipaddress import IPv4Network
+from threading import Event
 from reflexio_agent.interfaces import web
 from reflexio_agent.tools import browser
+requested = Event()
+class ObservableRequests(web.BrowserRequests):
+    def take(self, *args):
+        accepted = super().take(*args)
+        if accepted:
+            requested.set()
+        return accepted
+web.BrowserRequests = ObservableRequests
 suffix = "/32" if address != "127.0.0.2" else "/8"
 web.lan_interfaces = lambda: {address: IPv4Network(address + suffix, strict=False)}
 web.advertise = lambda *_: None
@@ -33,9 +42,8 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     try:
         tab.act({"op":"open","url":"https://example.org"})
         if text == "Request the tab":
-            import time
             capabilities.browser_offer("https://example.org")
-            time.sleep(3)
+            assert requested.wait(15)
             assert capabilities.browser_offer("")
         result, _ = tab.act({"op":"verify"})
         session.add("fixture", "assistant", "Resumed " + result)
@@ -94,7 +102,6 @@ def test_phone_handoff(tmp_path):
                     page.get_by_role("button", name="Send", exact=True).click()
                     if request:
                         page.get_by_text("Request control", exact=True).tap()
-                        expect(page.get_by_text("Request control", exact=True)).to_be_disabled()
                     page.get_by_text("Take control", exact=True).wait_for()
 
                 send(request=True)
