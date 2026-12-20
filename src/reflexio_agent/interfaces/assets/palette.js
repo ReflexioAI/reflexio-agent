@@ -6,6 +6,7 @@ const PALETTE_SECTIONS = [
   ["chats", "Chats"],
   ["tasks", "Tasks"],
   ["notes", "Notes"],
+  ["apps", "Apps"],
   ["settings", "Settings"],
   ["actions", "Actions"],
   ["commands", "Chat commands"],
@@ -44,11 +45,11 @@ function formatPaletteAge(updated, now) {
   return hours < 48 ? hours + "h" : Math.floor(hours / 24) + "d";
 }
 
-function createSearchPalette({ dialog, input, list, status, scopes, searchChats, searchNotes, localItems, openChat }) {
+function createSearchPalette({ dialog, input, list, status, scopes, searchChats, searchNotes, searchTasks, searchApps, localItems, openChat }) {
   const mac = /Mac|iPhone|iPad/u.test(navigator.platform);
   // Until the user moves the selection, it follows the top result as results arrive.
   let scope = "all", expanded = {}, selectedId = "", options = [], moved = false;
-  let chats = [], notes = [], pending = 0, error = "";
+  let chats = [], notes = [], tasks = [], apps = [], pending = 0, error = "";
   let timer, request;
 
   function highlight(text, query) {
@@ -83,10 +84,10 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
         badge: chat.pinned ? localize("Pinned") : "", updated: chat.updated_ms, matched: Boolean(query), icon: "chat",
         run: () => openChat(chat),
       })),
-      ...notes,
+      ...notes, ...tasks, ...apps,
       ...localItems(),
     ];
-    const grouped = PALETTE_SECTIONS.map(([key, label]) => ({ key, label, items: [], best: 4 }));
+    const grouped = PALETTE_SECTIONS.map(([key, label]) => ({ key, label: key === "notes" && scopes.querySelector("[data-scope=notes]").dataset.files ? "Files" : label, items: [], best: 4 }));
     for (const item of items) {
       const rank = rankPaletteItem(item, query);
       const group = grouped.find(section => section.key === item.section);
@@ -256,7 +257,7 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
   function setScope(next) {
     const active = scopes.querySelector(`button[data-scope="${next}"]:not([hidden])`) || scopes.firstElementChild;
     scope = active.dataset.scope;
-    input.placeholder = localize(({tasks: "Search tasks", notes: "Search notes", all: "Search chats, settings and actions"})[scope] || "Search");
+    input.placeholder = localize(({tasks: "Search tasks", notes: scopes.querySelector("[data-scope=notes]").dataset.files ? "Search files" : "Search notes", apps: "Search apps", all: "Search chats, settings and actions"})[scope] || "Search");
     expanded = {};
     moved = false;
     for (const button of scopes.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button === active));
@@ -269,12 +270,16 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     request?.abort();
     chats = [];
     notes = [];
+    tasks = [];
+    apps = [];
     error = "";
     const query = input.value.trim();
     const includeChats = ["all", "chats", "commands"].includes(scope);
     const includeNotes = !scopes.querySelector("[data-scope=notes]").hidden &&
       (scope === "notes" || (scope === "all" && query.length > 0));
-    pending = Number(includeChats) + Number(includeNotes);
+    const includeTasks = !!searchTasks && (scope === "tasks" || (scope === "all" && !!query));
+    const includeApps = !!searchApps && (scope === "apps" || (scope === "all" && query.length >= 2));
+    pending = Number(includeChats) + Number(includeNotes) + Number(includeTasks) + Number(includeApps);
     render();
     if (!pending) return;
     const controller = new AbortController();
@@ -294,6 +299,8 @@ function createSearchPalette({ dialog, input, list, status, scopes, searchChats,
     }
     timer = setTimeout(() => {
       if (includeChats) void load(searchChats, rows => { chats = rows; }, "Could not search chats.");
+      if (includeTasks) void load(searchTasks, rows => { tasks = rows; }, "Could not load this page.");
+      if (includeApps) void load(searchApps, rows => { apps = rows; }, "Could not load this page.");
       if (includeNotes) void load(searchNotes, rows => { notes = rows; }, "Could not load this page.");
     }, delay);
   }

@@ -24,6 +24,7 @@ TEXT = {
     "flex_from": 5,
     "flex_to": 5,
     "preferred": 5,
+    "reminder": 5,
     "until": 10,
     "review_on": 10,
 }
@@ -65,7 +66,7 @@ def fields(args):
                 raise ValueError(key)
             if value and key in ("until", "review_on"):
                 value = date.fromisoformat(value).isoformat()
-            if value and key in ("flex_from", "flex_to", "preferred"):
+            if value and key in ("flex_from", "flex_to", "preferred", "reminder"):
                 value = datetime.strptime(value, "%H:%M").strftime("%H:%M")
             if value and key == "planned":
                 value = datetime.strptime(value, "%Y-%m-%dT%H:%M").isoformat(timespec="minutes")

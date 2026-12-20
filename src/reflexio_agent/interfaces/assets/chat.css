@@ -1134,3 +1134,10 @@ main :is(.settings-content, .dashboard-content), #chat :is(article > section, fo
     margin-block-start: 56px;
   }
 }
+
+#workspacePreview { width:min(92vw,760px); max-height:88dvh; overflow-wrap:anywhere; }
+#workspacePreview > div { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+#workspaceClose { min-height:44px; padding:8px 12px; }
+#workspaceContent { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+#workspaceContent :is(video,img,audio) { max-width:100%; max-height:60dvh; margin:auto; }
+#workspaceContent pre { white-space:pre-wrap; font:inherit; }

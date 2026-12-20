@@ -1,5 +1,5 @@
 /* global localize, showMessagePopup */
-window.mountNotes = function ({ draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
+window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind }) {
   const open = el("#openNotes"), page = el("#notesPage"), list = el("#noteList");
   const find = el("#findNotes"), folder = el("#noteFolder"), tag = el("#noteTag");
   const status = el("#notesStatus"), add = el("#newNote"), tabs = [...page.querySelectorAll("[aria-pressed]")];
@@ -399,10 +399,177 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     },650);
   });
 
+  // Files use the connected folder. A layout change leaves the note editor mounted.
+  const views = el("#fileViews"), shelf = el("#fileShelf"), rows = el("#fileRows");
+  const fileStatus = el("#fileStatus"), fileInput = el("#fileInput"), fileFolder = el("#fileFolder");
+  const fileQuery = el("#fileQuery"), fileSort = el("#fileSort");
+  let fileMode = "notes", files = [], shelfNotes = [], fileVersion = 0, truncated = false;
+  const fileViews = [...views.children];
+  function displayMode(mode) {
+    fileMode = mode;
+    const writing = mode === "notes";
+    page.classList.toggle("file-overview", !writing);
+    shelf.hidden = writing;
+    for (const choice of fileViews) choice.setAttribute("aria-pressed", String(choice.dataset.files === mode));
+    placeLibrary();
+  }
+  function fileAccess(enabled) {
+    // Device presence can arrive before the folder listing. Wait for its
+    // scope so the first view click cannot race the initial note selection.
+    views.hidden = !enabled || !scope;
+    const label = localize(enabled ? "Files" : "Notes");
+    open.lastChild.textContent = " " + label;
+    title.textContent = label;
+    el("[data-scope=notes]").textContent = label;
+    if (!enabled) {
+      fileVersion++;
+      thumbnails.disconnect();
+      files = shelfNotes = [];
+      rows.replaceChildren();
+      fileFolder.length = 1;
+      fileSort.selectedIndex = 0;
+      fileQuery.value = fileStatus.textContent = "";
+      displayMode("notes");
+    }
+  }
+  document.addEventListener("folder-access", event => {
+    if (scope !== event.detail.scope) fileAccess(false);
+    fileAccess(session.workspace && !!event.detail.files);
+  });
+  document.addEventListener("interface-language-change", () => {
+    if (!views.hidden) fileAccess(true);
+  });
+  function fileKind(item) {
+    if (!item.mime) return "documents";
+    return item.mime.startsWith("audio/") ? "audio" : "gallery";
+  }
+  function renderFiles() {
+    thumbnails.disconnect();
+    const version = fileVersion;
+    const words = fileQuery.value.toLocaleLowerCase().trim().split(/\s+/u);
+    const hits = (fileMode === "all" ? [...files, ...shelfNotes] : files.filter(item => fileKind(item) === fileMode))
+      .filter(item => (!fileFolder.value || item.path.startsWith(fileFolder.value + "/")) &&
+        (fileSort.selectedIndex !== 2 || item.starred) &&
+        words.every(word => item.path.toLocaleLowerCase().includes(word)));
+    hits.sort((a,b) => fileSort.selectedIndex === 1 ? b.modified - a.modified : a.title.localeCompare(b.title));
+    fileStatus.textContent = truncated ? localize("Showing the first 5,000 entries.") :
+      hits.length ? "" : localize(files.length || fileQuery.value ? "No matching files" : "No files here yet");
+    rows.replaceChildren();
+    for (const file of hits) {
+      const row = node("div","");
+      const read = node("button","");
+      read.append(node("strong",file.title),node("small", file.path));
+      read.onclick = () => {
+        if (file.mime === undefined) {
+          void edit(file.path);
+        } else void openWorkspaceFile(file,scope);
+      };
+      const star = node("button",file.starred ? "★" : "☆");
+      star.setAttribute("aria-label", localize("Favorites") + " · " + file.title);
+      star.setAttribute("aria-pressed",String(file.starred));
+      star.onclick = async () => {
+        star.disabled = true;
+        try {
+          await request(file.mime === undefined ? "star" : "file_star", {
+            path:file.path, revision:file.revision, starred:!file.starred,
+          });
+          if (version !== fileVersion) return;
+          file.starred = !file.starred;
+          if (file.mime === undefined) {
+            const note = items.find(item => item.path === file.path);
+            if (note) note.starred = file.starred;
+          }
+          render();
+          renderFiles();
+        } catch (e) { fileStatus.textContent = localize(e.message); star.disabled = false; }
+      };
+      if (fileMode === "gallery" && file.mime.startsWith("image/") && file.size <= 10000000) {
+        const image = node("img","");
+        image.alt = "";
+        read.prepend(image);
+        thumbnails.observe(image);
+        image.file = file;
+      }
+      row.append(read, star);
+      rows.append(row);
+    }
+  }
+  const thumbnails = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      target.visible = isIntersecting;
+      if (!isIntersecting) { target.removeAttribute("src"); continue; }
+      if (target.getAttribute("src")) continue;
+      const {path,revision,mime} = target.file;
+      request("file",{path,revision}).then(data => {
+        if (target.visible && target.isConnected) target.src = "data:" + mime + ";base64," + data.content;
+      }).catch(() => target.remove());
+    }
+  });
+  async function showFiles(mode) {
+    fileVersion++;
+    displayMode(mode);
+    rows.replaceChildren();
+    thumbnails.disconnect();
+    if (mode === "notes") return;
+    const version = fileVersion;
+    fileStatus.textContent = localize("Loading…");
+    try {
+      const [data, allNotes] = await Promise.all([
+        request("files"), mode === "all" && find.value ? request("list") : null,
+      ]);
+      if (version !== fileVersion || !session.workspace) return;
+      if (allNotes && allNotes.scope !== scope) throw Error("The notes folder changed. Reopen Files.");
+      shelfNotes = allNotes ? allNotes.items : items;
+      files = data.items;
+      truncated = data.truncated;
+      options(fileFolder, [...files,...shelfNotes].flatMap(item => {
+        const parts = item.path.split("/").slice(0,-1);
+        return parts.map((_,i) => parts.slice(0,i+1).join("/"));
+      }));
+      renderFiles();
+    } catch (error) {
+      if (version === fileVersion) {
+        files = [];
+        rows.replaceChildren();
+        fileStatus.textContent = localize(error.message);
+      }
+    }
+  }
+  for (const choice of fileViews) choice.onclick = () => showFiles(choice.dataset.files);
+  el("#refreshFiles").onclick = () => showFiles(fileMode);
+  fileQuery.oninput = fileSort.onchange = fileFolder.onchange = renderFiles;
+  const importFile = el("#fileAdd");
+  importFile.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    const destination = fileFolder.value ? fileFolder.value + "/" : "";
+    const target = scope;
+    importFile.disabled = true;
+    try {
+      if (!file.size || file.size > 10000000) throw Error("Choose a non-empty file up to 10 MB.");
+      const content = await new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      await post("/notes",{op:"import",scope:target,path:destination + file.name,content});
+      if (session.workspace && scope === target && !views.hidden) {
+        fileQuery.value = "";
+        fileSort.selectedIndex = 0;
+        await showFiles("all");
+      }
+    } catch (error) { fileStatus.textContent = localize(error.message); }
+    finally { importFile.disabled = false; }
+  };
+
   function access() {
     for (const control of document.querySelectorAll("[data-save-note]")) control.hidden = !session.workspace;
     open.hidden = el("[data-scope=notes]").hidden = !session.workspace;
     if (!session.workspace) {
+      fileAccess(false);
       generation++;
       flow.close();
       resetFlow();
@@ -425,7 +592,8 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     const inPage = sidebar.hidden && !current;
     const host = inPage ? page.querySelector(".settings-content") : panel;
     if (host !== library.parentElement) host.append(library);
-    title.hidden = !!current;
+    title.hidden = !!current && views.hidden;
+    el("#fileHeading").hidden = title.hidden;
     for (const read of list.querySelectorAll("[data-path]")) {
       if (read.dataset.path === current?.path) read.setAttribute("aria-current","page");
       else read.removeAttribute("aria-current");
@@ -446,7 +614,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
     if (!current) title.focus({preventScroll:true});
     const initial = event && !current && !scope;
     await load();
-    if (initial && !current && !sidebar.hidden && !page.hidden) list.querySelector("[data-path]")?.click();
+    if (initial && fileMode === "notes" && !current && !sidebar.hidden && !page.hidden) list.querySelector("[data-path]")?.click();
     void updateReviewCount();
   };
   function options(control, values) {
@@ -479,8 +647,11 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
           state.textContent = localize("Notes folder changed. Review this draft before saving.");
         }
       }
+      if (scope !== data.scope) fileAccess(false);
       scope = data.scope;
       items = data.items;
+      fileAccess(!!data.files);
+      if (fileMode !== "notes") void showFiles(fileMode);
       ask.hidden = review.hidden = !items.length;
       add.disabled = !scope;
       options(folder, items.flatMap(item => {
@@ -793,7 +964,8 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
       preview.append(editor);
       if (!preview.open) preview.showModal();
     } else {
-      title.after(editor);
+      displayMode("notes");
+      el("#fileHeading").after(editor);
       if (matchMedia("(max-width: 700px)").matches && !sidebar.hidden) el("#dismissSidebar").click();
       page.scrollTop = 0;
     }
@@ -922,7 +1094,7 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   }
   preview.oncancel = event => { event.preventDefault(); void finish("close"); };
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.defaultPrevented || page.hidden || !current ||
+    if (event.key !== "Escape" || event.defaultPrevented || page.hidden || fileMode !== "notes" || !current ||
         document.querySelector(":modal, :popover-open") || event.isComposing ||
         (!sidebar.hidden && matchMedia("(max-width: 700px)").matches)) return;
     event.preventDefault();
@@ -930,16 +1102,8 @@ window.mountNotes = function ({ draft, el, node, openOptions, post, session, sel
   });
   // A restricted device closes the editor during this first access check.
   access();
-  async function searchNotes(query) {
-    const data = await post("/notes", {op: "list", query});
-    return data.items.map(item => ({
-      id: "note:" + item.path, section: "notes", title: item.title, detail: item.path,
-      matched: true, updated: item.modified * 1000,
-      run: async () => {
-        if (page.hidden) await open.onclick();
-        if (!page.hidden && session.workspace) void edit(item.path, "read", data.scope);
-      },
-    }));
-  }
-  return {access, addCapture, search: searchNotes};
+  return {access, addCapture, async open(path, scope) {
+    if (page.hidden) await open.onclick();
+    if (!page.hidden && session.workspace) await edit(path, "read", scope);
+  }};
 };

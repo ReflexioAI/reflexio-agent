@@ -468,6 +468,10 @@ def _apply(op, data, extra, revision, check, *, paired=False):
     if op == "finish":
         op = "complete"
     delegated = extra.get("owner", saved.get("owner")) == "reflexio"
+    if extra.get("reminder") and not data.get("due", current.get("due")):
+        raise ValueError("Choose a due date for the reminder.")
+    if "due" in data and not data["due"]:
+        extra["reminder"] = ""
     if not delegated and extra.get("start"):
         raise ValueError("Only delegated tasks have a start time.")
     retry = "retry_run" in data

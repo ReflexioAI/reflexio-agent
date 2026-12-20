@@ -226,7 +226,8 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             label();
             document.addEventListener('interface-language-change', label);
             back.onclick = () => closeNote.click();
-            notesTitle.before(back);
+            // The host may hide the whole heading while a note is open.
+            (notesTitle.closest('#fileHeading') ?? notesTitle).before(back);
         }
         // Use the host's drawer action, preserving the current workspace and its selection.
         const drawerToggle = document.querySelector('#sidebarToggle');
