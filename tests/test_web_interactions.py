@@ -221,6 +221,10 @@ def test_dictation_transcribes_fake_microphone_and_preserves_draft_on_failure(ch
 
     def transcribe(route):
         assert route.request.headers["content-type"] == "application/octet-stream"
+        # Slow runs can emit interim audio before Stop. Only final requests consume the two replies.
+        if route.request.headers.get("x-reflexio-voice") == "preview":
+            route.fulfill(json={"text": "interim words"})
+            return
         pcm_lengths.append(len(route.request.post_data_buffer))
         status, data = next(responses)
         route.fulfill(status=status, json=data)
