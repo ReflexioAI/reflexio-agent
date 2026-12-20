@@ -458,7 +458,9 @@ window.mountNotes = function ({ openWorkspaceFile, draft, el, node, openOptions,
     for (const file of hits) {
       const row = node("div","");
       const read = node("button","");
-      read.append(node("strong",file.title),node("small", file.path));
+      read.append(node("strong",file.title));
+      if (file.path !== file.title) read.append(node("small", file.path));
+      read.dataset.format = file.path.split(".").pop().toUpperCase();
       read.onclick = () => {
         if (file.mime === undefined) {
           void edit(file.path);

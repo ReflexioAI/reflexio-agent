@@ -191,6 +191,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 event.target.checked ? 'usageOn' : 'usageOff');
         });
         const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
+        document.documentElement.setAttribute('data-phone-layout', '');
         document.documentElement.setAttribute('data-phone-alerts', '');
         document.addEventListener('click', event => {
             const button = event.target.closest?.('button[data-phone-alert]');

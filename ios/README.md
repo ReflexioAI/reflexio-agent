@@ -68,7 +68,7 @@ Reflexio. Tap **Open iPhone Settings** and check Local Network access.
 Return to QR setup and scan a fresh code from Devices. On the setup screen,
 the More menu contains permissions, alarms and the app version.
 
-## Sessions, Tasks and Notes
+## Sessions, Tasks and Files
 
 Open the sidebar with the menu button or swipe right from the left edge
 in portrait. Switch workspaces at the top. The arrow beside **Settings**
@@ -77,11 +77,19 @@ returns to the workspace you left.
 - **Sessions** shows your chats after pairing.
 - **Tasks** uses the host's tasks. Enable host commands on the host.
   For personal tasks, the host can allow limited sharing in **Settings → Tasks**.
-  Changing the layout or viewing a task does not assign work to Reflexio.
+  With full access, choose **All tasks** to filter by goal, routine or reminder.
+  In portrait, tap a task to open its details. Update progress, complete an
+  occurrence or tap **Edit**. Tap **‹ Tasks** to return to the same view.
+  Changing the layout or viewing a task leaves its owner unchanged.
 - **Notes** uses the Markdown folder selected in **Settings → Notes** on the
   host. Open a note and edit in place. Edits save automatically. Tap **‹ Notes**
   in portrait to return to the library. For a new note, choose **Create** to
   save it first.
+- **Files** replaces **Notes** when the host enables **Show documents and media
+  in Files** in **Settings → Notes**. Switch between **Notes**, **Gallery**,
+  **Documents** and **All files** without losing a draft. Tap a file to
+  preview it or tap the star to mark a favorite. [File access](../docs/workspace.md#files)
+  applies to the connected folder and its subfolders.
 
 Notes and delegation require full workspace access. On iPhone, open
 **Settings → Devices**. Match its code on the host under **Settings → Devices**
@@ -121,8 +129,9 @@ Wait for the scheduling confirmation. On iOS 26 or later, AlarmKit rings
 on that iPhone with Stop and a nine-minute Snooze. Use Clock on older iPhones.
 A reminder is a local notification and can be silenced by Focus or sound settings.
 
-For an open task, choose **Set iPhone alert** from its menu. Check the
-time and choose Alarm or Reminder. Task due dates alone never ring.
+**Add desktop reminder** schedules a reminder on the computer. For an alert on
+this phone, choose **Set iPhone alert** in task details or the task menu.
+Check the time and choose Alarm or Reminder. Task due dates alone never ring.
 These are independent, one-time alerts. Changing or completing a task
 does not reschedule or cancel them. Manage them in **Alarms & reminders**
 from Settings or the connection screen, even offline. Chat history contains

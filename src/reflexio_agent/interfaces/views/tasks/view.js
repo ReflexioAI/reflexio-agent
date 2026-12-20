@@ -132,6 +132,18 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         await loadTasks();
       });
     }
+    function phoneLayout() {
+      return document.documentElement.hasAttribute("data-phone-layout");
+    }
+    function phoneAlert(item, action) {
+      if (item.done || !document.documentElement.hasAttribute("data-phone-alerts")) return;
+      const alert = action("Set iPhone alert", () => {});
+      alert.dataset.phoneAlert = JSON.stringify({
+        kind: "reminder", title: Array.from(item.title).slice(0,120).join(""),
+        at: item.due ? item.due + "T" + (item.reminder || item.time || "08:00") : "",
+      });
+      return alert;
+    }
     function reviewTask(t, destination = content) {
       function additional(label) {
         if (destination === content) return section(content);
@@ -152,7 +164,13 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       const state = stateLabel(t);
       if (!inline) showPanel(t.title);
       else {
-        destination.append(node("h2", t.title));
+        const heading = node("h2", t.title);
+        if (phoneLayout() && !readonlyTask(t)) {
+          const row = node("div", "");
+          row.className = "task-detail-heading";
+          row.append(heading, button("Edit", () => editTask(t)));
+          destination.append(row);
+        } else destination.append(heading);
         const meta = [taskProperty(t, "Owner"), state || stage(t)].map(localize);
         if (t.due) meta.push([taskDate(t.due), t.time].filter(Boolean).join(" "));
         destination.append(node("small", meta.join(" · ")));
@@ -178,7 +196,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         if (t.repeat) facts.append(node("span", repeatLabel(t.repeat)));
         progressFacts(t, facts);
         if (personal(t) && t.due) {
-          facts.append(button(t.reminder ? "Reschedule reminder" : "Add reminder", () => {
+          const label = phoneLayout()
+            ? (t.reminder ? "Change desktop reminder" : "Add desktop reminder")
+            : (t.reminder ? "Reschedule reminder" : "Add reminder");
+          facts.append(button(label, () => {
             showPanel(t.title);
             const alarm = field(content, "Reminder on due date", t.reminder || t.time || "", "time");
             alarm.required = true;
@@ -189,6 +210,10 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
             actions(content, set);
             if (t.reminder) content.append(button("Remove reminder", () => amend(t, {reminder: ""})));
           }));
+        }
+        if (phoneLayout()) {
+          const alert = phoneAlert(t, button);
+          if (alert) facts.append(alert);
         }
         bar.before(facts);
       }
@@ -1528,7 +1553,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         checkbox.disabled = true;
         edit.title = checkbox.title = localize(item.state === "Running" ? "Running" : "Manage this task on your computer.");
       }
-      edit.onclick = () => editTask(item);
+      edit.onclick = () => {
+        if (!phoneLayout() || !session.workspace || !compact.matches) return editTask(item);
+        selectedTask = item.id;
+        // Drilling into one row leaves the preferred layout intact.
+        returnLayout = layout;
+        layout = "details";
+        renderTasks();
+        taskBack.focus({preventScroll:true});
+      };
       edit.append(node("strong", item.title));
       if (item.content) edit.append(node("span", item.content));
       const info = node("small", "");
@@ -1591,13 +1624,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskOptions.append(button);
         return button;
       }
-      if (!item.done && document.documentElement.hasAttribute("data-phone-alerts")) {
-        const alert = action("Set iPhone alert", () => {});
-        alert.dataset.phoneAlert = JSON.stringify({
-          kind: "reminder", title: Array.from(item.title).slice(0,120).join(""),
-          at: item.due ? item.due + "T" + (item.reminder || item.time || "08:00") : "",
-        });
-      }
+      phoneAlert(item, action);
       action("Copy", async () => {
         const text = [item.title, item.content].filter(Boolean).join("\n");
         try {
@@ -1664,6 +1691,15 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       },
       "Sort by": ["Name", "Due date", "Date added", "Priority", "Owner", "Status"],
     };
+    const taskKind = el("#taskKind");
+    const kinds = ["All tasks", ...optionsForTasks.Show];
+    for (const kind of kinds) taskKind.add(new Option(localize(kind), kind));
+    function showKind(kind) {
+      if (kind === "All tasks") filters.delete("Show");
+      else filters.set("Show", kind);
+      renderTasks();
+    }
+    taskKind.onchange = () => showKind(taskKind.value);
     function taskLevel(value) {
       return !value ? "None" : value < 5 ? "High" : value > 5 ? "Low" : "Medium";
     }
@@ -1822,7 +1858,22 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
     el("#taskSearch").onclick = () => palette.open("tasks");
     const layouts = el("#taskLayouts");
     const groupsBody = el("#taskGroups");
-    let layout = "list";
+    let layout = "list", returnLayout = "list";
+    const taskBack = el("#taskBack");
+    function chooseLayout(key) {
+      if (layout !== "details") returnLayout = layout;
+      layout = key;
+      if (session.workspace) refreshSchedule();
+      try {
+        localStorage.setItem("taskLayout", key);
+      } catch { /* Keep this session's choice when storage is full. */ }
+      renderTasks();
+    }
+    taskBack.onclick = () => {
+      chooseLayout(returnLayout);
+      const row = [...groupsBody.querySelectorAll("li")].find(li => li.task?.id === selectedTask);
+      (row?.querySelector(".task-body") || layouts.querySelector("[aria-pressed=true]")).focus({preventScroll:true});
+    };
     try {
       const saved = localStorage.getItem("taskLayout");
       if (saved === "calendar" || saved === "board" || (saved === "details" && session.workspace)) layout = saved;
@@ -1834,14 +1885,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       ["calendar", "Calendar", filterIcons.Date],
       ["board", "Board", "M3 4h18v16H3zM9 4v16m6-16v16"],
     ]) {
-      const pick = button(label, () => {
-        layout = key;
-        if(session.workspace) refreshSchedule();
-        try {
-          localStorage.setItem("taskLayout", key);
-        } catch { /* Keep this session's choice when storage is full. */ }
-        renderTasks();
-      });
+      const pick = button(label, () => chooseLayout(key));
       pick.dataset.layout = key;
       pick.title = localize(label);
       pick.prepend(lineIcon(path));
@@ -2097,11 +2141,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       }
       if (layout !== "details") {
         heading("Show");
-        for (const kind of ["All tasks", ...optionsForTasks.Show]) {
+        for (const kind of kinds) {
           const choice = button(kind, () => {
-            if (kind === "All tasks") filters.delete("Show");
-            else filters.set("Show", kind);
-            renderTasks();
+            showKind(kind);
             if (compact.matches) el("#dismissSidebar").click();
           });
           choice.setAttribute("aria-pressed", String(kind === (filters.get("Show") || "All tasks")));
@@ -2167,6 +2209,9 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       filterButton.setAttribute("aria-pressed", String(filters.size > 0 || showCompleted));
       const drafts = taskView==="suggested" && session.workspace;
       tasks.classList.toggle("focus-layout", layout === "details" && !drafts);
+      taskBack.hidden = !phoneLayout() || drafts || layout !== "details";
+      taskKind.hidden = !phoneLayout() || drafts || !session.workspace;
+      taskKind.value = filters.get("Show") || "All tasks";
       layouts.querySelector('[data-layout="details"]').hidden = !session.workspace;
       layouts.hidden = drafts || el("#taskViews").hidden;
       for (const pick of layouts.children) pick.setAttribute("aria-pressed", String(pick.dataset.layout === layout));
@@ -2204,6 +2249,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         }
         return true;
       });
+      // A completion or edit can remove the selected row from the current filter.
+      // Return to the collection instead of putting the next task under the same tap.
+      if (!taskBack.hidden && compact.matches && selectedTask &&
+          positionKey === [taskView, "details", selectedTask].join(":") && !items.some(t => t.id === selectedTask)) {
+        selectedTask = "";
+        layout = returnLayout;
+        return renderLayout();
+      }
       const sort = filters.get("Sort by"), group = layout === "calendar" ? null : filters.get("Group by");
       const compare = (a, b) => String(a).localeCompare(String(b), document.documentElement.lang, {numeric:true});
       function order(item) {
@@ -2292,6 +2345,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       tasksLoading = true;
       const priorStatus = status.textContent;
       taskSidebar.inert = layouts.inert = taskEditor.inert = taskAdd.inert = true;
+      taskBack.disabled = taskKind.disabled = true;
       body.inert = true;
       status.textContent = localize("Loading…");
       let version = session.accessVersion;
@@ -2368,6 +2422,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         taskSidebar.replaceChildren();
       } finally {
         taskSidebar.inert = layouts.inert = el("#taskViews").inert;
+        taskBack.disabled = taskKind.disabled = false;
         taskEditor.inert = taskAdd.inert = body.inert = false;
         if (action === "create" && !taskEditor.open && !tasks.hidden) taskAdd.focus();
         tasksLoading = false;
@@ -2397,6 +2452,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
         scrollPositions.clear();
         detailDrafts.clear();
         groupsBody.oninput = null;
+        taskBack.hidden = taskKind.hidden = true;
         if (layout === "details") layout = "list";
         panel.close();
         content.replaceChildren();
