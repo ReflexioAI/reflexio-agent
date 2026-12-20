@@ -311,13 +311,11 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
             );
           if (t.repeat) bar.append(button("Skip once", () => amend(t, {}, "skip")));
           if (t.owner !== "reflexio") bar.append(button("Delegate to Reflexio", () => delegate(t)));
-          bar.append(
-            button("Ask Reflexio", () => advice(t)),
-            button("Open task", () => {
-              panel.close();
-              editTask(t);
-            })
-          );
+          bar.append(button("Ask Reflexio", () => advice(t)));
+          if (!inline || !phoneLayout()) bar.append(button("Open task", () => {
+            panel.close();
+            editTask(t);
+          }));
           const child = additional("Subtasks");
           const title = draftField(child, "New child task");
           for (const step of t.subtasks || [])
@@ -2190,11 +2188,14 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       suggestionLinks();
       return current;
     }
+    function taskPosition() {
+      return [taskView, layout, layout === "details" ? selectedTask : ""].join(":");
+    }
     function renderTasks() {
       rememberPosition();
       const previous = positionKey;
       renderLayout();
-      positionKey = [taskView, layout, layout === "details" ? selectedTask : ""].join(":");
+      positionKey = taskPosition();
       const [top, left, nav] = scrollPositions.get(positionKey) || [0, 0, 0];
       tasks.scrollTop = top;
       groupsBody.scrollLeft = left;
@@ -2252,7 +2253,7 @@ window.mountTasks = function ({ applyAccess, chatFind, compact, composer, draft,
       // A completion or edit can remove the selected row from the current filter.
       // Return to the collection instead of putting the next task under the same tap.
       if (!taskBack.hidden && compact.matches && selectedTask &&
-          positionKey === [taskView, "details", selectedTask].join(":") && !items.some(t => t.id === selectedTask)) {
+          positionKey === taskPosition() && !items.some(t => t.id === selectedTask)) {
         selectedTask = "";
         layout = returnLayout;
         return renderLayout();

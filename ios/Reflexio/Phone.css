@@ -225,7 +225,7 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #tasks #taskLayouts button { padding: 0; min-width: 44px; min-height: 44px; width: 44px; gap: 0; font-size: 0; }
   #tasks #taskLayouts svg { width: 21px; height: 21px; }
   #tasks #taskKind {
-    display: block; flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 6px;
+    display: block; flex: 1 1 0; min-width: 0; height: 44px; padding-block: 0; padding-inline-start: 6px;
     font-size: 16px; border-radius: 12px; background-color: var(--card); border: none;
   }
   #tasks #taskViews:has(#taskKind:not([hidden])) #taskAdd { width: 44px; justify-content: center; padding: 0; }
@@ -260,10 +260,13 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #taskGroups .task-followup { margin: 0; }
   #taskPanel, #tasks #taskEditor, #workspacePreview { border-radius: 20px; padding: 16px; }
   :is(#taskPanel, #taskEditor) :is(input:not([type=checkbox]), select) { min-height: 44px; font-size: 16px; }
-  #taskEditor .settings-actions {
+  :is(#taskEditor, #taskPanel) input:is([type=date], [type=time], [type=datetime-local]) {
+    appearance: none; min-width: 0; max-width: 100%; padding-inline: 6px;
+  }
+  #taskEditor:modal .settings-actions {
     position: sticky; bottom: -16px; padding-block: 10px; background: var(--page); border-top: 1px solid var(--line);
   }
-  #taskEditor { scroll-padding-bottom: 68px; }
+  #taskEditor:modal { scroll-padding-bottom: 68px; }
   #taskGroups[data-layout=details] .task-section :is(button,input,select) { min-height: 44px; font-size: 16px; }
   #taskGroups[data-layout=details] .task-section input[type=checkbox] { min-height: auto; }
   #taskGroups[data-layout=details] .task-section { margin-block: 8px; }
