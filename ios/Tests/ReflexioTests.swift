@@ -511,6 +511,32 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 9))
     }
 
+    @MainActor func testPhoneTaskAndFileControls() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = `<meta name="viewport" content="width=device-width">
+                <style>* { box-sizing: border-box } [hidden] { display:none !important }
+                #fileRows { display:grid }</style>`;
+            document.body.innerHTML = `<main id="tasks">
+                <button id="taskBack" hidden>Tasks</button>
+                <div id="taskViews"><select id="taskKind"><option>All tasks</option></select></div>
+                <ul id="taskGroups"><li><input type="checkbox"><button class="task-body">Task</button></li></ul>
+                </main><main id="notesPage">
+                <button data-files="gallery" aria-pressed="true">Gallery</button>
+                <div id="fileRows"><div>Photo A</div><div>Photo B</div></div></main>`;
+            \(Connection.phoneLayout)
+            const q = s => document.querySelector(s);
+            const touch = s => q(s).offsetHeight >= 44 && q(s).offsetWidth >= 44;
+            const controls = touch('#taskKind') && touch('#taskGroups input');
+            q('#taskBack').hidden = false;
+            const [a,b] = q('#fileRows').children;
+            return [document.documentElement.hasAttribute('data-phone-layout'), controls,
+                    touch('#taskBack') && !q('#taskViews').offsetHeight,
+                    a.offsetTop === b.offsetTop && a.offsetLeft < b.offsetLeft];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Bool], [true, true, true, true])
+    }
+
     @MainActor func testSidebarSwipe() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         let result = try await browser.callAsyncJavaScript("""

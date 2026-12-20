@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -158,6 +159,7 @@ def test_today_across_layouts(chat_page, folder):
     add("Study", repeat="daily", due=str(today))
     add("Later", due=str(today + timedelta(days=1)))
     q("#openTasks").click()
+    expect(q("#taskKind")).to_be_hidden()
     q("[data-view=today]").click()
     for layout in ["list", "calendar", "board"]:
         q(f"[data-layout={layout}]").first.click()
@@ -187,6 +189,75 @@ def test_today_across_layouts(chat_page, folder):
     records = {item["title"]: item for item in tasks.sidebar("read")["items"]}
     assert records["Study"]["due"] == str(today + timedelta(days=1))
     assert records["Phrases"]["progress"] == 39
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_phone_workspace_tasks(chat_page, folder):
+    today = date.today()
+    uid = tasks.sidebar(
+        "create", "Phrases", fields={"target": 100, "progress": 38, "due": str(today)}
+    )["created"]
+    tasks.sidebar("create", "Study", fields={"repeat": "daily", "due": str(today)})
+    chat_page.set_viewport_size({"width": 390, "height": 844})
+    chat_page.evaluate("""() => {
+        document.documentElement.setAttribute("data-phone-layout", "");
+        document.documentElement.setAttribute("data-phone-alerts", "");
+    }""")
+    q = chat_page.locator
+    q("#sidebarToggle").click()
+    q("#openTasks").click()
+    chat_page.get_by_label("Task type", exact=True).select_option("Goals")
+    q("#taskLayouts [data-layout=board]").click()
+    q("#taskGroups .task-body").click()
+    expect(q("#taskBack")).to_be_visible()
+    assert chat_page.evaluate("localStorage.taskLayout") == "board"
+    q("#taskGroups").get_by_role("button", name="Edit", exact=True).click()
+    expect(q("#taskEditor")).to_be_visible()
+    q("#taskCancel").click()
+    q("#taskGroups input[type=number]").first.fill("39")
+    chat_page.get_by_role("button", name="Update progress").click()
+    expect(q("#taskGroups progress")).to_have_attribute("value", "39")
+    chat_page.get_by_role("button", name="Add desktop reminder").click()
+    q("#taskPanel input[type=time]").fill("12:00")
+    chat_page.get_by_role("button", name="Save reminder").click()
+    expect(chat_page.get_by_role("button", name="Change desktop reminder")).to_be_visible()
+    alert = q("#taskGroups [data-phone-alert]")
+    assert json.loads(alert.get_attribute("data-phone-alert")) == {
+        "kind": "reminder",
+        "title": "Phrases",
+        "at": f"{today}T12:00",
+    }
+    # The host can refresh the board after Back has already returned focus to the row.
+    tasks.sidebar("edit", "Phrases revised", item_id=uid)
+    q("#taskBack").click()
+    expect(q("#taskGroups .task-body")).to_contain_text("Phrases revised")
+    expect(q("#taskGroups")).to_have_attribute("data-layout", "board")
+    expect(q("#taskKind")).to_have_value("Goals")
+    expect(q("#taskGroups .task-body")).to_be_focused()
+    for language, label in [("fr", "Objectifs"), ("en", "Goals")]:
+        q("#interfaceLanguage").evaluate(
+            """(picker, lang) => {
+                picker.value = lang;
+                picker.dispatchEvent(new Event("change"));
+            }""",
+            language,
+        )
+        expect(q("#taskKind option:checked")).to_have_text(label)
+        expect(q("#taskKind")).to_have_value("Goals")
+    q("#taskKind").select_option("With reminders")
+    expect(q("#taskGroups .task-body")).to_contain_text("Phrases")
+    q("#taskLayouts [data-layout=list]").click()
+    q("[data-view=today]").click()
+    q("#taskKind").select_option("Routines")
+    q("#taskLayouts [data-layout=details]").click()
+    expect(q("#taskGroups")).to_contain_text("Study")
+    chat_page.get_by_role("button", name="Complete occurrence").click()
+    expect(q("#taskBack")).to_be_hidden()
+    expect(q("#taskGroups")).to_have_attribute("data-layout", "list")
+    expect(q("#taskGroups")).to_have_text("No tasks")
+    q("[data-view=suggested]").click()
+    expect(q("#taskKind")).to_be_hidden()
 
 
 @pytest.mark.browser
@@ -225,7 +296,9 @@ def test_workspace_files(chat_page, folder):
     q("[data-files=documents]").click()
     sample = {"name": "Ticket.txt", "mimeType": "text/plain", "buffer": b"Kyoto 2027"}
     q("#fileInput").set_input_files(sample)
-    expect(q("#fileRows")).to_contain_text("Ticket.txt")
+    expect(q("#fileRows [data-format=TXT]").filter(has_text="Ticket.txt")).to_have_text(
+        "Ticket.txt"
+    )
     assert (folder / "Ticket.txt").read_bytes() == sample["buffer"]
     q("#fileInput").set_input_files(sample)
     expect(q("#fileStatus")).to_contain_text("already exists")

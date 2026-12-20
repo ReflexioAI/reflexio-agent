@@ -109,11 +109,11 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
     margin-top: 0; gap: 8px;
   }
   :is(#tasks, #notesPage) { scroll-padding-top: 64px; }
-  #tasks .tasks-heading, #notesTitle, #phoneNoteBack {
+  #tasks .settings-content > .tasks-heading, #notesTitle, #phoneNoteBack {
     position: sticky; top: 0; z-index: 2; margin: 0; min-height: 60px;
     padding: 6px 0 6px 56px; background: var(--page); align-items: center;
   }
-  #tasks .tasks-heading { flex-wrap: wrap; gap: 4px; }
+  #tasks .settings-content > .tasks-heading { flex-wrap: wrap; gap: 4px; }
   #fileHeading:not([hidden]) { display: contents; }
   #notesTitle { display: flex; }
   #tasks #tasksTitle, #notesTitle { font-size: 18px; font-weight: 600; }
@@ -121,11 +121,10 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
   #notesPage:not(.file-overview):has(#noteEditor:not([hidden])) #phoneNoteBack {
     display: flex; gap: 6px; font-size: 17px; font-weight: 550; border: none;
   }
-  #phoneNoteBack::before {
+  #phoneNoteBack::before, #taskBack::before {
     content: ""; width: 8px; height: 8px; border: solid currentColor;
     border-width: 0 0 2px 2px; transform: rotate(45deg);
   }
-  #tasks #taskLayouts button { min-width: 44px; min-height: 44px; }
   #tasks #taskViews {
     display: flex; flex-wrap: wrap; gap: 3px; align-items: center;
   }
@@ -195,6 +194,140 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
     }
     & .sidebar-footer { margin-top: auto; }
   }
+}
+
+/* The host supplies the actions and permission checks. Keep the same task
+   selection when a phone changes orientation or opens an individual item. */
+#taskKind, #taskBack { display: none; }
+:is(#tasks, #taskPanel, #notesPage, #workspacePreview, #taskViews) :focus-visible {
+  outline: 2px solid var(--ring); outline-offset: -2px;
+}
+#tasks .task-detail-heading { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+#tasks .task-detail-heading button, #taskBack, #workspaceClose, #workspaceContent a {
+  min-height: 44px; border: none; background: transparent; color: light-dark(#075ecf, #69adff);
+  font-size: 16px; font-weight: 500;
+}
+#tasks .task-detail-heading button, #workspaceClose { flex: none; }
+#tasks :is(#taskFilters, #taskChoices) :is(label,button),
+#tasks :is(.calendar-tools, .task-agenda, .task-segments, .task-section, .settings-actions, .task-lane, .task-followup) button,
+#taskPanel button, #taskActions button, #taskGroups summary, #taskOptions button,
+#fileViews button, #fileShelf :is(button, input, select),
+#notesPage :is(#noteCollections, #noteOptions) button, #reviewNotes, #askNotes {
+  min-height: 44px; min-width: 44px;
+}
+#taskGroups summary { align-content: center; }
+#tasks :is(.task-body, .task-facts) progress { accent-color: var(--phone-blue); }
+#tasks .task-section button.primary, #taskEditor button.primary, #taskPanel button.primary { background: #0864d9; color: white; }
+#workspaceContent a { display: flex; align-items: center; justify-self: start; }
+#workspacePreview { background: var(--page); color: var(--ink); border: 1px solid var(--line); }
+#workspacePreview > div { position: sticky; top: 0; background: var(--page); z-index: 1; }
+#workspaceName { font-size: 17px; margin: 0; }
+
+@media (max-width: 700px) {
+  #tasks #tasksTitle { min-width: max-content; display: flex; align-items: center; min-height: 44px; }
+  #taskLayouts { margin-left: auto; }
+  #tasks #taskLayouts button { padding: 0; min-width: 44px; min-height: 44px; width: 44px; gap: 0; font-size: 0; }
+  #tasks #taskLayouts svg { width: 21px; height: 21px; }
+  #tasks #taskKind {
+    display: block; flex: 1 1 0; min-width: 0; height: 44px; padding-block: 0; padding-inline-start: 6px;
+    font-size: 16px; border-radius: 12px; background-color: var(--card); border: none;
+  }
+  #tasks #taskViews:has(#taskKind:not([hidden])) #taskAdd { width: 44px; justify-content: center; padding: 0; }
+  #tasks #taskViews:has(#taskKind:not([hidden])) #taskAdd span { display: none; }
+  #tasks #taskAdd .icon, #noteToolbar #newNote .icon { width: 24px; height: 24px; }
+  #tasks #taskViews :is(#taskFilter,#taskSearch) svg, #noteToolbar .icon { width: 20px; height: 20px; }
+  #tasks #taskViews [aria-pressed=true], #notesPage #noteFilters [aria-pressed=true] {
+    background: var(--accent); color: var(--ink); font-weight: 600;
+  }
+  #taskBack { display: inline-flex; align-items: center; gap: 6px; }
+  #tasks:has(#taskBack:not([hidden])) :is(#tasksTitle, #taskLayouts, #taskViews, #taskActions) { display: none; }
+  #tasks #taskGroups li:has(> .task-body) {
+    grid-template-columns: 44px minmax(0,1fr) 44px; gap: 4px; align-items: center;
+    padding: 7px 0; border-bottom: 1px solid var(--line);
+  }
+  #tasks #taskGroups li > input[type=checkbox] {
+    appearance: none; margin: 0; width: 44px; height: 44px; border: none;
+    background: radial-gradient(circle, transparent 9px, var(--subtle) 10px 11px, transparent 12px);
+  }
+  #tasks #taskGroups li > input[type=checkbox]:checked {
+    display: grid; place-content: center;
+    background: radial-gradient(circle, var(--phone-blue) 11px, transparent 12px);
+  }
+  #tasks #taskGroups li > input[type=checkbox]:checked::after {
+    content: ""; width: 5px; height: 10px; border: solid white;
+    border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg);
+  }
+  #tasks #taskGroups .task-body { min-height: 44px; }
+  #tasks #taskGroups .task-more { margin: 0; }
+  #taskGroups .task-body strong { line-height: 1.35; }
+  #taskGroups .task-body small { font-size: 14px; }
+  #taskGroups .task-followup { margin: 0; }
+  #taskPanel, #tasks #taskEditor, #workspacePreview { border-radius: 20px; padding: 16px; }
+  :is(#taskPanel, #taskEditor) :is(input:not([type=checkbox]), select) { min-height: 44px; font-size: 16px; }
+  :is(#taskEditor, #taskPanel) input:is([type=date], [type=time], [type=datetime-local]) {
+    appearance: none; min-width: 0; max-width: 100%; padding-inline: 6px;
+  }
+  #taskEditor:modal .settings-actions {
+    position: sticky; bottom: -16px; padding-block: 10px; background: var(--page); border-top: 1px solid var(--line);
+  }
+  #taskEditor:modal { scroll-padding-bottom: 68px; }
+  #taskGroups[data-layout=details] .task-section :is(button,input,select) { min-height: 44px; font-size: 16px; }
+  #taskGroups[data-layout=details] .task-section input[type=checkbox] { min-height: auto; }
+  #taskGroups[data-layout=details] .task-section { margin-block: 8px; }
+
+  #notesPage #fileViews button { flex: 1 0 min-content; min-width: 44px; font-size: 14px; padding-inline: 4px; }
+  #notesPage #noteToolbar { align-items: center; }
+  #notesPage #noteFilters button { flex: 1; }
+  #notesPage #noteLibrary > .notes-row { gap: 4px; }
+  #notesPage #noteLibrary > .notes-row button {
+    font-size: 14px; font-weight: 500; padding: 6px 10px; background: var(--card); border-radius: 12px;
+  }
+  #notesPage #noteLibrary #noteCollections .active { background: var(--accent); color: var(--ink); }
+  #notesPage #fileShelf .notes-row {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px;
+  }
+  #fileShelf #fileQuery { grid-column: 1/3; grid-row: 1; width: 100%; }
+  #fileShelf #fileAdd { grid-column: 3; grid-row: 1; background: #0864d9; color: white; border: none; }
+  #fileShelf :is(button,input,select) { border-radius: 12px; }
+  #notesPage #fileShelf :is(input,select) { width: 100%; max-width: none; font-size: 16px; border: none; background-color: var(--card); }
+  #fileShelf #refreshFiles { background: none; border: none; color: light-dark(#075ecf, #69adff); }
+  #fileShelf #fileStatus:empty { margin: 0; }
+  #notesPage #fileRows { margin-top: 10px; gap: 0; }
+  #fileRows button:first-child { min-width: 0; min-height: 58px; font-size: 16px; align-content: center; }
+  #notesPage:not(:has([data-files=gallery][aria-pressed=true])) #fileRows button[data-format] {
+    grid-template-columns: 44px minmax(0, 1fr); column-gap: 10px; padding-inline-start: 0;
+    &::before {
+      content: attr(data-format); grid-column: 1; grid-row: 1 / span 2; align-self: center;
+      display: grid; place-items: center; height: 44px; font-size: 11px; font-weight: 600;
+      border-radius: 12px; color: var(--ink); background: var(--card);
+    }
+  }
+  #fileRows button:last-child { flex: none; color: var(--subtle); }
+  #fileRows button:last-child[aria-pressed=true] { color: light-dark(#a76200, #ffcc00); }
+  #notesPage:has([data-files=gallery][aria-pressed=true]) #fileRows {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 8px;
+    & > div { position: relative; border: none; align-items: start; }
+    & button:first-child { padding: 0; font-size: 14px; grid-template-columns: minmax(0,1fr); gap: 6px; }
+    & button:first-child:not(:has(img))::before {
+      content: attr(data-format); aspect-ratio: 1; background: var(--card); border-radius: 12px;
+      display: grid; place-items: center; font-weight: 600; color: var(--subtle);
+    }
+    & img { aspect-ratio: 1; border-radius: 12px; background: var(--card); }
+    & small { display: none; }
+    & strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    & button:last-child {
+      position: absolute; inset: 0 0 auto auto; color: white; padding: 0; font-size: 21px;
+      background: radial-gradient(circle,#0009 15px,transparent 16px);
+    }
+    & button[aria-pressed=true] { color: #ffda4a; }
+  }
+  #noteList > div { border-bottom: 1px solid var(--line); border-radius: 0; }
+  #noteList button:first-child { min-height: 60px; }
+  #noteEditor #noteMore { width: 44px; height: 44px; }
+}
+@media (max-width: 359px) {
+  #tasks #taskKind { padding-inline: 4px 19px; background-position: right 4px center; text-overflow: ellipsis; }
+  #notesPage #fileViews { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
 /* Match the native recorder. Keep the full 44pt hit area around a 36pt disc. */

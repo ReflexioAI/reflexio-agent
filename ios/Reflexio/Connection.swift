@@ -202,6 +202,7 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             };
             remoteDesktop.dataset.available = 'true';
         }
+        document.documentElement.setAttribute('data-phone-layout', '');
         document.documentElement.setAttribute('data-phone-alerts', '');
         document.addEventListener('click', event => {
             const button = event.target.closest?.('button[data-phone-alert]');
