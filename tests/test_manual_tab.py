@@ -162,12 +162,14 @@ def test_phone_handoff(tmp_path):
                 assert box
                 x, y = box["x"] + 60, box["y"] + 60
                 page.mouse.move(x, y)
-                with page.expect_response(
-                    lambda r: (
-                        r.url.endswith("/browser-handoff")
-                        and r.request.post_data_json["action"] == "down"
-                    )
-                ):
+
+                def pointer_down(response):
+                    if response.url.endswith("/browser-handoff"):
+                        payload = response.request.post_data_json
+                        return isinstance(payload, dict) and payload.get("action") == "down"
+                    return False
+
+                with page.expect_response(pointer_down):
                     page.mouse.down()
                 page.wait_for_timeout(700)
                 assert post(key, "resume") == 409
