@@ -32,6 +32,11 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     tab = browser.Browser(["https://example.org"],prompt=prompt,remote=capabilities.remote_browser)
     try:
         tab.act({"op":"open","url":"https://example.org"})
+        if text == "Request the tab":
+            import time
+            capabilities.browser_offer("https://example.org")
+            time.sleep(3)
+            assert capabilities.browser_offer("")
         result, _ = tab.act({"op":"verify"})
         session.add("fixture", "assistant", "Resumed " + result)
     except ValueError as exc:
@@ -82,12 +87,17 @@ def test_phone_handoff(tmp_path):
                 page.get_by_label("Pairing code", exact=True).fill(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
 
-                def send():
-                    page.get_by_label("Message", exact=True).fill("Show fixture")
+                def send(request=False):
+                    page.get_by_label("Message", exact=True).fill(
+                        "Request the tab" if request else "Show fixture"
+                    )
                     page.get_by_role("button", name="Send", exact=True).click()
+                    if request:
+                        page.get_by_text("Request control", exact=True).tap()
+                        expect(page.get_by_text("Request control", exact=True)).to_be_disabled()
                     page.get_by_text("Take control", exact=True).wait_for()
 
-                send()
+                send(request=True)
                 with page.expect_request("**/browser-handoff") as request:
                     page.get_by_text("Take control", exact=True).tap()
                 body = request.value.post_data_json
