@@ -72,6 +72,10 @@
   <!-- settings.page -->
   <!-- tasks.page -->
   <!-- notes.page -->
+  <dialog id="workspacePreview" aria-labelledby="workspaceName">
+    <div><h2 id="workspaceName"></h2><button id="workspaceClose">Close</button></div>
+    <section id="workspaceContent"></section>
+  </dialog>
   <!-- settings.options -->
     <dialog id="livePicker" aria-label="Share one window">
       <form method="dialog">
@@ -298,7 +302,7 @@
   <dialog id="chatSearch" class="popup palette" closedby="any" aria-label="Search">
     <div class="search-bar"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg><input id="searchQuery" type="text" role="combobox" aria-expanded="true" aria-controls="searchResults" aria-autocomplete="list" aria-label="Search" placeholder="Search chats, settings and actions" maxlength="256" autocomplete="off" spellcheck="false" autofocus><button id="closeSearch" aria-label="Close search">×</button></div>
     <div id="searchScopes" role="group" aria-label="Show results from">
-      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
+      <button data-scope="all" aria-pressed="true">All</button><button data-scope="chats">Chats</button><button data-scope="tasks" hidden>Tasks</button><button data-scope="notes" hidden>Notes</button><button data-scope="apps" hidden>Apps</button><button data-scope="settings">Settings</button><button data-scope="actions">Actions</button><button data-scope="commands">Commands</button>
     </div>
     <div id="searchResults" role="listbox" aria-label="Search results"></div>
     <p id="searchStatus" role="status"></p>
@@ -1027,6 +1031,12 @@
       previous = "";
       taskView?.access();
       notesView?.access();
+      if (!workspace) {
+        filePreview.close();
+        document.dispatchEvent(new CustomEvent("folder-access", {detail:{}}));
+      }
+      if (!notesView) el("[data-scope=notes]").hidden = !workspace;
+      if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
       if (!workspace && searchDialog.open) searchDialog.close();
       settingsView?.access();
       if (workspace) commands.push(["/summarize", "Save a summary of this conversation as a note"]);
@@ -1039,18 +1049,25 @@
       }
     }
     let checkingDevices = false;
-    async function refreshDevices() {
+    async function refreshDevices(retry = true) {
       if (checkingDevices) return;
       checkingDevices = true;
       const version = accessVersion;
       try {
         const state = await post("/device-presence", {id: deviceId, ipad});
+        if (version !== accessVersion) return;
         if (!local) {
           if (state.connection) sessionStorage.reflexioConnection = state.connection;
-          if (version === accessVersion) applyAccess(state.workspace === true);
+          applyAccess(state.workspace === true);
+        }
+        if (workspace && fileScope !== (state.file_scope || "")) {
+          document.dispatchEvent(new CustomEvent("folder-access", {detail:{scope: state.file_scope, files: !!state.file_scope}}));
         }
         await settingsView?.presence(state);
-      } catch {
+      } catch (error) {
+        // A missed presence read at launch would otherwise leave the workspace
+        // labels and access stale until the next heartbeat.
+        if (retry && error instanceof TypeError) setTimeout(() => refreshDevices(false), 1000);
         settingsView?.presenceError();
       } finally { checkingDevices = false; }
     }
@@ -1816,13 +1833,14 @@
       image.draggable = false;
       image.alt = localize("Connecting to the browser…");
       const actions = node("div", "");
-      const status = node("small", localize("Tap, hold or drag to verify. Don’t enter passwords."));
+      const status = node("small", localize("Tap, hold or drag. Don’t enter passwords."));
       viewport.append(image);
       dialog.append(node("strong", site), viewport, status, actions);
       document.body.append(dialog);
       dialog.showModal();
 
-      let url, pointer, timer, move, moving = false;
+      let url, pointer, timer, move, moving = false, missed = false, ending = false;
+      const hint = status.textContent;
       let queue = Promise.resolve();
       const request = (action, point) => {
         const body = {id: active, token, action, ...point};
@@ -1832,14 +1850,23 @@
             method: "POST", headers: {"Content-Type": "application/json"},
             body: JSON.stringify(body)
           });
+          if (action === "frame" && response.status === 503 && !missed) {
+            missed = true;
+            pointer = move = null;
+            resume.disabled = true;
+            status.textContent = localize("Reconnecting…");
+            return;
+          }
           if (!response.ok) throw Error();
           if (action !== "frame") return;
+          missed = false;
+          status.textContent = hint;
           const blob = await response.blob();
           if (!dialog.open) return;
           if (url) URL.revokeObjectURL(url);
           image.src = url = URL.createObjectURL(blob);
           image.alt = site;
-          resume.disabled = false;
+          resume.disabled = ending || pointer != null;
         }).catch(() => {
           if (!dialog.open) return;
           dialog.close();
@@ -1872,7 +1899,7 @@
         button(label, () => request(action));
       }
       const resume = button("Resume", async () => {
-        resume.disabled = true;
+        ending = resume.disabled = true;
         await request("resume");
         dialog.close();
         await update();
@@ -1886,7 +1913,8 @@
       }
       image.oncontextmenu = event => event.preventDefault();
       image.onpointerdown = event => {
-        if (!url || pointer != null || event.button !== 0 || viewport.classList.contains("pan")) return;
+        if (!url || ending || missed || pointer != null || event.button !== 0 || viewport.classList.contains("pan")) return;
+        resume.disabled = true;
         image.setPointerCapture(pointer = event.pointerId);
         void request("down", point(event));
       };
@@ -1913,21 +1941,22 @@
         if (pointer !== event.pointerId) return;
         pointer = move = null;
         void request("up", point(event));
+        void request("frame");
       };
       function hide() { if (document.hidden) dialog.close(); }
       document.addEventListener("visibilitychange", hide);
       dialog.onclose = () => {
         clearTimeout(timer);
         document.removeEventListener("visibilitychange", hide);
-        if (pointer != null) void request("release");
+        if (url && !ending) void request("release");
         if (url) URL.revokeObjectURL(url);
         dialog.remove();
       };
       async function refresh() {
-        if (!dialog.open) return;
+        if (!dialog.open || ending) return;
         if (!source.isConnected || active !== id) return dialog.close();
         await request("frame");
-        if (dialog.open) timer = setTimeout(refresh, 300);
+        if (dialog.open && !ending) timer = setTimeout(refresh, 300);
       }
       void refresh();
     }
@@ -2102,6 +2131,25 @@
         s.dataset.kind = e.kind;
         if (e.id && (e.kind === "user" || e.kind === "assistant")) s.dataset.eventId = e.id;
         if (e.kind === "browser_request") {
+          if (["offer", "requested"].includes(e.data.action)) {
+            const ask = node("button", localize("Request control"));
+            ask.disabled = e.data.action === "requested";
+            ask.onclick = async () => {
+              ask.disabled = true;
+              try {
+                await post("/browser-handoff", {id: active, token: e.data.token, action: "request"});
+              } catch {
+                ask.textContent = localize("Page changed. Check the latest action.");
+              }
+              await update();
+            };
+            const actions = node("div", "");
+            actions.className = "host-actions";
+            actions.append(ask, node("small", ask.disabled ? localize("Pausing after the current step…") : e.data.site));
+            s.append(actions);
+            transcript.append(s);
+            continue;
+          }
           const verify = e.data.action === "verify";
           const handoff = verify || e.data.action === "handoff";
           const app = e.data.action === "app", chrome = e.data.action === "chrome";
@@ -2117,9 +2165,9 @@
             : target.name === "region"
             ? "Share region, currency, units and time zone with your AI provider?"
             : "Run “{site}” and share its result with your AI provider?")
-            : verify ? (e.remote ? "Complete verification on {site}." : "Waiting for verification on the requesting device.")
+            : verify ? (e.remote ? "Take control of {site} when you’re ready." : "Waiting for verification on the requesting device.")
             : handoff ? "Complete the step in the browser on the agent host."
-            : chrome ? "Allow Reflexio to use {site} in Chrome?"
+            : chrome ? (e.data.personal_browser ? "Allow Reflexio to use {site} in the personal browser?" : "Allow Reflexio to use {site} in Chrome?")
             : "Allow the agent to use {site} for this turn?";
           s.append(node("p", localize(prompt).replace("{site}", () => gmail ? target.account : personal ? target.name : target)));
           if (review) {
@@ -2185,6 +2233,13 @@
             };
             actions.append(open, decline);
             s.append(actions);
+          } else if (verify && e.local) {
+            const end = node("button", localize("Decline"));
+            end.onclick = async () => {
+              await post("/browser-decision", {id: active, token: e.data.token, allow: false});
+              await update();
+            };
+            s.append(end);
           } else if (e.local) {
             const mac = app || computer;
             if (mac) {
@@ -2630,13 +2685,130 @@
     const searchDialog = el("#chatSearch");
     // Settings replaces the sidebar and main view, so actions that navigate either leave it first.
     const leaveSettings = () => { if (el("#settingsSidebar:not([hidden]), #dashboardSidebar:not([hidden])")) showChat(); };
+    const filePreview = el("#workspacePreview");
+    const fileContent = el("#workspaceContent");
+    let fileScope = "", fileURL, fileRequest = 0;
+    function clearPreview() {
+      fileRequest++;
+      if (fileURL) URL.revokeObjectURL(fileURL);
+      fileURL = "";
+      fileContent.replaceChildren();
+    }
+    filePreview.onclose = clearPreview;
+    el("#workspaceClose").onclick = () => filePreview.close();
+    document.addEventListener("folder-access", ({detail}) => {
+      const next = detail.files ? detail.scope : "";
+      if (next !== fileScope) {
+        filePreview.close();
+        if (fileScope && searchDialog.open) searchDialog.close();
+      }
+      fileScope = next;
+      const control = el("[data-scope=notes]");
+      control.textContent = localize(fileScope ? "Files" : "Notes");
+      control.dataset.files = fileScope ? "true" : "";
+    });
+    document.addEventListener("interface-language-change", () => {
+      if (fileScope) el("[data-scope=notes]").textContent = localize("Files");
+    });
+    async function openWorkspaceFile(file, scope) {
+      clearPreview();
+      const version = fileRequest;
+      el("#workspaceName").textContent = file.title;
+      fileContent.textContent = localize("Loading…");
+      filePreview.showModal();
+      try {
+        const result = await post("/notes", {op:"file", path:file.path, revision:file.revision, scope});
+        if (!filePreview.open || version !== fileRequest || !workspace) return;
+        const bytes = Uint8Array.from(atob(result.content), c => c.charCodeAt(0));
+        const copy = new File([bytes], file.title, {type:file.mime || "application/octet-stream"});
+        fileURL = URL.createObjectURL(copy);
+        const download = node("a",localize("Download"));
+        download.href = fileURL;
+        download.download = file.title;
+        if (navigator.canShare?.({files:[copy]}) && matchMedia("(pointer: coarse)").matches) {
+          download.textContent = localize("Share");
+          download.onclick = async event => {
+            event.preventDefault();
+            try { await navigator.share({files:[copy]}); }
+            catch (e) {
+              if (e.name !== "AbortError") {
+                download.textContent = localize("Download");
+                download.onclick = null;
+              }
+            }
+          };
+        }
+        fileContent.replaceChildren(node("small", file.path), download);
+        if (file.mime) {
+          const media = node(file.mime.startsWith("image/") ? "img" : file.mime.split("/")[0], "");
+          media.alt = file.title;
+          media.controls = true;
+          media.src = fileURL;
+          fileContent.append(media);
+        } else fileContent.append(node("pre",result.text || localize("Download to open this file.")));
+      } catch (error) {
+        if (version === fileRequest) fileContent.textContent = localize(error.message);
+      }
+    }
+    async function searchNotes(query) {
+      if (!workspace) return [];
+      const data = await post("/notes", {op:"list", query});
+      const hits = data.items.map(item => ({
+        id: "note:" + item.path, section:"notes", title:item.title, detail:item.path,
+        matched:true, updated:item.modified * 1000,
+        run: async () => {
+          if (notesView) return notesView.open(item.path, data.scope);
+          try {
+            const note = await post("/notes", {op:"read", path:item.path, scope:data.scope});
+            if (workspace) void showMessagePopup(note.content);
+          } catch (error) { void showMessagePopup(error.message); }
+        },
+      }));
+      if (data.files && workspace) {
+        const files = await post("/notes", {op:"files", scope:data.scope, query});
+        for (const file of files.items) hits.push({
+          id:"file:"+file.path, section:"notes", title:file.title, detail:file.path,
+          matched:true, updated:file.modified * 1000, run:() => openWorkspaceFile(file,data.scope),
+        });
+      }
+      return hits;
+    }
+    async function searchTasks() {
+      if (!features.task_host || !workspace) return [];
+      const data = await post("/tasks", {action:"read"});
+      if (!workspace || !data.items) return [];
+      if (taskView) return taskView.items(data.items);
+      return data.items.map(item => ({
+        id:"task:"+item.id, section:"tasks", title:item.title, detail:item.content || item.due,
+        run:() => showMessagePopup([item.title, item.content, item.due].filter(Boolean).join("\n")),
+      }));
+    }
+    let appCatalog;
+    searchDialog.addEventListener("close", () => { appCatalog = undefined; });
+    async function searchApps() {
+      const catalog = appCatalog ??= post("/access-rules", {group:"apps"});
+      const {apps, rules} = await catalog.catch(error => {
+        if (appCatalog === catalog) appCatalog = undefined;
+        throw error;
+      });
+      return apps.filter(name => rules[name] !== "block").map(name => ({
+        section:"apps", id:"app:"+name, title:name, detail:localize("Draft a request"),
+        run:() => {
+          showChat();
+          draft.setRangeText(localize("Open app") + " " + JSON.stringify(name), draft.selectionEnd, draft.selectionEnd, "end");
+          draft.dispatchEvent(new Event("input",{bubbles:true}));
+          draft.focus();
+        },
+      }));
+    }
+    el("[data-scope=apps]").hidden = !features.computer_use;
     const palette = createSearchPalette({
       dialog: searchDialog,
       input: el("#searchQuery"),
       list: el("#searchResults"),
       status: el("#searchStatus"),
       scopes: el("#searchScopes"),
-      searchNotes: query => notesView.search(query),
+      searchNotes, searchTasks, searchApps: features.computer_use ? searchApps : null,
       async searchChats(query, signal) {
         // Refresh installed skills alongside chats so the Commands section lists them.
         const [response] = await Promise.all([api("/search?q=" + encodeURIComponent(query), {signal}), loadSkillCommands(signal)]);
@@ -2650,7 +2822,7 @@
         el("#chat form textarea").focus();
       },
       localItems: () => [
-        ...(taskView?.items() || []),
+        ...(!workspace && taskView ? taskView.items() : []),
         ...(settingsView?.items() || []),
         {section: "actions", id: "action:new", title: localize("New chat"), keywords: ["start", "conversation"], run: () => { showChat(); el("#newChat").click(); }},
         ...(!el("#chat").hidden && el("#chat article").childElementCount ? [{
@@ -3248,8 +3420,10 @@
         }));
       }
     }
-    const notesView = window.mountNotes?.({ draft, el, node, openOptions, post, session, select, showChat, chatFind });
+    const notesView = window.mountNotes?.({ openWorkspaceFile, draft, el, node, openOptions, post, session, select, showChat, chatFind });
     const settingsView = window.mountSettings?.({ restoreWorkspace, alertFailure, renderSchedules, requestAlerts, api, models, canReviewCommands, composer, desktopClient, desktopNotifications, deviceId, el, features, hostCommandsEnabled, hostOS, lineIcon, local, node, post, refreshDevices, refreshUsage, replyActions, session, shortcuts, showChat, speechEngine, starPrompt, taskView, terminalPreference, visibleAccountToggle });
+    if (!notesView) el("[data-scope=notes]").hidden = !workspace;
+    if (!taskView) el("[data-scope=tasks]").hidden = !workspace || !features.task_host;
     if (!settingsView) {
       el("[data-scope=settings]").hidden = true;
       el("#editProfile").hidden = true;

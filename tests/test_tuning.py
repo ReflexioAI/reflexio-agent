@@ -467,6 +467,15 @@ def test_queued_jobs_refresh_cooldown_and_preserve_notices(session, monkeypatch,
 
     monkeypatch.setattr(engine, "invoke", invoke)
     monkeypatch.setattr(engine, "extract", simulate)
+    # A previous background job can log a request after this turn reads history.
+    append = session.add
+
+    def interleave(run, kind, data, **kwargs):
+        if kind == "started":
+            append("feedback", "request", {"purpose": "extract"})
+        return append(run, kind, data, **kwargs)
+
+    monkeypatch.setattr(session, "add", interleave)
     monkeypatch.setattr(engine.Requests, "ask", ask)
     monkeypatch.setattr(verify, "activate", Mock(side_effect=ValueError))
     for text in ("First", "Later"):

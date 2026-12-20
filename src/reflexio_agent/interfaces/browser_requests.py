@@ -8,19 +8,54 @@ class BrowserRequests:
 
     def __init__(self):
         self.pending = {}
+        self.offers = {}
         self.lock = threading.Lock()
+
+    def offer(self, session, viewer, site, connection=""):
+        """Only offer control while the owner thread is awaiting a decision."""
+        with self.lock:
+            if site:
+                self.offers[session] = (
+                    viewer,
+                    connection,
+                    {"site": site, "action": "offer", "token": str(uuid4())},
+                )
+                return False
+            _, _, item = self.offers.pop(session)
+            return item["action"] == "requested"
+
+    def _offered(self, session, viewer, connection):
+        owner, required, details = self.offers.get(session, (None, None, None))
+        return details if viewer == owner and (not required or required == connection) else None
+
+    def available(self, session, viewer, connection=""):
+        with self.lock:
+            details = self._offered(session, viewer, connection)
+            return dict(details) if details else None
+
+    def take(self, session, viewer, token, connection=""):
+        with self.lock:
+            details = self._offered(session, viewer, connection)
+            if not details or details["token"] != token:
+                return False
+            details["action"] = "requested"
+            return True
 
     def current(self, session):
         with self.lock:
             item = self.pending.get(session)
             return item["request"] if item and item["answer"] is None else None
 
-    def control(self, session, token, viewer):
+    def control(self, session, token, viewer, connection=None):
         with self.lock:
             item = self.pending.get(session)
             if item and item["answer"] is None and item["request"]["token"] == token:
                 control = item["control"]
-                if control and control.viewer == viewer:
+                if (
+                    control
+                    and control.viewer == viewer
+                    and (not control.connection or control.connection == connection)
+                ):
                     return control
             return None
 

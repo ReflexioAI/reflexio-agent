@@ -124,6 +124,29 @@ Chat can request [isolated browser access](chat.md#use-a-website) per site.
 Terminal browsing uses `browser_origins` in the profile. Include required
 resource origins.
 
+### Choose a browser
+
+In **Settings → Browser → Chat browser**, choose which browser new turns use.
+**Automatic** uses connected Chrome when available and isolated Chromium
+otherwise. Choose an isolated engine explicitly to keep a Chrome connection
+saved but inactive.
+
+| Choice | What stays signed in |
+| --- | --- |
+| Isolated Chromium, Firefox or WebKit | Cookies and local storage are separate for each chat and engine. Each turn opens a fresh tab with restricted networking. |
+| Connected Chrome | The host’s signed-in Chrome profile supplies a separate task tab per chat. |
+| Personal Firefox or Personal WebKit | A dedicated browser window uses normal networking and keeps a private in-memory profile for that chat. Ask Reflexio to open the site and pause for sign-in on the host. |
+
+Personal windows use Playwright builds. They do not import the host’s Firefox
+profile or attach to Safari. Closing the task tab, changing browsers, restarting
+the service or evicting an inactive tab can end the sign-in. The service keeps
+up to eight connected tabs. A headless host can use [phone control](chat.md#use-a-website)
+for pointer interactions. Signing in privately requires a host display.
+
+The first use may download the selected browser. For a Linux host running
+from a checkout, install the desired engine and its system libraries ahead
+of time, for example with `uv run --locked playwright install --with-deps firefox`.
+
 ### Connect Chrome
 
 1. On the host, open **Settings → Browser** and install the linked Playwright
@@ -136,9 +159,9 @@ resource origins.
 4. Keep the dedicated task tab selected and the window open during actions.
    Use **Manage connection → Disconnect Chrome** to return to isolated browsing.
 
-In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for paired Chrome. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the Chrome pairing changes. An effective block takes precedence over an earlier temporary approval.
+In **Settings → Browser → Website permissions**, choose **Ask for approval**, **Always allow**, or **Block** as the default for connected Chrome and personal browser windows. Saved site rules override the default. Use **Use default** to remove an exception. When Reflexio asks on the host, allow that origin for the turn, for the conversation, or save an allow rule for future chats. Conversation approvals expire when the service restarts or the browser connection changes. An effective block takes precedence over an earlier temporary approval.
 
-Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in Chrome before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use Chrome's normal networking.
+Open embedded sites directly for Reflexio to use them. A click or redirect can load another page in a connected browser before Reflexio checks whether it can inspect or interact with it. Websites and their subresources use the connected browser’s normal networking.
 
 ## Learning memories and skills
 

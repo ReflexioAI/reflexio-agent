@@ -261,9 +261,33 @@ For Gmail searches and draft cards, see [Gmail in chat](#gmail).
 
 Ask in desktop or web chat, for example, “Open the store, add spring water to my cart, and tell me when you see it in the cart.” When prompted, select **Allow** in chat on the computer running Reflexio. Permission covers the displayed origin for this turn. A paired phone can start the task and see its progress.
 
-**Complete a website check from your phone.** When the agent pauses for verification in the isolated browser, select **Take control** in the paired chat that started the turn. Tap, hold or drag directly on the live tab. Use **Zoom** and **Pan** to reposition the view, then **Interact** to send gestures again. Select **Resume** when the site accepts the check. **Close** hides the view while the turn waits, and **Decline** ends the request. The request expires after five minutes.
+**Take over from your phone.** Start the task from a paired chat. For a human
+check, choose **Take control** on that device. If Reflexio misses a blocker,
+choose **Request control** while it considers the next browser action. The
+agent discards the pending decision and pauses before continuing. Check the
+site shown above the live tab. Tap, hold or drag to complete the step yourself.
+Use **Zoom** and **Pan** to reposition the view, then **Interact** to send
+gestures again. Release your finger and check the result before **Resume**.
+Reflexio reads the page again to check what remains to do.
 
-This works with a background tab even while the Mac is locked. It does not grant access to other sites, the desktop or signed-in Chrome. New sites still require host approval. Use a trusted network (HTTP sends images and gestures unencrypted). Keep passwords and sign-in on the host. Live frames stay out of chat history, but the agent sees the normal screenshot and page text after Resume. Some third-party challenges may not load under the network restrictions.
+**Close** hides the view while the turn waits. **Decline** ends the request.
+Changing pages, losing the connection or revoking access can end control.
+The request expires after five minutes. If the site changes pages, ask
+Reflexio to inspect the current page and check the result before retrying.
+
+For an isolated tab, pairing is sufficient. Use a trusted network and prefer
+HTTPS. HTTP sends images and gestures unencrypted. For a [connected browser](tools-and-memory.md#browser-access),
+use a paired HTTPS workspace connection. On the host, open **Settings → Devices**,
+match the connection code and choose **Allow browser control**. This grant
+covers approved task tabs. It is separate from Mac app access. Choose
+**Revoke browser control** to end it. On a self-hosted owner listener, the
+operator can enable the equivalent grant with `REFLEXIO_OWNER_BROWSER_CONTROL=1`.
+
+Keep sign-in and passwords on the host. The agent cannot send remote gestures
+for you. Live control frames stay out of chat history. After Resume the model
+receives the normal page observation, including a screenshot for isolated tabs.
+Connected tabs mask embedded frames and password fields in the phone view.
+Complete masked steps on the host. A site can still require a local interaction.
 
 In isolated browsing mode on a host with a graphical display the agent uses a dedicated browser window. If the agent pauses for sign-in, complete it there and select **Resume** in chat. A Linux host without a display, such as a server reached over SSH, browses in the background and cannot pause for sign-in. Cookies and local storage belong to that conversation. The browser starts a fresh tab each turn. Sites requiring cross-origin requests, redirects, or WebSockets can be partially functional under the browser's network restrictions.
 

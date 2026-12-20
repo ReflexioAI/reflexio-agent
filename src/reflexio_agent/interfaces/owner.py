@@ -60,7 +60,10 @@ def reset_access(root: Path):
 
 
 class Owner:
-    def __init__(self, record: Path, origin: str, devices: DevicePresence, *, computer=False):
+    def __init__(
+        self, record: Path, origin: str, devices: DevicePresence, *, computer=False, browser=False
+    ):
+        self.browser = browser
         self.computer = computer
         origin = origin.removesuffix(":443")
         url = urlsplit(origin)
@@ -298,7 +301,9 @@ class Owner:
         if len(self.sessions) >= 96:
             self.drop(next(iter(self.sessions)))
         if identity not in self.viewers:
-            self.viewers[identity] = self.devices.owner_session(computer=self.computer)
+            self.viewers[identity] = self.devices.owner_session(
+                computer=self.computer, browser=self.browser
+            )
         _, connection = self.viewers[identity]
         access = secrets.token_urlsafe(32)
         self.sessions[access] = (identity, time.monotonic() + 900)

@@ -61,7 +61,7 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places
+from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places, workspace_files
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.desktop_wait import DesktopWait
@@ -89,7 +89,7 @@ from reflexio_agent.tools import (
     voice_mail,
 )
 from reflexio_agent.tools.host import operating_system
-from reflexio_agent.tools.paired_chrome import Chrome
+from reflexio_agent.tools.paired_chrome import Chrome, ConnectedPage
 from reflexio_agent.tools.terminal import Terminals
 
 REPOSITORY_URL = "https://github.com/ReflexioAI/reflexio-agent"
@@ -136,7 +136,7 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/iphone-push": {"token": str},
     "/sharing": {"action": str, "code?": str},
     "/device-computer": {"code": str, "enabled": bool},
-    "/device-access": {"code": str, "enabled": bool},
+    "/device-access": {"code": str, "enabled": bool, "browser?": bool},
     "/notifications": {
         "action": str,
         "changes?": dict,
@@ -162,8 +162,8 @@ POST_FIELDS: dict[str, dict[str, Kinds]] = {
     "/calendars": {"action": str},
     "/tasks": {"action": str, "title?": str, "item_id?": str, "fields?": dict},
     "/mac-permissions": {"action": str, "kind": str},
-    "/vault": {"action": str, "path?": str, "exact_path?": bool, "enabled?": bool},
-    "/chrome": {"action": str, "token?": str, "profile?": (str, type(None))},
+    "/vault": {"action": str, "scope?": str, "path?": str, "exact_path?": bool, "enabled?": bool},
+    "/chrome": {"action": str, "mode?": str, "token?": str, "profile?": (str, type(None))},
     "/model-default": {"base": dict, "selection": dict},
     "/settings": {
         "provider": str,
@@ -898,6 +898,10 @@ def serve(
                                     "needsKey": not access.administer,
                                 }
                             )
+                        if offer := browser_requests.available(
+                            s.id, self.bearer(), self.headers.get("X-Reflexio-Connection", "")
+                        ):
+                            rows.append({"kind": "browser_request", "data": offer, "remote": True})
                         if (pending := browser_requests.current(s.id)) and (
                             pending["action"] not in {"personal", "computer", "gmail", "review"}
                             or access.administer
@@ -908,7 +912,10 @@ def serve(
                                     **(
                                         {"remote": True}
                                         if browser_requests.control(
-                                            s.id, pending["token"], self.bearer()
+                                            s.id,
+                                            pending["token"],
+                                            self.bearer(),
+                                            self.headers.get("X-Reflexio-Connection"),
                                         )
                                         else {}
                                     ),
@@ -1020,6 +1027,10 @@ def serve(
                     raise ValueError()
 
             try:
+                if (browser_requests.current(s.id) or {}).get("action") == "verify" and args[
+                    "allow"
+                ]:
+                    return self.reply(403, {})
                 answered = browser_requests.answer(
                     s.id,
                     args.get("token"),
@@ -1056,7 +1067,11 @@ def serve(
 
         def change_vault(self, args):
             try:
-                if args["action"] in {"auto_capture", "auto_update", "semantic", "topics"}:
+                if args["action"] == "files":
+                    folder = workspace_files.configure(
+                        args.get("scope"), args.get("enabled") is True
+                    )
+                elif args["action"] in {"auto_capture", "auto_update", "semantic", "topics"}:
                     vault.set_automation(args["action"], args["enabled"])
                     folder = vault.selected()
                 else:
@@ -1075,11 +1090,14 @@ def serve(
             return self.reply_vault(folder)
 
         def reply_vault(self, folder):
+            scope = workspace_files.grant(folder)
             return self.reply(
                 200,
                 {
                     "path": str(folder or ""),
                     "is_default": folder == home() / "notes",
+                    "scope": scope,
+                    "files": workspace_files.enabled(scope),
                     "auto_capture": vault.auto_capture(folder),
                     "topics": vault.automation_enabled("topics", folder),
                     "semantic": vault.automation_enabled("semantic", folder),
@@ -1105,22 +1123,30 @@ def serve(
             return len(section)
 
         def read_post_body(self, size: int) -> tuple[dict, int]:
-            limit = (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000) if self.path == "/send" else 1_500_000
+            limit = (
+                (MAX_DOCUMENT_BYTES * 4 // 3 + 100_000)
+                if self.path in {"/send", "/notes"}
+                else 1_500_000
+            )
             if not 0 < size < limit:
                 raise RequestTooLarge()
             if self.path == "/device-presence" and size > 64:
                 raise RequestTooLarge()
             args = decode_body(self.path, self.rfile.read(size))
-            document_size = 0
-            if self.path == "/send" and "document_data" in args:
-                if size >= 1_500_000:
-                    fields = {key: value for key, value in args.items() if key != "document_data"}
-                    if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+            document = self.path == "/send" and "document_data" in args
+            if size >= 1_500_000:
+                if document:
+                    payload = "document_data"
+                elif self.path == "/notes" and args.get("op") == "import" and "content" in args:
+                    payload = "content"
+                else:
+                    raise RequestTooLarge()
+                fields = {key: value for key, value in args.items() if key != payload}
+                if len(json.dumps(fields, ensure_ascii=False).encode()) >= 1_500_000:
+                    if document:
                         raise RequestTooLarge("Shorten the message before sending.")
-                document_size = self.upload_document(args)
-            elif size >= 1_500_000:
-                raise RequestTooLarge()
-            return args, document_size
+                    raise RequestTooLarge()
+            return args, self.upload_document(args) if document else 0
 
         def undo_skill(self, session, event_id):
             if not self.access().workspace:
@@ -1294,19 +1320,24 @@ def serve(
             def request_access(action, target, check, pump, *, pairing=None, page=None):
                 show_frame("", "", b"")
                 if action == "verify" and viewer and page is not None:
-                    tab = ManualTab(viewer, target, page)
 
                     def check_pair():
                         check()
+                        if isinstance(page, ConnectedPage) and not authorized(browser=True):
+                            raise ValueError("Browser control for this device was revoked.")
                         if not self.registry.paired(scheme, viewer):
                             raise ValueError("Browser device disconnected.")
-                        tab.check_site()
+
+                    check_pair()
+                    tab = ManualTab(viewer, target, page, check_pair)
+                    if isinstance(page, ConnectedPage):
+                        tab.connection = key
 
                     try:
                         return browser_requests.request(
                             s.id,
                             {"action": "verify", "site": target},
-                            check_pair,
+                            tab.check_site,
                             tab.pump,
                             control=tab,
                         )
@@ -1329,7 +1360,12 @@ def serve(
 
                     return browser_requests.request(
                         s.id,
-                        {"action": action, "site": target, "pairing": pairing},
+                        {
+                            "action": action,
+                            "site": target,
+                            "pairing": pairing,
+                            "personal_browser": chrome.mode.startswith("personal-"),
+                        },
                         check_website,
                         pump,
                     )
@@ -1391,10 +1427,14 @@ def serve(
             key = self.headers.get("X-Reflexio-Connection", "")
             scheme = self.scheme()
             grant = self.registry.computer_grant(scheme, key, viewer)
+            tab_grant = self.registry.computer_grant(scheme, key, viewer, browser=True)
 
-            def authorized():
+            def authorized(*, browser=False):
+                original = tab_grant if browser else grant
                 return access.administer or (
-                    grant is not None and self.registry.computer_grant(scheme, key, viewer) is grant
+                    original is not None
+                    and self.registry.computer_grant(scheme, key, viewer, browser=browser)
+                    is original
                 )
 
             def report_wait(waiting):
@@ -1425,6 +1465,12 @@ def serve(
                 show_frame=show_frame,
                 browser_prompt=request_access,
                 remote_browser=bool(viewer),
+                control_signed_in=authorized(browser=True),
+                # A first message can precede device registration. Pin the
+                # pairing now and any existing connection (required for signed-in tabs).
+                browser_offer=(lambda site: browser_requests.offer(s.id, viewer, site, key))
+                if viewer
+                else None,
                 paired_chrome=chrome,
                 host_prompt=request_host
                 if host_commands and terminal_mode != "workspace"
@@ -1571,9 +1617,13 @@ def serve(
 
         def change_chrome(self, args):
             try:
+                if args["action"] == "select":
+                    chrome.select(args.get("mode"))
+                    return self.reply(200, {"mode": chrome.mode})
                 return self.reply(
                     200,
                     {
+                        "mode": chrome.mode,
                         "paired": chrome.configure(
                             args["action"], args.get("token", ""), args.get("profile")
                         ),
@@ -1771,10 +1821,19 @@ def serve(
                 return self.decide_host(s.id, args)
             if self.path == "/browser-handoff":
                 token = args["token"]
-                tab = browser_requests.control(s.id, token, self.bearer())
+                if args["action"] == "request":
+                    accepted = browser_requests.take(
+                        s.id, self.bearer(), token, self.headers.get("X-Reflexio-Connection", "")
+                    )
+                    return self.reply(200 if accepted else 409, {})
+                tab = browser_requests.control(
+                    s.id, token, self.bearer(), self.headers.get("X-Reflexio-Connection")
+                )
                 if not tab:
                     return self.reply(403, {})
                 action = args["action"]
+                if action == "resume" and (not tab.active or tab.held):
+                    return self.reply(409, {})
                 if action in {"resume", "decline"}:
                     accepted = browser_requests.answer(s.id, token, action == "resume")
                     return self.reply(200 if accepted else 409, {})
@@ -1782,6 +1841,8 @@ def serve(
                     result = tab.submit(args)
                 except ValueError:
                     return self.reply(409, {})
+                if result is None:
+                    return self.reply(503, {})
                 return self.reply(
                     200, result, "image/jpeg" if action == "frame" else "application/json"
                 )
@@ -1904,7 +1965,10 @@ def serve(
                 self.registry.set_computer(args["code"], args["enabled"])
                 return self.reply(200, {})
             if self.path == "/device-access":
-                self.registry.approve(args["code"], args["enabled"])
+                if args.get("browser"):
+                    self.registry.set_computer(args["code"], args["enabled"], browser=True)
+                else:
+                    self.registry.approve(args["code"], args["enabled"])
                 return self.reply(200, {})
             if self.path == "/device-presence":
                 state = self.registry.observe(
@@ -1916,6 +1980,10 @@ def serve(
                     connection=self.headers.get("X-Reflexio-Connection", ""),
                     bearer="" if self.local() else self.bearer(),
                 )
+                if self.access().workspace:
+                    scope = workspace_files.grant(vault.selected())
+                    if workspace_files.enabled(scope):
+                        state["file_scope"] = scope
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
@@ -2028,7 +2096,15 @@ def serve(
                         return self.reply(403, {"error": "Full workspace access required."})
                     try:
                         result = notes.handle(
-                            args, secret=secret, check=lambda: self.access().workspace and not demo
+                            args,
+                            secret=secret,
+                            check=lambda: (
+                                self.access().workspace
+                                and (
+                                    not demo
+                                    or args["op"] in {"files", "file", "file_star", "import"}
+                                )
+                            ),
                         )
                     except (OSError, KeyError, ValueError) as exc:
                         return self.reply(
@@ -2272,6 +2348,7 @@ def serve(
                     internal(root, "owner.json"),
                     owner_origin,
                     DevicePresence(),
+                    browser=os.environ.get("REFLEXIO_OWNER_BROWSER_CONTROL") == "1",
                     computer=os.environ.get("REFLEXIO_OWNER_COMPUTER_USE") == "1" and mac_apps,
                 )
                 owner_tls = transport(Path(os.environ["REFLEXIO_OWNER_TLS"]))

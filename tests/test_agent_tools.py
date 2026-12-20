@@ -875,3 +875,38 @@ def test_live_companion_refreshes_each_decision():
     assert frames[0] != frames[1]
     turn.mark.assert_called_once_with([20, 30])
     assert all(call.args[0] != "guide" for call in env.event.call_args_list)
+
+
+@pytest.mark.unit
+def test_browser_control_replaces_pending_click_and_forces_fresh_decision():
+    from reflexio_agent.interfaces.browser_requests import BrowserRequests
+
+    offers = BrowserRequests()
+    caps = Capabilities(
+        remote_browser=True, browser_offer=lambda site: offers.offer("chat", "phone", site)
+    )
+
+    def ask(messages, purpose):
+        if "fresh observation" in str(messages[-1]):
+            return {"reply": "Already done"}
+        item = offers.available("chat", "phone")
+        assert item and offers.take("chat", "phone", item["token"])
+        return {"tool": "browser", "args": {"op": "click", "ref": "e2"}}
+
+    env = SimpleNamespace(
+        depth=0,
+        instructions="",
+        requests=SimpleNamespace(ask=ask, image=None, left=3),
+        browser=SimpleNamespace(origins=set(), target=SimpleNamespace(site="https://example.org")),
+        judge=SimpleNamespace(mode="standard"),
+        catalog=Catalog({}, {}),
+        capabilities=caps,
+        attachment=None,
+        event=Mock(),
+        session=Mock(),
+        host_review=None,
+        execute=Mock(return_value={"result": {"page": "fresh observation"}}),
+    )
+    assert engine.invoke(env, "Add one sample", "") == "Already done"
+    env.execute.assert_called_once_with({"tool": "browser", "args": {"op": "verify"}})
+    assert offers.available("chat", "phone") is None

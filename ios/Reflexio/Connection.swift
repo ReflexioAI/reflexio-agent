@@ -214,28 +214,46 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             alerts.onclick = event => { if (event.isTrusted) window.webkit.messageHandlers.phoneActions.postMessage('alerts'); };
             button.after(alerts);
         }
-        // Observe the gesture without taking over vertical scrolling or taps.
-        const chat = document.querySelector('#chat');
-        if (chat) {
+        // The shared editor owns autosave, conflict handling and draft confirmation.
+        const notesTitle = document.querySelector('#notesTitle');
+        const closeNote = document.querySelector('#noteClose');
+        if (notesTitle && closeNote && document.querySelector('#workspaceTabs')) {
+            const back = document.createElement('button');
+            back.type = 'button';
+            back.id = 'phoneNoteBack';
+            back.setAttribute('aria-controls', 'noteLibrary');
+            const label = () => { back.textContent = notesTitle.textContent; };
+            label();
+            document.addEventListener('interface-language-change', label);
+            back.onclick = () => closeNote.click();
+            // The host may hide the whole heading while a note is open.
+            (notesTitle.closest('#fileHeading') ?? notesTitle).before(back);
+        }
+        // Use the host's drawer action, preserving the current workspace and its selection.
+        const drawerToggle = document.querySelector('#sidebarToggle');
+        if (drawerToggle) {
             let start;
-            const blocked = () => !matchMedia('(max-width: 700px)').matches ||
-                !chat.getClientRects().length ||
+            const blocked = pane => !matchMedia('(max-width: 700px)').matches ||
+                !pane.getClientRects().length || drawerToggle.getAttribute('aria-expanded') !== 'false' ||
                 document.querySelector('dialog[open], :popover-open, #modelPicker[open]');
             document.addEventListener('touchstart', event => {
+                start = null;
                 const point = event.touches[0];
-                start = event.touches.length === 1 && point.clientX <= 24 && chat.contains(event.target) &&
-                    !blocked() ? point : null;
+                if (event.touches.length !== 1 || point.clientX > 24) return;
+                const pane = event.target.closest('#chat, #tasks, #notesPage');
+                if (!pane || blocked(pane) || event.target.isContentEditable || event.target.closest(
+                    'input, textarea, select, [draggable=true], [data-layout=board], .time-grid'
+                )) return;
+                start = {point, pane};
             }, {passive: true});
             document.addEventListener('touchcancel', () => { start = null; }, {passive: true});
             document.addEventListener('touchend', event => {
                 const from = start;
                 start = null;
-                if (!from || event.touches.length || blocked()) return;
+                if (!from || event.touches.length || blocked(from.pane)) return;
                 const to = event.changedTouches[0];
-                const dx = to.clientX - from.clientX;
-                if (dx >= 48 && dx > Math.abs(to.clientY - from.clientY) * 1.5) {
-                    document.querySelector('#sidebarToggle[aria-expanded="false"]')?.click();
-                }
+                const dx = to.clientX - from.point.clientX;
+                if (dx >= 48 && dx > Math.abs(to.clientY - from.point.clientY) * 1.5) drawerToggle.click();
             }, {passive: true});
         }
         const shortcuts = document.querySelector('#chat > header #shortcuts');

@@ -1,6 +1,26 @@
 <main id="notesPage" class="settings-page" aria-labelledby="notesTitle" hidden>
   <section class="settings-content">
-    <h1 id="notesTitle" tabindex="-1">Notes</h1>
+    <header class="notes-row" id="fileHeading">
+      <h1 id="notesTitle" tabindex="-1">Notes</h1>
+      <div id="fileViews" role="group" aria-label="View" hidden>
+        <button data-files="notes">Notes</button>
+        <button data-files="gallery">Gallery</button>
+        <button data-files="documents">Documents</button>
+        <button data-files="all">All files</button>
+      </div>
+    </header>
+    <section id="fileShelf" hidden>
+      <div class="notes-row">
+        <button id="fileAdd">Add file</button>
+        <input id="fileInput" type="file" hidden>
+        <input id="fileQuery" type="search" aria-label="Search files" placeholder="Search files">
+        <select id="fileFolder" aria-label="Folder"><option value="">All folders</option></select>
+        <select id="fileSort" aria-label="Show files"><option>All</option><option>Recent</option><option>Favorites</option></select>
+        <button id="refreshFiles">Refresh</button>
+      </div>
+      <p role="status" id="fileStatus"></p>
+      <div id="fileRows"></div>
+    </section>
     <div id="noteLibrary">
       <div id="noteToolbar" class="library-toolbar">
         <button id="newNote" class="library-create" aria-label="New note" aria-controls="noteEditor" disabled>

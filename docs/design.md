@@ -67,7 +67,7 @@ owner's record and permission checks wherever the user encounters it.
 | --- | --- | --- |
 | Session | Records one conversation and its events in order. | A chat may change subjects. Cite the relevant passage, leaving the rest in place. |
 | Memory | Retains knowledge and experience for future reasoning. | Keep scope and evidence. A preference for one trip applies to that trip. Check current records for mutable facts. |
-| Note | Preserves a readable document for people or agents to consult and edit. | Link to the itinerary. Copying it into memory creates a second version to maintain. |
+| Note | Preserves a readable document for people or agents to consult and edit. | Link to the itinerary and its files. A gallery, task or search result references the original. Access to a note alone gives no blanket access to its folder. |
 | Task | Tracks an objective, owner, status and completion criteria. | The task owns its deadline. A checklist in a note becomes tracked work only when chosen. |
 | Subagent | Takes a bounded assignment with its own context and allowed operations. | Give it the relevant inputs and return its findings to the caller. Delegation grants no extra authority. |
 | Skill | Teaches an agent a reusable procedure it can interpret and adapt. | Use judgment for tradeoffs. Put mandatory checks in code. |

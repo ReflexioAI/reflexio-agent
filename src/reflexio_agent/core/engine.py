@@ -672,7 +672,20 @@ def _invoke(env, task, context):
                 )
             content = earlier_views.pop()
             payload = [*payload, {"role": "user", "content": content}]
-        action = builder.ask(requests, payload, earlier_views=earlier_views)
+        offer = env.capabilities.browser_offer if env.capabilities.can_take_over else None
+        if offer and (not env.browser.target or requests.left <= 1 or env.judge.mode == "read"):
+            offer = None
+        if offer:
+            offer(env.browser.target.site)
+        try:
+            action = builder.ask(requests, payload, earlier_views=earlier_views)
+        finally:
+            takeover = offer and offer("")
+        if takeover:
+            # The pending decision used the pre-handoff document. Drop it even
+            # when it was a final reply, and send verification through normal review.
+            env.session.clear_draft()
+            action = {"tool": "browser", "args": {"op": "verify"}}
         reply = action.get("reply")
         if redirect(finishing=isinstance(reply, str)):
             # Discard a decision made before the correction arrived.
@@ -702,7 +715,7 @@ def _invoke(env, task, context):
         if not requests.left:
             raise RuntimeError("Request budget exhausted")
         messages.append(
-            getattr(requests, "tool_message", None)
+            (None if takeover else getattr(requests, "tool_message", None))
             or {"role": "assistant", "content": encode(action)}
         )
         if action["tool"] == "read_result":
@@ -871,6 +884,14 @@ def run(
             if session.cancelled(identity):
                 raise InterruptedError("Run cancelled")
 
+        chrome_pairing = None
+        paired_chrome = capabilities.paired_chrome
+        if paired_chrome:
+            engine, connected, chrome_pairing = paired_chrome.selection()
+            capabilities = replace(capabilities, browser_engine=engine)
+            if not connected or (engine != "chromium" and capabilities.voice_task):
+                paired_chrome = None
+                capabilities = replace(capabilities, paired_chrome=None)
         browser_prompt = capabilities.browser_prompt
         browser = Browser(
             config["browser_origins"],
@@ -881,13 +902,12 @@ def run(
             )
             if browser_prompt
             else None,
-            remote=capabilities.remote_browser,
+            remote=capabilities.can_take_over,
+            engine=capabilities.browser_engine,
             state_file=session.path / "browser-state.json" if browser_prompt else None,
         )
-        paired_chrome = capabilities.paired_chrome
-        if paired_chrome and paired_chrome.enabled.exists():
+        if paired_chrome:
             chrome_sites: set[str] = set()
-            chrome_pairing = paired_chrome.pairing
             browser.paired = lambda args, **options: paired_chrome.act(
                 session.id,
                 args,
@@ -898,9 +918,6 @@ def run(
                 **options,
                 show_frame=capabilities.show_frame,
             )
-        else:
-            # Offer paired Chrome only while the host keeps the pairing enabled.
-            capabilities = replace(capabilities, paired_chrome=None)
         if config.get("chat_recall", True) is not True:
             capabilities = replace(capabilities, chat_recall=False)
         history = session.events()
@@ -1025,13 +1042,17 @@ def run(
                         ),
                     )
 
+            through = None
+
             def learn():
                 if isinstance(message, str) and message.startswith(TASK_ENVELOPE):
                     return
                 try:
                     # Carry only the preceding turn's role revisions so a correction
                     # like "you missed the owner again" can tune the right worker.
-                    journal = session.events()
+                    # Preserve interleaved background events so the review sees a contiguous
+                    # journal. A queued job must stop at this turn's completion.
+                    journal = session.events()[:through]
                     current = [e for e in journal if e["run"] == identity]
                     evidence = previous_roles + current
                     repeats = operation_learning.repeated(
@@ -1084,9 +1105,7 @@ def run(
                             or any(e["kind"] in learning_evidence.USES for e in history[-160:])
                         )
                     ):
-                        # Background jobs can run after another turn starts. Never take
-                        # feedback or use receipts from beyond our own turn.
-                        tuned = review(history + current, automatic=True)
+                        tuned = review(journal, automatic=True)
                         if tuned:
                             record_learning(tuned)
                 except InterruptedError:
@@ -1291,7 +1310,7 @@ def run(
                         ]
                         if title_worker is None:
                             name_chat(conversation)
-            event("finished", "complete")
+            through = event("finished", "complete")["seq"]
             if title_worker is not None and conversation is not None:
                 with suppress(RuntimeError):
                     title_worker.submit(name_chat, conversation)

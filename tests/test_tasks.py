@@ -525,7 +525,7 @@ def test_task_views_and_inline_edit(chat_page, launch_link):
     page.locator("#taskFilter").click()
     page.locator("[data-filter=Date]").hover()
     expect(page.locator("#taskChoices")).to_be_visible()
-    expect(page.locator("#taskFilters > button > svg:first-child")).to_have_count(8)
+    expect(page.locator("#taskFilters > button > svg:first-child")).to_have_count(9)
     page.locator("#taskChoices").get_by_text("This week").click()
     expect(titles).to_have_text(["Zebra"])
     choose("Date", "No date")

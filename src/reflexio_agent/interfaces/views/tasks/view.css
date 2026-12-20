@@ -273,3 +273,9 @@ body:has(#sidebar[hidden]) #tasks .settings-content { margin-top: 52px; }
 @media (max-width: 700px) {
   #taskSidebar button { min-height: 44px; }
 }
+
+.task-facts { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; color:var(--subtle); font-size:.9rem; }
+.task-facts progress { accent-color:var(--ring); max-width:100%; }
+#taskGroups .task-secondary summary { font-size:.9rem; font-weight:500; padding:9px; cursor:pointer; color:var(--ink); }
+.task-secondary[open] { flex-basis:100%; }
+@media(max-width:700px){ .task-secondary summary, #taskGroups .settings-actions button { min-height:44px; } }

@@ -128,7 +128,15 @@
         </div>
       </section>
       <section id="vaultAutomation" class="settings-card settings-group" aria-labelledby="vaultAutomationHeading" hidden>
-        <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Automatic session notes</h2></div>
+        <div class="settings-group-heading"><h2 id="vaultAutomationHeading">Files and automation</h2></div>
+        <div class="settings-row">
+          <div>
+            <label for="vaultFiles">Show documents and media in Files</label>
+            <p id="vaultFilesHint" class="settings-hint">People with full workspace access can search, preview, download and add supported files in this folder and its subfolders. Turn off to return to Markdown only. Existing files stay in place.</p>
+            <p id="vaultFilesStatus" class="settings-status" role="status"></p>
+          </div>
+          <input id="vaultFiles" class="settings-switch" type="checkbox" role="switch" aria-describedby="vaultFilesHint">
+        </div>
         <div class="settings-row">
           <div>
             <label for="vaultSemantic">Semantic search</label>

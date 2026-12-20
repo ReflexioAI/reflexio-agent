@@ -1,4 +1,4 @@
-"""Service-owned task tabs in the host's paired Chrome profile."""
+"""Service-owned task tabs in connected Chrome or dedicated per-chat browser contexts."""
 
 import base64
 import json
@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from contextlib import closing, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +20,7 @@ from reflexio_agent.configuration.permissions import PermissionRules, website_or
 from reflexio_agent.configuration.storage import internal
 from reflexio_agent.secrets import credential
 from reflexio_agent.tools import voice_mail
+from reflexio_agent.tools.browser import UncertainAction, display_available
 
 MAC_CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
@@ -66,7 +68,49 @@ DOCUMENT_OPERATION = """async (page, input) => {
     await page.goto(input.target, {waitUntil: "domcontentloaded", timeout: 20000});
     return state();
   }
+  if (input.op === "release") {
+    if (!matches()) return moved();
+    await page.mouse.move(-1, -1);
+    await page.mouse.up();
+    return {};
+  }
   if (!matches()) return moved();
+  if (input.op === "manual") {
+    // Only the paired human can supply normalized pointer events. This operation
+    // is never dispatched from model arguments or returned as an observation.
+    const { action, x, y } = input;
+    const sensitive = 'iframe,frame,input[type=password],input[autocomplete=one-time-code]';
+    const size = () => page.evaluate(() => [innerWidth, innerHeight]);
+    const [width, height] = await size();
+    if (action === "frame") {
+      let changed = false;
+      const attached = () => { changed = true; };
+      page.on("frameattached", attached);
+      try {
+        const image = await page.screenshot({type:"jpeg", quality:68, scale:"css",
+          timeout:3000, mask:[page.locator(sensitive)]});
+        if (changed || !matches() || image.length > 750000) return moved();
+        return {image: image.toString("base64"), width, height};
+      } finally { page.off("frameattached", attached); }
+    }
+    if (!matches() || width !== input.width || height !== input.height) return moved();
+    if (action === "scroll-up" || action === "scroll-down") {
+      await page.evaluate(delta => window.scrollBy(0, delta), action === "scroll-up" ? -350 : 350);
+    } else {
+      const left = x * (width - 1), top = y * (height - 1);
+      for (const element of await page.locator(sensitive).all()) {
+        const box = await element.boundingBox({timeout:500});
+        if (box && left >= box.x && top >= box.y &&
+            left <= box.x + box.width && top <= box.y + box.height) return {blocked:true};
+      }
+      if (!matches()) return moved();
+      await page.mouse.move(left, top);
+      if (!matches()) return moved();
+      if (action === "down") await page.mouse.down();
+      if (action === "up") await page.mouse.up();
+    }
+    return matches() ? {} : moved();
+  }
   if (input.op === "preview") {
     // An approved top-level document does not grant access to child frames.
     if (page.frames().length !== 1) return {};
@@ -131,7 +175,7 @@ def main_page_target(target, snapshot):
 
 
 class Bridge:
-    def __init__(self, token, profile="", *, background=True):
+    def __init__(self, token, profile="", *, background=True, engine="chrome"):
         self.directory = TemporaryDirectory(prefix="reflexio-chrome-")
         env = {
             k: os.environ[k]
@@ -150,20 +194,36 @@ class Bridge:
             )
             if k in os.environ
         }
-        env["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] = token
+        if engine == "chrome":
+            env["PLAYWRIGHT_MCP_EXTENSION_TOKEN"] = token
+            connection = ["--extension", "--browser", "chrome", *profile_options(profile)]
+        else:
+            # One private, in-memory profile for this chat. Never attach to an
+            # existing user profile or inherit Chrome's extension secret.
+            if engine in {"firefox", "webkit"}:
+                from reflexio_agent.tools.chromium import prepare_engine
+
+                prepare_engine(engine)
+            connection = ["--browser", engine, "--isolated"]
+            if not display_available():
+                connection.append("--headless")
+            if "PLAYWRIGHT_BROWSERS_PATH" in os.environ:
+                env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ["PLAYWRIGHT_BROWSERS_PATH"]
+        self.engine = engine
         self.token = token
         self.proc = subprocess.Popen(
             [
                 *compute_driver_executable(),
                 "mcp",
-                "--extension",
-                "--browser",
-                "chrome",
-                *profile_options(profile),
+                *connection,
                 *(["--background"] if background else []),
                 "--no-webmcp",
                 "--caps",
                 "vision",
+                # The MCP default adds a half-second pause to each video frame
+                # and pointer event. Navigation and locator timeouts stay separate.
+                "--timeout-settle",
+                "75",
                 "--timeout-navigation",
                 "20000",
                 "--output-dir",
@@ -221,6 +281,10 @@ class Bridge:
         result = self.request("tools/call", {"name": name, "arguments": args})
         if result.get("isError"):
             detail = " ".join(item.get("text", "") for item in result["content"])
+            if getattr(self, "engine", "chrome") != "chrome":
+                if "TimeoutError:" in detail:
+                    raise UncertainAction("Browser timed out. Inspect the result before retrying.")
+                raise ValueError("Browser action failed. Check the task window and inspect again.")
             if "Playwright Extension not found" in detail:
                 searched = re.search(r'not found in "([^"]+)"', detail)
                 if searched and not Path(searched[1]).parent.is_dir():
@@ -246,16 +310,17 @@ class Bridge:
                 if code:
                     raise ValueError("Chrome could not load the page (" + code[0] + ").")
             if "TimeoutError:" in detail and name in {"browser_click", "browser_run_code_unsafe"}:
-                raise ValueError(
+                raise UncertainAction(
                     "Chrome timed out interacting with the element. Keep the Reflexio task tab "
-                    "selected and inspect the page before retrying."
+                    "selected and inspect the page before retrying. The outcome is unknown. "
+                    "A timeout alone does not confirm a human check."
                 )
             raise ValueError(
                 "Chrome action failed. Check the extension and inspect the page before retrying."
             )
-        output = "\n".join(
-            item["text"] for item in result["content"] if item["type"] == "text"
-        ).replace(self.token, "[redacted]")
+        output = "\n".join(item["text"] for item in result["content"] if item["type"] == "text")
+        if self.token:
+            output = output.replace(self.token, "[redacted]")
         return output[:6000] if truncate else output
 
     def document(self, op, **args):
@@ -269,7 +334,7 @@ class Bridge:
         )
         value = json.loads(json.loads(report)["result"])
         if value.get("moved"):
-            raise ValueError("The Chrome page changed. Inspect the new page before retrying.")
+            raise ValueError("The browser page changed. Inspect the new page before retrying.")
         return value
 
     def close(self):
@@ -303,15 +368,111 @@ def open_bridge(token, profile, *, background=True):
     return bridge
 
 
+class ConnectedPage:
+    """An already-authorized document, never a lookup of the currently selected tab."""
+
+    def __init__(self, browser, session, tab, state, granted, pairing):
+        self.browser, self.session, self.tab = browser, session, tab
+        self.state, self.granted, self.pairing = state, granted, pairing
+        self.site = website_origin(state["url"])
+        self.viewport = {}
+        self.last_check = 0.0
+
+    def check(self):
+        self.browser.check_pairing(self.pairing)
+        if self.browser.tabs.get(self.session) is not self.tab:
+            raise ValueError("Browser tab closed. Inspect the page again.")
+
+    def idle(self):
+        # Recheck policy even when the phone has not opened the view yet.
+        if time.monotonic() - self.last_check > 0.5:
+            self.browser.authorize(self.session, self.site, self.granted)
+            self.last_check = time.monotonic()
+
+    def command(self, action, x, y, guard=None):
+        with self.browser.lock:
+            # Another chat may have held this lock during navigation. Recheck
+            # the original device's grant before dispatching queued input.
+            if guard:
+                guard()
+            self.check()
+            self.browser.authorize(self.session, self.site, self.granted)
+            try:
+                data = self.tab.document(
+                    "manual", **self.state, **self.viewport, action=action, x=x, y=y
+                )
+                self.browser.authorize(self.session, self.site, self.granted)
+                if action == "frame":
+                    self.viewport = {"width": data["width"], "height": data["height"]}
+                    return base64.b64decode(data["image"], validate=True)
+                if data.get("blocked"):
+                    raise ValueError("Open embedded content directly on the host.")
+                return {}
+            except (OSError, queue.Empty, KeyError):
+                raise ValueError("Browser control disconnected. Inspect the page again.") from None
+
+    def resume(self):
+        with self.browser.lock:
+            self.check()
+            try:
+                tree = self.browser._observe(self.session, self.tab, self.state, self.granted)
+            except (OSError, queue.Empty):
+                raise ValueError("Browser disconnected. Inspect the page again.") from None
+            return f"### Page\n- Page URL: {self.state['url']}\n{tree}"
+
+    def release(self):
+        with self.browser.lock:
+            if self.browser.tabs.get(self.session) is self.tab:
+                try:
+                    self.tab.document("release", **self.state)
+                except (OSError, queue.Empty, ValueError):
+                    # No further actions in a tab whose mouse state is unknown.
+                    self.browser.tabs.pop(self.session).close()
+
+    def close(self):
+        # The chat owns this tab beyond a single turn.
+        self.viewport.clear()
+
+
 class Chrome:
+    """Own the selected browser mode, website grants and per-conversation bridges."""
+
     def __init__(self, root):
         self.enabled = internal(root, "chrome-paired")
+        self.preference = internal(root, "browser-mode")
+        self.mode = self.preference.read_text() if self.preference.exists() else "auto"
         self.rules = PermissionRules(root)
         self.tabs = {}
         self.conversation_sites: dict[str, set[str]] = {}
         self.lock = threading.RLock()
         self.approvals_lock = threading.Lock()
         self.pairing = 0
+
+    def select(self, mode):
+        if mode not in {
+            "auto",
+            "chromium",
+            "firefox",
+            "webkit",
+            "personal-firefox",
+            "personal-webkit",
+        }:
+            raise ValueError("Unknown browser mode.")
+        with self.lock:
+            if mode != self.mode:
+                self.preference.write_text(mode)
+                self.mode = mode
+                self.close()
+
+    def selection(self):
+        with self.lock:
+            if self.mode == "auto":
+                return "chromium", self.enabled.exists(), self.pairing
+            return (
+                self.mode.removeprefix("personal-"),
+                self.mode.startswith("personal-"),
+                self.pairing,
+            )
 
     def configure(self, action, token="", profile=None):
         with self.lock:
@@ -392,12 +553,16 @@ class Chrome:
 
     def check_pairing(self, pairing):
         if pairing != self.pairing:
-            raise ValueError("Chrome pairing changed. Ask Reflexio to open the site again.")
+            raise ValueError("Browser pairing changed. Ask Reflexio to open the site again.")
+
+    def blocked(self, site):
+        label = "Website" if self.mode.startswith("personal-") else "Chrome website"
+        return ValueError(f"{label} blocked in Settings: {site}")
 
     def check_website_request(self, site, pairing):
         self.check_pairing(pairing)
         if self.rules.website_decision(site) == "block":
-            raise ValueError(f"Chrome website blocked in Settings: {site}")
+            raise self.blocked(site)
 
     def act(
         self,
@@ -411,6 +576,7 @@ class Chrome:
         show_frame=None,
         voice="",
         review=None,
+        offer=None,
     ):
         if pairing is None:
             pairing = self.pairing
@@ -420,7 +586,16 @@ class Chrome:
         while True:
             try:
                 return self._act(
-                    session, args, granted, check, pairing, show_frame, voice, review, expected
+                    session,
+                    args,
+                    granted,
+                    check,
+                    pairing,
+                    show_frame,
+                    voice,
+                    review,
+                    expected,
+                    offer,
                 )
             except ReviewPage as pending:
                 expected, site = pending.args
@@ -439,7 +614,7 @@ class Chrome:
     def authorize(self, session, site, granted, *, inspect=False):
         decision = self.rules.website_decision(site)
         if decision == "block":
-            raise ValueError(f"Chrome website blocked in Settings: {site}")
+            raise self.blocked(site)
         if decision != "allow" and site not in granted:
             with self.approvals_lock:
                 if site not in self.conversation_sites.get(session, ()):
@@ -456,9 +631,11 @@ class Chrome:
         voice="",
         review=None,
         expected=None,
+        offer=None,
     ):
         with self.lock:
-            if not self.enabled.exists():
+            engine, connected, _ = self.selection()
+            if not connected:
                 raise ValueError("Chrome has been disconnected.")
             self.check_pairing(pairing)
             op = args["op"]
@@ -466,16 +643,20 @@ class Chrome:
                 self.authorize(session, website_origin(args["url"]), granted)
             if session not in self.tabs:
                 if op not in {"inspect", "open"}:
-                    raise ValueError("This chat has a fresh Chrome tab. Open or inspect it first.")
-                token = credential("get", "playwright-extension")
-                if not token:
-                    raise ValueError("Reconnect Chrome in Settings.")
+                    raise ValueError("This chat has a fresh browser tab. Open or inspect it first.")
+                if engine == "chromium":
+                    token = credential("get", "playwright-extension")
+                    if not token:
+                        raise ValueError("Reconnect Chrome in Settings.")
+                    bridge = open_bridge(token, self.enabled.read_text(), background=False)
+                else:
+                    bridge = Bridge("", engine=engine, background=False)
                 if len(self.tabs) >= 8:
                     oldest = next(iter(self.tabs))
                     self.tabs.pop(oldest).close()
                 # Chrome can suspend rendering in inactive tabs. Playwright's
                 # click stability checks need animation frames from this tab.
-                self.tabs[session] = open_bridge(token, self.enabled.read_text(), background=False)
+                self.tabs[session] = bridge
             tab = self.tabs.pop(session)
             self.tabs[session] = tab
             try:
@@ -500,6 +681,8 @@ class Chrome:
                         tab.voice_draft = (voice, result["dictation"])
                     return result["reply"], None
                 tree = self._observe(session, tab, state, granted)
+                if offer and state["url"] != "about:blank":
+                    offer(ConnectedPage(self, session, tab, state, granted, pairing))
                 if op in {"click", "fill", "scroll"}:
                     if state["url"] == "about:blank":
                         raise ValueError("Open an approved website in the Chrome task tab first.")
@@ -520,19 +703,27 @@ class Chrome:
                     self.authorize(session, website_origin(state["url"]), granted, inspect=True)
                     state = tab.document(op, **state, target=target, value=value)
                     tree = self._observe(session, tab, state, granted)
+                    if offer:
+                        offer(ConnectedPage(self, session, tab, state, granted, pairing))
                 elif op not in {"inspect", "open"}:
-                    raise ValueError("Use open, inspect, click, fill or scroll in paired Chrome.")
+                    raise ValueError(
+                        "Use open, inspect, click, fill or scroll in a connected browser."
+                    )
                 if show_frame and state["url"] != "about:blank":
                     frame = b""
                     with suppress(ValueError, OSError, queue.Empty, KeyError):
                         data = tab.document("preview", **state)
                         frame = base64.b64decode(data["image"], validate=True)
-                    show_frame("Chrome", op, frame)
+                    show_frame(
+                        {"chromium": "Chrome", "firefox": "Firefox", "webkit": "WebKit"}[engine],
+                        op,
+                        frame,
+                    )
                 return f"### Page\n- Page URL: {state['url']}\n{tree}", None
             except (queue.Empty, OSError):
                 self.tabs.pop(session).close()
                 raise ValueError(
-                    "Chrome disconnected. Inspect the page before repeating an action."
+                    "Browser disconnected. Inspect the page before repeating an action."
                 ) from None
 
     def _observe(self, session, tab, state, granted):

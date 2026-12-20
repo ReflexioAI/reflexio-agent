@@ -60,6 +60,7 @@ class DevicePresence:
         self.pairs: dict[tuple[str, str], str] = {}
         self.owners: dict[tuple[str, str], str] = {}
         self.computers: dict[str, object] = {}
+        self.browsers: dict[str, object] = {}
         self.push_tokens: dict[str, str] = {}
         self.devices: dict[tuple[bool, str], tuple[float, Device]] = {}
 
@@ -71,7 +72,7 @@ class DevicePresence:
             self.pairs[scheme, bearer] = hashlib.sha256(bearer.encode()).hexdigest()
         return bearer
 
-    def owner_session(self, *, computer=False):
+    def owner_session(self, *, computer=False, browser=False):
         # Dedicated registry for the owner listener. Never grant host administration.
         bearer = self.pair("https")
         key = secrets.token_urlsafe(32)
@@ -80,6 +81,8 @@ class DevicePresence:
             self.grants["https", key] = (secrets.token_hex(6).upper(), Access.WORKSPACE)
             if computer:
                 self.computers[key] = object()
+            if browser:
+                self.browsers[key] = object()
         return bearer, key
 
     def forget_owner(self, bearer):
@@ -108,6 +111,7 @@ class DevicePresence:
                 self.owners.pop(client)
                 self.grants.pop(client)
                 self.computers.pop(client[1], None)
+                self.browsers.pop(client[1], None)
                 self.push_tokens.pop(client[1], None)
                 self.devices.pop((False, client[1]), None)
 
@@ -129,21 +133,22 @@ class DevicePresence:
                 return Access.PAIRED
             return self.grants.get((scheme, key), ("", Access.PAIRED))[1]
 
-    def computer_grant(self, scheme, key, bearer):
+    def computer_grant(self, scheme, key, bearer, *, browser=False):
         # A new grant has a distinct identity, even if the same device reconnects.
         with self.lock:
             if scheme == "https" and bearer and self.owners.get((scheme, key)) == bearer:
-                return self.computers.get(key)
+                return (self.browsers if browser else self.computers).get(key)
             return None
 
-    def set_computer(self, code, enabled):
+    def set_computer(self, code, enabled, *, browser=False):
+        grants = self.browsers if browser else self.computers
         with self.lock:
             for (scheme, key), (label, role) in self.grants.items():
                 if label == code and scheme == "https" and role.workspace:
                     if enabled:
-                        self.computers.setdefault(key, object())
+                        grants.setdefault(key, object())
                     else:
-                        self.computers.pop(key, None)
+                        grants.pop(key, None)
                     return
             raise ValueError("Computer Use requires a paired HTTPS workspace connection.")
 
@@ -163,6 +168,7 @@ class DevicePresence:
                 if label == code:
                     if not enabled:
                         self.computers.pop(connection[1], None)
+                        self.browsers.pop(connection[1], None)
                         self.push_tokens.pop(connection[1], None)
                     self.grants[connection] = (code, Access.WORKSPACE if enabled else Access.PAIRED)
                     return
@@ -202,6 +208,8 @@ class DevicePresence:
                 result.update(code=code, workspace=role.workspace)
                 if connection in self.computers:
                     result["computer"] = True
+                if connection in self.browsers:
+                    result["browser"] = True
                 device_id = connection
             key = (local, device_id)
             self.devices.pop(key, None)
@@ -214,6 +222,7 @@ class DevicePresence:
                 self.devices.pop(oldest)
                 if not oldest[0]:
                     self.computers.pop(oldest[1], None)
+                    self.browsers.pop(oldest[1], None)
                     self.push_tokens.pop(oldest[1], None)
                     for protocol in ("http", "https"):
                         self.owners.pop((protocol, oldest[1]), None)
@@ -229,6 +238,7 @@ class DevicePresence:
                     "workspace": role.workspace,
                     "scheme": scheme,
                     **({"computer": True} if key in self.computers else {}),
+                    **({"browser": True} if key in self.browsers else {}),
                 }
                 for (scheme, key), (code, role) in self.grants.items()
             }

@@ -27,6 +27,25 @@
       <header class="page-intro">
         <h1>Browser</h1>
       </header>
+      <section class="settings-card settings-choices" aria-labelledby="browserModeHeading">
+        <h2 id="browserModeHeading">Chat browser</h2>
+        <div class="settings-choice">
+          <div>
+            <label for="browserMode">Browser for new turns</label>
+            <p class="settings-hint" id="browserModeHint">Automatic uses connected Chrome when available. Otherwise it uses isolated Chromium. Changing browsers closes connected task tabs.</p>
+          </div>
+          <select id="browserMode" aria-describedby="browserModeHint" disabled>
+            <option value="auto">Automatic</option>
+            <option value="chromium">Isolated Chromium</option>
+            <option value="firefox">Isolated Firefox</option>
+            <option value="webkit">Isolated WebKit</option>
+            <option value="personal-firefox">Personal Firefox</option>
+            <option value="personal-webkit">Personal WebKit</option>
+          </select>
+        </div>
+        <p id="personalBrowserHint" class="settings-hint" hidden>Sign in on this computer in a separate window for each chat. Closing the tab ends the sign-in. WebKit uses a separate profile from Safari.</p>
+        <p class="settings-status" id="browserModeStatus" role="status"></p>
+      </section>
       <section class="settings-card" aria-labelledby="chromeHeading">
         <h2 id="chromeHeading">Chrome</h2>
         <p class="settings-hint">Local and paired chats can use your signed-in Chrome profile. Keep the task tab selected.</p>
@@ -70,7 +89,7 @@
         <div class="settings-choice">
           <div>
             <label for="browserDefault">Default browsing policy</label>
-            <p id="browserDefaultHint" class="settings-hint">Applies to sites without a rule in your signed-in Chrome profile. Each rule covers one origin, including its protocol and port.</p>
+            <p id="browserDefaultHint" class="settings-hint">Applies to connected Chrome and personal browsers. Each rule covers one origin, including its protocol and port.</p>
           </div>
           <select id="browserDefault" aria-describedby="browserDefaultHint" disabled>
             <option value="ask">Ask for approval</option>

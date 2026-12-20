@@ -11,8 +11,18 @@ from reflexio_agent.interfaces.web import lan_interfaces
 
 HOST = """
 from ipaddress import IPv4Network
+from threading import Event
+from playwright.sync_api import TimeoutError as FrameTimeout
 from reflexio_agent.interfaces import web
 from reflexio_agent.tools import browser
+requested = Event()
+class ObservableRequests(web.BrowserRequests):
+    def take(self, *args):
+        accepted = super().take(*args)
+        if accepted:
+            requested.set()
+        return accepted
+web.BrowserRequests = ObservableRequests
 suffix = "/32" if address != "127.0.0.2" else "/8"
 web.lan_interfaces = lambda: {address: IPv4Network(address + suffix, strict=False)}
 web.advertise = lambda *_: None
@@ -32,6 +42,18 @@ def scripted_turn(session, text, *args, capabilities, **kwargs):
     tab = browser.Browser(["https://example.org"],prompt=prompt,remote=capabilities.remote_browser)
     try:
         tab.act({"op":"open","url":"https://example.org"})
+        if text == "Request the tab":
+            capabilities.browser_offer("https://example.org")
+            assert requested.wait(15)
+            assert capabilities.browser_offer("")
+            # The viewer should recover from a slow initial capture without
+            # a second control request or replaying any input.
+            command = tab.target.command
+            def slow_frame(action, *args):
+                assert action == "frame"
+                tab.target.command = command
+                raise FrameTimeout("Capture timed out")
+            tab.target.command = slow_frame
         result, _ = tab.act({"op":"verify"})
         session.add("fixture", "assistant", "Resumed " + result)
     except ValueError as exc:
@@ -78,16 +100,27 @@ def test_phone_handoff(tmp_path):
                 )
                 page.set_default_timeout(10000)
                 page.on("pageerror", lambda error: print(error))
+                # Send the first message while the new device is still registering.
+                presence = []
+                page.route("**/device-presence", presence.append, times=1)
                 page.goto(lan)
                 page.get_by_label("Pairing code", exact=True).fill(code)
                 page.get_by_role("button", name="Connect", exact=True).click()
 
-                def send():
-                    page.get_by_label("Message", exact=True).fill("Show fixture")
-                    page.get_by_role("button", name="Send", exact=True).click()
+                def send(request=False):
+                    page.get_by_label("Message", exact=True).fill(
+                        "Request the tab" if request else "Show fixture"
+                    )
+                    with page.expect_request("**/send"):
+                        page.get_by_role("button", name="Send", exact=True).click()
+                    if request:
+                        assert not page.evaluate("sessionStorage.reflexioConnection")
+                        presence[0].continue_()
+                        page.wait_for_function("!!sessionStorage.reflexioConnection")
+                        page.get_by_text("Request control", exact=True).tap()
                     page.get_by_text("Take control", exact=True).wait_for()
 
-                send()
+                send(request=True)
                 with page.expect_request("**/browser-handoff") as request:
                     page.get_by_text("Take control", exact=True).tap()
                 body = request.value.post_data_json
@@ -124,12 +157,22 @@ def test_phone_handoff(tmp_path):
                 page.get_by_text("Take control", exact=True).tap()
                 expect(img).to_have_attribute("alt", "https://example.org")
                 img.tap()
+                expect(dialog.get_by_role("button", name="Resume")).to_be_enabled()
                 box = img.bounding_box()
                 assert box
                 x, y = box["x"] + 60, box["y"] + 60
                 page.mouse.move(x, y)
-                page.mouse.down()
+
+                def pointer_down(response):
+                    if response.url.endswith("/browser-handoff"):
+                        payload = response.request.post_data_json
+                        return isinstance(payload, dict) and payload.get("action") == "down"
+                    return False
+
+                with page.expect_response(pointer_down):
+                    page.mouse.down()
                 page.wait_for_timeout(700)
+                assert post(key, "resume") == 409
                 page.mouse.move(x + 80, y)
                 page.mouse.up()
                 page.get_by_text("Resume", exact=True).click()

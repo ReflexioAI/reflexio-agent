@@ -443,19 +443,73 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? [Bool], [true, true, true, true])
     }
 
+    @MainActor func testPhoneWorkspacesAndNoteReturn() async throws {
+        let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 660))
+        let result = try await browser.callAsyncJavaScript("""
+            document.head.innerHTML = `<meta name="viewport" content="width=device-width">
+                <style>* { box-sizing: border-box } [hidden] { display:none !important }
+                #workspaceTabs { display:flex } #sidebar { display:flex; flex-direction:column }
+                .sidebar-footer { display:flex }</style>`;
+            document.body.innerHTML = `<aside id="sidebar">
+                <nav id="workspaceTabs"><button>Sessions</button><button>Tasks</button>
+                    <button aria-current="page">Notes</button></nav>
+                <nav class="chat-actions"><button id="newChat">New chat</button></nav>
+                <nav id="history">Saved conversation</nav>
+                <section id="settingsSidebar" hidden></section>
+                <div class="sidebar-footer"><button>Settings</button></div>
+                </aside><main id="notesPage"><header id="fileHeading"><h1 id="notesTitle">Notes</h1></header>
+                    <section id="noteEditor" hidden><button id="noteClose">Close</button></section>
+                </main>`;
+            \(Connection.phoneLayout)
+            const tabs = document.querySelector('#workspaceTabs');
+            const buttons = [...tabs.querySelectorAll('button')];
+            const targets = buttons.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44);
+            const chatFirst = document.querySelector('#newChat').offsetTop < document.querySelector('#history').offsetTop;
+            const drawer = document.querySelector('#sidebar');
+            const footer = drawer.querySelector('.sidebar-footer');
+            drawer.querySelector('#settingsSidebar').hidden = false;
+            const clear = getComputedStyle(footer).paddingTop === '0px';
+            drawer.hidden = true;
+            const link = document.querySelector('#phoneNoteBack');
+            const editor = document.querySelector('#noteEditor');
+            const initiallyHidden = !link.offsetHeight;
+            const heading = document.querySelector('#fileHeading');
+            heading.hidden = true;
+            editor.hidden = false;
+            const reachable = link.offsetHeight >= 44;
+            heading.hidden = false;
+            const title = document.querySelector('#notesTitle');
+            const oneHeading = !title.offsetHeight && link.offsetHeight >= 44;
+            const notes = document.querySelector('#notesPage');
+            notes.classList.add('file-overview');
+            const gallery = !link.offsetHeight && title.offsetHeight > 0;
+            notes.classList.remove('file-overview');
+            let requested = 0;
+            document.querySelector('#noteClose').onclick = () => requested++;
+            link.click();
+            document.querySelector('#notesTitle').textContent = 'Notas';
+            document.dispatchEvent(new Event('interface-language-change'));
+            return [targets, chatFirst, clear, initiallyHidden, reachable, oneHeading, gallery,
+                    requested === 1 && !editor.hidden, link.textContent === 'Notas'];
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 9))
+    }
+
     @MainActor func testSidebarSwipe() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
         let result = try await browser.callAsyncJavaScript("""
             document.head.innerHTML = '<meta name="viewport" content="width=device-width">';
             document.body.innerHTML = `<button id="sidebarToggle" aria-expanded="false">Menu</button>
-                <main id="chat">Conversation</main><dialog>Search</dialog>`;
+                <main id="chat">Conversation</main><dialog>Search</dialog>
+                <main id="tasks"><div data-layout="board"></div><div class="time-grid"></div></main>
+                <main id="notesPage"><div contenteditable="plaintext-only">Draft</div></main>`;
             \(Connection.phoneLayout)
             const toggle = document.querySelector('#sidebarToggle');
             let clicks = 0;
             toggle.onclick = () => { clicks++; toggle.setAttribute('aria-expanded', 'true'); };
-            function swipe(x, dx, dy, end = 'touchend') {
+            function swipe(x, dx, dy, end = 'touchend', target = chat) {
                 const point = (clientX, clientY) => ({clientX, clientY});
-                const send = (type, touches, changedTouches) => chat.dispatchEvent(
+                const send = (type, touches, changedTouches) => target.dispatchEvent(
                     Object.assign(new Event(type, {bubbles: true}), {touches, changedTouches}));
                 send('touchstart', [point(x, 90)], []);
                 send(end, [], [point(x + dx, 90 + dy)]);
@@ -470,9 +524,19 @@ final class ReflexioTests: XCTestCase {
             const before = clicks;
             swipe(2, 100, 0);
             swipe(2, 100, 0);
-            return [before, clicks];
+            const inChat = clicks;
+            toggle.setAttribute('aria-expanded', 'false');
+            for (const target of document.querySelectorAll('[data-layout], .time-grid, [contenteditable]')) {
+                swipe(2, 90, 0, 'touchend', target);
+            }
+            const inEditors = clicks;
+            for (const pane of document.querySelectorAll('#tasks, #notesPage')) {
+                toggle.setAttribute('aria-expanded', 'false');
+                swipe(2, 90, 0, 'touchend', pane);
+            }
+            return [before, inChat, inEditors, clicks];
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Int], [0, 1])
+        XCTAssertEqual(result as? [Int], [0, 1, 1, 3])
     }
 
     @MainActor func testWebKitAttachment() async throws {

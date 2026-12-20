@@ -6,7 +6,7 @@ The host owns the files. Pairing shares conversations. Grant
 [full workspace access](chat.md#workspace-access) only to devices you trust
 to change files and delegate work.
 
-Switch between **Sessions**, **Tasks** and **Notes** in the sidebar.
+Switch between **Sessions**, **Tasks** and **Notes** (or [Files](#files)) in the sidebar.
 Open Settings or Dashboard from the footer. Use the arrow beside the
 section name to return to your previous workspace.
 
@@ -27,6 +27,16 @@ authorizes a separate run.
 Each client remembers its layout. Filters carry over. Completing a recurring
 task advances the due date and resets its checklist. Archiving pauses reminders
 and queued work.
+
+Use **Show** to narrow the list to **Goals**, **Routines** or **With reminders**.
+**Today** keeps overdue work visible when you change layouts. In **Details**,
+update progress on a measurable goal or complete one occurrence of a routine.
+
+For a dated personal task, choose **Add reminder** in **Details**. The time
+uses the host clock and follows the due date. Use **Reschedule reminder**
+to change or remove it. Keep the desktop app running and enable reminders
+in [Notifications](chat.md#desktop-notifications). Quiet hours delay delivery
+within the same day. A task reminder does not set an iPhone alarm.
 
 ### Capture and plan
 
@@ -137,6 +147,31 @@ When included in a proposal, saved files and images use content-based names
 in a sibling `attachments/` folder. Open a document link for a text preview.
 External videos stay links. Undo leaves attachment files in place because
 other notes may use them. Back up the whole folder.
+
+
+## Files
+
+**Settings → Notes → Show documents and media in Files** expands access to
+the connected folder and its subfolders. Enable it on the host only if every
+device with full workspace access may read and add files there. Changing or
+disconnecting folders clears the grant. Turning it off leaves files in place.
+Session attachments stay separate until you save a copy.
+
+| View | What you can do |
+| --- | --- |
+| Notes | Write Markdown and keep your draft while exploring other views. |
+| Gallery | Preview supported photos and videos. |
+| Documents | Read text and extracted PDF or Word content. Download other supported formats to open in another app. |
+| All files | Find notes, documents, media and audio together. |
+
+**Add file** copies into the selected folder and refuses to overwrite an
+existing name. Preview and import support files up to 10 MB. Hidden entries
+and symbolic links are skipped. The catalog scans up to 5,000 entries and
+descends up to 24 folder levels. Deeper files may be missing from the list.
+
+Use sidebar search to find tasks, note contents and file names even when
+their pages are removed. On the Mac host, an app result prepares a chat
+draft. Check the request before sending. Normal permissions still apply.
 
 ## Optional pages
 

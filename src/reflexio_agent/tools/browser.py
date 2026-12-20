@@ -71,28 +71,174 @@ def launch_browser(chromium, *, visible=False):
     except PlaywrightError as exc:
         if "Executable doesn't exist" not in str(exc):
             raise
-    executable = ensure_chromium(chromium.executable_path)
+    if chromium.name in ("firefox", "webkit"):
+        from reflexio_agent.tools.chromium import install_engine
+
+        executable = install_engine(chromium.name, chromium.executable_path)
+    else:
+        executable = ensure_chromium(chromium.executable_path)
     return chromium.launch(executable_path=executable, **options)
 
 
+class UncertainAction(ValueError):
+    """An interaction may already have reached the page."""
+
+
+class ManagedPage:
+    """Bind an offer to one document, including reloads at the same URL."""
+
+    def __init__(self, page, site):
+        self.page = page
+        self.site = site
+        self.url = page.url
+        self.changed = False
+        self.position = None
+        page.on("framenavigated", self.navigated)
+
+    def navigated(self, frame):
+        if frame == self.page.main_frame:
+            self.changed = True
+
+    def check(self):
+        if origin(self.page.url) != self.site:
+            raise ValueError("Browser site changed. Request a new handoff.")
+        if self.changed or self.page.url != self.url or self.page.is_closed() is True:
+            raise ValueError("Browser page changed. Inspect it again before continuing.")
+
+    def idle(self):
+        self.page.wait_for_timeout(20)
+
+    def release(self):
+        # A lost pointer is a cancellation. Avoid clicking the original control.
+        if self.page.is_closed() is not True:
+            self.page.mouse.move(-1, -1)
+            self.page.mouse.up()
+
+    def command(self, action, x, y, guard=None):
+        if action == "frame":
+            return self.page.screenshot(type="jpeg", quality=70, scale="css", timeout=4000)
+        if action.startswith("scroll-"):
+            self.page.mouse.wheel(0, 350 if action == "scroll-down" else -350)
+        else:
+            size = self.page.viewport_size
+            if action != "up" or self.position != (x, y):
+                self.page.mouse.move(x * (size["width"] - 1), y * (size["height"] - 1))
+                self.position = (x, y)
+            if guard:
+                guard()
+            self.check()
+            if action == "down":
+                self.page.mouse.down()
+            elif action == "up":
+                self.page.mouse.up()
+        return {}
+
+    def close(self):
+        self.page.remove_listener("framenavigated", self.navigated)
+
+
 class Browser:
-    def __init__(self, origins, *, prompt=None, state_file=None, remote=False):
+    def __init__(self, origins, *, prompt=None, state_file=None, remote=False, engine="chromium"):
         self.transport = ThreadPoolExecutor(max_workers=1)
         self.origins = set(origins)
         self.allowed = set(origins)
         self.paired: Callable | None = None
         self.remote = remote
         self.prompt = prompt
-        self.state_file = state_file
+        if engine not in {"chromium", "webkit", "firefox"}:
+            raise ValueError("Unknown browser engine.")
+        self.engine = engine
+        self.state_file = (
+            state_file.with_name(f"browser-{engine}-state.json")
+            if state_file and engine != "chromium"
+            else state_file
+        )
+        self.target = None
+        self.uncertain = False
+        self.last_click = None
         self.visible = bool(prompt and display_available())
         self.driver = None
         self.page = None
 
     def act(self, args, *, review=None):
-        if self.paired and review:
-            return self.paired(args, review=review)
-        if self.paired:
-            return self.paired(args)
+        op = args["op"]
+        if self.uncertain and op not in {"inspect", "verify", "handoff"}:
+            raise ValueError(
+                "Previous action outcome unknown. Inspect its effect before acting again."
+            )
+        if op == "open":
+            self.offer(None)
+        if self.paired and op == "handoff":
+            if not self.prompt or not self.visible or not self.target:
+                raise ValueError(
+                    "Inspect the tab first. Host interaction requires a graphical display."
+                )
+            self.target.check()
+            self.uncertain = True
+            self.prompt("handoff", self.target.site, None)
+            self.target.check()
+            return self.act({"op": "inspect"})
+        if op == "verify":
+            target = self.target
+            if not self.remote or not self.prompt or target is None:
+                raise ValueError(
+                    "Verification needs a paired chat and an approved site. Inspect it first."
+                )
+            self.uncertain = True
+            target.check()
+            self.prompt("verify", target.site, None, page=target)
+            target.check()
+            if self.paired:
+                text, image = target.resume(), None
+                self.uncertain = False
+                self.last_click = None
+            else:
+                text, image = self.act({"op": "inspect"})
+            return (
+                "Control returned. Check the current page and intended effect before continuing. "
+                "Do not repeat a completed action.\n" + text,
+                image,
+            )
+        try:
+            if self.paired:
+                options = {"review": review} if review else {}
+                if self.remote or self.visible:
+                    options["offer"] = self.offer
+                result = self.paired(args, **options)
+            else:
+                result = self.managed(args, review)
+        except (PlaywrightError, TimeoutError, UncertainAction):
+            # A blocked navigation may leave no document to inspect. Only
+            # latch actions on an existing page whose effect could be repeated.
+            if op in {"click", "fill", "scroll"}:
+                self.uncertain = True
+            raise
+        self.uncertain = False
+        if op == "click":
+            current = (args.get("ref"), args.get("selector"), result[0])
+            if self.last_click == current:
+                self.uncertain = True
+                hint = (
+                    "Offer browser(op=verify) for a human step."
+                    if self.remote
+                    else "Pause and explain the obstruction."
+                )
+                return (
+                    "Repeated click returned the same page text. Check the intended effect. "
+                    "This does not confirm a verification request. " + hint + "\n" + result[0],
+                    result[1],
+                )
+            self.last_click = current
+        elif op != "inspect":
+            self.last_click = None
+        return result
+
+    def offer(self, target):
+        if self.target:
+            self.target.close()
+        self.target = target
+
+    def managed(self, args, review):
         op = args["op"]
         if op == "open":
             site = origin(args["url"])
@@ -112,7 +258,7 @@ class Browser:
                 self.visible = False
             self.driver = sync_playwright().start()
             try:
-                browser = launch_browser(self.driver.chromium, visible=self.visible)
+                browser = launch_browser(getattr(self.driver, self.engine), visible=self.visible)
                 state = (
                     json.loads(self.state_file.read_text())
                     if self.state_file and self.state_file.exists()
@@ -164,11 +310,6 @@ class Browser:
             )
         elif op == "scroll":
             page.mouse.wheel(0, int(args["pixels"]))
-        elif op == "verify":
-            site = origin(page.url)
-            if not self.remote or not self.prompt or site not in self.allowed:
-                raise ValueError("Verification needs a paired chat and an approved site.")
-            self.prompt("verify", site, None, page=page)
         elif op == "handoff":
             if not self.visible or not self.prompt:
                 raise ValueError(
@@ -178,6 +319,9 @@ class Browser:
             self.prompt("handoff", origin(page.url), lambda: page.wait_for_timeout(200))
         elif op != "inspect":
             raise ValueError("Unknown browser operation")
+        if self.remote:
+            site = origin(page.url)
+            self.offer(ManagedPage(page, site) if site in self.allowed else None)
         if self.state_file:
             state = page.context.storage_state()
             with NamedTemporaryFile(mode="w", dir=self.state_file.parent, delete=False) as temp:
@@ -186,6 +330,7 @@ class Browser:
         return page.locator("body").aria_snapshot(mode="ai")[:6000], page.screenshot(timeout=8000)
 
     def close(self):
+        self.offer(None)
         if self.driver:
             self.driver.stop()
         self.transport.shutdown(wait=False, cancel_futures=True)
