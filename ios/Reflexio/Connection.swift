@@ -63,9 +63,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var phoneAlert: PhoneAlert?
     @Published var importing = false
     @Published var permissions = false
-    let remoteDesktopRequested = PassthroughSubject<Void, Never>()
-    // No host-supplied URL, arguments or callback.
-    static let remoteDesktop = URL(string: "shortcuts://run-shortcut?name=Open%20Reflexio%20Host")!
     @Published var ready = false
     @Published var loading = true
     @Published var failure: String?
@@ -195,13 +192,6 @@ final class Connection: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 event.target.checked ? 'usageOn' : 'usageOff');
         });
         const permissions = () => window.webkit.messageHandlers.phoneActions.postMessage('permissions');
-        const remoteDesktop = document.querySelector('#phoneRemoteDesktop');
-        if (remoteDesktop) {
-            remoteDesktop.onclick = event => {
-                if (event.isTrusted) window.webkit.messageHandlers.phoneActions.postMessage('remoteDesktop');
-            };
-            remoteDesktop.dataset.available = 'true';
-        }
         document.documentElement.setAttribute('data-phone-layout', '');
         document.documentElement.setAttribute('data-phone-alerts', '');
         document.addEventListener('click', event => {
@@ -560,10 +550,6 @@ private final class PhoneActions: NSObject, WKScriptMessageHandler {
             return
         }
         guard connection.ready, !connection.importing, !connection.permissions else { return }
-        if action == "remoteDesktop" {
-            connection.remoteDesktopRequested.send()
-            return
-        }
         if action == "alerts" {
             connection.phoneAlert = PhoneAlert()
             return

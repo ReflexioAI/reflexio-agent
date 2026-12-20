@@ -98,6 +98,13 @@ working from **Take control** once it pauses. Enable **Resume** after a live
 view arrives and all gestures finish. Closing the view must release held
 input without resuming the agent.
 
+For human-only desktop access, match the device code on both ends. Keep
+the device grant separate from an active connection. Explain the scope
+beside a single host switch. Verify the user on each connection and keep
+Disconnect visible.
+Name any cancellation in the action label. Never insert frames or keyboard
+input into chat, or resend an interrupted request on disconnect.
+
 ## Personal interfaces
 
 Use the same preview in chat and when reopening a saved page. Keep the

@@ -87,6 +87,7 @@ class Capabilities:
     # A local, voice-only turn. Restricts tools without granting any Mac access.
     companion: "PermissionRules | None" = None
     phone_time: str = ""
+    desktop_access: str = ""  # Human-only viewer status, never an agent tool.
     notifications: bool = False
     task_access: bool = False
     chat_recall: bool = False
@@ -116,6 +117,7 @@ class Capabilities:
             spoken_reply=False,
             phone_time="",
             notifications=False,
+            desktop_access="",
             workspace_interfaces=False,
             file_access=False,
             interface_commands=False,

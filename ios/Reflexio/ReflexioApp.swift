@@ -72,7 +72,6 @@ struct Session: View {
     private var hideSheet: Bool { connection.server == .owner && phase != .active }
 
     @ObservedObject var connection: Connection
-    @State private var showRemoteDesktop = false
     let disconnect: () -> Void
 
     private var serverLabel: some View {
@@ -173,18 +172,6 @@ struct Session: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(connection.notice ?? "")
-        }
-        .onReceive(connection.remoteDesktopRequested) { showRemoteDesktop = true }
-        .alert("Open remote desktop?", isPresented: $showRemoteDesktop) {
-            Button("Cancel", role: .cancel) {}
-            Button("Run shortcut") {
-                guard connection.ready else { return }
-                UIApplication.shared.open(Connection.remoteDesktop) { opened in
-                    if !opened { connection.notice = "Couldn’t open Shortcuts on this iPhone." }
-                }
-            }
-        } message: {
-            Text("First set up “Open Reflexio Host” in Shortcuts to open your trusted remote desktop app. Check the prompt on your computer, then return here. Never enter your computer password in chat.")
         }
         .sheet(isPresented: $connection.permissions) {
             PhonePermissions(secure: connection.server.secure, connection: connection)

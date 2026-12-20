@@ -1075,12 +1075,56 @@ window.mountSettings = function ({ api, models, canReviewCommands, composer, des
         try { tab.location.replace((await post("/owner/setup",{})).url); }
         catch (error) { tab.close(); throw error; }
       }
+      if (state.registered && state.desktop) {
+        const needs = state.desktop === "accessibility" || state.desktop === "capture";
+        const status = node("div");
+        status.className = "settings-row";
+        const text = node("div");
+        const hint = node("p", localize(needs ? "Allow Accessibility and Screen Recording on this Mac."
+          : state.desktop === "locked" ? "Unlock this Mac to use remote desktop."
+          : "Match the code in Remote desktop on your phone. Enabling a device lets it view and control this Mac, including other apps. Each connection requires your passkey."));
+        hint.className = "settings-hint";
+        text.append(node("strong",localize("Remote desktop")),hint);
+        status.append(text);
+        if (needs) {
+          const button = node("button",localize("Permissions"));
+          button.onclick = () => el("#macPermissionsNav").click();
+          status.append(button);
+        }
+        list.append(status);
+      }
       for (const device of state.devices || []) {
         action(device.name + " · " + device.label,localize("Last seen {time}").replace("{time}",new Date(device.seen*1000).toLocaleString()),"Disconnect",async () => {
           await post("/owner/remove",{id:device.id});
           if (sharingBusy) refreshOwnerAfterRead = true;
           else await loadSharing();
         },device.id);
+        if (state.desktop) {
+          const row = list.lastElementChild;
+          const toggle = node("input");
+          toggle.type = "checkbox";
+          toggle.className = "settings-switch";
+          toggle.setAttribute("role","switch");
+          toggle.setAttribute("aria-label",localize("Remote desktop") + " · " + device.label);
+          toggle.checked = !!device.desktop;
+          toggle.disabled = !toggle.checked && state.desktop !== "ready";
+          toggle.onchange = async () => {
+            const enabled = toggle.checked;
+            toggle.checked = !enabled;
+            toggle.disabled = true;
+            try {
+              await post("/private-desktop", {action:"grant",id:device.id,enabled});
+              toggle.checked = enabled;
+              if (sharingBusy) refreshOwnerAfterRead = true;
+              else await loadSharing();
+            } catch { devicesStatus.textContent = localize("Could not update devices. Try again."); }
+            finally { toggle.disabled = false; }
+          };
+          const label = node("label", localize("Remote desktop"));
+          label.className = "desktop-grant";
+          label.append(toggle);
+          row.insertBefore(label,row.lastElementChild);
+        }
       }
       list.hidden = !list.childElementCount;
     }

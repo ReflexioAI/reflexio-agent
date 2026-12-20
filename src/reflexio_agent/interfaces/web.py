@@ -61,7 +61,15 @@ from reflexio_agent.core.sessions import (
     run_completed,
     sidebar_sessions,
 )
-from reflexio_agent.interfaces import apple_push, mac_privacy, notes, pages, places, workspace_files
+from reflexio_agent.interfaces import (
+    apple_push,
+    mac_privacy,
+    notes,
+    pages,
+    places,
+    private_desktop,
+    workspace_files,
+)
 from reflexio_agent.interfaces.browser_requests import BrowserRequests
 from reflexio_agent.interfaces.connection import proof, save_link
 from reflexio_agent.interfaces.desktop_wait import DesktopWait
@@ -388,10 +396,11 @@ def serve(
     permissions = PermissionRules(root)
     windows = live_window.Windows(permissions)
     mac_host = operating_system() == "macOS"
+    desktop_control = private_desktop.PrivateDesktop()
 
     def working():
         with activity_lock:
-            return bool(active_chats) or terminals.working()
+            return bool(active_chats) or terminals.working() or desktop_control.active(owner)
 
     awake = KeepAwake(preference.parent, working) if mac_host else None
 
@@ -417,6 +426,7 @@ def serve(
         "/assets/reply-actions.js": "text/javascript",
         "/assets/profile.js": "text/javascript",
         "/assets/voice.js": "text/javascript",
+        "/assets/remote-desktop.js": "text/javascript",
         "/assets/companion.js": "text/javascript",
         "/assets/composer.js": "text/javascript",
         "/assets/interfaces.js": "text/javascript",
@@ -439,6 +449,7 @@ def serve(
 
     class Handler(BaseHTTPRequestHandler):
         remote = False
+        frame_keepalive = False
 
         @property
         def registry(self):
@@ -465,7 +476,7 @@ def serve(
             if self.remote and (
                 self.close_connection
                 or "Transfer-Encoding" in self.headers
-                or "Content-Length" in self.headers
+                or ("Content-Length" in self.headers and self.command != "POST")
             ):
                 self.send_header("Connection", "close")
             if waiting:
@@ -526,6 +537,9 @@ def serve(
         def bearer(self):
             if self.remote and self.owner_viewer:
                 return self.owner_viewer
+            return self.presented_token()
+
+        def presented_token(self):
             value = self.headers.get("Authorization", "")
             return value[7:] if value.startswith("Bearer ") else ""
 
@@ -658,9 +672,12 @@ def serve(
             if path == "/sharing":
                 if not access.administer:
                     return self.reply(403, {})
-                return self.reply(
-                    200, {**sharing_status(), **({"owner": owner.status()} if owner else {})}
-                )
+                info: dict = sharing_status()
+                if owner:
+                    info["owner"] = owner.status()
+                    if mac_apps:
+                        info["owner"]["desktop"] = private_desktop.readiness()
+                return self.reply(200, info)
             if path == "/devices":
                 if not access.administer:
                     return self.reply(403, {})
@@ -1260,6 +1277,15 @@ def serve(
             except ValueError as exc:
                 return self.reply(400, {"error": str(exc)})
             s, text, image, document, document_size = self.chat_input(s, args, document_size)
+            if self.remote and text.strip() == "/remote":
+                # An older iPhone may still have the previous web client in memory.
+                return self.reply(
+                    409,
+                    {
+                        "error": "Close Reflexio from the app switcher and reopen it to "
+                        "use Remote desktop. In a browser, reload the page."
+                    },
+                )
             if not self.access().administer and text.partition(" ")[0] in {"/apply", "/undo"}:
                 return self.reply(403, {"error": "Manage saved components on the agent host."})
             live = None
@@ -1475,7 +1501,18 @@ def serve(
             desktop = DesktopWait(authorized, report_wait)
             apps = mac_apps and authorized()
             phone_time = self.headers.get("X-Reflexio-Phone-Time", "")
+            desktop_access = ""
+            if mac_apps and owner:
+                if self.local():
+                    desktop_access = "Mac host"
+                elif self.remote:
+                    desktop_access = (
+                        "approved device"
+                        if owner.desktop_grant(self.presented_token())
+                        else "device needs Mac approval"
+                    )
             capabilities = Capabilities(
+                desktop_access=desktop_access,
                 phone_time=phone_time
                 if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", phone_time)
                 else "",
@@ -1560,13 +1597,16 @@ def serve(
                         )
 
             with activity_lock:
-                stopping = bool(shutdown_action)
+                private = desktop_control.active(owner)
+                stopping = bool(shutdown_action) or private
                 if not stopping:
                     active_chats.add(s.id)
                     if capabilities.steering:
                         steering[s.id] = capabilities.steering
             if stopping:
                 reservation.release()
+                if private:
+                    return self.reply(409, {"error": "End remote desktop before starting a task."})
                 return self.reply(503, {"error": "The service is shutting down."})
             try:
                 if awake:
@@ -1925,6 +1965,58 @@ def serve(
                 )
             return self.reply(200, {"text": transcript})
 
+        def private_control(self, size):
+            if not owner or not mac_apps or not 0 < size <= 8192:
+                self.close_connection = True
+                return self.reply(403, {})
+            if self.headers.get_all("Content-Length") != [str(size)] or (
+                "Transfer-Encoding" in self.headers
+            ):
+                self.close_connection = True
+                return self.reply(400, {})
+            body = self.rfile.read(size)
+            if len(body) != size:
+                return self.reply(400, {})
+            args = decode_body(self.path, body)
+            action = args["action"]
+            if self.local():
+                if action == "end":
+                    desktop_control.close()
+                elif action == "grant" and type(args["enabled"]) is bool:
+                    owner.set_desktop(args["id"], args["enabled"])
+                elif action != "status":
+                    return self.reply(400, {})
+                return self.reply(200, {"active": desktop_control.active(owner)})
+            if not self.remote:
+                return self.reply(403, {})
+            access = self.presented_token()
+            try:
+                if action in {"challenge", "start"}:
+                    verified = owner.verify_desktop(access, args)
+                    if action == "challenge":
+                        result = verified
+                    else:
+                        # Serialize admission with chat, window sharing and scheduled work.
+                        with activity_lock:
+                            if (
+                                active_chats
+                                or terminals.working()
+                                or windows.active
+                                or shutdown_action
+                            ):
+                                result = {"state": "busy"}
+                            else:
+                                result = desktop_control.begin(owner, access, verified)
+                elif action in {"end", "frame"}:
+                    result = desktop_control.update(owner, access, args)
+                    if result["state"] == "connected" and self.frame_keepalive:
+                        self.close_connection = False
+                else:
+                    return self.reply(403, {})
+            except Exception:
+                return self.reply(403, {})
+            return self.reply(200, result)
+
         def owner_action(self, size):
             assert owner is not None
             if not 0 < size <= 32768:
@@ -2021,6 +2113,10 @@ def serve(
                 if self.remote:
                     state.pop("code", None)
                     state["owner"] = self.owner_label
+                    if owner and mac_apps:
+                        state["desktop"] = bool(owner.desktop_grant(self.presented_token()))
+                elif self.local() and owner and mac_apps:
+                    state["desktopActive"] = desktop_control.active(owner)
                 return self.reply(200, state)
 
         def do_POST(self):
@@ -2052,6 +2148,8 @@ def serve(
                     return self.pair_device(size)
                 if not self.authenticated():
                     return self.reply(401 if self.remote else 403, {})
+                if self.path == "/private-desktop":
+                    return self.private_control(size)
                 if self.path in {"/service/restart", "/service/stop"}:
                     if not self.local() or self.headers.get("Authorization") != "Bearer " + token:
                         return self.reply(403, {})
@@ -2096,7 +2194,12 @@ def serve(
                     if not self.local() or not mac_apps:
                         return self.reply(403, {})
                     try:
-                        result = windows.request(**args)
+                        with activity_lock:
+                            if desktop_control.active(owner):
+                                return self.reply(
+                                    409, {"error": "End remote desktop before starting a task."}
+                                )
+                            result = windows.request(**args)
                     except (ValueError, InterruptedError) as exc:
                         return self.reply(409, {"error": str(exc)})
                     except Exception:
@@ -2407,7 +2510,9 @@ def serve(
                         return super().parse_request()
 
                     def do_POST(self):
-                        # Handlers may reject a request before consuming its body.
+                        # On early rejection the body may be unread. Only an authenticated,
+                        # fully consumed frame request may reuse this tunnel.
+                        self.frame_keepalive = not self.close_connection
                         self.close_connection = True
                         return super().do_POST()
 
@@ -2598,7 +2703,7 @@ def serve(
 
             def perform(identity, item):
                 with activity_lock:
-                    if shutdown_action:
+                    if shutdown_action or desktop_control.active(owner):
                         return False
                     active_chats.add(identity)
                 try:

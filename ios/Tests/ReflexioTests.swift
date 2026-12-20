@@ -416,7 +416,7 @@ final class ReflexioTests: XCTestCase {
         XCTAssertEqual(result as? Bool, true)
     }
 
-    @MainActor func testRemoteDesktopRequiresUserGesture() async throws {
+    @MainActor func testRemoteDesktopStaysInsideTheOwnerPage() async throws {
         let browser = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 790))
         let result = try await browser.callAsyncJavaScript("""
             document.body.innerHTML = '<button id="phoneRemoteDesktop">Remote desktop…</button>';
@@ -425,11 +425,9 @@ final class ReflexioTests: XCTestCase {
             \(Connection.phoneLayout)
             const remoteButton = document.querySelector('#phoneRemoteDesktop');
             remoteButton.click();
-            return remoteButton.dataset.available === 'true' && !messages.includes('remoteDesktop');
+            return !remoteButton.dataset.available && !messages.includes('remoteDesktop');
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
         XCTAssertEqual(result as? Bool, true)
-        XCTAssertEqual(Connection.remoteDesktop.absoluteString,
-                       "shortcuts://run-shortcut?name=Open%20Reflexio%20Host")
     }
 
     @MainActor func testPhoneControls() async throws {

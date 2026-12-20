@@ -15,12 +15,12 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def service(folder, origin, *flags):
+def service(folder, origin, *flags, setup=""):
     with subprocess.Popen(
         [
             sys.executable,
             "-c",
-            "from reflexio_agent.cli import agent_main; agent_main()",
+            setup + "\nfrom reflexio_agent.cli import agent_main; agent_main()",
             "service",
             "start",
             "--demo",
@@ -640,3 +640,121 @@ def test_bridge_unreachable_retries_without_creating_a_session(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(owner_bridge.slot("localhost", 0, None, None))
     assert waits == [1, 2, 4]
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_owner_private_desktop(tmp_path, endpoint, route):
+    """Real TLS, server, UI and WebAuthn. No access to the developer's display."""
+    from pathlib import Path
+
+    origin = endpoint
+    certificate(tmp_path)
+    icon = Path("src/reflexio_agent/interfaces/assets/app-icon.png")
+    fake = f"""
+from pathlib import Path
+from reflexio_agent.interfaces import private_desktop as desk, web
+web.operating_system = lambda: "macOS"
+desk.mac_control.desktop_locked = lambda: False
+root = Path({str(tmp_path)!r})
+desk.readiness = lambda: "capture" if (root/"missing").exists() else "ready"
+class Display:
+    def check(self):
+        if (root/"interrupt").exists(): raise InterruptedError
+    def capture(self): return Path({str(icon.resolve())!r}).read_bytes()
+    def perform(self,command):
+        with (root/"input").open("a") as log: log.write(command["kind"]+"\\n")
+desk.MacDisplay=Display
+"""
+    with sync_playwright() as p, service(tmp_path, origin, "--host-commands", setup=fake) as link:
+        browser = p.chromium.launch(
+            args=["--host-resolver-rules=MAP relay.example.test 127.0.0.1", "--no-proxy-server"]
+        )
+        host = browser.new_page()
+        host.goto(link)
+        host.locator("#chat textarea").fill("/remote")
+        host.locator("#chat textarea").press("Enter")
+        expect(host.locator("#devicesPage")).to_be_visible()
+        enroll = host.evaluate('async () => (await post("/owner/setup",{})).url')
+        phone = browser.new_page(
+            ignore_https_errors=True,
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            user_agent="Mobile (iPhone)",
+        )
+        authenticate(phone)
+        phone.goto(enroll)
+        phone.locator("#unlock").click()
+        expect(phone).to_have_url(origin + "/")
+        phone.wait_for_function("() => typeof workspace !== 'undefined' && workspace")
+        async_status = """async args => (await api('/private-desktop',{
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)
+        })).status"""
+        assert phone.evaluate(async_status, {"action": "challenge"}) == 403
+        assert phone.evaluate(async_status, {"action": "grant", "enabled": True}) == 403
+        phone.locator("#chat textarea").fill("/remote")
+        phone.locator("#chat textarea").press("Enter")
+        expect(phone.locator("#desktopCode")).to_be_visible()
+        expect(phone.locator("#connectDesktop")).to_be_hidden()
+        (tmp_path / "missing").touch()
+        host.locator("#devicesNav").click()
+        toggle = host.locator("#ownerDevices [role=switch]")
+        expect(host.locator("#ownerDevices")).to_contain_text(
+            phone.locator("#desktopCode").inner_text()
+        )
+        expect(toggle).to_be_disabled()
+        expect(host.locator("#ownerDevices")).to_contain_text("Screen Recording")
+        (tmp_path / "missing").unlink()
+        host.locator("#devicesNav").click()
+        expect(toggle).to_be_enabled()
+        expect(toggle).not_to_be_checked()
+        toggle.click()
+        expect(toggle).to_be_checked()
+        expect(host.locator(".message-popup")).to_be_hidden()
+        expect(phone.locator("#desktopCode")).to_be_hidden()
+        frame = phone.locator("#desktopFrame")
+        connect = phone.locator("#connectDesktop")
+        connect.click()
+        expect(frame).to_be_visible()
+        assert not phone.evaluate("document.documentElement.scrollWidth>innerWidth")
+        expect(host.locator("#remoteActive")).to_be_visible()
+        assert phone.evaluate(async_status, {"action": "start"}) == 403
+        assert phone.evaluate(async_status, {"action": "status"}) == 403
+        phone.locator("#desktopZoom").tap()
+        phone.locator("#desktopZoom").tap()
+        frame.tap()
+        phone.locator("#desktopDouble").tap()
+        frame.tap()
+        phone.locator("#desktopInput").press("a")
+        phone.locator("#desktopInput").press("ArrowLeft")
+        phone.locator("[data-remote-key=backspace]").tap()
+        for _ in range(50):
+            if (tmp_path / "input").is_file() and "backspace" in (tmp_path / "input").read_text():
+                break
+            phone.wait_for_timeout(100)
+        assert (tmp_path / "input").read_text().splitlines() == [
+            "tap",
+            "double",
+            "text",
+            "left",
+            "backspace",
+        ]
+        host.locator("#remoteActive button").click()
+        expect(frame).to_be_hidden()
+        expect(phone.locator("#desktopNotice")).to_contain_text("ended")
+        connect.click()
+        expect(frame).to_be_visible()
+        (tmp_path / "interrupt").touch()
+        expect(phone.locator("#desktopNotice")).to_contain_text("interrupted")
+        (tmp_path / "interrupt").unlink()
+        connect.click()
+        expect(frame).to_be_visible()
+        toggle.click()
+        expect(toggle).not_to_be_checked()
+        expect(frame).to_be_hidden()
+        phone.evaluate("refreshDevices()")
+        expect(connect).to_be_hidden()
+        expect(phone.locator("#desktopCode")).to_be_visible()
+        phone.locator("#exitDesktop").click()
+        expect(phone.locator("#privateDesktop")).to_be_hidden()
+        browser.close()
