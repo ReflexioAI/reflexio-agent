@@ -457,7 +457,7 @@ final class ReflexioTests: XCTestCase {
                 <nav id="history">Saved conversation</nav>
                 <section id="settingsSidebar" hidden></section>
                 <div class="sidebar-footer"><button>Settings</button></div>
-                </aside><main id="notesPage"><h1 id="notesTitle">Notes</h1>
+                </aside><main id="notesPage"><header id="fileHeading"><h1 id="notesTitle">Notes</h1></header>
                     <section id="noteEditor" hidden><button id="noteClose">Close</button></section>
                 </main>`;
             \(Connection.phoneLayout)
@@ -473,16 +473,26 @@ final class ReflexioTests: XCTestCase {
             const link = document.querySelector('#phoneNoteBack');
             const editor = document.querySelector('#noteEditor');
             const initiallyHidden = !link.offsetHeight;
+            const heading = document.querySelector('#fileHeading');
+            heading.hidden = true;
             editor.hidden = false;
+            const reachable = link.offsetHeight >= 44;
+            heading.hidden = false;
+            const title = document.querySelector('#notesTitle');
+            const oneHeading = !title.offsetHeight && link.offsetHeight >= 44;
+            const notes = document.querySelector('#notesPage');
+            notes.classList.add('file-overview');
+            const gallery = !link.offsetHeight && title.offsetHeight > 0;
+            notes.classList.remove('file-overview');
             let requested = 0;
             document.querySelector('#noteClose').onclick = () => requested++;
             link.click();
             document.querySelector('#notesTitle').textContent = 'Notas';
             document.dispatchEvent(new Event('interface-language-change'));
-            return [targets, chatFirst, clear, initiallyHidden, link.offsetHeight >= 44,
+            return [targets, chatFirst, clear, initiallyHidden, reachable, oneHeading, gallery,
                     requested === 1 && !editor.hidden, link.textContent === 'Notas'];
             """, arguments: [:], in: nil, contentWorld: .defaultClient)
-        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 7))
+        XCTAssertEqual(result as? [Bool], Array(repeating: true, count: 9))
     }
 
     @MainActor func testSidebarSwipe() async throws {

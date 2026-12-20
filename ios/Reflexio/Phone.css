@@ -113,9 +113,11 @@ body:has(#sessionOptions [data-action=pin]) #sidebar .pin-action[aria-pressed=fa
     padding: 6px 0 6px 56px; background: var(--page); align-items: center;
   }
   #tasks .tasks-heading { flex-wrap: wrap; gap: 4px; }
+  #fileHeading:not([hidden]) { display: contents; }
   #notesTitle { display: flex; }
   #tasks #tasksTitle, #notesTitle { font-size: 18px; font-weight: 600; }
-  #notesPage:has(#noteEditor:not([hidden])) #phoneNoteBack {
+  #notesPage:not(.file-overview):has(#noteEditor:not([hidden])) #notesTitle { display: none; }
+  #notesPage:not(.file-overview):has(#noteEditor:not([hidden])) #phoneNoteBack {
     display: flex; gap: 6px; font-size: 17px; font-weight: 550; border: none;
   }
   #phoneNoteBack::before {
