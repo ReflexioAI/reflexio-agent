@@ -1673,12 +1673,14 @@ def test_invitation_waits_to_retry_and_honors_another_windows_claim(chat_page: P
     assert len(claims) == 2
 
 
+@pytest.mark.parametrize("launch_link", ["linux"], indirect=True)
 def test_chat_command_menu_and_background_review(chat_page: Page):
     page = chat_page
     draft = page.get_by_role("textbox", name="Message")
     menu = page.get_by_role("listbox", name="Chat commands")
     draft.fill("/")
-    expect(menu.get_by_role("option")).to_have_count(9)
+    expect(menu.get_by_role("option")).to_have_count(10)
+    expect(menu.get_by_role("option", name="/notifications")).to_be_visible()
     expect(menu.get_by_role("option", name="/model", exact=False)).to_be_visible()
     expect(menu.get_by_role("option", name="/summarize", exact=False)).to_be_visible()
     draft.press("ArrowDown")

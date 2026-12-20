@@ -193,7 +193,8 @@ def test_watch_changes_only_after_activation(clock, monkeypatch):
 def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
-    job = alerts.execute(str(uuid4()), dict(op="watch", repo="org/test"))
+    session = Session(str(uuid4()))
+    job = alerts.execute(session.id, dict(op="watch", repo="org/test"))
     draft = page.locator("#chat textarea")
     draft.fill("/interface remove settings")
     draft.press("Enter")
@@ -201,7 +202,6 @@ def test_notification_controls_without_settings(chat_page, tmp_path, monkeypatch
         page.get_by_role("button", name="Apply", exact=True).click()
     expect(page.locator("#alertsNav")).to_have_count(0)
     # A real watch receipt should offer the controls even if the reply omits the command.
-    session = Session(job["session"])
     run = str(uuid4())
     session.add(run, "user", "Watch org/test")
     session.add(run, "tool_result", {"tool": "notify", "result": job})
