@@ -249,12 +249,15 @@ Choose **Settings → Voice** to change playback on this device. **Device voice*
 
 Desktop and web chat can display visual answers composed directly by the model. Try “Compare three study schedules for a four-hour afternoon, and show the time breakdown visually.” Replies can combine Markdown with styled HTML sections, tables, disclosure panels and labeled bars. Terminal clients display the text of these layouts.
 
-Static HTML and SVG illustrations open inline in completed replies. Choose **Back to code** to inspect or copy the source. If a document needs JavaScript, select **Preview** to run it in an isolated frame.
+Interactive pages, static HTML and SVG illustrations appear directly in chat
+when the reply finishes. Interactive pages run in an isolated frame and
+resize as you use them. Longer pages scroll with the conversation. Choose
+**Back to code** to inspect or copy the source and **Preview** to run it again.
 
 ### Keep a personal interface
 
 Try “Make an interactive study planner. Remember my preferred session length
-and let me choose when to load my tasks.” Try the controls in **Preview**.
+and let me choose when to load my tasks.” Try the controls in the reply.
 On the host, choose **Keep** and give the page a name such as `study-plan`.
 Find it in the sidebar, search for its name or type `/interface open study-plan`.
 The server keeps the page across restarts. A page can remember up to 8 KB of

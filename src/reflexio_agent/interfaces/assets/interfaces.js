@@ -16,6 +16,7 @@ const pageClient = `<script>
         if (data.error) handler.reject(new Error(data.error));
         else handler.resolve(data.value);
       };
+      if (event.data?.inline) observeHeight(port);
       resolve(port);
     }
     addEventListener("message", attach);
@@ -31,11 +32,35 @@ const pageClient = `<script>
   const failed = () => ready.then(port => port.postMessage({failed:true}));
   addEventListener("error", failed);
   addEventListener("unhandledrejection", failed);
+  // Measure inside the opaque frame. Unlike scrollHeight, the root box can
+  // shrink below the current viewport when a section is collapsed.
+  function observeHeight(port) {
+    const root = document.documentElement;
+    let previous, viewport;
+    function measure(fit = false) {
+      const height = Math.ceil(Math.max(root.getBoundingClientRect().height,
+        root.scrollHeight > innerHeight ? root.scrollHeight : 0));
+      // A viewport-sized section plus margins can grow by the same amount
+      // each time the host fits the frame. Stop feeding that layout loop.
+      const growing = innerHeight > viewport && height > innerHeight &&
+        height - previous >= innerHeight - viewport - 1;
+      viewport = innerHeight;
+      if (height === previous && !fit) return;
+      previous = height;
+      if (!growing) port.postMessage({height, fit});
+    }
+    addEventListener("resize", () => measure());
+    // A change commits a value, e.g. after releasing a slider.
+    addEventListener("change", () => requestAnimationFrame(() => measure(true)));
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(root);
+    if (document.body) observer.observe(document.body);
+  }
   window.reflexio = {invoke, remember: value => invoke("remember", value), state: INITIAL_STATE};
 })();
 </script>`;
 
-window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => {
+window.personalInterfaces = ({api, post, local, workspace, node, editDraft, resizePreview}) => {
   let catalog = [], generation = 0;
   const message = text => showMessagePopup(localize(text));
   const confirm = (text, label) => showMessagePopup(text, localize(label));
@@ -138,6 +163,10 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
     }
     port1.onmessage = async ({data}) => {
       if (!alive()) return;
+      if (!dialog && Number.isSafeInteger(data?.height)) {
+        resizePreview(frame, Math.min(8192, Math.max(48, data.height)), data.fit === true);
+        return;
+      }
       if (data?.failed) { page.failed = true; return; }
       if (!Number.isSafeInteger(data?.id)) return;
       const {id, operation, args} = data;
@@ -148,7 +177,7 @@ window.personalInterfaces = ({api, post, local, workspace, node, editDraft}) => 
         if (alive()) port1.postMessage({id, error:"Canceled or unavailable. Refresh and try again."});
       }
     };
-    frame.contentWindow.postMessage(null, "*", [port2]);
+    frame.contentWindow.postMessage({inline: !dialog}, "*", [port2]);
   }
 
   function frameFor(source, interactive = false, automatic = false, page = {}) {

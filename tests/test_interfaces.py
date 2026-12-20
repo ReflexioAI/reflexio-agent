@@ -242,6 +242,7 @@ def test_preview_instructions_follow_access():
 
     guest = prompt()
     assert "reflexio.remember" in guest
+    assert "runs automatically inline" in guest
     assert "reflexio.invoke" not in guest and "/interface open" not in guest
     paired = prompt(workspace_interfaces=True)
     assert "/interface open" in paired and "tool.request" in paired
@@ -314,6 +315,88 @@ def test_personal_sharing_tracks_exact_reviewed_source(tmp_path, monkeypatch):
 
 @pytest.mark.browser
 @pytest.mark.e2e
+@pytest.mark.parametrize("width", [390, 1440])
+def test_inline_planner_fits_chat_and_resizes_with_controls(
+    chat_page, tmp_path, monkeypatch, width
+):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    run = str(uuid4())
+    session.add(run, "user", "Build an interactive planner with a duration slider.")
+    source = """```html
+<!doctype html><style>body{margin:0}main{height:720px}</style>
+<main><input aria-label="Duration" type="range"><output></output></main>
+<script>
+const slider = document.querySelector("input"), panel = document.querySelector("main");
+slider.oninput = () => {
+  document.querySelector("output").textContent = slider.value;
+  panel.style.height = slider.value === "100" ? "1250px" : "225px";
+};
+</script>
+```"""
+    session.write_draft(source)
+    page = chat_page
+    page.set_viewport_size({"width": width, "height": 850})
+    page.evaluate("id => localStorage.session = id", session.id)
+    page.reload()
+    expect(page.locator("article .code-card")).to_contain_text("Loading…")
+    expect(page.locator("article iframe,article pre")).to_have_count(0)
+    draft = page.locator("#chat textarea")
+    draft.fill("Don't lose this")
+    session.clear_draft()
+    session.add(run, "assistant", source)
+    frame = page.locator("article iframe")
+    expect(frame).to_be_visible()
+
+    def fits(height):
+        page.wait_for_function(
+            """height => {
+                const f = document.querySelector('article iframe');
+                return Math.abs(parseFloat(getComputedStyle(f).height) - height) < 2;
+            }""",
+            arg=height,
+        )
+        assert (
+            page.frame_locator("article iframe")
+            .locator("body")
+            .evaluate("() => document.documentElement.scrollHeight <= innerHeight + 1")
+        )
+
+    fits(720)
+    expect(page.locator("#jumpToLatest")).to_be_hidden()
+    expect(draft).to_be_focused()
+    assert frame.evaluate("""f => {
+        const r=f.getBoundingClientRect(), a=f.closest('article').getBoundingClientRect();
+        return r.top >= a.top && r.bottom <= a.bottom && r.left >= a.left && r.right <= a.right;
+    }""")
+    planner = page.frame_locator("article iframe")
+    slider = planner.get_by_role("slider")
+    slider.press("End")
+    expect(planner.locator("output")).to_have_text("100")
+    fits(1250)
+    expect(slider).to_be_in_viewport()
+    slider.press("Home")
+    fits(225)
+    expect(draft).to_have_value("Don't lose this")
+    session.add(str(uuid4()), "assistant", "Next reply")
+    expect(page.get_by_text("Next reply", exact=True)).to_be_visible()
+    expect(planner.locator("output")).to_have_text("0")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
+def test_incomplete_html_does_not_run(chat_page, tmp_path, monkeypatch):
+    monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
+    session = Session(str(uuid4()))
+    source = "```html\n<!doctype html><script>document.title='Partial'</script>"
+    session.add(str(uuid4()), "assistant", source)
+    chat_page.evaluate("id => localStorage.session = id", session.id)
+    chat_page.reload()
+    expect(chat_page.locator("article iframe")).to_have_attribute("sandbox", "")
+
+
+@pytest.mark.browser
+@pytest.mark.e2e
 def test_personal_interface(chat_page, tmp_path, monkeypatch):
     monkeypatch.setenv("REFLEXIO_HOME", str(tmp_path))
     page = chat_page
@@ -347,7 +430,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     session.add(str(uuid4()), "assistant", f"```html\n{source}\n```")
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
-    page.locator("article [data-code=preview]").click()
     preview = page.frame_locator("article iframe")
     preview.locator("#step").click()
     expect(preview.locator("output")).to_have_text("1")
@@ -446,7 +528,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     assert "Improve" in draft.input_value() and source not in draft.input_value()
     page.locator("#removeAttachment").click()
     draft.fill("")
-    page.locator("article [data-code=preview]").click()
     page.locator(".keep-interface").click()
     expect(page.locator("#keepInterface input")).to_have_value("")
     page.locator("#keepInterface button").first.click()
@@ -463,7 +544,6 @@ request.onclick = () => call("tool.request",{name:"double",inputs:{n:2}});
     session.add(run, "assistant", f"```html\n{source}<h1>Improved</h1>\n```")
     page.reload()
     expect(page.locator("article summary").filter(has_text="counter.html")).to_be_visible()
-    page.locator("article [data-code=preview]").last.click()
     page.locator(".keep-interface").last.click()
     expect(page.locator("#keepInterface input")).to_have_value("counter")
     page.locator("#keepInterface [type=submit]").click()
@@ -499,7 +579,6 @@ def test_failed_preview_cannot_be_kept(chat_page, tmp_path, monkeypatch, script)
     )
     page.evaluate("id => localStorage.session = id", session.id)
     page.reload()
-    page.locator("article [data-code=preview]").click()
     page.frame_locator("article iframe").locator("body").wait_for(state="attached")
     page.locator(".keep-interface").click()
     page.locator("#keepInterface input").fill("broken")

@@ -8,7 +8,7 @@ function createChatFind(chat, transcript) {
 
   function searchable(parent, getStyle) {
     if (parent.classList.contains("preview-caption")) return true;
-    if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body:not(.automatic-preview > *), :is(.previewing, .awaiting-preview) > pre, [hidden]")) return false;
+    if (parent.closest(".reply-actions, .code-toolbar, .code-preview-body:not(.automatic-preview > *), .previewing > pre, [hidden]")) return false;
     for (let detail = parent.closest("details:not([open])"); detail;
       detail = detail.parentElement.closest("details:not([open])")) {
       if (!detail.querySelector(":scope > summary")?.contains(parent)) return false;

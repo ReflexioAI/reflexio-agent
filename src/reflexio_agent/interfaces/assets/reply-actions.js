@@ -204,11 +204,11 @@ function createReplyActions(retry, engineSelect, voiceService, insertQuote) {
       voice.dataset.speech = event.id;
       voice.onclick = () => {
         const content = section.cloneNode(true);
-        for (const card of content.querySelectorAll(".code-card:is(.previewing, .awaiting-preview):has(.document-preview)")) {
+        for (const card of content.querySelectorAll(".code-card.previewing:has(.document-preview)")) {
           card.replaceWith(document.createTextNode(previewText(card) + " "));
         }
         for (const controls of content.querySelectorAll(
-          ".reply-actions, .code-toolbar, :is(.previewing, .awaiting-preview) > pre, template"
+          ".reply-actions, .code-toolbar, .previewing > pre, template"
         )) controls.remove();
         for (const block of content.querySelectorAll("p,li,h1,h2,h3,h4,pre,br")) block.append("\n");
         const text = content.textContent.trim();
